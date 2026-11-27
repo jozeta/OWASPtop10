@@ -45,9 +45,20 @@ Only the latest version on the `main` branch receives security fixes.
 
 ### Untrusted input
 
-- **Everything a target or the attacker box sends.** After a demo, assume an attacker controls every
-  Nordvik container and the attacker box. That covers trace events posted to the presenter's trace
-  intake, any HTML a target serves into the Victim pane, and the output in the terminal.
+- **Everything a target sends.** After a demo, assume an attacker controls every Nordvik container.
+  That covers trace events posted to the presenter's trace intake and any HTML a target serves into
+  the Victim pane. Output in the attacker terminal is untrusted too: it shows what targets answered.
+- **The attacker box is operator-controlled, not untrusted.** It is the presenter's own tool: only
+  the presenter types into it (directly or with Send), and it runs only the lessons' commands
+  against the targets. It sits on `front` with the presenter's public app, so from its shell you can
+  reach `10.67.0.10:8080` directly, past the gateway's Host and Sec-Fetch-Site checks, and forge
+  any `Origin`. That lets it do what the presenter page can: start a Reset (`POST /api/reset`) and
+  type into its own terminal (`POST /api/terminal/send`). It can't reach the resetter or the Docker
+  socket (`control`), the host or the internet. This is accepted because the box has no more power
+  than the person at the keyboard, and the targets, which are untrusted, can't reach `front` at all.
+  A later lesson that runs untrusted payloads on the attacker box (for example a reverse shell a
+  target opens into it, or a downloaded tool) would need `front` split first: one network for
+  gateway↔presenter, another for gateway↔attacker and presenter↔keys service.
 - **The trace intake accepts forged events by design.** Targets and the attacker box can all post to
   `10.68.0.10:8079/api/trace`. The presenter validates each event (schema, size, kind), accepts it
   only for a known variant and only when the event's service owns that variant, and renders it as
@@ -68,10 +79,19 @@ Four Docker networks, all but `edge` `internal: true` (no internet, no route to 
 | `nordvik` | `10.68.0.0/24` | the targets and their databases, `attacker`, `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
 | `control` | `10.66.0.0/24` | `presenter` and `resetter` (`10.66.0.20:7000`) only |
 
+The three internal networks are created with `com.docker.network.bridge.inhibit_ipv4`: the Docker
+host gets no address on their bridges. `internal: true` alone removes the route beyond the subnet,
+but not the bridge's own gateway address, so without it a container could still connect to any
+service listening on the host (on Linux, or the Docker Desktop VM). The runtime containment test
+checks both a listener on the test machine and one in the Docker host's network namespace.
+
 - **Browser → gateway.** The gateway is the only container with published ports. On the presenter
   (8080) and terminal (8090) ports it refuses clients from `nordvik` and `control`, and requires
-  `Host: 127.0.0.1:<port>` against DNS rebinding. The terminal port also refuses any WebSocket
-  `Origin` other than its own.
+  `Host: 127.0.0.1:<port>` against DNS rebinding, and refuses requests another site starts
+  (`Sec-Fetch-Site: cross-site`). The terminal port also refuses any WebSocket `Origin` other than its
+  own, and sends `Content-Security-Policy: frame-ancestors http://127.0.0.1:<PRESENTER_PORT>` on
+  every answer: inside a frame the terminal's WebSocket carries the terminal's own Origin, so only
+  frame-ancestors stops another page from framing the live shell (clickjacking).
 - **Targets → presenter.** Targets reach only the trace intake. The presenter's public app listens on
   `front`, which no target joins.
 - **Presenter page → presenter API.** Reset and Send to terminal require the presenter's exact
@@ -79,7 +99,8 @@ Four Docker networks, all but `edge` `internal: true` (no internet, no route to 
 - **Presenter → resetter → Docker socket.** The resetter has the only Docker socket mount and one
   endpoint (`POST /reset`, on `control`). It restarts only containers labelled
   `nordvik.resettable=true` **and** belonging to its own Compose project, checked in the Engine
-  query and again on each result, and runs as a non-root user with the socket's group.
+  query and again on each result, and runs as a non-root user with the socket's group. It checks at
+  startup and in its healthcheck that it can use the socket, so a wrong group fails visibly.
 - **Presenter → attacker keys service.** Send to terminal only types validated text into the
   terminal (no control characters, so no Enter); the presenter runs it by pressing Enter.
 
@@ -98,6 +119,9 @@ Four Docker networks, all but `edge` `internal: true` (no internet, no route to 
   strict CSP (`script-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`)
   backs that up. Targets are framed on their own origins.
 - **A target page drives the presenter (CSRF, clickjacking, rebinding).** Origin checks on every
-  state-changing API, `frame-ancestors 'none'`, and the gateway's Host and Origin checks.
+  state-changing API, `frame-ancestors 'none'` on the presenter and `frame-ancestors` limited to the
+  presenter on the terminal, and the gateway's Host, Origin and Sec-Fetch-Site checks.
+- **A redirect turns the presenter's health check into a request elsewhere.** Health probes use
+  `redirect: "error"`: a target that answers with a redirect counts as not running.
 - **The gateway is the one container with a non-internal network.** It runs nginx as an unprivileged
   user, read-only, with every capability dropped, and proxies only to fixed upstreams.

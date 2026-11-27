@@ -7,7 +7,7 @@ run as genuinely vulnerable containers. Each attack is then explained at code le
 screen: the real vulnerable line, the real diff, the naive fix that gets bypassed live.
 
 It is for whoever teaches secure coding: a class, a conference talk, a team session. It is the
-presenter's companion to [owasp-lab](../owasp-lab), a self-study hacking lab. OWASPtop10 is built
+presenter's companion to owasp-lab, a separate self-study hacking lab. OWASPtop10 is built
 for explaining attacks in front of an audience, not for working through alone.
 
 > ⚠️ **Intentionally vulnerable.** The Nordvik containers contain real, exploitable
@@ -48,7 +48,12 @@ The foundation, with the first live variant:
 - **Presenter:** the Birch Paper look, the Victim and Attacker panes, a live trace strip, copy
   buttons, the mode switch, Reset, projector mode and keyboard shortcuts.
 - **Containment:** one contained Compose stack with internal networks, loopback-only ports and
-  read-only targets, checked by static and runtime tests.
+  read-only targets, checked by static and runtime tests. The internal networks give the host no
+  address, so no container can connect to a service on the host; the gateway refuses cross-site
+  requests and lets only the presenter frame the attacker terminal.
+- **Robust demos:** Reset also clears the trace strip; the attacker shell comes back after `exit`;
+  the Reset confirmation opens on Cancel; the Attacker pane says when the attacker box is down; the
+  Demo step keeps the trace strip and Reset in view.
 
 Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
@@ -64,7 +69,7 @@ Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
   the exact SQL it ran.
 - **Nothing to type.** Every payload has a Copy button; terminal commands also have **Send**, which
   types the command into the attacker terminal for you to run with Enter.
-- **Reset** restarts the variant's system from its image and reloads its data.
+- **Reset** restarts the variant's system from its image, reloads its data and clears its trace.
 - **The Fix step shows the real diff**, generated from the vulnerable and fixed source files.
 
 Planned (see the design): all ten categories at full depth (about 90 variants), automated victims
@@ -75,8 +80,8 @@ Compose profiles for heavy services.
 
 - **Docker Desktop** (or Docker Engine with Compose v2). Built for Apple Silicon first; the images
   also build on x86-64.
-- **A Chromium-based browser** (Microsoft Edge or Google Chrome) for presenting. Safari's
-  third-party cookie blocking breaks logged-in panes.
+- **A Chromium-based browser** (Microsoft Edge or Google Chrome) for presenting. Other browsers,
+  Safari included, are not supported.
 - **Node.js 24 or later**, only for development and the tests.
 
 ## Installation
@@ -89,7 +94,9 @@ docker compose up --build          # or: npm start (the same command)
 
 The first build takes a few minutes (the Kali image is the largest). When every service is
 healthy, open **<http://127.0.0.1:8080>** in Edge or Chrome. Use exactly `127.0.0.1`: the gateway
-refuses other host names (including `localhost`) to stop DNS rebinding.
+refuses other host names (including `localhost`) to stop DNS rebinding. Type the address or use a
+bookmark: the gateway refuses requests that another website starts (`Sec-Fetch-Site: cross-site`),
+so a link to the presenter on another site answers 403.
 
 To run it in the background and wait until it is ready:
 
@@ -112,10 +119,20 @@ Settings are environment variables, read by `docker compose`. Set them in your s
 | `INTRANET_PORT` | `8083` | Host port of the Nordvik intranet. |
 | `TERMINAL_PORT` | `8090` | Host port of the attacker's web terminal (shown in the Attacker pane). |
 | `COMPOSE_PROJECT_NAME` | `owasptop10` | The Compose project name (also set by `docker compose -p`). The resetter only restarts resettable containers of this project. |
-| `DOCKER_SOCKET_GID` | `0` | The Docker socket's group id, added to the resetter's non-root user so it can restart demo containers. Docker Desktop's socket is `root:root`, hence `0`. On a Linux host, set it to `stat -c %g /var/run/docker.sock`. |
+| `DOCKER_SOCKET_GID` | `0` | The Docker socket's group id, added to the resetter's non-root user so it can restart demo containers. Docker Desktop's socket is `root:root`, hence `0`. On a Linux host, set it to the socket's group (see below). |
 
-The presenter passes the port settings on to the targets and its own pages, so frames, links and
-security headers follow a changed port. The stack and browser tests read the same variables, so
+**On Linux** (Docker Engine), the socket is `root:docker` with mode `0660`, so the resetter needs
+the `docker` group's id. Start the stack with it, or put it in `.env`:
+
+```sh
+DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d --build --wait
+```
+
+With a wrong value the resetter can't open the socket: it logs `Cannot use the Docker socket …`,
+exits, and `docker compose up --wait` fails, instead of Reset failing later in front of the room.
+
+The presenter passes the port settings on to the targets, the gateway and its own pages, so
+frames, links and security headers (including who may frame the terminal) follow a changed port. The stack and browser tests read the same variables, so
 export them before running the tests against a stack with changed ports.
 
 <details>
@@ -129,12 +146,14 @@ export them before running the tests against a stack with changed ports.
 | `TARGETS_DIR` | presenter | `targets` | Target sources, for the Fix step's diff. |
 | `RESETTER_URL` | presenter | `http://10.66.0.20:7000` | The resetter, on `control`. |
 | `KEYS_URL` | presenter | `http://10.67.0.20:7001` | The attacker's keys service (Send to terminal), on `front`. |
+| `ATTACKER_HEALTH_URL` | presenter | `http://10.67.0.20:7681/` | The attacker's terminal, probed for the Attacker pane's not-running state and `/api/status`. |
 | `TRACE_ENDPOINT` | shop | none (no tracing) | Where the shop posts trace events. |
 | `PRESENTER_ORIGIN` | shop, portal, intranet | `http://127.0.0.1:8080` | The only origin allowed to frame the target (`frame-ancestors`). |
 | `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | shop, portal | `mysql` / `postgres`, `nordvik`, `shop` / `portal`, demo value | The target's database connection. The demo passwords are deliberately fake. |
 | `RESETTER_LISTEN` | resetter | `10.66.0.20:7000` | The resetter's address on `control`. |
 | `DOCKER_SOCKET` | resetter | `/var/run/docker.sock` | The Docker socket path inside the resetter. |
 | `ATTACKER_BIND` | attacker | none: required | The attacker's `front` address. ttyd and the keys service bind to it only; the container refuses to start without it. |
+| `NGINX_ENVSUBST_OUTPUT_DIR`, `NGINX_ENVSUBST_FILTER` | gateway | `/tmp`, `^PRESENTER_PORT$` | The nginx image renders `gateway/templates/*.template` into `/tmp` at start (its root is read-only), substituting only `PRESENTER_PORT`. |
 
 </details>
 
@@ -164,18 +183,31 @@ Naive fix, and both fail on Fixed.
 ### Run a command in the attacker terminal
 
 On a command marked *Run in the attacker terminal*, click **Send**. It types the command into the
-terminal without running it, so you can talk the room through it first; then click the terminal
-and press Enter. **Copy** works too, if you prefer to paste. The terminal is a real shell (user
-`kali`) on the Nordvik network, so it reaches the targets by name (`http://shop:3000`), but not
-the internet, the presenter or the host.
+terminal without running it, so you can talk the room through it first; focus moves into the
+terminal, so pressing Enter runs it. **Copy** works too, if you prefer to paste. The terminal is a
+real shell (user `kali`) on the Nordvik network, so it reaches the targets by name
+(`http://shop:3000`), but not the internet or the host. It can reach the presenter's own public
+app on the `front` network: it is the presenter's tool, and [SECURITY.md](SECURITY.md) says what
+that allows.
+
+If you end the shell (`exit` or Ctrl-D), the terminal reconnects to a new one (press Enter if it
+asks); Send also starts a new shell when there is none. If the terminal still doesn't come back,
+run `docker compose restart attacker` and reload the page.
 
 ### Reset the lab
 
-Click **Reset the lab** under the panes, or press `R`, and confirm. It restarts the variant's
+Click **Reset the lab** under the panes, or press `R`, and confirm. The confirmation opens with
+**Cancel** focused, so a stray `R` and Enter never reset anything. Reset restarts the variant's
 system from its image, database first, so it reloads its seed data, and waits until it answers
-again (a few seconds for the shop). Pressing Reset again while one runs is refused. To reset
-everything from the host instead, run `docker compose restart`; to start completely fresh,
-`docker compose down` and `docker compose up -d --wait`.
+again. That takes 10 to 30 seconds for the shop, because MySQL initialises its data again; if it
+takes longer than expected the page says so (it may still finish). Pressing Reset again while one
+runs is refused. When the reset is done, the trace strip is empty again, also after a reload.
+
+From the host, `docker compose restart` restarts every container in place: the targets and
+databases come back with their seed data (their data lives in `tmpfs`), but it also restarts the
+presenter, the gateway and the attacker box, so the trace history and the shell's history are
+lost. To start completely fresh, with new containers and networks, run `docker compose down` and
+then `docker compose up -d --wait`.
 
 ### Play the victim yourself
 
@@ -191,6 +223,10 @@ If a target is down, its Victim pane says so and shows the command to start it, 
 ```sh
 docker compose up -d shop
 ```
+
+The Attacker pane does the same for the attacker box (`docker compose up -d attacker`), and says
+"Connecting to the attacker terminal…" until the terminal has loaded. After a Reset on a page
+whose target was down, the page reloads and shows the running target.
 
 `docker compose ps` lists each service's health, and `docker compose logs <service>` shows why one
 failed. If the presenter page itself doesn't load, check that you opened `http://127.0.0.1:8080`
@@ -234,11 +270,15 @@ One Docker Compose stack:
   (`10.67.0.20`); no target joins it. `nordvik` (`10.68.0.0/24`) holds the targets, their
   databases, the attacker, the gateway and the presenter's trace intake (`10.68.0.10:8079`).
   `control` (`10.66.0.0/24`) holds only the presenter and the resetter (`10.66.0.20:7000`).
-  `front`, `nordvik` and `control` are `internal: true`: no internet, no route to the host.
+  `front`, `nordvik` and `control` are `internal: true` (no internet, no route beyond them) and are
+  created with `com.docker.network.bridge.inhibit_ipv4`, so the host has no address on them and no
+  container can connect to a service listening on the host.
 - **Gateway.** Each target and the terminal is its own origin on `127.0.0.1`, so a payload on the
   shop can't read the presenter. The presenter (8080) and terminal (8090) ports refuse clients
-  from `nordvik` and `control` and require `Host: 127.0.0.1:<port>`; the terminal also refuses any
-  WebSocket `Origin` but its own.
+  from `nordvik` and `control`, require `Host: 127.0.0.1:<port>` and refuse cross-site requests
+  (`Sec-Fetch-Site`); the terminal also refuses any WebSocket `Origin` but its own and sends
+  `frame-ancestors http://127.0.0.1:<PRESENTER_PORT>`, so only the presenter can frame it. The
+  resolver re-resolves every 2 s, so the Victim pane finds a restarted target right after Reset.
 - **Targets and databases** run read-only with `tmpfs` scratch space, `no-new-privileges`, every
   capability dropped, non-root users and the label `nordvik.resettable=true`. Only the attacker
   gets `NET_RAW`/`NET_ADMIN`.
@@ -267,10 +307,11 @@ The tests come in four tiers:
 | --- | --- | --- | --- |
 | Unit | `npm test` | Node only | Content parsing and rendering, escaping, trace validation, pages, security headers, Reset and Send-to-terminal logic, the resetter's filters |
 | Static containment | `npm run test:containment` | Docker (for `docker compose config`) | The Compose file keeps every containment rule: loopback ports, internal networks, read-only targets, capabilities, socket mounts |
-| Stack | `npm run test:stack` | the running stack | Each variant's attack succeeds on Vulnerable, the bypass on Naive fix, both fail on Fixed; Reset; the attacker box; runtime containment (no internet, no reaching the control surfaces from a target) |
-| Browser | `npm run test:browser` | the running stack and Chromium (`npx playwright install chromium`) | The panes, the switch, copy, the trace strip, Reset and the shortcuts in a real browser |
+| Stack | `npm run test:stack` | the running stack | Each variant's attack succeeds on Vulnerable, the bypass on Naive fix, both fail on Fixed; Reset; the attacker box (including a new shell after `exit`); the gateway's Host, Origin, Sec-Fetch-Site and frame-ancestors guards; runtime containment (no internet, no host, no reaching the control surfaces from a target) |
+| Browser | `npm run test:browser` | the running stack and Chromium (`npx playwright install chromium`) | The panes and their not-running states, the switch, copy and Send, the trace strip, Reset and its confirmation, the shortcuts, and the layout at phone, tablet and laptop widths in a real browser |
 
-Run the stack and browser tiers like this:
+Run the stack and browser tiers like this (on Linux, prefix the first command with
+`DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock)`):
 
 ```sh
 docker compose up -d --build --wait

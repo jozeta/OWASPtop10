@@ -53,9 +53,13 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `portal` (Express + Postgres), `intranet` (PHP + Apache). Variants live in
   `targets/<system>/src/variants/<variant>/{vulnerable,naive,fixed}.ts` and are registered in
   `variants/index.ts` (`VARIANTS`, `ModeFactory`); each mode is mounted at `/v/<variant>/<mode>/`.
-- `attacker/`: Kali image (ttyd + tmux, `keys.py` for Send to terminal, `entrypoint.sh`).
+- `attacker/`: Kali image (ttyd + tmux, `keys.py` for Send to terminal, `entrypoint.sh`). ttyd runs
+  `tmux new-session -A -s attack` per connection, so `exit` in the shell never kills the terminal for
+  good; keys.py recreates the session too.
 - `resetter/`: the only service with the Docker socket.
-- `gateway/nginx.conf`: the only service with published ports.
+- `gateway/nginx.conf`: the only service with published ports. `gateway/templates/*.template` are
+  rendered by the nginx image's envsubst step into `/tmp` at start (only `PRESENTER_PORT`) and
+  included by `nginx.conf` (`$presenter_origin`, for the terminal's frame-ancestors).
 - `content/<category>/<vulnerability>/<variant>.md`: the lessons. Front matter (`id`, `category`,
   `vulnerability`, `title`, `target`, `entry`, `modes`, `cwe`, `cheatsheet`, `source`) and exactly
   five steps `## What`, `## Demo`, `## Why`, `## Fix`, `## Recap`. Commands go in fences tagged
@@ -74,8 +78,13 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
 - `nordvik` (internal, `10.68.0.0/24`): targets, databases, attacker, gateway, and the presenter's
   trace intake `10.68.0.10:8079`.
 - `control` (internal, `10.66.0.0/24`): presenter `10.66.0.10` and resetter `10.66.0.20:7000` only.
-- Gateway ports 8080 and 8090 deny `nordvik` and `control` sources and require
-  `Host: 127.0.0.1:<port>`; 8090 also refuses any WebSocket `Origin` but its own.
+- The internal networks have `com.docker.network.bridge.inhibit_ipv4: "true"`: no host address on
+  their bridges, so no container can connect to the host. Keep it (containment test checks it).
+- Gateway ports 8080 and 8090 deny `nordvik` and `control` sources, require
+  `Host: 127.0.0.1:<port>` and refuse `Sec-Fetch-Site: cross-site`; 8090 also refuses any WebSocket
+  `Origin` but its own and sends `frame-ancestors http://127.0.0.1:<PRESENTER_PORT>`.
+- The attacker box can reach the presenter's public app on `front` (accepted: it is
+  operator-controlled, see SECURITY.md). Running untrusted payloads on it needs a `front` split first.
 
 ## Rules specific to this repo
 
@@ -102,7 +111,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   - Only `resetter` mounts the Docker socket. It restarts only containers labelled
     `nordvik.resettable=true` AND `com.docker.compose.project=$COMPOSE_PROJECT_NAME` (checked in
     the Engine filter and again on the response). Its only endpoint is `POST /reset` on
-    `10.66.0.20:7000`; it runs as `node` with the socket's group (`DOCKER_SOCKET_GID`, default 0).
+    `10.66.0.20:7000`; it runs as `node` with the socket's group (`DOCKER_SOCKET_GID`, default 0;
+    on Linux `$(stat -c %g /var/run/docker.sock)`, as `stack.yml` does). It pings the socket at
+    startup and in its healthcheck.
   - The trace intake accepts unauthenticated events from `nordvik` by design: it validates them,
     accepts only known variants from the owning service, and renders them as text.
 - **No fake demos.** Every variant has stack tests: the attack succeeds on Vulnerable, the bypass

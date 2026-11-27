@@ -45,9 +45,39 @@ The foundation: the contained stack, the presenter app and the first live varian
 - Tests in four tiers: unit tests, the static containment test (both on every push), stack tests
   and Chromium browser tests against the running stack (nightly or on demand in CI).
 - Dependabot also keeps the Docker base images and the Compose images up to date.
-- Design agreed: a presenter app with real attacks on a containerised fictional company,
-  all ten categories at full depth (see docs/superpowers/specs/).
+- No container can connect to a service on the host: the internal networks give the host no address
+  on their bridges (`inhibit_ipv4`). `internal: true` alone still let a target reach a listener on
+  the Docker host through the bridge's gateway address. The runtime test now proves this with real
+  listeners instead of a name that doesn't resolve.
+- The gateway refuses cross-site requests (`Sec-Fetch-Site`) on the presenter and terminal ports, and
+  only the presenter may frame the attacker terminal (`frame-ancestors`, following `PRESENTER_PORT`).
+  Stack tests now prove the Host, WebSocket Origin, Sec-Fetch-Site and framing guards at runtime.
+- The resetter checks that it can use the Docker socket at startup and in its healthcheck, so a wrong
+  `DOCKER_SOCKET_GID` fails at `docker compose up` instead of at the first Reset. The README explains
+  the setting on Linux, and the nightly stack workflow sets it.
+- Ending the attacker shell (`exit`, Ctrl-D) no longer kills the terminal: a reconnect starts a new
+  shell, and Send does too.
+- Reset is safer and clearer: the confirmation opens on Cancel, so a stray R and Enter can't reset
+  the lab; a successful reset clears the trace strip (also after a reload); a reset that outlasts the
+  presenter's wait says it may still finish, and the wait now covers the resetter's worst case; a
+  page whose target was down reloads after the reset.
+- After Send, focus moves into the attacker terminal, so Enter runs the command instead of sending it
+  again. Send's errors say what went wrong (text not allowed, refused, terminal unreachable), and the
+  presenter and the attacker share one 4096-character limit.
+- The Attacker pane says when the attacker box isn't running, with the command to start it, and shows
+  "Connecting to the attacker terminal…" until the terminal loads.
+- On the Demo step the panes, the trace strip and Reset fit the window (also in projector mode), so
+  the trace and Reset stay in view.
+- Long lines in the Fix step's diff and in code blocks wrap instead of being cut off on small screens,
+  and text links have 44 px touch targets.
+- The trace strip reconnects after the browser's back/forward cache and ignores events with an
+  impossible time. Lesson files saved with a byte order mark load. Health probes never follow
+  redirects. The Nordvik targets' buttons are readable in dark mode (contrast above 4.5:1). The
+  gateway re-resolves restarted targets every 2 s. `.gitattributes` keeps LF line endings for the
+  files the containers use.
 
 ## 0.1.0 (2026-11-27)
 
 - Project created.
+- Design agreed: a presenter app with real attacks on a containerised fictional company,
+  all ten categories at full depth (see docs/superpowers/specs/).

@@ -14,8 +14,17 @@ export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
 }
 
+// Only objects issued by html() or raw() are trusted; a look-alike {__html} (e.g. parsed JSON) is not.
+const issued = new WeakSet<object>();
+
+function issue(markup: string): SafeHtml {
+  const safe = Object.freeze({ __html: markup });
+  issued.add(safe);
+  return safe;
+}
+
 function isSafeHtml(v: unknown): v is SafeHtml {
-  return typeof v === "object" && v !== null && "__html" in v && typeof v.__html === "string";
+  return typeof v === "object" && v !== null && issued.has(v);
 }
 
 function render(value: unknown): string {
@@ -31,10 +40,10 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): SafeH
   values.forEach((v, i) => {
     out += render(v) + strings[i + 1]!;
   });
-  return { __html: out };
+  return issue(out);
 }
 
 /** Marks a string as trusted HTML. Only for output of content/render.ts. */
 export function raw(trustedHtml: string): SafeHtml {
-  return { __html: trustedHtml };
+  return issue(trustedHtml);
 }

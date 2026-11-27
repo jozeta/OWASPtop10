@@ -20,6 +20,20 @@ test("null, undefined and numbers render sensibly; raw passes through", () => {
   assert.equal(escapeHtml("<>"), "&lt;&gt;");
 });
 
+test("plain objects with __html are escaped, never passed through", () => {
+  const spoof = JSON.parse('{"__html":"<img src=x onerror=alert(1)>"}');
+  const out = html`<p>${spoof}</p>`.__html;
+  assert.ok(!out.includes("<img"));
+  const copy = { ...html`<b>x</b>` };
+  assert.ok(!html`${copy}`.__html.includes("<b>"));
+  assert.ok(!html`${[spoof]}`.__html.includes("<img"));
+});
+
+test("genuine html() and raw() outputs, alone or in arrays, pass through", () => {
+  assert.equal(html`${html`<b>x</b>`}`.__html, "<b>x</b>");
+  assert.equal(html`${[raw("<i>"), html`<u>`]}`.__html, "<i><u>");
+});
+
 test("plain strings in arrays are escaped", () => {
   assert.equal(html`${["<a>", "b"]}`.__html, "&lt;a&gt;b");
 });

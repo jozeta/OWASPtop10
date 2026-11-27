@@ -84,7 +84,10 @@ they exist.
   - Targets, victim and attacker sit on an `internal: true` network: no internet, no host route.
   - Target containers are read-only with `tmpfs` scratch space, `no-new-privileges` and minimal
     capabilities. Only `attacker` gets `NET_RAW`/`NET_ADMIN`.
-  - Only `resetter` gets the Docker socket, and it can only restart containers labelled `nordvik`.
+  - Only `resetter` gets the Docker socket, and it can only restart containers labelled
+    `nordvik.resettable=true` AND `com.docker.compose.project=$COMPOSE_PROJECT_NAME` (checked in the
+    Engine filter and again on the response). Its only endpoint is `POST /reset` on `10.66.0.20:7000`
+    (`control`); it runs as `node` with the socket's group (`DOCKER_SOCKET_GID`, default 0).
 - **No fake demos.** Every variant has tests: the attack succeeds on Vulnerable, the bypass succeeds
   on Naive (the plain attack fails there), and both fail on Fixed. Write the failing test first.
 - **Fake secrets** in seeds use obviously fake formats that secret scanners don't match (e.g.

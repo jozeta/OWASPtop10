@@ -23,9 +23,11 @@ interface Service {
   labels?: Record<string, string>;
   networks?: Record<string, { ipv4_address?: string } | null> | string[];
   volumes?: Volume[];
+  user?: string;
+  environment?: Record<string, string | null>;
 }
 interface Net { internal?: boolean; ipam?: { config?: { subnet?: string }[] } }
-interface Compose { services: Record<string, Service>; networks: Record<string, Net> }
+interface Compose { name: string; services: Record<string, Service>; networks: Record<string, Net> }
 
 // Capabilities a contained target may add back after `cap_drop: [ALL]`. Empty by default.
 // Extend an entry only with a comment saying why (e.g. "mysql: CHOWN/SETUID to drop to the mysql user").
@@ -169,4 +171,11 @@ test("only the resetter mounts the Docker socket or the runtime directories", ()
     }
   }
   assert.ok(svc("resetter").volumes?.some((v) => v.source === "/var/run/docker.sock"));
+});
+
+test("the resetter runs as a non-root user and is scoped to this Compose project", () => {
+  const r = svc("resetter");
+  assert.ok(r.user && !/^(root|0)(:|$)/.test(r.user), `resetter user ${r.user}`);
+  assert.equal(r.environment?.["COMPOSE_PROJECT_NAME"], compose.name, "resetter project scope");
+  assert.notEqual(r.labels?.["nordvik.resettable"], "true", "the resetter cannot restart itself");
 });

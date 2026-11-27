@@ -5,6 +5,7 @@ import { loadConfig } from "./config.ts";
 import { ContentError } from "./content/parse.ts";
 import { loadCatalog } from "./content/load.ts";
 import { checkServices } from "./health.ts";
+import { createResetClient } from "./reset.ts";
 import { TraceStore } from "./trace/store.ts";
 
 const rootPackageJson = fileURLToPath(new URL("../../package.json", import.meta.url));
@@ -28,7 +29,7 @@ const deps: Deps = {
   catalog,
   traces: new TraceStore(),
   health: () => checkServices(config.services),
-  reset: notYet("Reset"),
+  reset: createResetClient(config.resetterUrl, config.services, catalog),
   sendKeys: notYet("Sending to the terminal"),
 };
 

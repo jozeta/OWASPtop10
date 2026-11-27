@@ -67,8 +67,12 @@ and then you open the presenter app at its `127.0.0.1` address.
 
 ## Configuration
 
-(Every setting, what it does and its default, once there are any. Planned: published ports, which
-category profiles to start, the victim bot's schedule, projector mode.)
+(More settings are planned: published ports, which category profiles to start, the victim bot's
+schedule, projector mode.)
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `DOCKER_SOCKET_GID` | `0` | The group id of the Docker socket, added to the resetter's non-root user so it can restart demo containers. Docker Desktop's socket is `root:root`, hence `0`. On a Linux host, set it to `stat -c %g /var/run/docker.sock`. |
 
 ## How to
 

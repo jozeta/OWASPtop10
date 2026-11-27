@@ -4,6 +4,10 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- Reset works: the presenter's Reset restarts a variant's system (database first, so it reseeds)
+  and waits until it is healthy again. A second Reset while one runs is refused. The resetter only
+  ever restarts containers labelled `nordvik.resettable=true` in this Compose project, and runs as a
+  non-root user (`DOCKER_SOCKET_GID` sets the socket's group).
 - Nordvik customer portal (Express and PostgreSQL, seeded customers and invoices) and intranet
   (PHP on Apache, staff directory) skeletons, both contained with no added capabilities. No
   vulnerabilities in them yet.

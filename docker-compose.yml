@@ -5,8 +5,8 @@
 #    presenter's public listener, the attacker's shell or the resetter;
 #  - targets and databases are read-only, drop all capabilities and are resettable;
 #  - only `resetter` mounts the Docker socket; only `attacker` has NET_RAW / NET_ADMIN.
-# attacker and resetter are placeholders (a tiny HTTP stub on
-# the right port) until their tasks land; their security settings are already final.
+# attacker is a placeholder (a tiny HTTP stub on the right port) until its task lands; its
+# security settings are already final.
 name: owasptop10
 
 x-stub-server: &stub-server
@@ -213,17 +213,26 @@ services:
       <<: *health
 
   resetter:
-    <<: [*stub-server, *locked]
+    build:
+      context: resetter
+    <<: *locked
     user: "node"
+    # The Docker socket's group, so `node` can use it without running as root. Docker Desktop's
+    # socket is root:root 0660, hence the default 0; on a Linux host set DOCKER_SOCKET_GID to the
+    # `docker` group's id (`stat -c %g /var/run/docker.sock`).
+    group_add: ["${DOCKER_SOCKET_GID:-0}"]
     environment:
-      STUB_PORT: "7000"
+      # Scopes every lookup to this project's containers (Compose sets it, also for `-p`).
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME:-owasptop10}
+      RESETTER_LISTEN: 10.66.0.20:7000
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     networks:
       control:
         ipv4_address: 10.66.0.20
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:7000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      # Any HTTP answer (every path but POST /reset is a 404) means the server is up.
+      test: ["CMD", "node", "-e", "fetch('http://10.66.0.20:7000/').then(()=>process.exit(0),()=>process.exit(1))"]
       <<: *health
 
 networks:

@@ -1,0 +1,127 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createResetClient } from "../../presenter/src/reset.ts";
+import { createPublicApp } from "../../presenter/src/app.ts";
+import { loadConfig } from "../../presenter/src/config.ts";
+import { loadCatalog } from "../../presenter/src/content/load.ts";
+import { FIXTURE_CONTENT, ROOT_PACKAGE_JSON, listen, makeDeps } from "../helpers/presenter.ts";
+
+const services = loadConfig({}, ROOT_PACKAGE_JSON).services;
+const catalog = await loadCatalog(FIXTURE_CONTENT);
+const RESETTER = "http://10.66.0.20:7000";
+const FAST = { pollMs: 1, healthTimeoutMs: 50 };
+
+interface Call { url: string; init?: RequestInit }
+
+/** A fake fetch: the resetter answers `resetter(body)`, health URLs answer `healthy(url)`. */
+function fakeFetch(opts: { resetter?: (body: unknown) => Promise<Response> | Response; healthy?: (url: string) => boolean } = {}) {
+  const calls: Call[] = [];
+  const impl = (async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    calls.push({ url, init });
+    if (url.startsWith(RESETTER)) {
+      const body = JSON.parse(String(init?.body)) as { services: string[] };
+      return opts.resetter ? opts.resetter(body) : Response.json({ restarted: body.services });
+    }
+    return new Response("ok", { status: (opts.healthy?.(url) ?? true) ? 200 : 503 });
+  }) as unknown as typeof fetch;
+  return { impl, calls, resetCalls: () => calls.filter((c) => c.url.startsWith(RESETTER)) };
+}
+
+test("variant sqli-auth-bypass resets its target's database, then the target", async () => {
+  const f = fakeFetch();
+  const reset = createResetClient(RESETTER, services, catalog, f.impl, FAST);
+  assert.deepEqual(await reset({ kind: "variant", id: "sqli-auth-bypass" }), { restarted: ["mysql", "shop"] });
+  const [call] = f.resetCalls();
+  assert.equal(call!.url, `${RESETTER}/reset`);
+  assert.equal(call!.init?.method, "POST");
+  assert.equal(new Headers(call!.init?.headers).get("content-type"), "application/json");
+  assert.deepEqual(JSON.parse(String(call!.init?.body)), { services: ["mysql", "shop"] });
+  assert.ok(f.calls.some((c) => c.url === "http://shop:3000/healthz"), "waits for the shop's health");
+});
+
+test("service and all scopes send their services in database-first order", async () => {
+  const f = fakeFetch();
+  const reset = createResetClient(RESETTER, services, catalog, f.impl, FAST);
+  await reset({ kind: "service", name: "intranet" });
+  await reset({ kind: "service", name: "portal" });
+  await reset({ kind: "all" });
+  assert.deepEqual(
+    f.resetCalls().map((c) => JSON.parse(String(c.init?.body))),
+    [{ services: ["intranet"] }, { services: ["postgres", "portal"] }, { services: ["mysql", "shop", "postgres", "portal", "intranet"] }],
+  );
+});
+
+test("two overlapping calls: the second rejects with status 409", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const f = fakeFetch({ resetter: async (body) => (await gate, Response.json({ restarted: (body as { services: string[] }).services })) });
+  const reset = createResetClient(RESETTER, services, catalog, f.impl, FAST);
+  const first = reset({ kind: "variant", id: "sqli-auth-bypass" });
+  await assert.rejects(reset({ kind: "service", name: "portal" }), (err: unknown) => (err as { status?: number }).status === 409);
+  release();
+  await first;
+  assert.equal(f.resetCalls().length, 1);
+  // Once the first is done, the next reset runs.
+  await reset({ kind: "service", name: "portal" });
+});
+
+test("an unknown service or variant rejects with 400 before any fetch", async () => {
+  const f = fakeFetch();
+  const reset = createResetClient(RESETTER, services, catalog, f.impl, FAST);
+  for (const scope of [{ kind: "service", name: "gateway" }, { kind: "variant", id: "no-such-variant" }] as const) {
+    await assert.rejects(reset(scope), (err: unknown) => (err as { status?: number }).status === 400);
+  }
+  assert.equal(f.calls.length, 0);
+});
+
+test("resetter refusals and outages reject with 409 for busy and 502 otherwise", async () => {
+  const cases: [() => Response, number][] = [
+    [() => Response.json({ error: "already resetting" }, { status: 409 }), 409],
+    [() => Response.json({ error: "not resettable: shop" }, { status: 404 }), 502],
+    [() => Response.json({ error: "engine down" }, { status: 502 }), 502],
+    [() => Response.json({ nope: 1 }), 502],
+    [
+      () => {
+        throw new TypeError("fetch failed");
+      },
+      502,
+    ],
+  ];
+  for (const [answer, status] of cases) {
+    const reset = createResetClient(RESETTER, services, catalog, fakeFetch({ resetter: answer }).impl, FAST);
+    await assert.rejects(reset({ kind: "service", name: "intranet" }), (err: unknown) => (err as { status?: number }).status === status);
+  }
+});
+
+test("a target that stays unhealthy after the restart rejects, and the client is free again", async () => {
+  let healthy = false;
+  const f = fakeFetch({ healthy: () => healthy });
+  const reset = createResetClient(RESETTER, services, catalog, f.impl, FAST);
+  await assert.rejects(reset({ kind: "variant", id: "sqli-auth-bypass" }), /not healthy/);
+  healthy = true;
+  assert.deepEqual(await reset({ kind: "variant", id: "sqli-auth-bypass" }), { restarted: ["mysql", "shop"] });
+});
+
+test("POST /api/reset passes 409 and 400 through and maps other failures to 502", async () => {
+  const errors: [unknown, number][] = [
+    [Object.assign(new Error("Already resetting"), { status: 409 }), 409],
+    [Object.assign(new Error("unknown service"), { status: 400 }), 400],
+    [Object.assign(new Error("odd"), { status: 418 }), 502],
+    [new Error("resetter unreachable"), 502],
+  ];
+  for (const [err, status] of errors) {
+    const deps = await makeDeps({ reset: () => Promise.reject(err) });
+    const app = await listen(createPublicApp(deps));
+    try {
+      const r = await fetch(`${app.base}/api/reset`, {
+        method: "POST",
+        headers: { origin: deps.config.presenterOrigin, "content-type": "application/json" },
+        body: JSON.stringify({ scope: { kind: "all" } }),
+      });
+      assert.equal(r.status, status, String(err));
+    } finally {
+      await app.close();
+    }
+  }
+});

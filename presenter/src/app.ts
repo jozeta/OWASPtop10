@@ -133,7 +133,9 @@ export function createPublicApp(deps: Deps): express.Express {
     try {
       res.json(await deps.reset(scope));
     } catch (err) {
-      res.status(502).json({ error: err instanceof Error ? err.message : "reset failed" });
+      // 409: a reset is already running; 400: nothing to reset under that name; anything else: 502.
+      const status = (err as { status?: unknown } | null)?.status;
+      res.status(status === 409 || status === 400 ? status : 502).json({ error: err instanceof Error ? err.message : "reset failed" });
     }
   });
 

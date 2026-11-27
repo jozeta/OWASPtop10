@@ -1,0 +1,6 @@
+{
+  "permissions": {
+    "allow": ["Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git branch:*)", "Bash(ls:*)", "Bash(claude-check:*)", "Bash(npm test:*)", "Bash(npm run:*)", "Bash(node --test:*)", "Bash(node --check:*)", "Bash(npx tsc:*)"],
+    "deny": ["Read(./.env)", "Read(./.env.*)", "Read(./**/*.pem)", "Read(./**/*.key)"]
+  }
+}

@@ -1,0 +1,24 @@
+# --- Baseline: macOS, Claude Code and secrets ---
+.DS_Store
+._*
+.claude/settings.local.json
+.remember/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Node
+node_modules/
+dist/
+coverage/
+*.log
+.npm/

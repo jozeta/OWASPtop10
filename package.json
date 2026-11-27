@@ -1,0 +1,17 @@
+{
+  "name": "owasptop10",
+  "version": "0.1.0",
+  "private": true,
+  "description": "create a web app to demo and teach owasp top 10 2021, use this old app that i created for a reference /Users/zeta/Library/Mobile Documents/com~apple~CloudDocs/Code/VisualStudio/OWASP",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test ",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "eslint-plugin-no-unsanitized": "^4.1.4"
+  }
+}

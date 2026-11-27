@@ -27,7 +27,7 @@ const deps: Deps = {
   config,
   catalog,
   traces: new TraceStore(),
-  health: () => checkServices(config.services),
+  health: () => checkServices([...config.services, { name: "attacker", healthUrl: config.attackerHealthUrl }]),
   reset: createResetClient(config.resetterUrl, config.services, catalog),
   sendKeys: createKeysClient(config.keysUrl),
 };

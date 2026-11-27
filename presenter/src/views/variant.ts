@@ -16,6 +16,8 @@ export interface VariantViewData {
   step: number;
   mode: Mode;
   running: boolean;
+  /** false when the attacker box didn't answer its health check */
+  attackerRunning: boolean;
   /** null when the source files could not be read (only used on the Fix step) */
   diff: DiffLine[] | null;
 }
@@ -29,8 +31,8 @@ function href(id: string, step: number, mode: Mode): string {
 }
 
 function notRunning(label: string, service: string): SafeHtml {
-  return html`<div class="victim-down" role="status">
-<p class="victim-down-title">The ${label} isn't running.</p>
+  return html`<div class="pane-down" role="status">
+<p class="pane-down-title">The ${label} isn't running.</p>
 <p>Start it from the project folder:</p>
 <figure class="cmd" data-where="host"><pre><code>docker compose up -d ${service}</code></pre><figcaption><button type="button" data-copy>Copy</button></figcaption></figure>
 </div>`;
@@ -79,6 +81,10 @@ export function variantView(d: VariantViewData): SafeHtml {
   const victim = d.running
     ? html`<iframe data-victim data-variant="${meta.id}" data-entry="${meta.entry}" data-origin="${d.config.origins[meta.target]}" src="${victimUrl(d.config.origins[meta.target], meta.id, mode, meta.entry)}" title="The ${label}, in ${MODE_LABELS[mode].toLowerCase()} mode" referrerpolicy="no-referrer"></iframe>`
     : notRunning(label, meta.target);
+  // The client sets src from data-src once it listens for "load", so the placeholder can't miss it.
+  const terminal = d.attackerRunning
+    ? html`<p class="frame-loading" data-terminal-loading>Connecting to the attacker terminal…</p><iframe data-terminal data-src="${d.config.origins.terminal}/" title="Attacker terminal: a Kali Linux shell on the lab network" referrerpolicy="no-referrer"></iframe>`
+    : notRunning("attacker box", "attacker");
 
   return html`<section class="page lesson">
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/c/${meta.category}">${d.category.id} ${d.category.name}</a><span class="crumb-here">${meta.vulnerability}</span></nav>
@@ -104,7 +110,7 @@ ${showVictim
 </div>
 <div class="pane pane-attacker">
 <div class="pane-head"><span class="pane-dot pane-dot-attacker" aria-hidden="true"></span><h2 class="pane-title">Attacker <span class="pane-sub">Kali terminal</span></h2></div>
-<div class="terminal-frame"><iframe data-terminal src="${d.config.origins.terminal}/" title="Attacker terminal: a Kali Linux shell on the lab network" referrerpolicy="no-referrer"></iframe></div>
+<div class="terminal-frame">${terminal}</div>
 </div>
 <section class="trace" aria-labelledby="trace-title"><h3 class="trace-title" id="trace-title">What the ${label} did</h3><ol class="trace-rows" data-trace data-variant="${meta.id}"></ol><p class="trace-empty" data-trace-empty>Nothing yet. Run the attack and the ${label}'s queries show up here.</p></section>
 ${resetControl(meta.id, label)}

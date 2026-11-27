@@ -86,7 +86,7 @@ test("variant page shows the victim iframe, the mode switch and command figures"
 
 test("step 2 shows the Attacker pane: a titled terminal iframe on the terminal origin", async () => {
   const { body } = await get(srv.base, "/v/sqli-auth-bypass?step=2");
-  assert.match(body, /<iframe [^>]*data-terminal[^>]*src="http:\/\/127\.0\.0\.1:8090\/"/);
+  assert.match(body, /<iframe [^>]*data-terminal[^>]*data-src="http:\/\/127\.0\.0\.1:8090\/"/);
   assert.match(body, /<iframe [^>]*data-terminal[^>]*title="Attacker terminal/);
   assert.match(body, /<h2 class="pane-title">Attacker/);
   assert.doesNotMatch((await get(srv.base, "/v/sqli-auth-bypass?step=1")).body, /data-terminal/);

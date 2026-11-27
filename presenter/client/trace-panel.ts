@@ -5,8 +5,9 @@ import { MODES, TRACE_KINDS } from "../../packages/trace/src/types.ts";
 import type { TraceEvent } from "../../packages/trace/src/types.ts";
 
 const MAX_ROWS = 200;
+const MAX_DATE_MS = 8.64e15;
 
-function parse(data: string): TraceEvent | null {
+export function parseTraceData(data: string): TraceEvent | null {
   let v: unknown;
   try {
     v = JSON.parse(data);
@@ -17,7 +18,8 @@ function parse(data: string): TraceEvent | null {
   const o = v as Record<string, unknown>;
   if (typeof o["service"] !== "string" || typeof o["variant"] !== "string" || typeof o["detail"] !== "string") return null;
   if (!(MODES as readonly unknown[]).includes(o["mode"]) || !(TRACE_KINDS as readonly unknown[]).includes(o["kind"])) return null;
-  if (typeof o["at"] !== "number" || !Number.isFinite(o["at"])) return null;
+  // A Date holds at most ±8.64e15 ms; beyond that toISOString() throws.
+  if (typeof o["at"] !== "number" || !(Math.abs(o["at"]) <= MAX_DATE_MS)) return null;
   return o as unknown as TraceEvent;
 }
 
@@ -39,31 +41,53 @@ function row(ev: TraceEvent): HTMLLIElement {
   return li;
 }
 
+let clearList: (() => void) | null = null;
+
+/** Empties the strip (after a successful Reset: the server has dropped the history too). */
+export function clearTrace(): void {
+  clearList?.();
+}
+
 export function initTrace(): void {
   const list = document.querySelector<HTMLOListElement>("ol[data-trace][data-variant]");
   const variant = list?.dataset["variant"];
   if (!list || !variant) return;
   const empty = document.querySelector<HTMLElement>("[data-trace-empty]");
-  const source = new EventSource(`/api/trace/${encodeURIComponent(variant)}`);
-  // After a dropped connection EventSource reconnects and the server replays its recent events,
-  // so the first message after an error starts the list afresh instead of duplicating rows.
-  let replaying = false;
+  clearList = () => {
+    list.replaceChildren();
+    if (empty) empty.hidden = false;
+  };
+  let source: EventSource | null = null;
 
-  source.addEventListener("message", (m) => {
-    const ev = parse(String(m.data));
-    if (!ev || ev.variant !== variant) return;
-    if (replaying) {
-      list.replaceChildren();
-      replaying = false;
-    }
-    const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 8;
-    list.append(row(ev));
-    while (list.childElementCount > MAX_ROWS) list.firstElementChild?.remove();
-    if (empty) empty.hidden = true;
-    if (atBottom) list.scrollTop = list.scrollHeight;
+  const open = () => {
+    source?.close();
+    const es = new EventSource(`/api/trace/${encodeURIComponent(variant)}`);
+    source = es;
+    // The server sends its recent history first on every (re)connect, so the first message after
+    // an error or a fresh open starts the list afresh instead of duplicating rows.
+    let replaying = true;
+    es.addEventListener("message", (m) => {
+      const ev = parseTraceData(String(m.data));
+      if (!ev || ev.variant !== variant) return;
+      if (replaying) {
+        list.replaceChildren();
+        replaying = false;
+      }
+      const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 8;
+      list.append(row(ev));
+      while (list.childElementCount > MAX_ROWS) list.firstElementChild?.remove();
+      if (empty) empty.hidden = true;
+      if (atBottom) list.scrollTop = list.scrollHeight;
+    });
+    es.addEventListener("error", () => {
+      replaying = true;
+    });
+  };
+
+  open();
+  window.addEventListener("pagehide", () => source?.close());
+  // Restored from the back/forward cache: the stream was closed on pagehide, so open it again.
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) open();
   });
-  source.addEventListener("error", () => {
-    replaying = true;
-  });
-  window.addEventListener("pagehide", () => source.close());
 }

@@ -19,6 +19,8 @@ export interface Config {
   targetsDir: string;
   resetterUrl: string;
   keysUrl: string;
+  /** The attacker's terminal (ttyd) on `front`, probed as the `attacker` entry of /api/status. */
+  attackerHealthUrl: string;
   version: string;
   services: ServiceInfo[];
 }
@@ -52,6 +54,7 @@ export function loadConfig(env: Record<string, string | undefined>, rootPackageJ
     targetsDir: resolve(root, env["TARGETS_DIR"] || "targets"),
     resetterUrl: env["RESETTER_URL"] || "http://10.66.0.20:7000",
     keysUrl: env["KEYS_URL"] || "http://10.67.0.20:7001",
+    attackerHealthUrl: env["ATTACKER_HEALTH_URL"] || "http://10.67.0.20:7681/",
     version,
     services: [
       { name: "shop", label: "shop", healthUrl: "http://shop:3000/healthz", resetWith: ["mysql"] },

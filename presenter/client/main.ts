@@ -1,4 +1,4 @@
-// Presenter client entry: wires the deck, the mode switch, copy/send, the trace strip, Reset,
+// Presenter client entry: wires the deck, the mode switch, copy/send, the trace strip, the terminal frame, Reset,
 // projector mode and the keyboard shortcuts. Loaded as a module (deferred), so the DOM is ready.
 import { announce } from "./announce.ts";
 import { copyCurrent, initCopy, toggleHint } from "./copy.ts";
@@ -7,6 +7,7 @@ import { initReset, requestReset } from "./reset.ts";
 import { actionFor, shouldHandleShortcut } from "./shortcuts.ts";
 import type { ShortcutAction } from "./shortcuts.ts";
 import { initSwitch, setMode } from "./switch.ts";
+import { initTerminalFrame } from "./terminal-frame.ts";
 import { initTrace } from "./trace-panel.ts";
 
 const PROJECTOR_KEY = "owasptop10.projector";
@@ -79,5 +80,6 @@ initProjector();
 initSwitch();
 initCopy();
 initTrace();
+initTerminalFrame();
 initReset();
 document.addEventListener("keydown", onKey);

@@ -2,6 +2,7 @@
 // variant's target. While a reset runs the button stays live: pressing it again asks the server,
 // which answers 409 and the page says "Already resetting".
 import { announce } from "./announce.ts";
+import { clearTrace } from "./trace-panel.ts";
 
 interface Parts {
   button: HTMLButtonElement;
@@ -32,7 +33,8 @@ function openConfirm(): void {
   if (!parts) return;
   parts.confirm.hidden = false;
   parts.button.setAttribute("aria-expanded", "true");
-  parts.yes.focus();
+  // Never the destructive button: a stray R followed by Enter must not reset the lab.
+  parts.cancel.focus();
 }
 
 async function errorText(r: Response): Promise<string> {
@@ -64,14 +66,20 @@ async function post(): Promise<void> {
       announce("Already resetting");
       return;
     }
+    if (r.status === 504) {
+      setStatus("busy", "The reset is taking longer than expected; it may still finish.");
+      return;
+    }
     if (!r.ok) {
       setStatus("error", `Reset failed: ${await errorText(r)}.`);
       return;
     }
     if (!first) return;
     setStatus("done", "Reset done. The lab is back to its starting state.");
+    clearTrace();
     const frame = document.querySelector<HTMLIFrameElement>("iframe[data-victim]");
     if (frame) frame.setAttribute("src", frame.src); // setting src again reloads the frame
+    else location.reload(); // the target was down when the page loaded: show it running now
   } catch {
     setStatus("error", "Reset failed: the presenter didn't answer.");
   } finally {
@@ -90,7 +98,7 @@ export function requestReset(): boolean {
     return true;
   }
   if (parts.confirm.hidden) openConfirm();
-  else parts.yes.focus();
+  else parts.cancel.focus();
   return true;
 }
 

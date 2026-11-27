@@ -6,11 +6,18 @@ import { checkServices } from "./health.ts";
 
 export type ResetScope = { kind: "all" } | { kind: "service"; name: string } | { kind: "variant"; id: string };
 
+/**
+ * How long the presenter waits for the resetter, per service it restarts: the resetter restarts
+ * services one after another, each with one Docker restart call (up to 30 s) and up to 90 s to be
+ * running and healthy again, plus a margin.
+ */
+export const RESET_BUDGET_PER_SERVICE_MS = 130_000;
+
 export interface ResetResult {
   restarted: string[];
 }
 
-/** `status` is the HTTP status the presenter should answer with (400, 409 or 502). */
+/** `status` is the HTTP status the presenter should answer with (400, 409, 502 or 504). */
 export class ResetError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -23,7 +30,7 @@ export interface ResetClientOptions {
   /** How long a restarted system may take to answer its health check (default 90 s). */
   healthTimeoutMs?: number;
   pollMs?: number;
-  /** How long the resetter itself may take (default 150 s). */
+  /** How long the resetter itself may take (default RESET_BUDGET_PER_SERVICE_MS per restarted service). */
   requestTimeoutMs?: number;
 }
 
@@ -61,7 +68,6 @@ export function createResetClient(
 ): (scope: ResetScope) => Promise<ResetResult> {
   const healthTimeoutMs = opts.healthTimeoutMs ?? 90_000;
   const pollMs = opts.pollMs ?? 1000;
-  const requestTimeoutMs = opts.requestTimeoutMs ?? 150_000;
   const endpoint = new URL("/reset", resetterUrl).href;
   let running = false;
 
@@ -81,15 +87,18 @@ export function createResetClient(
   async function run(targets: ServiceInfo[]): Promise<ResetResult> {
     // Databases before the apps that use them; the resetter restarts in this order.
     const names = [...new Set(targets.flatMap((t) => [...t.resetWith, t.name]))];
+    const signal = AbortSignal.timeout(opts.requestTimeoutMs ?? names.length * RESET_BUDGET_PER_SERVICE_MS);
     let res: Response;
     try {
       res = await fetchImpl(endpoint, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ services: names }),
-        signal: AbortSignal.timeout(requestTimeoutMs),
+        signal,
       });
     } catch {
+      // Our own deadline passed: the resetter may well still be restarting the containers.
+      if (signal.aborted) throw new ResetError(504, "The reset is taking longer than expected; it may still finish");
       throw new ResetError(502, "the resetter is unreachable");
     }
     if (res.status === 409) throw new ResetError(409, "Already resetting");

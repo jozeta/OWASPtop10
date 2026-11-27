@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { ORIGINS } from "../stack/helpers.ts";
+import { ORIGINS, compose, waitHealthy } from "../stack/helpers.ts";
 
 const PAGE = "/v/sqli-auth-bypass";
 const PAYLOAD = "admin' -- -";
@@ -67,10 +67,13 @@ test.describe("variant page", () => {
     expect(await page.evaluate(() => window.getSelection()?.toString().replace(/\n+$/, ""))).toBe(expected);
   });
 
-  test("reset confirms, shows progress, then done; a second press says already resetting", async ({ page }) => {
+  test("reset confirms, shows progress, then done; a second press says already resetting; the trace is cleared", async ({ page }) => {
     await page.goto(`${PAGE}?step=2`);
     const status = page.locator("[data-reset-status]");
     const dialog = page.locator("[data-reset-confirm]");
+    const trace = page.locator("ol[data-trace]");
+    await login(page, PAYLOAD);
+    await expect(trace).toContainText(PAYLOAD);
 
     await page.locator("button[data-reset]").click();
     await expect(dialog).toBeVisible();
@@ -88,5 +91,27 @@ test.describe("variant page", () => {
     await expect(status).toContainText("Already resetting");
     await expect(status).toHaveAttribute("data-state", "done", { timeout: 55_000 });
     await expect(page.locator("iframe[data-victim]")).toBeVisible();
+    // The lab is back to its start, and so is the trace: on this page and after a reload.
+    await expect(trace.locator("li")).toHaveCount(0);
+    await expect(page.locator("[data-trace-empty]")).toBeVisible();
+    await page.reload();
+    await expect(page.locator("iframe[data-victim]")).toBeVisible();
+    await page.waitForTimeout(1000); // the stream replays its history right after it opens
+    await expect(trace.locator("li")).toHaveCount(0);
+  });
+
+  test("reset on a page whose target was down reloads it, so the Victim pane shows the running target", async ({ page }) => {
+    test.setTimeout(120_000);
+    expect((await compose("stop", "shop")).code).toBe(0);
+    try {
+      await page.goto(`${PAGE}?step=2`);
+      await expect(page.locator(".victim-frame")).toContainText("The shop isn't running.");
+      await page.locator("button[data-reset]").click();
+      await page.locator("[data-reset-confirm] [data-reset-yes]").click();
+      await expect(page.locator("iframe[data-victim]")).toBeVisible({ timeout: 90_000 });
+    } finally {
+      await compose("start", "shop");
+      await waitHealthy("shop", 90_000);
+    }
   });
 });

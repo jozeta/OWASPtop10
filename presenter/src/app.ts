@@ -12,8 +12,8 @@ import type { DiffLine } from "./diff.ts";
 import type { SafeHtml } from "./html.ts";
 import type { ResetResult, ResetScope } from "./reset.ts";
 import { requirePresenterOrigin, securityHeaders } from "./security.ts";
-import { TerminalTextError } from "./terminal.ts";
-import { traceIngest,traceStream } from "./trace/routes.ts";
+import { TerminalTextError, validateTerminalText } from "./terminal.ts";
+import { traceIngest, traceStream } from "./trace/routes.ts";
 import type { TraceStore } from "./trace/store.ts";
 import { aboutView } from "./views/about.ts";
 import { categoryView } from "./views/category.ts";
@@ -29,8 +29,6 @@ export interface Deps {
   reset: (scope: ResetScope) => Promise<ResetResult>;
   sendKeys: (text: string) => Promise<void>;
 }
-
-const MAX_SEND = 2000;
 
 const PUBLIC_DIR = fileURLToPath(new URL("../public/", import.meta.url));
 const VENDOR_DIR = fileURLToPath(new URL("../../vendor/", import.meta.url));
@@ -104,7 +102,9 @@ export function createPublicApp(deps: Deps): express.Express {
     const mode = modeRaw as Mode;
     if (!variant.meta.modes.includes(mode)) return notFound();
 
-    const running = (await deps.health())[variant.meta.target] === true;
+    const status = await deps.health();
+    const running = status[variant.meta.target] === true;
+    const attackerRunning = status["attacker"] !== false;
     let diff: DiffLine[] | null = null;
     if (STEP_NAMES[step - 1] === "Fix") {
       try {
@@ -113,7 +113,7 @@ export function createPublicApp(deps: Deps): express.Express {
         diff = null;
       }
     }
-    page(res, 200, variant.meta.title, variantView({ config, category, variant, step, mode, running, diff }), config.version);
+    page(res, 200, variant.meta.title, variantView({ config, category, variant, step, mode, running, attackerRunning, diff }), config.version);
   });
 
   app.get("/about", (_req, res) => page(res, 200, "About", aboutView(config.version), config.version));
@@ -132,17 +132,26 @@ export function createPublicApp(deps: Deps): express.Express {
     const scope = parseScope((req.body as { scope?: unknown } | undefined)?.scope, deps);
     if (!scope) return void res.status(400).json({ error: "invalid scope" });
     try {
-      res.json(await deps.reset(scope));
+      const result = await deps.reset(scope);
+      // The restarted systems are back at their seed data, so their variants' old trace rows go too.
+      const restarted = new Set(result.restarted);
+      for (const v of catalog.flatMap((c) => c.variants)) if (restarted.has(v.meta.target)) deps.traces.clear(v.meta.id);
+      res.json(result);
     } catch (err) {
-      // 409: a reset is already running; 400: nothing to reset under that name; anything else: 502.
+      // 409: a reset is already running; 400: nothing to reset under that name; 504: the resetter is
+      // still working after the presenter's budget; anything else: 502.
       const status = (err as { status?: unknown } | null)?.status;
-      res.status(status === 409 || status === 400 ? status : 502).json({ error: err instanceof Error ? err.message : "reset failed" });
+      res.status(status === 409 || status === 400 || status === 504 ? status : 502).json({ error: err instanceof Error ? err.message : "reset failed" });
     }
   });
 
   app.post("/api/terminal/send", ...guarded, async (req, res) => {
-    const text = (req.body as { text?: unknown } | undefined)?.text;
-    if (typeof text !== "string" || text.length === 0 || text.length > MAX_SEND) return void res.status(400).json({ error: "invalid text" });
+    let text: string;
+    try {
+      text = validateTerminalText((req.body as { text?: unknown } | undefined)?.text);
+    } catch (err) {
+      return void res.status(400).json({ error: err instanceof Error ? err.message : "invalid text" });
+    }
     try {
       await deps.sendKeys(text);
       res.status(204).end();

@@ -20,6 +20,11 @@ export class TraceStore {
     }
   }
 
+  /** Forgets a variant's history (after its target was reset). Live subscribers stay subscribed. */
+  clear(variant: string): void {
+    this.#events.delete(variant);
+  }
+
   recent(variant: string): TraceEvent[] {
     return [...(this.#events.get(variant) ?? [])];
   }

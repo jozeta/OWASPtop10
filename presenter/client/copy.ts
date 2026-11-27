@@ -2,6 +2,7 @@
 // and, for attacker-terminal commands, button[data-send]). Also the "current command" that C copies
 // and H points at.
 import { announce, flashLabel } from "./announce.ts";
+import { sendResultText } from "./send-status.ts";
 
 const IS_MAC = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 
@@ -36,21 +37,33 @@ async function copyFigure(fig: HTMLElement): Promise<void> {
   }
 }
 
+/** Moves focus into the attacker terminal's frame; without one, at least off the Send button. */
+function focusTerminal(button: HTMLButtonElement): void {
+  const frame = document.querySelector<HTMLIFrameElement>("iframe[data-terminal]");
+  if (frame) frame.focus();
+  if (document.activeElement === button) button.blur();
+}
+
 async function sendFigure(fig: HTMLElement, button: HTMLButtonElement): Promise<void> {
   current = fig;
   button.disabled = true;
+  let sent = false;
   try {
     const r = await fetch("/api/terminal/send", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ text: commandText(fig) }),
     });
-    flashLabel(button, r.status === 204 ? "Sent — press Enter in the terminal" : "Not sent: the terminal isn't reachable", 4000);
+    flashLabel(button, sendResultText(r.status), 4000);
+    // Sent: the presenter's next key is Enter in the terminal, so focus goes there. Left on this
+    // button, Enter would only send the text a second time.
+    if (r.status === 204) sent = true;
   } catch {
     flashLabel(button, "Not sent: the presenter didn't answer", 4000);
   } finally {
     button.disabled = false;
   }
+  if (sent) focusTerminal(button);
 }
 
 function figures(): HTMLElement[] {

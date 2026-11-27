@@ -68,9 +68,12 @@ test("with the presenter origin, reset and send reach the deps", async () => {
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), { restarted: ["shop"] });
   assert.deepEqual(resets, [{ kind: "service", name: "shop" }]);
-  const s = await post(pub.base, "/api/terminal/send", { text: "id\n" }, origin);
+  const s = await post(pub.base, "/api/terminal/send", { text: "id" }, origin);
   assert.equal(s.status, 204);
-  assert.deepEqual(keys, ["id\n"]);
+  assert.deepEqual(keys, ["id"]);
+  // A line break is refused by the route itself, before the keys service is asked.
+  assert.equal((await post(pub.base, "/api/terminal/send", { text: "id\n" }, origin)).status, 400);
+  assert.deepEqual(keys, ["id"]);
 });
 
 test("bad bodies are 400 and dep failures are 502", async () => {

@@ -140,6 +140,8 @@ function extractCommands(lines: string[]): Command[] {
 }
 
 export function parseVariant(source: string, file: string): Variant {
+  // Editors on Windows may save a UTF-8 byte order mark; it is not part of the front matter.
+  source = source.replace(/^\uFEFF/, "");
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const { data, bodyStart } = parseFrontMatter(lines, file);
   const meta = buildMeta(data, file);

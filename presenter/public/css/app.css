@@ -177,6 +177,10 @@ main { flex: 1; padding-block: 2rem 3rem; }
 .cat-summary { grid-column: 1 / -1; color: var(--muted); font-size: var(--fs-s); line-height: 1.5; margin: 0.25rem 0 1rem; }
 .cat-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; margin: 0; font-size: var(--fs-xs); }
 .cat-meta a { display: inline-flex; align-items: center; min-height: var(--touch); margin-block: calc((var(--touch) - 1.5em) / -2); position: relative; z-index: 1; }
+/* Text links get a 44 px touch target without changing the line height (as .crumbs a). */
+.cat-name a, .owasp-link, .variant-link, .prose li > a, .page-narrow p > a {
+  display: inline-flex; align-items: center; min-height: var(--touch); margin-block: calc((var(--touch) - 1.5em) / -2);
+}
 .lg .cat-link { color: var(--ink); text-decoration: none; }
 .cat-link::after { content: ""; position: absolute; inset: 0; }
 .cat-live { box-shadow: inset 0 2px 0 var(--fjord); transition: background-color var(--lg-dur-quick) var(--lg-ease-out); }
@@ -252,7 +256,20 @@ main { flex: 1; padding-block: 2rem 3rem; }
 .lesson-body:not(.with-victim) .deck { max-width: 46rem; }
 @media (min-width: 900px) {
   .lesson-body.with-victim { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2.5rem; align-items: start; }
-  .victim-panel { position: sticky; top: 1rem; }
+  /* The whole panel fits the viewport, so sticky works and the trace strip and Reset stay in view:
+     the two frames share the height left over (3:2) down to a usable minimum, and the trace
+     strip gives way first. If even the minimums don't fit (a very short window), the panel scrolls. */
+  .victim-panel {
+    position: sticky; top: 1rem; height: calc(100vh - 2rem); overflow-y: auto; box-sizing: border-box;
+    display: flex; flex-direction: column;
+  }
+  .victim-panel > .pane { display: flex; flex-direction: column; flex: 3 1 0; min-height: 12rem; }
+  .victim-panel > .pane-attacker { flex: 2 1 0; min-height: 8rem; }
+  .victim-panel .victim-frame, .victim-panel .terminal-frame { flex: 1 1 auto; min-height: 0; overflow: auto; }
+  .victim-panel .victim-frame iframe, .victim-panel .terminal-frame iframe { position: absolute; inset: 0; height: 100%; }
+  .victim-panel > .trace { flex: 0 1 auto; min-height: 5rem; display: flex; flex-direction: column; }
+  .victim-panel .trace-rows { flex: 1 1 auto; min-height: 0; max-height: 9rem; }
+  .victim-panel > .reset { flex: none; }
 }
 
 .deck-title { display: flex; align-items: baseline; gap: 0.75rem; font-family: var(--serif); font-weight: 400; font-size: var(--fs-xl); margin-bottom: 1rem; }
@@ -263,7 +280,7 @@ main { flex: 1; padding-block: 2rem 3rem; }
 .prose ul, .prose ol { padding-left: 1.25rem; margin: 0 0 1em; }
 .prose :not(pre) > code { font-size: 0.875em; padding: 0.0625rem 0.3125rem; border-radius: var(--r-s); background: var(--code-bg); }
 .prose pre:not(figure pre) {
-  margin: 0 0 1em; padding: 0.75rem 1rem; overflow-x: auto; font-size: var(--fs-s); line-height: 1.55;
+  margin: 0 0 1em; padding: 0.75rem 1rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-s); line-height: 1.55;
   background: var(--code-bg); border-radius: var(--r-m);
 }
 
@@ -282,7 +299,8 @@ figure.cmd[data-where="victim"]::before { content: "Type into the victim"; color
 figure.cmd[data-where="attacker-terminal"]::before { content: "Run in the attacker terminal"; color: var(--lingon); }
 figure.cmd[data-where="attacker-web"]::before { content: "Open on the attacker's site"; color: var(--lingon); }
 figure.cmd[data-where="host"]::before { content: "Run on this computer"; }
-figure.cmd pre { grid-row: 2; grid-column: 1 / -1; margin: 0; padding: 0.125rem 0.875rem 0.75rem; overflow-x: auto; font-size: var(--fs-s); line-height: 1.55; }
+/* Commands wrap rather than clip; Copy and Send take the text, not the wrapped lines. */
+figure.cmd pre { grid-row: 2; grid-column: 1 / -1; margin: 0; padding: 0.125rem 0.875rem 0.75rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-s); line-height: 1.55; }
 figure.cmd[data-where="attacker-terminal"] pre code::before { content: "$ "; color: var(--muted); user-select: none; }
 figure.cmd figcaption { grid-row: 1; grid-column: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.25rem; padding: 0.25rem; }
 figure.cmd button, .btn {
@@ -310,11 +328,12 @@ figure.cmd button:disabled { opacity: 0.6; cursor: progress; }
 @keyframes hint-in { from { box-shadow: 0 0 0 10px color-mix(in srgb, var(--lingon) 0%, transparent); } }
 
 .diff {
-  margin: 1.5rem 0 0; padding: 0.75rem 0; overflow-x: auto; font-size: var(--fs-s); line-height: 1.6;
+  margin: 1.5rem 0 0; padding: 0.75rem 0; font-size: var(--fs-s); line-height: 1.6;
   background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-m);
 }
-.diff code { display: block; min-width: max-content; }
-.diff-line { display: block; min-height: 1lh; padding: 0 1rem 0 2rem; position: relative; white-space: pre; }
+.diff code { display: block; }
+/* Long lines wrap (no hidden overflow); the padding keeps wrapped text clear of the +/− column. */
+.diff-line { display: block; min-height: 1lh; padding: 0 1rem 0 2rem; position: relative; white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff-line::before { position: absolute; left: 0.75rem; color: var(--muted); }
 .diff-line.add { background: color-mix(in srgb, var(--lg-ok) 12%, transparent); }
 .diff-line.add::before { content: "+"; color: var(--ok); }
@@ -322,7 +341,7 @@ figure.cmd button:disabled { opacity: 0.6; cursor: progress; }
 .diff-line.del::before { content: "−"; color: var(--lingon); }
 
 /* The victim pane: Nordvik's real page in a frame, under a hairline head with the mode switch. */
-.victim-panel { display: grid; gap: 1rem; min-width: 0; }
+.victim-panel { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
 .pane { border: 1px solid var(--rule); border-radius: var(--r-m); overflow: hidden; background: var(--sheet); }
 .pane-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.375rem 0.375rem 0.375rem 0.875rem; border-bottom: 1px solid var(--rule); }
 .pane-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--fjord); flex: none; }
@@ -344,11 +363,18 @@ figure.cmd button:disabled { opacity: 0.6; cursor: progress; }
 .victim-panel[data-current-mode="vulnerable"] .pane-dot { background: var(--lg-bad); }
 .victim-panel[data-current-mode="naive"] .pane-dot { background: var(--lg-warn); }
 .victim-panel[data-current-mode="fixed"] .pane-dot { background: var(--lg-ok); }
+.victim-frame, .terminal-frame { position: relative; }
 .victim-frame iframe { display: block; width: 100%; height: clamp(22rem, 62vh, 44rem); border: 0; background: #fbfaf7; }
 .terminal-frame iframe { display: block; width: 100%; height: clamp(14rem, 34vh, 24rem); border: 0; background: #1c1b19; }
 .pane-dot-attacker { background: var(--ink); }
-.victim-down { padding: 1.5rem 1.25rem 0.5rem; }
-.victim-down-title { font-family: var(--serif); font-size: var(--fs-l); margin-bottom: 0.25rem; }
+.pane-down { padding: 1.5rem 1.25rem 0.5rem; }
+.pane-down-title { font-family: var(--serif); font-size: var(--fs-l); margin-bottom: 0.25rem; }
+/* Until the terminal frame has loaded: a calm placeholder on the terminal's own dark surface. */
+.frame-loading {
+  position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; margin: 0;
+  font-size: var(--fs-s); color: var(--term-dim); background: #1c1b19;
+}
+.frame-loading[hidden] { display: none; }
 
 /* The trace strip: what the target did, as a terminal-like log (the dark surface). */
 .trace { border-radius: var(--r-m); background: var(--term-bg); color: var(--term-ink); overflow: hidden; border: 1px solid color-mix(in srgb, var(--term-bg) 80%, var(--rule)); }

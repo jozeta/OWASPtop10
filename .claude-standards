@@ -1,3 +1,6 @@
 # Per-app decisions and reasoned waivers for the app standards
 # (~/Desktop/code/tools/standards/STANDARDS.md). key=value, parsed, never executed.
 baseline=2026-11              # held to the full security and UX baseline (rollout rules count as important)
+design=family                 # Låda Glass, light "Birch Paper" variant (chosen from mockups 2026-11-27)
+design_decided=2026-11-27
+pwa=no                        # needs its local Docker stack and must stay on localhost

@@ -1,0 +1,158 @@
+# The Nordvik demo stack. Containment rules (checked by test/containment/compose-config.test.ts):
+#  - only `gateway` publishes ports, and only on 127.0.0.1;
+#  - `nordvik` (targets) and `control` (presenter, resetter, attacker) are internal: no internet, no host access;
+#  - targets and databases are read-only, drop all capabilities and are resettable;
+#  - only `resetter` mounts the Docker socket; only `attacker` has NET_RAW / NET_ADMIN.
+# shop, mysql, portal, postgres, intranet, attacker and resetter are placeholders (a tiny HTTP stub on
+# the right port) until their tasks land; their security settings are already final.
+name: owasptop10
+
+x-stub-server: &stub-server
+  image: node:24-slim
+  command:
+    - node
+    - -e
+    - "require('http').createServer((q,r)=>r.end('ok')).listen(+process.env.STUB_PORT,'0.0.0.0')"
+
+x-locked: &locked
+  read_only: true
+  tmpfs: ["/tmp:mode=1777"]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+x-target: &target
+  <<: [*stub-server, *locked]
+  user: "node"
+  labels:
+    nordvik.resettable: "true"
+  networks: [nordvik]
+
+x-health: &health
+  interval: 5s
+  timeout: 3s
+  retries: 12
+  start_period: 3s
+
+services:
+  gateway:
+    image: nginx:1.27-alpine
+    <<: *locked
+    user: "101:101"
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "127.0.0.1:${PRESENTER_PORT:-8080}:8080"
+      - "127.0.0.1:${SHOP_PORT:-8081}:8081"
+      - "127.0.0.1:${PORTAL_PORT:-8082}:8082"
+      - "127.0.0.1:${INTRANET_PORT:-8083}:8083"
+      - "127.0.0.1:${TERMINAL_PORT:-8090}:8090"
+    networks: [edge, nordvik, control]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      <<: *health
+    depends_on:
+      presenter:
+        condition: service_healthy
+
+  presenter:
+    build:
+      context: .
+      dockerfile: presenter/Dockerfile
+    <<: *locked
+    environment:
+      PRESENTER_PORT: ${PRESENTER_PORT:-8080}
+      SHOP_PORT: ${SHOP_PORT:-8081}
+      PORTAL_PORT: ${PORTAL_PORT:-8082}
+      INTRANET_PORT: ${INTRANET_PORT:-8083}
+      TERMINAL_PORT: ${TERMINAL_PORT:-8090}
+      CONTENT_DIR: test/fixtures/content
+      TARGETS_DIR: targets
+      RESETTER_URL: http://10.66.0.20:7000
+      KEYS_URL: http://10.66.0.10:7001
+    networks: [nordvik, control]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  shop:
+    <<: *target
+    environment:
+      STUB_PORT: "3000"
+      TRACE_ENDPOINT: http://presenter:8079/api/trace
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  mysql:
+    <<: *target
+    environment:
+      STUB_PORT: "3306"
+      MYSQL_ROOT_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3306/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  portal:
+    <<: *target
+    environment:
+      STUB_PORT: "3000"
+      TRACE_ENDPOINT: http://presenter:8079/api/trace
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  postgres:
+    <<: *target
+    environment:
+      STUB_PORT: "5432"
+      POSTGRES_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5432/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  intranet:
+    <<: *target
+    environment:
+      STUB_PORT: "8080"
+      TRACE_ENDPOINT: http://presenter:8079/api/trace
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  attacker:
+    <<: [*stub-server, *locked]
+    cap_add: [NET_RAW, NET_ADMIN]
+    user: "node"
+    environment:
+      STUB_PORT: "7681"
+    networks:
+      nordvik: {}
+      control:
+        ipv4_address: 10.66.0.10
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:7681/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  resetter:
+    <<: [*stub-server, *locked]
+    user: "node"
+    environment:
+      STUB_PORT: "7000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      control:
+        ipv4_address: 10.66.0.20
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:7000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+networks:
+  edge: {}
+  nordvik:
+    internal: true
+  control:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.66.0.0/24

@@ -22,7 +22,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p presenter/client/tsconfig.json --noEmit",
     "build:client": "tsc -p presenter/client/tsconfig.json",
     "lint": "eslint .",
-    "check": "npm run lint && npm run typecheck && npm test"
+    "check": "npm run lint && npm run typecheck && npm test && npm run test:containment"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

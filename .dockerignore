@@ -1,0 +1,13 @@
+.git
+.claude
+.superpowers
+.playwright-mcp
+.github
+**/node_modules
+presenter/public/js
+test-results
+playwright-report
+docs
+*.log
+.env
+.env.*

@@ -1,0 +1,92 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { ORIGINS } from "../stack/helpers.ts";
+
+const PAGE = "/v/sqli-auth-bypass";
+const PAYLOAD = "admin' -- -";
+
+async function login(page: Page, username: string): Promise<void> {
+  const frame = page.frameLocator("iframe[data-victim]");
+  await frame.locator("input[name=username]").fill(username);
+  await frame.locator("input[name=password]").fill("x");
+  await frame.locator("form button, form input[type=submit]").first().click();
+}
+
+test.describe("variant page", () => {
+  test("steps, attack, trace and mode switch", async ({ page }) => {
+    await page.goto(PAGE);
+    await expect(page.locator("article[data-deck]")).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(page).toHaveURL(/step=2/);
+    await expect(page.locator("iframe[data-victim]")).toHaveAttribute("src", `${ORIGINS.shop}/v/sqli-auth-bypass/vulnerable/login`);
+    await expect(page.locator("iframe[data-terminal]")).toHaveAttribute("src", new RegExp(`^${ORIGINS.terminal}/`));
+
+    await login(page, PAYLOAD);
+    await expect(page.frameLocator("iframe[data-victim]").locator("body")).toContainText("Signed in as admin (admin)");
+    await expect(page.locator("ol[data-trace]")).toContainText(PAYLOAD);
+
+    // Hostile text must stay text: no element is created inside the trace strip.
+    await login(page, "<img src=x onerror=alert(1)>");
+    await expect(page.locator("ol[data-trace]")).toContainText("<img src=x onerror=alert(1)>");
+    await expect(page.locator("ol[data-trace] img")).toHaveCount(0);
+
+    // Keys typed inside the cross-origin frame never reach the presenter, so click back into the deck first.
+    await page.locator(".deck-title").click();
+    await page.keyboard.press("3");
+    await expect(page.locator("iframe[data-victim]")).toHaveAttribute("src", /\/fixed\//);
+    await expect(page.locator("[data-switch] [data-mode=fixed]")).toHaveAttribute("aria-current", "true");
+    await login(page, PAYLOAD);
+    await expect(page.frameLocator("iframe[data-victim]").locator("body")).toContainText("Invalid username or password.");
+  });
+
+  test("copy puts the exact command on the clipboard", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(ORIGINS.presenter).origin });
+    await page.goto(`${PAGE}?step=2`);
+    const fig = page.locator("article[data-deck] figure.cmd").first();
+    const expected = (await fig.locator("code").textContent())!.replace(/\n+$/, "");
+    expect(expected).toBe(PAYLOAD);
+    await fig.locator("button[data-copy]").click();
+    await expect(fig.locator("button[data-copy]")).toHaveText("Copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
+  });
+
+  test("copy falls back to selecting the text when the clipboard is refused", async ({ page }) => {
+    // Headless Chromium may still allow writeText, so this one test makes it reject to force the fallback.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: () => Promise.reject(new DOMException("denied", "NotAllowedError")) },
+      });
+    });
+    await page.goto(`${PAGE}?step=2`);
+    const fig = page.locator("article[data-deck] figure.cmd").first();
+    const expected = (await fig.locator("code").textContent())!.replace(/\n+$/, "");
+    await fig.locator("button[data-copy]").click();
+    const mac = await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform));
+    await expect(fig.locator("button[data-copy]")).toHaveText(mac ? "Press ⌘C" : "Press Ctrl+C");
+    expect(await page.evaluate(() => window.getSelection()?.toString().replace(/\n+$/, ""))).toBe(expected);
+  });
+
+  test("reset confirms, shows progress, then done; a second press says already resetting", async ({ page }) => {
+    await page.goto(`${PAGE}?step=2`);
+    const status = page.locator("[data-reset-status]");
+    const dialog = page.locator("[data-reset-confirm]");
+
+    await page.locator("button[data-reset]").click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute("role", "alertdialog");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await page.locator("button[data-reset]").click();
+    await dialog.locator("[data-reset-cancel]").click();
+    await expect(dialog).toBeHidden();
+
+    await page.locator("button[data-reset]").click();
+    await dialog.locator("[data-reset-yes]").click();
+    await expect(status).toHaveAttribute("data-state", "running");
+    await page.locator("button[data-reset]").click(); // second press while it runs: straight to the server
+    await expect(status).toContainText("Already resetting");
+    await expect(status).toHaveAttribute("data-state", "done", { timeout: 55_000 });
+    await expect(page.locator("iframe[data-victim]")).toBeVisible();
+  });
+});

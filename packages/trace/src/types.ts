@@ -14,4 +14,9 @@ export interface TraceEvent {
   at: number;
 }
 
-export class TraceEventError extends Error {}
+export class TraceEventError extends Error {
+  constructor(message?: string) {
+    super(message);
+    this.name = "TraceEventError";
+  }
+}

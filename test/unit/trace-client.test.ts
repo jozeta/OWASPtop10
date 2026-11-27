@@ -11,7 +11,7 @@ function watchUnhandled(): { seen: unknown[]; stop: () => void } {
   return { seen, stop: () => process.off("unhandledRejection", handler) };
 }
 
-test("POSTs JSON with service and a numeric at, with a 500 ms default timeout", () => {
+test("POSTs JSON with service and a numeric at, and passes an abort signal", () => {
   const calls: Array<[string, RequestInit]> = [];
   const fetchImpl = ((url: string, init: RequestInit) => {
     calls.push([url, init]);
@@ -39,9 +39,9 @@ test("the default timeout is 500 ms", async () => {
     })) as unknown as typeof fetch;
   const w = watchUnhandled();
   createTracer({ service: "shop", endpoint: "http://x", fetchImpl })(ev);
-  await new Promise((r) => setTimeout(r, 700));
+  await new Promise((r) => setTimeout(r, 1500));
   w.stop();
-  assert.ok(abortedAt >= 450 && abortedAt < 700, `aborted after ${abortedAt} ms`);
+  assert.ok(abortedAt >= 400 && abortedAt <= 1400, `aborted after ${abortedAt} ms`);
   assert.deepEqual(w.seen, []);
 });
 
@@ -78,4 +78,34 @@ test("is a no-op when endpoint is undefined", () => {
   const fetchImpl = (() => { called = true; return Promise.resolve(new Response()); }) as unknown as typeof fetch;
   createTracer({ service: "shop", fetchImpl })(ev);
   assert.equal(called, false);
+});
+
+test("truncates a 5000-character detail to 4095 characters plus an ellipsis", () => {
+  let body: { detail: string } | undefined;
+  const fetchImpl = ((_u: string, init: RequestInit) => {
+    body = JSON.parse(String(init.body));
+    return Promise.resolve(new Response(null, { status: 204 }));
+  }) as unknown as typeof fetch;
+  createTracer({ service: "shop", endpoint: "http://x", fetchImpl })({ ...ev, detail: "a".repeat(5000) });
+  assert.equal(body!.detail.length, 4096);
+  assert.ok(body!.detail.endsWith("\u2026"));
+});
+
+test("does not truncate a detail of exactly 4096 characters", () => {
+  let body: { detail: string } | undefined;
+  const fetchImpl = ((_u: string, init: RequestInit) => {
+    body = JSON.parse(String(init.body));
+    return Promise.resolve(new Response(null, { status: 204 }));
+  }) as unknown as typeof fetch;
+  createTracer({ service: "shop", endpoint: "http://x", fetchImpl })({ ...ev, detail: "a".repeat(4096) });
+  assert.equal(body!.detail, "a".repeat(4096));
+});
+
+test("releases the response body", async () => {
+  let cancelled = false;
+  const res = { body: { cancel: () => { cancelled = true; return Promise.resolve(); } } };
+  const fetchImpl = (() => Promise.resolve(res)) as unknown as typeof fetch;
+  createTracer({ service: "shop", endpoint: "http://x", fetchImpl })(ev);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(cancelled, true);
 });

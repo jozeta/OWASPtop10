@@ -7,7 +7,7 @@ import nounsanitized from "eslint-plugin-no-unsanitized";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  { ignores: ["vendor/**", "node_modules/**", "**/node_modules/**", "dist/**", ".claude/worktrees/**","presenter/public/js/**"] },
+  { ignores: ["vendor/**", "node_modules/**", "**/node_modules/**", "dist/**", ".claude/worktrees/**", "presenter/public/js/**"] },
   js.configs.recommended,
   nounsanitized.configs.recommended,
   { files: ["**/*.ts"], extends: [tseslint.configs.recommended] },

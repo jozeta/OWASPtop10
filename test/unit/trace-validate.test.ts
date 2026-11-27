@@ -20,10 +20,24 @@ test("accepts a detail of exactly 4096 characters", () => {
   assert.equal(parseTraceEvent({ ...valid, detail: "a".repeat(4096) }).detail.length, 4096);
 });
 
+test("accepts a 64-character service", () => {
+  assert.equal(parseTraceEvent({ ...valid, service: "a".repeat(64) }).service.length, 64);
+});
+
+test("drops an own __proto__ key and leaves Object.prototype untouched", () => {
+  const out = parseTraceEvent(JSON.parse(`{"__proto__":{"polluted":1},"service":"shop","variant":"v","mode":"fixed","kind":"note","detail":"d","at":1}`));
+  assert.equal(Object.hasOwn(out, "__proto__"), false);
+  assert.equal(Object.getPrototypeOf(out), Object.prototype);
+  assert.equal(({} as Record<string, unknown>)["polluted"], undefined);
+});
+
 const bad: Array<[string, unknown]> = [
   ["unknown kind", { ...valid, kind: "rm" }],
   ["unknown mode", { ...valid, mode: "admin" }],
   ["path-like variant", { ...valid, variant: "../x" }],
+  ["65-character service", { ...valid, service: "a".repeat(65) }],
+  ["empty service", { ...valid, service: "" }],
+  ["service with trailing newline", { ...valid, service: "shop\n" }],
   ["uppercase service", { ...valid, service: "Shop" }],
   ["detail of 4097 characters", { ...valid, detail: "a".repeat(4097) }],
   ["non-string detail", { ...valid, detail: 5 }],

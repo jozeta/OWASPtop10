@@ -5,16 +5,10 @@
 #    presenter's public listener, the attacker's shell or the resetter;
 #  - targets and databases are read-only, drop all capabilities and are resettable;
 #  - only `resetter` mounts the Docker socket; only `attacker` has NET_RAW / NET_ADMIN.
-# attacker is a placeholder (a tiny HTTP stub on the right port) until its task lands; its
-# security settings are already final.
+# attacker (Kali, ttyd + tmux) binds ttyd (:7681) and the keys service (:7001) to its `front` address
+# only, so nothing on `nordvik` can reach them. As the non-root user `kali` its NET_RAW / NET_ADMIN
+# are not effective for the user's own processes (no file capabilities are set).
 name: owasptop10
-
-x-stub-server: &stub-server
-  image: node:24-slim
-  command:
-    - node
-    - -e
-    - "require('http').createServer((q,r)=>r.end('ok')).listen(+process.env.STUB_PORT,process.env.STUB_HOST||'0.0.0.0')"
 
 x-locked: &locked
   read_only: true
@@ -198,18 +192,24 @@ services:
       <<: *health
 
   attacker:
-    <<: [*stub-server, *locked]
+    build:
+      context: attacker
+    <<: *locked
     cap_add: [NET_RAW, NET_ADMIN]
-    user: "node"
+    user: "1000:1000"
+    tmpfs:
+      - /tmp:mode=1777
+      - /home/kali:uid=1000,gid=1000,mode=0755
     environment:
-      STUB_PORT: "7681"
-      STUB_HOST: 10.67.0.20
+      # The address on `front`; the entrypoint refuses to start without it (no 0.0.0.0 fallback).
+      ATTACKER_BIND: 10.67.0.20
     networks:
       nordvik: {}
       front:
         ipv4_address: 10.67.0.20
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://10.67.0.20:7681/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      # The terminal page, and any answer from the keys service (it answers 404 to everything but POST /send).
+      test: ["CMD-SHELL", "curl -sf -m 3 -o /dev/null http://10.67.0.20:7681/ && curl -s -m 3 -o /dev/null http://10.67.0.20:7001/"]
       <<: *health
 
   resetter:

@@ -1,0 +1,22 @@
+# The attacker box: Kali with the tools the lessons use, shown in the presenter as a web terminal
+# (ttyd + tmux). Build context: attacker/ (see docker-compose.yml). Runs as the non-root user `kali`.
+FROM kalilinux/kali-rolling
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ttyd tmux netcat-traditional curl sqlmap python3 iproute2 ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --create-home --uid 1000 --shell /bin/bash kali
+
+COPY tmux.conf /etc/tmux.conf
+COPY keys.py /opt/keys.py
+COPY entrypoint.sh /opt/entrypoint.sh
+RUN chmod 0555 /opt/keys.py /opt/entrypoint.sh
+
+USER kali
+WORKDIR /home/kali
+ENV TERM=xterm-256color
+# Both listeners bind to ATTACKER_BIND only (the address on the `front` network); there is no default,
+# the entrypoint refuses to start without it. See docker-compose.yml.
+EXPOSE 7681 7001
+ENTRYPOINT ["/opt/entrypoint.sh"]

@@ -5,6 +5,7 @@ import type { Deps } from "../../presenter/src/app.ts";
 import type { TraceEvent } from "../../packages/trace/src/types.ts";
 import { listen, makeDeps } from "../helpers/presenter.ts";
 import type { Running } from "../helpers/presenter.ts";
+import { TerminalTextError } from "../../presenter/src/terminal.ts";
 
 let deps: Deps;
 let pub: Running;
@@ -154,4 +155,14 @@ test("SSE delivers recent and live events as JSON text, never markup", async () 
 
 test("SSE for an unknown variant is 404", async () => {
   assert.equal((await fetch(`${pub.base}/api/trace/nope`)).status, 404);
+});
+
+test("a TerminalTextError from the keys client is a 400, not a 502", async () => {
+  const origin = { origin: deps.config.presenterOrigin };
+  const rejecting = await listen(createPublicApp({ ...deps, sendKeys: async () => { throw new TerminalTextError("bad text"); } }));
+  try {
+    assert.equal((await post(rejecting.base, "/api/terminal/send", { text: "a" }, origin)).status, 400);
+  } finally {
+    await rejecting.close();
+  }
 });

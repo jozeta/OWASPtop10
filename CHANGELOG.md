@@ -4,6 +4,11 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- Attacker box: a Kali container (ttyd, tmux, sqlmap, netcat, curl) shown as a web terminal in the
+  presenter's Attacker pane. Send to terminal types a lesson command into it without pressing Enter.
+  The terminal and its keys service listen only on the attacker's address on the `front` network, so
+  the targets cannot reach them; the container refuses to start without that address. ttyd also
+  checks the WebSocket origin. Runtime containment tests cover the targets' view of the attacker.
 - Reset works: the presenter's Reset restarts a variant's system (database first, so it reseeds)
   and waits until it is healthy again. A second Reset while one runs is refused. The resetter only
   ever restarts containers labelled `nordvik.resettable=true` in this Compose project, and runs as a

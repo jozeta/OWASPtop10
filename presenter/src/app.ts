@@ -12,7 +12,8 @@ import type { DiffLine } from "./diff.ts";
 import type { SafeHtml } from "./html.ts";
 import type { ResetResult, ResetScope } from "./reset.ts";
 import { requirePresenterOrigin, securityHeaders } from "./security.ts";
-import { traceIngest, traceStream } from "./trace/routes.ts";
+import { TerminalTextError } from "./terminal.ts";
+import { traceIngest,traceStream } from "./trace/routes.ts";
 import type { TraceStore } from "./trace/store.ts";
 import { aboutView } from "./views/about.ts";
 import { categoryView } from "./views/category.ts";
@@ -146,7 +147,8 @@ export function createPublicApp(deps: Deps): express.Express {
       await deps.sendKeys(text);
       res.status(204).end();
     } catch (err) {
-      res.status(502).json({ error: err instanceof Error ? err.message : "send failed" });
+      // 400: the text can't be typed; 502: the keys service failed.
+      res.status(err instanceof TerminalTextError ? 400 : 502).json({ error: err instanceof Error ? err.message : "send failed" });
     }
   });
 

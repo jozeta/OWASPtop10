@@ -179,3 +179,9 @@ test("the resetter runs as a non-root user and is scoped to this Compose project
   assert.equal(r.environment?.["COMPOSE_PROJECT_NAME"], compose.name, "resetter project scope");
   assert.notEqual(r.labels?.["nordvik.resettable"], "true", "the resetter cannot restart itself");
 });
+
+test("the attacker is non-root and binds its listeners to its front address only (no wildcard fallback)", () => {
+  const a = svc("attacker");
+  assert.equal(a.environment?.["ATTACKER_BIND"], FIXED_IPS["attacker"]!["front"]);
+  assert.ok(a.user && !/^(root|0)(:|$)/.test(a.user), `attacker user ${a.user}`);
+});

@@ -1,0 +1,25 @@
+#!/bin/sh
+# Starts the tmux session, the keys service and the web terminal. Both network listeners bind to
+# ATTACKER_BIND (the attacker's address on the `front` network) so that nothing on `nordvik` can
+# reach them. Without it there is no safe default: fail instead of listening on every interface.
+set -eu
+
+bind="${ATTACKER_BIND:-}"
+case "$bind" in
+  "" | 0.0.0.0 | :: | "[::]" | "*")
+    echo "attacker: ATTACKER_BIND must be set to the front-network address (got '${bind}'); refusing to listen on every interface" >&2
+    exit 64
+    ;;
+esac
+
+tmux new-session -d -s attack -x 120 -y 30
+ATTACKER_BIND="$bind" python3 /opt/keys.py &
+
+# -W: writable. -O: only accept a WebSocket from the page's own origin (the gateway checks too).
+# -i takes an address or interface name. The theme follows the presenter's Birch palette.
+exec ttyd -p 7681 -i "$bind" -W -O \
+  -t 'theme={"background":"#1c1b19","foreground":"#e9e4d8","cursor":"#e9e4d8","selectionBackground":"#4a463c","black":"#1c1b19","red":"#d9776a","green":"#8fb573","yellow":"#d6b25e","blue":"#7fa6c9","magenta":"#b894c4","cyan":"#79b8b0","white":"#e9e4d8"}' \
+  -t fontSize=15 \
+  -t 'fontFamily=ui-monospace, Menlo, Consolas, monospace' \
+  -t titleFixed="Attacker terminal" \
+  tmux attach -t attack

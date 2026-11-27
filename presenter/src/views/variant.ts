@@ -102,6 +102,10 @@ ${showVictim
 <div class="switch" data-switch role="group" aria-label="Mode">${switchLinks}</div></div>
 <div class="victim-frame">${victim}</div>
 </div>
+<div class="pane pane-attacker">
+<div class="pane-head"><span class="pane-dot pane-dot-attacker" aria-hidden="true"></span><h2 class="pane-title">Attacker <span class="pane-sub">Kali terminal</span></h2></div>
+<div class="terminal-frame"><iframe data-terminal src="${d.config.origins.terminal}/" title="Attacker terminal: a Kali Linux shell on the lab network" referrerpolicy="no-referrer"></iframe></div>
+</div>
 <section class="trace" aria-labelledby="trace-title"><h3 class="trace-title" id="trace-title">What the ${label} did</h3><ol class="trace-rows" data-trace data-variant="${meta.id}"></ol><p class="trace-empty" data-trace-empty>Nothing yet. Run the attack and the ${label}'s queries show up here.</p></section>
 ${resetControl(meta.id, label)}
 </aside>`

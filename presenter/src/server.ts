@@ -6,6 +6,7 @@ import { ContentError } from "./content/parse.ts";
 import { loadCatalog } from "./content/load.ts";
 import { checkServices } from "./health.ts";
 import { createResetClient } from "./reset.ts";
+import { createKeysClient } from "./terminal.ts";
 import { TraceStore } from "./trace/store.ts";
 
 const rootPackageJson = fileURLToPath(new URL("../../package.json", import.meta.url));
@@ -22,15 +23,13 @@ try {
   throw err;
 }
 
-const notYet = (what: string) => () => Promise.reject(new Error(`${what} is not available yet`));
-
 const deps: Deps = {
   config,
   catalog,
   traces: new TraceStore(),
   health: () => checkServices(config.services),
   reset: createResetClient(config.resetterUrl, config.services, catalog),
-  sendKeys: notYet("Sending to the terminal"),
+  sendKeys: createKeysClient(config.keysUrl),
 };
 
 createPublicApp(deps).listen(config.publicPort, config.publicHost, () => console.log(`Presenter on ${config.publicHost}:${config.publicPort} (${config.presenterOrigin})`));

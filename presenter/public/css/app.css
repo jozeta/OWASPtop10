@@ -345,6 +345,8 @@ figure.cmd button:disabled { opacity: 0.6; cursor: progress; }
 .victim-panel[data-current-mode="naive"] .pane-dot { background: var(--lg-warn); }
 .victim-panel[data-current-mode="fixed"] .pane-dot { background: var(--lg-ok); }
 .victim-frame iframe { display: block; width: 100%; height: clamp(22rem, 62vh, 44rem); border: 0; background: #fbfaf7; }
+.terminal-frame iframe { display: block; width: 100%; height: clamp(14rem, 34vh, 24rem); border: 0; background: #1c1b19; }
+.pane-dot-attacker { background: var(--ink); }
 .victim-down { padding: 1.5rem 1.25rem 0.5rem; }
 .victim-down-title { font-family: var(--serif); font-size: var(--fs-l); margin-bottom: 0.25rem; }
 

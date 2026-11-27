@@ -84,6 +84,14 @@ test("variant page shows the victim iframe, the mode switch and command figures"
   assert.match(body, /data-reset/);
 });
 
+test("step 2 shows the Attacker pane: a titled terminal iframe on the terminal origin", async () => {
+  const { body } = await get(srv.base, "/v/sqli-auth-bypass?step=2");
+  assert.match(body, /<iframe [^>]*data-terminal[^>]*src="http:\/\/127\.0\.0\.1:8090\/"/);
+  assert.match(body, /<iframe [^>]*data-terminal[^>]*title="Attacker terminal/);
+  assert.match(body, /<h2 class="pane-title">Attacker/);
+  assert.doesNotMatch((await get(srv.base, "/v/sqli-auth-bypass?step=1")).body, /data-terminal/);
+});
+
 test("mode=fixed points the iframe at /fixed/", async () => {
   const { body } = await get(srv.base, "/v/sqli-auth-bypass?step=2&mode=fixed");
   assert.match(body, /<iframe [^>]*src="[^"]*\/fixed\//);
@@ -117,7 +125,7 @@ test("step 4 degrades when the source is missing", async () => {
 test("renders the not-running state", async () => {
   const { status, body } = await get(down.base, "/v/sqli-auth-bypass?step=2");
   assert.equal(status, 200);
-  assert.ok(!body.includes("<iframe"));
+  assert.doesNotMatch(body, /<iframe [^>]*data-victim/);
   assert.ok(body.includes("The shop isn't running"));
   assert.match(body, /<figure class="cmd"[^>]*>.*docker compose up -d shop/s);
 });

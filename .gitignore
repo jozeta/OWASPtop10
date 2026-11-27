@@ -52,3 +52,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+
+# Presenter client build output
+presenter/public/js/

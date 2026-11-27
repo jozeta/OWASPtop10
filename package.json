@@ -4,14 +4,34 @@
   "private": true,
   "description": "create a web app to demo and teach owasp top 10 2021, use this old app that i created for a reference /Users/zeta/Library/Mobile Documents/com~apple~CloudDocs/Code/VisualStudio/OWASP",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "presenter",
+    "packages/*",
+    "targets/*",
+    "resetter"
+  ],
   "scripts": {
-    "start": "node src/index.js",
-    "test": "node --test ",
-    "lint": "eslint ."
+    "start": "docker compose up --build",
+    "test": "node --test \"test/unit/**/*.test.ts\"",
+    "test:containment": "node --test \"test/containment/**/*.test.ts\"",
+    "test:stack": "node --test --test-concurrency=1 \"test/stack/**/*.test.ts\"",
+    "test:browser": "playwright test",
+    "typecheck": "tsc -p tsconfig.json",
+    "build:client": "tsc -p presenter/client/tsconfig.json",
+    "lint": "eslint .",
+    "check": "npm run lint && npm run typecheck && npm test"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
+    "@playwright/test": "^1.65.1",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.4",
     "eslint": "^9.39.0",
-    "eslint-plugin-no-unsanitized": "^4.1.4"
+    "eslint-plugin-no-unsanitized": "^4.1.4",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0"
   }
 }

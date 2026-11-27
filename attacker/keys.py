@@ -1,5 +1,8 @@
 """Send-to-terminal service: types text into the `attack` tmux session without pressing Enter.
 
+If the session is gone (the shell in it was ended), it is created again first, the same way the
+terminal's `tmux new-session -A` does, so Send keeps working and the next reconnect shows the text.
+
 POST /send {"text": "..."} -> 204. Anything else -> 404. Listens on ATTACKER_BIND:7001 only.
 The text rules are the same as presenter/src/terminal.ts (validateTerminalText).
 """
@@ -14,6 +17,9 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 PORT = 7001
 MAX_TEXT = 4096
 MAX_BODY = 32 * 1024  # 4096 characters of JSON-escaped, 4-byte text still fits
+SESSION = "attack"
+# "=" makes tmux match the session name exactly, never as a prefix; ":" is its active pane.
+TARGET = "=" + SESSION + ":"
 # C0 controls except tab, DEL, C1 controls, and lone surrogates (JSON "\ud800" escapes decode to them).
 CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f\ud800-\udfff]")
 
@@ -59,8 +65,14 @@ class Handler(BaseHTTPRequestHandler):
         if text is None:
             return self.reply(400, {"error": "invalid text"})
         try:
+            if subprocess.run(["tmux", "has-session", "-t", "=" + SESSION], capture_output=True, timeout=5).returncode != 0:
+                subprocess.run(
+                    ["tmux", "-u", "new-session", "-d", "-s", SESSION, "-x", "120", "-y", "30"],
+                    capture_output=True,
+                    timeout=5,
+                )
             result = subprocess.run(
-                ["tmux", "send-keys", "-t", "attack", "-l", "--", text],
+                ["tmux", "send-keys", "-t", TARGET, "-l", "--", text],
                 capture_output=True,
                 timeout=5,
             )

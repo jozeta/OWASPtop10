@@ -19,9 +19,11 @@ ATTACKER_BIND="$bind" python3 /opt/keys.py &
 
 # -W: writable. -O: only accept a WebSocket from the page's own origin (the gateway checks too).
 # -i takes an address or interface name. The theme follows the presenter's Birch palette.
+# ttyd runs the command for each connection: `new-session -A` attaches to `attack`, or creates it
+# again when the shell in it was ended (`exit`, Ctrl-D), so a reconnect always gets a shell.
 exec ttyd -p 7681 -i "$bind" -W -O \
   -t 'theme={"background":"#1c1b19","foreground":"#e9e4d8","cursor":"#e9e4d8","selectionBackground":"#4a463c","black":"#1c1b19","red":"#d9776a","green":"#8fb573","yellow":"#d6b25e","blue":"#7fa6c9","magenta":"#b894c4","cyan":"#79b8b0","white":"#e9e4d8"}' \
   -t fontSize=15 \
   -t 'fontFamily=ui-monospace, Menlo, Consolas, monospace' \
   -t titleFixed="Attacker terminal" \
-  tmux attach -t attack
+  tmux -u new-session -A -s attack -x 120 -y 30

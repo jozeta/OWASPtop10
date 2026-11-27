@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { ORIGINS, compose } from "./helpers.ts";
+import { ORIGINS, compose, imageOf } from "./helpers.ts";
 
 const send = (text: string, origin = ORIGINS.presenter) =>
   fetch(`${ORIGINS.presenter}/api/terminal/send`, {
@@ -42,6 +42,53 @@ test("non-ASCII text is typed verbatim and never run (the shell has a UTF-8 loca
     const shown = await pane();
     assert.ok(shown.split("\n").some((l) => l.endsWith(text)), `the prompt line shows the text verbatim:\n${shown}`);
     assert.doesNotMatch(shown, /^åäö Í£$/m, "and the command was not run");
+  } finally {
+    await clearLine();
+  }
+});
+
+/** Connects to the terminal like the ttyd page does: the first message makes ttyd run its command. */
+async function connectTerminal(): Promise<WebSocket> {
+  const url = `${ORIGINS.terminal.replace(/^http/, "ws")}/ws`;
+  // Node's WebSocket (undici) takes extra headers; ttyd -O and the gateway want the page's own Origin.
+  const ws = new WebSocket(url, { protocols: ["tty"], headers: { origin: ORIGINS.terminal } } as unknown as string[]);
+  await new Promise<void>((resolve, reject) => {
+    ws.addEventListener("open", () => resolve());
+    ws.addEventListener("error", () => reject(new Error(`WebSocket to ${url} failed`)));
+  });
+  ws.send(JSON.stringify({ AuthToken: "", columns: 120, rows: 30 }));
+  return ws;
+}
+
+test("after the shell is ended, a reconnect gets a new shell and Send works again", { timeout: 30_000 }, async () => {
+  const tmux = (...args: string[]) => compose("exec", "-T", "attacker", "tmux", ...args);
+  assert.equal((await tmux("kill-session", "-t", "=attack")).code, 0, "the session existed");
+  assert.notEqual((await tmux("has-session", "-t", "=attack")).code, 0, "and is gone");
+
+  const ws = await connectTerminal();
+  try {
+    let clients = "";
+    for (let i = 0; i < 30 && !clients; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      clients = (await tmux("list-clients", "-t", "=attack")).stdout.trim();
+    }
+    assert.ok(clients, "the terminal's reconnect created the session again and attached to it");
+    await clearLine();
+    assert.equal((await send("echo back-again")).status, 204);
+    await settle();
+    assert.match(await pane(), /echo back-again/);
+  } finally {
+    ws.close();
+    await clearLine();
+  }
+});
+
+test("Send recreates the session when the shell was ended and nobody has reconnected yet", async () => {
+  await compose("exec", "-T", "attacker", "tmux", "kill-session", "-t", "=attack");
+  try {
+    assert.equal((await send("echo no-reconnect")).status, 204);
+    await settle();
+    assert.match(await pane(), /echo no-reconnect/);
   } finally {
     await clearLine();
   }
@@ -98,9 +145,10 @@ test("the attacker can reach the shop and perform the SQL injection login bypass
 });
 
 test("the entrypoint refuses to start without a specific bind address", async () => {
+  const image = await imageOf("attacker");
   const exitCode = (env: string[]) =>
     new Promise<number>((resolve) => {
-      execFile("docker", ["run", "--rm", ...env, "owasptop10-attacker"], { timeout: 30_000 }, (err) => resolve(err ? ((err as { code?: number }).code ?? 1) : 0));
+      execFile("docker", ["run", "--rm", ...env, image], { timeout: 30_000 }, (err) => resolve(err ? ((err as { code?: number }).code ?? 1) : 0));
     });
   assert.equal(await exitCode([]), 64);
   assert.equal(await exitCode(["-e", "ATTACKER_BIND=0.0.0.0"]), 64);

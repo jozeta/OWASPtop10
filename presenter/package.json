@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "diff": "^9.0.0",
+    "express": "^5.3.0",
     "marked": "^18.3.0"
   }
 }

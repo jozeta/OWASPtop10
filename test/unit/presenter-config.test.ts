@@ -1,0 +1,58 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { loadConfig } from "../../presenter/src/config.ts";
+import { victimUrl } from "../../presenter/shared/urls.ts";
+import { ROOT_PACKAGE_JSON } from "../helpers/presenter.ts";
+
+test("defaults use the standard host ports", () => {
+  const c = loadConfig({}, ROOT_PACKAGE_JSON);
+  assert.equal(c.origins.shop, "http://127.0.0.1:8081");
+  assert.equal(c.origins.portal, "http://127.0.0.1:8082");
+  assert.equal(c.origins.intranet, "http://127.0.0.1:8083");
+  assert.equal(c.origins.terminal, "http://127.0.0.1:8090");
+  assert.equal(c.presenterOrigin, "http://127.0.0.1:8080");
+  assert.equal(c.publicPort, 8080);
+  assert.equal(c.internalPort, 8079);
+  assert.equal(c.resetterUrl, "http://10.66.0.20:7000");
+  assert.equal(c.keysUrl, "http://10.66.0.10:7001");
+});
+
+test("host port env vars change the origins", () => {
+  const c = loadConfig({ SHOP_PORT: "9000", PRESENTER_PORT: "9100" }, ROOT_PACKAGE_JSON);
+  assert.equal(c.origins.shop, "http://127.0.0.1:9000");
+  assert.equal(c.presenterOrigin, "http://127.0.0.1:9100");
+});
+
+test("a bad port is rejected", () => {
+  assert.throws(() => loadConfig({ SHOP_PORT: "abc" }, ROOT_PACKAGE_JSON), /SHOP_PORT/);
+});
+
+test("version comes from the root package.json", () => {
+  const v = JSON.parse(readFileSync(ROOT_PACKAGE_JSON, "utf8")).version;
+  assert.equal(loadConfig({}, ROOT_PACKAGE_JSON).version, v);
+});
+
+test("services list health URLs and what resets with them", () => {
+  const s = loadConfig({}, ROOT_PACKAGE_JSON).services;
+  assert.deepEqual(
+    s.map((x) => [x.name, x.label, x.healthUrl, x.resetWith]),
+    [
+      ["shop", "shop", "http://shop:3000/healthz", ["mysql"]],
+      ["portal", "customer portal", "http://portal:3000/healthz", ["postgres"]],
+      ["intranet", "intranet", "http://intranet:8080/healthz.php", []],
+    ],
+  );
+});
+
+test("content and targets dirs come from env or default to the repo root", () => {
+  const d = loadConfig({}, ROOT_PACKAGE_JSON);
+  assert.ok(d.contentDir.endsWith("/content") && d.targetsDir.endsWith("/targets"));
+  const e = loadConfig({ CONTENT_DIR: "/x/c", TARGETS_DIR: "/x/t" }, ROOT_PACKAGE_JSON);
+  assert.equal(e.contentDir, "/x/c");
+  assert.equal(e.targetsDir, "/x/t");
+});
+
+test("victimUrl builds the proxied path", () => {
+  assert.equal(victimUrl("http://127.0.0.1:8081", "sqli-auth-bypass", "fixed", "/login"), "http://127.0.0.1:8081/v/sqli-auth-bypass/fixed/login");
+});

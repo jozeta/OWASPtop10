@@ -1,0 +1,161 @@
+import { join } from "node:path";
+import express from "express";
+import type { NextFunction, Request, Response } from "express";
+import { MODES } from "../../packages/trace/src/types.ts";
+import type { Mode } from "../../packages/trace/src/types.ts";
+import type { Config } from "./config.ts";
+import type { CatalogEntry } from "./content/load.ts";
+import { STEP_NAMES } from "./content/parse.ts";
+import { diffModes } from "./diff.ts";
+import type { DiffLine } from "./diff.ts";
+import type { SafeHtml } from "./html.ts";
+import type { ResetResult, ResetScope } from "./reset.ts";
+import { requirePresenterOrigin, securityHeaders } from "./security.ts";
+import { traceIngest, traceStream } from "./trace/routes.ts";
+import type { TraceStore } from "./trace/store.ts";
+import { aboutView } from "./views/about.ts";
+import { categoryView } from "./views/category.ts";
+import { homeView } from "./views/home.ts";
+import { layout, notFoundView } from "./views/layout.ts";
+import { variantView } from "./views/variant.ts";
+
+export interface Deps {
+  config: Config;
+  catalog: CatalogEntry[];
+  traces: TraceStore;
+  health: () => Promise<Record<string, boolean>>;
+  reset: (scope: ResetScope) => Promise<ResetResult>;
+  sendKeys: (text: string) => Promise<void>;
+}
+
+const MAX_SEND = 2000;
+
+function page(res: Response, status: number, title: string, body: SafeHtml, version: string): void {
+  res.status(status).type("html").send(layout(title, body, version).__html);
+}
+
+function parseScope(input: unknown, deps: Deps): ResetScope | null {
+  if (typeof input !== "object" || input === null) return null;
+  const o = input as Record<string, unknown>;
+  if (o["kind"] === "all") return { kind: "all" };
+  if (o["kind"] === "service" && typeof o["name"] === "string") {
+    const name = o["name"];
+    return deps.config.services.some((s) => s.name === name) ? { kind: "service", name } : null;
+  }
+  if (o["kind"] === "variant" && typeof o["id"] === "string") {
+    const id = o["id"];
+    return findVariant(deps.catalog, id) ? { kind: "variant", id } : null;
+  }
+  return null;
+}
+
+function findVariant(catalog: CatalogEntry[], id: string) {
+  for (const category of catalog) {
+    const variant = category.variants.find((v) => v.meta.id === id);
+    if (variant) return { category, variant };
+  }
+  return undefined;
+}
+
+// Express recognises error handlers by their four parameters.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
+  const status = (err as { status?: number }).status;
+  if (typeof status === "number" && status >= 400 && status < 500) {
+    res.status(status).json({ error: status === 413 ? "body too large" : "bad request" });
+    return;
+  }
+  console.error(err);
+  res.status(500).json({ error: "internal error" });
+}
+
+export function createPublicApp(deps: Deps): express.Express {
+  const { config, catalog } = deps;
+  const app = express();
+  app.disable("x-powered-by");
+  app.use(securityHeaders(config));
+
+  app.get("/", (_req, res) => page(res, 200, "Categories", homeView(catalog), config.version));
+
+  app.get("/c/:category", (req, res) => {
+    const c = catalog.find((x) => x.id === req.params["category"]);
+    if (!c) return page(res, 404, "Not found", notFoundView(), config.version);
+    page(res, 200, `${c.id} ${c.name}`, categoryView(c), config.version);
+  });
+
+  app.get("/v/:variant", async (req, res) => {
+    const found = findVariant(catalog, String(req.params["variant"]));
+    const notFound = () => page(res, 404, "Not found", notFoundView(), config.version);
+    if (!found) return notFound();
+    const { category, variant } = found;
+    const stepRaw = req.query["step"] ?? "1";
+    const modeRaw = req.query["mode"] ?? "vulnerable";
+    const step = typeof stepRaw === "string" && /^[1-9]$/.test(stepRaw) ? Number(stepRaw) : 0;
+    if (step < 1 || step > STEP_NAMES.length) return notFound();
+    if (typeof modeRaw !== "string" || !(MODES as readonly string[]).includes(modeRaw)) return notFound();
+    const mode = modeRaw as Mode;
+    if (!variant.meta.modes.includes(mode)) return notFound();
+
+    const running = (await deps.health())[variant.meta.target] === true;
+    let diff: DiffLine[] | null = null;
+    if (STEP_NAMES[step - 1] === "Fix") {
+      try {
+        diff = await diffModes(join(config.targetsDir, variant.meta.source), "vulnerable", "fixed");
+      } catch {
+        diff = null;
+      }
+    }
+    page(res, 200, variant.meta.title, variantView({ config, category, variant, step, mode, running, diff }), config.version);
+  });
+
+  app.get("/about", (_req, res) => page(res, 200, "About", aboutView(config.version), config.version));
+  app.get("/healthz", (_req, res) => {
+    res.json({ ok: true });
+  });
+  app.get("/api/status", async (_req, res) => {
+    res.json({ services: await deps.health() });
+  });
+
+  app.get("/api/trace/:variant", traceStream(deps));
+
+  const guarded = [requirePresenterOrigin(config), express.json({ limit: "8kb" })];
+
+  app.post("/api/reset", ...guarded, async (req, res) => {
+    const scope = parseScope((req.body as { scope?: unknown } | undefined)?.scope, deps);
+    if (!scope) return void res.status(400).json({ error: "invalid scope" });
+    try {
+      res.json(await deps.reset(scope));
+    } catch (err) {
+      res.status(502).json({ error: err instanceof Error ? err.message : "reset failed" });
+    }
+  });
+
+  app.post("/api/terminal/send", ...guarded, async (req, res) => {
+    const text = (req.body as { text?: unknown } | undefined)?.text;
+    if (typeof text !== "string" || text.length === 0 || text.length > MAX_SEND) return void res.status(400).json({ error: "invalid text" });
+    try {
+      await deps.sendKeys(text);
+      res.status(204).end();
+    } catch (err) {
+      res.status(502).json({ error: err instanceof Error ? err.message : "send failed" });
+    }
+  });
+
+  app.use((req, res) => {
+    if (req.path.startsWith("/api/")) return void res.status(404).json({ error: "not found" });
+    page(res, 404, "Not found", notFoundView(), config.version);
+  });
+  app.use(errorHandler);
+  return app;
+}
+
+export function createInternalApp(deps: Deps): express.Express {
+  const app = express();
+  app.disable("x-powered-by");
+  app.post("/api/trace", express.json({ limit: "8kb" }), traceIngest(deps));
+  app.use((_req, res) => {
+    res.status(404).json({ error: "not found" });
+  });
+  app.use(errorHandler);
+  return app;
+}

@@ -1,0 +1,36 @@
+import { fileURLToPath } from "node:url";
+import { createInternalApp, createPublicApp } from "./app.ts";
+import type { Deps } from "./app.ts";
+import { loadConfig } from "./config.ts";
+import { ContentError } from "./content/parse.ts";
+import { loadCatalog } from "./content/load.ts";
+import { checkServices } from "./health.ts";
+import { TraceStore } from "./trace/store.ts";
+
+const rootPackageJson = fileURLToPath(new URL("../../package.json", import.meta.url));
+const config = loadConfig(process.env, rootPackageJson);
+
+let catalog;
+try {
+  catalog = await loadCatalog(config.contentDir);
+} catch (err) {
+  if (err instanceof ContentError) {
+    console.error(`Lesson content is invalid: ${err.message}`);
+    process.exit(1);
+  }
+  throw err;
+}
+
+const notYet = (what: string) => () => Promise.reject(new Error(`${what} is not available yet`));
+
+const deps: Deps = {
+  config,
+  catalog,
+  traces: new TraceStore(),
+  health: () => checkServices(config.services),
+  reset: notYet("Reset"),
+  sendKeys: notYet("Sending to the terminal"),
+};
+
+createPublicApp(deps).listen(config.publicPort, () => console.log(`Presenter on port ${config.publicPort} (${config.presenterOrigin})`));
+createInternalApp(deps).listen(config.internalPort, () => console.log(`Trace intake on port ${config.internalPort}`));

@@ -1,0 +1,58 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+
+export interface ServiceInfo {
+  name: string;
+  label: string;
+  healthUrl: string;
+  resetWith: string[];
+}
+
+export interface Config {
+  publicPort: number;
+  internalPort: number;
+  presenterOrigin: string;
+  origins: Record<"shop" | "portal" | "intranet" | "terminal", string>;
+  contentDir: string;
+  targetsDir: string;
+  resetterUrl: string;
+  keysUrl: string;
+  version: string;
+  services: ServiceInfo[];
+}
+
+function port(env: Record<string, string | undefined>, key: string, fallback: number): number {
+  const raw = env[key];
+  if (raw === undefined || raw === "") return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > 65535) throw new Error(`${key} must be a port number, got "${raw}"`);
+  return n;
+}
+
+/** `rootPackageJson` is the path to the repo's root package.json (the version and the repo root come from it). */
+export function loadConfig(env: Record<string, string | undefined>, rootPackageJson: string): Config {
+  const root = dirname(rootPackageJson);
+  const version = (JSON.parse(readFileSync(rootPackageJson, "utf8")) as { version: string }).version;
+  const origin = (key: string, fallback: number) => `http://127.0.0.1:${port(env, key, fallback)}`;
+  return {
+    publicPort: port(env, "PUBLIC_PORT", 8080),
+    internalPort: port(env, "INTERNAL_PORT", 8079),
+    presenterOrigin: origin("PRESENTER_PORT", 8080),
+    origins: {
+      shop: origin("SHOP_PORT", 8081),
+      portal: origin("PORTAL_PORT", 8082),
+      intranet: origin("INTRANET_PORT", 8083),
+      terminal: origin("TERMINAL_PORT", 8090),
+    },
+    contentDir: resolve(root, env["CONTENT_DIR"] || "content"),
+    targetsDir: resolve(root, env["TARGETS_DIR"] || "targets"),
+    resetterUrl: env["RESETTER_URL"] || "http://10.66.0.20:7000",
+    keysUrl: env["KEYS_URL"] || "http://10.66.0.10:7001",
+    version,
+    services: [
+      { name: "shop", label: "shop", healthUrl: "http://shop:3000/healthz", resetWith: ["mysql"] },
+      { name: "portal", label: "customer portal", healthUrl: "http://portal:3000/healthz", resetWith: ["postgres"] },
+      { name: "intranet", label: "intranet", healthUrl: "http://intranet:8080/healthz.php", resetWith: [] },
+    ],
+  };
+}

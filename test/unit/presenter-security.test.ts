@@ -1,0 +1,147 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { createInternalApp, createPublicApp } from "../../presenter/src/app.ts";
+import type { Deps } from "../../presenter/src/app.ts";
+import type { TraceEvent } from "../../packages/trace/src/types.ts";
+import { listen, makeDeps } from "../helpers/presenter.ts";
+import type { Running } from "../helpers/presenter.ts";
+
+let deps: Deps;
+let pub: Running;
+let internal: Running;
+const resets: unknown[] = [];
+const keys: string[] = [];
+
+const event: TraceEvent = { service: "shop", variant: "sqli-auth-bypass", mode: "vulnerable", kind: "sql", detail: "SELECT 1", at: 1 };
+
+before(async () => {
+  deps = await makeDeps({
+    reset: async (scope) => {
+      resets.push(scope);
+      return { restarted: ["shop"] };
+    },
+    sendKeys: async (t) => {
+      keys.push(t);
+    },
+  });
+  pub = await listen(createPublicApp(deps));
+  internal = await listen(createInternalApp(deps));
+});
+
+after(async () => {
+  await pub.close();
+  await internal.close();
+});
+
+const post = (base: string, path: string, body: unknown, headers: Record<string, string> = {}) =>
+  fetch(base + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
+
+test("every public response carries the security headers", async () => {
+  for (const p of ["/", "/nope", "/api/status", "/healthz"]) {
+    const r = await fetch(pub.base + p);
+    await r.arrayBuffer();
+    const csp = r.headers.get("content-security-policy")!;
+    for (const d of ["default-src 'self'", "script-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'none'"]) assert.ok(csp.includes(d), `${p}: ${d}`);
+    const frame = /frame-src ([^;]+)/.exec(csp)![1]!.split(" ").sort();
+    assert.deepEqual(frame, Object.values(deps.config.origins).sort());
+    assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(r.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(r.headers.get("x-powered-by"), null);
+  }
+});
+
+test("state-changing routes reject a missing or foreign Origin", async () => {
+  for (const path of ["/api/reset", "/api/terminal/send"]) {
+    const body = path === "/api/reset" ? { scope: { kind: "all" } } : { text: "id" };
+    assert.equal((await post(pub.base, path, body)).status, 403, `${path} no origin`);
+    assert.equal((await post(pub.base, path, body, { origin: deps.config.origins.shop })).status, 403, `${path} shop origin`);
+    assert.equal((await post(pub.base, path, body, { origin: "null" })).status, 403, `${path} null origin`);
+  }
+  assert.deepEqual(resets, []);
+  assert.deepEqual(keys, []);
+});
+
+test("with the presenter origin, reset and send reach the deps", async () => {
+  const origin = { origin: deps.config.presenterOrigin };
+  const r = await post(pub.base, "/api/reset", { scope: { kind: "service", name: "shop" } }, origin);
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { restarted: ["shop"] });
+  assert.deepEqual(resets, [{ kind: "service", name: "shop" }]);
+  const s = await post(pub.base, "/api/terminal/send", { text: "id\n" }, origin);
+  assert.equal(s.status, 204);
+  assert.deepEqual(keys, ["id\n"]);
+});
+
+test("bad bodies are 400 and dep failures are 502", async () => {
+  const origin = { origin: deps.config.presenterOrigin };
+  for (const scope of [{ kind: "service", name: "nope" }, { kind: "variant", id: "nope" }, { kind: "x" }, "all"]) {
+    assert.equal((await post(pub.base, "/api/reset", { scope }, origin)).status, 400, JSON.stringify(scope));
+  }
+  assert.equal((await post(pub.base, "/api/terminal/send", { text: 5 }, origin)).status, 400);
+  assert.equal((await post(pub.base, "/api/terminal/send", "{bad", origin)).status, 400);
+  const failing = await listen(
+    createPublicApp({
+      ...deps,
+      sendKeys: async () => {
+        throw new Error("not available yet");
+      },
+    }),
+  );
+  try {
+    const r = await post(failing.base, "/api/terminal/send", { text: "x" }, origin);
+    assert.equal(r.status, 502);
+    assert.match(((await r.json()) as { error: string }).error, /not available yet/);
+  } finally {
+    await failing.close();
+  }
+});
+
+test("POST /api/trace does not exist on the public app", async () => {
+  assert.equal((await post(pub.base, "/api/trace", event)).status, 404);
+});
+
+test("internal app stores valid events, rejects invalid and oversized ones", async () => {
+  assert.equal((await post(internal.base, "/api/trace", event)).status, 204);
+  assert.deepEqual(deps.traces.recent("sqli-auth-bypass"), [event]);
+  assert.equal((await post(internal.base, "/api/trace", { ...event, kind: "bogus" })).status, 400);
+  assert.equal((await post(internal.base, "/api/trace", "{bad")).status, 400);
+  assert.equal((await post(internal.base, "/api/trace", { ...event, detail: "x".repeat(9000) })).status, 413);
+  assert.equal(deps.traces.recent("sqli-auth-bypass").length, 1);
+  assert.equal((await fetch(internal.base + "/")).status, 404);
+});
+
+async function readEvents(url: string, want: number): Promise<{ type: string; text: string }> {
+  const ac = new AbortController();
+  const r = await fetch(url, { signal: ac.signal });
+  const type = r.headers.get("content-type") ?? "";
+  const reader = r.body!.getReader();
+  let text = "";
+  while ((text.match(/\n\n/g)?.length ?? 0) < want) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    text += new TextDecoder().decode(value);
+  }
+  ac.abort();
+  return { type, text };
+}
+
+test("SSE delivers recent and live events as JSON text, never markup", async () => {
+  const xss: TraceEvent = { ...event, detail: "<img src=x onerror=alert(1)>", at: 2 };
+  deps.traces.add(xss);
+  const live = readEvents(`${pub.base}/api/trace/sqli-auth-bypass`, 3);
+  setTimeout(() => deps.traces.add({ ...event, detail: "live", at: 3 }), 150);
+  const { type, text } = await live;
+  assert.match(type, /^text\/event-stream/);
+  const events = text
+    .split("\n\n")
+    .filter(Boolean)
+    .map((b) => JSON.parse(b.replace(/^data: /, "")) as TraceEvent);
+  assert.deepEqual(
+    events.map((e) => e.detail),
+    ["SELECT 1", "<img src=x onerror=alert(1)>", "live"],
+  );
+});
+
+test("SSE for an unknown variant is 404", async () => {
+  assert.equal((await fetch(`${pub.base}/api/trace/nope`)).status, 404);
+});

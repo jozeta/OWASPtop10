@@ -1,0 +1,39 @@
+import type { NextFunction, Request, Response } from "express";
+import type { Config } from "./config.ts";
+
+/** Security headers for every public response. frame-src lists exactly the four target origins. */
+export function securityHeaders(config: Config) {
+  const csp = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    `frame-src ${Object.values(config.origins).join(" ")}`,
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+  ].join("; ");
+  return (_req: Request, res: Response, next: NextFunction): void => {
+    res.setHeader("Content-Security-Policy", csp);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    next();
+  };
+}
+
+/** CSRF guard: the request must come from the presenter page itself. Targets share the host, so same-site is not enough. */
+export function requirePresenterOrigin(config: Config) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (req.get("origin") !== config.presenterOrigin) {
+      res.status(403).json({ error: "forbidden origin" });
+      return;
+    }
+    if (!req.is("json")) {
+      res.status(415).json({ error: "expected application/json" });
+      return;
+    }
+    next();
+  };
+}

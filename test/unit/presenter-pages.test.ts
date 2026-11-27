@@ -1,0 +1,131 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createPublicApp } from "../../presenter/src/app.ts";
+import type { Deps } from "../../presenter/src/app.ts";
+import { CATEGORIES } from "../../presenter/src/catalog/categories.ts";
+import { victimUrl } from "../../presenter/shared/urls.ts";
+import { listen, makeDeps } from "../helpers/presenter.ts";
+import type { Running } from "../helpers/presenter.ts";
+
+let targets: string;
+let deps: Deps;
+let srv: Running;
+let down: Running;
+
+before(async () => {
+  targets = await mkdtemp(join(tmpdir(), "targets-"));
+  const dir = join(targets, "shop/src/variants/sqli-auth-bypass");
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, "vulnerable.ts"), "const q = 'a' + <input>;\n");
+  await writeFile(join(dir, "fixed.ts"), "const q = '?';\n");
+  deps = await makeDeps({ targetsDir: targets });
+  srv = await listen(createPublicApp(deps));
+  down = await listen(createPublicApp({ ...deps, health: async () => ({ shop: false }) }));
+});
+
+after(async () => {
+  await srv.close();
+  await down.close();
+  await rm(targets, { recursive: true, force: true });
+});
+
+const get = async (base: string, path: string) => {
+  const r = await fetch(base + path);
+  return { status: r.status, body: await r.text() };
+};
+
+test("home lists all ten categories, A03 live, the rest coming soon", async () => {
+  const { status, body } = await get(srv.base, "/");
+  assert.equal(status, 200);
+  for (const c of CATEGORIES) assert.ok(body.includes(c.name), c.name);
+  assert.match(body, /<a [^>]*href="\/c\/A03"/);
+  assert.match(body, /1 variant\b/);
+  assert.equal(body.match(/Coming soon/g)?.length, 9);
+  assert.ok(body.includes(CATEGORIES[0]!.owaspUrl));
+  assert.ok(body.includes(`v${deps.config.version}`));
+  assert.ok(body.includes("Intentionally vulnerable"));
+  assert.ok(body.includes("/vendor/lada-glass/2.5.0/lada-glass.css"));
+  assert.match(body, /<script type="module" src="\/js\/main.js">/);
+  assert.ok(!/<script(?![^>]*\bsrc=)/.test(body), "no inline scripts");
+  assert.ok(!/ style=/.test(body), "no inline styles");
+});
+
+test("category page lists its variants; coming-soon categories still render", async () => {
+  const a = await get(srv.base, "/c/A03");
+  assert.equal(a.status, 200);
+  assert.ok(a.body.includes("/v/sqli-auth-bypass"));
+  assert.ok(a.body.includes("Logging in without a password"));
+  const b = await get(srv.base, "/c/A01");
+  assert.equal(b.status, 200);
+  assert.ok(b.body.includes("Coming soon"));
+  assert.equal((await get(srv.base, "/c/A99")).status, 404);
+});
+
+test("variant page shows the victim iframe, the mode switch and command figures", async () => {
+  const { status, body } = await get(srv.base, "/v/sqli-auth-bypass?step=2");
+  assert.equal(status, 200);
+  const v = deps.catalog.find((c) => c.id === "A03")!.variants[0]!;
+  const src = victimUrl(deps.config.origins.shop, "sqli-auth-bypass", "vulnerable", v.meta.entry);
+  assert.match(body, /<iframe [^>]*data-victim/);
+  assert.ok(body.includes(`src="${src}"`));
+  assert.ok(body.includes('data-variant="sqli-auth-bypass"'));
+  assert.ok(body.includes(`data-entry="${v.meta.entry}"`));
+  assert.ok(body.includes(`data-origin="${deps.config.origins.shop}"`));
+  assert.ok(body.includes("data-deck"));
+  assert.equal(body.match(/data-step=/g)?.length, 5);
+  assert.match(body, /data-switch/);
+  for (const m of ["vulnerable", "naive", "fixed"]) assert.ok(body.includes(`data-mode="${m}"`), m);
+  assert.match(body, /<figure class="cmd" data-where="victim">/);
+  assert.match(body, /<figure class="cmd" data-where="attacker-terminal">/);
+  assert.match(body, /data-trace[^>]*data-variant="sqli-auth-bypass"/);
+  assert.match(body, /data-reset/);
+});
+
+test("mode=fixed points the iframe at /fixed/", async () => {
+  const { body } = await get(srv.base, "/v/sqli-auth-bypass?step=2&mode=fixed");
+  assert.match(body, /<iframe [^>]*src="[^"]*\/fixed\//);
+});
+
+test("bad mode, step, variant and path give 404", async () => {
+  for (const p of ["/v/sqli-auth-bypass?mode=bogus", "/v/sqli-auth-bypass?step=9", "/v/sqli-auth-bypass?step=x", "/v/nope", "/nope"]) {
+    const r = await get(srv.base, p);
+    assert.equal(r.status, 404, p);
+    assert.ok(r.body.includes("Not found"));
+  }
+});
+
+test("step 4 renders the vulnerable-to-fixed diff with add/del classes", async () => {
+  const { body } = await get(srv.base, "/v/sqli-auth-bypass?step=4");
+  assert.match(body, /<span class="diff-line del">const q = &#39;a&#39; \+ &lt;input&gt;;<\/span>/);
+  assert.match(body, /<span class="diff-line add">const q = &#39;\?&#39;;<\/span>/);
+});
+
+test("step 4 degrades when the source is missing", async () => {
+  const other = await listen(createPublicApp(await makeDeps({ targetsDir: join(targets, "nowhere") })));
+  try {
+    const r = await get(other.base, "/v/sqli-auth-bypass?step=4");
+    assert.equal(r.status, 200);
+    assert.ok(r.body.includes("source isn't available"));
+  } finally {
+    await other.close();
+  }
+});
+
+test("renders the not-running state", async () => {
+  const { status, body } = await get(down.base, "/v/sqli-auth-bypass?step=2");
+  assert.equal(status, 200);
+  assert.ok(!body.includes("<iframe"));
+  assert.ok(body.includes("The shop isn't running"));
+  assert.match(body, /<figure class="cmd"[^>]*>.*docker compose up -d shop/s);
+});
+
+test("about, healthz and status", async () => {
+  const about = await get(srv.base, "/about");
+  assert.equal(about.status, 200);
+  assert.ok(about.body.includes(`v${deps.config.version}`));
+  assert.deepEqual(JSON.parse((await get(srv.base, "/healthz")).body), { ok: true });
+  assert.deepEqual(JSON.parse((await get(srv.base, "/api/status")).body), { services: { shop: true, portal: true, intranet: true } });
+});

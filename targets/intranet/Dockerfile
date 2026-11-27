@@ -1,0 +1,15 @@
+# Build context: the repository root (see docker-compose.yml).
+FROM php:8.3-apache
+# Listen on 8080 (no privileged port), and serve the same on the default virtual host.
+COPY targets/intranet/apache-ports.conf /etc/apache2/ports.conf
+COPY targets/intranet/nordvik.conf /etc/apache2/conf-available/nordvik.conf
+RUN sed -i 's/<VirtualHost \*:80>/<VirtualHost *:8080>/' /etc/apache2/sites-available/000-default.conf \
+ && a2enmod headers \
+ && a2enconf nordvik
+COPY targets/intranet/php-nordvik.ini /usr/local/etc/php/conf.d/nordvik.ini
+COPY targets/intranet/www /var/www/html
+# Data lives outside the document root so it is never served directly.
+COPY targets/intranet/data /var/www/data
+# Run as www-data: no setuid/chown needed, so no capabilities. The pid, lock and run dirs are tmpfs (see docker-compose.yml).
+USER www-data
+EXPOSE 8080

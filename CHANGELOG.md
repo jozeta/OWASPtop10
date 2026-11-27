@@ -4,6 +4,9 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- Nordvik customer portal (Express and PostgreSQL, seeded customers and invoices) and intranet
+  (PHP on Apache, staff directory) skeletons, both contained with no added capabilities. No
+  vulnerabilities in them yet.
 - The presenter has its Birch Paper look: warm paper, a light Source Serif 4 headline (self-hosted),
   fjord-blue and lingonberry accents, line icons for all ten categories, a Nordvik logo and a fjord
   illustration. Light or dark follows the system.

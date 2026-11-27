@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { ORIGINS, postForm, readTrace } from "./helpers.ts";
 
 const login = (mode: string) => `${ORIGINS.shop}/v/sqli-auth-bypass/${mode}/login`;
@@ -17,9 +18,11 @@ test("vulnerable: a comment in the username bypasses the password check", async 
 });
 
 test("vulnerable: a login attempt emits a sql trace event with the exact query", async () => {
-  await postForm(login("vulnerable"), { username: "admin' -- -", password: "x" });
-  const events = await readTrace("sqli-auth-bypass");
-  assert.ok(events.some((e) => e["kind"] === "sql" && String(e["detail"]).includes("admin' -- -")), JSON.stringify(events));
+  // A unique marker proves the event is from this attempt, not from the stream's history of earlier runs.
+  const marker = `x-${randomUUID()}`;
+  await postForm(login("vulnerable"), { username: "admin' -- -", password: marker });
+  const event = await readTrace("sqli-auth-bypass", (e) => e["kind"] === "sql" && String(e["detail"]).includes(marker));
+  assert.ok(String(event["detail"]).includes("admin' -- -"), JSON.stringify(event));
 });
 
 test("naive: the blocklist stops '-- ' but not '#'", async () => {

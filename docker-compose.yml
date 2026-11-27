@@ -5,7 +5,7 @@
 #    presenter's public listener, the attacker's shell or the resetter;
 #  - targets and databases are read-only, drop all capabilities and are resettable;
 #  - only `resetter` mounts the Docker socket; only `attacker` has NET_RAW / NET_ADMIN.
-# portal, postgres, intranet, attacker and resetter are placeholders (a tiny HTTP stub on
+# attacker and resetter are placeholders (a tiny HTTP stub on
 # the right port) until their tasks land; their security settings are already final.
 name: owasptop10
 
@@ -21,13 +21,6 @@ x-locked: &locked
   tmpfs: ["/tmp:mode=1777"]
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
-
-x-target: &target
-  <<: [*stub-server, *locked]
-  user: "node"
-  labels:
-    nordvik.resettable: "true"
-  networks: [nordvik]
 
 x-health: &health
   interval: 5s
@@ -138,30 +131,70 @@ services:
       start_period: 10s
 
   portal:
-    <<: *target
+    build:
+      context: .
+      dockerfile: targets/portal/Dockerfile
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    networks: [nordvik]
     environment:
-      STUB_PORT: "3000"
-      TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace
+      PRESENTER_ORIGIN: http://127.0.0.1:${PRESENTER_PORT:-8080}
+      DB_HOST: postgres
+      DB_NAME: nordvik
+      DB_USER: portal
+      DB_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
 
   postgres:
-    <<: *target
+    image: postgres:17
+    <<: *locked
+    # Run as the image's postgres user (uid 999) so the entrypoint never needs chown/setuid, hence no capabilities.
+    user: "999:999"
+    labels:
+      nordvik.resettable: "true"
+    networks: [nordvik]
+    tmpfs:
+      - /tmp:mode=1777
+      - /var/lib/postgresql/data:uid=999,gid=999,mode=0700
+      - /var/run/postgresql:uid=999,gid=999,mode=0755
     environment:
-      STUB_PORT: "5432"
+      POSTGRES_DB: nordvik
       POSTGRES_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
+    volumes:
+      - ./targets/portal/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5432/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-      <<: *health
+      # TCP on purpose: during first-run initialisation the server only listens on the unix socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "portal", "-d", "nordvik"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 10s
 
   intranet:
-    <<: *target
+    build:
+      context: .
+      dockerfile: targets/intranet/Dockerfile
+    <<: *locked
+    # Apache listens on 8080 and runs as www-data (from the Dockerfile), so no capabilities are needed.
+    user: "33:33"
+    labels:
+      nordvik.resettable: "true"
+    networks: [nordvik]
+    tmpfs:
+      - /tmp:mode=1777
+      - /var/run/apache2:uid=33,gid=33,mode=0755
+      - /var/lock/apache2:uid=33,gid=33,mode=0755
     environment:
-      STUB_PORT: "8080"
-      TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace
+      PRESENTER_ORIGIN: http://127.0.0.1:${PRESENTER_PORT:-8080}
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/healthz.php')==='ok'?0:1);"]
       <<: *health
 
   attacker:

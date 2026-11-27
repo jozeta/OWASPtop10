@@ -33,6 +33,15 @@ export async function compose(...args: string[]): Promise<{ code: number; stdout
   }
 }
 
+/** The image ID of a running service's container, from the Compose project (so `-p` and renames are followed). */
+export async function imageOf(service: string): Promise<string> {
+  const { stdout } = await compose("images", "--format", "json", service);
+  const rows = JSON.parse(stdout || "[]") as { ID?: string; ContainerName?: string }[];
+  const id = rows.find((r) => typeof r.ID === "string")?.ID;
+  if (!id) throw new Error(`no image for ${service} in: ${stdout}`);
+  return id;
+}
+
 export async function waitHealthy(service: string, timeoutMs = 60_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {

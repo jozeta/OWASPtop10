@@ -1,0 +1,6 @@
+# Rendered at container start by the nginx image's envsubst step (docker-entrypoint.d/20-envsubst-on-templates.sh)
+# into $NGINX_ENVSUBST_OUTPUT_DIR (/tmp; the root file system is read-only), and included by nginx.conf.
+# Only PRESENTER_PORT is substituted (NGINX_ENVSUBST_FILTER), so nginx's own $variables stay as they are.
+map $host $presenter_origin {
+  default "http://127.0.0.1:${PRESENTER_PORT}";
+}

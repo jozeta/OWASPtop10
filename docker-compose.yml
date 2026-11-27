@@ -27,8 +27,15 @@ services:
     image: nginx:1.27-alpine
     <<: *locked
     user: "101:101"
+    environment:
+      # The image's entrypoint renders gateway/templates/*.template into /tmp (the root is read-only),
+      # substituting only PRESENTER_PORT; nginx.conf includes the result (the terminal's frame-ancestors).
+      PRESENTER_PORT: ${PRESENTER_PORT:-8080}
+      NGINX_ENVSUBST_OUTPUT_DIR: /tmp
+      NGINX_ENVSUBST_FILTER: ^PRESENTER_PORT$$
     volumes:
       - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./gateway/templates:/etc/nginx/templates:ro
     ports:
       - "127.0.0.1:${PRESENTER_PORT:-8080}:8080"
       - "127.0.0.1:${SHOP_PORT:-8081}:8081"
@@ -231,24 +238,35 @@ services:
       control:
         ipv4_address: 10.66.0.20
     healthcheck:
-      # Any HTTP answer (every path but POST /reset is a 404) means the server is up.
-      test: ["CMD", "node", "-e", "fetch('http://10.66.0.20:7000/').then(()=>process.exit(0),()=>process.exit(1))"]
+      # The server answers (any HTTP status; every path but POST /reset is a 404) AND the Docker
+      # socket is usable with this user's groups (GET /_ping), so a wrong DOCKER_SOCKET_GID shows as
+      # unhealthy. The server itself also pings the socket at startup and exits if it can't.
+      test: ["CMD", "node", "-e", "fetch('http://10.66.0.20:7000/').then(()=>require('node:http').get({socketPath:'/var/run/docker.sock',path:'/_ping'},(r)=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1)),()=>process.exit(1))"]
       <<: *health
+
+# The internal networks get no gateway address on the host's bridge (inhibit_ipv4): with one, a
+# container could still connect to services listening on the Docker host through it (internal only
+# removes the route beyond). Containers on the same network reach each other directly.
+x-no-host: &no-host
+  com.docker.network.bridge.inhibit_ipv4: "true"
 
 networks:
   edge: {}
   front:
     internal: true
+    driver_opts: *no-host
     ipam:
       config:
         - subnet: 10.67.0.0/24
   nordvik:
     internal: true
+    driver_opts: *no-host
     ipam:
       config:
         - subnet: 10.68.0.0/24
   control:
     internal: true
+    driver_opts: *no-host
     ipam:
       config:
         - subnet: 10.66.0.0/24

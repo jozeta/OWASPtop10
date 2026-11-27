@@ -3,6 +3,7 @@
 //   GET  /containers/json?all=true&filters={"label":[...]}     ContainerList (label filters are ANDed)
 //   GET  /containers/json?all=true&filters={"id":[..],"status":["running"],"health":["healthy","none"]}
 //   POST /containers/{id}/restart?t=2                          ContainerRestart (204)
+//   GET  /_ping                                                SystemPing (200 "OK"): proves socket access
 import { request } from "node:http";
 
 export interface ContainerRef {
@@ -16,6 +17,8 @@ export interface DockerApi {
   restart(id: string): Promise<void>;
   /** Running, and healthy (or without a healthcheck). */
   isReady(id: string): Promise<boolean>;
+  /** Resolves when the Engine answers on the socket; rejects (e.g. EACCES with the wrong group) otherwise. */
+  ping(): Promise<void>;
 }
 
 export class DockerError extends Error {}
@@ -84,6 +87,11 @@ export function createDockerApi(socketPath: string): DockerApi {
       if (!CONTAINER_ID.test(id)) throw new DockerError("invalid container id");
       const { status } = await call(socketPath, "POST", `/containers/${id}/restart?t=2`);
       if (status !== 204) throw new DockerError(`Docker restart answered ${status}`);
+    },
+
+    async ping() {
+      const { status } = await call(socketPath, "GET", "/_ping");
+      if (status !== 200) throw new DockerError(`Docker ping answered ${status}`);
     },
 
     async isReady(id) {

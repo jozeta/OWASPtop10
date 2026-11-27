@@ -1,0 +1,14 @@
+# Files that run or are read inside the Linux containers must keep LF line endings, also on a
+# Windows checkout (a CRLF shebang or nginx/Apache/PHP config breaks the container).
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.php text eol=lf
+*.conf text eol=lf
+*.ini text eol=lf
+*.template text eol=lf
+*.sql text eol=lf
+Dockerfile text eol=lf
+attacker/tmux.conf text eol=lf
+*.png binary
+*.woff2 binary

@@ -25,8 +25,9 @@ interface Service {
   volumes?: Volume[];
   user?: string;
   environment?: Record<string, string | null>;
+  healthcheck?: { test?: string[] };
 }
-interface Net { internal?: boolean; ipam?: { config?: { subnet?: string }[] } }
+interface Net { internal?: boolean; driver_opts?: Record<string, string>; ipam?: { config?: { subnet?: string }[] } }
 interface Compose { name: string; services: Record<string, Service>; networks: Record<string, Net> }
 
 // Capabilities a contained target may add back after `cap_drop: [ALL]`. Empty by default.
@@ -99,6 +100,33 @@ test("every network a non-gateway service uses is internal (including default)",
     assert.equal(compose.networks[n]?.internal, true, `${n} internal`);
     assert.equal(compose.networks[n]?.ipam?.config?.[0]?.subnet, subnet, `${n} subnet`);
   }
+});
+
+test("internal networks give the host no address on their bridge, so containers can't connect to the host", () => {
+  for (const n of Object.keys(SUBNETS)) {
+    assert.equal(compose.networks[n]?.driver_opts?.["com.docker.network.bridge.inhibit_ipv4"], "true", `${n} inhibit_ipv4`);
+  }
+});
+
+test("nginx refuses cross-site requests on 8080 and 8090, and only the presenter may frame the terminal", () => {
+  for (const port of ["8080", "8090"]) {
+    assert.match(serverBlock(port) ?? "", /if \(\$http_sec_fetch_site = "cross-site"\) \{ return 403; \}/, `${port} Sec-Fetch-Site`);
+  }
+  assert.match(serverBlock("8090") ?? "", /add_header Content-Security-Policy "frame-ancestors \$presenter_origin" always;/);
+  assert.match(nginx, /include \/tmp\/presenter-origin\.conf;/);
+  const template = readFileSync(new URL("../../gateway/templates/presenter-origin.conf.template", import.meta.url), "utf8");
+  assert.match(template, /\$presenter_origin \{\s*default "http:\/\/127\.0\.0\.1:\$\{PRESENTER_PORT\}";/);
+  const g = svc("gateway");
+  assert.equal(g.environment?.["NGINX_ENVSUBST_OUTPUT_DIR"], "/tmp");
+  assert.equal(g.environment?.["PRESENTER_PORT"], "8080");
+  assert.ok(g.volumes?.some((v) => v.source?.endsWith("/gateway/templates")), "templates mounted");
+});
+
+test("the resetter's healthcheck proves it can use the Docker socket, and CI passes the socket's group", () => {
+  const check = (svc("resetter").healthcheck?.test ?? []).join(" ");
+  assert.match(check, /socketPath:'\/var\/run\/docker\.sock',path:'\/_ping'/);
+  const stack = readFileSync(new URL("../../.github/workflows/stack.yml", import.meta.url), "utf8");
+  assert.match(stack, /DOCKER_SOCKET_GID=\$\(stat -c %g \/var\/run\/docker\.sock\) docker compose up -d --build --wait/);
 });
 
 test("each service has exactly its expected networks", () => {

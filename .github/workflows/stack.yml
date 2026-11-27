@@ -19,7 +19,8 @@ jobs:
           node-version: 24
       - run: npm ci
       - name: Start the stack
-        run: docker compose up -d --build --wait
+        # On Linux the Docker socket is root:docker 0660: the resetter needs the docker group's id.
+        run: DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d --build --wait
       - name: Stack tests
         run: npm run test:stack
       - name: Install Chromium

@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compose } from "./helpers.ts";
+import { execFile } from "node:child_process";
+import { connect, createServer } from "node:net";
+import type { AddressInfo } from "node:net";
+import { promisify } from "node:util";
+import { compose, imageOf } from "./helpers.ts";
+
+const run = promisify(execFile);
+const nordvikNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_nordvik`;
 
 // Runtime counterpart of test/containment/compose-config.test.ts: checks the running stack.
 
@@ -27,10 +34,74 @@ test("the attacker cannot reach the internet", async () => {
   assert.notEqual(r.code, 0);
 });
 
-test("a target cannot reach the host", async () => {
-  const r = await fromShop("http://host.docker.internal");
-  assert.notEqual(r.code, 0, r.stdout);
-  assert.match(r.stdout, /FAILED/);
+/**
+ * A TCP connect from the shop: prints CONNECTED, FAILED <code> (the connect failed) or DNS <code>
+ * (the name didn't resolve), so a test can tell a blocked route from a name that doesn't exist.
+ */
+const connectFromShop = (host: string, port: number) =>
+  compose("exec", "-T", "shop", "node", "-e", `
+const dns = require("node:dns"), net = require("node:net");
+dns.lookup(${JSON.stringify(host)}, (err, address) => {
+  if (err) { console.log("DNS " + err.code); process.exit(2); }
+  const s = net.connect({ host: address, port: ${port}, timeout: 3000 });
+  s.on("connect", () => { console.log("CONNECTED " + address); s.destroy(); process.exit(0); });
+  s.on("timeout", () => { console.log("FAILED ETIMEDOUT " + address); process.exit(1); });
+  s.on("error", (e) => { console.log("FAILED " + e.code + " " + address); process.exit(1); });
+});`);
+
+/** The `nordvik` bridge's gateway address, or the subnet's first address when it has none (inhibit_ipv4). */
+async function nordvikGateway(): Promise<string> {
+  const inspect = await run("docker", ["network", "inspect", "--format", "{{json .IPAM.Config}}", nordvikNetwork]);
+  return (JSON.parse(inspect.stdout) as { Gateway?: string }[]).find((c) => c.Gateway)?.Gateway ?? "10.68.0.1";
+}
+
+test("a target cannot reach a listener on the host", async () => {
+  // A listener on every host interface, at a random port.
+  let connections = 0;
+  const server = createServer((s) => {
+    connections++;
+    s.destroy();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "0.0.0.0", resolve));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    // Controls: the listener answers on the host, and the probe does connect where a route exists.
+    await new Promise<void>((resolve, reject) => connect(port, "127.0.0.1", resolve).on("error", reject).end());
+    assert.match((await connectFromShop("mysql", 3306)).stdout, /^CONNECTED/m, "the probe works");
+    connections = 0;
+
+    // The host as the shop's network would see it: the `nordvik` bridge's gateway address. With
+    // inhibit_ipv4 the bridge has none, so try the subnet's first address, where it would be.
+    const gateway = await nordvikGateway();
+    const viaGateway = await connectFromShop(gateway, port);
+    assert.match(viaGateway.stdout, /^FAILED /m, `${gateway}:${port}: ${viaGateway.stdout}`);
+
+    // Docker Desktop's name for the host. Where it resolves, only a failed connect counts as a pass.
+    const viaName = await connectFromShop("host.docker.internal", port);
+    assert.match(viaName.stdout, /^(FAILED |DNS )/m, `host.docker.internal:${port}: ${viaName.stdout}`);
+    assert.equal(connections, 0, "nothing reached the host listener");
+  } finally {
+    server.close();
+  }
+});
+
+test("a target cannot reach a listener in the Docker host's own network namespace", async () => {
+  // On Linux this is the host itself; on Docker Desktop it is the Linux VM the engine runs in,
+  // where the bridges' gateway addresses live.
+  const port = 20_000 + Math.floor(Math.random() * 20_000);
+  const name = `owasptop10-hostprobe-${port}`;
+  const listener = `require("node:net").createServer((s) => { console.log("REACHED"); s.destroy(); }).listen(${port}, "0.0.0.0", () => console.log("LISTENING"))`;
+  const started = await run("docker", ["run", "-d", "--rm", "--name", name, "--network", "host", "--user", "node", "--entrypoint", "node", await imageOf("shop"), "-e", listener]);
+  assert.ok(started.stdout.trim(), "the probe listener started");
+  try {
+    for (let i = 0; i < 50 && !(await run("docker", ["logs", name])).stdout.includes("LISTENING"); i++) await new Promise((r) => setTimeout(r, 100));
+    const gateway = await nordvikGateway();
+    const r = await connectFromShop(gateway, port);
+    assert.match(r.stdout, /^FAILED /m, `${gateway}:${port}: ${r.stdout}`);
+    assert.doesNotMatch((await run("docker", ["logs", name])).stdout, /REACHED/);
+  } finally {
+    await run("docker", ["rm", "-f", name]).catch(() => undefined);
+  }
 });
 
 test("a target cannot reach the terminal or the keys service on the attacker's nordvik address", async () => {

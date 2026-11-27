@@ -48,6 +48,7 @@ function fakeDocker(containers: Record<string, string[]>, opts: { gate?: Promise
       fake.log.push(`ready? ${id}`);
       return opts.ready ? opts.ready(id) : true;
     },
+    async ping() {},
   };
   return fake;
 }
@@ -257,7 +258,9 @@ async function serve(resetter: Parameters<typeof createResetServer>[0]) {
 const post = (base: string, body: unknown, path = "/reset") =>
   fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-test("POST /reset maps services, all, not-resettable, busy and bad input", async () => {
+test("POST /reset maps services, all, not-resettable, busy and bad input", async (t) => {
+  // The server logs unexpected failures; keep the test output clean, and check it did log.
+  const logged = t.mock.method(console, "error", () => {});
   const calls: (string[] | "all")[] = [];
   let mode: "ok" | "missing" | "busy" | "fail" = "ok";
   const s = await serve({
@@ -284,6 +287,7 @@ test("POST /reset maps services, all, not-resettable, busy and bad input", async
     assert.equal((await post(s.base, { services: ["shop"] })).status, 409);
     mode = "fail";
     assert.equal((await post(s.base, { services: ["shop"] })).status, 502);
+    assert.equal(logged.mock.callCount(), 1, "the unexpected failure was logged");
     mode = "ok";
     calls.length = 0;
     for (const bad of [{}, { services: [] }, { services: "shop" }, { services: ["Shop!"] }, { all: false }, { all: true, services: ["shop"] }, []]) {

@@ -9,3 +9,20 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
+  # Base images, one entry per Dockerfile directory. Targets that later need a deliberately old
+  # image get an `ignore` rule here, with the reason in .claude-standards.
+  - package-ecosystem: docker
+    directories:
+      - /presenter
+      - /resetter
+      - /attacker
+      - /targets/shop
+      - /targets/portal
+      - /targets/intranet
+    schedule:
+      interval: monthly
+  # Images used directly in docker-compose.yml (gateway nginx, MySQL, Postgres).
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: monthly

@@ -13,28 +13,112 @@ source: shop/src/variants/sqli-auth-bypass
 
 ## What
 
-The Nordvik login form builds its SQL query by gluing strings together.
+The Nordvik shop checks a login with one SQL query. It finds the row whose username matches and
+whose stored MD5 hash matches the password. If a row comes back, you're in, as whoever that row is.
+
+The shop builds the query by **pasting the form fields into the SQL text**. Whatever you type
+becomes part of the query, so the right characters in the username field change what the query
+says. Here they remove the password check, and you sign in as `admin` without knowing the password.
+
+This is the classic SQL injection, and it's still common wherever SQL is built from strings: login
+forms, search boxes, report filters, "sort by" parameters.
 
 ## Demo
 
-Sign in as the admin without knowing the password. Try the first line, then the second.
+**1. Vulnerable.** In the Victim pane, type this as the username, anything as the password, and
+sign in:
 
 ```victim
 admin' -- -
 ```
 
+The shop greets you as `admin (admin)`. The trace strip below shows the query it ran, with your
+input inside it.
+
+**2. The same attack from the attacker box.** No browser needed: one request is enough.
+
+```attacker-terminal
+curl -s -X POST http://shop:3000/v/sqli-auth-bypass/vulnerable/login --data-urlencode "username=admin' -- -" -d password=x | grep -o 'Signed in as [^<]*'
+```
+
+**3. Naive fix.** Switch to *Naive fix* (press `2`) and try the first payload again: the shop now
+says your input contains forbidden characters. Someone added a blocklist for `--`. MySQL has
+another comment syntax, though:
+
 ```victim
 admin' #
 ```
 
+Signed in as `admin` again.
+
+**4. Fixed.** Switch to *Fixed* (press `3`) and try both payloads. Each one is now just a strange
+username that doesn't exist. The trace shows a query that never changes, with your input listed
+separately as parameters. A real account still works: `erik.lund` with the password
+`lingonberry-2021`.
+
 ## Why
 
-User input becomes part of the query structure, so a quote and a comment end the password check.
+This is the line in `vulnerable.ts` that builds the query:
+
+```ts
+const sql = `SELECT id, username, role FROM users WHERE username = '${u}' AND password_hash = MD5('${p}')`;
+```
+
+`u` and `p` are the raw form fields. With the username `admin' -- -`, the database receives:
+
+```sql
+SELECT id, username, role FROM users WHERE username = 'admin' -- -' AND password_hash = MD5('x')
+```
+
+- The `'` closes the string literal early, so `admin` is a complete value.
+- `-- ` starts a comment that runs to the end of the line. MySQL needs whitespace after the two
+  dashes, and the trailing `-` keeps that space from being trimmed away.
+- Everything after it, including `AND password_hash = …`, is never evaluated.
+
+What's left is `WHERE username = 'admin'`. It returns the admin's row, and the code trusts any row
+that comes back. `db.query(sql)` sends one string, and MySQL can't tell which characters the
+developer wrote and which ones the user typed: **data has become code**.
+
+The same flaw allows much more than this: `' OR 1=1 -- -` signs in as the first user in the table,
+and later lessons use it to read the whole database.
 
 ## Fix
 
-Use parameterised queries: the database never treats the input as SQL.
+Keep the query text constant and send the values separately, as **bound parameters**:
+
+```ts
+const SQL = "SELECT id, username, role FROM users WHERE username = ? AND password_hash = MD5(?)";
+const [rows] = await db.execute(SQL, [username, password]);
+```
+
+`db.execute` prepares the statement first. MySQL parses `SQL`, with its two `?` placeholders,
+before it ever sees the input. The values then arrive as data and fill those slots. A quote, `--`
+or `#` inside them is just a character in a username. No input can change the shape of the query,
+which is why this works for every payload, including ones nobody has thought of yet.
+
+**Why the naive fix failed.** It rejects input containing `--` or ` OR ` and still concatenates:
+
+- MySQL has three comment styles (`-- `, `#` and `/* */`), and `admin' #` uses one the list
+  doesn't know about;
+- the check is case-sensitive, so ` or ` passes, and so do `||` and many other rewrites;
+- it rejects legitimate input, such as a password with `--` in it.
+
+A blocklist guesses what an attack looks like. Parameters remove the reason the attack worked.
+
+Defence in depth on top of parameters, not instead of them: validate input against what is
+allowed (a username pattern, a maximum length), and give the shop's database user only the
+privileges it needs. Query builders and ORMs use parameters underneath, until you hand them a
+raw string.
+
+The diff below is the real change between the vulnerable and the fixed code:
 
 ## Recap
 
-Never concatenate input into SQL.
+- Never build SQL by concatenating or interpolating input. Use placeholders (`?`, `$1`) with
+  bound parameters: `execute(sql, params)` rather than `query(sql)`.
+- A blocklist is not a fix. SQL has too many ways to say the same thing, and the next bypass is one
+  character away (`admin' #`).
+- Look for SQL built from strings anywhere: template literals, `+`, `format()`, and the "raw"
+  escape hatch of your ORM.
+- Weakness: [CWE-89: Improper Neutralization of Special Elements used in an SQL Command](https://cwe.mitre.org/data/definitions/89.html).
+- Further reading: the [OWASP SQL Injection Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html).

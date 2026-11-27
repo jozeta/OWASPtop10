@@ -14,9 +14,9 @@ const authenticate: Authenticate = async (db, { username: u, password: p }, deps
     deps.trace({ variant: deps.variant, mode: deps.mode, kind: "note", detail: "blocklist rejected the input" });
     return { kind: "blocked" };
   }
-  const sql = `SELECT id, username, role FROM users WHERE username = '${u}' AND password_hash = MD5('${p}')`; // nosemgrep: javascript.lang.security.audit.sqli.node-mysql-sqli.node-mysql-sqli -- intentional demo vulnerability
+  const sql = `SELECT id, username, role FROM users WHERE username = '${u}' AND password_hash = MD5('${p}')`; // nosemgrep -- intentional demo vulnerability
   deps.trace({ variant: deps.variant, mode: deps.mode, kind: "sql", detail: sql });
-  const [rows] = await db.query(sql); // nosemgrep: javascript.lang.security.audit.sqli.node-mysql-sqli.node-mysql-sqli -- intentional demo vulnerability
+  const [rows] = await db.query(sql); // nosemgrep -- intentional demo vulnerability
   const first = (rows as Row[])[0];
   return first ? { kind: "user", username: first.username, role: first.role } : { kind: "denied" };
 };

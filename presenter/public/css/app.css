@@ -314,7 +314,7 @@ figure.cmd button:disabled { opacity: 0.6; cursor: progress; }
   background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-m);
 }
 .diff code { display: block; min-width: max-content; }
-.diff-line { display: block; padding: 0 1rem 0 2rem; position: relative; white-space: pre; }
+.diff-line { display: block; min-height: 1lh; padding: 0 1rem 0 2rem; position: relative; white-space: pre; }
 .diff-line::before { position: absolute; left: 0.75rem; color: var(--muted); }
 .diff-line.add { background: color-mix(in srgb, var(--lg-ok) 12%, transparent); }
 .diff-line.add::before { content: "+"; color: var(--ok); }

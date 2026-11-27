@@ -4,3 +4,26 @@ baseline=2026-11              # held to the full security and UX baseline (rollo
 design=family                 # Låda Glass, light "Birch Paper" variant (chosen from mockups 2026-11-27)
 design_decided=2026-11-27
 pwa=no                        # needs its local Docker stack and must stay on localhost
+
+# Nordvik (targets/**) is vulnerable on purpose; the presenter app (presenter/**), the resetter and
+# the gateway are held to every rule. Waivers below are for the targets only, and their reasons say so.
+waive=SEC-CSP-2: only the Nordvik targets (targets/**) have weak or missing script policies, on purpose: later XSS and clickjacking lessons need them; the presenter's policy (presenter/src/security.ts) is strict: script-src 'self', object-src 'none', base-uri 'none'
+
+# Intentional vulnerabilities (recorded so reviews and scans don't "fix" them; no rule waiver is
+# needed for them today):
+# - targets/shop/src/variants/sqli-auth-bypass/{vulnerable,naive}.ts: SQL built by string
+#   interpolation (A03 sqli-auth-bypass, CWE-89). Each file starts with "VULNERABLE ON PURPOSE",
+#   each vulnerable line has a bare "nosemgrep -- intentional demo vulnerability": no Semgrep rule
+#   in p/default matches these lines (semgrep 1.185.0 with --disable-nosem reports none), so there
+#   is no real rule id to name. fixed.ts carries no suppression and stays scanned.
+# - targets/shop/db/init.sql: unsalted MD5 password hashes (later A02 lessons crack them).
+# - Demo database passwords in docker-compose.yml are obviously fake ("nordvik-demo-not-secret")
+#   and marked "secret-scan:allow".
+# - The trace intake (10.68.0.10:8079) accepts unauthenticated events from the nordvik network by
+#   design: it validates them and only shows text (see SECURITY.md).
+#
+# Supply chain:
+# - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64
+#   and amd64); Dependabot bumps it monthly. Its apt packages (ttyd, tmux, sqlmap, curl, netcat)
+#   come from the rolling Kali repo and can't be pinned to stable versions, so a rebuild may bring
+#   newer tools. The attacker box has no secrets and sits only on internal networks.

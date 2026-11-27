@@ -109,6 +109,8 @@ test("step 4 renders the vulnerable-to-fixed diff with add/del classes", async (
   const { body } = await get(srv.base, "/v/sqli-auth-bypass?step=4");
   assert.match(body, /<span class="diff-line del">const q = &#39;a&#39; \+ &lt;input&gt;;<\/span>/);
   assert.match(body, /<span class="diff-line add">const q = &#39;\?&#39;;<\/span>/);
+  // Each line is a block-level span inside <pre>: a newline between them would add a blank line.
+  assert.doesNotMatch(body, /<\/span>\s+<span class="diff-line/);
 });
 
 test("step 4 degrades when the source is missing", async () => {

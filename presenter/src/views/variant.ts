@@ -38,9 +38,9 @@ function notRunning(label: string, service: string): SafeHtml {
 
 function diffView(diff: DiffLine[] | null): SafeHtml {
   if (diff === null) return html`<p class="muted">The source isn't available to compare.</p>`;
+  // No newline between the spans: they are display:block inside <pre>, so one would add a blank line.
   return html`<pre class="diff" aria-label="Vulnerable code compared with fixed code"><code>${diff.map(
-    (l) => html`<span class="diff-line ${l.type}">${l.text}</span>
-`,
+    (l) => html`<span class="diff-line ${l.type}">${l.text}</span>`,
   )}</code></pre>`;
 }
 

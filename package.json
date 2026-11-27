@@ -1,8 +1,8 @@
 {
   "name": "owasptop10",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "create a web app to demo and teach owasp top 10 2021, use this old app that i created for a reference /Users/zeta/Library/Mobile Documents/com~apple~CloudDocs/Code/VisualStudio/OWASP",
+  "description": "A presenter app that teaches the OWASP Top 10 (2021) to developers with real attacks on a contained, intentionally vulnerable Docker company.",
   "type": "module",
   "engines": {
     "node": ">=24"

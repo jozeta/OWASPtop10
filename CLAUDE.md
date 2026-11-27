@@ -7,97 +7,119 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 A presenter app for teaching the OWASP Top 10 (2021) to developers with **real attacks** on
 "Nordvik", a fictional Nordic company running as intentionally vulnerable Docker containers. The
 approved design is
-[docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
-Read it before planning or building anything. It holds the variant catalogue, the architecture, the
-containment rules and the build order.
+[docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md)
+(variant catalogue, architecture, containment rules, build order); the foundation plan is in
+`docs/superpowers/plans/`. Read the spec before planning a new category.
 
 Reference only: the old ASP.NET site at
 `/Users/zeta/Library/Mobile Documents/com~apple~CloudDocs/Code/VisualStudio/OWASP` (2013 list; we
 reuse its structure: ten category cards, a table of contents, an About page). The sibling
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
-Status: designed, nothing built yet (the scaffold's `src/index.js` is a placeholder).
-
-## Shape (planned)
-
-- **Structure:** category → vulnerability → variant (about 90 variants). Each variant is a
-  five-step story (What → Demo → Why → Fix → Recap) with a **Vulnerable / Naive fix / Fixed** switch.
-  The mode is in the URL (`/v/<variant>/<mode>/…`).
-- **Docker Compose stack:**
-  - `presenter`: Node ≥ 24, TypeScript run natively (erasable syntax only: no `enum`/`namespace`),
-    Express 5, server-rendered pages with a small TS client.
-  - Nordvik targets, each in the stack its vulnerability needs:
-    - `shop`: Node + MySQL;
-    - `portal`: Node + Postgres;
-    - `intranet`: PHP + Apache;
-    - `internal-api`;
-    - `legacy-java`: Log4j;
-    - `metadata` on `169.254.169.254`.
-  - `attacker`: real tools and a web terminal.
-  - `victim`: a headless-Chromium bot.
-  - `mail`: a mail catcher.
-  - `resetter`: the only container with the Docker socket.
-  - Heavy services sit behind per-category Compose profiles.
-- **Layout (planned):**
-  - `presenter/`: the presenter app;
-  - `targets/<system>/`: the Nordvik systems;
-  - `content/<category>/<vulnerability>/<variant>.md`: the lessons. Commands go in fenced blocks
-    tagged `victim`, `attacker-terminal` or `attacker-web`, which drive the copy and Send-to-terminal
-    buttons;
-  - `test/`;
-  - `vendor/`: Låda Glass and self-hosted fonts.
-  - `presenter/client/`: the browser modules (TypeScript); `npm run build:client` emits them to the
-    gitignored `presenter/public/js/`, keeping the repo-relative paths, so the entry is
-    `/js/presenter/client/main.js`. `presenter/public/{css,icons,img}` hold the look.
-- **Look:** "Birch Paper", Låda Glass light tokens (`design=family`, light default): warm
-  off-white, hairlines, a self-hosted serif headline, lingonberry and fjord-blue accents, a dark
-  terminal, and custom SVG icons per category. The chosen mockup is under `.superpowers/brainstorm/`
-  (gitignored, local only).
-- **Supported presenting browser:** Chromium (Edge or Chrome).
+Status: 0.2.0, the foundation. One live variant: A03 `sqli-auth-bypass` on the shop. Portal and
+intranet are skeletons without vulnerabilities. Next: the rest of A03, then one plan per category
+in the spec's order.
 
 ## Commands
 
-Today (scaffold):
-
 ```sh
 npm install
-npm test            # node --test (built-in runner)
-npm run lint        # ESLint, including the unsafe-DOM rule
+npm run build:client          # presenter/client/*.ts -> presenter/public/js/ (gitignored)
+npm run check                 # lint + typecheck + unit tests + static containment test
+npm test                      # unit tests only (node --test test/unit)
+npm run test:containment      # docker compose config checked against the containment rules
+npm run lint                  # ESLint, including no-unsanitized
+npm run typecheck             # tsc for the server and the client
+
+docker compose up -d --build --wait   # the whole stack (npm start = docker compose up --build)
+npm run test:stack            # stack tests against the running stack (one at a time)
+npm run test:browser          # Playwright, Chromium, against the running stack
+docker compose down
 ```
 
-Planned: `docker compose up` (core), `docker compose --profile <category> up`, plus test scripts
-for the variant, browser (Playwright, Chromium) and containment tiers. Update this section when
-they exist.
+Presenter: <http://127.0.0.1:8080> (exactly `127.0.0.1`; the gateway refuses other Host names).
+Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error --metrics off`.
+
+## Layout
+
+- `presenter/`: the presenter app. `src/` server (Express 5, TypeScript run natively by Node 24:
+  erasable syntax only, `import type`, explicit `.ts` imports); `src/views/` server-rendered pages
+  via the auto-escaping `html` tag (`src/html.ts`); `src/content/` lesson parsing and Markdown
+  rendering; `src/trace/` trace store, intake and SSE stream; `client/` browser modules
+  (TypeScript, built to `public/js/presenter/client/*.js`); `public/{css,icons,img}` the look;
+  `shared/` code used by both.
+- `packages/trace/`: the trace event types, validation and the fire-and-forget client targets use.
+- `targets/<system>/`: Nordvik. `shop` (Express + MySQL, `db/init.sql` seed),
+  `portal` (Express + Postgres), `intranet` (PHP + Apache). Variants live in
+  `targets/<system>/src/variants/<variant>/{vulnerable,naive,fixed}.ts` and are registered in
+  `variants/index.ts` (`VARIANTS`, `ModeFactory`); each mode is mounted at `/v/<variant>/<mode>/`.
+- `attacker/`: Kali image (ttyd + tmux, `keys.py` for Send to terminal, `entrypoint.sh`).
+- `resetter/`: the only service with the Docker socket.
+- `gateway/nginx.conf`: the only service with published ports.
+- `content/<category>/<vulnerability>/<variant>.md`: the lessons. Front matter (`id`, `category`,
+  `vulnerability`, `title`, `target`, `entry`, `modes`, `cwe`, `cheatsheet`, `source`) and exactly
+  five steps `## What`, `## Demo`, `## Why`, `## Fix`, `## Recap`. Commands go in fences tagged
+  `victim`, `attacker-terminal` (gets Send) or `attacker-web`. The presenter refuses to start on
+  invalid content. The Fix step appends the diff of `targets/<source>/vulnerable.*` → `fixed.*`.
+- `test/unit`, `test/containment`, `test/stack`, `test/browser` (the four tiers), `test/fixtures`.
+- `vendor/`: Låda Glass and the self-hosted Source Serif 4 font.
+- `docs/screenshots/`: README images (1280 px, light theme), retaken from a running stack.
+
+## Network layout (docker-compose.yml)
+
+- `edge`: gateway only; publishes `127.0.0.1:{PRESENTER,SHOP,PORTAL,INTRANET,TERMINAL}_PORT`
+  (defaults 8080, 8081, 8082, 8083, 8090).
+- `front` (internal, `10.67.0.0/24`): gateway `10.67.0.2`, presenter public app `10.67.0.10:8080`,
+  attacker `10.67.0.20` (ttyd `:7681`, keys `:7001`, bound to that address only).
+- `nordvik` (internal, `10.68.0.0/24`): targets, databases, attacker, gateway, and the presenter's
+  trace intake `10.68.0.10:8079`.
+- `control` (internal, `10.66.0.0/24`): presenter `10.66.0.10` and resetter `10.66.0.20:7000` only.
+- Gateway ports 8080 and 8090 deny `nordvik` and `control` sources and require
+  `Host: 127.0.0.1:<port>`; 8090 also refuses any WebSocket `Origin` but its own.
 
 ## Rules specific to this repo
 
 - **Vulnerable on purpose.** Code in `targets/**` for the `vulnerable` and `naive` modes is
-  deliberately exploitable. Never "fix" it unless asked. Mark each such file or function
-  `VULNERABLE ON PURPOSE: <category> <variant>`, put a `nosemgrep` comment with the reason on each
-  vulnerable line (the folder is **not** excluded from scanning, so `fixed` code stays scanned), and
-  record waivers in `.claude-standards`.
+  deliberately exploitable. Never "fix" it unless asked. Each such file starts with
+  `// VULNERABLE ON PURPOSE: <category> <variant>`; each vulnerable line has a `nosemgrep` comment
+  with the reason. Use the real rule id when Semgrep reports one (check with `--disable-nosem`);
+  when no rule matches the line, use a bare `// nosemgrep -- intentional demo vulnerability`. The
+  folder is **not** excluded from scanning, so `fixed` code stays scanned. Record the intentional
+  flaws and any waivers in `.claude-standards`.
 - **The presenter app is not vulnerable.** `presenter/**` follows the standards fully. Everything
-  coming from targets (trace events, terminal output) is untrusted and rendered as text, never with
-  `innerHTML`.
-- **Containment is a hard invariant. Never weaken it without asking.**
-  - Every published port binds to `127.0.0.1`.
-  - Targets, victim and attacker sit on an `internal: true` network: no internet, no host route.
-  - Target containers are read-only with `tmpfs` scratch space, `no-new-privileges` and minimal
-    capabilities. Only `attacker` gets `NET_RAW`/`NET_ADMIN`.
-  - Only `resetter` gets the Docker socket, and it can only restart containers labelled
-    `nordvik.resettable=true` AND `com.docker.compose.project=$COMPOSE_PROJECT_NAME` (checked in the
-    Engine filter and again on the response). Its only endpoint is `POST /reset` on `10.66.0.20:7000`
-    (`control`); it runs as `node` with the socket's group (`DOCKER_SOCKET_GID`, default 0).
-- **No fake demos.** Every variant has tests: the attack succeeds on Vulnerable, the bypass succeeds
-  on Naive (the plain attack fails there), and both fail on Fixed. Write the failing test first.
-- **Fake secrets** in seeds use obviously fake formats that secret scanners don't match (e.g.
-  `DEMO-ACCESS-KEY-NOT-REAL`). Cracking wordlists are small and live in the repo.
+  coming from targets (trace events, terminal output, framed pages) is untrusted: server pages use
+  the `html` tag, the client uses `textContent`, never `innerHTML`; no inline scripts; no
+  third-party requests. State-changing APIs (`/api/reset`, `/api/terminal/send`) require the
+  presenter's exact `Origin`.
+- **Containment is a hard invariant. Never weaken it without asking.** `test/containment` and
+  `test/stack/containment-runtime.test.ts` enforce it.
+  - Only `gateway` publishes ports, and only on `127.0.0.1`.
+  - `front`, `nordvik` and `control` are `internal: true`: no internet, no host route. Targets
+    never join `front` or `control`.
+  - Every target and database is `read_only` with `tmpfs` scratch, `no-new-privileges`,
+    `cap_drop: [ALL]`, a non-root user and the label `nordvik.resettable: "true"`. Only `attacker`
+    gets `NET_RAW`/`NET_ADMIN`; any other `cap_add` must be in the containment test's allowlist.
+  - Only `resetter` mounts the Docker socket. It restarts only containers labelled
+    `nordvik.resettable=true` AND `com.docker.compose.project=$COMPOSE_PROJECT_NAME` (checked in
+    the Engine filter and again on the response). Its only endpoint is `POST /reset` on
+    `10.66.0.20:7000`; it runs as `node` with the socket's group (`DOCKER_SOCKET_GID`, default 0).
+  - The trace intake accepts unauthenticated events from `nordvik` by design: it validates them,
+    accepts only known variants from the owning service, and renders them as text.
+- **No fake demos.** Every variant has stack tests: the attack succeeds on Vulnerable, the bypass
+  succeeds on Naive (the plain attack fails there), and both fail on Fixed. Write the failing test
+  first.
+- **Fake secrets** in compose and seeds use obviously fake values (`nordvik-demo-not-secret`,
+  `DEMO-ACCESS-KEY-NOT-REAL`) with `# secret-scan:allow` on the line. Cracking wordlists are small
+  and live in the repo.
 - **Outdated dependencies** of targets are intentional. They get Dependabot ignore rules and recorded
-  audit waivers. Keep the presenter app's dependencies current.
-- **Lesson text** is English and code-level, for developers. Each variant links its CWE entry and
-  OWASP Cheat Sheet.
-- **CI:** fast tests on every push. The full stack (variants, browser, containment) runs nightly or
-  on manual dispatch.
+  audit waivers. Keep the presenter app's dependencies current. Base images are kept current by
+  Dependabot (`docker` per Dockerfile directory, `docker-compose` for the Compose images); the
+  attacker's Kali base is pinned by manifest-list digest.
+- **Lesson text** is English and code-level, for developers: Why quotes the exact flawed line, Fix
+  centres on the real diff, Recap links the CWE entry and the OWASP Cheat Sheet. Keep the first
+  `victim` fence of a Demo step a payload the browser test can copy.
+- **CI:** `ci.yml` runs `npm run check` on every push; `security.yml` runs Semgrep, gitleaks and
+  `npm audit`; `stack.yml` runs the stack and browser tiers nightly or on manual dispatch.
 
 ## Working agreements
 
@@ -106,13 +128,11 @@ they exist.
 - Plan before building: agree on goals, scope and tech choices first, then implement in small,
   tested steps (failing test first).
 - Never commit secrets. `.env` files are gitignored; commit only `.env.example` with placeholders.
-- No third-party requests from the presenter app (self-host libraries and fonts in `vendor/`).
-- Keep CI (`.github/workflows/ci.yml`) green; record user-visible changes under "Unreleased" in
-  `CHANGELOG.md`.
-- Version 0.1.0 (in `package.json`). Show it in the app (footer and About page, read from that
-  file). Each finished category is a minor 0.x release, and 1.0 is all ten. Bump on every push that
-  changes the app, and in the same commit move "Unreleased" under the new version and update the
-  README's version and "What's new".
-- The README stays detailed: what it is, installation, configuration and settings, how-tos, and
-  screenshots in a grid with a caption under each.
+- Keep CI green; record user-visible changes under "Unreleased" in `CHANGELOG.md`.
+- Version 0.2.0 (in `package.json`, the single source; the footer and About page read it). Each
+  finished category is a minor 0.x release, and 1.0 is all ten. Bump on every push that changes the
+  app, and in the same commit move "Unreleased" under the new version and update the README's
+  version and "What's new".
+- The README stays detailed: what it is, installation, every setting with its default, how-tos,
+  and screenshots in a grid with a caption under each.
 - The repo is private. There is no GitHub remote yet. Don't push or create repos unless asked.

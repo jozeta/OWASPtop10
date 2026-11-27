@@ -2,93 +2,285 @@
 
 A presenter app for **teaching the OWASP Top 10 (2021) to developers** with live, real attacks.
 You run it on your own machine with Docker and walk a room through each category. The attacks
-break into **Nordvik**, a fictional Nordic company whose web shop, customer portal, intranet and
-internal services run as genuinely vulnerable containers. Each attack is then explained and fixed
-on screen.
+break into **Nordvik**, a fictional Nordic company whose web shop, customer portal and intranet
+run as genuinely vulnerable containers. Each attack is then explained at code level and fixed on
+screen: the real vulnerable line, the real diff, the naive fix that gets bypassed live.
+
+It is for whoever teaches secure coding: a class, a conference talk, a team session. It is the
+presenter's companion to [owasp-lab](../owasp-lab), a self-study hacking lab. OWASPtop10 is built
+for explaining attacks in front of an audience, not for working through alone.
 
 > ⚠️ **Intentionally vulnerable.** The Nordvik containers contain real, exploitable
-> vulnerabilities, including remote code execution and reverse shells. They run on an offline Docker
-> network, and every port is published on `127.0.0.1` only. Never change that, and never run the
-> stack on a shared or exposed machine.
+> vulnerabilities, and later categories add remote code execution and reverse shells. They run on
+> internal Docker networks with no internet access, and every port is published on `127.0.0.1`
+> only. Never change that, and never run the stack on a shared or exposed machine. See
+> [SECURITY.md](SECURITY.md) for the threat model.
 
-**Version:** 0.1.0 · **Status:** designed, not built yet. Started 2026-11-27. The full design is in
-[docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
+**Version:** 0.2.0 · **Status:** the foundation is built, with one live variant (A03 SQL injection
+login bypass). The other categories follow, one minor version each; 1.0 is all ten. The full
+design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
 
-It is the presenter's companion to [owasp-lab](../owasp-lab), a self-study hacking lab. OWASPtop10
-is built for explaining attacks in front of an audience.
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page with the ten OWASP 2021 categories as cards; A03 Injection is live"><br>The home page: the ten 2021 categories, with A03 Injection live.</td>
+    <td width="50%"><img src="docs/screenshots/demo.png" alt="Demo step: lesson text with copyable payloads, the Nordvik shop signed in as admin, the attacker terminal and the trace strip"><br>The Demo step: the payload signed the Victim pane in as admin, and the trace strip shows the injected SQL.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/fix.png" alt="Fix step: the explanation of bound parameters above the real diff between the vulnerable and the fixed code"><br>The Fix step: why the naive fix failed, and the real diff from vulnerable to fixed code.</td>
+    <td width="50%"><img src="docs/screenshots/terminal.png" alt="Attacker pane: a Kali terminal that ran the lesson's curl command and printed Signed in as admin"><br>The Attacker pane: the lesson's <code>curl</code>, sent to the Kali terminal with one click.</td>
+  </tr>
+</table>
 
 ## What's new
 
-### 0.1.0
+### 0.2.0
 
-- Project created, and the design agreed (scope, architecture, look). Older versions are listed in
-  [CHANGELOG.md](CHANGELOG.md).
+The foundation, with the first live variant:
 
-## What it will do
+- **First lesson:** A03 SQL injection, "Logging in without a password", in five steps for
+  developers, with Vulnerable, Naive fix (a blocklist, bypassed live with `admin' #`) and Fixed
+  (bound parameters) modes.
+- **Nordvik:** the shop (Express and MySQL) with the variant; the customer portal (Express and
+  PostgreSQL) and intranet (PHP on Apache) as skeletons for later lessons.
+- **Attacker box:** a Kali web terminal with sqlmap, curl and netcat, and Send to terminal.
+- **Presenter:** the Birch Paper look, the Victim and Attacker panes, a live trace strip, copy
+  buttons, the mode switch, Reset, projector mode and keyboard shortcuts.
+- **Containment:** one contained Compose stack with internal networks, loopback-only ports and
+  read-only targets, checked by static and runtime tests.
 
-- **All ten 2021 categories at full depth.** Category → vulnerability → variant, about 90 variants
-  in all. For example, A03 Injection covers:
-  - SQL injection: login bypass, error-based, UNION enumeration from the version down to password
-    hashes, boolean- and time-blind, second-order, sqlmap, and stacked queries to RCE;
-  - XSS: reflected, stored and DOM-based;
-  - command injection: appending commands, blind, code execution, and a full **reverse shell**.
-- **Each variant is a five-step story:** What → Demo → Why → Fix → Recap, moved with the arrow keys.
-- **Vulnerable / Naive fix / Fixed switch:** the same attack works, then the naive fix gets bypassed
-  live, then the real fix stops both. The Fix step shows the real code diff.
-- **Victim and Attacker side by side:** the real Nordvik system on the left and a **real attacker
-  terminal** on the right. A trace strip shows what the server ran: SQL, shell commands, outgoing
-  requests, opened connections.
-- **Automated victims** (a real headless browser) for attacks that need a second person: an admin
-  whose cookie gets stolen, a user who opens a phishing or CSRF page. A local mailbox catches reset
-  emails.
-- **Nothing to type:** every command and payload has a copy button. Terminal commands also have
-  **Send to terminal**.
-- **Presenter tools:** Reset (per variant, per system or everything), projector mode and keyboard
-  shortcuts.
-- **Look:** "Birch Paper", a clean, light Nordic design with custom icons per category, built on
-  the Låda Glass design system.
+Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## What it does
+
+- **Category → vulnerability → variant.** Each variant is a five-step story: What → Demo → Why →
+  Fix → Recap, moved with the arrow keys or by clicking.
+- **Vulnerable / Naive fix / Fixed switch.** The same attack works on Vulnerable; on Naive fix the
+  first attempt fails and a bypass works; on Fixed both fail. The mode is in the target's URL
+  (`/v/<variant>/<mode>/…`), so every mode is real code.
+- **Victim and Attacker side by side** on the Demo, Why and Fix steps: the real Nordvik system on
+  the left and a real Kali terminal on the right. A **trace strip** shows what the target did, such as
+  the exact SQL it ran.
+- **Nothing to type.** Every payload has a Copy button; terminal commands also have **Send**, which
+  types the command into the attacker terminal for you to run with Enter.
+- **Reset** restarts the variant's system from its image and reloads its data.
+- **The Fix step shows the real diff**, generated from the vulnerable and fixed source files.
+
+Planned (see the design): all ten categories at full depth (about 90 variants), automated victims
+(a headless browser) for attacks that need a second person, a local mailbox, and per-category
+Compose profiles for heavy services.
 
 ## Requirements
 
-- Docker Desktop. The presenter's machine is Apple Silicon with 64 GB; x86-64 images are built too.
-- A Chromium-based browser (Microsoft Edge or Google Chrome) for presenting.
-- Node.js 24 or later, only for development and the tests.
+- **Docker Desktop** (or Docker Engine with Compose v2). Built for Apple Silicon first; the images
+  also build on x86-64.
+- **A Chromium-based browser** (Microsoft Edge or Google Chrome) for presenting. Safari's
+  third-party cookie blocking breaks logged-in panes.
+- **Node.js 24 or later**, only for development and the tests.
 
 ## Installation
 
-Not built yet. The planned start is:
-
 ```sh
-docker compose up                       # presenter app + Nordvik core + attacker + victim
-docker compose --profile a06 up         # add a category's heavy services (e.g. the Java target)
+git clone <this repository> OWASPtop10
+cd OWASPtop10
+docker compose up --build          # or: npm start (the same command)
 ```
 
-and then you open the presenter app at its `127.0.0.1` address.
+The first build takes a few minutes (the Kali image is the largest). When every service is
+healthy, open **<http://127.0.0.1:8080>** in Edge or Chrome. Use exactly `127.0.0.1`: the gateway
+refuses other host names (including `localhost`) to stop DNS rebinding.
+
+To run it in the background and wait until it is ready:
+
+```sh
+docker compose up -d --build --wait
+docker compose down                 # stop it again (the targets keep no data between runs)
+```
 
 ## Configuration
 
-(More settings are planned: published ports, which category profiles to start, the victim bot's
-schedule, projector mode.)
+Settings are environment variables, read by `docker compose`. Set them in your shell or in a
+`.env` file next to `docker-compose.yml` (it is gitignored). Every published port binds to
+`127.0.0.1`; only the port number can change.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `DOCKER_SOCKET_GID` | `0` | The group id of the Docker socket, added to the resetter's non-root user so it can restart demo containers. Docker Desktop's socket is `root:root`, hence `0`. On a Linux host, set it to `stat -c %g /var/run/docker.sock`. |
+| `PRESENTER_PORT` | `8080` | Host port of the presenter app (`http://127.0.0.1:8080`). |
+| `SHOP_PORT` | `8081` | Host port of the Nordvik shop (shown in the Victim pane). |
+| `PORTAL_PORT` | `8082` | Host port of the Nordvik customer portal. |
+| `INTRANET_PORT` | `8083` | Host port of the Nordvik intranet. |
+| `TERMINAL_PORT` | `8090` | Host port of the attacker's web terminal (shown in the Attacker pane). |
+| `COMPOSE_PROJECT_NAME` | `owasptop10` | The Compose project name (also set by `docker compose -p`). The resetter only restarts resettable containers of this project. |
+| `DOCKER_SOCKET_GID` | `0` | The Docker socket's group id, added to the resetter's non-root user so it can restart demo containers. Docker Desktop's socket is `root:root`, hence `0`. On a Linux host, set it to `stat -c %g /var/run/docker.sock`. |
+
+The presenter passes the port settings on to the targets and its own pages, so frames, links and
+security headers follow a changed port. The stack and browser tests read the same variables, so
+export them before running the tests against a stack with changed ports.
+
+<details>
+<summary>Internal settings (set by <code>docker-compose.yml</code>; change them only when developing)</summary>
+
+| Setting | Service | Default | What it does |
+| --- | --- | --- | --- |
+| `PUBLIC_HOST`, `PUBLIC_PORT` | presenter | `127.0.0.1`, `8080` (Compose: `10.67.0.10`) | Where the public presenter app listens. |
+| `INTERNAL_HOST`, `INTERNAL_PORT` | presenter | `127.0.0.1`, `8079` (Compose: `10.68.0.10`) | Where the trace intake listens (the `nordvik` network). |
+| `CONTENT_DIR` | presenter | `content` | Lesson folder, relative to the repository root. |
+| `TARGETS_DIR` | presenter | `targets` | Target sources, for the Fix step's diff. |
+| `RESETTER_URL` | presenter | `http://10.66.0.20:7000` | The resetter, on `control`. |
+| `KEYS_URL` | presenter | `http://10.67.0.20:7001` | The attacker's keys service (Send to terminal), on `front`. |
+| `TRACE_ENDPOINT` | shop | none (no tracing) | Where the shop posts trace events. |
+| `PRESENTER_ORIGIN` | shop, portal, intranet | `http://127.0.0.1:8080` | The only origin allowed to frame the target (`frame-ancestors`). |
+| `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | shop, portal | `mysql` / `postgres`, `nordvik`, `shop` / `portal`, demo value | The target's database connection. The demo passwords are deliberately fake. |
+| `RESETTER_LISTEN` | resetter | `10.66.0.20:7000` | The resetter's address on `control`. |
+| `DOCKER_SOCKET` | resetter | `/var/run/docker.sock` | The Docker socket path inside the resetter. |
+| `ATTACKER_BIND` | attacker | none: required | The attacker's `front` address. ttyd and the keys service bind to it only; the container refuses to start without it. |
+
+</details>
 
 ## How to
 
-(Planned how-tos: present a category, reset after a reverse shell, start a category's extra
-services, play the victim yourself instead of the bot.)
+### Present a variant
 
-## Tests
+1. Start the stack and open <http://127.0.0.1:8080>. Pick a live category (A03 Injection) and a
+   variant (*Logging in without a password*).
+2. **What** sets the scene. Press → (or click a step) to move on.
+3. **Demo** opens the Victim pane (the real Nordvik shop) and the Attacker pane (the Kali
+   terminal). Follow the numbered sub-steps. Click **Copy** on a payload and paste it into the
+   Victim pane, or press `C` to copy the step's current command. `H` highlights the step's
+   commands as a hint.
+4. Watch the trace strip under the panes: it shows the SQL the shop really ran, with the payload
+   inside it.
+5. **Why** points at the flawed line, **Fix** explains the fix and shows the real diff, and
+   **Recap** sums up, with links to the CWE entry and the OWASP Cheat Sheet.
+
+### Switch between Vulnerable, Naive fix and Fixed
+
+Click **Vulnerable**, **Naive fix** or **Fixed** above the Victim pane, or press `1`, `2` or `3`.
+The pane reloads the target in that mode, and the trace strip marks each event with its mode. A
+typical flow: the attack works on Vulnerable, fails on Naive fix, the bypass payload works on
+Naive fix, and both fail on Fixed.
+
+### Run a command in the attacker terminal
+
+On a command marked *Run in the attacker terminal*, click **Send**. It types the command into the
+terminal without running it, so you can talk the room through it first; then click the terminal
+and press Enter. **Copy** works too, if you prefer to paste. The terminal is a real shell (user
+`kali`) on the Nordvik network, so it reaches the targets by name (`http://shop:3000`), but not
+the internet, the presenter or the host.
+
+### Reset the lab
+
+Click **Reset the lab** under the panes, or press `R`, and confirm. It restarts the variant's
+system from its image, database first, so it reloads its seed data, and waits until it answers
+again (a few seconds for the shop). Pressing Reset again while one runs is refused. To reset
+everything from the host instead, run `docker compose restart`; to start completely fresh,
+`docker compose down` and `docker compose up -d --wait`.
+
+### Play the victim yourself
+
+The Victim pane is the real target. You can type into it, sign in with a seeded account (the shop
+has `erik.lund` with the password `lingonberry-2021`) or open the target in its own tab at
+`http://127.0.0.1:8081/v/sqli-auth-bypass/vulnerable/login`. Each mode has its own URL, so you can
+show two modes side by side in two tabs.
+
+### When a service isn't running
+
+If a target is down, its Victim pane says so and shows the command to start it, for example:
 
 ```sh
-npm test            # node --test (built-in runner)
-npm run lint        # ESLint, including the unsafe-DOM rule
+docker compose up -d shop
 ```
 
-Planned: three test tiers. Fast tests for the presenter app run on every push. Variant tests prove
-that each attack works on Vulnerable, the bypass works on Naive and both fail on Fixed. Browser
-and containment tests run against the full stack, locally and in a nightly or manual CI job.
+`docker compose ps` lists each service's health, and `docker compose logs <service>` shows why one
+failed. If the presenter page itself doesn't load, check that you opened `http://127.0.0.1:8080`
+(not `localhost`) and that the gateway is healthy.
+
+### Projector mode
+
+Press `P` (or click **Projector** in the header) for larger type. The setting is remembered in the
+browser.
+
+## Keyboard shortcuts
+
+Shortcuts work anywhere on the presenter page except inside a text field. Keys typed into the
+Victim or Attacker pane stay there: click the lesson text first to use the shortcuts again.
+
+| Key | Action |
+| --- | --- |
+| `←` `→` | Previous or next step |
+| `1` `2` `3` | Vulnerable, Naive fix or Fixed |
+| `R` | Reset the lab (asks first, in the page) |
+| `P` | Projector mode: larger type |
+| `H` | Highlight the payload hint for this step |
+| `C` | Copy the current command |
+
+## Architecture and containment
+
+One Docker Compose stack:
+
+| Service | What it is | Networks |
+| --- | --- | --- |
+| `gateway` | nginx, the only service with published ports (`127.0.0.1` only) | `edge`, `front`, `nordvik` |
+| `presenter` | Node 24, TypeScript run natively, Express 5, server-rendered pages and a small TypeScript client | `front` (public app), `nordvik` (trace intake only), `control` |
+| `shop` + `mysql` | Nordvik web shop, Express and MySQL 8.4 | `nordvik` |
+| `portal` + `postgres` | Nordvik customer portal, Express and PostgreSQL 17 | `nordvik` |
+| `intranet` | Nordvik staff intranet, PHP 8.3 on Apache | `nordvik` |
+| `attacker` | Kali with ttyd, tmux, sqlmap, curl and netcat | `nordvik`, `front` |
+| `resetter` | Node; the only container with the Docker socket | `control` |
+
+- **Networks.** `edge` is the gateway's only connection to the host. `front` (`10.67.0.0/24`)
+  carries the presenter's public app (`10.67.0.10`) and the attacker's terminal and keys service
+  (`10.67.0.20`); no target joins it. `nordvik` (`10.68.0.0/24`) holds the targets, their
+  databases, the attacker, the gateway and the presenter's trace intake (`10.68.0.10:8079`).
+  `control` (`10.66.0.0/24`) holds only the presenter and the resetter (`10.66.0.20:7000`).
+  `front`, `nordvik` and `control` are `internal: true`: no internet, no route to the host.
+- **Gateway.** Each target and the terminal is its own origin on `127.0.0.1`, so a payload on the
+  shop can't read the presenter. The presenter (8080) and terminal (8090) ports refuse clients
+  from `nordvik` and `control` and require `Host: 127.0.0.1:<port>`; the terminal also refuses any
+  WebSocket `Origin` but its own.
+- **Targets and databases** run read-only with `tmpfs` scratch space, `no-new-privileges`, every
+  capability dropped, non-root users and the label `nordvik.resettable=true`. Only the attacker
+  gets `NET_RAW`/`NET_ADMIN`.
+- **Resetter.** Its only endpoint is `POST /reset` on `control`. It restarts only containers
+  labelled `nordvik.resettable=true` in its own Compose project, checked in the Docker query and
+  again on each result.
+- **Trace.** Targets post events (the SQL they ran, and later shell commands, requests and
+  connections) to the presenter's intake. The presenter accepts only valid events for known
+  variants from the owning service, and shows them as text only.
+- **Content.** Lessons are Markdown files in `content/<category>/<vulnerability>/<variant>.md`
+  with front matter and exactly five `##` steps. Commands sit in fenced blocks tagged `victim`,
+  `attacker-terminal` or `attacker-web`, which drive the Copy and Send buttons. The presenter
+  refuses to start if a lesson is invalid.
+
+## Development and tests
+
+```sh
+npm install
+npm run build:client     # compile the browser client into presenter/public/js/
+npm run check            # lint, typecheck, unit tests and the static containment test
+```
+
+The tests come in four tiers:
+
+| Tier | Command | Needs | What it covers |
+| --- | --- | --- | --- |
+| Unit | `npm test` | Node only | Content parsing and rendering, escaping, trace validation, pages, security headers, Reset and Send-to-terminal logic, the resetter's filters |
+| Static containment | `npm run test:containment` | Docker (for `docker compose config`) | The Compose file keeps every containment rule: loopback ports, internal networks, read-only targets, capabilities, socket mounts |
+| Stack | `npm run test:stack` | the running stack | Each variant's attack succeeds on Vulnerable, the bypass on Naive fix, both fail on Fixed; Reset; the attacker box; runtime containment (no internet, no reaching the control surfaces from a target) |
+| Browser | `npm run test:browser` | the running stack and Chromium (`npx playwright install chromium`) | The panes, the switch, copy, the trace strip, Reset and the shortcuts in a real browser |
+
+Run the stack and browser tiers like this:
+
+```sh
+docker compose up -d --build --wait
+npm run test:stack
+npm run test:browser
+docker compose down
+```
+
+CI runs `npm run check` on every push and pull request, Semgrep, gitleaks and `npm audit` in the
+security workflow, and the stack and browser tiers nightly or on manual dispatch.
 
 ## License
 

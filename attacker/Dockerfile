@@ -1,6 +1,8 @@
 # The attacker box: Kali with the tools the lessons use, shown in the presenter as a web terminal
 # (ttyd + tmux). Build context: attacker/ (see docker-compose.yml). Runs as the non-root user `kali`.
-FROM kalilinux/kali-rolling
+# Pinned by its multi-arch manifest-list digest (arm64 and amd64), so every build starts from the
+# same base; Dependabot bumps it monthly. The apt packages below still come from the rolling repo.
+FROM kalilinux/kali-rolling:latest@sha256:69a9a33d98a584a537bd0f7144d20c3b6d23f3bafa9ffcf0cadf4c5f186d02ff
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \

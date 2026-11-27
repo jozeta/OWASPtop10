@@ -6,11 +6,13 @@ test("validateTerminalText accepts ordinary commands, tabs and non-ASCII text", 
   assert.equal(validateTerminalText("ls -la"), "ls -la");
   assert.equal(validateTerminalText("a\tb"), "a\tb");
   assert.equal(validateTerminalText("echo åäö"), "echo åäö");
+  assert.equal(validateTerminalText("echo Í£ \u{1F600}"), "echo Í£ \u{1F600}", "a valid surrogate pair is fine");
+  assert.equal(validateTerminalText("a b"), "a b", "U+00A0 is not a control");
   assert.equal(validateTerminalText("x".repeat(4096)).length, 4096);
 });
 
 test("validateTerminalText rejects empty, too long, non-string and control characters", () => {
-  for (const bad of ["", "x".repeat(4097), "a\nb", "a\rb", "\u001b[31m", "a\u0000b", "a\u007fb", 5, null, undefined, {}]) {
+  for (const bad of ["", "x".repeat(4097), "a\nb", "a\rb", "\u001b[31m", "a\u0000b", "a\u007fb", "a\u0080b", "a\u008db", "a\u009fb", "a\ud800b", "a\udc00", "\ud83d", 5, null, undefined, {}]) {
     assert.throws(() => validateTerminalText(bad), TerminalTextError, JSON.stringify(bad));
   }
 });

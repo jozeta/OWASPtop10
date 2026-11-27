@@ -12,7 +12,9 @@ case "$bind" in
     ;;
 esac
 
-tmux new-session -d -s attack -x 120 -y 30
+# A UTF-8 locale for the shell in tmux (lesson commands may contain non-ASCII text).
+export LANG=C.UTF-8 LC_ALL=C.UTF-8
+tmux -u new-session -d -s attack -x 120 -y 30
 ATTACKER_BIND="$bind" python3 /opt/keys.py &
 
 # -W: writable. -O: only accept a WebSocket from the page's own origin (the gateway checks too).

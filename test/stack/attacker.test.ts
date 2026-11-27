@@ -12,12 +12,45 @@ const send = (text: string, origin = ORIGINS.presenter) =>
   });
 const pane = async () => (await compose("exec", "-T", "attacker", "tmux", "capture-pane", "-p", "-t", "attack")).stdout;
 
+// Clear the shared shell's prompt line so repeated runs don't pile text onto it.
+const clearLine = async () => {
+  await compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "attack", "C-u");
+  await new Promise((r) => setTimeout(r, 200));
+};
+const settle = () => new Promise((r) => setTimeout(r, 400));
+
 test("send-to-terminal types the text into the tmux session without running it", async () => {
-  const res = await send("echo stack-test-$((6*7))");
-  assert.equal(res.status, 204);
-  const shown = await pane();
-  assert.match(shown, /echo stack-test-\$\(\(6\*7\)\)/, "the text is typed");
-  assert.doesNotMatch(shown, /^stack-test-42$/m, "and Enter was not pressed");
+  await clearLine();
+  try {
+    const res = await send("echo stack-test-$((6*7))");
+    assert.equal(res.status, 204);
+    await settle();
+    const shown = await pane();
+    assert.match(shown, /echo stack-test-\$\(\(6\*7\)\)/, "the text is typed");
+    assert.doesNotMatch(shown, /^stack-test-42$/m, "and Enter was not pressed");
+  } finally {
+    await clearLine();
+  }
+});
+
+test("non-ASCII text is typed verbatim and never run (the shell has a UTF-8 locale)", async () => {
+  await clearLine();
+  try {
+    const text = "echo åäö Í£";
+    assert.equal((await send(text)).status, 204);
+    await settle();
+    const shown = await pane();
+    assert.ok(shown.split("\n").some((l) => l.endsWith(text)), `the prompt line shows the text verbatim:\n${shown}`);
+    assert.doesNotMatch(shown, /^åäö Í£$/m, "and the command was not run");
+  } finally {
+    await clearLine();
+  }
+});
+
+test("the shell in the tmux session has a UTF-8 locale", async () => {
+  const script = 'pid=$(tmux display -p -t attack "#{pane_pid}"); tr "\\0" "\\n" < /proc/$pid/environ | grep "^LANG="';
+  const r = await compose("exec", "-T", "attacker", "sh", "-c", script);
+  assert.match(r.stdout, /^LANG=C\.UTF-8$/m);
 });
 
 test("send-to-terminal refuses line breaks and control characters", async () => {
@@ -29,7 +62,10 @@ test("the keys service answers only POST /send", async () => {
   const probe = (args: string[]) => compose("exec", "-T", "attacker", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "-m", "3", ...args);
   assert.equal((await probe(["http://10.67.0.20:7001/"])).stdout, "404");
   assert.equal((await probe(["-X", "POST", "http://10.67.0.20:7001/other", "-d", "{}"])).stdout, "404");
-  assert.equal((await probe(["-X", "POST", "-H", "content-type: application/json", "-d", '{"text":"a\\nb"}', "http://10.67.0.20:7001/send"])).stdout, "400");
+  const post = (json: string) => probe(["-X", "POST", "-H", "content-type: application/json", "-d", json, "http://10.67.0.20:7001/send"]);
+  assert.equal((await post('{"text":"a\\nb"}')).stdout, "400");
+  assert.equal((await post('{"text":"a\\ud800b"}')).stdout, "400", "lone surrogate");
+  assert.equal((await post('{"text":"a\\u008db"}')).stdout, "400", "C1 control");
 });
 
 test("the terminal page is served through the gateway", async () => {

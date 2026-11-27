@@ -14,8 +14,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 PORT = 7001
 MAX_TEXT = 4096
 MAX_BODY = 32 * 1024  # 4096 characters of JSON-escaped, 4-byte text still fits
-# C0 controls except tab, plus DEL.
-CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
+# C0 controls except tab, DEL, C1 controls, and lone surrogates (JSON "\ud800" escapes decode to them).
+CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f\ud800-\udfff]")
 
 
 def validate(text):

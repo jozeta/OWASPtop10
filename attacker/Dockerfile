@@ -15,7 +15,9 @@ RUN chmod 0555 /opt/keys.py /opt/entrypoint.sh
 
 USER kali
 WORKDIR /home/kali
-ENV TERM=xterm-256color
+# The shell inside tmux must run in a UTF-8 locale, or readline treats each byte of non-ASCII text
+# as a Meta key. The entrypoint forces the same values.
+ENV TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8
 # Both listeners bind to ATTACKER_BIND only (the address on the `front` network); there is no default,
 # the entrypoint refuses to start without it. See docker-compose.yml.
 EXPOSE 7681 7001

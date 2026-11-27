@@ -8,6 +8,9 @@ presenter/public/js
 test-results
 playwright-report
 docs
-*.log
-.env
-.env.*
+**/*.log
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key

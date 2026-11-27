@@ -9,7 +9,9 @@ export interface ServiceInfo {
 }
 
 export interface Config {
+  publicHost: string;
   publicPort: number;
+  internalHost: string;
   internalPort: number;
   presenterOrigin: string;
   origins: Record<"shop" | "portal" | "intranet" | "terminal", string>;
@@ -35,7 +37,9 @@ export function loadConfig(env: Record<string, string | undefined>, rootPackageJ
   const version = (JSON.parse(readFileSync(rootPackageJson, "utf8")) as { version: string }).version;
   const origin = (key: string, fallback: number) => `http://127.0.0.1:${port(env, key, fallback)}`;
   return {
+    publicHost: env["PUBLIC_HOST"] || "127.0.0.1",
     publicPort: port(env, "PUBLIC_PORT", 8080),
+    internalHost: env["INTERNAL_HOST"] || "127.0.0.1",
     internalPort: port(env, "INTERNAL_PORT", 8079),
     presenterOrigin: origin("PRESENTER_PORT", 8080),
     origins: {
@@ -47,7 +51,7 @@ export function loadConfig(env: Record<string, string | undefined>, rootPackageJ
     contentDir: resolve(root, env["CONTENT_DIR"] || "content"),
     targetsDir: resolve(root, env["TARGETS_DIR"] || "targets"),
     resetterUrl: env["RESETTER_URL"] || "http://10.66.0.20:7000",
-    keysUrl: env["KEYS_URL"] || "http://10.66.0.10:7001",
+    keysUrl: env["KEYS_URL"] || "http://10.67.0.20:7001",
     version,
     services: [
       { name: "shop", label: "shop", healthUrl: "http://shop:3000/healthz", resetWith: ["mysql"] },

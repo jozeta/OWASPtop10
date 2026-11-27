@@ -32,5 +32,5 @@ const deps: Deps = {
   sendKeys: notYet("Sending to the terminal"),
 };
 
-createPublicApp(deps).listen(config.publicPort, () => console.log(`Presenter on port ${config.publicPort} (${config.presenterOrigin})`));
-createInternalApp(deps).listen(config.internalPort, () => console.log(`Trace intake on port ${config.internalPort}`));
+createPublicApp(deps).listen(config.publicPort, config.publicHost, () => console.log(`Presenter on ${config.publicHost}:${config.publicPort} (${config.presenterOrigin})`));
+createInternalApp(deps).listen(config.internalPort, config.internalHost, () => console.log(`Trace intake on ${config.internalHost}:${config.internalPort}`));

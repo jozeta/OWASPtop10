@@ -15,7 +15,15 @@ test("defaults use the standard host ports", () => {
   assert.equal(c.publicPort, 8080);
   assert.equal(c.internalPort, 8079);
   assert.equal(c.resetterUrl, "http://10.66.0.20:7000");
-  assert.equal(c.keysUrl, "http://10.66.0.10:7001");
+  assert.equal(c.keysUrl, "http://10.67.0.20:7001");
+  assert.equal(c.publicHost, "127.0.0.1");
+  assert.equal(c.internalHost, "127.0.0.1");
+});
+
+test("bind addresses come from PUBLIC_HOST and INTERNAL_HOST", () => {
+  const c = loadConfig({ PUBLIC_HOST: "10.67.0.10", INTERNAL_HOST: "10.68.0.10" }, ROOT_PACKAGE_JSON);
+  assert.equal(c.publicHost, "10.67.0.10");
+  assert.equal(c.internalHost, "10.68.0.10");
 });
 
 test("host port env vars change the origins", () => {

@@ -1,6 +1,8 @@
 # The Nordvik demo stack. Containment rules (checked by test/containment/compose-config.test.ts):
 #  - only `gateway` publishes ports, and only on 127.0.0.1;
-#  - `nordvik` (targets) and `control` (presenter, resetter, attacker) are internal: no internet, no host access;
+#  - `front` (gateway, presenter, attacker), `nordvik` (targets, attacker, gateway, presenter) and `control`
+#    (presenter, resetter only) are internal: no internet, no host access. Targets cannot reach the
+#    presenter's public listener, the attacker's shell or the resetter;
 #  - targets and databases are read-only, drop all capabilities and are resettable;
 #  - only `resetter` mounts the Docker socket; only `attacker` has NET_RAW / NET_ADMIN.
 # shop, mysql, portal, postgres, intranet, attacker and resetter are placeholders (a tiny HTTP stub on
@@ -12,7 +14,7 @@ x-stub-server: &stub-server
   command:
     - node
     - -e
-    - "require('http').createServer((q,r)=>r.end('ok')).listen(+process.env.STUB_PORT,'0.0.0.0')"
+    - "require('http').createServer((q,r)=>r.end('ok')).listen(+process.env.STUB_PORT,process.env.STUB_HOST||'0.0.0.0')"
 
 x-locked: &locked
   read_only: true
@@ -46,7 +48,11 @@ services:
       - "127.0.0.1:${PORTAL_PORT:-8082}:8082"
       - "127.0.0.1:${INTRANET_PORT:-8083}:8083"
       - "127.0.0.1:${TERMINAL_PORT:-8090}:8090"
-    networks: [edge, nordvik, control]
+    networks:
+      edge: {}
+      front:
+        ipv4_address: 10.67.0.2
+      nordvik: {}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       <<: *health
@@ -60,6 +66,8 @@ services:
       dockerfile: presenter/Dockerfile
     <<: *locked
     environment:
+      PUBLIC_HOST: 10.67.0.10
+      INTERNAL_HOST: 10.68.0.10
       PRESENTER_PORT: ${PRESENTER_PORT:-8080}
       SHOP_PORT: ${SHOP_PORT:-8081}
       PORTAL_PORT: ${PORTAL_PORT:-8082}
@@ -68,17 +76,23 @@ services:
       CONTENT_DIR: test/fixtures/content
       TARGETS_DIR: targets
       RESETTER_URL: http://10.66.0.20:7000
-      KEYS_URL: http://10.66.0.10:7001
-    networks: [nordvik, control]
+      KEYS_URL: http://10.67.0.20:7001
+    networks:
+      front:
+        ipv4_address: 10.67.0.10
+      nordvik:
+        ipv4_address: 10.68.0.10
+      control:
+        ipv4_address: 10.66.0.10
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://10.67.0.10:8080/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
 
   shop:
     <<: *target
     environment:
       STUB_PORT: "3000"
-      TRACE_ENDPOINT: http://presenter:8079/api/trace
+      TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
@@ -96,7 +110,7 @@ services:
     <<: *target
     environment:
       STUB_PORT: "3000"
-      TRACE_ENDPOINT: http://presenter:8079/api/trace
+      TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
@@ -114,7 +128,7 @@ services:
     <<: *target
     environment:
       STUB_PORT: "8080"
-      TRACE_ENDPOINT: http://presenter:8079/api/trace
+      TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
@@ -125,12 +139,13 @@ services:
     user: "node"
     environment:
       STUB_PORT: "7681"
+      STUB_HOST: 10.67.0.20
     networks:
       nordvik: {}
-      control:
-        ipv4_address: 10.66.0.10
+      front:
+        ipv4_address: 10.67.0.20
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:7681/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://10.67.0.20:7681/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
 
   resetter:
@@ -149,8 +164,16 @@ services:
 
 networks:
   edge: {}
+  front:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.67.0.0/24
   nordvik:
     internal: true
+    ipam:
+      config:
+        - subnet: 10.68.0.0/24
   control:
     internal: true
     ipam:

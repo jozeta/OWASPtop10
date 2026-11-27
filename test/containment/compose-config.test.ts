@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -10,6 +11,12 @@ interface Volume { type?: string; source?: string }
 interface Service {
   ports?: Port[];
   read_only?: boolean;
+  privileged?: boolean;
+  network_mode?: string;
+  pid?: string;
+  ipc?: string;
+  uts?: string;
+  devices?: unknown[];
   security_opt?: string[];
   cap_drop?: string[];
   cap_add?: string[];
@@ -17,10 +24,8 @@ interface Service {
   networks?: Record<string, { ipv4_address?: string } | null> | string[];
   volumes?: Volume[];
 }
-interface Compose {
-  services: Record<string, Service>;
-  networks: Record<string, { internal?: boolean; ipam?: { config?: { subnet?: string }[] } }>;
-}
+interface Net { internal?: boolean; ipam?: { config?: { subnet?: string }[] } }
+interface Compose { services: Record<string, Service>; networks: Record<string, Net> }
 
 // Capabilities a contained target may add back after `cap_drop: [ALL]`. Empty by default.
 // Extend an entry only with a comment saying why (e.g. "mysql: CHOWN/SETUID to drop to the mysql user").
@@ -32,27 +37,50 @@ const ALLOWED_CAP_ADD: Record<string, string[]> = {
   intranet: [],
 };
 
-const TARGETS = Object.keys(ALLOWED_CAP_ADD);
+// Exact network membership per service.
+const MEMBERSHIP: Record<string, string[]> = {
+  gateway: ["edge", "front", "nordvik"],
+  presenter: ["control", "front", "nordvik"],
+  attacker: ["front", "nordvik"],
+  resetter: ["control"],
+  shop: ["nordvik"],
+  mysql: ["nordvik"],
+  portal: ["nordvik"],
+  postgres: ["nordvik"],
+  intranet: ["nordvik"],
+};
+const FIXED_IPS: Record<string, Record<string, string>> = {
+  gateway: { front: "10.67.0.2" },
+  presenter: { front: "10.67.0.10", nordvik: "10.68.0.10", control: "10.66.0.10" },
+  attacker: { front: "10.67.0.20" },
+  resetter: { control: "10.66.0.20" },
+};
+const SUBNETS: Record<string, string> = { control: "10.66.0.0/24", front: "10.67.0.0/24", nordvik: "10.68.0.0/24" };
 
-// Dummy values so `compose config` never depends on the developer's environment.
+// Minimal environment so `compose config` never depends on the developer's shell.
 const env = { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "" };
 const { stdout } = await run("docker", ["compose", "config", "--format", "json"], { env, maxBuffer: 10_000_000 });
 const compose = JSON.parse(stdout) as Compose;
+const nginx = readFileSync(new URL("../../gateway/nginx.conf", import.meta.url), "utf8");
+const serverBlock = (port: string) => nginx.split(/\n\s*server\s*\{/).find((b) => new RegExp(`listen ${port};`).test(b));
 
 const svc = (name: string): Service => {
   const s = compose.services[name];
   assert.ok(s, `service ${name} exists`);
   return s;
 };
-const netNames = (s: Service): string[] => (Array.isArray(s.networks) ? s.networks : Object.keys(s.networks ?? {})).sort();
+const netNames = (s: Service): string[] => (Array.isArray(s.networks) ? [...s.networks] : Object.keys(s.networks ?? { default: null })).sort();
 const netEntry = (s: Service, net: string) => (Array.isArray(s.networks) ? null : (s.networks ?? {})[net]);
+const caps = (list: string[] | undefined) => (list ?? []).map((c) => c.replace(/^CAP_/i, "").toUpperCase());
+const entries = Object.entries(compose.services);
+const esc = (ip: string) => ip.replaceAll(".", "\\.");
 
-test("all expected services exist", () => {
-  for (const name of ["gateway", "presenter", "shop", "mysql", "portal", "postgres", "intranet", "attacker", "resetter"]) svc(name);
+test("exactly the expected services exist", () => {
+  assert.deepEqual(Object.keys(compose.services).sort(), Object.keys(MEMBERSHIP).sort());
 });
 
 test("only the gateway publishes ports, and only on 127.0.0.1", () => {
-  for (const [name, s] of Object.entries(compose.services)) {
+  for (const [name, s] of entries) {
     if (!s.ports?.length) continue;
     assert.equal(name, "gateway", `${name} must not publish ports`);
     for (const p of s.ports) assert.equal(p.host_ip, "127.0.0.1", `gateway port ${p.published} bound to ${p.host_ip}`);
@@ -60,52 +88,85 @@ test("only the gateway publishes ports, and only on 127.0.0.1", () => {
   assert.ok(svc("gateway").ports?.length, "gateway publishes ports");
 });
 
-test("nordvik and control networks are internal; control has the fixed subnet", () => {
-  assert.equal(compose.networks["nordvik"]?.internal, true);
-  assert.equal(compose.networks["control"]?.internal, true);
-  assert.equal(compose.networks["control"]?.ipam?.config?.[0]?.subnet, "10.66.0.0/24");
-});
-
-test("only the gateway is on the edge network", () => {
-  for (const [name, s] of Object.entries(compose.services)) {
-    assert.equal(netNames(s).includes("edge"), name === "gateway", `${name} edge membership`);
+test("every network a non-gateway service uses is internal (including default)", () => {
+  for (const [name, s] of entries) {
+    if (name === "gateway") continue;
+    for (const n of netNames(s)) assert.equal(compose.networks[n]?.internal, true, `${name} is on non-internal network ${n}`);
   }
-  assert.notEqual(compose.networks["edge"]?.internal, true, "edge is the only non-internal network");
+  for (const [n, subnet] of Object.entries(SUBNETS)) {
+    assert.equal(compose.networks[n]?.internal, true, `${n} internal`);
+    assert.equal(compose.networks[n]?.ipam?.config?.[0]?.subnet, subnet, `${n} subnet`);
+  }
 });
 
-test("targets and databases are locked down and only on nordvik", () => {
-  for (const name of TARGETS) {
-    const s = svc(name);
+test("each service has exactly its expected networks", () => {
+  for (const [name, expected] of Object.entries(MEMBERSHIP)) assert.deepEqual(netNames(svc(name)), expected, `${name} networks`);
+});
+
+test("fixed addresses", () => {
+  for (const [name, nets] of Object.entries(FIXED_IPS)) {
+    for (const [net, ip] of Object.entries(nets)) assert.equal(netEntry(svc(name), net)?.ipv4_address, ip, `${name} on ${net}`);
+  }
+});
+
+test("nginx proxies to the presenter and attacker front addresses", () => {
+  assert.match(nginx, new RegExp(`set \\$up ${esc(FIXED_IPS["presenter"]!["front"]!)}:8080;`));
+  assert.match(nginx, new RegExp(`set \\$up ${esc(FIXED_IPS["attacker"]!["front"]!)}:7681;`));
+});
+
+test("nginx 8080 and 8090 blocks deny target/control sources and check the Host header", () => {
+  for (const port of ["8080", "8090"]) {
+    const block = serverBlock(port);
+    assert.ok(block, `server block for ${port}`);
+    assert.match(block, /deny 10\.68\.0\.0\/24;/, `${port} denies nordvik`);
+    assert.match(block, /deny 10\.66\.0\.0\/24;/, `${port} denies control`);
+    assert.match(block, /\$http_host !~ \^127\\\.0\\\.0\\\.1:\[0-9\]\+\$/, `${port} checks Host`);
+  }
+  assert.match(serverBlock("8090") ?? "", /\$http_origin/, "8090 checks Origin");
+  assert.doesNotMatch(nginx, /8079/, "the internal trace port is never proxied");
+});
+
+test("no service escapes its sandbox: no host/shared namespaces, privileged mode or devices", () => {
+  for (const [name, s] of entries) {
+    assert.notEqual(s.privileged, true, `${name} privileged`);
+    assert.equal(s.network_mode, undefined, `${name} network_mode`);
+    for (const key of ["pid", "ipc", "uts"] as const) assert.equal(s[key], undefined, `${name} ${key}=${s[key]}`);
+    assert.ok(!s.devices?.length, `${name} devices`);
+  }
+});
+
+test("every resettable service is locked down and only on nordvik", () => {
+  const resettable = entries.filter(([, s]) => s.labels?.["nordvik.resettable"] === "true").map(([n]) => n);
+  assert.deepEqual(resettable.sort(), Object.keys(ALLOWED_CAP_ADD).sort(), "the resettable set is the target set");
+  for (const name of resettable) assert.deepEqual(netNames(svc(name)), ["nordvik"], `${name} networks`);
+});
+
+test("every service is read-only, with no new privileges and all capabilities dropped", () => {
+  for (const [name, s] of entries) {
     assert.equal(s.read_only, true, `${name} read_only`);
     assert.ok(s.security_opt?.includes("no-new-privileges:true"), `${name} no-new-privileges`);
-    assert.ok(s.cap_drop?.includes("ALL"), `${name} cap_drop ALL`);
-    for (const cap of s.cap_add ?? []) assert.ok(ALLOWED_CAP_ADD[name]?.includes(cap), `${name} adds unlisted capability ${cap}`);
-    assert.equal(s.labels?.["nordvik.resettable"], "true", `${name} resettable label`);
-    assert.deepEqual(netNames(s), ["nordvik"], `${name} networks`);
+    assert.ok(caps(s.cap_drop).includes("ALL"), `${name} cap_drop ALL`);
   }
 });
 
-test("only the resetter mounts the Docker socket, and it is only on control", () => {
-  for (const [name, s] of Object.entries(compose.services)) {
-    const hasSocket = (s.volumes ?? []).some((v) => v.source === "/var/run/docker.sock");
-    assert.equal(hasSocket, name === "resetter", `${name} docker.sock mount`);
-  }
-  assert.deepEqual(netNames(svc("resetter")), ["control"]);
-});
-
-test("only the attacker has NET_RAW or NET_ADMIN", () => {
-  for (const [name, s] of Object.entries(compose.services)) {
-    const raw = (s.cap_add ?? []).some((c) => c === "NET_RAW" || c === "NET_ADMIN");
-    assert.equal(raw, name === "attacker", `${name} raw-network capabilities`);
+test("capabilities are only added where allowed; only the attacker gets NET_RAW/NET_ADMIN", () => {
+  for (const [name, s] of entries) {
+    const added = caps(s.cap_add);
+    if (name === "attacker") {
+      assert.deepEqual(added.sort(), ["NET_ADMIN", "NET_RAW"]);
+      continue;
+    }
+    for (const cap of added) assert.ok(ALLOWED_CAP_ADD[name]?.includes(cap), `${name} adds unlisted capability ${cap}`);
   }
 });
 
-test("attacker and resetter hold their fixed addresses on control", () => {
-  assert.equal(netEntry(svc("attacker"), "control")?.ipv4_address, "10.66.0.10");
-  assert.equal(netEntry(svc("resetter"), "control")?.ipv4_address, "10.66.0.20");
-});
-
-test("gateway and presenter are read-only", () => {
-  assert.equal(svc("gateway").read_only, true);
-  assert.equal(svc("presenter").read_only, true);
+test("only the resetter mounts the Docker socket or the runtime directories", () => {
+  for (const [name, s] of entries) {
+    for (const v of s.volumes ?? []) {
+      const src = (v.source ?? "").replace(/\/+$/, "");
+      const dangerous = src.endsWith("docker.sock") || src === "/var/run" || src === "/run" || src === "/var";
+      assert.equal(dangerous, name === "resetter", `${name} mounts ${v.source}`);
+    }
+  }
+  assert.ok(svc("resetter").volumes?.some((v) => v.source === "/var/run/docker.sock"));
 });

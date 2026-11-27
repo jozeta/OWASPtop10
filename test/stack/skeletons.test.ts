@@ -63,6 +63,17 @@ test("PHP in the intranet does not display errors to visitors", async () => {
   assert.match(r.stdout.trim(), /^(|0|off)$/i);
 });
 
+// Over the container's network address (not loopback): the image trusts 127.0.0.1 and the socket, but demands a password from the network, as other containers would.
+const psql = (user: string, password: string) =>
+  compose("exec", "-T", "-e", `PGPASSWORD=${password}`, "postgres", "psql", "-h", "postgres", "-U", user, "-d", "nordvik", "-c", "select 1");
+
+test("the Postgres superuser rejects the portal password, while the portal role accepts it", async () => {
+  const asSuperuser = await psql("postgres", "nordvik-demo-not-secret");
+  assert.notEqual(asSuperuser.code, 0, "the portal password must not open the superuser account");
+  const asPortal = await psql("portal", "nordvik-demo-not-secret");
+  assert.equal(asPortal.code, 0, asPortal.stderr);
+});
+
 test("with the shop stopped, the variant page says so and offers the start command", async () => {
   await compose("stop", "shop");
   try {

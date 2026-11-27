@@ -5,7 +5,7 @@
 #    presenter's public listener, the attacker's shell or the resetter;
 #  - targets and databases are read-only, drop all capabilities and are resettable;
 #  - only `resetter` mounts the Docker socket; only `attacker` has NET_RAW / NET_ADMIN.
-# shop, mysql, portal, postgres, intranet, attacker and resetter are placeholders (a tiny HTTP stub on
+# portal, postgres, intranet, attacker and resetter are placeholders (a tiny HTTP stub on
 # the right port) until their tasks land; their security settings are already final.
 name: owasptop10
 
@@ -73,7 +73,7 @@ services:
       PORTAL_PORT: ${PORTAL_PORT:-8082}
       INTRANET_PORT: ${INTRANET_PORT:-8083}
       TERMINAL_PORT: ${TERMINAL_PORT:-8090}
-      CONTENT_DIR: test/fixtures/content
+      CONTENT_DIR: content
       TARGETS_DIR: targets
       RESETTER_URL: http://10.66.0.20:7000
       KEYS_URL: http://10.67.0.20:7001
@@ -89,22 +89,53 @@ services:
       <<: *health
 
   shop:
-    <<: *target
+    build:
+      context: .
+      dockerfile: targets/shop/Dockerfile
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    networks: [nordvik]
     environment:
-      STUB_PORT: "3000"
       TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace
+      PRESENTER_ORIGIN: http://127.0.0.1:${PRESENTER_PORT:-8080}
+      DB_HOST: mysql
+      DB_NAME: nordvik
+      DB_USER: shop
+      DB_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
+    depends_on:
+      mysql:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
 
   mysql:
-    <<: *target
+    image: mysql:8.4
+    <<: *locked
+    # Run as the image's mysql user (uid 999) so the entrypoint never needs chown/setuid, hence no capabilities.
+    user: "999:999"
+    labels:
+      nordvik.resettable: "true"
+    networks: [nordvik]
+    tmpfs:
+      - /tmp:mode=1777
+      - /var/lib/mysql:uid=999,gid=999,mode=0750
+      - /var/run/mysqld:uid=999,gid=999,mode=0755
     environment:
-      STUB_PORT: "3306"
       MYSQL_ROOT_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
+      MYSQL_DATABASE: nordvik
+      MYSQL_USER: shop
+      MYSQL_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
+    volumes:
+      - ./targets/shop/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3306/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-      <<: *health
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 10s
 
   portal:
     <<: *target

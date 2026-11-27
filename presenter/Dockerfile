@@ -28,8 +28,8 @@ COPY package.json package-lock.json ./
 COPY packages packages
 COPY presenter presenter
 COPY --from=build /app/presenter/public/js presenter/public/js
-# Lesson content. The foundation uses the test fixtures; Task 7 switches CONTENT_DIR to content/.
-COPY test/fixtures/content test/fixtures/content
+# Lesson content.
+COPY content content
 # Target sources, so the Fix step can show diffs.
 COPY targets targets
 COPY vendor vendor

@@ -29,6 +29,40 @@ test("the presenter reports all three systems as running", async () => {
   assert.deepEqual(await res.json(), { shop: true, portal: true, intranet: true });
 });
 
+test("portal and intranet may only be framed by the presenter, and do not advertise their stack", async () => {
+  for (const origin of [ORIGINS.portal, ORIGINS.intranet]) {
+    const res = await fetch(`${origin}/`);
+    assert.match(res.headers.get("content-security-policy") ?? "", /frame-ancestors http:\/\/127\.0\.0\.1:8080/, origin);
+    assert.equal(res.headers.get("x-powered-by"), null, `${origin} x-powered-by`);
+  }
+});
+
+// The gateway rewrites the Server header and filters methods, so Apache itself is asked from inside its container.
+async function apacheDirect(method: string): Promise<{ status: string; headers: string[] }> {
+  const code = `$c=stream_context_create(["http"=>["method"=>"${method}","ignore_errors"=>true]]); file_get_contents("http://127.0.0.1:8080/",false,$c); echo json_encode($http_response_header);`;
+  const r = await compose("exec", "-T", "intranet", "php", "-r", code);
+  assert.equal(r.code, 0, r.stderr);
+  const lines = JSON.parse(r.stdout) as string[];
+  return { status: lines[0] ?? "", headers: lines.slice(1) };
+}
+
+test("the intranet's Apache reports no version or distribution", async () => {
+  const { headers } = await apacheDirect("GET");
+  const server = headers.find((h) => /^server:/i.test(h)) ?? "";
+  assert.match(server, /^Server: Apache$/i, server);
+});
+
+test("an intranet TRACE request is refused", async () => {
+  const { status } = await apacheDirect("TRACE");
+  assert.doesNotMatch(status, / 200 /, status);
+});
+
+test("PHP in the intranet does not display errors to visitors", async () => {
+  const r = await compose("exec", "-T", "intranet", "php", "-r", "echo ini_get('display_errors');");
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout.trim(), /^(|0|off)$/i);
+});
+
 test("with the shop stopped, the variant page says so and offers the start command", async () => {
   await compose("stop", "shop");
   try {

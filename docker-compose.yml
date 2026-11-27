@@ -166,7 +166,7 @@ services:
       - /var/run/postgresql:uid=999,gid=999,mode=0755
     environment:
       POSTGRES_DB: nordvik
-      POSTGRES_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
+      POSTGRES_PASSWORD: nordvik-demo-postgres-not-secret # secret-scan:allow
     volumes:
       - ./targets/portal/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:

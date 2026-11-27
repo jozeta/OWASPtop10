@@ -2,10 +2,10 @@
 FROM php:8.3-apache
 # Listen on 8080 (no privileged port), and serve the same on the default virtual host.
 COPY targets/intranet/apache-ports.conf /etc/apache2/ports.conf
-COPY targets/intranet/nordvik.conf /etc/apache2/conf-available/nordvik.conf
+COPY targets/intranet/zz-nordvik.conf /etc/apache2/conf-available/zz-nordvik.conf
 RUN sed -i 's/<VirtualHost \*:80>/<VirtualHost *:8080>/' /etc/apache2/sites-available/000-default.conf \
  && a2enmod headers \
- && a2enconf nordvik
+ && a2enconf zz-nordvik
 COPY targets/intranet/php-nordvik.ini /usr/local/etc/php/conf.d/nordvik.ini
 COPY targets/intranet/www /var/www/html
 # Data lives outside the document root so it is never served directly.

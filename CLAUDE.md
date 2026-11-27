@@ -46,6 +46,9 @@ Status: designed, nothing built yet (the scaffold's `src/index.js` is a placehol
     buttons;
   - `test/`;
   - `vendor/`: Låda Glass and self-hosted fonts.
+  - `presenter/client/`: the browser modules (TypeScript); `npm run build:client` emits them to the
+    gitignored `presenter/public/js/`, keeping the repo-relative paths, so the entry is
+    `/js/presenter/client/main.js`. `presenter/public/{css,icons,img}` hold the look.
 - **Look:** "Birch Paper", Låda Glass light tokens (`design=family`, light default): warm
   off-white, hairlines, a self-hosted serif headline, lingonberry and fjord-blue accents, a dark
   terminal, and custom SVG icons per category. The chosen mockup is under `.superpowers/brainstorm/`

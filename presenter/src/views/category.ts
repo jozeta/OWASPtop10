@@ -4,18 +4,24 @@ import type { CatalogEntry } from "../content/load.ts";
 
 export function categoryView(c: CatalogEntry): SafeHtml {
   const body = c.live
-    ? html`<ul class="cards">${c.variants.map(
-        (v) => html`<li class="card">
-<span class="card-id">${v.meta.cwe}</span>
-<h2><a href="/v/${v.meta.id}">${v.meta.title}</a></h2>
+    ? html`<ul class="variants">${c.variants.map(
+        (v) => html`<li class="variant-row">
+<h2><a class="variant-link" href="/v/${v.meta.id}">${v.meta.title}</a></h2>
 <p>${v.meta.vulnerability}</p>
+<span class="variant-cwe">${v.meta.cwe}</span>
 </li>`,
       )}</ul>`
-    : html`<p><span class="badge">Coming soon</span> No lessons for this category yet.</p>`;
-  return html`<section class="page">
-<p><a href="/">All categories</a></p>
-<h1>${c.id} ${c.name}</h1>
-<p>${c.summary}</p>
+    : html`<p class="soon-note"><span class="badge">Coming soon</span> No lessons for this category yet.</p>`;
+  return html`<section class="page category">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/">All categories</a></nav>
+<header class="category-head">
+<span class="cat-icon cat-icon-lg icon-${c.icon}" aria-hidden="true"></span>
+<div>
+<p class="category-id">${c.id}</p>
+<h1>${c.name}</h1>
+</div>
+</header>
+<p class="lead">${c.summary}</p>
 <p><a href="${c.owaspUrl}" rel="noopener noreferrer">Read about it on owasp.org</a></p>
 ${body}
 </section>`;

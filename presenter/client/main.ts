@@ -1,0 +1,83 @@
+// Presenter client entry: wires the deck, the mode switch, copy/send, the trace strip, Reset,
+// projector mode and the keyboard shortcuts. Loaded as a module (deferred), so the DOM is ready.
+import { announce } from "./announce.ts";
+import { copyCurrent, initCopy, toggleHint } from "./copy.ts";
+import { goStep } from "./deck.ts";
+import { initReset, requestReset } from "./reset.ts";
+import { actionFor, shouldHandleShortcut } from "./shortcuts.ts";
+import type { ShortcutAction } from "./shortcuts.ts";
+import { initSwitch, setMode } from "./switch.ts";
+import { initTrace } from "./trace-panel.ts";
+
+const PROJECTOR_KEY = "owasptop10.projector";
+
+function setProjector(on: boolean): void {
+  document.documentElement.toggleAttribute("data-projector", on);
+  for (const b of document.querySelectorAll("[data-projector-toggle]")) b.setAttribute("aria-pressed", String(on));
+  try {
+    localStorage.setItem(PROJECTOR_KEY, on ? "1" : "0");
+  } catch {
+    // storage blocked: projector mode just isn't remembered
+  }
+}
+
+function initProjector(): void {
+  let on = false;
+  try {
+    on = localStorage.getItem(PROJECTOR_KEY) === "1";
+  } catch {
+    on = false;
+  }
+  setProjector(on);
+  for (const b of document.querySelectorAll("[data-projector-toggle]")) {
+    b.addEventListener("click", () => setProjector(!document.documentElement.hasAttribute("data-projector")));
+  }
+}
+
+function toggleProjector(): boolean {
+  const on = !document.documentElement.hasAttribute("data-projector");
+  setProjector(on);
+  announce(on ? "Projector mode on" : "Projector mode off");
+  return true;
+}
+
+function run(action: ShortcutAction): boolean {
+  switch (action) {
+    case "prev":
+      return goStep(-1);
+    case "next":
+      return goStep(1);
+    case "mode-vulnerable":
+      return setMode("vulnerable");
+    case "mode-naive":
+      return setMode("naive");
+    case "mode-fixed":
+      return setMode("fixed");
+    case "reset":
+      return requestReset();
+    case "projector":
+      return toggleProjector();
+    case "hint":
+      return toggleHint();
+    case "copy":
+      return copyCurrent();
+  }
+}
+
+function onKey(e: KeyboardEvent): void {
+  if (e.defaultPrevented || e.isComposing) return;
+  const target = e.target instanceof HTMLElement ? e.target : null;
+  if (!shouldHandleShortcut({ key: e.key, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, target })) return;
+  // Arrow keys on a focused control (a link in the switch, a button) still move the deck; but
+  // Shift+arrow belongs to text selection.
+  if (e.shiftKey && e.key.startsWith("Arrow")) return;
+  const action = actionFor(e.key);
+  if (action && run(action)) e.preventDefault();
+}
+
+initProjector();
+initSwitch();
+initCopy();
+initTrace();
+initReset();
+document.addEventListener("keydown", onKey);

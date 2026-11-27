@@ -19,7 +19,7 @@
     "test:containment": "node --test \"test/containment/**/*.test.ts\"",
     "test:stack": "node --test --test-concurrency=1 \"test/stack/**/*.test.ts\"",
     "test:browser": "playwright test",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p presenter/client/tsconfig.json --noEmit",
     "build:client": "tsc -p presenter/client/tsconfig.json",
     "lint": "eslint .",
     "check": "npm run lint && npm run typecheck && npm test"

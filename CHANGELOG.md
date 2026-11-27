@@ -4,6 +4,13 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- The presenter has its Birch Paper look: warm paper, a light Source Serif 4 headline (self-hosted),
+  fjord-blue and lingonberry accents, line icons for all ten categories, a Nordvik logo and a fjord
+  illustration. Light or dark follows the system.
+- Presenter client: ← → move between steps, 1/2/3 switch the victim between Vulnerable, Naive fix
+  and Fixed, Copy and Send-to-terminal on every command, a live trace strip, Reset with an in-page
+  confirmation, and projector mode (P) for larger type.
+
 - Design agreed: a presenter app with real attacks on a containerised fictional company,
   all ten categories at full depth (see docs/superpowers/specs/).
 

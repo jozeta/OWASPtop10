@@ -1,0 +1,47 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { actionFor, shouldHandleShortcut } from "../../presenter/client/shortcuts.ts";
+import type { KeyLike } from "../../presenter/client/shortcuts.ts";
+
+const key = (over: Partial<KeyLike> = {}): KeyLike => ({
+  key: "ArrowRight",
+  metaKey: false,
+  ctrlKey: false,
+  altKey: false,
+  target: { tagName: "BODY" },
+  ...over,
+});
+
+test("handles a plain key on the page body", () => {
+  assert.equal(shouldHandleShortcut(key()), true);
+  assert.equal(shouldHandleShortcut(key({ target: null })), true);
+});
+
+test("ignores keys typed into form fields and editable content", () => {
+  for (const tagName of ["INPUT", "TEXTAREA", "SELECT"]) {
+    assert.equal(shouldHandleShortcut(key({ target: { tagName } })), false, tagName);
+  }
+  assert.equal(shouldHandleShortcut(key({ target: { tagName: "DIV", isContentEditable: true } })), false);
+});
+
+test("ignores keys held with Command, Control or Option", () => {
+  assert.equal(shouldHandleShortcut(key({ key: "r", metaKey: true })), false);
+  assert.equal(shouldHandleShortcut(key({ key: "c", ctrlKey: true })), false);
+  assert.equal(shouldHandleShortcut(key({ key: "1", altKey: true })), false);
+});
+
+test("maps keys to actions, letters case-insensitively", () => {
+  assert.equal(actionFor("ArrowLeft"), "prev");
+  assert.equal(actionFor("ArrowRight"), "next");
+  assert.equal(actionFor("1"), "mode-vulnerable");
+  assert.equal(actionFor("2"), "mode-naive");
+  assert.equal(actionFor("3"), "mode-fixed");
+  assert.equal(actionFor("r"), "reset");
+  assert.equal(actionFor("R"), "reset");
+  assert.equal(actionFor("p"), "projector");
+  assert.equal(actionFor("H"), "hint");
+  assert.equal(actionFor("c"), "copy");
+  assert.equal(actionFor("x"), undefined);
+  assert.equal(actionFor("Enter"), undefined);
+  assert.equal(actionFor("toString"), undefined);
+});

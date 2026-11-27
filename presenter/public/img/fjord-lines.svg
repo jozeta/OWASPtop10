@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 240" width="480" height="240" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Fjord lines">
+  <circle cx="372" cy="62" r="20" stroke="#A83541" stroke-width="1.5"/>
+  <path d="M0 150 L70 96 L104 122 L168 58 L226 116 L262 92 L318 140" stroke="#2B5B84" stroke-width="1.5" opacity=".85"/>
+  <path d="M262 92 L300 70 L352 112 L404 84 L480 132" stroke="#2B5B84" stroke-width="1.5" opacity=".55"/>
+  <path d="M0 178 C52 160 92 170 140 158 S232 136 280 146 380 132 480 124" stroke="#2B5B84" stroke-width="1.5" opacity=".7"/>
+  <path d="M0 198 C60 184 108 192 160 182 S256 166 308 172 400 160 480 156" stroke="#2B5B84" stroke-width="1.5" opacity=".45"/>
+  <path d="M0 216 C64 206 120 212 176 204 S280 192 336 196 420 186 480 184" stroke="#2B5B84" stroke-width="1.5" opacity=".28"/>
+  <path d="M0 232 C70 226 132 230 192 224 S300 216 356 218 436 212 480 210" stroke="#2B5B84" stroke-width="1.5" opacity=".16"/>
+</svg>

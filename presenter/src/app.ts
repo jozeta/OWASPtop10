@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import type { NextFunction, Request, Response } from "express";
 import { MODES } from "../../packages/trace/src/types.ts";
@@ -29,6 +30,10 @@ export interface Deps {
 }
 
 const MAX_SEND = 2000;
+
+const PUBLIC_DIR = fileURLToPath(new URL("../public/", import.meta.url));
+const VENDOR_DIR = fileURLToPath(new URL("../../vendor/", import.meta.url));
+const STATIC_OPTIONS = { index: false, dotfiles: "ignore", redirect: false } as const;
 
 function page(res: Response, status: number, title: string, body: SafeHtml, version: string): void {
   res.status(status).type("html").send(layout(title, body, version).__html);
@@ -74,6 +79,8 @@ export function createPublicApp(deps: Deps): express.Express {
   const app = express();
   app.disable("x-powered-by");
   app.use(securityHeaders(config));
+  app.use("/vendor", express.static(VENDOR_DIR, STATIC_OPTIONS));
+  for (const dir of ["css", "icons", "img", "js"]) app.use(`/${dir}`, express.static(join(PUBLIC_DIR, dir), STATIC_OPTIONS));
 
   app.get("/", (_req, res) => page(res, 200, "Categories", homeView(catalog), config.version));
 

@@ -110,6 +110,16 @@ test("internal app stores valid events, rejects invalid and oversized ones", asy
   assert.equal((await fetch(internal.base + "/")).status, 404);
 });
 
+test("internal app rejects events for unknown variants or another service's variant", async () => {
+  const before = deps.traces.recent("sqli-auth-bypass").length;
+  const unknown = await post(internal.base, "/api/trace", { ...event, variant: "made-up-variant" });
+  assert.equal(unknown.status, 400);
+  assert.deepEqual(deps.traces.recent("made-up-variant"), []);
+  const forged = await post(internal.base, "/api/trace", { ...event, service: "portal" });
+  assert.equal(forged.status, 400);
+  assert.equal(deps.traces.recent("sqli-auth-bypass").length, before);
+});
+
 async function readEvents(url: string, want: number): Promise<{ type: string; text: string }> {
   const ac = new AbortController();
   const r = await fetch(url, { signal: ac.signal });

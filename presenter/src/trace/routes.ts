@@ -6,7 +6,14 @@ import type { Deps } from "../app.ts";
 export function traceIngest(deps: Deps) {
   return (req: Request, res: Response): void => {
     try {
-      deps.traces.add(parseTraceEvent(req.body));
+      const event = parseTraceEvent(req.body);
+      // Targets are untrusted: only known variants, and only from the service that owns the variant.
+      const owner = deps.catalog.flatMap((c) => c.variants).find((v) => v.meta.id === event.variant);
+      if (!owner || owner.meta.target !== event.service) {
+        res.status(400).json({ error: "unknown variant or service mismatch" });
+        return;
+      }
+      deps.traces.add(event);
       res.status(204).end();
     } catch {
       res.status(400).json({ error: "invalid trace event" });

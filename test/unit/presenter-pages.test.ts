@@ -127,5 +127,5 @@ test("about, healthz and status", async () => {
   assert.equal(about.status, 200);
   assert.ok(about.body.includes(`v${deps.config.version}`));
   assert.deepEqual(JSON.parse((await get(srv.base, "/healthz")).body), { ok: true });
-  assert.deepEqual(JSON.parse((await get(srv.base, "/api/status")).body), { services: { shop: true, portal: true, intranet: true } });
+  assert.deepEqual(JSON.parse((await get(srv.base, "/api/status")).body), { shop: true, portal: true, intranet: true });
 });

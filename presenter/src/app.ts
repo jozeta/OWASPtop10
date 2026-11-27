@@ -113,7 +113,7 @@ export function createPublicApp(deps: Deps): express.Express {
     res.json({ ok: true });
   });
   app.get("/api/status", async (_req, res) => {
-    res.json({ services: await deps.health() });
+    res.json(await deps.health());
   });
 
   app.get("/api/trace/:variant", traceStream(deps));

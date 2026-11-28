@@ -170,8 +170,8 @@ signIn: passwordSignIn,
 
 - `url: false` makes the session the HttpOnly, SameSite=Lax cookie: not in the address, not readable
   by scripts, and not sent with other sites' POST forms or embedded requests (a top-level link from
-  another site still carries it, which is why the token itself never goes in a URL). No link carries it, and a `sid`
-  in a link is ignored: it signs nobody in and starts no session.
+  another site still carries it, which is why the token itself never goes in a URL). No link carries
+  it, and a `sid` in a link is ignored: it signs nobody in and starts no session.
 - `passwordSignIn` starts the session with a new random token at the sign-in, whatever the browser
   brought. A token known before the sign-in is worth nothing after it.
 - **No session tokens in URLs.** Not in the path, not in the query, not in a fragment that a script

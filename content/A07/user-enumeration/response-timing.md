@@ -98,10 +98,11 @@ await sleep(FAIL_DELAY_MS);
 ```
 
 - The early return is the leak. The message is the same, but one path does nothing and the other
-  runs bcrypt and sleeps 200 ms. Even without the delay, bcrypt alone (about 15 ms at cost 8)
+  runs bcrypt and sleeps 200 ms. Even without the delay, bcrypt alone (about 20 ms at cost 8)
   separates them: the previous lesson's Fixed mode leaks exactly that.
-- Over a network the gap still shows. Jitter on a LAN or even the internet is a few milliseconds; a
-  difference of 200 ms, or of 15, survives it, and averaging removes what is left.
+- Over a network the gap still shows. Jitter is a few milliseconds on a LAN and tens over the
+  internet; a difference of 200 ms survives it, a difference of 20 with more samples, and averaging
+  removes what is left.
 
 The naive fix adds a random wait for unknown names only:
 
@@ -141,7 +142,7 @@ return kit.refuse(MESSAGES.invalid);
   stores a code; the mail itself goes out after the answer). That difference is one small INSERT:
   measured against this portal, a median of 1.4 ms for a customer's address and 1.3 ms for a
   stranger's, a tenth of a millisecond, below the noise of a single request and far below
-  bcrypt's 15 ms. This lesson is about the sign-in, where the gap is large; a determined attacker
+  bcrypt's 20 ms. This lesson is about the sign-in, where the gap is large; a determined attacker
   with thousands of samples could still look for the reset's. The same rule applies everywhere: do
   the slow parts (mail, hashing) after answering, or on every path.
 - **Rate limits still matter.** Constant time makes enumeration expensive; a per-account and

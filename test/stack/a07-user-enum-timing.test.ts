@@ -6,17 +6,19 @@ import { closeTraceCursors, demoFences, inAttacker, portalBase, postForm, resetA
 // user-enum-timing: every answer reads "Invalid username or password.", but the clock tells. A wrong
 // password for a real customer waits 200 ms (and runs bcrypt); an unknown name answers at once.
 // Vulnerable: one request per name tells them apart. Naive: unknown names wait a random 0 to 200 ms,
-// so one request is a coin toss, but the mean of a dozen still separates them. Fixed: the same bcrypt
-// work and the same 200 ms on every failure.
+// so one request is a coin toss, but a trimmed mean of ten still separates them. Fixed: the same
+// bcrypt work and the same 200 ms on every failure.
 //
 // The statistics are made robust for a busy machine: the names are sampled in turn (round-robin, so
 // a load spike hits all of them alike), after one warm-up request each; the gaps the tests look for
-// are about 200 ms against margins of 40 to 150 ms; and the means are trimmed (the fastest and the
-// slowest sample of 12 set aside), so one stalled request cannot move a mean by tens of milliseconds.
+// are about 200 ms against margins of 40 to 150 ms; and the means are trimmed (of the SAMPLES taken,
+// the fastest and the slowest are set aside, so a mean is of ten), so one stalled request cannot move
+// a mean by tens of milliseconds.
 
 const ID = "user-enum-timing";
 const LESSON = "A07/user-enumeration/response-timing.md";
 const INVALID = "Invalid username or password.";
+/** Timed requests per name, after one warm-up each; a trimmed mean is of the middle ten. */
 const SAMPLES = 12;
 const CUSTOMERS = ["admin", "anna.berg", "erik.lund", "lars.holm", "sofia.nyman"];
 
@@ -102,7 +104,7 @@ test("naive, the plain attack: one request per name calls at least 3 of the 25 s
   assert.ok(falseCustomers.length >= 3, `false customers: ${falseCustomers.length}`);
 });
 
-test("naive, the bypass: the mean of 12 is at least 170 ms exactly for the customers", { timeout: 180_000 }, async () => {
+test("naive, the bypass: the trimmed mean of 10 is at least 170 ms exactly for the customers", { timeout: 180_000 }, async () => {
   const customers = ["erik.lund", "anna.berg", "sofia.nyman"];
   const unknown = (await strangers()).slice(0, 3).concat(["nils.ek", "olle.berg", "karin.ost"]);
   const s = await sample("naive", [...customers, ...unknown]);
@@ -115,17 +117,21 @@ test("naive, the bypass: the mean of 12 is at least 170 ms exactly for the custo
   assert.deepEqual(slow.sort(), [...customers].sort());
 });
 
-test("fixed: a customer and an unknown name take the same time", { timeout: 120_000 }, async () => {
+test("fixed: a customer and an unknown name take the same time", { timeout: 180_000 }, async () => {
   const trace = await traceCursor(ID, "portal", "fixed");
-  const s = await sample("fixed", ["erik.lund", "nils.ek"]);
-  const erik = s["erik.lund"]!;
-  const nils = s["nils.ek"]!;
-  console.log(`fixed erik.lund ${round(erik).join(" ")} (median ${Math.round(median(erik))}, trimmed mean ${Math.round(trimmedMean(erik))})`);
-  console.log(`fixed nils.ek   ${round(nils).join(" ")} (median ${Math.round(median(nils))}, trimmed mean ${Math.round(trimmedMean(nils))})`);
-  assert.ok(Math.abs(median(erik) - median(nils)) < 40, `median gap ${median(erik) - median(nils)} ms`);
-  assert.ok(Math.abs(trimmedMean(erik) - trimmedMean(nils)) < 40, `mean gap ${trimmedMean(erik) - trimmedMean(nils)} ms`);
-  // Both wait the full delay: the slow path is now every path.
-  assert.ok(median(nils) >= 200, `nils.ek median ${median(nils)} ms`);
+  // Two pairs, so the check doesn't rest on one customer and one stranger.
+  const pairs = [["erik.lund", "nils.ek"], ["anna.berg", "olle.berg"]] as const;
+  const s = await sample("fixed", pairs.flat());
+  for (const [customer, stranger] of pairs) {
+    const c = s[customer]!;
+    const u = s[stranger]!;
+    console.log(`fixed ${customer.padEnd(9)} ${round(c).join(" ")} (median ${Math.round(median(c))}, trimmed mean ${Math.round(trimmedMean(c))})`);
+    console.log(`fixed ${stranger.padEnd(9)} ${round(u).join(" ")} (median ${Math.round(median(u))}, trimmed mean ${Math.round(trimmedMean(u))})`);
+    assert.ok(Math.abs(median(c) - median(u)) < 40, `${customer}/${stranger} median gap ${median(c) - median(u)} ms`);
+    assert.ok(Math.abs(trimmedMean(c) - trimmedMean(u)) < 40, `${customer}/${stranger} mean gap ${trimmedMean(c) - trimmedMean(u)} ms`);
+    // Both wait the full delay: the slow path is now every path.
+    assert.ok(median(u) >= 200, `${stranger} median ${median(u)} ms`);
+  }
   await trace.next((e) => e["detail"] === "failure delay: 200 ms (known customer)");
   await trace.next((e) => e["detail"] === "failure delay: 200 ms (unknown name)");
   // The right password still signs in, at once (no delay), and starts a session.

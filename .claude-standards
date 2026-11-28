@@ -315,8 +315,9 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   the intranet issued to the collector) works (A07 session-fixation, CWE-384). Semgrep reports none
 #   on these lines, so the nosemgrep comments are bare. fixed.php keeps strict mode and calls
 #   `session_regenerate_id(true)` at the sign-in. Known cost, not bounded by a cap: every cookieless
-#   GET of sso/login (all modes) and, in Vulnerable, every planted well-formed id makes an empty
-#   session file in the mode's folder on the intranet's shared /tmp tmpfs. Each uses an inode until
+#   GET of sso/login (all modes) and every request that brings a well-formed id the intranet does
+#   not know (Vulnerable adopts it, the other modes replace it) makes an empty session file in the
+#   mode's folder on the intranet's shared /tmp tmpfs. Each uses an inode until
 #   PHP's gc (an hour, probability 1/100 per start) or a reset removes it, so a flood of requests can
 #   fill the tmpfs's inodes and break the other intranet lessons until a reset. Only the operator can
 #   send such a flood: the gateway refuses cross-site requests and other Host names, and the attacker

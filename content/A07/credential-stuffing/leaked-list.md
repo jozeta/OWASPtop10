@@ -137,8 +137,8 @@ if (breached(kit.secret)) {
 ```
 
 A hit gets no session and exactly the answer a wrong password gets, so the sign-in is no oracle for
-which leaked pairs are right. The customer is told out of band instead, at the stored address and at
-most once per 15 minutes, so a replayed list can't flood the mailbox:
+which leaked pairs are right. The customer is told out of band instead, at the stored address: one
+mail per 15 minutes, however often the list is replayed:
 
 ```ts
 if (notices.first(user.id)) mailBreachNotice(deps, res, user);
@@ -161,8 +161,10 @@ next to the mode files; the diff below shows only where `fixed.ts` calls them.
 - **An anti-bot token is not a defence.** Anything the sign-in page hands every visitor, an attacker
   can fetch too. CAPTCHAs raise the cost a little, and only that.
 - **What this Fixed mode does not do.** It shows the breach-screen layer only: no second factor and no
-  per-source limit. A reused password that no corpus knows yet still signs straight in, so the
-  corpus's coverage is its limit. A real portal layers the screen with MFA and limits.
+  per-source limit. Here every request reaches the portal from the gateway's one address, so a limit
+  per address would throttle every visitor at once; a real portal sees the client's address. A
+  reused password that no corpus knows yet still signs straight in, so the corpus's coverage is its
+  limit. A real portal layers the screen with MFA and limits.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

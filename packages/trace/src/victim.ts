@@ -1,19 +1,21 @@
-import { pagesOfKind } from "./attacker-pages.ts";
+import { pagesMatching, pagesOfKind } from "./attacker-pages.ts";
 import type { Mode } from "./types.ts";
 
 /**
  * What the victim bot can be told to do. The contract is shared by the presenter (which validates the
  * lesson fences and relays Run) and the victim service (which runs the action in headless Chromium).
  * `target` is the app the user signs in to. `path` is relative to that target's mode base
- * (`/v/<variant>/<mode>/`), except for `erik-opens-attacker-page`, where it names one of the
- * collector's csrf pages (`csrf/<page>`, from ATTACKER_PAGES, opened for the lesson's mode); `null`
- * means the action takes none. A lesson may use an action only when its `target` is the lesson's.
+ * (`/v/<variant>/<mode>/`), except for `erik-opens-attacker-page` and the `…-follows-attacker-link`
+ * actions, where it names one of the collector's pages (`<kind>/<page>`, from ATTACKER_PAGES, opened
+ * for the lesson's mode): the csrf decoys, or the A07 fixation links; `null` means the action takes none. A lesson may use an action only when its `target` is the lesson's.
  */
 export const VICTIM_ACTIONS = {
   "admin-reads-support": { who: "admin", target: "shop", label: "The shop's admin opens the support inbox", path: null },
   "erik-follows-link": { who: "erik.lund", target: "shop", label: "Erik opens the link and signs in", path: /^login(\?[^\s#&+]{0,1500})?$/ },
   "erik-opens-attacker-page": { who: "erik.lund", target: "portal", label: "Erik, signed in to the portal, opens the attacker's page", path: pagesOfKind("csrf") },
   "erik-follows-portal-link": { who: "erik.lund", target: "portal", label: "Erik opens the link, signs in, and carries on", path: /^login\?next=[^\s#&+]{1,500}$/ },
+  "erik-follows-attacker-link": { who: "erik.lund", target: "portal", label: "Erik opens the attacker's link and signs in where it takes him", path: pagesMatching("phish/portal-sid") },
+  "henrik-follows-attacker-link": { who: "henrik.dahl", target: "intranet", label: "Henrik opens the attacker's link and signs in to the intranet", path: pagesMatching("phish/sso") },
 } as const;
 
 export type VictimTarget = (typeof VICTIM_ACTIONS)[keyof typeof VICTIM_ACTIONS]["target"];

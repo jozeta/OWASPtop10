@@ -7,10 +7,21 @@ import type { Tracer } from "../../packages/trace/src/client.ts";
 import { isVictimAction, parseVictimCommand, VICTIM_ACTIONS, VictimCommandError } from "../../packages/trace/src/victim.ts";
 import type { VictimResult, VictimRun, VictimTarget } from "../../packages/trace/src/victim.ts";
 
-/** The seeded users (targets/shop/db/init.sql; Erik has the same password in targets/portal/db/init.sql). Fake demo credentials. */
+/**
+ * The seeded users (targets/shop/db/init.sql; Erik has the same password in targets/portal/db/init.sql;
+ * Henrik is intranet staff, targets/intranet/data/staff-accounts.php). Fake demo credentials.
+ */
 export const IDENTITIES: Record<string, { user: string; password: string }> = {
   admin: { user: "admin", password: "nordvik-admin-demo-only" }, // secret-scan:allow
   "erik.lund": { user: "erik.lund", password: "lingonberry-2021" }, // secret-scan:allow
+  "henrik.dahl": { user: "henrik.dahl", password: "fjord-sysadmin-demo-only" }, // secret-scan:allow
+};
+
+/** The names of each target's sign-in fields (the intranet's is its staff sign-on, targets/intranet/src/sso.php). */
+export const SIGN_IN_FIELDS: Record<VictimTarget, { user: string; password: string }> = {
+  shop: { user: "customer", password: "secret" },
+  portal: { user: "customer", password: "secret" },
+  intranet: { user: "staff", password: "secret" },
 };
 
 /** One run, from its first page load to the context's close. */
@@ -28,6 +39,7 @@ const MAX_DETAIL = 1000;
 export interface Ports {
   shop: number;
   portal: number;
+  intranet: number;
   collector: number;
 }
 
@@ -55,20 +67,26 @@ export function linkUrl(base: string, path: string): string | null {
 
 /**
  * Where each target sends each identity after a good sign-in (the shop's storefront.ts, the portal's
- * account.ts): a failed one stays on login.
+ * account.ts, the intranet's directory at the mode base): a failed one stays on the sign-in page.
  */
 export const LANDING: Record<VictimTarget, Record<string, string>> = {
   shop: { admin: "admin", "erik.lund": "account" },
   portal: { "erik.lund": "invoices" },
+  intranet: { "henrik.dahl": "" },
 };
 
+/** The actions whose path names a collector page. */
+type AttackerPageAction = "erik-opens-attacker-page" | "erik-follows-attacker-link" | "henrik-follows-attacker-link";
+
 /**
- * The collector page `path` (`csrf/<page>`) names, for the lesson's mode, on the collector's loopback
- * forwarder: `http://127.0.0.1:<collector>/<path>/<mode>`. Anything else is a RunError.
+ * The collector page `path` (`<kind>/<page>`, one that `action` allows) names, for the lesson's mode,
+ * on the collector's loopback forwarder: `http://127.0.0.1:<collector>/<path>/<mode>`. Anything else
+ * is a RunError.
  */
-export function attackerPageUrl(collectorPort: number, path: string, mode: Mode): string {
-  const refuse = () => new RunError("the attacker page must be a collector csrf page for the lesson's mode");
-  if (!VICTIM_ACTIONS["erik-opens-attacker-page"].path.test(path) || !(MODES as readonly string[]).includes(mode)) throw refuse();
+export function attackerPageUrl(collectorPort: number, path: string, mode: Mode, action: AttackerPageAction = "erik-opens-attacker-page"): string {
+  const refuse = () =>
+    new RunError(action === "erik-opens-attacker-page" ? "the attacker page must be a collector csrf page for the lesson's mode" : "the attacker link must be a collector page this action allows, for the lesson's mode");
+  if (!VICTIM_ACTIONS[action].path.test(path) || !(MODES as readonly string[]).includes(mode)) throw refuse();
   const origin = `http://127.0.0.1:${collectorPort}`;
   const url = new URL(`/${path}/${mode}`, origin);
   if (url.origin !== origin || url.pathname !== `/${path}/${mode}`) throw refuse();
@@ -100,6 +118,20 @@ export function onPortalLogin(portalBase: string, url: string): boolean {
   }
 }
 
+/**
+ * Whether `url` is a sign-in page under `base` (`login` or `sso/login`, any query): where an
+ * attacker's fixation link must lead before the victim types anything.
+ */
+export function onSignInPage(base: string, url: string): boolean {
+  try {
+    const u = new URL(url);
+    const b = new URL(base);
+    return u.origin === b.origin && (u.pathname === `${b.pathname}login` || u.pathname === `${b.pathname}sso/login`);
+  } catch {
+    return false;
+  }
+}
+
 /** Whether `url` is the page `path` names under `base` (any query). */
 export function landedOn(base: string, url: string, path: string): boolean {
   try {
@@ -110,7 +142,7 @@ export function landedOn(base: string, url: string, path: string): boolean {
 }
 
 /** Who signs in, as the bot's failure messages name them. */
-const WHO_NAMES: Record<string, string> = { admin: "the admin", "erik.lund": "Erik" };
+const WHO_NAMES: Record<string, string> = { admin: "the admin", "erik.lund": "Erik", "henrik.dahl": "Henrik" };
 
 const VARIANT = /^[a-z0-9-]{1,64}$/;
 
@@ -132,32 +164,35 @@ export function parseRun(body: unknown): VictimRun {
 }
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, MAX_DETAIL);
-const finalPath = (page: Page) => new URL(page.url()).pathname;
-
-/** Signs in on the login form `page` shows and waits for the page that follows. */
-async function signIn(page: Page, who: string, typed: boolean): Promise<void> {
+/** Signs in on `target`'s login form, which `page` shows, and waits for the page that follows. */
+async function signIn(page: Page, who: string, typed: boolean, target: VictimTarget): Promise<void> {
   const id = IDENTITIES[who]!;
+  const fields = SIGN_IN_FIELDS[target];
   const loaded = page.waitForEvent("load");
   loaded.catch(() => {}); // awaited below; this only keeps a failed step from leaving it unhandled
   if (typed) {
     // Real key presses (fill() fires no keydown), as a person types: a keylogger sees them.
-    const user = page.locator("[name=customer]");
+    const user = page.locator(`[name=${fields.user}]`);
     await user.click();
     await user.pressSequentially(id.user, { delay: TYPING_DELAY_MS });
     await user.press("Tab");
     await page.keyboard.type(id.password, { delay: TYPING_DELAY_MS });
     await page.keyboard.press("Enter");
   } else {
-    await page.fill("[name=customer]", id.user);
-    await page.fill("[name=secret]", id.password);
-    await page.press("[name=secret]", "Enter");
+    await page.fill(`[name=${fields.user}]`, id.user);
+    await page.fill(`[name=${fields.password}]`, id.password);
+    await page.press(`[name=${fields.password}]`, "Enter");
   }
   await loaded;
 }
 
-/** Logs where the sign-in landed, and fails the run unless that is `who`'s own page on `target` (CR1). */
-function checkSignedIn(page: Page, who: string, target: VictimTarget, base: string, log: string[]): void {
-  log.push(`signed in → ${finalPath(page)}`);
+/**
+ * Logs where the sign-in landed (the path, with the query when `withQuery`), and fails the run unless
+ * that is `who`'s own page on `target` (CR1).
+ */
+function checkSignedIn(page: Page, who: string, target: VictimTarget, base: string, log: string[], withQuery = false): void {
+  const url = new URL(page.url());
+  log.push(`signed in → ${withQuery ? url.pathname + url.search : url.pathname}`);
   const landing = LANDING[target][who];
   if (landing === undefined || !landedOn(base, page.url(), landing)) throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — reset the ${target}`);
 }
@@ -181,7 +216,7 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
   const { who, target } = VICTIM_ACTIONS[run.action];
   if (run.action === "admin-reads-support") {
     await page.goto(new URL("login", base).href);
-    await signIn(page, who, false);
+    await signIn(page, who, false, target);
     checkSignedIn(page, who, target, base, log);
     const res = await page.goto(new URL("admin/support", base).href);
     log.push(`opened admin/support → ${res?.status() ?? "no answer"}`);
@@ -193,7 +228,7 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
     // Checked before anything loads: only a collector csrf page for this mode.
     const attackerPage = attackerPageUrl(ports.collector, run.path ?? "", run.mode);
     await openLogin(page, new URL("login", base).href, who, target);
-    await signIn(page, who, false);
+    await signIn(page, who, false, target);
     checkSignedIn(page, who, target, base, log);
     const res = await page.goto(attackerPage);
     // The page may submit a form or load images on the portal: let that finish before moving on.
@@ -203,19 +238,32 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
     log.push(`account → ${account?.status() ?? "no answer"}`);
     return;
   }
+  if (run.action === "erik-follows-attacker-link" || run.action === "henrik-follows-attacker-link") {
+    // The session-fixation lessons: the attacker's link (a collector page that only redirects) must
+    // land on the target's sign-in page under the mode base; there the victim signs in, typed.
+    // Checked before anything loads: only a collector page this action allows, for this mode.
+    const link = attackerPageUrl(ports.collector, run.path ?? "", run.mode, run.action);
+    const res = await page.goto(link);
+    if (!onSignInPage(base, page.url())) throw new RunError(`the link did not lead to the sign-in page → ${oneLine(page.url())}`);
+    if (!res?.ok()) throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — the ${target}'s login page answered ${res?.status() ?? "nothing"}`);
+    await signIn(page, who, true, target);
+    checkSignedIn(page, who, target, base, log, true);
+    await page.waitForTimeout(SETTLE_MS);
+    return;
+  }
   // erik-follows-link and erik-follows-portal-link: the link must stay on the mode's login page.
   const url = linkUrl(base, run.path ?? "");
   if (url === null) throw new RunError("the link leaves the mode's login page");
   if (run.action === "erik-follows-link") {
     await page.goto(url);
-    await signIn(page, who, true);
+    await signIn(page, who, true, target);
     checkSignedIn(page, who, target, base, log);
     await page.waitForTimeout(SETTLE_MS);
     return;
   }
   // erik-follows-portal-link: he goes wherever the sign-in sends him (the open-redirect lessons' `next`).
   await openLogin(page, url, who, target);
-  await signIn(page, who, true);
+  await signIn(page, who, true, target);
   // Back on a sign-in of the portal's (a wrong password, or a `next` that leads to any mode's login) is never a sign-in.
   if (onPortalLogin(base, page.url())) {
     throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — reset the portal`);
@@ -225,7 +273,7 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
   const lookAlike = offPortal(base, page.url()) && (await page.locator("[name=customer]").count()) > 0 && (await page.locator("[name=secret]").count()) > 0;
   if (lookAlike) {
     // "Your session has expired": a person signs in again, once.
-    await signIn(page, who, true);
+    await signIn(page, who, true, target);
     log.push(`signed in again → ${page.url()}`);
   }
   await page.waitForTimeout(SETTLE_MS);

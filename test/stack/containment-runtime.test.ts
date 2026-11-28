@@ -179,12 +179,15 @@ test("the victim browser's container reaches no internet, host, front or control
   }
 });
 
-test("the victim browser's container reaches the shop, the portal and the collector on nordvik", async () => {
+test("the victim browser's container reaches the shop, the portal, the intranet and the collector on nordvik", async () => {
   for (const url of ["http://10.68.0.11:3000/healthz", "http://10.68.0.12:3000/healthz"]) {
     const r = await compose("exec", "-T", "victim", "node", "-e", `fetch(${JSON.stringify(url)}).then(r=>r.text()).then(t=>console.log(t))`);
     assert.equal(r.stdout.trim(), "ok", url);
   }
   assert.match((await fromVictim("http://10.68.0.20:8000/log.txt")).stdout, /STATUS 200/);
+  // The intranet, for Henrik's staff sign-on (its fixed address, the victim's fourth forwarder).
+  const intranet = await compose("exec", "-T", "victim", "node", "-e", `fetch("http://10.68.0.13:8080/healthz.php").then(r=>r.text()).then(t=>console.log(t))`);
+  assert.equal(intranet.stdout.trim(), "ok", "http://10.68.0.13:8080/healthz.php");
 });
 
 /**

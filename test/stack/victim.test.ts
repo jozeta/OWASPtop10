@@ -164,3 +164,24 @@ test("erik-follows-portal-link fails when the sign-in lands on the portal's logi
   assert.equal(result.ok, false, r.stdout);
   assert.deepEqual(result.log, ["failed: Erik's sign-in failed — reset the portal"], r.stdout);
 });
+
+test("Henrik follows the attacker's link and signs in", { todo: "the intranet's session-fixation variant comes with Task 11", timeout: 60_000 }, async () => {
+  const r = await runFromPresenter({ action: "henrik-follows-attacker-link", path: "phish/sso", variant: "session-fixation", mode: "vulnerable" });
+  assert.match(r.stdout, /^STATUS 200$/m, r.stdout + r.stderr);
+  const result = parseResult(r.stdout);
+  assert.equal(result.ok, true, r.stdout);
+  // The link led to the intranet's sign-on, and his sign-in landed on the directory.
+  assert.deepEqual(result.log, ["signed in → /v/session-fixation/vulnerable/"], r.stdout);
+});
+
+test("an attacker link that leads anywhere but the mode's sign-in page fails the run before any sign-in", { timeout: 60_000 }, async () => {
+  // The collector's link always goes to the session-id-in-url lesson's login: for another variant
+  // that is off the mode's base, so Erik never types anything.
+  const r = await runFromPresenter({ action: "erik-follows-attacker-link", path: "phish/portal-sid", variant: "no-such-variant", mode: "fixed" });
+  assert.match(r.stdout, /^STATUS 200$/m, r.stdout + r.stderr);
+  const result = parseResult(r.stdout);
+  assert.equal(result.ok, false, r.stdout);
+  assert.equal(result.log.length, 1, r.stdout);
+  const portal = `http://127.0.0.1:${process.env["PORTAL_PORT"] ?? "8082"}`;
+  assert.ok(result.log[0]!.startsWith(`failed: the link did not lead to the sign-in page → ${portal}/v/session-id-in-url/fixed/login?sid=`), r.stdout);
+});

@@ -60,8 +60,29 @@ test("every action names its target", () => {
   assert.equal(VICTIM_ACTIONS["erik-follows-link"].target, "shop");
   assert.equal(VICTIM_ACTIONS["erik-opens-attacker-page"].target, "portal");
   assert.equal(VICTIM_ACTIONS["erik-follows-portal-link"].target, "portal");
+  assert.equal(VICTIM_ACTIONS["erik-follows-attacker-link"].target, "portal");
+  assert.equal(VICTIM_ACTIONS["henrik-follows-attacker-link"].target, "intranet");
 });
 
 test("every action has a label for the presenter", () => {
   for (const a of Object.values(VICTIM_ACTIONS)) assert.ok(a.label.length > 0);
+});
+
+test("the fixation links: Erik follows a portal sid link, Henrik an intranet sign-on link", () => {
+  assert.deepEqual(parseVictimCommand("henrik-follows-attacker-link phish/sso-issued"), { action: "henrik-follows-attacker-link", path: "phish/sso-issued" });
+  assert.deepEqual(parseVictimCommand("henrik-follows-attacker-link phish/sso"), { action: "henrik-follows-attacker-link", path: "phish/sso" });
+  assert.deepEqual(parseVictimCommand("erik-follows-attacker-link phish/portal-sid"), { action: "erik-follows-attacker-link", path: "phish/portal-sid" });
+  assert.deepEqual(parseVictimCommand("erik-follows-attacker-link phish/portal-sid-issued"), { action: "erik-follows-attacker-link", path: "phish/portal-sid-issued" });
+  for (const text of [
+    "henrik-follows-attacker-link phish/portal-sid",
+    "henrik-follows-attacker-link phish/sso-other",
+    "henrik-follows-attacker-link phish/sso/fixed",
+    "henrik-follows-attacker-link",
+    "erik-follows-attacker-link csrf/refund",
+    "erik-follows-attacker-link phish/portal",
+    "erik-follows-attacker-link phish/sso",
+    "erik-follows-attacker-link //127.0.0.1:8091/phish/portal-sid",
+  ]) {
+    assert.throws(() => parseVictimCommand(text), VictimCommandError, JSON.stringify(text));
+  }
 });

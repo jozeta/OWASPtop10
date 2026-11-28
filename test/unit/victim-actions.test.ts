@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { IDENTITIES, LANDING, attackerPageUrl, landedOn, linkUrl, modeBase, offPortal, onPortalLogin, parseRun, RunError } from "../../victim/src/actions.ts";
+import { IDENTITIES, LANDING, SIGN_IN_FIELDS, attackerPageUrl, landedOn, linkUrl, modeBase, offPortal, onPortalLogin, onSignInPage, parseRun, RunError } from "../../victim/src/actions.ts";
 
 const base = modeBase(8081, "xss-keylogger", "naive");
 
@@ -115,4 +115,60 @@ test("the look-alike is looked for only off the portal's origin", () => {
   assert.equal(offPortal(portal, `${portal}login`), false);
   assert.equal(offPortal(portal, "http://127.0.0.1:8082/v/other/naive/login"), false);
   assert.equal(offPortal(portal, "not a url"), false);
+});
+
+test("Henrik is the intranet's staff member, signing in with its staff and secret fields", () => {
+  assert.deepEqual(IDENTITIES["henrik.dahl"], { user: "henrik.dahl", password: "fjord-sysadmin-demo-only" }); // secret-scan:allow
+  assert.deepEqual(SIGN_IN_FIELDS.intranet, { user: "staff", password: "secret" });
+  assert.deepEqual(SIGN_IN_FIELDS.portal, { user: "customer", password: "secret" });
+  assert.deepEqual(SIGN_IN_FIELDS.shop, { user: "customer", password: "secret" });
+  // His landing is the directory, the mode's base itself.
+  assert.equal(LANDING.intranet["henrik.dahl"], "");
+  const intranet = modeBase(8083, "session-fixation", "naive");
+  assert.equal(landedOn(intranet, intranet, ""), true);
+  assert.equal(landedOn(intranet, `${intranet}sso/login`, ""), false);
+});
+
+test("an attacker link must land on the target's sign-in page under the mode base", () => {
+  const b = modeBase(8082, "x", "naive");
+  assert.equal(onSignInPage(b, "http://127.0.0.1:8082/v/x/naive/login?sid=abc123"), true);
+  assert.equal(onSignInPage(b, "http://127.0.0.1:8082/v/x/naive/login"), true);
+  assert.equal(onSignInPage(b, "http://127.0.0.1:8082/v/x/naive/sso/login"), true);
+  assert.equal(onSignInPage(b, "http://127.0.0.1:8082/v/x/naive/sso/login?next=x"), true);
+  for (const url of [
+    "http://127.0.0.1:8091/phish/portal-sid/naive",
+    "http://127.0.0.1:8091/v/x/naive/login",
+    "http://127.0.0.1:8082/v/x/fixed/login",
+    "http://127.0.0.1:8082/v/y/naive/login",
+    "http://127.0.0.1:8082/v/x/naive/invoices",
+    "http://127.0.0.1:8082/v/x/naive/login/x",
+    "http://localhost:8082/v/x/naive/login",
+    "not a url",
+  ]) {
+    assert.equal(onSignInPage(b, url), false, url);
+  }
+});
+
+test("the fixation links are the collector's pages the action allows, for the lesson's mode", () => {
+  assert.equal(attackerPageUrl(8091, "phish/sso", "naive", "henrik-follows-attacker-link"), "http://127.0.0.1:8091/phish/sso/naive");
+  assert.equal(attackerPageUrl(8091, "phish/portal-sid-issued", "fixed", "erik-follows-attacker-link"), "http://127.0.0.1:8091/phish/portal-sid-issued/fixed");
+  assert.throws(() => attackerPageUrl(8091, "phish/portal-sid", "naive", "henrik-follows-attacker-link"), RunError);
+  assert.throws(() => attackerPageUrl(8091, "csrf/refund", "naive", "erik-follows-attacker-link"), RunError);
+  assert.throws(() => attackerPageUrl(8091, "phish/sso", "naive", "erik-opens-attacker-page"), RunError);
+});
+
+test("parseRun takes the fixation actions", () => {
+  assert.deepEqual(parseRun({ action: "henrik-follows-attacker-link", path: "phish/sso", variant: "session-fixation", mode: "vulnerable" }), {
+    action: "henrik-follows-attacker-link",
+    path: "phish/sso",
+    variant: "session-fixation",
+    mode: "vulnerable",
+  });
+  for (const body of [
+    { action: "henrik-follows-attacker-link", variant: "session-fixation", mode: "vulnerable" },
+    { action: "henrik-follows-attacker-link", path: "phish/portal-sid", variant: "session-fixation", mode: "vulnerable" },
+    { action: "erik-follows-attacker-link", path: "csrf/refund", variant: "session-id-in-url", mode: "vulnerable" },
+  ]) {
+    assert.throws(() => parseRun(body), RunError, JSON.stringify(body));
+  }
 });

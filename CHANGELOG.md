@@ -4,6 +4,15 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A03 XSS session-cookie theft through the shop's support inbox (`xss-cookie-theft`):** anyone can
+  write to Contact support, and the back office's Support inbox shows the message unencoded; the victim
+  bot (the shop's admin) reads the inbox and its session cookie reaches the attacker's collector, and the
+  lesson's curl replays it into the back office. The naive fix makes the cookie `HttpOnly`; the script
+  then reads the Customers page as the admin and sends the email addresses instead. The fixed mode
+  encodes the message and sends a strict CSP. The first lesson to use Run and the collector end to end.
+  The victim bot now waits at most 5 s for the network to go quiet, so a payload that beacons on a timer
+  no longer fails its run. The browser cases find a Run's status in its own figure and can check the
+  trace strip. The shop's seed is loaded as UTF-8 ("Åland" was double-encoded).
 - **A03 DOM-based XSS in the shop's store finder (`xss-dom`):** the page's script reads the city from
   `?city=` or `#city=` and writes it with `innerHTML`; the naive fix is a server filter that refuses
   `<` and `>`, which never sees the part after `#`; the fixed mode sets the city as text and sends a

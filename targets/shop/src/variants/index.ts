@@ -28,6 +28,9 @@ import { vulnerable as reflectedVulnerable } from "./xss-reflected/vulnerable.ts
 import { fixed as storedFixed } from "./xss-stored/fixed.ts";
 import { naive as storedNaive } from "./xss-stored/naive.ts";
 import { vulnerable as storedVulnerable } from "./xss-stored/vulnerable.ts";
+import { fixed as cookieFixed } from "./xss-cookie-theft/fixed.ts";
+import { naive as cookieNaive } from "./xss-cookie-theft/naive.ts";
+import { vulnerable as cookieVulnerable } from "./xss-cookie-theft/vulnerable.ts";
 import { fixed as secondFixed } from "./sqli-second-order/fixed.ts";
 import { naive as secondNaive } from "./sqli-second-order/naive.ts";
 import { vulnerable as secondVulnerable } from "./sqli-second-order/vulnerable.ts";
@@ -56,4 +59,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "xss-stored": { vulnerable: storedVulnerable, naive: storedNaive, fixed: storedFixed },
   "xss-dom": { vulnerable: domVulnerable, naive: domNaive, fixed: domFixed },
   "xss-reflected": { vulnerable: reflectedVulnerable, naive: reflectedNaive, fixed: reflectedFixed },
+  "xss-cookie-theft": { vulnerable: cookieVulnerable, naive: cookieNaive, fixed: cookieFixed },
 };

@@ -1,6 +1,8 @@
 -- Nordvik demo data. Everything here is fictional; passwords are demo data, not secrets.
 -- Passwords are stored as unsalted MD5 on purpose (later A02 lessons attack them).
 -- erik.lund's real password is: lingonberry-2021
+-- The file is UTF-8; the image's client defaults to latin1, which would double-encode "Åland".
+SET NAMES utf8mb4;
 CREATE TABLE IF NOT EXISTS users (
   id INT AUTO_INCREMENT PRIMARY KEY,
   username VARCHAR(64) NOT NULL UNIQUE,

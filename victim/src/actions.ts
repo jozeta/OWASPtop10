@@ -17,6 +17,11 @@ export const IDENTITIES: Record<string, { user: string; password: string }> = {
 export const RUN_BUDGET_MS = 20_000;
 /** How long payload beacons get to go out after the page is done. */
 const SETTLE_MS = 2000;
+/**
+ * The longest wait for the network to go quiet. A payload that beacons on a timer keeps it busy for
+ * ever; the run has done its part by then, so the wait ends and the run still counts.
+ */
+export const IDLE_CAP_MS = 5000;
 const TYPING_DELAY_MS = 40;
 const MAX_DETAIL = 1000;
 
@@ -98,7 +103,10 @@ async function steps(page: Page, run: VictimRun, base: string, log: string[]): P
     log.push(`signed in → ${finalPath(page)}`);
     const res = await page.goto(new URL("admin/support", base).href);
     log.push(`opened admin/support → ${res?.status() ?? "no answer"}`);
-    await page.waitForLoadState("networkidle");
+    // Only the timeout is swallowed (Playwright's TimeoutError): a closed page still fails the run.
+    await page.waitForLoadState("networkidle", { timeout: IDLE_CAP_MS }).catch((err: unknown) => {
+      if (!(err instanceof Error && err.name === "TimeoutError")) throw err;
+    });
     await page.waitForTimeout(SETTLE_MS);
     return;
   }

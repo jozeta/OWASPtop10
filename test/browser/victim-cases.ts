@@ -20,6 +20,8 @@ export interface Case {
   collector?: { matches?: RegExp[]; none?: RegExp };
   /** Rows a paged result may put on any page: each text must show up somewhere across the steps' `selector` text. */
   across?: { selector: string; texts: RegExp[] };
+  /** Lines the presenter's trace strip must show once the steps are done (each within 10 s). */
+  trace?: RegExp[];
 }
 
 export type Shows = { selector: string; text: RegExp };
@@ -28,7 +30,10 @@ export type Shows = { selector: string; text: RegExp };
 interface Actions {
   /** Fields typed key by key (`pressSequentially`, then Tab), for pages that listen to keydown. */
   type?: Record<string, string>;
-  /** Click the n-th `[data-run-victim]`, then wait for its status to read "Done". */
+  /**
+   * Click the n-th `[data-run-victim]` (0-based, in page order: the n-th victim-bot fence of the
+   * lesson), then wait for the status line in that button's figure to read "Done".
+   */
   runVictim?: number;
 }
 
@@ -92,8 +97,11 @@ export async function play(page: Page, c: Case): Promise<void> {
       await expect(page.locator("[data-victim-address]")).toHaveText(linkUrl);
     }
     if (step.runVictim !== undefined) {
-      await page.locator("[data-run-victim]").nth(step.runVictim).click();
-      await expect(page.locator("[data-run-status]").nth(step.runVictim)).toHaveText(/^Done/, { timeout: 60_000 });
+      const button = page.locator("[data-run-victim]").nth(step.runVictim);
+      // The status line of the button's own figure, as victim-run.ts finds it (not the n-th on the page).
+      const status = button.locator("xpath=ancestor::figure[contains(concat(' ', @class, ' '), ' cmd ')][1]").locator("[data-run-status]");
+      await button.click();
+      await expect(status).toHaveText(/^Done/, { timeout: 60_000 });
     }
     // Every page a step reaches is checked, not only the last one.
     if (step.shows) await expect(frame.locator(step.shows.selector).first()).toContainText(step.shows.text);
@@ -104,6 +112,9 @@ export async function play(page: Page, c: Case): Promise<void> {
   await expect(frame.locator(c.landing.selector).first()).toContainText(c.landing.text);
   for (const selector of c.absent ?? []) await expect(frame.locator(selector), `${selector} is absent`).toHaveCount(0);
   expect(await overflow(), "the landing page fits the pane").toBeLessThanOrEqual(0);
+  for (const line of c.trace ?? []) {
+    await expect(page.locator("ol[data-trace] .trace-detail").filter({ hasText: line }), `the trace strip shows ${line}`).not.toHaveCount(0, { timeout: 10_000 });
+  }
 
   if (c.collector) {
     const newLines = async () => {

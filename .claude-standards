@@ -359,6 +359,17 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   (CONSTANT_LOGIN_SQL, against DUMMY_HASH for an unknown name) and waits 200 ms on every failure.
 #   The built-in reset's remaining gap (one INSERT for a known address) measured about 0.1 ms
 #   (median 1.4 ms against 1.3 ms) and is named in the lesson, not changed.
+# - targets/portal/src/variants/session-logout/{vulnerable,naive}.ts: Sign out in vulnerable only
+#   expires the two cookies in the browser (`ctx.clearCookies()`), so the session stays open on the
+#   server and a copied session cookie still opens "Welcome back, anna.berg"; naive destroys the
+#   session but leaves the remember-me token valid, so a copy of the whole jar gets a new session
+#   from it (A07 session-logout, CWE-613). Semgrep reports none on these lines, so the nosemgrep
+#   comments are bare. remember.ts is safe plumbing: "Keep me signed in" issues 32 random bytes as
+#   an HttpOnly, SameSite=Lax cookie on the mode's path (Max-Age 30 days), stores only the SHA-256 in
+#   remember_tokens (scope per mode, at most 10 per customer, older than 30 days pruned), and a token
+#   that starts a session is deleted in the same statement and replaced (single use). fixed.ts
+#   destroys the session, deletes this browser's token row and expires both cookies; other devices
+#   keep theirs (no "Sign out everywhere", which the lesson names).
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

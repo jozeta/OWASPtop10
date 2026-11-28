@@ -71,6 +71,28 @@ const fixationCase = (mode: "vulnerable" | "naive" | "fixed", link: 0 | 1, repla
   afterwards: works ? { run: [FIXATION[replay]!], prints: REPLAYED } : { run: [FIXATION[replay]!, 'echo "grep exit $?"'], prints: REFUSED },
 });
 
+// session-logout: Anna signs in in the Victim pane with "Keep me signed in" and signs out; the sign-in
+// page, and her invoices are gone from this browser. Then the lesson's fences for the mode: sign in,
+// copy the jar, sign out, replay the copy. In Fixed every replay is refused (grep finds nothing).
+const LOGOUT = await demoFences("A07/session-management/logout.md");
+const [ANNA_USER, ANNA_SECRET] = await demoFences("A07/session-management/logout.md", "victim");
+const ANNA_IN = { selector: "h1", text: /Welcome back, anna\.berg/ };
+const SIGN_IN_PAGE = { selector: "h1", text: /Sign in to the customer portal/ };
+const ANNA_BACK = /^Welcome back, anna\.berg$/m;
+const logoutCase = (mode: "vulnerable" | "naive" | "fixed", run: string[], prints: RegExp): TerminalCase => ({
+  variant: "session-logout",
+  target: "portal",
+  mode,
+  steps: [
+    { fill: { customer: ANNA_USER!, secret: ANNA_SECRET! }, check: ["remember"], submit: "button[type=submit]", shows: ANNA_IN },
+    { submit: "form[action$='/logout'] button", shows: SIGN_IN_PAGE },
+    // Her browser forgot both cookies: no session, and no remember-me token to start one.
+    { goto: "invoices", shows: SIGN_IN_PAGE },
+  ],
+  landing: SIGN_IN_PAGE,
+  afterwards: { run, prints },
+});
+
 /**
  * The A07 lessons, one row per case: the attacker box's commands (`attacker`), the steps in the
  * Victim frame, then the lesson's follow-up fences (`afterwards`). Each lesson adds its rows.
@@ -102,6 +124,9 @@ const CASES: TerminalCase[] = [
   fixationCase("naive", 1, 2, true),
   fixationCase("fixed", 0, 3, false),
   fixationCase("fixed", 1, 4, false),
+  logoutCase("vulnerable", LOGOUT.slice(0, 3), ANNA_BACK),
+  logoutCase("naive", LOGOUT.slice(3, 7), /^303 -> http:\/\/portal:3000\/v\/session-logout\/naive\/login\nWelcome back, anna\.berg$/m),
+  logoutCase("fixed", [...LOGOUT.slice(7, 11), 'echo "grep exit $?"'], /^303 -> http:\/\/portal:3000\/v\/session-logout\/fixed\/login\n303 -> http:\/\/portal:3000\/v\/session-logout\/fixed\/login\ngrep exit 1$/m),
 ];
 
 // The lessons change portal rows, add codes and tokens, and fill the intranet's failure counters:
@@ -110,6 +135,8 @@ test.beforeEach(async () => {
   await resetA07Portal();
   await clearIntranetTmp();
 });
+// Leave the A07 tables empty (remember-me rows), as portal-app.test.ts expects them.
+test.afterAll(resetA07Portal);
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
   for (const c of CASES) {

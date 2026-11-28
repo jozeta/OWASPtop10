@@ -38,6 +38,8 @@ export type Shows = { selector: string; text: RegExp };
 interface Actions {
   /** Fields typed key by key (`pressSequentially`, then Tab), for pages that listen to keydown. */
   type?: Record<string, string>;
+  /** Checkboxes to tick (by name), after the fields are filled. */
+  check?: string[];
   /**
    * Click the n-th `[data-run-victim]` (0-based, in page order: the n-th victim-bot fence of the
    * lesson), then wait for the status line in that button's figure to read "Done".
@@ -125,6 +127,7 @@ export async function play(page: Page, c: Case): Promise<void> {
       await field.pressSequentially(value);
       await field.press("Tab");
     }
+    for (const name of step.check ?? []) await frame.locator(`[name=${name}]`).check();
     if (step.submit !== undefined) await frame.locator(step.submit).first().click();
     if (step.openLink !== undefined) {
       const button = page.locator("[data-open-victim]").nth(step.openLink);

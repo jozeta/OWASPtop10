@@ -1,0 +1,181 @@
+---
+id: session-logout
+category: A07
+vulnerability: Insufficient session expiration
+title: Sign out that leaves Anna's session alive
+target: portal
+entry: login
+modes: vulnerable, naive, fixed
+order: 70
+cwe: CWE-613
+cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+source: portal/src/variants/session-logout
+---
+
+## What
+
+A signed-in browser holds a session cookie, and with "Keep me signed in" a second one: a
+**remember-me** token that is valid for 30 days and gets a new session whenever the first one is
+gone. Either cookie, sent by anyone, is the customer.
+
+So Sign out has one job: make both worthless. Deleting them from the browser is not that. A copy may
+already be elsewhere: an infostealer on the laptop, a shared computer, a cookie lifted by one of the
+XSS lessons. If the server still accepts the session, or still honours the remember-me token, the
+copy keeps working after Anna has signed out and walked away. This is **insufficient session
+expiration**.
+
+Here Anna's own copy of her cookies stands in for a stolen one: the attacker box signs in as her,
+copies the cookie jar, signs out with the original and replays the copy.
+
+## Demo
+
+**1. Vulnerable.** In the Victim pane, sign in as Anna and tick *Keep me signed in*. Her username:
+
+```victim
+anna.berg
+```
+
+and her password:
+
+```victim
+midsommar-pole-7
+```
+
+"Welcome back, anna.berg". Press *Sign out*: the sign-in page. To her, she is signed out. Now the
+same from the attacker box, which can show the cookies. Sign in with *Keep me signed in*:
+
+```attacker-terminal
+curl -s -c ~/vulnerable.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/vulnerable/login -d customer=anna.berg -d secret=midsommar-pole-7 -d remember=on
+```
+
+`303 -> …/invoices`, and the jar holds `nordvik_portal_session` and `nordvik_portal_remember`. Copy
+the jar (the stolen copy), then sign out with the original:
+
+```attacker-terminal
+cp ~/vulnerable.jar ~/stolen-vulnerable.jar && curl -s -b ~/vulnerable.jar -c ~/vulnerable.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/vulnerable/logout
+```
+
+`303 -> …/login`, and both cookies are gone from `~/vulnerable.jar`. Replay the session cookie from
+the copy:
+
+```attacker-terminal
+curl -s -b "nordvik_portal_session=$(awk '$6=="nordvik_portal_session"{print $7}' ~/stolen-vulnerable.jar)" http://portal:3000/v/session-logout/vulnerable/invoices | grep -o 'Welcome back, [^<]*'
+```
+
+`Welcome back, anna.berg`. The trace strip says it plainly: `signed out anna.berg: session still
+open on the server, remember-me token still valid`.
+
+**2. Naive fix.** Switch to *Naive fix* (press `2`). The developer now ends the session on the server
+at Sign out. Sign in as Anna in the Victim pane again, with *Keep me signed in*, and sign out. Then the
+same from the attacker box:
+
+```attacker-terminal
+curl -s -c ~/naive.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/naive/login -d customer=anna.berg -d secret=midsommar-pole-7 -d remember=on
+```
+
+```attacker-terminal
+cp ~/naive.jar ~/stolen-naive.jar && curl -s -b ~/naive.jar -c ~/naive.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/naive/logout
+```
+
+The copied session cookie is dead now:
+
+```attacker-terminal
+curl -s -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -b "nordvik_portal_session=$(awk '$6=="nordvik_portal_session"{print $7}' ~/stolen-naive.jar)" http://portal:3000/v/session-logout/naive/invoices
+```
+
+`303 -> …/login`. But a thief copies the whole jar, not one cookie:
+
+```attacker-terminal
+curl -s -b ~/stolen-naive.jar http://portal:3000/v/session-logout/naive/invoices | grep -o 'Welcome back, [^<]*'
+```
+
+`Welcome back, anna.berg` again. The session is gone, so the portal did what "Keep me signed in"
+promises: it found a valid remember-me token and started a new session. The trace shows `signed out
+anna.berg: session ended, remember-me token still valid`, then `restored from remember-me for
+anna.berg`.
+
+**3. Fixed.** Switch to *Fixed* (press `3`). Sign in and out in the Victim pane once more, then run
+the four fences for `fixed`:
+
+```attacker-terminal
+curl -s -c ~/fixed.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/fixed/login -d customer=anna.berg -d secret=midsommar-pole-7 -d remember=on
+```
+
+```attacker-terminal
+cp ~/fixed.jar ~/stolen-fixed.jar && curl -s -b ~/fixed.jar -c ~/fixed.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/fixed/logout
+```
+
+```attacker-terminal
+curl -s -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -b "nordvik_portal_session=$(awk '$6=="nordvik_portal_session"{print $7}' ~/stolen-fixed.jar)" http://portal:3000/v/session-logout/fixed/invoices
+```
+
+```attacker-terminal
+curl -s -b ~/stolen-fixed.jar http://portal:3000/v/session-logout/fixed/invoices | grep -o 'Welcome back, [^<]*'
+```
+
+The session cookie gets `303 -> …/login`, and the whole jar prints nothing: the portal answers with
+the same redirect and deletes the dead remember-me cookie. The trace shows `signed out anna.berg:
+session ended, remember-me token revoked`.
+
+## Why
+
+`vulnerable.ts` signs out by talking to the browser only:
+
+```ts
+ctx.clearCookies(); res.redirect(303, "login");
+```
+
+- `clearCookies()` sends `Set-Cookie` headers that expire both cookies. The browser that sent the
+  request obeys; a copy of the cookies anywhere else does not even hear about it.
+- The session itself lives on the server, and nothing here ends it. It stays valid until it times
+  out or the portal restarts, so the copied cookie is as good as before.
+
+The naive fix ends the session first:
+
+```ts
+ctx.sessions.destroy(ctx.token); ctx.clearCookies(); res.redirect(303, "login");
+```
+
+- That kills the session cookie, everywhere. But the remember-me token is a second credential, and
+  it is still in `remember_tokens`, valid for 30 days. When a request comes with no live session and
+  a valid token, the portal starts a new one, exactly as designed. Sign out ended the session and left
+  the key that makes new ones.
+
+## Fix
+
+`fixed.ts` ends, on the server, everything that can start a session for this browser:
+
+```ts
+ctx.sessions.destroy(ctx.token);
+await ctx.revokeRemember();
+```
+
+`revokeRemember()` deletes this browser's row from `remember_tokens` (looked up by the SHA-256 of the
+cookie), so no copy of the token works again. Only then does it clear both cookies and send the
+browser to the sign-in page.
+
+- **End the session on the server.** Delete it from the session store (`req.session.destroy()` in
+  Express, `session_destroy()` in PHP, `invalidate()` in Java servlets). Expiring the cookie is a
+  courtesy to the browser, not the logout.
+- **Revoke every token that can start a session.** Remember-me tokens, refresh tokens, API tokens
+  issued to this sign-in: revoke them on the server. A token that can mint a session is a session.
+- **Store remember-me tokens hashed, use them once.** Here the table holds only the SHA-256, and a
+  token that starts a session is deleted and replaced by a new one, so a copy that has been used is
+  dead. Give them a hard expiry (30 days here) and keep the session itself short.
+- **Sign out on one device is not sign out everywhere.** Anna's phone keeps its own session and
+  token: that is what she expects. Offer *Sign out everywhere* as well, which would end every session
+  of the customer (`sessions.destroyUser`) and delete all of their tokens, and do it automatically
+  after a password change.
+
+The diff below is the real change between the vulnerable and the fixed code:
+
+## Recap
+
+- Sign out has to end the session on the server; deleting cookies in the browser leaves every copy
+  working.
+- A remember-me token is a credential of its own: revoke it at Sign out, or it quietly starts a new
+  session for whoever holds a copy.
+- Keep such tokens hashed, single-use and short-lived, and offer Sign out everywhere.
+- Weakness: [CWE-613: Insufficient Session Expiration](https://cwe.mitre.org/data/definitions/613.html).
+- Further reading: the [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html),
+  "Manual Session Expiration", and the [Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html).

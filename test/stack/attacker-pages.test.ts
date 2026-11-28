@@ -116,3 +116,66 @@ test("ffuf and the wordlists are on the attacker box", async () => {
   assert.ok(Number(lines.at(-5)) >= 50, `common-paths has about 60 entries (${lines.at(-5)})`);
   assert.deepEqual(lines.slice(-4), ["555", "444", "555", "444"], "read-only pages and wordlists");
 });
+
+// A07 session fixation: pages that only redirect (no file), after logging or tossing a session id.
+const PORTAL_SID = "a7".repeat(32);
+const SSO_SID = "fixatedbyattacker7a7a7a7a7a7a7a7";
+
+test("a chosen-sid link sends Erik to the portal with the attacker's sid", async () => {
+  const res = await get("/phish/portal-sid/naive");
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get("location"), `${ORIGINS.portal}/v/session-id-in-url/naive/login?sid=${PORTAL_SID}`);
+  assert.equal(res.headers.get("set-cookie"), null, "no cookie for the portal");
+  const log = await collectorLog();
+  assert.match(log, /GET \/phish\/portal-sid\/naive$/m);
+  assert.match(log, new RegExp(`fixation: sid=${PORTAL_SID}$`, "m"));
+});
+
+test("a chosen SSO cookie is tossed for the intranet's mode path", async () => {
+  const res = await get("/phish/sso/fixed");
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get("set-cookie"), `NORDVIK_SSO=${SSO_SID}; Path=/v/session-fixation/fixed/; SameSite=Lax`);
+  assert.equal(res.headers.get("location"), `${ORIGINS.intranet}/v/session-fixation/fixed/sso/login`);
+  assert.match(String((await raw("/phish/sso/fixed")).headers["content-security-policy"] ?? ""), new RegExp(`frame-ancestors ${ORIGINS.presenter.replaceAll(".", "\\.")}(?![\\w:])`), "opens in the Victim pane");
+  assert.match(await collectorLog(), new RegExp(`fixation: NORDVIK_SSO=${SSO_SID}$`, "m"));
+});
+
+test("unknown pages and modes stay 404", async () => {
+  for (const path of ["/phish/sso/admin", "/phish/sso-x/naive", "/phish/portal-sid/naive/x", "/phish/portal-sid-issued/x", "/csrf/sso/naive"]) {
+    assert.equal((await raw(path)).status, 404, path);
+  }
+  assert.equal((await get("/phish/sso/naive", { method: "POST", body: "a=b" })).status, 404, "the redirect pages take no post");
+  assert.doesNotMatch(await collectorLog(), /fixation:/, "nothing logged as a fixation");
+});
+
+test("the issued pages log the id the target issued", { todo: "Tasks 11 and 13 add the targets' login pages" }, async () => {
+  const sid = await get("/phish/portal-sid-issued/vulnerable");
+  assert.equal(sid.status, 303);
+  const issued = /[?&]sid=([0-9a-f]{64})$/.exec(sid.headers.get("location") ?? "")?.[1];
+  assert.ok(issued && issued !== PORTAL_SID, "a sid the portal issued");
+  assert.equal(sid.headers.get("location"), `${ORIGINS.portal}/v/session-id-in-url/vulnerable/login?sid=${issued}`);
+  assert.match(await collectorLog(), new RegExp(`fixation: sid=${issued}$`, "m"));
+
+  const sso = await get("/phish/sso-issued/vulnerable");
+  assert.equal(sso.status, 303);
+  const cookie = /^NORDVIK_SSO=([A-Za-z0-9,-]{22,128}); Path=\/v\/session-fixation\/vulnerable\/; SameSite=Lax$/.exec(sso.headers.get("set-cookie") ?? "")?.[1];
+  assert.ok(cookie && cookie !== SSO_SID, "an id the intranet issued");
+  assert.equal(sso.headers.get("location"), `${ORIGINS.intranet}/v/session-fixation/vulnerable/sso/login`);
+  assert.match(await collectorLog(), new RegExp(`fixation: NORDVIK_SSO=${cookie}$`, "m"));
+});
+
+test("an issued page without a target id is a plain 502 and logs no fixation", async () => {
+  // Until Task 13 the portal has no session-id-in-url login, so it issues no sid.
+  const res = await get("/phish/portal-sid-issued/naive");
+  if (res.status === 303) return; // Task 13 is in: the todo test above covers it.
+  assert.equal(res.status, 502);
+  assert.equal(await res.text(), "The page could not be loaded.");
+  assert.doesNotMatch(await collectorLog(), /fixation:/);
+});
+
+test("hydra and the A07 wordlists are on the attacker box", async () => {
+  const r = await inAttacker(["hydra -h | head -1 && wc -l < /opt/wordlists/codes-3.txt && stat -c %a /opt/wordlists/fjallgear-leak.txt"]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^Hydra/);
+  assert.deepEqual(r.stdout.trim().split("\n").slice(-2), ["1000", "444"]);
+});

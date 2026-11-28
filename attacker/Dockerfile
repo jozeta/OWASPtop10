@@ -4,9 +4,14 @@
 # same base; Dependabot bumps it monthly. The apt packages below still come from the rolling repo.
 FROM kalilinux/kali-rolling:latest@sha256:69a9a33d98a584a537bd0f7144d20c3b6d23f3bafa9ffcf0cadf4c5f186d02ff
 
+# hydra (A07 brute force, stuffing, spraying): every lesson fence uses `hydra -I` and the success
+# condition form that `hydra -U http-post-form` (v9.7) documents, "<url>:<form>:S=<string>" ("you can
+# only define S= *OR* F="), as "/path:staff=^USER^&secret=^PASS^:S=Location". The 303 a sign-in
+# answers with is the only response that carries a Location header, so a throttled 429 or a wrong
+# password counts as a failure, never as a found password (a failure string would let both through).
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      ttyd tmux netcat-traditional curl sqlmap ffuf python3 iproute2 ca-certificates \
+      ttyd tmux netcat-traditional curl sqlmap ffuf hydra python3 iproute2 ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home --uid 1000 --shell /bin/bash kali
 

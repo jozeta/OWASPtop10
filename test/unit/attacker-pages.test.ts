@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { ATTACKER_PAGE, ATTACKER_PAGES, PAGE_NAME } from "../../packages/trace/src/attacker-pages.ts";
+import { ATTACKER_PAGE, ATTACKER_PAGES, PAGE_NAME, pagesMatching, pagesOfKind } from "../../packages/trace/src/attacker-pages.ts";
 
 // The attacker's pages (attacker/pages, served by attacker/collector.py on 8091): the CSRF decoys
-// and the phishing look-alike the A01 lessons use.
+// and the phishing look-alike the A01 lessons use, and the A07 fixation pages that only redirect.
 
 const pages = new URL("../../attacker/pages/", import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, pages), "utf8");
@@ -31,12 +31,15 @@ test("every page the collector serves exists", () => {
 test("CR4: the collector serves exactly ATTACKER_PAGES, by the shared page pattern", () => {
   const py = readFileSync(new URL("../../attacker/collector.py", import.meta.url), "utf8");
   const block = /^PAGES = \{\n([\s\S]*?)\n\}$/m.exec(py)?.[1] ?? "";
-  const keys = [...block.matchAll(/^ {4}\("([a-z]+)", "([a-z0-9-]+)"\): \("([a-z0-9-]+\.html)", "[a-z0-9-]+"\),$/gm)].map((m) => {
-    assert.equal(m[3], `${m[1]}-${m[2]}.html`, "each page's file is <kind>-<page>.html");
+  const redirects: string[] = [];
+  const keys = [...block.matchAll(/^ {4}\("([a-z]+)", "([a-z0-9-]+)"\): \("([a-z0-9-]+\.html|redirect)", "[a-z0-9-]+"\),$/gm)].map((m) => {
+    if (m[3] === "redirect") redirects.push(`${m[1]}/${m[2]}`);
+    else assert.equal(m[3], `${m[1]}-${m[2]}.html`, "each page's file is <kind>-<page>.html");
     return `${m[1]}/${m[2]}`;
   });
   assert.equal(keys.length, block.split("\n").length, "every PAGES line is read");
   assert.deepEqual(keys, [...ATTACKER_PAGES]);
+  assert.deepEqual(redirects, ["phish/portal-sid", "phish/portal-sid-issued", "phish/sso", "phish/sso-issued"], "the A07 fixation pages redirect, with no file");
   const route = /^PAGE_ROUTE = re\.compile\(r"(.*)"\)$/m.exec(py)?.[1];
   assert.equal(route, `^/(csrf|phish)/(${PAGE_NAME})/([a-z]+)$`);
   assert.equal(ATTACKER_PAGE, `(?:csrf|phish)/${PAGE_NAME}`);
@@ -94,4 +97,17 @@ test("the phishing page looks like the portal's sign-in and posts to itself", ()
   assert.doesNotMatch(page, /type="password"/);
   // The {{portal}} base is where the look-alike's links point (the real portal's mode).
   assert.match(page, /href="\{\{portal\}\}\/"/);
+});
+
+test("pagesMatching takes exactly the listed pages that start with a prefix, anchored", () => {
+  const sso = pagesMatching("phish/sso");
+  assert.match("phish/sso", sso);
+  assert.match("phish/sso-issued", sso);
+  for (const no of ["phish/sso-x", "phish/portal-sid", "phish/sso/naive", "xphish/sso", "phish/ss"]) assert.doesNotMatch(no, sso, no);
+  const sid = pagesMatching("phish/portal-sid");
+  assert.match("phish/portal-sid", sid);
+  assert.match("phish/portal-sid-issued", sid);
+  assert.doesNotMatch("phish/portal", sid);
+  assert.equal(pagesOfKind("csrf").source, pagesMatching("csrf/").source, "pagesOfKind is pagesMatching(kind/)");
+  assert.doesNotMatch("phish/sso", pagesOfKind("csrf"));
 });

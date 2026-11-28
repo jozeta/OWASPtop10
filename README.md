@@ -166,6 +166,7 @@ export them before running the tests against a stack with changed ports.
 | `TRACE_ENDPOINT` | shop | none (no tracing) | Where the shop posts trace events. |
 | `PRESENTER_ORIGIN` | shop, portal, intranet | `http://127.0.0.1:8080` | The only origin allowed to frame the target (`frame-ancestors`). |
 | `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | shop, portal | `mysql` / `postgres`, `nordvik`, `shop` / `portal`, demo value | The target's database connection. The demo passwords are deliberately fake. |
+| `MONGO_HOST`, `MONGO_DB`, `MONGO_USER`, `MONGO_PASSWORD` | shop | `mongo`, `club`, `shop`, demo value | The Nordvik Club's MongoDB connection (the credentials go in as driver options, not in the URL). The demo password is deliberately fake. |
 | `RESETTER_LISTEN` | resetter | `10.66.0.20:7000` | The resetter's address on `control`. |
 | `DOCKER_SOCKET` | resetter | `/var/run/docker.sock` | The Docker socket path inside the resetter. |
 | `ATTACKER_BIND` | attacker | none: required | The attacker's `front` address. ttyd and the keys service bind to it only; the container refuses to start without it. |
@@ -309,7 +310,7 @@ One Docker Compose stack:
 | --- | --- | --- |
 | `gateway` | nginx, the only service with published ports (`127.0.0.1` only) | `edge`, `front`, `nordvik` |
 | `presenter` | Node 24, TypeScript run natively, Express 5, server-rendered pages and a small TypeScript client | `front` (public app), `nordvik` (trace intake only), `control` |
-| `shop` + `mysql` | Nordvik web shop, Express and MySQL 8.4 | `nordvik` |
+| `shop` + `mysql` + `mongo` | Nordvik web shop, Express and MySQL 8.4, with the Nordvik Club's members in MongoDB 8.0 | `nordvik` |
 | `portal` + `postgres` | Nordvik customer portal, Express and PostgreSQL 17 | `nordvik` |
 | `intranet` | Nordvik staff intranet, PHP 8.3 on Apache | `nordvik` |
 | `attacker` | Kali with ttyd, tmux, sqlmap, curl and netcat | `nordvik`, `front` |

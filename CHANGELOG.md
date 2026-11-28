@@ -4,6 +4,10 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **The Nordvik Club in MongoDB** (`mongo`, MongoDB 8.0): the shop's loyalty members, seeded from
+  `targets/shop/db/club-init.js`, for the coming NoSQL injection lesson. It is contained like the
+  other databases (only on `nordvik`, read-only, uid 999, no capabilities, data on `tmpfs`) and
+  Reset restarts it with the shop, before the shop. The trace strip has a new `nosql` kind.
 - **A03 automated SQL injection with sqlmap** (`sqli-sqlmap`): the shop's Products page pastes the
   category id from the URL into its query; sqlmap, run from the attacker box, finds the parameter,
   reads the banner, lists the tables and dumps the users. The naive fix blocks sqlmap's

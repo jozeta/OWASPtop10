@@ -101,8 +101,14 @@ services:
       DB_NAME: nordvik
       DB_USER: shop
       DB_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
+      MONGO_HOST: mongo
+      MONGO_DB: club
+      MONGO_USER: shop
+      MONGO_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
     depends_on:
       mysql:
+        condition: service_healthy
+      mongo:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
@@ -129,6 +135,33 @@ services:
       - ./targets/shop/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 10s
+
+  # The Nordvik Club (the shop's loyalty members), for the NoSQL injection lesson.
+  mongo:
+    image: mongo:8.0@sha256:479e85ced54ffb8a40dade1dcde2da2a9ae858515b9415e9cc54bfb8f0575d01
+    <<: *locked
+    # Run as the image's mongodb user (uid 999) so the entrypoint never needs chown/setuid, hence no capabilities.
+    user: "999:999"
+    labels:
+      nordvik.resettable: "true"
+    networks: [nordvik]
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
+    tmpfs:
+      - /tmp:mode=1777
+      - /data/db:uid=999,gid=999,mode=0700
+      - /data/configdb:uid=999,gid=999,mode=0700
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: nordvik-demo-mongo-not-secret # secret-scan:allow
+      MONGO_INITDB_DATABASE: club
+    volumes:
+      - ./targets/shop/db/club-init.js:/docker-entrypoint-initdb.d/club-init.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--norc", "--eval", "quit(db.runCommand({ ping: 1 }).ok ? 0 : 1)"]
       interval: 3s
       timeout: 3s
       retries: 40

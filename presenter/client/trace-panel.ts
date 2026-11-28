@@ -1,4 +1,4 @@
-// The trace strip: what the target did (SQL, shell, outgoing requests), streamed over SSE from
+// The trace strip: what the target did (SQL, NoSQL, shell, outgoing requests), streamed over SSE from
 // /api/trace/:variant. Every field comes from a possibly compromised target, so rows are built
 // with textContent only.
 import { MODES, TRACE_KINDS } from "../../packages/trace/src/types.ts";

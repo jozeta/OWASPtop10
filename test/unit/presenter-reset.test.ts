@@ -31,12 +31,12 @@ function fakeFetch(opts: { resetter?: (body: unknown) => Promise<Response> | Res
 test("variant sqli-auth-bypass resets its target's database, then the target", async () => {
   const f = fakeFetch();
   const reset = createResetClient(RESETTER, services, catalog, f.impl, FAST);
-  assert.deepEqual(await reset({ kind: "variant", id: "sqli-auth-bypass" }), { restarted: ["mysql", "shop"] });
+  assert.deepEqual(await reset({ kind: "variant", id: "sqli-auth-bypass" }), { restarted: ["mysql", "mongo", "shop"] });
   const [call] = f.resetCalls();
   assert.equal(call!.url, `${RESETTER}/reset`);
   assert.equal(call!.init?.method, "POST");
   assert.equal(new Headers(call!.init?.headers).get("content-type"), "application/json");
-  assert.deepEqual(JSON.parse(String(call!.init?.body)), { services: ["mysql", "shop"] });
+  assert.deepEqual(JSON.parse(String(call!.init?.body)), { services: ["mysql", "mongo", "shop"] });
   assert.ok(f.calls.some((c) => c.url === "http://shop:3000/healthz"), "waits for the shop's health");
 });
 
@@ -48,7 +48,7 @@ test("service and all scopes send their services in database-first order", async
   await reset({ kind: "all" });
   assert.deepEqual(
     f.resetCalls().map((c) => JSON.parse(String(c.init?.body))),
-    [{ services: ["intranet"] }, { services: ["postgres", "portal"] }, { services: ["mysql", "shop", "postgres", "portal", "intranet"] }],
+    [{ services: ["intranet"] }, { services: ["postgres", "portal"] }, { services: ["mysql", "mongo", "shop", "postgres", "portal", "intranet"] }],
   );
 });
 
@@ -100,7 +100,7 @@ test("a target that stays unhealthy after the restart rejects, and the client is
   const reset = createResetClient(RESETTER, services, catalog, f.impl, FAST);
   await assert.rejects(reset({ kind: "variant", id: "sqli-auth-bypass" }), /not healthy/);
   healthy = true;
-  assert.deepEqual(await reset({ kind: "variant", id: "sqli-auth-bypass" }), { restarted: ["mysql", "shop"] });
+  assert.deepEqual(await reset({ kind: "variant", id: "sqli-auth-bypass" }), { restarted: ["mysql", "mongo", "shop"] });
 });
 
 test("POST /api/reset passes 409 and 400 through and maps other failures to 502", async () => {

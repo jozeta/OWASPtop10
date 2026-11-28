@@ -108,6 +108,13 @@ checks both a listener on the test machine and one in the Docker host's network 
   resolver, so it never looks a name up: the gateway is the one container on the non-internal
   `edge` network, and a target name looked up while that target restarts could otherwise go to
   outside DNS. The containment test checks every `proxy_pass` against the Compose addresses.
+- **Targets → databases.** The shop's MySQL and the Nordvik Club's MongoDB (`mongo`, for the NoSQL
+  injection lesson) and the portal's PostgreSQL sit on `nordvik` only, with dynamic addresses and
+  no published ports. Each runs as its image's own user (uid 999) on a read-only root with its data
+  on `tmpfs`, no capabilities and `no-new-privileges`, and is restarted (and so reseeded) before
+  its app on Reset. MongoDB requires authentication from the network: the shop logs in as a
+  `readWrite` user of the `club` database only; the root user exists for the image's first-run seed.
+  All their passwords are fake demo values.
 - **Targets → presenter.** Targets reach only the trace intake. The presenter's public app listens on
   `front`, which no target joins.
 - **Presenter page → presenter API.** Reset and Send to terminal require the presenter's exact

@@ -46,7 +46,7 @@ test("services list health URLs and what resets with them", () => {
   assert.deepEqual(
     s.map((x) => [x.name, x.label, x.healthUrl, x.resetWith]),
     [
-      ["shop", "shop", "http://shop:3000/healthz", ["mysql"]],
+      ["shop", "shop", "http://shop:3000/healthz", ["mysql", "mongo"]],
       ["portal", "customer portal", "http://portal:3000/healthz", ["postgres"]],
       ["intranet", "intranet", "http://intranet:8080/healthz.php", []],
     ],

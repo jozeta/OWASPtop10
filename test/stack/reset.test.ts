@@ -28,7 +28,7 @@ test("Reset for a variant reseeds its database and target", { timeout: 180_000 }
 
   const res = await first;
   assert.equal(res.status, 200, await res.clone().text());
-  assert.deepEqual(await res.json(), { restarted: ["mysql", "shop"] });
+  assert.deepEqual(await res.json(), { restarted: ["mysql", "mongo", "shop"] });
   assert.equal((await bypass()).location, "admin");
 });
 

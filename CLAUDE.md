@@ -49,7 +49,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   (TypeScript, built to `public/js/presenter/client/*.js`); `public/{css,icons,img}` the look;
   `shared/` code used by both.
 - `packages/trace/`: the trace event types, validation and the fire-and-forget client targets use.
-- `targets/<system>/`: Nordvik. `shop` (Express + MySQL, `db/init.sql` seed),
+- `targets/<system>/`: Nordvik. `shop` (Express + MySQL, `db/init.sql` seed, and MongoDB `mongo` for the club, `db/club-init.js`),
   `portal` (Express + Postgres), `intranet` (PHP + Apache). Variants live in
   `targets/<system>/src/variants/<variant>/{vulnerable,naive,fixed}.ts` and are registered in
   `variants/index.ts` (`VARIANTS`, `ModeFactory`); each mode is mounted at `/v/<variant>/<mode>/`.

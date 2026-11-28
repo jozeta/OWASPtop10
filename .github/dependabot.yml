@@ -21,7 +21,7 @@ updates:
       - /targets/intranet
     schedule:
       interval: monthly
-  # Images used directly in docker-compose.yml (gateway nginx, MySQL, Postgres).
+  # Images used directly in docker-compose.yml (gateway nginx, MySQL, MongoDB, Postgres).
   - package-ecosystem: docker-compose
     directory: /
     schedule:

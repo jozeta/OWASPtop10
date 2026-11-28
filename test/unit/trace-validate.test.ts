@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseTraceEvent } from "../../packages/trace/src/validate.ts";
-import { TraceEventError } from "../../packages/trace/src/types.ts";
+import { TRACE_KINDS, TraceEventError } from "../../packages/trace/src/types.ts";
+import { parseTraceData } from "../../presenter/client/trace-panel.ts";
 
 const valid = { service: "shop", variant: "sqli-auth-bypass", mode: "vulnerable", kind: "sql", detail: "SELECT 1", at: 1700000000000 };
 
@@ -9,6 +10,13 @@ test("accepts a valid event and keeps only the known keys", () => {
   const out = parseTraceEvent({ ...valid, extra: "x" });
   assert.deepEqual(out, valid);
   assert.deepEqual(Object.keys(out).sort(), Object.keys(valid).sort());
+});
+
+test("accepts the nosql kind, on the server and in the presenter's client", () => {
+  const nosql = { ...valid, variant: "nosqli-login-bypass", kind: "nosql", detail: 'members.findOne({"member":"erik.lund","code":{"$ne":null}})' };
+  assert.deepEqual(parseTraceEvent(nosql), nosql);
+  assert.deepEqual(parseTraceData(JSON.stringify(nosql)), nosql);
+  assert.ok(TRACE_KINDS.includes("nosql"));
 });
 
 test("accepts markup in detail unchanged (escaping happens at render)", () => {

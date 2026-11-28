@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createTracer } from "../../../packages/trace/src/client.ts";
 import { MODES } from "../../../packages/trace/src/types.ts";
 import { connectWithRetry } from "./db.ts";
+import { connectMongo } from "./mongo.ts";
 import { homePage } from "./views.ts";
 import type { Product } from "./views.ts";
 import { VARIANTS } from "./variants/index.ts";
@@ -11,6 +12,7 @@ import { VARIANTS } from "./variants/index.ts";
 const presenterOrigin = process.env["PRESENTER_ORIGIN"] ?? "http://127.0.0.1:8080";
 const trace = createTracer({ service: "shop", endpoint: process.env["TRACE_ENDPOINT"] });
 const db = await connectWithRetry(process.env);
+const { club } = await connectMongo(process.env);
 
 const app = express();
 app.disable("x-powered-by");
@@ -34,7 +36,7 @@ app.get("/", async (_req: Request, res: Response) => {
 for (const [variant, modes] of Object.entries(VARIANTS)) {
   for (const mode of MODES) {
     const factory = modes[mode];
-    if (factory) app.use(`/v/${variant}/${mode}`, factory({ db, trace, variant, mode }));
+    if (factory) app.use(`/v/${variant}/${mode}`, factory({ db, club, trace, variant, mode }));
   }
 }
 

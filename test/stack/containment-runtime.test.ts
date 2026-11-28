@@ -127,6 +127,30 @@ test("a target cannot use the gateway to reach the terminal or the presenter", a
   assert.match(p.stdout, /STATUS 403/);
 });
 
+interface Inspected {
+  Config: { User: string; Labels: Record<string, string> };
+  HostConfig: { ReadonlyRootfs: boolean; CapAdd: string[] | null; CapDrop: string[] | null; SecurityOpt: string[] | null; PortBindings: Record<string, unknown> | null };
+  NetworkSettings: { Networks: Record<string, unknown> };
+}
+
+test("every running resettable container (the databases included) is read-only, non-root, capability-free and only on nordvik", async () => {
+  const ids = (await compose("ps", "-q")).stdout.trim().split("\n").filter(Boolean);
+  const all = JSON.parse((await run("docker", ["inspect", ...ids])).stdout) as Inspected[];
+  const resettable = all.filter((c) => c.Config.Labels["nordvik.resettable"] === "true");
+  const services = resettable.map((c) => c.Config.Labels["com.docker.compose.service"]).sort();
+  assert.deepEqual(services, ["intranet", "mongo", "mysql", "portal", "postgres", "shop"]);
+  for (const c of resettable) {
+    const name = c.Config.Labels["com.docker.compose.service"];
+    assert.equal(c.HostConfig.ReadonlyRootfs, true, `${name} read-only`);
+    assert.ok(c.Config.User && !/^(root|0)(:|$)/.test(c.Config.User), `${name} user ${c.Config.User}`);
+    assert.deepEqual(c.HostConfig.CapDrop, ["ALL"], `${name} drops all capabilities`);
+    assert.ok(!c.HostConfig.CapAdd?.length, `${name} adds ${c.HostConfig.CapAdd}`);
+    assert.ok(c.HostConfig.SecurityOpt?.includes("no-new-privileges:true"), `${name} no-new-privileges`);
+    assert.ok(!Object.keys(c.HostConfig.PortBindings ?? {}).length, `${name} publishes ports`);
+    assert.deepEqual(Object.keys(c.NetworkSettings.Networks), [nordvikNetwork], `${name} networks`);
+  }
+});
+
 test("the gateway publishes only on 127.0.0.1", async () => {
   const r = await compose("port", "gateway", "8080");
   assert.equal(r.stdout.trim(), "127.0.0.1:8080");

@@ -57,7 +57,7 @@ export function loadConfig(env: Record<string, string | undefined>, rootPackageJ
     attackerHealthUrl: env["ATTACKER_HEALTH_URL"] || "http://10.67.0.20:7681/",
     version,
     services: [
-      { name: "shop", label: "shop", healthUrl: "http://shop:3000/healthz", resetWith: ["mysql"] },
+      { name: "shop", label: "shop", healthUrl: "http://shop:3000/healthz", resetWith: ["mysql", "mongo"] },
       { name: "portal", label: "customer portal", healthUrl: "http://portal:3000/healthz", resetWith: ["postgres"] },
       { name: "intranet", label: "intranet", healthUrl: "http://intranet:8080/healthz.php", resetWith: [] },
     ],

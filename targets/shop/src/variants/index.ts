@@ -1,7 +1,9 @@
 import type { Router } from "express";
+import type { Collection } from "mongodb";
 import type { Pool } from "mysql2/promise";
 import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
+import type { Member } from "../mongo.ts";
 import { fixed as blindFixed } from "./sqli-boolean-blind/fixed.ts";
 import { naive as blindNaive } from "./sqli-boolean-blind/naive.ts";
 import { vulnerable as blindVulnerable } from "./sqli-boolean-blind/vulnerable.ts";
@@ -23,6 +25,8 @@ import { vulnerable as sqliVulnerable } from "./sqli-auth-bypass/vulnerable.ts";
 
 export interface ShopDeps {
   db: Pool;
+  /** The Nordvik Club's members (MongoDB). */
+  club: Collection<Member>;
   trace: Tracer;
   variant: string;
   mode: Mode;

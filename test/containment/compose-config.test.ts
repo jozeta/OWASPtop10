@@ -36,6 +36,7 @@ interface Compose { name: string; services: Record<string, Service>; networks: R
 const ALLOWED_CAP_ADD: Record<string, string[]> = {
   shop: [],
   mysql: [],
+  mongo: [],
   portal: [],
   postgres: [],
   intranet: [],
@@ -49,6 +50,7 @@ const MEMBERSHIP: Record<string, string[]> = {
   resetter: ["control"],
   shop: ["nordvik"],
   mysql: ["nordvik"],
+  mongo: ["nordvik"],
   portal: ["nordvik"],
   postgres: ["nordvik"],
   intranet: ["nordvik"],
@@ -217,6 +219,26 @@ test("every resettable service is locked down and only on nordvik", () => {
   const resettable = entries.filter(([, s]) => s.labels?.["nordvik.resettable"] === "true").map(([n]) => n);
   assert.deepEqual(resettable.sort(), Object.keys(ALLOWED_CAP_ADD).sort(), "the resettable set is the target set");
   for (const name of resettable) assert.deepEqual(netNames(svc(name)), ["nordvik"], `${name} networks`);
+});
+
+test("every resettable service runs as a non-root user", () => {
+  for (const [name, s] of entries) {
+    if (s.labels?.["nordvik.resettable"] !== "true") continue;
+    assert.ok(s.user && !/^(root|0)(:|$)/.test(s.user), `${name} user ${s.user}`);
+  }
+  assert.equal(svc("mongo").user, "999:999", "mongo runs as the image's mongodb user");
+});
+
+test("mongo is a database like mysql and postgres: no fixed address, its data on tmpfs, the shop waits for it", () => {
+  const m = svc("mongo");
+  assert.equal(netEntry(m, "nordvik")?.ipv4_address, undefined, "mongo takes a dynamic address (not proxied)");
+  assert.ok(!m.ports?.length, "mongo publishes nothing");
+  assert.ok(m.healthcheck?.test?.length, "mongo has a healthcheck");
+  const tmpfs = (m as Service & { tmpfs?: string[] }).tmpfs ?? [];
+  for (const dir of ["/tmp", "/data/db", "/data/configdb"]) assert.ok(tmpfs.some((t) => t.split(":")[0] === dir), `${dir} on tmpfs`);
+  const dependsOn = (svc("shop") as Service & { depends_on?: Record<string, { condition?: string }> }).depends_on ?? {};
+  assert.equal(dependsOn["mysql"]?.condition, "service_healthy", "shop waits for mysql");
+  assert.equal(dependsOn["mongo"]?.condition, "service_healthy", "shop waits for mongo (and Reset all restarts it first)");
 });
 
 test("every service is read-only, with no new privileges and all capabilities dropped", () => {

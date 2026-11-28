@@ -33,6 +33,11 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   stored username into an UPDATE (A03 sqli-second-order, CWE-89). Same marking: bare
 #   "nosemgrep -- intentional demo vulnerability" on the vulnerable lines; fixed.ts is clean.
 # - targets/shop/db/init.sql: unsalted MD5 password hashes (later A02 lessons crack them).
+# - targets/shop/db/club-init.js: the Nordvik Club's member codes are stored in plaintext (the A03
+#   NoSQL injection lesson leaks them; an A02 flaw too, left for the A02 lessons). The `mongo`
+#   service (MongoDB 8.0, pinned by multi-arch digest) has the same containment as mysql and
+#   postgres: nordvik only, read-only, uid 999, tmpfs data, no capabilities, resettable with the shop.
+#   Its root and shop passwords are fake ("nordvik-demo-mongo-not-secret", "nordvik-demo-not-secret").
 # - Demo database passwords in docker-compose.yml are obviously fake ("nordvik-demo-not-secret")
 #   and marked "secret-scan:allow".
 # - The trace intake (10.68.0.10:8079) accepts unauthenticated events from the nordvik network by

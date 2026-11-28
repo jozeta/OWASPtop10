@@ -8,10 +8,17 @@ export const MAIL_FROM = "Nordvik <no-reply@nordvik.example>";
 
 /**
  * Sends one message and waits (up to a second) for the mail service to take it, so a lesson's next
- * step finds it in the mailbox. Never throws: a failure is a trace note, and the page goes on.
+ * step finds it in the mailbox. Never throws or rejects: a failure is a trace note, and the page goes
+ * on. Callers fire it after the answer (`void sendMail(…)`), where a rejection would be unhandled.
  */
 export async function sendMail(ctx: TraceContext, m: { to: string; subject: string; text: string }): Promise<void> {
-  const note = (detail: string) => ctx.trace({ variant: ctx.variant, mode: ctx.mode, kind: "note", detail });
+  const note = (detail: string) => {
+    try {
+      ctx.trace({ variant: ctx.variant, mode: ctx.mode, kind: "note", detail });
+    } catch {
+      // The tracer is fire-and-forget and never throws; should one ever do, the mail outcome is lost, not the process.
+    }
+  };
   try {
     const url = process.env["MAIL_URL"];
     if (!url) throw new Error("MAIL_URL is not set");

@@ -1,12 +1,13 @@
 // The pages of the credential-stuffing lesson: the portal's own sign-in, with what a mode passes in.
 // Ordinary, safe plumbing every mode shares: the one-time form tokens Naive puts in its form, and the
-// breach corpus Fixed screens passwords against. Whether a sign-in uses either is decided by the mode
+// breach corpus Fixed screens passwords against, with its capped notice mail. Whether a sign-in uses either is decided by the mode
 // files, so the diff shows it.
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { Request } from "express";
+import type { Request, Response } from "express";
 import { createPortal } from "../../account.ts";
-import type { Portal, SignIn, SignInKit } from "../../account.ts";
+import type { Portal, PortalUser, SignIn, SignInKit } from "../../account.ts";
+import { sendMail } from "../../mailer.ts";
 import type { Safe } from "../../views.ts";
 import type { PortalDeps } from "../index.ts";
 
@@ -51,6 +52,45 @@ const CORPUS = new Set(readFileSync(new URL("breached-sha1.txt", import.meta.url
 /** Whether this exact password appears in a known breach. */
 export function breached(secret: string): boolean {
   return CORPUS.has(createHash("sha1").update(secret, "utf8").digest("hex"));
+}
+
+export interface NoticeCap {
+  /** Whether customer `id` may be sent a notice now (none in the window); a yes starts a new window. */
+  first(id: number): boolean;
+}
+
+/**
+ * At most one notice per customer per `windowMs` (15 minutes), so replaying a list cannot flood a
+ * mailbox. Keyed by customer id, which only a right password reaches, so its entries are real
+ * customers; bounded anyway (the oldest goes once `max` are kept). Synchronous: check and record are one step.
+ */
+export function createNoticeCap(max = 1000, windowMs = 900_000): NoticeCap {
+  const sent = new Map<number, number>();
+  return {
+    first(id) {
+      const now = Date.now();
+      const last = sent.get(id);
+      if (last !== undefined && now - last < windowMs) return false;
+      sent.delete(id);
+      sent.set(id, now);
+      if (sent.size > max) sent.delete(sent.keys().next().value!);
+      return true;
+    },
+  };
+}
+
+/**
+ * Mails the breach notice to the customer's stored address once the answer has gone out, so a breached
+ * password takes no longer to answer than a wrong one. sendMail never rejects.
+ */
+export function mailBreachNotice(deps: PortalDeps, res: Response, user: PortalUser): void {
+  res.once("finish", () => {
+    void sendMail(deps, {
+      to: user.email,
+      subject: "Your Nordvik password was found in a data breach",
+      text: "Someone signed in to your Nordvik account with your password, and that password appeared in a data breach on another site. We did not let them in, and the password no longer signs anyone in. Choose a new one with Forgot your password on the sign-in page.",
+    });
+  });
 }
 
 /** A trace note for this mode's sign-in. */

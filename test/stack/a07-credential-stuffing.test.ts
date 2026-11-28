@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { A07_MAILBOXES, closeTraceCursors, demoFences, getPage, inAttacker, portalBase, portalSignIn, postForm, readMailbox, resetA07Portal, traceCursor } from "./helpers.ts";
+import { A07_MAILBOXES, ORIGINS, closeTraceCursors, demoFences, getPage, inAttacker, portalBase, portalSignIn, postForm, readMailbox, resetA07Portal, traceCursor } from "./helpers.ts";
 
 // credential-stuffing: the portal's sign-in against a leaked user:password list from another site.
 // Vulnerable has no defence; Naive wants a one-time form token, which a client that loads the form
-// first always has; Fixed screens every right password against a breach corpus and sends no session.
+// first always has; Fixed screens every right password against a breach corpus: a breached one is
+// answered like a wrong one, gets no session, and its owner is mailed once per 15 minutes.
 
 const ID = "credential-stuffing";
 const LESSON = "A07/credential-stuffing/leaked-list.md";
 const EXPIRED = "Your sign-in form has expired. Open the sign-in page and try again.";
-const BREACHED = "This password appeared in a data breach on another site. Choose a new one with Forgot your password.";
 const NOTICE = "Your Nordvik password was found in a data breach";
 const SOFIA = { user: "sofia.nyman", secret: "cloudberry-jam-3", email: "sofia.nyman@nordvik.example" }; // secret-scan:allow
 const LARS = { user: "lars.holm", secret: "northern-lights-9", email: "lars.holm@nordvik.example" }; // secret-scan:allow
@@ -18,6 +18,19 @@ const TOKEN_FIELD = /<input type="hidden" name="form_token" value="([0-9a-f]{32}
 const login = (mode: string) => `${portalBase(ID, mode)}/login`;
 const loginLines = (out: string) => out.split("\n").filter((l) => /\slogin: \S+\s+password:/.test(l));
 const sessionCookie = (setCookies: string[]) => setCookies.find((c) => c.startsWith("nordvik_portal_session="));
+/** How many breach notices a customer's inbox holds. */
+const notices = async (who: { email: string }, until?: string) => (await readMailbox(who.email, A07_MAILBOXES[who.email]!, until)).split(`<h2>${NOTICE}</h2>`).length - 1;
+
+/** Resets the customer portal as the presenter does (Postgres, the mail catcher, the portal): empty inboxes, no notices sent. */
+async function resetPortal(): Promise<void> {
+  const res = await fetch(`${ORIGINS.presenter}/api/reset`, {
+    method: "POST",
+    headers: { origin: ORIGINS.presenter, "content-type": "application/json" },
+    body: JSON.stringify({ scope: { kind: "service", name: "portal" } }),
+    signal: AbortSignal.timeout(180_000),
+  });
+  assert.equal(res.status, 200, await res.text());
+}
 
 type Fences = Record<"head" | "hydraVulnerable" | "sofiaVulnerable" | "hydraNaive" | "loopNaive" | "hydraFixed" | "loopFixed", string>;
 
@@ -120,29 +133,43 @@ test("naive: loading the form before each post passes", async () => {
   assert.match(invoices.text, /<h1>Welcome back, sofia\.nyman<\/h1>/);
 });
 
-test("fixed: a breached password gets a notice and no session, and the customer is mailed", async () => {
+test("fixed: a breached password is answered like a wrong one, gets no session, and the customer is mailed", { timeout: 300_000 }, async () => {
+  await resetPortal();
   const trace = await traceCursor(ID, "portal", "fixed");
-  const r = await postForm(login("fixed"), { customer: SOFIA.user, secret: SOFIA.secret });
-  assert.equal(r.status, 200);
-  assert.ok(r.text.includes(BREACHED), r.text);
-  assert.doesNotMatch(r.text, /<form method="post"[^>]*\/login"/, "the refusal has no sign-in form");
-  assert.equal(sessionCookie(r.setCookies), undefined, "no session");
-  assert.match(await readMailbox(SOFIA.email, A07_MAILBOXES[SOFIA.email]!, NOTICE), new RegExp(NOTICE));
+  const breached = await postForm(login("fixed"), { customer: SOFIA.user, secret: SOFIA.secret });
+  const wrong = await postForm(login("fixed"), { customer: SOFIA.user, secret: "not-her-password" });
+  // No oracle: the right but breached pair and a wrong one get byte-identical answers.
+  assert.equal(breached.status, wrong.status);
+  assert.equal(breached.text, wrong.text);
+  assert.deepEqual(breached.setCookies, wrong.setCookies);
+  assert.equal(breached.location, wrong.location);
+  assert.equal(breached.status, 200);
+  assert.match(breached.text, /Invalid username or password\./);
+  assert.doesNotMatch(breached.text, /breach/);
+  assert.equal(sessionCookie(breached.setCookies), undefined, "no session");
+  await trace.next((e) => e["mode"] === "fixed" && e["detail"] === "breached password for sofia.nyman: no session");
   await trace.next((e) => e["mode"] === "fixed" && e["detail"] === `mail to ${SOFIA.email}: ${NOTICE}`);
   await assert.rejects(trace.next((e) => e["mode"] === "fixed" && e["detail"] === "new session for sofia.nyman", 1500));
-  // A wrong password is still just wrong: no notice, nothing mailed.
-  const wrong = await postForm(login("fixed"), { customer: LARS.user, secret: "not-his-password" });
-  assert.match(wrong.text, /Invalid username or password\./);
-  // hydra and the loop find nothing, and Lars is mailed too.
+  assert.equal(await notices(SOFIA, NOTICE), 1);
+});
+
+test("fixed: hydra and the loop find nothing, and each breached customer gets one notice, not one per attempt", { timeout: 300_000 }, async () => {
+  await resetPortal();
   const { hydraFixed, loopFixed } = await fences();
+  const trace = await traceCursor(ID, "portal", "fixed");
   const h = await inAttacker([hydraFixed], 120_000);
   assert.equal(h.code, 0, h.stdout + h.stderr);
   assert.deepEqual(loginLines(h.stdout), [], h.stdout);
   assert.match(h.stdout, /0 valid password/, h.stdout);
+  await trace.next((e) => e["mode"] === "fixed" && e["detail"] === `mail to ${LARS.email}: ${NOTICE}`);
   const loop = await inAttacker([loopFixed], 120_000);
   assert.equal(loop.stdout.trim(), "", "no 303");
   assert.equal(loop.code, 1, "grep found no 303 line");
-  assert.match(await readMailbox(LARS.email, A07_MAILBOXES[LARS.email]!, NOTICE), new RegExp(NOTICE));
+  for (let i = 0; i < 3; i++) await postForm(login("fixed"), { customer: SOFIA.user, secret: SOFIA.secret });
+  // Sofia was screened five times (hydra, the loop, three posts) and Lars twice: one mail each.
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(await notices(SOFIA, NOTICE), 1);
+  assert.equal(await notices(LARS, NOTICE), 1);
 });
 
 test("fixed: a password not in the corpus still signs in", async () => {
@@ -152,5 +179,4 @@ test("fixed: a password not in the corpus still signs in", async () => {
   // His old Fjallgear password (in the leak and the corpus) is not his Nordvik password: just wrong.
   const old = await postForm(login("fixed"), { customer: "erik.lund", secret: "lingon-2019" });
   assert.match(old.text, /Invalid username or password\./);
-  assert.ok(!old.text.includes(BREACHED));
 });

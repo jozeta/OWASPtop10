@@ -8,7 +8,8 @@ import { createPortal } from "../../targets/portal/src/account.ts";
 import type { PortalOptions } from "../../targets/portal/src/account.ts";
 import { issueCode } from "../../targets/portal/src/mfa.ts";
 import { createSessions } from "../../targets/portal/src/session.ts";
-import { createFormTokens } from "../../targets/portal/src/variants/credential-stuffing/stuffing.ts";
+import { sendMail } from "../../targets/portal/src/mailer.ts";
+import { createFormTokens, createNoticeCap } from "../../targets/portal/src/variants/credential-stuffing/stuffing.ts";
 import type { PortalDeps } from "../../targets/portal/src/variants/index.ts";
 import { invoicesPage, withCarry } from "../../targets/portal/src/views.ts";
 
@@ -238,4 +239,28 @@ test("credential-stuffing form tokens: single use, expire, and a flood only push
   const late = tokens.issue();
   await new Promise((r) => setTimeout(r, 70));
   assert.equal(tokens.take(late), false, "expired");
+});
+
+test("credential-stuffing breach notices: one per customer per window, in a bounded store", async () => {
+  const cap = createNoticeCap(2, 50);
+  assert.equal(cap.first(4), true);
+  assert.equal(cap.first(4), false, "the second attempt in the window sends nothing");
+  assert.equal(cap.first(5), true, "another customer gets their own");
+  await new Promise((r) => setTimeout(r, 70));
+  assert.equal(cap.first(4), true, "a new window, a new notice");
+  assert.equal(cap.first(6), true);
+  assert.equal(cap.first(7), true, "the store stays at 2: the oldest goes");
+  assert.equal(cap.first(4), true, "4 was the oldest and was pushed out");
+});
+
+test("sendMail never rejects, even when the mail service is down and the tracer throws", async () => {
+  process.env["MAIL_URL"] = "http://127.0.0.1:1/api/messages";
+  try {
+    const ctx = { variant: "credential-stuffing", mode: "fixed" as const, trace: () => { throw new Error("tracer down"); } };
+    await assert.doesNotReject(sendMail(ctx, { to: "sofia.nyman@nordvik.example", subject: "s", text: "t" }));
+    delete process.env["MAIL_URL"];
+    await assert.doesNotReject(sendMail(ctx, { to: "sofia.nyman@nordvik.example", subject: "s", text: "t" }));
+  } finally {
+    delete process.env["MAIL_URL"];
+  }
 });

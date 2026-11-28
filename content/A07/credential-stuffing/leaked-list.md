@@ -95,10 +95,11 @@ while IFS=: read -r u p; do t=$(curl -s -c ~/fixed.jar http://portal:3000/v/cred
 
 hydra finds nothing, and the loop prints nothing. The two right pairs are still right, but the portal
 checks every password that signs in against a list of passwords known from breaches. Both are on it,
-so neither gets a session: the trace shows `breached password for sofia.nyman: no session`, and Sofia
-and Lars each get a mail, "Your Nordvik password was found in a data breach". Sign in as Sofia in the
-Victim pane with the two fences above: "This password appeared in a data breach on another site.
-Choose a new one with Forgot your password."
+so neither gets a session, and the answer is the same "Invalid username or password." as for a
+wrong password: the attacker can't even tell which pairs were right. The trace (which only the
+presenter sees) shows `breached password for sofia.nyman: no session`. Sofia and Lars each get one
+mail, "Your Nordvik password was found in a data breach", however often the list is replayed. Sign in
+as Sofia in the Victim pane with the two fences above: "Invalid username or password."
 
 ## Why
 
@@ -135,12 +136,17 @@ before it starts a session:
 if (breached(kit.secret)) {
 ```
 
-A hit gets no session; the customer is mailed at the stored address and told to choose a new
-password:
+A hit gets no session and exactly the answer a wrong password gets, so the sign-in is no oracle for
+which leaked pairs are right. The customer is told out of band instead, at the stored address and at
+most once per 15 minutes, so a replayed list can't flood the mailbox:
 
 ```ts
-return kit.refuse("This password appeared in a data breach on another site. Choose a new one with Forgot your password.", { form: false });
+if (notices.first(user.id)) mailBreachNotice(deps, res, user);
+return kit.refuse(MESSAGES.invalid);
 ```
+
+`breached()`, the corpus (`breached-sha1.txt`), the notice cap and the mail live in `stuffing.ts`
+next to the mode files; the diff below shows only where `fixed.ts` calls them.
 
 - **Screen passwords against breaches.** Here a local corpus (the SHA-1 of every password in the
   leak and of 20 common ones) stands in. In production, ask a service such as Pwned Passwords with a
@@ -154,6 +160,9 @@ return kit.refuse("This password appeared in a data breach on another site. Choo
   slow the replay down.
 - **An anti-bot token is not a defence.** Anything the sign-in page hands every visitor, an attacker
   can fetch too. CAPTCHAs raise the cost a little, and only that.
+- **What this Fixed mode does not do.** It shows the breach-screen layer only: no second factor and no
+  per-source limit. A reused password that no corpus knows yet still signs straight in, so the
+  corpus's coverage is its limit. A real portal layers the screen with MFA and limits.
 
 The diff below is the real change between the vulnerable and the fixed code:
 
@@ -161,8 +170,10 @@ The diff below is the real change between the vulnerable and the fixed code:
 
 - Credential stuffing replays pairs leaked by another site: a correct password check signs every
   reused password in.
-- Screen passwords against known breaches (k-anonymity range queries), require MFA, and limit failed
-  sign-ins per source.
+- Screen passwords against known breaches (k-anonymity range queries), answer a breached password
+  like a wrong one, and tell the owner out of band, with a cap on the mail.
+- The screen only knows what has leaked so far: this Fixed mode stops at it, and a real portal adds MFA
+  and per-source limits on failed sign-ins.
 - A token every visitor gets from the form stops one tool, not the attack.
 - Weakness: [CWE-307: Improper Restriction of Excessive Authentication Attempts](https://cwe.mitre.org/data/definitions/307.html).
 - Further reading: the OWASP [Credential Stuffing Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html)

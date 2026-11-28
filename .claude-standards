@@ -299,8 +299,10 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   comments are bare. stuffing.ts is safe plumbing: bounded single-use tokens (1000, 10 minutes,
 #   the oldest goes first, so a flood only expires open forms and locks no account) and the breach
 #   corpus breached-sha1.txt (SHA-1 of the 40 leaked passwords and 20 common ones, no other seeded
-#   secret). fixed.ts refuses a right but breached password with no session and mails the stored
-#   address after the answer.
+#   secret). fixed.ts answers a right but breached password exactly like a wrong one (no oracle),
+#   with no session, and mails the stored address after the answer, at most once per customer per
+#   15 minutes (createNoticeCap: keyed by customer id, which only a right password reaches; bounded
+#   at 1000). It is the breach-screen layer only, with no MFA or per-source limit: the lesson says so.
 # - Waiver (Semgrep generic.secrets.security.detected-bcrypt-hash): targets/intranet/data/
 #   staff-accounts.php holds the twelve staff's bcrypt hashes of published demo passwords, and sso.php
 #   the dummy hash of a random value; each line carries the rule's nosemgrep and secret-scan:allow.

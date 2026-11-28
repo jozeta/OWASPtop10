@@ -7,8 +7,8 @@ const PAYLOAD = "admin' -- -";
 
 async function login(page: Page, username: string): Promise<void> {
   const frame = page.frameLocator("iframe[data-victim]");
-  await frame.locator("input[name=username]").fill(username);
-  await frame.locator("input[name=password]").fill("x");
+  await frame.locator("input[name=customer]").fill(username);
+  await frame.locator("input[name=secret]").fill("x");
   await frame.locator("form button, form input[type=submit]").first().click();
 }
 
@@ -63,13 +63,19 @@ test.describe("variant page", () => {
     await page.evaluate(() => window.scrollTo(0, document.querySelector(".victim-panel")!.getBoundingClientRect().top + window.scrollY - 16));
     const frame = page.frameLocator("iframe[data-victim]");
     const overflow = () => frame.locator("html").evaluate((el) => el.scrollHeight - el.clientHeight);
+    // Each page is recognised by something only it has: the bar alone changes as soon as src does.
+    const marker: Record<string, () => ReturnType<typeof frame.locator>> = {
+      "admin/orders": () => frame.locator('.tabs a[aria-current="page"]', { hasText: "Orders" }),
+      "admin/customers": () => frame.locator('.tabs a[aria-current="page"]', { hasText: "Customers" }),
+      "": () => frame.locator("h1", { hasText: "Winter favourites" }),
+    };
     const visit = async (path: string) => {
       const url = `${ORIGINS.shop}/v/sqli-auth-bypass/vulnerable/${path}`;
       await page.locator("iframe[data-victim]").evaluate((f, src) => ((f as HTMLIFrameElement).src = src), url);
-      // The new page has loaded and reported itself once the address bar shows it.
+      await marker[path]!().waitFor();
       await expect(page.locator("[data-victim-address]")).toHaveText(url);
     };
-    await frame.locator("input[name=username]").waitFor();
+    await frame.locator("input[name=customer]").waitFor();
     expect(await overflow(), "sign in").toBeLessThanOrEqual(0);
     await login(page, PAYLOAD);
     await expect(frame.locator(".greeting")).toHaveText("Welcome back, admin");
@@ -85,7 +91,7 @@ test.describe("variant page", () => {
 
   test("the shop's password field shows dots, though it is not type=password", async ({ page }) => {
     await page.goto(`${PAGE}?step=2`);
-    const field = page.frameLocator("iframe[data-victim]").locator("input[name=password]");
+    const field = page.frameLocator("iframe[data-victim]").locator("input[name=secret]");
     await expect(field).toHaveAttribute("type", "text");
     expect(await field.evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-text-security"))).toBe("disc");
   });

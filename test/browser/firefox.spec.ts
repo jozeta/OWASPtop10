@@ -18,7 +18,7 @@ test("Send reaches the attacker terminal from Firefox", async ({ page }) => {
 
 test("the shop's password field shows dots in Firefox too, though it is not type=password", async ({ page }) => {
   await page.goto(PAGE);
-  const field = page.frameLocator("iframe[data-victim]").locator("input[name=password]");
+  const field = page.frameLocator("iframe[data-victim]").locator("input[name=secret]");
   await expect(field).toHaveAttribute("type", "text");
   expect(await field.evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-text-security"))).toBe("disc");
 });

@@ -52,14 +52,16 @@ export function initVictimAddress(): void {
 
   // Ask after every load: the page's own report may have come before this listener existed. A page
   // that never answers (an error page from the gateway) leaves only the host, not a stale address.
-  const ask = () => {
+  const ask = () => frame.contentWindow?.postMessage({ type: "nordvik:where" }, origin);
+  frame.addEventListener("load", () => {
     reported = false;
-    frame.contentWindow?.postMessage({ type: "nordvik:where" }, origin);
+    ask();
     clearTimeout(timer);
     timer = window.setTimeout(() => {
       if (!reported) bar.textContent = `${origin}/…`;
     }, REPORT_MS);
-  };
-  frame.addEventListener("load", ask);
+  });
+  // The frame may already have loaded (and reported) before this listener existed. Only a real
+  // load starts the no-report timer, so a slow first load keeps the server-rendered address.
   ask();
 }

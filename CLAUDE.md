@@ -141,8 +141,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   stack and browser tests assert that page. Targets look like ordinary company apps: clean,
   minimal, with real content, every link working, and **light only** (no dark mode), so the Victim
   pane (a white browser window with the frame's real address, `data-theme="light"`) never looks
-  like the black attacker terminal. Nordvik pages load `/static/frame.js` and carry
-  `<html data-presenter-origin>` so the address bar can follow them. Shop sessions are a
+  like the black attacker terminal. Shop pages load `/static/frame.js` and carry
+  `<html data-presenter-origin>` so the address bar can follow them; the portal and the intranet
+  get the same with their first lesson (docs/backlog.md), and until then their bar shows the host. Shop sessions are a
   `nordvik_session` cookie scoped to the mode's path (`targets/shop/src/session.ts`); the pages
   an exploit lands on live in `targets/shop/src/account.ts` and are ordinary, safe code.
   No input in a target offers saved or suggested values: forms get `autocomplete="off"`, inputs

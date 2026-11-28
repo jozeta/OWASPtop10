@@ -2,6 +2,7 @@ import { MODES } from "../../../packages/trace/src/types.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
 import { CATEGORIES } from "../catalog/categories.ts";
 import type { CategoryId } from "../catalog/categories.ts";
+import { TerminalTextError, validateTerminalText } from "../terminal.ts";
 
 export const STEP_NAMES = ["What", "Demo", "Why", "Fix", "Recap"] as const;
 export type StepName = (typeof STEP_NAMES)[number];
@@ -187,9 +188,18 @@ export function parseVariant(source: string, file: string): Variant {
       throw new ContentError(file, `steps out of order: expected "## ${STEP_NAMES[i]}" at position ${i + 1}, found "## ${r.heading}"`);
     }
     const commands = extractCommands(r.lines);
-    // Send types a command without running it and refuses line breaks: one fence, one command.
-    if (commands.some((c) => c.where === "attacker-terminal" && c.text.includes("\n"))) {
-      throw new ContentError(file, `an attacker-terminal command must be a single line (step "${r.heading}"); split a multi-step attack into several fences`);
+    // Every attacker-terminal command must pass Send's own check, or Send would refuse it on stage.
+    for (const c of commands) {
+      if (c.where !== "attacker-terminal") continue;
+      if (c.text.includes("\n")) {
+        throw new ContentError(file, `an attacker-terminal command must be a single line (step "${r.heading}"); split a multi-step attack into several fences`);
+      }
+      try {
+        validateTerminalText(c.text);
+      } catch (e) {
+        if (e instanceof TerminalTextError) throw new ContentError(file, `an attacker-terminal command can't be sent (step "${r.heading}"): ${e.message}`);
+        throw e;
+      }
     }
     return { name: STEP_NAMES[i]!, markdown: r.lines.join("\n").trim(), commands };
   });

@@ -30,8 +30,10 @@ main { max-width: 64rem; margin: 0 auto; padding: .7rem 1rem; }
 .price { color: var(--accent); font-weight: 600; font-size: .85rem; }
 
 /* ---- forms ----------------------------------------------------------------------------------- */
-.inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem; }
-label { display: grid; gap: .15rem; font-size: .8rem; font-weight: 600; flex: 1 1 9rem; }
+/* One field per row, the button under them: compact enough to fit the frame. */
+.stack-form { display: grid; gap: .45rem; max-width: 22rem; }
+.stack-form button { justify-self: start; }
+label { display: grid; gap: .15rem; font-size: .8rem; font-weight: 600; }
 input { min-height: 2.4rem; padding: .35rem .7rem; border: 1px solid #c9cfcb; border-radius: .4rem; background: var(--card); color: var(--ink); font: inherit; font-size: 1rem; }
 input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* The password shows dots without being type=password, so no browser or manager offers to save it. */
@@ -64,6 +66,8 @@ table { width: 100%; border-collapse: collapse; font-size: .85rem; }
 th, td { text-align: left; padding: .2rem .55rem; border-bottom: 1px solid var(--line); line-height: 1.35; }
 th { font-size: .7rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.table-wrap { overflow-x: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .nowrap { white-space: nowrap; }
 .badge { display: inline-block; padding: 0 .45rem; border-radius: 999px; font-size: .72rem; font-weight: 600; background: var(--soft); color: var(--muted); }
 .badge-paid { background: #e8eef8; color: #2c4f86; }

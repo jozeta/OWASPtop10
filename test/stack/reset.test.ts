@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { ORIGINS, compose, postForm } from "./helpers.ts";
 
 const login = `${ORIGINS.shop}/v/sqli-auth-bypass/vulnerable/login`;
-const bypass = () => postForm(login, { username: "admin' -- -", password: "x" });
+const bypass = () => postForm(login, { customer: "admin' -- -", secret: "x" });
 
 const resetVariant = () =>
   fetch(`${ORIGINS.presenter}/api/reset`, {

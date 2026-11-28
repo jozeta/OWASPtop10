@@ -93,7 +93,7 @@ test("A2: Go to the terminal works right after typing in the Victim pane", async
   // not undo the presenter's choice of the terminal.
   await page.goto(`${PAGE}?step=2`);
   await terminalLoaded(page);
-  await page.frameLocator("iframe[data-victim]").locator("input[name=username]").fill("someone");
+  await page.frameLocator("iframe[data-victim]").locator("input[name=customer]").fill("someone");
   await page.getByRole("button", { name: "Go to the terminal" }).press("Enter");
   await terminalLoaded(page);
   expect(await terminalHasKeys(page)).toBe(true);
@@ -142,8 +142,8 @@ test("A5: the trace log takes focus and scrolls with the keyboard", async ({ pag
   await page.goto(`${PAGE}?step=2`);
   const frame = page.frameLocator("iframe[data-victim]");
   for (let i = 0; i < 12; i++) {
-    await frame.locator("input[name=username]").fill(`scroll-${i}`);
-    await frame.locator("input[name=password]").fill("x");
+    await frame.locator("input[name=customer]").fill(`scroll-${i}`);
+    await frame.locator("input[name=secret]").fill("x");
     await frame.locator("form button, form input[type=submit]").first().click();
     await expect(page.locator("ol[data-trace]")).toContainText(`scroll-${i}`);
   }

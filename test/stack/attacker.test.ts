@@ -138,6 +138,39 @@ test("several terminal pages never fight over the window size, and Escape is not
   const opt = async (name: string) => (await compose("exec", "-T", "attacker", "tmux", "show-options", "-gv", name)).stdout.trim();
   assert.equal(await opt("window-size"), "smallest");
   assert.equal(await opt("escape-time"), "0");
+  // Where the window is smaller than a pane, tmux pads it: blank, not a grid of dots.
+  const fill = (await compose("exec", "-T", "attacker", "tmux", "show-options", "-g", "fill-character")).stdout;
+  assert.match(fill, /^fill-character " "$/m);
+});
+
+test("ttyd shows no resize overlay, no leave prompt, and keeps a connection when the shell ends", async () => {
+  const page = await (await fetch(`${ORIGINS.terminal}/`)).text();
+  const run = (await compose("exec", "-T", "attacker", "cat", "/proc/1/cmdline")).stdout.replace(/\0/g, " ");
+  // ttyd splits its own `-t name=value` arguments in place, so /proc shows "name value".
+  for (const flag of ["disableResizeOverlay", "disableLeaveAlert"]) assert.match(run, new RegExp(`-t ${flag}[= ]true `), `ttyd runs with -t ${flag}=true: ${run}`);
+  assert.ok(page.length > 0);
+  // The command ttyd runs per connection loops: when the session ends, a new one starts on the same
+  // connection, so the page never shows "Press ⏎ to Reconnect".
+  const ws = await connectTerminal();
+  try {
+    const tmux = (...args: string[]) => compose("exec", "-T", "attacker", "tmux", ...args);
+    let clients = "";
+    for (let i = 0; i < 30 && !clients; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      clients = (await tmux("list-clients", "-t", "=attack")).stdout.trim();
+    }
+    assert.ok(clients, "attached");
+    await tmux("kill-session", "-t", "=attack");
+    let back = "";
+    for (let i = 0; i < 30 && !back; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      back = (await tmux("list-clients", "-t", "=attack")).stdout.trim();
+    }
+    assert.ok(back, "the same connection got a new session");
+    assert.equal(ws.readyState, WebSocket.OPEN, "and the connection stayed open");
+  } finally {
+    ws.close();
+  }
 });
 
 test("the attacker box runs as a non-root user", async () => {

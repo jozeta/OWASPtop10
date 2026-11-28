@@ -99,6 +99,9 @@ export const homePage = (products: Product[], nav: ShopNav = { base: "" }): stri
  * has its own opt-out (1Password, Bitwarden, LastPass, Dashlane). Browsers ignore autocomplete=off on
  * type=password, so the password is a text field masked with CSS (.masked) instead.
  */
+/** Field names that don't read as a login (no user, login, email, account, pass or pin), so managers that ignore the opt-outs don't pop up. */
+export const FIELD_USER = "customer";
+export const FIELD_SECRET = "secret";
 const QUIET = new Safe('autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other"');
 
 export const loginPage = (nav: ShopNav, message?: string): string =>
@@ -107,9 +110,9 @@ export const loginPage = (nav: ShopNav, message?: string): string =>
     nav,
     html`<h1>Sign in to your account</h1>
 ${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="muted">Track your orders and check out faster.</p>`}
-<form method="post" action="login" class="inline-form" autocomplete="off">
-<label>Username<input name="username" ${QUIET} required></label>
-<label>Password<input name="password" type="text" class="masked" ${QUIET} required></label>
+<form method="post" action="login" class="stack-form" autocomplete="off">
+<label>Username<input name="${FIELD_USER}" ${QUIET} required></label>
+<label>Password<input name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>
 <button type="submit">Sign in</button>
 </form>`,
   );
@@ -125,14 +128,21 @@ export interface Order {
 }
 
 function ordersTable(orders: Order[], withCustomer: boolean): Safe {
-  return html`<table>
+  // The wrapper scrolls sideways in a narrow frame (the page's own scrollbar is hidden).
+  return html`<div class="table-wrap"><table>
 <thead><tr><th scope="col">Order</th><th scope="col">Date</th>${withCustomer ? html`<th scope="col">Customer</th>` : ""}<th scope="col">Status</th><th scope="col" class="num">Total</th></tr></thead>
 <tbody>${orders.map(
     (o) =>
       html`<tr><td>#${10000 + o.id}</td><td class="nowrap">${day(o.placed_at)}</td>${withCustomer ? html`<td>${o.email}</td>` : ""}<td><span class="badge badge-${o.status.toLowerCase()}">${o.status}</span></td><td class="num">${sek(o.total_sek)}</td></tr>`,
   )}</tbody>
-</table>`;
+</table></div>`;
 }
+
+/** "Latest 3 of 5 orders": a short list always says it is one. */
+const latest = (shown: number, total: number) => html`<p class="muted small">Latest ${Math.min(shown, total)} of ${total} orders</p>`;
+
+/** My account and the dashboard list the latest three: as many as fit the frame. */
+export const RECENT_SHOWN = 3;
 
 export const accountPage = (nav: ShopNav & { user: string }, orders: Order[]): string =>
   storefront(
@@ -140,7 +150,7 @@ export const accountPage = (nav: ShopNav & { user: string }, orders: Order[]): s
     nav,
     html`<div class="head-row"><h1>Welcome back, ${nav.user}</h1>
 <form method="post" action="${nav.base}/logout"><button type="submit" class="secondary">Sign out</button></form></div>
-${orders.length ? ordersTable(orders.slice(0, 3), false) : html`<p class="muted">No orders yet.</p>`}`,
+${orders.length ? html`${ordersTable(orders.slice(0, RECENT_SHOWN), false)}${latest(RECENT_SHOWN, orders.length)}` : html`<p class="muted">No orders yet.</p>`}`,
   );
 
 // ---- back office -------------------------------------------------------------------------------
@@ -158,7 +168,7 @@ function office(title: string, section: OfficeSection, base: string, user: { use
 <form method="post" action="${base}/logout"><button type="submit" class="secondary">Sign out</button></form></div>
 </header>
 <nav class="tabs" aria-label="Back office">${tab("dashboard", "/admin", "Dashboard")}${tab("orders", "/admin/orders", "Orders")}${tab("customers", "/admin/customers", "Customers")}<a href="${base}/">View shop</a></nav>
-<main>${body}</main>`,
+<main><h1 class="sr-only">${title}</h1>${body}</main>`,
   );
 }
 
@@ -181,7 +191,7 @@ export const dashboardPage = (base: string, user: { username: string; role: stri
 <div><span class="stat-label">Customers</span><span class="stat-value">${stats.customers}</span></div>
 <div><span class="stat-label">To ship</span><span class="stat-value">${stats.open}</span></div>
 </div>
-${ordersTable(recent.slice(0, 3), true)}`,
+${ordersTable(recent.slice(0, RECENT_SHOWN), true)}`,
   );
 
 /** The Orders page lists the latest five: as many as fit the frame. */
@@ -193,7 +203,7 @@ export const ordersPage = (base: string, user: { username: string; role: string 
     "orders",
     base,
     user,
-    html`${ordersTable(orders.slice(0, ORDERS_SHOWN), true)}<p class="muted small">Latest ${Math.min(ORDERS_SHOWN, orders.length)} of ${orders.length} orders</p>`,
+    html`${ordersTable(orders.slice(0, ORDERS_SHOWN), true)}${latest(ORDERS_SHOWN, orders.length)}`,
   );
 
 export interface Customer {

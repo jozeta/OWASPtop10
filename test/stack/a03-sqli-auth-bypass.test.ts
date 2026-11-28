@@ -31,7 +31,7 @@ test("the shop home page renders and may only be framed by the presenter", async
 });
 
 test("vulnerable: a comment in the username signs in as admin and lands in the back office", async () => {
-  const r = await postForm(login("vulnerable"), { username: "admin' -- -", password: "x" });
+  const r = await postForm(login("vulnerable"), { customer: "admin' -- -", secret: "x" });
   const cookie = assertSignedIn(r, "vulnerable", "admin");
   const office = await getPage(`${base("vulnerable")}/admin`, cookie);
   assert.equal(office.status, 200);
@@ -49,29 +49,29 @@ test("vulnerable: a comment in the username signs in as admin and lands in the b
 test("vulnerable: a login attempt emits a sql trace event with the exact query", async () => {
   // A unique marker proves the event is from this attempt, not from the stream's history of earlier runs.
   const marker = `x-${randomUUID()}`;
-  await postForm(login("vulnerable"), { username: "admin' -- -", password: marker });
+  await postForm(login("vulnerable"), { customer: "admin' -- -", secret: marker });
   const event = await readTrace("sqli-auth-bypass", (e) => e["kind"] === "sql" && String(e["detail"]).includes(marker));
   assert.ok(String(event["detail"]).includes("admin' -- -"), JSON.stringify(event));
 });
 
 test("naive: the blocklist stops '-- ' but not '#'", async () => {
-  const blocked = await postForm(login("naive"), { username: "admin' -- -", password: "x" });
+  const blocked = await postForm(login("naive"), { customer: "admin' -- -", secret: "x" });
   assert.equal(blocked.status, 200);
   assert.match(blocked.text, /forbidden characters/);
   assert.equal(blocked.setCookies.length, 0);
-  const bypass = await postForm(login("naive"), { username: "admin' #", password: "x" });
+  const bypass = await postForm(login("naive"), { customer: "admin' #", secret: "x" });
   const cookie = assertSignedIn(bypass, "naive", "admin");
   assert.match((await getPage(`${base("naive")}/admin`, cookie)).text, /Welcome back, admin/);
 });
 
 test("fixed: injection fails but the real password signs a customer in to their account", async () => {
   for (const username of ["admin' -- -", "admin' #"]) {
-    const r = await postForm(login("fixed"), { username, password: "x" });
+    const r = await postForm(login("fixed"), { customer: username, secret: "x" });
     assert.equal(r.status, 200);
     assert.match(r.text, /Invalid username or password\./);
     assert.equal(r.setCookies.length, 0);
   }
-  const ok = await postForm(login("fixed"), { username: "erik.lund", password: "lingonberry-2021" });
+  const ok = await postForm(login("fixed"), { customer: "erik.lund", secret: "lingonberry-2021" });
   const cookie = assertSignedIn(ok, "fixed", "account");
   const account = await getPage(`${base("fixed")}/account`, cookie);
   assert.equal(account.status, 200);
@@ -88,7 +88,7 @@ test("the back office and account need a session of their own mode, and Sign out
     assert.equal(r.status, 303, page);
     assert.match(r.location, /(^|\/)login$/, page);
   }
-  const cookie = cookiePair(await postForm(login("vulnerable"), { username: "admin' -- -", password: "x" }));
+  const cookie = cookiePair(await postForm(login("vulnerable"), { customer: "admin' -- -", secret: "x" }));
   // The same token sent to Fixed mode is not a session there.
   const elsewhere = await getPage(`${base("fixed")}/admin`, cookie);
   assert.equal(elsewhere.status, 303);
@@ -114,7 +114,7 @@ test("no input offers saved or suggested values: browsers and password managers 
   const body = await (await fetch(login("vulnerable"))).text();
   // No type=password: Chrome ignores autocomplete=off there and would offer to save and fill.
   assert.doesNotMatch(body, /type="password"/);
-  assert.match(body, /<form method="post" action="login" class="inline-form" autocomplete="off">/);
+  assert.match(body, /<form method="post" action="login" class="stack-form" autocomplete="off">/);
   const inputs = [...body.matchAll(/<input [^>]*>/g)].map((m) => m[0]);
   assert.equal(inputs.length, 2);
   for (const input of inputs) {
@@ -122,7 +122,10 @@ test("no input offers saved or suggested values: browsers and password managers 
       assert.ok(input.includes(attr), `${input} has ${attr}`);
     }
   }
-  assert.match(inputs[1]!, /name="password" type="text" class="masked"/, "the password is masked by CSS, not type=password");
+  // Names that don't read as a login: some managers (iCloud Passwords) ignore every opt-out above.
+  assert.match(inputs[0]!, /name="customer"/);
+  assert.match(inputs[1]!, /name="secret" type="text" class="masked"/, "the password is masked by CSS, not type=password");
+  for (const input of inputs) assert.doesNotMatch(input.replace(/autocomplete="off"/, ""), /user|login|e-?mail|account|pass|pwd|\bpin\b/i, input);
   const css = await (await fetch(`${ORIGINS.shop}/static/nordvik.css`)).text();
   assert.match(css, /\.masked \{[^}]*-webkit-text-security: disc/);
 });

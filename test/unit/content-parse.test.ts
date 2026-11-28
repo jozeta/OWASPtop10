@@ -121,6 +121,17 @@ test("an attacker-terminal command must be one line; other targets may span line
   assert.equal(parseVariant(lesson("vulnerable, fixed", demo("```victim\na\nb\n```")), "v.md").steps[1]!.commands[0]!.text, "a\nb");
 });
 
+test("an attacker-terminal command must pass Send's check: not empty, no control characters, not too long", () => {
+  const demo = (text: string) => ["## What", "## Demo", "```attacker-terminal", text, "```", "## Why", "## Fix", "## Recap"].join("\n");
+  for (const [text, why] of [["", /must not be empty/], ["id\u000cwhoami", /control characters/], ["a".repeat(4097), /at most 4096/]] as const) {
+    assert.throws(
+      () => parseVariant(lesson("vulnerable, fixed", demo(text)), "s.md"),
+      (e: unknown) => e instanceof ContentError && /can't be sent/.test(e.message) && why.test(e.message),
+      JSON.stringify(text.slice(0, 20)),
+    );
+  }
+});
+
 test("a fence closes only with the same character, at least as long, and nothing after it", () => {
   const body = ["## What", "## Demo", "```victim", "a", "~~~", "``", "b", "``` x", "```", "## Why", "## Fix", "## Recap"].join("\n");
   const v = parseVariant(lesson("vulnerable, fixed", body), "g.md");

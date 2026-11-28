@@ -213,6 +213,11 @@ real shell (user `kali`) on the Nordvik network, so it reaches the targets by na
 app on the `front` network: it is the presenter's tool, and [SECURITY.md](SECURITY.md) says what
 that allows.
 
+Every open terminal page shares one shell, and the smallest of them sets its size (so a second tab
+never makes the terminal jump or flicker). If the terminal looks small, with dots filling the rest,
+another terminal is open somewhere: a lesson tab on a phone, or a second browser tab. Close it and
+the terminal grows back.
+
 If you end the shell (`exit` or Ctrl-D), the terminal reconnects to a new one (press Enter if it
 asks); Send also starts a new shell when there is none. If the terminal still doesn't come back,
 run `docker compose restart attacker` and reload the page.

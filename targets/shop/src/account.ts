@@ -59,7 +59,7 @@ export function mountAccount(router: Router, ctx: AccountContext): void {
               SUM(status IN ('Paid', 'Packing')) AS open
          FROM orders`,
     )) as unknown as [Stats[]];
-    const [recent] = await db.query(`SELECT ${ORDER_COLUMNS} FROM orders o JOIN users u ON u.id = o.user_id ORDER BY o.placed_at DESC LIMIT 6`);
+    const [recent] = await db.query(`SELECT ${ORDER_COLUMNS} FROM orders o JOIN users u ON u.id = o.user_id ORDER BY o.placed_at DESC LIMIT 3`);
     const s = stats!;
     send(res, dashboardPage(base, user, { revenue: Number(s.revenue), orders: Number(s.orders), customers: Number(s.customers), open: Number(s.open ?? 0) }, recent as Order[]));
   });

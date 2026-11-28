@@ -108,8 +108,8 @@ test("a page restored from the back/forward cache streams trace events again", a
   });
   const marker = `bfcache-${Date.now()}`;
   const frame = page.frameLocator("iframe[data-victim]");
-  await frame.locator("input[name=username]").fill(marker);
-  await frame.locator("input[name=password]").fill("x");
+  await frame.locator("input[name=customer]").fill(marker);
+  await frame.locator("input[name=secret]").fill("x");
   await frame.locator("form button, form input[type=submit]").first().click();
   await expect(page.locator("ol[data-trace]")).toContainText(marker);
 });

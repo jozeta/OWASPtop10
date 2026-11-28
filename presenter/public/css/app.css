@@ -406,7 +406,10 @@ figure.cmd button:disabled, figure.cmd button[aria-disabled="true"] { opacity: 0
 .pane-victim .pane-head { flex-wrap: nowrap; }
 .pane-victim .pane-title { flex: none; white-space: nowrap; }
 .victim-address { display: flex; align-items: center; flex: 1 1 0; min-width: 4rem; margin: 0; }
-.victim-panel .pane-victim .switch { margin-left: 0; flex: none; }
+/* margin-left:auto keeps the switch on the right when there is no address (the target is down). */
+.victim-panel .pane-victim .switch { margin-left: auto; flex: none; }
+/* The phone rule makes the switch full width; in a one-line head that would clip it. */
+@container (min-width: 30rem) { .victim-panel .pane-victim .switch { width: auto; } }
 .address-url {
   flex: 1 1 auto; min-width: 0; padding: 0.25rem 0.75rem; border-radius: 999px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left;

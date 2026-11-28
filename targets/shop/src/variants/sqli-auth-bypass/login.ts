@@ -4,7 +4,7 @@ import type { Pool } from "mysql2/promise";
 import { mountAccount } from "../../account.ts";
 import { createSessions, setSessionCookie } from "../../session.ts";
 import type { ShopDeps } from "../index.ts";
-import { loginPage } from "../../views.ts";
+import { FIELD_SECRET, FIELD_USER, loginPage } from "../../views.ts";
 
 export interface LoginAttempt {
   username: string;
@@ -33,7 +33,9 @@ export function loginRouter(deps: ShopDeps, authenticate: Authenticate): Router 
     res.type("html").send(loginPage(nav));
   });
   router.post("/login", async (req, res) => {
-    const attempt = { username: field(req, "username"), password: field(req, "password") };
+    // The form fields are named `customer` and `secret`, not username/password: password managers
+    // (iCloud Passwords, for one) ignore every opt-out and pop up over a field they take for a login.
+    const attempt = { username: field(req, FIELD_USER), password: field(req, FIELD_SECRET) };
     let message: string;
     try {
       const result = await authenticate(deps.db, attempt, deps);

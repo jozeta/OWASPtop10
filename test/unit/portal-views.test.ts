@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { invoiceNotFound, printPage } from "../../targets/portal/src/invoice.ts";
+import type { InvoiceRow } from "../../targets/portal/src/invoice.ts";
+import { accountPage } from "../../targets/portal/src/settings.ts";
+import { createSessions } from "../../targets/portal/src/session.ts";
+import { loginPage, notFoundPage } from "../../targets/portal/src/views.ts";
+
+const invoice = (over: Partial<InvoiceRow> = {}): InvoiceRow => ({
+  id: 1,
+  public_id: "6f1c2a1e-0000-4000-8000-000000000001",
+  number: "NV-2021-0101",
+  description: "Birch wood cutting board, Dala horse",
+  amount_sek: 548,
+  status: "paid",
+  issued: new Date(2021, 8, 3),
+  due: new Date(2021, 9, 3),
+  customer_id: 2,
+  full_name: "Erik Lund",
+  city: "Uppsala",
+  email: "erik.lund@nordvik.example",
+  ...over,
+});
+
+test("printPage shows the invoice, who it is billed to and when it is due, and escapes the name", () => {
+  const out = printPage(invoice());
+  assert.match(out, /Invoice NV-2021-0101/);
+  assert.match(out, /Billed to Erik Lund, Uppsala/);
+  assert.match(out, /548 SEK/);
+  assert.match(out, /2021-10-03/);
+  assert.match(out, /<script src="\/static\/frame\.js" defer><\/script>/);
+  assert.doesNotMatch(out, /<header/, "the print view has no header nav");
+  const evil = printPage(invoice({ full_name: "<b>Erik</b>" }));
+  assert.match(evil, /Billed to &lt;b&gt;Erik&lt;\/b&gt;, Uppsala/);
+  assert.doesNotMatch(evil, /<b>Erik/);
+});
+
+test("invoiceNotFound is the same string for any nav with the same base", () => {
+  const base = "/v/idor-invoice-id/fixed";
+  const links = [{ href: `${base}/account`, label: "Account" }];
+  const a = invoiceNotFound({ base, links, user: { username: "anna.berg", role: "customer" } });
+  const b = invoiceNotFound({ base, links, user: { username: "erik.lund", role: "customer" } });
+  const c = invoiceNotFound({ base, links });
+  assert.equal(a, b);
+  assert.equal(a, c);
+  assert.match(a, /We couldn't find that invoice\./);
+  assert.doesNotMatch(a, /anna\.berg|erik\.lund/);
+});
+
+test("accountPage with no parts shows the three sections and no form", () => {
+  const out = accountPage(
+    { base: "/v/csrf-get/vulnerable", user: { username: "erik.lund", role: "customer" } },
+    { einvoiceEmail: "erik.lund@nordvik.example", refundIban: "SE00 1111 2222 3333 4444 5555", delegates: [], sharedWithMe: [] },
+    {},
+  );
+  assert.match(out, /E-invoices go to erik\.lund@nordvik\.example/);
+  assert.match(out, /Refunds go to SE00 1111 2222 3333 4444 5555/);
+  assert.match(out, /People who can see your invoices: nobody/);
+  assert.doesNotMatch(out, /<form(?![^>]*action="[^"]*logout")/, "no form but sign-out");
+});
+
+test("accountPage lists delegates and what is shared with you, and escapes them", () => {
+  const out = accountPage(
+    { base: "/x", user: { username: "anna.berg", role: "customer" } },
+    { einvoiceEmail: "a@x", refundIban: "SE00", delegates: ["<i>lars</i>"], sharedWithMe: [{ owner: "erik.lund", fullName: "Erik Lund", invoices: 3 }] },
+    { message: "Saved.", status: 200 },
+  );
+  assert.match(out, /People who can see your invoices: &lt;i&gt;lars&lt;\/i&gt;/);
+  assert.match(out, /Erik Lund/);
+  assert.match(out, /Saved\./);
+});
+
+test("the login page carries a hidden next with the escaped value", () => {
+  const out = loginPage({ base: "/app" }, undefined, '"><script>x</script>');
+  assert.match(out, /<input type="hidden" name="next" value="&quot;&gt;&lt;script&gt;x&lt;\/script&gt;">/);
+  assert.match(loginPage({ base: "/app" }), /<input type="hidden" name="next" value="">/);
+});
+
+test("notFoundPage is a page in the portal's layout, linking to its base", () => {
+  const out = notFoundPage({ base: "/v/nope/vulnerable" });
+  assert.match(out, /<header class="bar">/);
+  assert.match(out, /href="\/v\/nope\/vulnerable\/"/);
+  assert.match(out, /We couldn't find that page\./);
+});
+
+test("a session carries its own 64-hex CSRF token", () => {
+  const sessions = createSessions();
+  const a = sessions.get(sessions.create({ id: 2, username: "erik.lund", role: "customer" }))!;
+  const b = sessions.get(sessions.create({ id: 2, username: "erik.lund", role: "customer" }))!;
+  assert.match(a.csrf, /^[0-9a-f]{64}$/);
+  assert.notEqual(a.csrf, b.csrf);
+});

@@ -111,6 +111,18 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   no-new-privileges, default seccomp, mem_limit/pids_limit, nordvik only, no ports); see SECURITY.md.
 #   victim/src is ordinary, non-vulnerable code held to every rule.
 #
+# A01 (Broken Access Control):
+# - targets/portal/src/{account,invoice,settings,session,views}.ts are the A01 lessons' shared
+#   plumbing and ordinary, safe code in every mode: constant SQL with bound parameters, escaped
+#   views, a random CSRF token per session. invoice.ts has two loaders, loadInvoice (no owner filter)
+#   and ownInvoice (`AND customer_id = $2`); which one a mode calls is the lesson, so the vulnerable
+#   choice lives in each variant's vulnerable/naive file, not here. settings.ts's checkOrigin refuses
+#   anything but the portal's exact origin (a missing Origin too). Each variant adds its entry below.
+# - targets/portal/db/init.sql: the `portal` role may update a customer's profile, role and password
+#   hash, an invoice's status, the account settings and the sharing rows: the columns the A01 lessons
+#   write (privilege escalation and mass assignment change `role`). It still can't rename a customer,
+#   change an amount or delete settings. The refund IBANs are obviously fake (SE00 1111 2222 …).
+#
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64
 #   and amd64); Dependabot bumps it monthly. Its apt packages (ttyd, tmux, sqlmap, curl, netcat)

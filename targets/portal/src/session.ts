@@ -7,11 +7,13 @@ export interface SessionUser {
   id: number;
   username: string;
   role: string;
+  /** This session's anti-CSRF token (64 hex characters), for the forms and requests that change something. */
+  csrf: string;
 }
 
 export interface Sessions {
-  /** Starts a session for `user` and returns its token. */
-  create(user: SessionUser): string;
+  /** Starts a session for `user`, with a fresh CSRF token, and returns the session's token. */
+  create(user: Omit<SessionUser, "csrf">): string;
   get(token: string | undefined): SessionUser | undefined;
   destroy(token: string | undefined): void;
   /** Ends every session of the user with this id (after a password change). */
@@ -28,7 +30,7 @@ export function createSessions(max = 1000): Sessions {
   return {
     create(user) {
       const token = randomBytes(32).toString("hex");
-      open.set(token, { ...user });
+      open.set(token, { ...user, csrf: randomBytes(32).toString("hex") });
       if (open.size > max) open.delete(open.keys().next().value!);
       return token;
     },

@@ -31,10 +31,11 @@ export const sek = (n: number) => `${new Intl.NumberFormat("en-GB").format(Math.
 export const sekOrText = (v: unknown): string => (typeof v === "number" ? sek(v) : String(v ?? ""));
 const pad = (n: number) => String(n).padStart(2, "0");
 /** The calendar day: node-postgres reads DATE as local midnight, so use the local fields. Anything else as text. */
-const day = (d: unknown): string =>
+export const day = (d: unknown): string =>
   d instanceof Date ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : String(d ?? "");
 
-function page(title: string, body: Safe): string {
+/** A whole Nordvik page (frame.js, the stylesheet) around `body`, with no header: the print view and the back office use it. */
+export function page(title: string, body: Safe): string {
   return html`<!doctype html>
 <html lang="en" data-presenter-origin="${presenterOrigin}">
 <head>
@@ -60,7 +61,8 @@ export interface PortalNav {
   links?: Array<{ href: string; label: string }>;
 }
 
-function portal(title: string, nav: PortalNav, body: Safe): string {
+/** A page in the portal's layout: the header bar with the nav, and `body` as its main content. */
+export function portal(title: string, nav: PortalNav, body: Safe): string {
   const account = nav.base
     ? nav.user
       ? html`<a href="${nav.base}/${nav.user.role === "admin" ? "admin" : "invoices"}">${nav.user.role === "admin" ? "Back office" : "My invoices"}</a>`
@@ -102,15 +104,17 @@ export const FIELD_USER = "customer";
 export const FIELD_SECRET = "secret";
 export const FIELD_ADDRESS = "address";
 export const FIELD_CODE = "code";
-const QUIET = new Safe('autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other"');
+export const QUIET = new Safe('autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other"');
 
-export const loginPage = (nav: PortalNav, message?: string): string =>
+/** The sign-in page. `next` (from `?next=`) rides along in a hidden field; what it does is up to the mode's `loginNext`. */
+export const loginPage = (nav: PortalNav, message?: string, next = ""): string =>
   portal(
     "Sign in",
     nav,
     html`<h1>Sign in to the customer portal</h1>
 ${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="muted">See your invoices and what is still open.</p>`}
 <form method="post" action="login" class="stack-form" autocomplete="off">
+<input type="hidden" name="next" value="${next}">
 <label>Username<input name="${FIELD_USER}" ${QUIET} required></label>
 <label>Password<input name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>
 <p class="actions"><button type="submit">Sign in</button><a href="reset">Forgot your password?</a></p>
@@ -144,6 +148,8 @@ ${state.message ? html`<p class="alert" role="alert">${state.message}</p>` : htm
   );
 
 export interface Invoice {
+  id?: unknown;
+  public_id?: unknown;
   number: unknown;
   description: unknown;
   amount_sek: unknown;
@@ -154,22 +160,27 @@ export interface Invoice {
 /** Invoice lists show the latest six: as many one-line rows as fit the frame. */
 export const INVOICES_SHOWN = 6;
 
-const badge = (status: unknown) => {
+export const badge = (status: unknown) => {
   const s = String(status ?? "");
   return html`<span class="badge badge-${s.toLowerCase().replace(/[^a-z]/g, "")}">${s}</span>`;
 };
 
-function invoicesTable(invoices: Invoice[]): Safe {
+/** How a list links each invoice to its own page (a lesson's option; the plain portal lists numbers only). */
+export interface InvoiceListOptions {
+  linkTo?: (i: Invoice) => string;
+}
+
+function invoicesTable(invoices: Invoice[], opts: InvoiceListOptions): Safe {
   return html`<table class="results">
 <thead><tr><th scope="col">Invoice</th><th scope="col">Issued</th><th scope="col">Item</th><th scope="col">Status</th><th scope="col" class="num">Amount</th></tr></thead>
 <tbody>${invoices.slice(0, INVOICES_SHOWN).map(
     (i) =>
-      html`<tr><td class="nowrap">${String(i.number ?? "")}</td><td class="nowrap">${day(i.issued)}</td><td class="cell-clip muted-cell" title="${String(i.description ?? "")}">${String(i.description ?? "")}</td><td>${badge(i.status)}</td><td class="num">${sekOrText(i.amount_sek)}</td></tr>`,
+      html`<tr><td class="nowrap">${opts.linkTo ? html`<a href="${opts.linkTo(i)}">${String(i.number ?? "")}</a>` : String(i.number ?? "")}</td><td class="nowrap">${day(i.issued)}</td><td class="cell-clip muted-cell" title="${String(i.description ?? "")}">${String(i.description ?? "")}</td><td>${badge(i.status)}</td><td class="num">${sekOrText(i.amount_sek)}</td></tr>`,
   )}</tbody>
 </table>`;
 }
 
-export const invoicesPage = (nav: PortalNav & { user: { username: string; role: string } }, invoices: Invoice[], total: number): string =>
+export const invoicesPage = (nav: PortalNav & { user: { username: string; role: string } }, invoices: Invoice[], total: number, opts: InvoiceListOptions = {}): string =>
   portal(
     "My invoices",
     nav,
@@ -177,9 +188,19 @@ export const invoicesPage = (nav: PortalNav & { user: { username: string; role: 
 <form method="post" action="${nav.base}/logout"><button type="submit" class="secondary">Sign out</button></form></div>
 ${
   invoices.length
-    ? html`${invoicesTable(invoices)}${total > INVOICES_SHOWN ? html`<p class="muted small">Latest ${INVOICES_SHOWN} of ${total} invoices</p>` : ""}`
+    ? html`${invoicesTable(invoices, opts)}${total > INVOICES_SHOWN ? html`<p class="muted small">Latest ${INVOICES_SHOWN} of ${total} invoices</p>` : ""}`
     : html`<p class="muted">No invoices yet.</p>`
 }`,
+  );
+
+/** The portal's 404 page, for any path no route answers. */
+export const notFoundPage = (nav: PortalNav): string =>
+  portal(
+    "Page not found",
+    nav,
+    html`<h1>Page not found</h1>
+<p class="muted">We couldn't find that page. Check the address, or start again from the home page.</p>
+<p><a class="button" href="${nav.base}/">Go to the home page</a></p>`,
   );
 
 export interface OfficeStats {

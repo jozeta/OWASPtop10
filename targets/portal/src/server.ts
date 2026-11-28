@@ -5,7 +5,7 @@ import { createTracer } from "../../../packages/trace/src/client.ts";
 import { MODES } from "../../../packages/trace/src/types.ts";
 import { createPortal } from "./account.ts";
 import { connectWithRetry } from "./db.ts";
-import { homePage } from "./views.ts";
+import { homePage, notFoundPage } from "./views.ts";
 import { VARIANTS } from "./variants/index.ts";
 
 const presenterOrigin = process.env["PRESENTER_ORIGIN"] ?? "http://127.0.0.1:8080";
@@ -42,5 +42,12 @@ for (const [variant, modes] of Object.entries(VARIANTS)) {
     if (factory) app.use(`/v/${variant}/${mode}`, factory({ db, trace, variant, mode }));
   }
 }
+
+// Anything no route answered: the portal's own 404 page, its links in the lesson mode the path is in.
+const MODE_PREFIX = /^\/v\/[a-z0-9-]{1,64}\/(?:vulnerable|naive|fixed)(?=\/|$)/;
+app.use((req: Request, res: Response) => {
+  const base = MODE_PREFIX.exec(req.path)?.[0] ?? PLAIN_BASE;
+  res.status(404).type("html").setHeader("cache-control", "no-store").send(notFoundPage({ base }));
+});
 
 app.listen(3000, "0.0.0.0", () => console.log("Nordvik customer portal on :3000"));

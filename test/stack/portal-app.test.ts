@@ -4,7 +4,8 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { ORIGINS, cookiePair, getPage, portalSql, postForm, readTrace } from "./helpers.ts";
+import { readFile } from "node:fs/promises";
+import { A01_PORTAL_SEED, ORIGINS, cookiePair, getPage, portalSql, postForm, readTrace, resetA01Portal } from "./helpers.ts";
 import type { PageResult } from "./helpers.ts";
 
 const base = `${ORIGINS.portal}/app`;
@@ -204,4 +205,85 @@ test("a sign-in emits a sql trace event", async (t) => {
   assert.equal(event["service"], "portal");
   assert.match(String(event["detail"]), /SELECT id, username, role FROM customers WHERE username = \$1 AND password_hash = crypt\(\$2, password_hash\)/);
   assert.match(String(event["detail"]), /-- params: /);
+});
+
+test("the seed has public ids, due dates, settings for every customer and no delegates", async () => {
+  assert.equal((await portalSql("SELECT count(*) FROM invoices WHERE public_id IS NULL")).trim(), "0");
+  assert.equal((await portalSql("SELECT count(DISTINCT public_id) FROM invoices")).trim(), (await portalSql("SELECT count(*) FROM invoices")).trim());
+  assert.equal((await portalSql("SELECT count(*) FROM invoices WHERE due <> issued + 30")).trim(), "0");
+  const settings = (await portalSql("SELECT c.id, s.einvoice_email = c.email, s.refund_iban FROM customers c JOIN customer_settings s ON s.customer_id = c.id ORDER BY c.id")).trim().split("\n");
+  assert.deepEqual(settings, [
+    "1|t|SE00 1111 2222 3333 4444 5559",
+    "2|t|SE00 1111 2222 3333 4444 5555",
+    "3|t|SE00 1111 2222 3333 4444 5556",
+    "4|t|SE00 1111 2222 3333 4444 5557",
+    "5|t|SE00 1111 2222 3333 4444 5558",
+  ]);
+  assert.equal((await portalSql("SELECT count(*) FROM delegates")).trim(), "0");
+  // The ids the lessons name.
+  assert.equal((await portalSql("SELECT string_agg(id::text, ',' ORDER BY id) FROM invoices WHERE customer_id = 2")).trim(), "1,2,3");
+  assert.equal((await portalSql("SELECT string_agg(id::text, ',' ORDER BY id) FROM invoices WHERE customer_id = 3")).trim(), "4,5,6");
+  assert.equal((await portalSql("SELECT username FROM customers WHERE id = 1")).trim(), "admin");
+});
+
+test("the portal role may write only the columns the lessons write", async () => {
+  // Privileges are checked when the statement is planned, so WHERE false changes nothing either way.
+  const asPortal = (sql: string) => portalSql(`SET ROLE portal; ${sql}`);
+  await assert.rejects(asPortal("UPDATE customers SET username = 'x' WHERE false"), /permission denied/);
+  await asPortal("UPDATE customers SET role = role, full_name = full_name, email = email, city = city, password_hash = password_hash WHERE false");
+  await asPortal("UPDATE invoices SET status = status WHERE false");
+  await assert.rejects(asPortal("UPDATE invoices SET amount_sek = 0 WHERE false"), /permission denied/);
+  await asPortal("SELECT * FROM customer_settings WHERE false");
+  await asPortal("UPDATE customer_settings SET refund_iban = refund_iban WHERE false");
+  await asPortal("INSERT INTO customer_settings SELECT * FROM customer_settings WHERE false");
+  await assert.rejects(asPortal("DELETE FROM customer_settings WHERE false"), /permission denied/);
+  await asPortal("INSERT INTO delegates SELECT * FROM delegates WHERE false");
+  await asPortal("DELETE FROM delegates WHERE false");
+  await assert.rejects(asPortal("UPDATE delegates SET owner_id = owner_id WHERE false"), /permission denied/);
+});
+
+test("an unknown portal page is a 404 in the portal's layout with frame.js", async () => {
+  for (const [url, home] of [
+    [`${ORIGINS.portal}/v/nope/vulnerable/x`, "/v/nope/vulnerable/"],
+    [`${base}/nope`, "/app/"],
+  ] as const) {
+    const r = await getPage(url);
+    assert.equal(r.status, 404, url);
+    assert.match(r.text, /<header class="bar">/, url);
+    assert.match(r.text, /We couldn't find that page\./, url);
+    assert.match(r.text, /<script src="\/static\/frame\.js" defer><\/script>/, url);
+    assert.ok(r.text.includes(`class="brand" href="${home}"`), `${url} links home to ${home}`);
+  }
+});
+
+test("A01_PORTAL_SEED is the seed in init.sql", async () => {
+  const sql = await readFile(new URL("../../targets/portal/db/init.sql", import.meta.url), "utf8");
+  const customers = [...sql.matchAll(/^\s*\('([^']+)',\s*'([^']+)',\s*'([^']+)',\s*'([^']+)',\s*crypt\('([^']+)', gen_salt\('bf', 8\)\),\s*'(\w+)'\)/gm)].map((m) => ({
+    username: m[1],
+    fullName: m[2],
+    email: m[3],
+    city: m[4],
+    secret: m[5],
+    role: m[6],
+  }));
+  assert.deepEqual(customers, A01_PORTAL_SEED.customers.map((c) => ({ username: c.username, fullName: c.fullName, email: c.email, city: c.city, secret: c.secret, role: c.role })));
+  assert.deepEqual(A01_PORTAL_SEED.customers.map((c) => c.id), [1, 2, 3, 4, 5]);
+  const statuses = [...sql.matchAll(/^\s*\(\d+, 'NV-[^']+', '[^']*',\s*\d+, '(\w+)',/gm)].map((m) => m[1]);
+  assert.deepEqual(statuses, A01_PORTAL_SEED.invoiceStatuses);
+  const settings = [...sql.matchAll(/^\s*\((\d+), '([^']+)', '(SE[^']+)'\)/gm)].map((m) => ({ id: Number(m[1]), email: m[2], iban: m[3] }));
+  assert.deepEqual(settings, A01_PORTAL_SEED.customers.map((c) => ({ id: c.id, email: c.email, iban: c.iban })));
+});
+
+test("resetA01Portal restores a changed password, role, status and setting", async () => {
+  await portalSql(`UPDATE customers SET password_hash = crypt('changed', gen_salt('bf', 8)), role = 'admin', full_name = 'X', city = 'Y' WHERE username = 'anna.berg';
+    UPDATE invoices SET status = 'paid' WHERE id = 3;
+    UPDATE customer_settings SET refund_iban = 'SE00 9999 8888 7777 6666 5555', einvoice_email = 'billing@nordvik-outlet.example' WHERE customer_id = 2;
+    INSERT INTO delegates (owner_id, delegate_id) VALUES (2, 3)`);
+  await resetA01Portal();
+  assert.equal((await portalSql("SELECT role, full_name, city FROM customers WHERE username = 'anna.berg'")).trim(), "customer|Anna Berg|Malmo");
+  assert.equal((await portalSql("SELECT status FROM invoices WHERE id = 3")).trim(), "open");
+  assert.equal((await portalSql("SELECT einvoice_email, refund_iban FROM customer_settings WHERE customer_id = 2")).trim(), "erik.lund@nordvik.example|SE00 1111 2222 3333 4444 5555");
+  assert.equal((await portalSql("SELECT count(*) FROM delegates")).trim(), "0");
+  assertSignedIn(await signIn("anna.berg", "midsommar-pole-7"), "invoices");
+  assertSignedIn(await signIn("admin", "nordvik-admin-demo-only"), "admin"); // secret-scan:allow
 });

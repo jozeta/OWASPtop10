@@ -14,8 +14,9 @@ const QUOTED_FROM = { Why: ["vulnerable", "naive"], Fix: ["fixed"] } as const;
 const MIN_QUOTE = 8;
 const FENCE_LANGUAGES: Record<string, string> = { ".ts": "ts", ".php": "php" };
 
-function lessons(dir: string): string[] {
-  const path = join(ROOT, "content/A03", dir);
+/** The lesson files of `content/<category>/<dir>` (or of `<root>/<category>/<dir>`); none when it doesn't exist yet. */
+function lessons(category: string, dir: string, root = join(ROOT, "content")): string[] {
+  const path = join(root, category, dir);
   return existsSync(path) ? readdirSync(path).map((f) => join(path, f)) : [];
 }
 
@@ -111,13 +112,17 @@ test("checkLessonQuotes: a fence with no code line, or only trivial lines, is re
   assert.deepEqual(checkLessonQuotes(lesson('$out = shell_exec("ping " . $host);'), dir), []);
 });
 
-for (const file of [
-  ...lessons("sql-injection"),
-  ...lessons("nosql-injection"),
-  ...lessons("xss"),
-  ...lessons("command-injection"),
-  ...lessons("ssti"),
-]) {
+test("lessons reads an A01 lesson directory, and every lesson in it is checked", () => {
+  const files = lessons("A01", "idor", join(ROOT, "test/fixtures/lesson-quotes/content"));
+  assert.deepEqual(files.map((f) => f.split("/lesson-quotes/")[1]), ["content/A01/idor/fixture.md"]);
+  assert.deepEqual(checkLessonQuotes(readFileSync(files[0]!, "utf8"), join(ROOT, "test/fixtures/lesson-quotes/php")), []);
+  assert.deepEqual(lessons("A01", "no-such-dir"), []);
+});
+
+const A03 = ["sql-injection", "nosql-injection", "xss", "command-injection", "ssti"];
+const A01 = ["idor", "privilege-escalation", "function-level", "forced-browsing", "mass-assignment", "path-traversal", "csrf", "open-redirect"];
+
+for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d))].flat()) {
   test(`${file.split("/content/")[1]}: Why quotes vulnerable.* and Fix quotes fixed.*, line for line`, () => {
     const text = readFileSync(file, "utf8");
     const source = /^source:\s*(\S+)/m.exec(text)?.[1];

@@ -35,6 +35,8 @@ interface Actions {
    * lesson), then wait for the status line in that button's figure to read "Done".
    */
   runVictim?: number;
+  /** Click the n-th `[data-open-attacker]` (an `attacker-web` fence's button). Not played yet: Task 3 of the A01 plan adds it. */
+  openAttacker?: number;
 }
 
 /**
@@ -42,7 +44,15 @@ interface Actions {
  * check never runs on the old page. `openLink` is the n-th (0-based, in page order) `[data-open-victim]`
  * on the presenter page (a crafted link in the lesson text); the Victim address bar must show that link's URL first.
  */
-export type Step = { fill?: Record<string, string> } & Actions &
+export type Step = {
+  fill?: Record<string, string>;
+  /**
+   * The step's page is not HTML (a JSON or text answer): it reports no address and has no layout, so
+   * the address bar and fit checks are skipped (a `goto` waits for the frame's own URL instead), and
+   * `shows` reads `body` whatever its selector.
+   */
+  plain?: true;
+} & Actions &
   (
     | { submit?: undefined; goto?: undefined; openLink?: undefined; shows?: Shows }
     | { submit: string; goto?: string; openLink?: undefined; shows: Shows }
@@ -77,9 +87,12 @@ export async function play(page: Page, c: Case): Promise<void> {
   expect(await overflow(), "the entry page fits the pane").toBeLessThanOrEqual(0);
   let seen = "";
   for (const [i, step] of c.steps.entries()) {
+    if (step.openAttacker !== undefined) throw new Error("openAttacker is not implemented yet (A01 plan, Task 3)");
     if (step.goto !== undefined) {
-      await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), new URL(step.goto, modeBase).href);
-      await expect(page.locator("[data-victim-address]")).toHaveText(new URL(step.goto, modeBase).href);
+      const href = new URL(step.goto, modeBase).href;
+      await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), href);
+      if (step.plain) await expect.poll(async () => (await (await iframe.elementHandle())?.contentFrame())?.url()).toBe(href);
+      else await expect(page.locator("[data-victim-address]")).toHaveText(href);
     }
     for (const [name, value] of Object.entries(step.fill ?? {})) await frame.locator(`[name=${name}]`).fill(value);
     for (const [name, value] of Object.entries(step.type ?? {})) {
@@ -105,14 +118,14 @@ export async function play(page: Page, c: Case): Promise<void> {
       await expect(status).toHaveText(/^Done/, { timeout: 60_000 });
     }
     // Every page a step reaches is checked, not only the last one.
-    if (step.shows) await expect(frame.locator(step.shows.selector).first()).toContainText(step.shows.text);
+    if (step.shows) await expect(frame.locator(step.plain ? "body" : step.shows.selector).first()).toContainText(step.shows.text);
     if (c.across) seen += (await frame.locator(c.across.selector).first().innerText()) + "\n";
-    expect(await overflow(), `step ${i + 1} fits the pane`).toBeLessThanOrEqual(0);
+    if (!step.plain) expect(await overflow(), `step ${i + 1} fits the pane`).toBeLessThanOrEqual(0);
   }
   for (const t of c.across?.texts ?? []) expect(seen, `${t} shows up across the pages`).toMatch(t);
   await expect(frame.locator(c.landing.selector).first()).toContainText(c.landing.text);
   for (const selector of c.absent ?? []) await expect(frame.locator(selector), `${selector} is absent`).toHaveCount(0);
-  expect(await overflow(), "the landing page fits the pane").toBeLessThanOrEqual(0);
+  if (!c.steps.at(-1)?.plain) expect(await overflow(), "the landing page fits the pane").toBeLessThanOrEqual(0);
   for (const line of c.trace ?? []) {
     await expect(page.locator("ol[data-trace] .trace-detail").filter({ hasText: line }), `the trace strip shows ${line}`).not.toHaveCount(0, { timeout: 10_000 });
   }

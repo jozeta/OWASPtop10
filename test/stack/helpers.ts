@@ -145,6 +145,56 @@ export async function portalSql(sql: string): Promise<string> {
   return r.stdout;
 }
 
+/**
+ * The portal rows the A01 lessons change, as targets/portal/db/init.sql seeds them (portal-app.test.ts
+ * checks this against the file). Demo passwords, published in the lessons.
+ */
+export const A01_PORTAL_SEED = {
+  customers: [
+    { id: 1, username: "admin", fullName: "Nordvik Administration", email: "admin@nordvik.example", city: "Gothenburg", secret: "nordvik-admin-demo-only", role: "admin", iban: "SE00 1111 2222 3333 4444 5559" }, // secret-scan:allow
+    { id: 2, username: "erik.lund", fullName: "Erik Lund", email: "erik.lund@nordvik.example", city: "Uppsala", secret: "lingonberry-2021", role: "customer", iban: "SE00 1111 2222 3333 4444 5555" }, // secret-scan:allow
+    { id: 3, username: "anna.berg", fullName: "Anna Berg", email: "anna.berg@nordvik.example", city: "Malmo", secret: "midsommar-pole-7", role: "customer", iban: "SE00 1111 2222 3333 4444 5556" }, // secret-scan:allow
+    { id: 4, username: "sofia.nyman", fullName: "Sofia Nyman", email: "sofia.nyman@nordvik.example", city: "Lulea", secret: "cloudberry-jam-3", role: "customer", iban: "SE00 1111 2222 3333 4444 5557" }, // secret-scan:allow
+    { id: 5, username: "lars.holm", fullName: "Lars Holm", email: "lars.holm@nordvik.example", city: "Ostersund", secret: "northern-lights-9", role: "customer", iban: "SE00 1111 2222 3333 4444 5558" }, // secret-scan:allow
+  ],
+  /** Invoice statuses by id (1 to 12). */
+  invoiceStatuses: ["paid", "paid", "open", "paid", "paid", "open", "paid", "overdue", "paid", "open", "open", "paid"],
+};
+
+/** A SQL string literal (the seed values are constants, but quote them properly anyway). */
+const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
+
+/**
+ * Puts back every portal row the A01 lessons change, in one `portalSql` call: the customers'
+ * passwords, roles and profiles, the invoice statuses, the account settings, and no delegates.
+ */
+export async function resetA01Portal(): Promise<void> {
+  const { customers, invoiceStatuses } = A01_PORTAL_SEED;
+  const people = customers.map((c) => `(${c.id}, ${lit(c.fullName)}, ${lit(c.email)}, ${lit(c.city)}, ${lit(c.secret)}, ${lit(c.role)})`).join(", ");
+  const statuses = invoiceStatuses.map((s, i) => `(${i + 1}, ${lit(s)})`).join(", ");
+  const settings = customers.map((c) => `(${c.id}, ${lit(c.email)}, ${lit(c.iban)})`).join(", ");
+  await portalSql(`BEGIN;
+UPDATE customers c SET full_name = s.full_name, email = s.email, city = s.city, role = s.role, password_hash = crypt(s.secret, gen_salt('bf', 8))
+  FROM (VALUES ${people}) AS s (id, full_name, email, city, secret, role) WHERE c.id = s.id;
+UPDATE invoices i SET status = s.status FROM (VALUES ${statuses}) AS s (id, status) WHERE i.id = s.id;
+DELETE FROM delegates;
+DELETE FROM customer_settings;
+INSERT INTO customer_settings (customer_id, einvoice_email, refund_iban) VALUES ${settings};
+COMMIT;`);
+}
+
+/** A lesson mode's portal base URL, as the browser reaches it: `http://127.0.0.1:8082/v/<id>/<mode>`. */
+export const portalBase = (id: string, mode: string): string => `${ORIGINS.portal}/v/${id}/${mode}`;
+
+/** Signs in on a portal base (a mode's or `/app`) and returns the session's cookie pair; the sign-in must answer 303. */
+export async function portalSignIn(base: string, user: string, secret: string): Promise<string> {
+  const r = await postForm(`${base}/login`, { customer: user, secret });
+  if (r.status !== 303) throw new Error(`portal sign-in as ${user} at ${base} answered ${r.status}: ${r.text.slice(0, 200)}`);
+  const pair = r.setCookies.map((c) => c.split(";")[0]!).find((c) => c.startsWith("nordvik_portal_session="));
+  if (!pair) throw new Error(`portal sign-in as ${user} at ${base} set no session cookie`);
+  return pair;
+}
+
 /** The Demo step's fences of one kind from `content/<lesson>`, in order, as the content parser reads them. */
 export async function demoFences(lesson: string, where = "attacker-terminal"): Promise<string[]> {
   const file = new URL(`../../content/${lesson}`, import.meta.url);

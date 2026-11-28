@@ -19,6 +19,10 @@ export interface Portal {
   base: string;
   /** The header's navigation for this request: the base, the signed-in customer and the lesson's links. */
   nav(req: Request): PortalNav;
+  /** The current customer, or (having sent a redirect to sign in) undefined. */
+  signedIn(req: Request, res: Response): SessionUser | undefined;
+  /** Sends a page as HTML, never cached. */
+  send(res: Response, body: string, status?: number): void;
 }
 
 export interface PortalOptions {
@@ -26,10 +30,17 @@ export interface PortalOptions {
   base?: string;
   /** Extra header links after Home; `href` is relative to the mode's base (`/search`). */
   links?: Array<{ href: string; label: string }>;
+  /**
+   * Where a sign-in goes, given the form's `next` field (the open-redirect lessons' seam). Without it
+   * a sign-in lands on the role's page (the back office or the invoices) and `next` is ignored.
+   */
+  loginNext?: (req: Request, next: string) => string;
+  /** Links each invoice in "My invoices" to its own page (`href` as given); without it the list has no links. */
+  invoiceLink?: (i: Invoice) => string;
 }
 
 export const LOGIN_SQL = "SELECT id, username, role FROM customers WHERE username = $1 AND password_hash = crypt($2, password_hash)";
-const INVOICES_SQL = `SELECT number, description, amount_sek, status, issued FROM invoices WHERE customer_id = $1 ORDER BY issued DESC, id DESC LIMIT ${INVOICES_SHOWN}`;
+const INVOICES_SQL = `SELECT id, public_id, number, description, amount_sek, status, issued FROM invoices WHERE customer_id = $1 ORDER BY issued DESC, id DESC LIMIT ${INVOICES_SHOWN}`;
 /** A reset code lives 15 minutes and allows 5 attempts; then it is dead and the customer asks for a new one. */
 const CODE_MINUTES = 15;
 const CODE_ATTEMPTS = 5;
@@ -87,9 +98,10 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
       ...(opts.links ? { links: opts.links.map((l) => ({ href: `${base}${l.href}`, label: l.label })) } : {}),
     };
   };
-  const send = (res: Response, body: string) => res.type("html").setHeader("cache-control", "no-store").send(body);
+  const send = (res: Response, body: string, status = 200) => {
+    res.status(status).type("html").setHeader("cache-control", "no-store").send(body);
+  };
 
-  /** The current customer, or a redirect to sign in. */
   const signedIn = (req: Request, res: Response): SessionUser | undefined => {
     const user = sessions.get(tokenOf(req));
     if (!user) res.redirect(303, `${base}/login`);
@@ -102,7 +114,8 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
   });
 
   router.get("/login", (req, res) => {
-    send(res, loginPage(nav(req)));
+    const next = req.query["next"];
+    send(res, loginPage(nav(req), undefined, typeof next === "string" ? next : ""));
   });
 
   router.post("/login", async (req, res) => {
@@ -116,14 +129,15 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
       const user = rows[0];
       if (user) {
         setSessionCookie(res, `${base}/`, sessions.create({ id: user.id, username: user.username, role: user.role }));
-        res.redirect(303, user.role === "admin" ? "admin" : "invoices");
+        const landing = user.role === "admin" ? "admin" : "invoices";
+        res.redirect(303, opts.loginNext ? opts.loginNext(req, field(req, "next")) : landing);
         return;
       }
     } catch (err) {
       traceDbError(deps, err);
       message = MESSAGES.failed;
     }
-    send(res, loginPage(nav(req), message));
+    send(res, loginPage(nav(req), message, field(req, "next")));
   });
 
   router.get("/invoices", async (req, res) => {
@@ -131,7 +145,7 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
     if (!user) return;
     const { rows } = await db.query<Invoice>(INVOICES_SQL, [user.id]);
     const { rows: count } = await db.query<{ n: string }>("SELECT count(*) AS n FROM invoices WHERE customer_id = $1", [user.id]);
-    send(res, invoicesPage({ ...nav(req), user: { username: user.username, role: user.role } }, rows, Number(count[0]?.n ?? 0)));
+    send(res, invoicesPage({ ...nav(req), user: { username: user.username, role: user.role } }, rows, Number(count[0]?.n ?? 0), opts.invoiceLink ? { linkTo: opts.invoiceLink } : {}));
   });
 
   router.get("/admin", async (req, res) => {
@@ -208,5 +222,5 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
     res.redirect(303, "login");
   });
 
-  return { router, sessions, base, nav };
+  return { router, sessions, base, nav, signedIn, send };
 }

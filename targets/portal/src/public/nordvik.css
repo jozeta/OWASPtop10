@@ -56,6 +56,25 @@ button.secondary { background: transparent; color: var(--ink); border: 1px solid
 .person { font-weight: 600; white-space: nowrap; }
 .email { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ---- one invoice, its print view, the account page ----------------------------------------- */
+.head-row .actions { margin: 0; }
+/* The Account page's message sits in its heading row, so a section's form still fits under it. */
+.head-row .alert, .head-row .notice { flex: 1; margin: 0; min-width: 0; }
+.billed { margin: 0 0 .5rem; font-weight: 600; }
+.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; margin: 0; }
+.facts div { display: grid; min-width: 0; padding: .2rem .7rem; border: 1px solid var(--line); border-radius: .5rem; line-height: 1.3; }
+.facts dt { font-size: .72rem; color: var(--muted); }
+.facts dd { margin: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.facts .amount { font-variant-numeric: tabular-nums; }
+.print { max-width: 36rem; }
+.print .brand { margin: 0 0 .2rem; }
+.print p { margin: 0 0 .5rem; }
+.print th { width: 7rem; }
+.setting { padding: .3rem 0; border-bottom: 1px solid var(--line); }
+.setting p { margin: 0; }
+.setting form { margin-top: .3rem; }
+.shared { margin-top: .4rem; }
+
 /* ---- tables: one line per row, long text cut with an ellipsis (the full value is in title) ------ */
 table { width: 100%; border-collapse: collapse; font-size: .85rem; }
 th, td { text-align: left; padding: .2rem .55rem; border-bottom: 1px solid var(--line); line-height: 1.35; }
@@ -77,5 +96,5 @@ th { font-size: .7rem; font-weight: 600; letter-spacing: .05em; text-transform: 
 
 @media (max-width: 520px) {
   .tagline { display: none; }
-  .stats, .people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats, .people, .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

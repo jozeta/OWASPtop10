@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { ORIGINS, compose, imageOf } from "./helpers.ts";
 
 const send = (text: string, origin = ORIGINS.presenter) =>
@@ -136,12 +137,16 @@ test("the attacker box runs as a non-root user", async () => {
 });
 
 test("the attacker can reach the shop and perform the SQL injection login bypass", async () => {
-  const r = await compose(
-    "exec", "-T", "attacker", "curl", "-s", "-m", "5", "-X", "POST", "http://shop:3000/v/sqli-auth-bypass/vulnerable/login",
-    "--data-urlencode", "username=admin' -- -", "-d", "password=x",
-  );
+  // The lesson's own two commands, run in the attacker box's shell.
+  const lesson = await readFile(new URL("../../content/A03/sql-injection/auth-bypass.md", import.meta.url), "utf8");
+  const fences = [...lesson.matchAll(/```attacker-terminal\n([\s\S]*?)```/g)].map((m) => m[1]!.trim());
+  assert.ok(fences.length >= 2, "the Demo step signs in, then opens the back office with the cookie");
+  for (const f of fences) assert.ok(!f.includes("\n"), `one command per fence, so Send types exactly one: ${f}`);
+  const r = await compose("exec", "-T", "-w", "/home/kali", "attacker", "bash", "-c", fences.join("\n"));
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /Signed in as admin/);
+  assert.match(r.stdout, /^303 /m, "the injected login redirects");
+  assert.match(r.stdout, /\/v\/sqli-auth-bypass\/vulnerable\/admin/);
+  assert.match(r.stdout, /Welcome back, admin/);
 });
 
 test("the entrypoint refuses to start without a specific bind address", async () => {

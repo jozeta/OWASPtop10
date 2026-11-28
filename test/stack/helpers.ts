@@ -13,15 +13,42 @@ export const ORIGINS = {
   terminal: `http://127.0.0.1:${port("TERMINAL_PORT", 8090)}`,
 };
 
-export async function postForm(url: string, fields: Record<string, string>): Promise<{ status: number; text: string }> {
+export interface PageResult {
+  status: number;
+  text: string;
+  /** The Location header (redirects are never followed), or "". */
+  location: string;
+  /** The raw Set-Cookie headers. */
+  setCookies: string[];
+}
+
+const toResult = async (res: Response): Promise<PageResult> => ({
+  status: res.status,
+  text: await res.text(),
+  location: res.headers.get("location") ?? "",
+  setCookies: res.headers.getSetCookie(),
+});
+
+/** POSTs a form without following redirects: the result is the first hop, as a browser sees it. */
+export async function postForm(url: string, fields: Record<string, string>, cookie?: string): Promise<PageResult> {
   const res = await fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
+    redirect: "manual",
+    headers: { "content-type": "application/x-www-form-urlencoded", ...(cookie ? { cookie } : {}) },
     body: new URLSearchParams(fields).toString(),
     signal: AbortSignal.timeout(10_000),
   });
-  return { status: res.status, text: await res.text() };
+  return toResult(res);
 }
+
+/** GETs a page without following redirects, optionally with a Cookie header. */
+export async function getPage(url: string, cookie?: string): Promise<PageResult> {
+  const res = await fetch(url, { redirect: "manual", headers: cookie ? { cookie } : {}, signal: AbortSignal.timeout(10_000) });
+  return toResult(res);
+}
+
+/** The `name=value` pair of the first Set-Cookie header, ready for a Cookie header. */
+export const cookiePair = (r: PageResult): string => r.setCookies[0]?.split(";")[0] ?? "";
 
 export async function compose(...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
   try {

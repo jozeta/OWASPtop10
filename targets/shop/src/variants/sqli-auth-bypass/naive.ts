@@ -5,7 +5,7 @@ import type { ModeFactory } from "../index.ts";
 import { loginRouter } from "./login.ts";
 import type { Authenticate } from "./login.ts";
 
-type Row = { username: string; role: string };
+type Row = { id: number; username: string; role: string };
 
 const forbidden = (s: string) => s.includes("--") || s.includes(" OR ");
 
@@ -18,7 +18,7 @@ const authenticate: Authenticate = async (db, { username: u, password: p }, deps
   deps.trace({ variant: deps.variant, mode: deps.mode, kind: "sql", detail: sql });
   const [rows] = await db.query(sql); // nosemgrep -- intentional demo vulnerability
   const first = (rows as Row[])[0];
-  return first ? { kind: "user", username: first.username, role: first.role } : { kind: "denied" };
+  return first ? { kind: "user", id: first.id, username: first.username, role: first.role } : { kind: "denied" };
 };
 
 export const naive: ModeFactory = (deps) => loginRouter(deps, authenticate);

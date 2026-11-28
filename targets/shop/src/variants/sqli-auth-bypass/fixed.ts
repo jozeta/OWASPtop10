@@ -3,7 +3,7 @@ import type { ModeFactory } from "../index.ts";
 import { loginRouter } from "./login.ts";
 import type { Authenticate } from "./login.ts";
 
-type Row = { username: string; role: string };
+type Row = { id: number; username: string; role: string };
 
 const SQL = "SELECT id, username, role FROM users WHERE username = ? AND password_hash = MD5(?)";
 
@@ -12,7 +12,7 @@ const authenticate: Authenticate = async (db, { username, password }, deps) => {
   deps.trace({ variant: deps.variant, mode: deps.mode, kind: "sql", detail: `${SQL}\n-- params: ${JSON.stringify(params)}` });
   const [rows] = await db.execute(SQL, params);
   const first = (rows as Row[])[0];
-  return first ? { kind: "user", username: first.username, role: first.role } : { kind: "denied" };
+  return first ? { kind: "user", id: first.id, username: first.username, role: first.role } : { kind: "denied" };
 };
 
 export const fixed: ModeFactory = (deps) => loginRouter(deps, authenticate);

@@ -18,7 +18,7 @@ test("Reset for a variant reseeds its database and target", { timeout: 180_000 }
   const sql = "UPDATE users SET role='customer' WHERE username='admin'";
   const damage = await compose("exec", "-T", "mysql", "sh", "-c", `MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot nordvik -e "${sql}"`);
   assert.equal(damage.code, 0, damage.stderr);
-  assert.match((await bypass()).text, /Signed in as admin \(customer\)/, "the damage is visible before the reset");
+  assert.equal((await bypass()).location, "account", "the damage is visible before the reset: admin is only a customer");
 
   const first = resetVariant();
   // While the first reset runs, a second one is refused.
@@ -29,7 +29,7 @@ test("Reset for a variant reseeds its database and target", { timeout: 180_000 }
   const res = await first;
   assert.equal(res.status, 200, await res.clone().text());
   assert.deepEqual(await res.json(), { restarted: ["mysql", "shop"] });
-  assert.match((await bypass()).text, /Signed in as admin \(admin\)/);
+  assert.equal((await bypass()).location, "admin");
 });
 
 test("Reset for an unknown variant is a 400", async () => {

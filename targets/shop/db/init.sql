@@ -14,7 +14,10 @@ INSERT INTO users (username, email, password_hash, role) VALUES
   ('erik.lund',   'erik.lund@nordvik.example',   MD5('lingonberry-2021'),        'customer'),
   ('anna.berg',   'anna.berg@nordvik.example',   MD5('midsommar-pole-7'),        'customer'),
   ('sofia.nyman', 'sofia.nyman@nordvik.example', MD5('cloudberry-jam-3'),        'customer'),
-  ('lars.holm',   'lars.holm@nordvik.example',   MD5('northern-lights-9'),       'customer');
+  ('lars.holm',   'lars.holm@nordvik.example',   MD5('northern-lights-9'),       'customer'),
+  ('maja.ek',     'maja.ek@nordvik.example',     MD5('fika-at-three-4'),         'customer'),
+  ('nils.strand', 'nils.strand@nordvik.example', MD5('archipelago-ferry-2'),     'customer'),
+  ('ida.sund',    'ida.sund@nordvik.example',    MD5('reindeer-moss-8'),         'customer');
 
 CREATE TABLE IF NOT EXISTS products (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -31,4 +34,43 @@ INSERT INTO products (name, price_sek, description) VALUES
   ('Lingonberry jam', 69, 'Wild lingonberries, 320 g jar.'),
   ('Ceramic coffee mug', 159, 'Matte glaze, 3 dl, dishwasher safe.'),
   ('Linen tea towel, set of two', 189, 'Stonewashed linen in natural grey.'),
-  ('Reindeer hide seat pad', 595, 'Warm seat cover for the cabin bench.');
+  ('Reindeer hide seat pad', 595, 'Warm seat cover for the cabin bench.'),
+  ('Pine candle holder', 249, 'Turned from Norrland pine, fits standard candles.'),
+  ('Knitted mittens, grey', 449, 'Lambswool mittens with a traditional star pattern.'),
+  ('Enamel coffee pot', 379, 'For the stove or the campfire, 1.5 litres.'),
+  ('Cloudberry preserve', 119, 'Hand-picked cloudberries from Lapland, 250 g jar.');
+
+-- What the back office shows once someone is signed in as admin.
+CREATE TABLE IF NOT EXISTS orders (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  placed_at DATETIME NOT NULL,
+  status VARCHAR(16) NOT NULL,
+  items INT NOT NULL,
+  total_sek INT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+INSERT INTO orders (user_id, placed_at, status, items, total_sek) VALUES
+  (2, '2026-09-02 10:14:00', 'Delivered', 2, 1639),
+  (4, '2026-09-05 19:40:00', 'Delivered', 1, 349),
+  (3, '2026-09-11 08:02:00', 'Delivered', 3, 597),
+  (5, '2026-09-18 21:17:00', 'Delivered', 1, 1290),
+  (6, '2026-09-24 12:33:00', 'Returned',  1, 595),
+  (2, '2026-10-01 07:55:00', 'Delivered', 4, 856),
+  (7, '2026-10-06 16:21:00', 'Delivered', 2, 538),
+  (8, '2026-10-09 20:48:00', 'Delivered', 1, 449),
+  (3, '2026-10-14 13:10:00', 'Delivered', 2, 1479),
+  (4, '2026-10-19 09:26:00', 'Delivered', 5, 1013),
+  (5, '2026-10-23 18:04:00', 'Delivered', 1, 379),
+  (6, '2026-10-30 11:42:00', 'Delivered', 3, 727),
+  (7, '2026-11-03 22:15:00', 'Delivered', 1, 1290),
+  (2, '2026-11-07 14:37:00', 'Shipped',   2, 568),
+  (8, '2026-11-11 08:51:00', 'Shipped',   3, 1847),
+  (3, '2026-11-15 17:29:00', 'Shipped',   1, 199),
+  (4, '2026-11-19 10:03:00', 'Packing',   2, 698),
+  (5, '2026-11-22 19:58:00', 'Packing',   4, 1576),
+  (6, '2026-11-24 07:44:00', 'Paid',      1, 129),
+  (7, '2026-11-25 12:12:00', 'Paid',      2, 828),
+  (2, '2026-11-26 20:31:00', 'Paid',      1, 449),
+  (8, '2026-11-27 09:09:00', 'Paid',      3, 2016);

@@ -152,6 +152,63 @@ test.describe("variant page", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
   });
 
+  // No lesson on the running stack has a victim-link yet, so the test adds one to the real Demo step,
+  // with the markup the server renders (content-render.test.ts pins that markup).
+  test("Open in Victim loads the crafted link in the current mode, refuses links that leave it, and Copy copies the URL", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(ORIGINS.presenter).origin });
+    await page.goto(`${PAGE}?step=2&mode=naive`);
+    await page.getByRole("button", { name: "Attacker only" }).click();
+    const addLink = (text: string) =>
+      page.locator("article[data-deck] .prose").evaluate((prose, t) => {
+        const fig = document.createElement("figure");
+        fig.className = "cmd";
+        fig.dataset["where"] = "victim-link";
+        fig.dataset["test"] = t;
+        const pre = document.createElement("pre");
+        const code = document.createElement("code");
+        code.textContent = `${t}\n`;
+        pre.append(code);
+        const cap = document.createElement("figcaption");
+        for (const [attr, label] of [["data-copy", "Copy"], ["data-open-victim", "Open in Victim"]] as const) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.setAttribute(attr, "");
+          b.textContent = label;
+          cap.append(b);
+        }
+        fig.append(pre, cap);
+        prose.prepend(fig);
+      }, text);
+    const link = "login?next=<b>x</b>";
+    const url = `${ORIGINS.shop}/v/sqli-auth-bypass/naive/login?next=%3Cb%3Ex%3C/b%3E`;
+    await addLink(link);
+    const fig = page.locator(`figure[data-test="${link}"]`);
+    await fig.locator("button[data-open-victim]").click();
+    const frame = page.locator("iframe[data-victim]");
+    await expect(frame).toHaveAttribute("src", url);
+    await expect(page.locator(".victim-frame")).toBeVisible(); // "Attacker only" gave way
+    await expect(page.locator("#victim-title")).toBeFocused();
+    await expect(page.frameLocator("iframe[data-victim]").locator("input[name=customer]")).toBeVisible();
+    await expect(page.locator("[data-victim-address]")).toHaveText(url);
+
+    await fig.locator("button[data-copy]").click();
+    await expect(fig.locator("button[data-copy]")).toHaveText("Copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+
+    // The mode switch moves the base: the same link now opens under /fixed/.
+    await page.locator("[data-switch] [data-mode=fixed]").click();
+    await fig.locator("button[data-open-victim]").click();
+    await expect(frame).toHaveAttribute("src", url.replace("/naive/", "/fixed/"));
+
+    for (const bad of ["//evil.example/x", "../../other-lesson/fixed/login", "%2e%2e/vulnerable/login"]) {
+      await addLink(bad);
+      const b = page.locator(`figure[data-test="${bad}"] button[data-open-victim]`);
+      await b.click();
+      await expect(b).toHaveText("Not opened: that link leaves the lesson's pages");
+      await expect(frame).toHaveAttribute("src", url.replace("/naive/", "/fixed/"));
+    }
+  });
+
   test("copy falls back to selecting the text when the clipboard is refused", async ({ page }) => {
     // Headless Chromium may still allow writeText, so this one test makes it reject to force the fallback.
     await page.addInitScript(() => {

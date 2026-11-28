@@ -23,6 +23,7 @@ export async function makeDeps(over: Partial<Deps> & { env?: Record<string, stri
     health: async () => ({ shop: true, portal: true, intranet: true }),
     reset: async () => ({ restarted: [] }),
     sendKeys: async () => {},
+    runVictim: async () => ({ ok: true, log: [] }),
     ...depsOver,
   };
 }

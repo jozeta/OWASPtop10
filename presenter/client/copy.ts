@@ -4,12 +4,18 @@
 import { announce, flashLabel } from "./announce.ts";
 import { revealAttacker } from "./pane-layout.ts";
 import { sendResultText } from "./send-status.ts";
+import { figureLinkUrl } from "./victim-link.ts";
 
 const IS_MAC = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 
 let current: HTMLElement | null = null;
 
 function commandText(fig: HTMLElement): string {
+  // A victim-link is copied as the absolute URL it opens, so it can be pasted into any browser.
+  if (fig.dataset["where"] === "victim-link") {
+    const url = figureLinkUrl(fig);
+    if (url !== null) return url;
+  }
   return (fig.querySelector("code")?.textContent ?? "").replace(/\n+$/, "");
 }
 

@@ -19,6 +19,12 @@ test("accepts the nosql kind, on the server and in the presenter's client", () =
   assert.ok(TRACE_KINDS.includes("nosql"));
 });
 
+test("accepts the browser kind (the victim bot's requests), on the server and in the presenter's client", () => {
+  const browser = { ...valid, service: "victim", kind: "browser", detail: "admin's browser: GET http://shop:3000/v/x/vulnerable/support → 200" };
+  assert.deepEqual(parseTraceEvent(browser), browser);
+  assert.deepEqual(parseTraceData(JSON.stringify(browser)), browser);
+});
+
 test("accepts markup in detail unchanged (escaping happens at render)", () => {
   const detail = "<img src=x onerror=alert(1)>";
   assert.equal(parseTraceEvent({ ...valid, detail }).detail, detail);

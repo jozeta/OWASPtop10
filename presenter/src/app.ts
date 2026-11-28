@@ -6,7 +6,9 @@ import { MODES } from "../../packages/trace/src/types.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
 import type { Config } from "./config.ts";
 import type { CatalogEntry } from "./content/load.ts";
-import { STEP_NAMES } from "./content/parse.ts";
+import { DEMO_STEP, STEP_NAMES, demoStep } from "./content/parse.ts";
+import { VictimCommandError, parseVictimCommand } from "../../packages/trace/src/victim.ts";
+import type { VictimResult, VictimRun } from "../../packages/trace/src/victim.ts";
 import { diffModes } from "./diff.ts";
 import type { DiffLine } from "./diff.ts";
 import type { SafeHtml } from "./html.ts";
@@ -25,9 +27,35 @@ export interface Deps {
   config: Config;
   catalog: CatalogEntry[];
   traces: TraceStore;
-  health: () => Promise<Record<string, boolean>>;
+  /** Probes the services named (all of them without `names`): name → answered its health check. */
+  health: (names?: readonly string[]) => Promise<Record<string, boolean>>;
   reset: (scope: ResetScope) => Promise<ResetResult>;
   sendKeys: (text: string) => Promise<void>;
+  /** Has the victim bot do one action (presenter/src/victim.ts). An error with `status: 409` means busy. */
+  runVictim: (run: VictimRun) => Promise<VictimResult>;
+}
+
+/**
+ * The victim-bot command a Run request names: `{ variant, mode, step, index }`, where `step` must be
+ * the Demo step and `index` the position of a victim-bot fence in it. The request never carries an
+ * action or a URL; both come from the trusted lesson. Returns an error text for a 400 instead.
+ */
+function victimRunFor(input: unknown, catalog: CatalogEntry[]): VictimRun | string {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return "expected { variant, mode, step, index }";
+  const { variant: id, mode, step, index } = input as Record<string, unknown>;
+  const found = typeof id === "string" ? findVariant(catalog, id) : undefined;
+  if (!found) return "unknown variant";
+  const { variant } = found;
+  if (typeof mode !== "string" || !(variant.meta.modes as string[]).includes(mode)) return "that lesson has no such mode";
+  if (step !== DEMO_STEP) return "the victim acts only in the Demo step";
+  const bots = demoStep(variant).commands.filter((c) => c.where === "victim-bot");
+  if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= bots.length) return "that step has no such victim command";
+  try {
+    return { ...parseVictimCommand(bots[index]!.text), variant: variant.meta.id, mode: mode as Mode };
+  } catch (err) {
+    if (err instanceof VictimCommandError) return "that victim command is invalid"; // the parser refuses such a lesson already
+    throw err;
+  }
 }
 
 const PUBLIC_DIR = fileURLToPath(new URL("../public/", import.meta.url));
@@ -107,7 +135,7 @@ export function createPublicApp(deps: Deps): express.Express {
     const mode = modeRaw as Mode;
     if (!variant.meta.modes.includes(mode)) return notFound();
 
-    const status = await deps.health();
+    const status = await deps.health([variant.meta.target, "attacker"]);
     const running = status[variant.meta.target] === true;
     const attackerRunning = status["attacker"] !== false;
     let diff: DiffLine[] | null = null;
@@ -163,6 +191,18 @@ export function createPublicApp(deps: Deps): express.Express {
     } catch (err) {
       // 400: the text can't be typed; 502: the keys service failed.
       res.status(err instanceof TerminalTextError ? 400 : 502).json({ error: err instanceof Error ? err.message : "send failed" });
+    }
+  });
+
+  app.post("/api/victim/run", ...guarded, async (req, res) => {
+    const run = victimRunFor(req.body, catalog);
+    if (typeof run === "string") return void res.status(400).json({ error: run });
+    try {
+      res.json(await deps.runVictim(run));
+    } catch (err) {
+      // The victim runs attacker-written pages: its error text is never passed on.
+      const busy = (err as { status?: unknown } | null)?.status === 409;
+      res.status(busy ? 409 : 502).json({ error: busy ? "the victim is busy" : "the victim browser isn't reachable" });
     }
   });
 

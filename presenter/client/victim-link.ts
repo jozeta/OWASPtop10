@@ -1,0 +1,66 @@
+// "Open in Victim" for victim-link figures: loads a crafted link (relative to the current mode's base,
+// `<origin>/v/<variant>/<mode>/`) into the Victim frame. The link comes from the lesson, but the
+// built URL is checked anyway: it must stay on the frame's origin and under that base.
+import { announce, flashLabel } from "./announce.ts";
+import { revealVictim } from "./pane-layout.ts";
+
+/** The absolute URL of a victim-link, or null when it would leave `<origin>/v/<variant>/<mode>/`. */
+export function victimLinkUrl(text: string, origin: string, variant: string, mode: string): string | null {
+  const base = `${origin}/v/${variant}/${mode}/`;
+  let url: URL;
+  try {
+    url = new URL(text, base);
+  } catch {
+    return null;
+  }
+  if (url.origin !== origin || !url.href.startsWith(base)) return null;
+  return url.href;
+}
+
+function victimFrame(): HTMLIFrameElement | null {
+  return document.querySelector<HTMLIFrameElement>("iframe[data-victim]");
+}
+
+function linkText(fig: HTMLElement): string {
+  return (fig.querySelector("code")?.textContent ?? "").replace(/\n+$/, "");
+}
+
+/** The URL a victim-link figure opens in the current mode; null without a frame or for a link that leaves the base. */
+export function figureLinkUrl(fig: HTMLElement): string | null {
+  const frame = victimFrame();
+  const { origin, variant } = frame?.dataset ?? {};
+  const mode = document.querySelector<HTMLElement>(".victim-panel[data-current-mode]")?.dataset["currentMode"];
+  if (!origin || !variant || !mode) return null;
+  return victimLinkUrl(linkText(fig), origin, variant, mode);
+}
+
+function openFigure(fig: HTMLElement, button: HTMLButtonElement): void {
+  const frame = victimFrame();
+  if (!frame) {
+    flashLabel(button, "Not opened: the Victim pane isn't running", 4000);
+    return;
+  }
+  const url = figureLinkUrl(fig);
+  if (url === null) {
+    flashLabel(button, "Not opened: that link leaves the lesson's pages", 4000);
+    return;
+  }
+  revealVictim();
+  frame.src = url;
+  // The frame is cross-origin, so focus goes to its heading: the next Tab reaches the pane's controls,
+  // and a screen reader hears where the page went.
+  const heading = document.getElementById("victim-title");
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus();
+  }
+  announce("Opened in the Victim pane");
+}
+
+export function initVictimLink(): void {
+  document.addEventListener("click", (e) => {
+    const button = (e.target as Element | null)?.closest<HTMLButtonElement>("button[data-open-victim]");
+    const fig = button?.closest<HTMLElement>("figure.cmd[data-where='victim-link']");
+    if (button && fig) openFigure(fig, button);
+  });
+}

@@ -1,4 +1,4 @@
-// Presenter client entry: wires the deck, the mode switch, copy/send, the trace strip, the terminal frame, Reset,
+// Presenter client entry: wires the deck, the mode switch, copy/send, Open in Victim and Run, the trace strip, the terminal frame, Reset,
 // projector mode and the keyboard shortcuts. Loaded as a module (deferred), so the DOM is ready.
 import { announce } from "./announce.ts";
 import { copyCurrent, initCopy, toggleHint } from "./copy.ts";
@@ -12,6 +12,8 @@ import { initTerminalFrame } from "./terminal-frame.ts";
 import { initTrace } from "./trace-panel.ts";
 import { initVictimAddress } from "./victim-address.ts";
 import { initPaneLayout } from "./pane-layout.ts";
+import { initVictimLink } from "./victim-link.ts";
+import { initVictimRun } from "./victim-run.ts";
 
 const PROJECTOR_KEY = "owasptop10.projector";
 
@@ -109,6 +111,8 @@ initSwitch();
 initVictimAddress();
 initPaneLayout(viewerStorage());
 initCopy();
+initVictimLink();
+initVictimRun();
 initTrace();
 initTerminalFrame();
 initReset();

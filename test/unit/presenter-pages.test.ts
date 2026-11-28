@@ -7,7 +7,8 @@ import { createPublicApp } from "../../presenter/src/app.ts";
 import type { Deps } from "../../presenter/src/app.ts";
 import { CATEGORIES } from "../../presenter/src/catalog/categories.ts";
 import { victimUrl } from "../../presenter/shared/urls.ts";
-import { listen, makeDeps } from "../helpers/presenter.ts";
+import { loadCatalog } from "../../presenter/src/content/load.ts";
+import { listen, makeDeps, VARS } from "../helpers/presenter.ts";
 import type { Running } from "../helpers/presenter.ts";
 
 let targets: string;
@@ -82,6 +83,26 @@ test("variant page shows the victim iframe, the mode switch and command figures"
   assert.match(body, /<figure class="cmd" data-where="attacker-terminal"[ >]/);
   assert.match(body, /data-trace[^>]*data-variant="sqli-auth-bypass"/);
   assert.match(body, /data-reset/);
+});
+
+test("a Demo step with victim fences renders Open in Victim and Run, with no inline script", async () => {
+  const victimDeps = await makeDeps({ catalog: await loadCatalog(new URL("../fixtures/content/victim", import.meta.url).pathname, VARS) });
+  const app = await listen(createPublicApp(victimDeps));
+  try {
+    const { status, body } = await get(app.base, "/v/xss-bot?step=2&mode=naive");
+    assert.equal(status, 200);
+    assert.match(body, /<button type="button" data-open-victim aria-label="Open link in the Victim pane">Open in Victim<\/button>/);
+    assert.equal(body.match(/<button type="button" data-run-victim data-index="\d"/g)?.length, 2);
+    assert.match(body, /data-run-victim data-index="0" aria-label="Have the victim do this: The shop&#39;s admin opens the support inbox">Run<\/button>/);
+    assert.match(body, /data-run-victim data-index="1"/);
+    assert.match(body, /<p data-run-status role="status" aria-live="polite"><\/p>/);
+    assert.match(body, /class="victim-panel" data-current-mode="naive"/);
+    assert.ok(!/<script(?![^>]*\bsrc=)/.test(body), "no inline scripts");
+    assert.ok(!/ style=/.test(body), "no inline styles");
+    assert.ok(!/ on[a-z]+=/.test(body), "no inline event handlers");
+  } finally {
+    await app.close();
+  }
 });
 
 test("step 2 shows the Attacker pane: a titled terminal iframe on the terminal origin", async () => {

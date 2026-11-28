@@ -1,15 +1,23 @@
 import type { Request, Response } from "express";
 import { parseTraceEvent } from "../../../packages/trace/src/validate.ts";
 import type { Deps } from "../app.ts";
+import { demoStep } from "../content/parse.ts";
+import type { Variant } from "../content/parse.ts";
+
+function hasVictimBot(variant: Variant): boolean {
+  return demoStep(variant).commands.some((c) => c.where === "victim-bot");
+}
 
 /** POST /api/trace (internal app only): validate and store one event from a target. */
 export function traceIngest(deps: Deps) {
   return (req: Request, res: Response): void => {
     try {
       const event = parseTraceEvent(req.body);
-      // Targets are untrusted: only known variants, and only from the service that owns the variant.
+      // Targets are untrusted: only known variants, and only from the service that owns the variant,
+      // or from the victim bot when the variant's Demo step has it act (a victim-bot fence).
       const owner = deps.catalog.flatMap((c) => c.variants).find((v) => v.meta.id === event.variant);
-      if (!owner || owner.meta.target !== event.service) {
+      const allowed = owner !== undefined && (owner.meta.target === event.service || (event.service === "victim" && hasVictimBot(owner)));
+      if (!allowed) {
         res.status(400).json({ error: "unknown variant or service mismatch" });
         return;
       }

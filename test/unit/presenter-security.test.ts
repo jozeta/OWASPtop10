@@ -128,6 +128,8 @@ test("internal app rejects events for unknown variants or another service's vari
   assert.deepEqual(deps.traces.recent("made-up-variant"), []);
   const forged = await post(internal.base, "/api/trace", { ...event, service: "portal" });
   assert.equal(forged.status, 400);
+  // The victim bot may report only for lessons whose Demo has a victim-bot fence; this one has none.
+  assert.equal((await post(internal.base, "/api/trace", { ...event, service: "victim", kind: "browser" })).status, 400);
   assert.equal(deps.traces.recent("sqli-auth-bypass").length, before);
 });
 

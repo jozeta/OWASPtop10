@@ -1,6 +1,20 @@
-import type { ServiceInfo } from "./config.ts";
+import type { Config, ServiceInfo } from "./config.ts";
 
 export type Probe = Pick<ServiceInfo, "name" | "healthUrl">;
+
+/**
+ * What /api/status reports: the targets, the attacker box (`attacker`) and the victim bot (`victim`).
+ * With `names`, only those (a lesson page asks for its target and the attacker box, so a victim that
+ * isn't running never holds the page up for the probe's timeout).
+ */
+export function presenterProbes(config: Config, names?: readonly string[]): Probe[] {
+  const all: Probe[] = [
+    ...config.services,
+    { name: "attacker", healthUrl: config.attackerHealthUrl },
+    { name: "victim", healthUrl: new URL("/healthz", config.victimUrl).toString() },
+  ];
+  return names === undefined ? all : all.filter((p) => names.includes(p.name));
+}
 
 /**
  * Probes every service's health URL in parallel. Any failure, timeout or redirect counts as "not

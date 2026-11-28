@@ -65,6 +65,12 @@ export function revealAttacker(): void {
   if (panel?.dataset["layout"] === "victim") setLayout("both");
 }
 
+/** Open in Victim loaded a link: make sure the Victim pane is in view. */
+export function revealVictim(): void {
+  const panel = document.querySelector<HTMLElement>(".victim-panel");
+  if (panel?.dataset["layout"] === "attacker") setLayout("both");
+}
+
 export function initPaneLayout(storage: KeyValueStore | null): void {
   store = storage;
   const panel = document.querySelector<HTMLElement>(".victim-panel");

@@ -4,7 +4,8 @@ import type { Deps } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { ContentError } from "./content/parse.ts";
 import { loadCatalog } from "./content/load.ts";
-import { checkServices } from "./health.ts";
+import { checkServices, presenterProbes } from "./health.ts";
+import { createVictimClient } from "./victim.ts";
 import { createResetClient } from "./reset.ts";
 import { createKeysClient } from "./terminal.ts";
 import { TraceStore } from "./trace/store.ts";
@@ -27,9 +28,10 @@ const deps: Deps = {
   config,
   catalog,
   traces: new TraceStore(),
-  health: () => checkServices([...config.services, { name: "attacker", healthUrl: config.attackerHealthUrl }]),
+  health: (names) => checkServices(presenterProbes(config, names)),
   reset: createResetClient(config.resetterUrl, config.services, catalog),
   sendKeys: createKeysClient(config.keysUrl),
+  runVictim: createVictimClient(config.victimUrl),
 };
 
 createPublicApp(deps).listen(config.publicPort, config.publicHost, () => console.log(`Presenter on ${config.publicHost}:${config.publicPort} (${config.presenterOrigin})`));

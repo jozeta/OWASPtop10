@@ -21,6 +21,13 @@ function checkVictimLink(text: string): boolean {
 
 export const STEP_NAMES = ["What", "Demo", "Why", "Fix", "Recap"] as const;
 export type StepName = (typeof STEP_NAMES)[number];
+/** The Demo step's number (1-based), the only step whose victim-bot fences Run may use. */
+export const DEMO_STEP = 2;
+
+/** The Demo step of a parsed lesson (every lesson has the five steps, in order). */
+export function demoStep(variant: Variant): Step {
+  return variant.steps[DEMO_STEP - 1]!;
+}
 
 export const COMMAND_TARGETS = ["victim", "victim-link", "victim-bot", "attacker-terminal", "attacker-web"] as const;
 export type CommandTarget = (typeof COMMAND_TARGETS)[number];

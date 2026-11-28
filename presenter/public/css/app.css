@@ -334,7 +334,17 @@ figure.cmd button[data-send] { --icon: url("/vendor/lada-glass/2.5.0/icons/termi
 figure.cmd button[data-flash] { --icon: url("/vendor/lada-glass/2.5.0/icons/check.svg"); }
 figure.cmd button:hover, .btn:hover { filter: brightness(1.08); }
 figure.cmd button:disabled, figure.cmd button[aria-disabled="true"] { opacity: 0.6; cursor: progress; }
-.deck[data-hint] figure.cmd {
+figure.cmd button[data-victim-down] { cursor: not-allowed; }
+
+/* Open in Victim and Run: a filled button in the Victim pane's colour, with no icon. */
+figure.cmd[data-where="victim-link"]::before { content: "Open in the Victim pane"; color: var(--fjord); }
+figure.cmd[data-where="victim-bot"]::before { content: "The victim bot does this"; color: var(--fjord); }
+figure.cmd button[data-open-victim], figure.cmd button[data-run-victim] { background: var(--fjord); color: var(--on-fjord); }
+figure.cmd button[data-open-victim]::before, figure.cmd button[data-run-victim]::before { content: none; }
+figure.cmd .cmd-bot { grid-row: 2; grid-column: 1 / -1; margin: 0; padding: 0.125rem 0.875rem 0.5rem; font-size: var(--fs-s); overflow-wrap: anywhere; }
+/* Run and its status line sit under the action, so a long result wraps across the whole slip. */
+figure.cmd[data-where="victim-bot"] figcaption { grid-row: 3; grid-column: 1 / -1; justify-content: flex-start; align-items: center; gap: 0.75rem; padding: 0 0.875rem 0.75rem; }
+figure.cmd [data-run-status] { flex: 1 1 12rem; min-width: 0; margin: 0; font-size: var(--fs-s); color: var(--muted); overflow-wrap: anywhere; }.deck[data-hint] figure.cmd {
   border: 1px solid var(--lingon);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--lingon) 18%, transparent);
   animation: hint-in var(--lg-dur-slow) var(--lg-ease-out);

@@ -37,6 +37,8 @@ export interface PortalOptions {
   loginNext?: (req: Request, next: string) => string;
   /** Links each invoice in "My invoices" to its own page (`href` as given); without it the list has no links. */
   invoiceLink?: (i: Invoice) => string;
+  /** Links in the back office's header (a lesson's back-office pages); `href` is relative to the mode's base. */
+  officeLinks?: Array<{ href: string; label: string }>;
 }
 
 export const LOGIN_SQL = "SELECT id, username, role FROM customers WHERE username = $1 AND password_hash = crypt($2, password_hash)";
@@ -171,6 +173,7 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
         { openCount: Number(s.open_count), openTotal: Number(s.open_total), customers: Number(s.customers) },
         customers,
         Number(count[0]?.n ?? 0),
+        (opts.officeLinks ?? []).map((l) => ({ href: `${base}${l.href}`, label: l.label })),
       ),
     );
   });

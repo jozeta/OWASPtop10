@@ -1,0 +1,218 @@
+// A01 vertical-admin-api: the back office's "Open invoices" page has a Mark paid button that calls
+// `POST api/admin/invoices/<number>/paid`. The page checks the admin role; the API only checks that
+// someone is signed in, and the portal's one client bundle, `portal.js`, names it. The naive fix
+// guards `/api/admin/` by path prefix in a global middleware, but Express routes ignore case. The
+// fixed portal checks the role on the route itself.
+import { beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { randomInt } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import type { AddressInfo } from "node:net";
+import express from "express";
+import { compose, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, readTrace, resetA01Portal } from "./helpers.ts";
+import type { PageResult } from "./helpers.ts";
+
+const ID = "vertical-admin-api";
+const MODES = ["vulnerable", "naive", "fixed"] as const;
+const base = (mode: string) => portalBase(ID, mode);
+const anna = (mode: string) => portalSignIn(base(mode), "anna.berg", "midsommar-pole-7");
+const admin = (mode: string) => portalSignIn(base(mode), "admin", "nordvik-admin-demo-only"); // secret-scan:allow
+
+beforeEach(resetA01Portal);
+
+const ANNAS = "NV-2021-0192";
+const statusOf = async (number: string) => (await portalSql(`SELECT status FROM invoices WHERE number = '${number}'`)).trim();
+/** A value unique to this run, carried in the query string so the trace notes can be told apart (the history is never cleared). */
+const marker = () => `m${100_000 + randomInt(1_000_000)}`;
+
+/** POSTs to the API with no body, as the Mark paid button and the lesson's curl do. */
+async function markPaid(mode: string, path: string, cookie?: string): Promise<PageResult> {
+  const res = await fetch(`${base(mode)}/${path}`, { method: "POST", redirect: "manual", headers: cookie ? { cookie } : {}, signal: AbortSignal.timeout(10_000) });
+  return { status: res.status, text: await res.text(), location: res.headers.get("location") ?? "", setCookies: res.headers.getSetCookie() };
+}
+
+const json = (r: PageResult): unknown => JSON.parse(r.text);
+const ADMINS_ONLY = { error: "Admins only." };
+
+/** Anna's invoices page: her row's status badge. */
+async function annasBadge(mode: string, cookie: string): Promise<string> {
+  const page = await getPage(`${base(mode)}/invoices`, cookie);
+  assert.equal(page.status, 200);
+  const m = new RegExp(`${ANNAS}</td>.*?badge-([a-z]+)`).exec(page.text);
+  assert.ok(m, "Anna's invoice is on her page");
+  return m[1]!;
+}
+
+test("Express routes ignore case but req.path keeps it", async () => {
+  // R6: the Naive mode depends on this. The router the portal runs is the one installed here (one lockfile).
+  const installed = (JSON.parse(await readFile(new URL("../../node_modules/router/package.json", import.meta.url), "utf8")) as { version: string }).version;
+  const inPortal = await compose("exec", "-T", "portal", "node", "-p", "require('/app/node_modules/router/package.json').version");
+  assert.equal(inPortal.code, 0, inPortal.stderr);
+  assert.equal(inPortal.stdout.trim(), installed, "the portal runs the installed router");
+
+  const app = express();
+  const router = express.Router();
+  router.post("/api/admin/invoices/:number/paid", (req, res) => {
+    res.json({ path: req.path, number: req.params["number"] });
+  });
+  app.use("/v/x/naive", router);
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  try {
+    const port = (server.address() as AddressInfo).port;
+    for (const path of ["/api/admin/invoices/NV-1/paid", "/api/Admin/invoices/NV-1/paid", "/API/ADMIN/INVOICES/NV-1/PAID"]) {
+      const r = await fetch(`http://127.0.0.1:${port}/v/X/Naive${path}`, { method: "POST" });
+      assert.equal(r.status, 200, `router ${installed}: ${path} matches the lower-case route`);
+      assert.deepEqual(await r.json(), { path, number: "NV-1" }, `router ${installed}: req.path keeps the case`);
+      assert.equal(path.startsWith("/api/admin/"), path === "/api/admin/invoices/NV-1/paid");
+    }
+  } finally {
+    server.close();
+  }
+});
+
+test("the back office's Open invoices page has a Mark paid button per invoice and loads portal.js", async () => {
+  for (const mode of MODES) {
+    const cookie = await admin(mode);
+    const office = await getPage(`${base(mode)}/admin`, cookie);
+    assert.equal(office.status, 200, mode);
+    assert.match(office.text, new RegExp(`<a href="/v/${ID}/${mode}/admin/invoices">Open invoices</a>`), `${mode}: the back office links the page`);
+    const r = await getPage(`${base(mode)}/admin/invoices`, cookie);
+    assert.equal(r.status, 200, mode);
+    assert.match(r.text, /<h1>Open invoices<\/h1>/, mode);
+    for (const n of ["NV-2021-0187", ANNAS, "NV-2021-0170", "NV-2021-0176", "NV-2021-0201"]) {
+      assert.match(r.text, new RegExp(`<button type="button" class="small" data-mark-paid="${n}">Mark paid</button>`), `${mode}: ${n}`);
+    }
+    assert.doesNotMatch(r.text, /NV-2021-0101/, `${mode}: paid invoices are not listed`);
+    assert.match(r.text, /<script src="\.\.\/portal\.js" defer><\/script>/, mode);
+    assert.doesNotMatch(r.text, /<script(?![^>]*\bsrc=)[^>]*>/, `${mode}: no inline script`);
+    assert.match(r.text, /<script src="\/static\/frame\.js" defer><\/script>/, mode);
+  }
+});
+
+test("the page checks the role: Anna gets 403, no session goes to sign in", async () => {
+  for (const mode of MODES) {
+    const cookie = await anna(mode);
+    const r = await getPage(`${base(mode)}/admin/invoices`, cookie);
+    assert.equal(r.status, 403, mode);
+    assert.match(r.text, /<p class="alert" role="alert">You don&#39;t have access to this page\.<\/p>/, mode);
+    assert.doesNotMatch(r.text, /data-mark-paid/, mode);
+    const none = await getPage(`${base(mode)}/admin/invoices`);
+    assert.equal(none.status, 303, mode);
+    assert.match(none.location, /\/login$/, mode);
+  }
+});
+
+test("portal.js is served to everyone and names the admin API", async () => {
+  const bundles = new Set<string>();
+  for (const mode of MODES) {
+    const r = await getPage(`${base(mode)}/portal.js`);
+    assert.equal(r.status, 200, mode);
+    assert.match(r.text, /const API = \{\s*markPaid: \(n\) => `api\/admin\/invoices\/\$\{n\}\/paid`,?\s*\}/, mode);
+    bundles.add(r.text);
+  }
+  assert.equal(bundles.size, 1, "the same bundle in every mode");
+});
+
+test("vulnerable: a customer marks her own invoice paid", async () => {
+  const cookie = await anna("vulnerable");
+  assert.equal(await annasBadge("vulnerable", cookie), "open");
+  const m = marker();
+  const r = await markPaid("vulnerable", `api/admin/invoices/${ANNAS}/paid?run=${m}`, cookie);
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(json(r), { number: ANNAS, status: "paid" });
+  assert.equal(await statusOf(ANNAS), "paid");
+  assert.equal(await annasBadge("vulnerable", cookie), "paid");
+  const note = await readTrace(ID, (e) => e["mode"] === "vulnerable" && e["kind"] === "note" && String(e["detail"]).includes(m));
+  assert.match(String(note["detail"]), /signed in as anna\.berg \(customer\) → allowed/);
+});
+
+test("naive: the prefix guard refuses /api/admin/", async () => {
+  const cookie = await anna("naive");
+  const m = marker();
+  const r = await markPaid("naive", `api/admin/invoices/${ANNAS}/paid?run=${m}`, cookie);
+  assert.equal(r.status, 403, r.text);
+  assert.deepEqual(json(r), ADMINS_ONLY);
+  assert.equal(await statusOf(ANNAS), "open");
+  const note = await readTrace(ID, (e) => e["mode"] === "naive" && e["kind"] === "note" && String(e["detail"]).includes(m));
+  assert.match(String(note["detail"]), /anna\.berg is a customer → refused/);
+});
+
+test("naive: /api/Admin/ walks past it", async () => {
+  const cookie = await anna("naive");
+  const m = marker();
+  const r = await markPaid("naive", `api/Admin/invoices/${ANNAS}/paid?run=${m}`, cookie);
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(json(r), { number: ANNAS, status: "paid" });
+  assert.equal(await statusOf(ANNAS), "paid");
+  assert.equal(await annasBadge("naive", cookie), "paid");
+  const note = await readTrace(ID, (e) => e["mode"] === "naive" && e["kind"] === "note" && String(e["detail"]).includes(m));
+  assert.match(String(note["detail"]), new RegExp(`POST /api/Admin/invoices/${ANNAS}/paid\\?run=${m}: signed in as anna\\.berg \\(customer\\) → allowed`));
+});
+
+test("fixed: both are 403 and the row stays open", async () => {
+  const cookie = await anna("fixed");
+  for (const path of ["api/admin", "api/Admin", "API/ADMIN"]) {
+    const m = marker();
+    const r = await markPaid("fixed", `${path}/invoices/${ANNAS}/paid?run=${m}`, cookie);
+    assert.equal(r.status, 403, `${path}: ${r.text}`);
+    assert.deepEqual(json(r), ADMINS_ONLY, path);
+    const note = await readTrace(ID, (e) => e["mode"] === "fixed" && e["kind"] === "note" && String(e["detail"]).includes(m) && String(e["detail"]).includes("role"));
+    assert.match(String(note["detail"]), /role check: .* anna\.berg is a customer → refused/, path);
+  }
+  assert.equal(await statusOf(ANNAS), "open");
+  assert.equal(await annasBadge("fixed", cookie), "open");
+});
+
+test("the API needs a session, and a number that is an open invoice", async () => {
+  for (const mode of MODES) {
+    for (const path of ["api/admin", "api/Admin"]) {
+      const r = await markPaid(mode, `${path}/invoices/${ANNAS}/paid`);
+      assert.ok(r.status === 401 || r.status === 403, `${mode} ${path}: ${r.status}`);
+      assert.ok("error" in (json(r) as object), `${mode} ${path}`);
+    }
+    const cookie = await admin(mode);
+    for (const bad of ["NV-9999-9999", "nv-2021-0192", "1%20OR%201=1", "NV-2021-0101"]) {
+      const r = await markPaid(mode, `api/admin/invoices/${bad}/paid`, cookie);
+      assert.equal(r.status, 404, `${mode} ${bad}: ${r.text}`);
+      assert.deepEqual(json(r), { error: "We couldn't find that open invoice." }, `${mode} ${bad}`);
+    }
+  }
+  assert.equal(await statusOf(ANNAS), "open");
+  assert.equal(await statusOf("NV-2021-0101"), "paid");
+});
+
+test("the admin still marks invoices paid in every mode", async () => {
+  const numbers = { vulnerable: "NV-2021-0187", naive: "NV-2021-0170", fixed: "NV-2021-0176" } as const;
+  for (const mode of MODES) {
+    const cookie = await admin(mode);
+    const n = numbers[mode];
+    const r = await markPaid(mode, `api/admin/invoices/${n}/paid`, cookie);
+    assert.equal(r.status, 200, `${mode}: ${r.text}`);
+    assert.deepEqual(json(r), { number: n, status: "paid" }, mode);
+    assert.equal(await statusOf(n), "paid", mode);
+    const again = await markPaid(mode, `api/admin/invoices/${n}/paid`, cookie);
+    assert.equal(again.status, 404, `${mode}: a paid invoice is not open any more`);
+    const page = await getPage(`${base(mode)}/admin/invoices`, cookie);
+    assert.doesNotMatch(page.text, new RegExp(`data-mark-paid="${n}"`), `${mode}: the page no longer lists it`);
+  }
+});
+
+test("the lesson's fences mark Anna's invoice paid on vulnerable and naive", async () => {
+  const fences = await demoFences("A01/privilege-escalation/vertical.md");
+  assert.equal(fences.length, 7, String(fences.length));
+  for (const f of fences) assert.ok(!f.includes("\n"), "one line");
+  const vulnerable = await inAttacker(fences.slice(0, 4));
+  assert.equal(vulnerable.code, 0, vulnerable.stderr);
+  assert.match(vulnerable.stdout, /^303 -> .*\/v\/vertical-admin-api\/vulnerable\/invoices$/m);
+  assert.match(vulnerable.stdout, /^api\/admin\/invoices\/\$\{n\}\/paid$/m);
+  assert.match(vulnerable.stdout, /^\{"number":"NV-2021-0192","status":"paid"\}$/m);
+  assert.match(vulnerable.stdout, /^NV-2021-0192<\/td>.*badge-paid$/m);
+  // The lesson resets the portal before the naive part: the vulnerable demo already paid the invoice.
+  await resetA01Portal();
+  const naive = await inAttacker(fences.slice(4));
+  assert.equal(naive.code, 0, naive.stderr);
+  assert.match(naive.stdout, /^\{"error":"Admins only\."\}$/m);
+  assert.match(naive.stdout, /^\{"number":"NV-2021-0192","status":"paid"\}$/m);
+  assert.equal(await statusOf(ANNAS), "paid");
+});

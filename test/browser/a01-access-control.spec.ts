@@ -3,8 +3,11 @@ import { demoFences, inAttacker, portalSql, resetA01Portal } from "../stack/help
 import { play } from "./victim-cases.ts";
 import type { Case, Step } from "./victim-cases.ts";
 
-/** A case, and the lesson's attacker-terminal fences to run (in one shell) before its steps. */
-type A01Case = Case & { attacker?: string[] };
+/**
+ * A case, and the lesson's attacker-terminal fences to run (in one shell) before its steps, with a
+ * line their output must have (`prints`). `name` tells apart two cases of one variant and mode.
+ */
+type A01Case = Case & { name?: string; attacker?: { run: string[]; prints: RegExp } };
 
 /** Signs in on the portal's login page as Anna, the attacker of the A01 lessons; she lands on My invoices. */
 const ANNA: Step = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, anna\.berg/ } };
@@ -27,6 +30,18 @@ const ERIK_WITH = (secret: string, shows: Step["shows"] & object): Step[] => [
 ];
 const ERIK_IN: Step["shows"] & object = { selector: "h1", text: /Welcome back, erik\.lund/ };
 const REFUSED: Step["shows"] & object = { selector: "p.alert", text: /Invalid username or password/ };
+const PASSWORD_CHANGED = /^Your password has been changed\.$/m;
+
+/**
+ * vertical-admin-api's fences: [0] Anna's jar sign-in, [2] the admin API on Vulnerable, [4] the naive
+ * sign-in, [6] the `api/Admin/` bypass.
+ */
+const VERTICAL = await demoFences("A01/privilege-escalation/vertical.md");
+/** Anna's invoice row's status badge on My invoices. */
+const ANNAS_BADGE = (text: RegExp): Step["shows"] & object => ({ selector: 'tr:has-text("NV-2021-0192") .badge', text });
+/** In a case's attacker lines and trace lines, replaced with a value unique to each test (the trace history is never cleared). */
+const RUN = "RUN-MARKER";
+const MARKED_PAID =/^\{"number":"NV-2021-0192","status":"paid"\}$/m;
 
 /** One table for the A01 lessons: each variant task adds its rows. Every case starts from the seed. */
 const CASES: A01Case[] = [
@@ -78,7 +93,7 @@ const CASES: A01Case[] = [
     variant: "horizontal-password",
     target: "portal",
     mode: "vulnerable",
-    attacker: [HORIZONTAL[0]!, HORIZONTAL[2]!],
+    attacker: { run: [HORIZONTAL[0]!, HORIZONTAL[2]!], prints: PASSWORD_CHANGED },
     steps: [ANNA, PASSWORD_PAGE, ...ERIK_WITH("taken-over-1", ERIK_IN)],
     landing: ERIK_IN,
   },
@@ -86,7 +101,7 @@ const CASES: A01Case[] = [
     variant: "horizontal-password",
     target: "portal",
     mode: "naive",
-    attacker: [HORIZONTAL[5]!, HORIZONTAL[6]!],
+    attacker: { run: [HORIZONTAL[5]!, HORIZONTAL[6]!], prints: PASSWORD_CHANGED },
     steps: [ANNA, PASSWORD_PAGE, ...ERIK_WITH("taken-over-2", ERIK_IN)],
     landing: ERIK_IN,
   },
@@ -95,11 +110,50 @@ const CASES: A01Case[] = [
     target: "portal",
     mode: "fixed",
     // The naive fences against Fixed: the change goes to Anna's own account, so she signs in with taken-over-2.
-    attacker: [HORIZONTAL[5]!, HORIZONTAL[6]!].map((f) => f.replaceAll("/naive/", "/fixed/")),
+    attacker: { run: [HORIZONTAL[5]!, HORIZONTAL[6]!].map((f) => f.replaceAll("/naive/", "/fixed/")), prints: PASSWORD_CHANGED },
     steps: [{ ...ANNA, fill: { customer: "anna.berg", secret: "taken-over-2" } }, PASSWORD_PAGE, ...ERIK_WITH("taken-over-2", REFUSED)],
     landing: REFUSED,
     absent: ["text=Welcome back, erik.lund"],
     trace: [/WHERE id = \$1/],
+  },
+  {
+    variant: "vertical-admin-api",
+    target: "portal",
+    mode: "vulnerable",
+    attacker: { run: [VERTICAL[0]!, VERTICAL[2]!], prints: MARKED_PAID },
+    steps: [ANNA, { goto: "invoices", shows: ANNAS_BADGE(/paid/) }],
+    landing: ANNAS_BADGE(/paid/),
+  },
+  {
+    variant: "vertical-admin-api",
+    target: "portal",
+    mode: "naive",
+    attacker: { run: [VERTICAL[4]!, VERTICAL[6]!], prints: MARKED_PAID },
+    steps: [ANNA, { goto: "invoices", shows: ANNAS_BADGE(/paid/) }],
+    landing: ANNAS_BADGE(/paid/),
+  },
+  {
+    variant: "vertical-admin-api",
+    target: "portal",
+    mode: "fixed",
+    // The naive fences against Fixed: the bypass meets the route's own role check. The marker in the
+    // query tells this test's trace note from earlier ones.
+    attacker: { run: [VERTICAL[4]!, `${VERTICAL[6]!}?run=${RUN}`].map((f) => f.replaceAll("/naive/", "/fixed/")), prints: /^\{"error":"Admins only\."\}$/m },
+    steps: [ANNA, { goto: "invoices", shows: ANNAS_BADGE(/open/) }],
+    landing: ANNAS_BADGE(/open/),
+    trace: [new RegExp(`role check: POST /api/Admin/invoices/NV-2021-0192/paid\\?run=${RUN}: anna\\.berg is a customer → refused`)],
+  },
+  {
+    variant: "vertical-admin-api",
+    target: "portal",
+    mode: "vulnerable",
+    name: "the admin marks an invoice paid",
+    steps: [
+      { fill: { customer: "admin", secret: "nordvik-admin-demo-only" }, submit: "button[type=submit]", shows: { selector: ".greeting", text: /Welcome back, admin/ } }, // secret-scan:allow
+      { goto: "admin/invoices", shows: { selector: "h1", text: /Open invoices/ } },
+      { submit: 'button[data-mark-paid="NV-2021-0187"]', shows: { selector: 'tr:has-text("NV-2021-0187") .badge', text: /paid/ } },
+    ],
+    landing: { selector: "[data-office-status]", text: /NV-2021-0187 is marked paid\./ },
   },
 ];
 
@@ -108,19 +162,21 @@ test.beforeEach(resetA01Portal);
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
   for (const c of CASES) {
-    test(`${c.variant} (${c.mode}) lands where the lesson says and fits the Victim pane at ${width}×${height}`, async ({ page }) => {
+    test(`${c.variant} (${c.mode}${c.name ? `, ${c.name}` : ""}) lands where the lesson says and fits the Victim pane at ${width}×${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      const mark = `m${Date.now()}x${width}`;
+      const marked = (s: string) => s.replaceAll(RUN, mark);
       if (c.attacker) {
-        const r = await inAttacker(c.attacker);
+        const r = await inAttacker(c.attacker.run.map(marked));
         expect(r.code, r.stderr).toBe(0);
-        expect(r.stdout).toMatch(/^Your password has been changed\.$/m);
+        expect(r.stdout).toMatch(c.attacker.prints);
       }
-      await play(page, c);
+      await play(page, { ...c, ...(c.trace ? { trace: c.trace.map((t) => new RegExp(marked(t.source), t.flags)) } : {}) });
     });
   }
 }
 
 test("the A01 case table is valid", () => {
-  expect(new Set(CASES.map((c) => `${c.variant}/${c.mode}`)).size).toBe(CASES.length);
+  expect(new Set(CASES.map((c) => `${c.variant}/${c.mode}/${c.name ?? ""}`)).size).toBe(CASES.length);
   for (const c of CASES) for (const s of c.steps) if (s.submit !== undefined || s.goto !== undefined) expect(s.shows, `${c.variant}/${c.mode}: a page-loading step says what it shows`).toBeDefined();
 });

@@ -286,22 +286,24 @@ function nordvik_counter_add(string $scope, string $key, int $windowSeconds): in
  * Checks and records an attempt for `$key` in one step, under one lock, so parallel requests can't all
  * pass a check that only one of them should: with fewer than `$limit` attempts in the last
  * `$windowSeconds`, it records this one and returns the new count; at the limit it returns null (refuse).
- * A key the counter can't track (beyond the cap) is refused when `$failClosed`, else let through
- * unrecorded (0). Account-keyed scopes fail closed: real staff are always tracked, so only made-up IDs
- * can land there, and then they lock like a real one would. Address-keyed scopes fail open: refusing
- * would lock out a shared address (the gateway's) for everyone. A correct password gives the attempt
- * back with nordvik_counter_release.
+ * A key the counter can't track (beyond the 500 non-staff keys) is let through unrecorded: 0. Real
+ * staff are always tracked, so they always count. The cost, which the lessons state: after a flood of
+ * 500 made-up IDs in the window, a further made-up ID is no longer counted, so an attacker can tell a
+ * real account (locks after `$limit` failures) from a made-up one (never locks) at about `$limit` + 1
+ * requests per candidate, and locks the real account doing so. Refusing such keys instead would be a
+ * one-request oracle, so no bounded counter can make the two look alike; a per-source limit is what
+ * makes the flood expensive. A correct password gives the attempt back with nordvik_counter_release.
  */
-function nordvik_counter_reserve(string $scope, string $key, int $windowSeconds, int $limit, bool $failClosed): ?int
+function nordvik_counter_reserve(string $scope, string $key, int $windowSeconds, int $limit): ?int
 {
     $now = round(microtime(true), 3);
     $since = $now - $windowSeconds;
     $refused = -1;
-    $count = nordvik_counter_locked($scope, true, static function (array $data) use ($key, $now, $since, $limit, $failClosed, $refused): array {
+    $count = nordvik_counter_locked($scope, true, static function (array $data) use ($key, $now, $since, $limit, $refused): array {
         $kept = nordvik_counter_prune($data, $since);
         $slot = nordvik_counter_slot($kept, $key);
         if ($slot === null) {
-            return [$failClosed ? $refused : 0, $kept];
+            return [0, $kept];
         }
         $times = $kept[$slot] ?? [];
         if (count($times) >= $limit) {

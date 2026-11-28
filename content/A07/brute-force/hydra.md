@@ -131,7 +131,7 @@ $account = static fn (string $staff): string => strtolower($staff);
 and reserves the attempt before the password is checked, refusing once there are five in 15 minutes:
 
 ```php
-$throttle = static fn (Request $req, string $staff): ?Response => nordvik_counter_reserve($scope, $account($staff), 900, 5, true) === null
+$throttle = static fn (Request $req, string $staff): ?Response => nordvik_counter_reserve($scope, $account($staff), 900, 5) === null
     ? nordvik_sso_login_page($req, 'This account is locked for 15 minutes after too many failed sign-ins.', 429, false)
     : null;
 ```
@@ -150,13 +150,18 @@ $passed = static fn (Request $req, string $staff) => nordvik_counter_release($sc
   failure is a race: forty guesses sent at once all read "0 failures" and all get a password check.
   `nordvik_counter_reserve` checks the count and records the attempt under one file lock, before
   the slow bcrypt check, so at most five guesses are ever checked.
-- **The same page whether or not the account exists.** A made-up staff ID locks the same way. The
-  counter keeps only so many made-up IDs; one it cannot keep counts as locked, so even after a flood
-  of made-up IDs the lock page never tells a real account from a made-up one. Real staff are always
-  counted, so the flood never locks them out.
+- **The same page whether or not the account exists.** A made-up staff ID locks the same way, with
+  the same page. There is a limit to this: the counter keeps at most 500 made-up IDs per 15 minutes
+  (it has to stay small), while the twelve real staff are always counted. After a flood of 500
+  made-up IDs, a further unknown ID is no longer counted: it gets "Wrong staff ID or password."
+  however often it is tried, while a real account still locks after five. An attacker can probe that
+  at about six requests per candidate ID, and locks the real account doing so. No counter of bounded
+  size can make unknown IDs behave exactly like real ones; what makes the flood expensive is a limit
+  per source.
 - **Advice beyond this fix: limit per source as well, from the socket only.** `fixed.php` limits per
-  account only. A second, looser limit per address (in a counter of its own) catches one machine
-  trying many accounts, which is password spraying. Take the address from the connection
+  account only; the next lesson, password spraying, adds the limit per source. A second, looser limit
+  per address (in a counter of its own) catches one machine trying many accounts or flooding the
+  counter with made-up IDs. Take the address from the connection
   (`REMOTE_ADDR`), or from `X-Forwarded-For` only when the request came from your own proxy, and
   then the value your proxy added (the last one), never the first.
 - **What it costs.** A hard lockout is a denial of service for Linnea: anyone who knows her staff ID

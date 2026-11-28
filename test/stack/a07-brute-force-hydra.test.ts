@@ -184,17 +184,25 @@ test("fixed: a right password does not count as a failure", async () => {
   assert.equal((await guess("fixed", LINNEA.username, LINNEA.secret)).status, 429, "now locked");
 });
 
-test("fixed: after a flood of made-up staff IDs, an unknown ID gets the same lock page as a locked real one", async () => {
-  const maja = A07_STAFF.find((s) => s.username === "maja.lindqvist")!;
-  for (let i = 1; i <= 5; i++) await guess("fixed", maja.username, `wrong-${i}`);
-  const lockedReal = await guess("fixed", maja.username, maja.secret);
-  assert.equal(lockedReal.status, 429);
+test("fixed: past the counter's 500 made-up IDs, an unknown ID is no longer counted, while a real one still locks", async () => {
+  // The lesson says so: a bounded counter can't keep every made-up ID. Past the cap an unknown ID is
+  // answered as a plain wrong password and never locks; real staff are always counted.
   const flood = await intranetExec("require '/var/www/src/app.php'; for ($i = 0; $i < 600; $i++) { nordvik_counter_add('brute-force-hydra-fixed', 'junk-' . $i, 900); }");
   assert.equal(flood.code, 0, flood.stderr);
-  const unknown = await guess("fixed", "nobody.new", "anything");
-  assert.equal(unknown.status, 429, "an ID the counter cannot track counts as locked");
-  assert.equal(unknown.text, lockedReal.text, "so the lock tells real accounts from made-up ones apart in no state");
-  await intranetSignIn(intranetBase(ID, "fixed"), LINNEA.username, LINNEA.secret);
+  const trace = await traceCursor(ID, "intranet", "fixed");
+  const maja = A07_STAFF.find((s) => s.username === "maja.lindqvist")!;
+  const wrongReal = await guess("fixed", maja.username, "wrong-1");
+  assert.equal(wrongReal.status, 200, "an unlocked real account: a wrong password");
+  for (let i = 1; i <= 7; i++) {
+    const r = await guess("fixed", "nobody.new", `wrong-${i}`);
+    assert.equal(r.status, 200, `unknown guess ${i}: uncounted, a plain wrong password`);
+    assert.equal(r.text, wrongReal.text, "the same page as a wrong password for a real account");
+  }
+  await trace.next((e) => e["mode"] === "fixed" && e["detail"] === "failed sign-ins for nobody.new: not counted");
+  for (let i = 1; i <= 5; i++) assert.equal((await guess("fixed", LINNEA.username, `wrong-${i}`)).status, 200, `Linnea guess ${i}`);
+  const locked = await guess("fixed", LINNEA.username, LINNEA.secret);
+  assert.equal(locked.status, 429, "a real account still counts and locks after five");
+  assert.ok(locked.text.includes(LOCKED));
 });
 
 test("a throttled answer is not a hydra hit", async () => {

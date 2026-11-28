@@ -237,10 +237,10 @@ test("a reservation checks and records an attempt in one step, and a release giv
   const code = [
     "require '/var/www/src/app.php';",
     "$out = [];",
-    "for ($i = 0; $i < 7; $i++) { $out[] = nordvik_counter_reserve('sso-test-rsv', 'linnea.forsberg', 60, 5, true); }",
+    "for ($i = 0; $i < 7; $i++) { $out[] = nordvik_counter_reserve('sso-test-rsv', 'linnea.forsberg', 60, 5); }",
     "nordvik_counter_release('sso-test-rsv', 'linnea.forsberg');",
     "$out[] = nordvik_counter_count('sso-test-rsv', 'linnea.forsberg', 60);",
-    "$out[] = nordvik_counter_reserve('sso-test-rsv', 'linnea.forsberg', 60, 5, true);",
+    "$out[] = nordvik_counter_reserve('sso-test-rsv', 'linnea.forsberg', 60, 5);",
     "nordvik_counter_release('sso-test-rsv', 'nobody-ever');",
     "echo json_encode($out);",
   ].join(" ");
@@ -249,20 +249,20 @@ test("a reservation checks and records an attempt in one step, and a release giv
   assert.deepEqual(JSON.parse(r.stdout), [1, 2, 3, 4, 5, null, null, 4, 5], "five reserved, then refused; a release frees one; releasing an unknown key is harmless");
 });
 
-test("beyond the key cap an untracked key is refused where the scope fails closed, and let through (unrecorded) where it fails open", async () => {
+test("beyond the key cap an untracked key is let through uncounted; real staff and tracked keys still count", async () => {
   const code = [
     "require '/var/www/src/app.php';",
     "for ($i = 0; $i < 600; $i++) { nordvik_counter_add('sso-test-cap', 'junk-' . $i, 60); }",
-    "echo json_encode([",
-    "nordvik_counter_reserve('sso-test-cap', 'nobody.new', 60, 5, true),",
-    "nordvik_counter_reserve('sso-test-cap', 'nobody.new', 60, 5, false),",
-    "nordvik_counter_reserve('sso-test-cap', 'linnea.forsberg', 60, 5, true),",
-    "nordvik_counter_reserve('sso-test-cap', 'junk-0', 60, 5, true),",
-    "]);",
+    "$out = [];",
+    "for ($i = 0; $i < 7; $i++) { $out[] = nordvik_counter_reserve('sso-test-cap', 'nobody.new', 60, 5); }",
+    "$out[] = nordvik_counter_count('sso-test-cap', 'nobody.new', 60);",
+    "$out[] = nordvik_counter_reserve('sso-test-cap', 'linnea.forsberg', 60, 5);",
+    "$out[] = nordvik_counter_reserve('sso-test-cap', 'junk-0', 60, 5);",
+    "echo json_encode($out);",
   ].join(" ");
   const r = await intranetExec(code);
   assert.equal(r.code, 0, r.stdout + r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout), [null, 0, 1, 2], "untracked: refused (closed) or 0 (open); real staff and tracked keys count as ever");
+  assert.deepEqual(JSON.parse(r.stdout), [0, 0, 0, 0, 0, 0, 0, 0, 1, 2], "untracked: never refused, never recorded; real staff and tracked keys count as ever");
 });
 
 test("the handler's success hook runs only after the right password", async () => {

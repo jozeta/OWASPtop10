@@ -51,6 +51,8 @@ test("loginPage renders a notice above the form", () => {
 test("loginPage shows a notice in place of the tagline, so the page still fits the pane", () => {
   assert.match(loginPage({ base: "" }), /Track your orders/);
   assert.doesNotMatch(loginPage({ base: "" }, undefined, new Safe("Signed out.")), /Track your orders/);
+  // Notice and alert together: the app never renders this page (the sign-in form posts without a
+  // msg), so this only pins that the view itself copes with both.
   const failed = loginPage({ base: "" }, "Invalid username or password.", new Safe("Signed out."));
   assert.match(failed, /class="notice"/);
   assert.match(failed, /role="alert">Invalid username or password\./);

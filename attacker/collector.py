@@ -79,7 +79,9 @@ p {{ color: #b0a993; }}
 </html>
 """
 
-lock = threading.Lock()
+# Reentrant: append() holds it while trim calls tail(). Readers take it too, so a request never reads
+# the log while a trim has truncated it and not yet rewritten it.
+lock = threading.RLock()
 
 
 def clean(value):
@@ -89,11 +91,12 @@ def clean(value):
 
 def tail(count):
     """The last `count` lines of the log (the file is capped, so this reads at most MAX_LOG_BYTES)."""
-    try:
-        with open(LOG, encoding="utf-8", errors="replace") as f:
-            return [line.rstrip("\n") for line in deque(f, maxlen=count)]
-    except FileNotFoundError:
-        return []
+    with lock:
+        try:
+            with open(LOG, encoding="utf-8", errors="replace") as f:
+                return [line.rstrip("\n") for line in deque(f, maxlen=count)]
+        except FileNotFoundError:
+            return []
 
 
 def append(line):

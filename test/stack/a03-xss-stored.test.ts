@@ -49,6 +49,13 @@ test("a review is validated: stars 1-5, 1-500 characters, a numeric product", as
     await res.text();
   }
   assert.equal((await post("vulnerable", { nickname: "a", review: "x".repeat(500), stars: "3" })).status, 303);
+  // The nickname column holds 255 characters: a longer one is a clean 400 in every mode, not a 500.
+  for (const mode of ["vulnerable", "naive", "fixed"]) {
+    const res = await post(mode, { nickname: "n".repeat(256), review: "ok", stars: "3" });
+    assert.equal(res.status, 400, mode);
+    assert.match(await res.text(), /Nicknames can have at most (255|24) characters\./, mode);
+  }
+  assert.equal((await post("naive", { nickname: "n".repeat(255), review: "ok", stars: "3" })).status, 303);
   const bad = await getQuery(`${base("vulnerable")}/product/abc`, {});
   assert.ok(bad.status === 404 || bad.status === 400, String(bad.status));
   const missing = await getQuery(`${base("vulnerable")}/product/9999`, {});
@@ -82,6 +89,10 @@ test("naive: the text is escaped, but a nickname is not, and its length isn't ch
   assert.match(out.stdout, /^303 ->/);
   const after = await page("naive");
   assert.ok(after.text.includes("<b><img src=x onerror="), "the nickname comes back raw");
+  // The same stored nickname is text in Fixed.
+  const fixed = await page("fixed");
+  assert.ok(fixed.text.includes("<b>&lt;img src=x onerror="), "Fixed shows the curl nickname escaped inside <b>");
+  assert.ok(!fixed.text.includes("<b><img"), "no raw tag in Fixed");
 });
 
 test("fixed: both are escaped, a long nickname is refused, and a strict CSP is sent", async () => {

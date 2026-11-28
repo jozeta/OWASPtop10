@@ -37,7 +37,7 @@ export function supportRouter(deps: ShopDeps, render: RenderMessage, opts: Suppo
   const sf = createStorefront(deps, {
     cookie: opts.cookie,
     ...(opts.csp !== undefined ? { csp: opts.csp } : {}),
-    links: [{ href: "/support", label: "Support" }],
+    links: [{ href: "/support", label: "Contact support" }],
     officeLinks: [{ href: "/admin/support", label: "Support" }],
   });
   const note = (detail: string) => deps.trace({ variant: deps.variant, mode: deps.mode, kind: "note", detail });

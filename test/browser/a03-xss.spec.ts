@@ -46,7 +46,7 @@ const CASES: Case[] = [
   { variant: "xss-reflected", target: "shop", mode: "vulnerable", steps: [{ openLink: 0, shows: { selector: "h1", text: NOTICE } }], landing: { selector: "h1", text: NOTICE } },
   { variant: "xss-reflected", target: "shop", mode: "naive", steps: [SEARCH(IMG, /<img/)], landing: { selector: "h1", text: /<img src=x/ }, absent: ["main img[src='x']"] },
   { variant: "xss-reflected", target: "shop", mode: "naive", steps: [SEARCH(BREAKOUT, NOTICE)], landing: { selector: "h1", text: NOTICE } },
-  { variant: "xss-reflected", target: "shop", mode: "fixed", steps: [SEARCH(IMG)], landing: { selector: "h1", text: /<img src=x/ }, absent: ["main img", "main script:not([src]):not([type])"] },
+  { variant: "xss-reflected", target: "shop", mode: "fixed", steps: [SEARCH(IMG)], landing: { selector: "h1", text: /<img src=x/ }, absent: ["img[src='x']", "main script:not([src]):not([type])"] },
   { variant: "xss-reflected", target: "shop", mode: "fixed", steps: [SEARCH(BREAKOUT)], landing: { selector: "h1", text: /";document\.querySelector/ }, absent: ["main img"] },
   { variant: "xss-stored", target: "shop", mode: "vulnerable", steps: [REVIEW(REVIEW_IMG, STOCK_NOTICE)], landing: { selector: ".stock", text: STOCK_NOTICE } },
   { variant: "xss-stored", target: "shop", mode: "naive", steps: [REVIEW(REVIEW_IMG, /In stock/)], landing: { selector: ".stock", text: /In stock/ }, absent: [".reviews img"] },
@@ -117,6 +117,8 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
 }
 
 test("the A03 XSS case table is valid", () => {
-  expect(new Set(CASES.map((c) => JSON.stringify([c.variant, c.mode, c.steps]))).size).toBe(CASES.length);
+  // JSON.stringify drops a RegExp (it becomes {}), so the replacer turns each one into its source text.
+  const key = (c: Case) => JSON.stringify([c.variant, c.mode, c.steps, c.landing, c.absent], (_k, v: unknown) => (v instanceof RegExp ? String(v) : v));
+  expect(new Set(CASES.map(key)).size).toBe(CASES.length);
   for (const c of CASES) for (const s of c.steps) if (s.submit !== undefined || s.goto !== undefined || s.openLink !== undefined) expect(s.shows, `${c.variant}/${c.mode}: a page-loading step says what it shows`).toBeDefined();
 });

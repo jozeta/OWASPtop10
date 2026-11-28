@@ -161,13 +161,14 @@ test("victim-bot and victim-link fences are commands, checked when the lesson is
 });
 
 test("a victim-link must be one relative line", () => {
-  for (const text of ["//evil.example/x", "/login", "", "https://evil.example/", "javascript:alert", "login\nmore", "a".repeat(2049)]) {
+  for (const text of ["//evil.example/x", "/login", "", "https://evil.example/", "javascript:alert", "login\nmore", "a".repeat(2049), " //evil.example/x", " /login", "\u0001//evil.example/x"]) {
     assert.throws(() => parseDemo("```victim-link\n" + text + "\n```"), contentError(/victim-link must be a relative path/), JSON.stringify(text.slice(0, 20)));
   }
   for (const text of ["login\tmore", "login\\x"]) assert.throws(() => parseDemo("```victim-link\n" + text + "\n```"), contentError(/victim-link must be a relative path/));
   assert.equal(parseDemo("```victim-link\nsearch?q=<img src=x>\n```").steps[1]!.commands[0]!.text, "search?q=<img src=x>");
   assert.equal(parseDemo("```victim-link\nlogin?next=http://x\n```").steps[1]!.commands[0]!.text, "login?next=http://x");
   // A colon after "#" is data, a scheme before it is still refused.
+  assert.equal(parseDemo("```victim-link\nstores#city=<img src=x onerror=alert(1)>\n```").steps[1]!.commands[0]!.text, "stores#city=<img src=x onerror=alert(1)>");
   assert.equal(parseDemo("```victim-link\nstores#city=a: b\n```").steps[1]!.commands[0]!.text, "stores#city=a: b");
   assert.throws(() => parseDemo("```victim-link\njavascript:alert(1)#x\n```"), contentError(/victim-link must be a relative path/));
 });

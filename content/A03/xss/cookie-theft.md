@@ -93,10 +93,11 @@ admin-reads-support
 tail -n 3 ~/collector.log
 ```
 
-The last line is a `POST /c` with the customer list: `admin@nordvik.example erik.lund@nordvik.example …`.
+One line in the log is a `POST /c` with the customer list: `admin@nordvik.example erik.lund@nordvik.example …`.
 
-**3. Fixed.** Switch to *Fixed* (press `3`) and repeat both messages. Sign in as `admin` in the Victim
-pane and open the Support inbox: the messages, including the ones posted in the other modes, show as
+**3. Fixed.** Switch to *Fixed* (press `3`) and repeat both messages. The Send and Run buttons above act
+in the mode you are in now. Sign in as `admin` (password `nordvik-admin-demo-only`) in the Victim pane
+and open the Support inbox: the messages, including the ones posted in the other modes, show as
 text. Run the admin again: nothing new reaches the collector. Reset the shop to remove the posted
 messages.
 

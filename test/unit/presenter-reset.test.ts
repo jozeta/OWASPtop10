@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { MAX_RESET_BUDGET_MS, RESET_BUDGET_PER_SERVICE_MS, createResetClient, resetBudgetMs } from "../../presenter/src/reset.ts";
 import { createPublicApp } from "../../presenter/src/app.ts";
 import { loadConfig } from "../../presenter/src/config.ts";
+import { presenterProbes } from "../../presenter/src/health.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { FIXTURE_CONTENT, ROOT_PACKAGE_JSON, VARS, listen, makeDeps } from "../helpers/presenter.ts";
 
@@ -64,6 +65,23 @@ test("Reset everything also restarts the victim bot, after the shop it visits; n
     f.resetCalls().map((c) => JSON.parse(String(c.init?.body))),
     [{ services: ["mysql", "mongo", "shop"] }, { services: ["mysql", "mongo", "shop", "postgres", "portal", "intranet", "victim"] }],
   );
+});
+
+test("Reset everything also waits for the victim bot's health, and fails if it never answers", async () => {
+  const config = loadConfig({}, ROOT_PACKAGE_JSON);
+  const alsoHealth = presenterProbes(config, ["victim"]);
+  const healthUrl = alsoHealth[0]!.healthUrl;
+  const f = fakeFetch();
+  const reset = createResetClient(RESETTER, config.services, catalog, f.impl, { ...FAST, alsoOnAll: config.resetAllAlso, alsoHealth });
+  await reset({ kind: "all" });
+  assert.ok(f.calls.some((c) => c.url === healthUrl), "polls the victim's health");
+  const down = fakeFetch({ healthy: (url) => url !== healthUrl });
+  const resetDown = createResetClient(RESETTER, config.services, catalog, down.impl, { ...FAST, alsoOnAll: config.resetAllAlso, alsoHealth });
+  await assert.rejects(resetDown({ kind: "all" }), (err: unknown) => (err as { status?: number }).status === 502 && /Victim|victim/.test((err as Error).message));
+  // A lesson reset never waits for the victim.
+  const f2 = fakeFetch({ healthy: (url) => url !== healthUrl });
+  const lesson = createResetClient(RESETTER, config.services, catalog, f2.impl, { ...FAST, alsoOnAll: config.resetAllAlso, alsoHealth });
+  await lesson({ kind: "variant", id: "sqli-auth-bypass" });
 });
 
 test("two overlapping calls: the second rejects with status 409", async () => {

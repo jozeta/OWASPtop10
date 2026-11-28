@@ -187,7 +187,7 @@ test("the victim browser's container reaches the shop and the collector on nordv
 
 interface Inspected {
   Config: { User: string; Labels: Record<string, string> };
-  HostConfig: { ReadonlyRootfs: boolean; CapAdd: string[] | null; CapDrop: string[] | null; SecurityOpt: string[] | null; PortBindings: Record<string, unknown> | null };
+  HostConfig: { Memory: number; PidsLimit: number | null; ReadonlyRootfs: boolean; CapAdd: string[] | null; CapDrop: string[] | null; SecurityOpt: string[] | null; PortBindings: Record<string, unknown> | null };
   NetworkSettings: { Networks: Record<string, unknown> };
 }
 
@@ -207,6 +207,21 @@ test("every running resettable container (the databases included) is read-only, 
     assert.ok(!Object.keys(c.HostConfig.PortBindings ?? {}).length, `${name} publishes ports`);
     assert.deepEqual(Object.keys(c.NetworkSettings.Networks), [nordvikNetwork], `${name} networks`);
   }
+});
+
+test("the victim browser is bounded (1 GiB, 512 processes) and its API listens only on 10.68.0.14", async () => {
+  const [id] = (await compose("ps", "-q", "victim")).stdout.trim().split("\n").filter(Boolean);
+  assert.ok(id, "the victim container is running");
+  const [c] = JSON.parse((await run("docker", ["inspect", id])).stdout) as Inspected[];
+  assert.equal(c!.HostConfig.Memory, 1024 ** 3, "memory limit");
+  assert.equal(c!.HostConfig.PidsLimit, 512, "process limit");
+  // Listening TCP sockets from /proc (the image has no ss): the local address is little-endian hex.
+  const script = `for (const f of ["/proc/net/tcp", "/proc/net/tcp6"]) for (const l of require("fs").readFileSync(f, "utf8").split("\\n").slice(1)) { const p = l.trim().split(/\\s+/); if (p[3] === "0A") console.log(f.endsWith("6") ? "v6:" + p[1] : p[1].split(":")[0].match(/../g).reverse().map((h) => parseInt(h, 16)).join(".") + ":" + parseInt(p[1].split(":")[1], 16)); }`;
+  const r = await compose("exec", "-T", "victim", "node", "-e", script);
+  // Loopback listeners (the forwarders that give Chromium 127.0.0.1:<port> URLs, Docker's DNS) are fine;
+  // anything reachable from the network must be the API on 10.68.0.14 and nothing else.
+  const listeners = r.stdout.trim().split("\n").filter((l) => l && !l.startsWith("127."));
+  assert.deepEqual(listeners, ["10.68.0.14:7002"], `listening sockets: ${listeners.join(", ")}`);
 });
 
 test("the gateway publishes only on 127.0.0.1", async () => {

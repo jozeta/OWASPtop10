@@ -75,7 +75,10 @@ async function runFigure(fig: HTMLElement, button: HTMLButtonElement): Promise<v
   const variant = document.querySelector<HTMLElement>("ol[data-trace][data-variant]")?.dataset["variant"];
   const mode = document.querySelector<HTMLElement>(".victim-panel[data-current-mode]")?.dataset["currentMode"];
   const index = Number(button.dataset["index"]);
-  if (!variant || !mode || !Number.isInteger(index)) return;
+  if (!variant || !mode || !Number.isInteger(index)) {
+    if (status) status.textContent = "Couldn't start the victim: this page doesn't say which variant or mode it is showing.";
+    return;
+  }
 
   button.dataset["running"] = "";
   button.setAttribute("aria-disabled", "true");

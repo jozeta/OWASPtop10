@@ -10,7 +10,7 @@ export type RenderReview = (r: { nickname: string; body: string; stars: number; 
 export interface ReviewOptions {
   /** A Content-Security-Policy for every page of this mode. */
   csp?: string;
-  /** The longest nickname the server accepts; when unset the server does not check the length. */
+  /** The longest nickname the server accepts; when unset only the column's 255 characters are enforced. */
   maxNickname?: number;
 }
 
@@ -18,6 +18,8 @@ const PRODUCT_SQL = "SELECT id, name, price_sek, description FROM products WHERE
 const REVIEWS_SQL = "SELECT nickname, body, stars, created_at FROM reviews WHERE product_id = ? ORDER BY created_at DESC, id DESC LIMIT 2";
 const INSERT_SQL = "INSERT INTO reviews (product_id, nickname, body, stars) VALUES (?, ?, ?, ?)";
 const REVIEWS_SHOWN = 2;
+/** The reviews.nickname column is VARCHAR(255): a longer value is refused, in every mode (input hygiene, not the flaw). */
+const NICKNAME_COLUMN = 255;
 const ID = /^\d{1,4}$/;
 
 const text = (body: unknown, name: string): string => {
@@ -72,8 +74,8 @@ export function reviewsRouter(deps: ShopDeps, render: RenderReview, opts: Review
           ? "A review needs 1 to 500 characters."
           : nickname.length < 1
             ? "Please enter a nickname."
-            : opts.maxNickname !== undefined && nickname.length > opts.maxNickname
-              ? `Nicknames can have at most ${opts.maxNickname} characters.`
+            : nickname.length > (opts.maxNickname ?? NICKNAME_COLUMN)
+              ? `Nicknames can have at most ${opts.maxNickname ?? NICKNAME_COLUMN} characters.`
               : undefined;
     if (problem) {
       const r = await show(req, id, 400, problem);

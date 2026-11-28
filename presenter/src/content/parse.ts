@@ -19,6 +19,8 @@ const VICTIM_LINK_MAX = 2048;
 function checkVictimLink(text: string): boolean {
   if (text === "" || text.length > VICTIM_LINK_MAX) return false;
   if (/[^\S ]|\\/.test(text) || text.startsWith("/")) return false;
+  // Edge spaces and C0 controls are stripped by URL parsers, which would hide a "//host" start.
+  if (text !== text.trim() || [...text].some((ch) => ch.charCodeAt(0) < 0x20)) return false;
   // A scheme ("javascript:") comes before any "?" or "#": a colon in the query or fragment is data.
   return !text.split(/[?#]/)[0]!.includes(":");
 }

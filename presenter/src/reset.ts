@@ -3,6 +3,7 @@
 import type { ServiceInfo } from "./config.ts";
 import type { CatalogEntry } from "./content/load.ts";
 import { checkServices } from "./health.ts";
+import type { Probe } from "./health.ts";
 
 export type ResetScope = { kind: "all" } | { kind: "service"; name: string } | { kind: "variant"; id: string };
 
@@ -54,6 +55,8 @@ export interface ResetClientOptions {
   requestTimeoutMs?: number;
   /** Extra containers the "all" scope restarts last (the victim bot), in this order. */
   alsoOnAll?: string[];
+  /** Health probes the "all" scope also waits for (the victim bot), so "done" means it is back. */
+  alsoHealth?: (Probe & { label?: string })[];
 }
 
 function targetsOf(scope: ResetScope, services: ServiceInfo[], catalog: CatalogEntry[]): ServiceInfo[] {
@@ -93,20 +96,20 @@ export function createResetClient(
   const endpoint = new URL("/reset", resetterUrl).href;
   let running = false;
 
-  async function waitHealthy(targets: ServiceInfo[]): Promise<void> {
+  async function waitHealthy(targets: (Probe & { label?: string })[]): Promise<void> {
     const deadline = Date.now() + healthTimeoutMs;
     for (;;) {
       const status = await checkServices(targets, fetchImpl);
       const down = targets.filter((t) => status[t.name] !== true);
       if (down.length === 0) return;
       if (Date.now() >= deadline) {
-        throw new ResetError(502, `${down.map((t) => t.label).join(", ")} not healthy ${Math.round(healthTimeoutMs / 1000)} s after the reset`);
+        throw new ResetError(502, `${down.map((t) => t.label ?? t.name).join(", ")} not healthy ${Math.round(healthTimeoutMs / 1000)} s after the reset`);
       }
       await new Promise((r) => setTimeout(r, pollMs));
     }
   }
 
-  async function run(targets: ServiceInfo[], extra: string[]): Promise<ResetResult> {
+  async function run(targets: ServiceInfo[], extra: string[], extraHealth: Probe[]): Promise<ResetResult> {
     // Databases before the apps that use them, then the extras; the resetter restarts in this order.
     const names = [...new Set([...targets.flatMap((t) => [...t.resetWith, t.name]), ...extra])];
     const signal = AbortSignal.timeout(opts.requestTimeoutMs ?? resetBudgetMs(names.length));
@@ -136,7 +139,7 @@ export function createResetClient(
     if (!Array.isArray(restarted) || !restarted.every((s) => typeof s === "string")) {
       throw new ResetError(502, "the resetter sent an unexpected answer");
     }
-    await waitHealthy(targets);
+    await waitHealthy([...targets, ...extraHealth]);
     return { restarted };
   }
 
@@ -145,7 +148,8 @@ export function createResetClient(
     if (running) throw new ResetError(409, "Already resetting");
     running = true;
     try {
-      return await run(targets, scope.kind === "all" ? (opts.alsoOnAll ?? []) : []);
+      const all = scope.kind === "all";
+      return await run(targets, all ? (opts.alsoOnAll ?? []) : [], all ? (opts.alsoHealth ?? []) : []);
     } finally {
       running = false;
     }

@@ -9,6 +9,12 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
+    # The victim bot pins playwright exactly: its packages move together, in one pull request.
+    groups:
+      playwright:
+        patterns:
+          - "playwright*"
+          - "@playwright/*"
   # Base images, one entry per Dockerfile directory. Targets that later need a deliberately old
   # image get an `ignore` rule here, with the reason in .claude-standards.
   - package-ecosystem: docker

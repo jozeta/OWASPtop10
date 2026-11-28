@@ -224,7 +224,8 @@ test("victimLinkUrl builds the link under the current mode's base and refuses an
   const o = "http://127.0.0.1:8081";
   assert.equal(victimLinkUrl("search?q=<b>hi</b>", o, "xss-link", "naive"), `${o}/v/xss-link/naive/search?q=%3Cb%3Ehi%3C/b%3E`);
   assert.equal(victimLinkUrl("login", o, "xss-bot", "fixed"), `${o}/v/xss-bot/fixed/login`);
-  for (const text of ["//evil.example/x", "/login", "../other/login", "../../xss-link/vulnerable/x", "%2e%2e/vulnerable/x", "http://127.0.0.1:8082/v/xss-link/naive/", "javascript:alert(1)", "http://[bad"]) {
+  assert.ok(victimLinkUrl("stores#city=<img src=x onerror=alert(1)>", o, "xss-dom", "naive")?.startsWith(`${o}/v/xss-dom/naive/stores#city=`));
+  for (const text of ["//evil.example/x", "/login", "../other/login", "../../xss-link/vulnerable/x", "%2e%2e/vulnerable/x", "http://127.0.0.1:8082/v/xss-link/naive/", "javascript:alert(1)", "http://[bad", " //evil.example/x", " /login", "\u0001//evil.example/x", "login "]) {
     assert.equal(victimLinkUrl(text, o, "xss-link", "naive"), null, text);
   }
 });

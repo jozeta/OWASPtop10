@@ -39,8 +39,8 @@ interface Actions {
 
 /**
  * A step that loads a page (`submit`, `goto` or `openLink`) must say what the page shows, so the fit
- * check never runs on the old page. `openLink` is the n-th `[data-open-victim]` on the presenter
- * page (a crafted link in the lesson text); the Victim address bar must show that link's URL first.
+ * check never runs on the old page. `openLink` is the n-th (0-based, in page order) `[data-open-victim]`
+ * on the presenter page (a crafted link in the lesson text); the Victim address bar must show that link's URL first.
  */
 export type Step = { fill?: Record<string, string> } & Actions &
   (
@@ -68,8 +68,9 @@ export async function play(page: Page, c: Case): Promise<void> {
   const entry = opened.split("/vulnerable/")[1] ?? "";
   await page.locator(`[data-switch] a[data-mode="${c.mode}"]`).click();
   await expect(page.locator(".victim-panel")).toHaveAttribute("data-current-mode", c.mode);
-  // Start every case from a fresh load of the entry page (on Vulnerable the switch does not reload).
-  await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), `${modeBase}${entry}`);
+  // Start every case from a fresh load of the entry page. On Naive and Fixed the switch itself loads
+  // it (setting src again could race that load); on Vulnerable the frame is already there.
+  if (c.mode === "vulnerable") await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), `${modeBase}${entry}`);
   // The frame is on this mode's entry page: it must say so, and fit, before the first step.
   await expect(page.locator("[data-victim-address]")).toHaveText(`${modeBase}${entry}`);
   await expect(frame.locator("main")).toBeVisible();

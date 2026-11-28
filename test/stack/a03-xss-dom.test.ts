@@ -54,8 +54,10 @@ test("naive: the security filter blocks angle brackets in the query", async () =
   }
 });
 
-test("naive: a request for the hash link reaches the server without the payload", async () => {
-  // A browser never sends the fragment, so this is the request the link produces.
+test("naive: the store finder's trace shows the path only (the hash link's browser row is the real proof)", async () => {
+  // A browser never sends the fragment, so this is the request the link produces. The test is close
+  // to tautological on its own: that the payload still runs from the hash is shown by the browser tier
+  // (test/browser/a03-xss.spec.ts, xss-dom naive openLink case).
   const res = await fetch(`${base("naive")}/stores`);
   assert.equal(res.status, 200);
   await res.text();

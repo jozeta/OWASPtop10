@@ -7,6 +7,8 @@ import { revealVictim } from "./pane-layout.ts";
 /** The absolute URL of a victim-link, or null when it would leave `<origin>/v/<variant>/<mode>/`. */
 export function victimLinkUrl(text: string, origin: string, variant: string, mode: string): string | null {
   const base = `${origin}/v/${variant}/${mode}/`;
+  // The URL parser strips edge whitespace and control characters, which would hide a "//host" start.
+  if (text !== text.trim() || [...text].some((ch) => ch.charCodeAt(0) < 0x20)) return null;
   let url: URL;
   try {
     url = new URL(text, base);

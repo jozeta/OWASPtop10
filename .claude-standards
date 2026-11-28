@@ -40,6 +40,9 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 # - targets/shop/src/variants/xss-reflected/{vulnerable,naive}.ts: the search term is written unencoded
 #   into the heading and an inline script (naive encodes only < and >) (A03 xss-reflected, CWE-79).
 #   Same marking: bare "nosemgrep -- intentional demo vulnerability"; fixed.ts is clean.
+# - targets/shop/src/variants/xss-stored/{vulnerable,naive}.ts: a stored review is written unencoded into
+#   the product page (naive escapes the text but not the nickname and has no server-side length limit)
+#   (A03 xss-stored, CWE-79). Same marking; fixed.ts is clean.
 # - Semgrep check (2026-11-28, semgrep p/default --severity ERROR): 0 findings with the nosemgrep
 #   comments honoured, and 0 findings with --disable-nosem, so every marked line above is a bare
 #   "nosemgrep -- intentional demo vulnerability" (no rule id to name). Re-run it after adding a variant.

@@ -22,6 +22,9 @@ import { vulnerable as unionVulnerable } from "./sqli-union-enumeration/vulnerab
 import { fixed as reflectedFixed } from "./xss-reflected/fixed.ts";
 import { naive as reflectedNaive } from "./xss-reflected/naive.ts";
 import { vulnerable as reflectedVulnerable } from "./xss-reflected/vulnerable.ts";
+import { fixed as storedFixed } from "./xss-stored/fixed.ts";
+import { naive as storedNaive } from "./xss-stored/naive.ts";
+import { vulnerable as storedVulnerable } from "./xss-stored/vulnerable.ts";
 import { fixed as secondFixed } from "./sqli-second-order/fixed.ts";
 import { naive as secondNaive } from "./sqli-second-order/naive.ts";
 import { vulnerable as secondVulnerable } from "./sqli-second-order/vulnerable.ts";
@@ -47,5 +50,6 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "sqli-second-order": { vulnerable: secondVulnerable, naive: secondNaive, fixed: secondFixed },
   "sqli-sqlmap": { vulnerable: sqlmapVulnerable, naive: sqlmapNaive, fixed: sqlmapFixed },
   "sqli-union-enumeration": { vulnerable: unionVulnerable, naive: unionNaive, fixed: unionFixed },
+  "xss-stored": { vulnerable: storedVulnerable, naive: storedNaive, fixed: storedFixed },
   "xss-reflected": { vulnerable: reflectedVulnerable, naive: reflectedNaive, fixed: reflectedFixed },
 };

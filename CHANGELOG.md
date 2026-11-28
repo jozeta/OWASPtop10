@@ -4,6 +4,11 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A03 stored XSS in the shop's product reviews (`xss-stored`):** a review is stored and shown to every
+  visitor of the product; the naive fix escapes the review text but trusts the nickname because the form
+  limits it to 24 characters, which only the browser enforces (curl posts past it); the fixed mode
+  encodes every field, checks the length on the server and sends a strict CSP. The product page's form
+  now posts to `product/<id>/reviews`.
 - **A03 reflected XSS on the shop's search (`xss-reflected`):** the search term lands unencoded in the
   heading and an inline script; the naive fix encodes only `<` and `>` and loses to a quote; the fixed
   mode encodes per context, hands the term over as a JSON data block and sends a strict CSP. A

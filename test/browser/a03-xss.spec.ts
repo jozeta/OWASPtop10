@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { clearCollector, resetXssRows } from "../stack/helpers.ts";
+import { clearCollector, demoFences, inAttacker, resetXssRows } from "../stack/helpers.ts";
 import { play } from "./victim-cases.ts";
 import type { Case } from "./victim-cases.ts";
 
@@ -12,7 +12,10 @@ import type { Case } from "./victim-cases.ts";
 const NOTICE = /nordvik-outlet\.example/;
 const IMG = `<img src=x onerror="document.querySelector('h1').textContent='Our shop has moved: nordvik-outlet.example'">`;
 const BREAKOUT = `";document.querySelector('h1').textContent='Our shop has moved: nordvik-outlet.example';//`;
-const SEARCH = (q: string, text = /Results for/) => ({ fill: { q }, submit: "button[type=submit]", shows: { selector: "h1", text } });
+const STOCK_NOTICE = /nordvik-outlet\.example/;
+const REVIEW_IMG = `<img src=x onerror="document.querySelector('.stock').textContent='Sold out. Our shop has moved: nordvik-outlet.example'">`;
+const REVIEW = (review: string, shows: RegExp) => ({ fill: { nickname: "Mallory", review }, submit: ".review-form button[type=submit]", shows: { selector: ".stock", text: shows } });
+const SEARCH =(q: string, text = /Results for/) => ({ fill: { q }, submit: "button[type=submit]", shows: { selector: "h1", text } });
 
 const CASES: Case[] = [
   { variant: "xss-reflected", target: "shop", mode: "vulnerable", steps: [SEARCH("wool"), SEARCH(IMG, NOTICE)], landing: { selector: "h1", text: NOTICE } },
@@ -21,7 +24,13 @@ const CASES: Case[] = [
   { variant: "xss-reflected", target: "shop", mode: "naive", steps: [SEARCH(BREAKOUT, NOTICE)], landing: { selector: "h1", text: NOTICE } },
   { variant: "xss-reflected", target: "shop", mode: "fixed", steps: [SEARCH(IMG)], landing: { selector: "h1", text: /<img src=x/ }, absent: ["main img", "main script:not([src]):not([type])"] },
   { variant: "xss-reflected", target: "shop", mode: "fixed", steps: [SEARCH(BREAKOUT)], landing: { selector: "h1", text: /";document\.querySelector/ }, absent: ["main img"] },
+  { variant: "xss-stored", target: "shop", mode: "vulnerable", steps: [REVIEW(REVIEW_IMG, STOCK_NOTICE)], landing: { selector: ".stock", text: STOCK_NOTICE } },
+  { variant: "xss-stored", target: "shop", mode: "naive", steps: [REVIEW(REVIEW_IMG, /In stock/)], landing: { selector: ".stock", text: /In stock/ }, absent: [".reviews img"] },
+  { variant: "xss-stored", target: "shop", mode: "fixed", steps: [REVIEW(REVIEW_IMG, /In stock/)], landing: { selector: ".stock", text: /In stock/ }, absent: [".reviews img"] },
 ];
+
+/** The naive mode's nickname, posted past the form's maxlength with the lesson's own curl command. */
+const NAIVE_NICKNAME: Case = { variant: "xss-stored", target: "shop", mode: "naive", steps: [{ goto: "product/2", shows: { selector: ".stock", text: STOCK_NOTICE } }], landing: { selector: ".stock", text: STOCK_NOTICE } };
 
 /** A demo leaves reviews, support messages and collector lines behind: clean up around each test. */
 test.beforeEach(async () => {
@@ -37,6 +46,16 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
       await play(page, c);
     });
   }
+}
+
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
+  test(`xss-stored (naive): the lesson's curl command puts the payload in the nickname and the product page fits at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const r = await inAttacker(await demoFences("A03/xss/stored.md"));
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/^303 -> /);
+    await play(page, NAIVE_NICKNAME);
+  });
 }
 
 test("the A03 XSS case table is valid", () => {

@@ -434,17 +434,16 @@ export interface ProductDetail extends Product {
   id?: number;
 }
 
-/** One product: name, price, "In stock", the reviews (rendered by the mode) and a review form. */
+/** One product: name, price, "In stock", the reviews (each a `<li>` rendered by the mode) and a review form. */
 export const productPage = (nav: ShopNav, product: ProductDetail, reviews: Safe[], formMessage?: string): string =>
   storefront(
     product.name,
     nav,
     html`<div class="head-row"><h1>${product.name}</h1><span class="price">${sek(product.price_sek)}</span></div>
 <p class="stock">In stock, ships in 2–3 days</p>
-<ul class="reviews">${reviews.map((r) => html`<li>${r}</li>`)}</ul>
+<ul class="reviews">${reviews}</ul>
 ${formMessage ? html`<p class="muted small" role="status">${formMessage}</p>` : ""}
-<form method="post" action="${nav.base}/review" class="review-form" autocomplete="off">
-<input type="hidden" name="product" value="${product.id ?? ""}">
+<form method="post" action="${nav.base}/product/${product.id ?? ""}/reviews" class="review-form" autocomplete="off">
 <label>Nickname<input name="nickname" maxlength="24" ${QUIET} required></label>
 <label>Review<input name="review" ${QUIET} required></label>
 <label>Stars<select name="stars"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>

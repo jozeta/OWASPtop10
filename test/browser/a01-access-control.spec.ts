@@ -34,7 +34,7 @@ const PASSWORD_CHANGED = /^Your password has been changed\.$/m;
 
 /**
  * vertical-admin-api's fences: [0] Anna's jar sign-in, [2] the admin API on Vulnerable, [4] the naive
- * sign-in, [6] the `api/Admin/` bypass.
+ * sign-in, [6] the `api/Admin/` bypass, [7] the fixed sign-in, [8] and [9] the two requests on Fixed.
  */
 const VERTICAL = await demoFences("A01/privilege-escalation/vertical.md");
 /** Anna's invoice row's status badge on My invoices. */
@@ -141,9 +141,9 @@ const CASES: A01Case[] = [
     variant: "vertical-admin-api",
     target: "portal",
     mode: "fixed",
-    // The naive fences against Fixed: the bypass meets the route's own role check. The marker in the
-    // query tells this test's trace note from earlier ones.
-    attacker: { run: [VERTICAL[4]!, `${VERTICAL[6]!}?run=${RUN}`].map((f) => f.replaceAll("/naive/", "/fixed/")), prints: /^\{"error":"Admins only\."\}$/m },
+    // The lesson's Fixed fences (after the reset beforeEach does): the `api/Admin/` request meets the
+    // route's own role check. The marker in the query tells this test's trace note from earlier ones.
+    attacker: { run: [VERTICAL[7]!, VERTICAL[8]!, `${VERTICAL[9]!}?run=${RUN}`], prints: /^\{"error":"Admins only\."\}\n\{"error":"Admins only\."\}$/m },
     steps: [ANNA, { goto: "invoices", shows: ANNAS_BADGE(/open/) }],
     landing: ANNAS_BADGE(/open/),
     trace: [new RegExp(`role check: POST /api/Admin/invoices/NV-2021-0192/paid\\?run=${RUN}: anna\\.berg is a customer → refused`)],

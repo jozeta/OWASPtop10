@@ -200,7 +200,7 @@ test("the admin still marks invoices paid in every mode", async () => {
 
 test("the lesson's fences mark Anna's invoice paid on vulnerable and naive", async () => {
   const fences = await demoFences("A01/privilege-escalation/vertical.md");
-  assert.equal(fences.length, 7, String(fences.length));
+  assert.equal(fences.length, 10, String(fences.length));
   for (const f of fences) assert.ok(!f.includes("\n"), "one line");
   const vulnerable = await inAttacker(fences.slice(0, 4));
   assert.equal(vulnerable.code, 0, vulnerable.stderr);
@@ -210,9 +210,18 @@ test("the lesson's fences mark Anna's invoice paid on vulnerable and naive", asy
   assert.match(vulnerable.stdout, /^NV-2021-0192<\/td>.*badge-paid$/m);
   // The lesson resets the portal before the naive part: the vulnerable demo already paid the invoice.
   await resetA01Portal();
-  const naive = await inAttacker(fences.slice(4));
+  const naive = await inAttacker(fences.slice(4, 7));
   assert.equal(naive.code, 0, naive.stderr);
-  assert.match(naive.stdout, /^\{"error":"Admins only\."\}$/m);
-  assert.match(naive.stdout, /^\{"number":"NV-2021-0192","status":"paid"\}$/m);
+  assert.deepEqual(naive.stdout.trim().split("\n"), ['{"error":"Admins only."}', '{"number":"NV-2021-0192","status":"paid"}']);
   assert.equal(await statusOf(ANNAS), "paid");
+  // And again before the fixed part: the bypass paid the invoice.
+  await resetA01Portal();
+  const fixed = await inAttacker(fences.slice(7));
+  assert.equal(fixed.code, 0, fixed.stderr);
+  for (const f of fences.slice(7)) assert.match(f, /\/v\/vertical-admin-api\/fixed\//);
+  assert.match(fences[7]!, /-c ~\/portal-fixed\.jar /);
+  assert.match(fences[8]!, /\/api\/admin\/invoices\//);
+  assert.match(fences[9]!, /\/api\/Admin\/invoices\//);
+  assert.deepEqual(fixed.stdout.trim().split("\n"), ['{"error":"Admins only."}', '{"error":"Admins only."}']);
+  assert.equal(await statusOf(ANNAS), "open");
 });

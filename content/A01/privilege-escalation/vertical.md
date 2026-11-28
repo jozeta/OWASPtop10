@@ -102,10 +102,25 @@ guard lets it through, but Express matches routes without regard to case, so it 
 admin route. The trace shows only the signed-in check for `POST /api/Admin/…`. Sign in as Anna in
 the Victim pane and her invoice is paid again.
 
-**3. Fixed.** Switch to *Fixed* (press `3`), sign in with a fresh jar and send both requests (with
-`fixed` in the addresses). Both answer `{"error":"Admins only."}`, and so does `API/ADMIN`: the
-role check is on the route itself, so every path that reaches the route meets it. Anna's invoice
-stays **open**. As admin (`admin`, `nordvik-admin-demo-only`) the back office's **Open invoices**
+**3. Fixed.** Reset the customer portal first (the bypass paid the invoice), then switch to *Fixed*
+(press `3`). Sign in as Anna with a fresh jar,
+
+```attacker-terminal
+curl -s -c ~/portal-fixed.jar -o /dev/null -X POST http://portal:3000/v/vertical-admin-api/fixed/login -d customer=anna.berg -d secret=midsommar-pole-7
+```
+
+and send both requests:
+
+```attacker-terminal
+curl -s -b ~/portal-fixed.jar -w '\n' -X POST http://portal:3000/v/vertical-admin-api/fixed/api/admin/invoices/NV-2021-0192/paid
+```
+
+```attacker-terminal
+curl -s -b ~/portal-fixed.jar -w '\n' -X POST http://portal:3000/v/vertical-admin-api/fixed/api/Admin/invoices/NV-2021-0192/paid
+```
+
+Both answer `{"error":"Admins only."}`, and so would `API/ADMIN`: the role check is on the route
+itself, so every path that reaches the route meets it. Anna's invoice stays **open**. As admin (`admin`, `nordvik-admin-demo-only`) the back office's **Open invoices**
 page still marks invoices paid in every mode.
 
 Reset the customer portal to put the data back.
@@ -132,8 +147,8 @@ before: (req, res, next) => (req.path.startsWith("/api/admin/") ? requireAdmin(r
 case-insensitive, so `/api/Admin/invoices/NV-2021-0192/paid` matches the route
 `/api/admin/invoices/:number/paid`, while `req.path` keeps the case the client sent. The guard and
 the router disagree about what an admin path is, and the attacker picks the spelling that only the
-router accepts. Trailing slashes, double slashes, URL encoding and a second mount path are other
-ways for a path check to drift from the routing it tries to predict.
+router accepts. Case is one mismatch between a string check and the router; any other rule the
+router applies and the check doesn't is another way past it.
 
 ## Fix
 
@@ -159,8 +174,8 @@ The diff below is the real change between the vulnerable and the fixed code:
 - Check the role on the server, for every request that needs it, at the route (or on a router that
   holds only admin routes), not in the page that draws the button.
 - Deny by default: no session, an unknown role and a customer are all refused.
-- Don't guess the router's matching with string checks on the path: case, slashes and encoding
-  drift. Attach the check to the route itself.
+- Don't guess the router's matching with string checks on the path: the router
+  ignores case, `startsWith` doesn't. Attach the check to the route itself.
 - Client bundles are public. Every API they name will be called by someone it wasn't meant for.
 - Weakness: [CWE-863: Incorrect Authorization](https://cwe.mitre.org/data/definitions/863.html).
 - Further reading: the [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).

@@ -19,7 +19,9 @@ reuse its structure: ten category cards, a table of contents, an About page). Th
 Status: 0.2.0 released, with the A03 SQL and NoSQL work under "Unreleased" (A03 is a finished
 minor release only after XSS, command injection and SSTI). Live variants, all on the shop:
 `sqli-auth-bypass`, `sqli-error-based`, `sqli-union-enumeration`, `sqli-boolean-blind`,
-`sqli-second-order`, `sqli-sqlmap` and `nosqli-login-bypass` (MongoDB). The portal is a real app
+`sqli-second-order`, `sqli-sqlmap` and `nosqli-login-bypass` (MongoDB), plus the six XSS variants
+`xss-reflected`, `xss-stored`, `xss-dom`, `xss-cookie-theft`, `xss-keylogger` and `xss-filter-bypass`.
+XSS proof is never `alert()`: the Victim sandbox has no `allow-modals`. The portal is a real app
 (sign-in, invoices, back office, password reset) at `/app`, with no lesson yet; `sqli-time-blind` and
 `sqli-stacked-rce` are paused for the owner's decision (docs/backlog.md). The intranet is a skeleton.
 Next: the rest of A03, then one plan per category in the spec's order.
@@ -78,10 +80,13 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   order, and variants without one come last) and exactly
   five steps `## What`, `## Demo`, `## Why`, `## Fix`, `## Recap`. `modes` must include
   `vulnerable` and `fixed`. Commands go in fences (indented up to three spaces; the info string's
-  first word counts) tagged `victim`, `attacker-terminal` (gets Send) or `attacker-web`. The presenter refuses to start on
-  invalid content. `{{collector}}` is replaced with the collector's host and port; any other
+  first word counts) tagged `victim`, `victim-link` (a URL; gets Open in Victim), `victim-bot` (a JSON script the
+  victim bot runs; gets Run the victim, trace kind `browser`), `attacker-terminal` (gets Send) or
+  `attacker-web`. The presenter refuses to start on invalid content. `{{collector}}` is replaced with the collector's host and port; any other
   `{{…}}` is an error, and `\{{` writes a literal `{{` (prose and fences alike), e.g. `\{{7*7}}`. The Fix step appends the diff of `targets/<source>/vulnerable.*` → `fixed.*`.
-- `content/A03/{sql-injection,nosql-injection}/`: the A03 lessons. `test/unit/lesson-quotes.test.ts`
+- `victim/` is the victim bot (Chromium, Playwright); `attacker/collector.py` is the attacker's
+  collector (loot page, `10.68.0.20:8000`, published on 8091).
+- `content/A03/{sql-injection,nosql-injection,xss}/`: the A03 lessons. `test/unit/lesson-quotes.test.ts`
   checks that every line of a `ts` fence in an A03 lesson appears byte for byte in that variant's
   source files, so a lesson can't quote code that no longer exists.
 - `test/unit`, `test/containment`, `test/stack`, `test/browser` (the four tiers), `test/fixtures`.
@@ -95,13 +100,14 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
 
 ## Network layout (docker-compose.yml)
 
-- `edge`: gateway only; publishes `127.0.0.1:{PRESENTER,SHOP,PORTAL,INTRANET,TERMINAL}_PORT`
-  (defaults 8080, 8081, 8082, 8083, 8090).
+- `edge`: gateway only; publishes `127.0.0.1:{PRESENTER,SHOP,PORTAL,INTRANET,TERMINAL,COLLECTOR}_PORT`
+  (defaults 8080, 8081, 8082, 8083, 8090, 8091).
 - `front` (internal, `10.67.0.0/24`): gateway `10.67.0.2`, presenter public app `10.67.0.10:8080`,
   attacker `10.67.0.20` (ttyd `:7681`, keys `:7001`, bound to that address only).
 - `nordvik` (internal, `10.68.0.0/24`): targets, databases, attacker, gateway, and the presenter's
   trace intake `10.68.0.10:8079`. Fixed: shop `10.68.0.11`, portal `10.68.0.12`, intranet
-  `10.68.0.13`; everything else takes a dynamic address from `ip_range` `10.68.0.128/25`. `mongo`
+  `10.68.0.13`, victim `10.68.0.14` and attacker `10.68.0.20` (the collector, `:8000`, bound to that
+  address); everything else takes a dynamic address from `ip_range` `10.68.0.128/25`. `mongo`
   (MongoDB 8.0, the shop's Nordvik Club) is one of those: `nordvik` only, no published port, uid
   999, read-only, data on `tmpfs`, resettable; Reset restarts it with the shop (`resetWith` in
   `presenter/src/config.ts`: `mysql` and `mongo` for the shop, `postgres` for the portal).
@@ -119,11 +125,15 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   8080 alone lets a cross-site top-level navigation (`navigate` + `document`, the
   `$presenter_cross_site` map) through. 8080 and 8090 also deny `nordvik` and `control` sources;
   8090 refuses any WebSocket `Origin` but its own and sends
-  `frame-ancestors http://127.0.0.1:<PRESENTER_PORT>`.
+  `frame-ancestors http://127.0.0.1:<PRESENTER_PORT>`. 8091 (`COLLECTOR_PORT`) publishes the
+  attacker's collector (`10.68.0.20:8000`): the same Host and `Sec-Fetch-Site` rules, `nordvik` and
+  `control` sources denied, and `frame-ancestors 'none'`.
 - nginx `proxy_pass`es only to literal fixed IPs and has no `resolver` (the containment test
   checks each against the Compose address). A new target gets a fixed `ipv4_address` on `nordvik`
   below `.128`. Base images are pinned `image:tag@sha256:<multi-arch digest>` (containment test).
 - After changing network options or addresses, an existing stack needs `docker compose down` first.
+- After removing a worktree, recreate the stack (`docker compose up -d --build --force-recreate --wait`)
+  from the checkout you work in: containers keep bind mounts into the old worktree.
 - The attacker box can reach the presenter's public app on `front` (accepted: it is
   operator-controlled, see SECURITY.md). Running untrusted payloads on it needs a `front` split first.
 

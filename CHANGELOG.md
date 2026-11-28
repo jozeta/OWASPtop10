@@ -4,6 +4,17 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **The attacker's collector:** `attacker/collector.py` listens on the attacker box (`10.68.0.20:8000`
+  on `nordvik`) and is published by the gateway on `127.0.0.1:8091` (`COLLECTOR_PORT`, with
+  `frame-ancestors 'none'`). Payloads send loot to it; its Loot page lists what arrived (the log is
+  on a tmpfs, so a restart of the attacker clears it). Lessons write its address as `{{collector}}`, and `\{{` is a literal `{{`.
+- **Presenter changes for the XSS lessons:** the fences `victim-link` (Open in Victim, with its crafted
+  link checked and encoded) and `victim-bot` (Run the victim, with a status line), the trace kind
+  `browser` for what the bot did, a `/api/status` probe that disables Run while the victim is stopped,
+  and `POST /api/victim/run` behind the same exact-Origin check as the other state-changing APIs.
+- **Test harness:** every browser case now really runs in its own mode (the case table used the
+  mode's page before the switch had taken effect, so some Naive and Fixed cases ran against the
+  wrong mode).
 - **A03 XSS filter bypasses on the shop's gift card designer (`xss-filter-bypass`):** the designer
   previews a card and allows `<b>` and `<i>`, so the shop filters the message instead of encoding it.
   Vulnerable deletes `<script>` tags, so an `<img onerror>` walks past; the naive fix also refuses an

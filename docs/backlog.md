@@ -20,14 +20,27 @@ These are about the portal's password-reset feature.
   the generic error handler.
 - **The password update is two statements.** Make it one statement (or a transaction).
 
-## Decide before the XSS lessons
+## Settled for the XSS lessons
 
-- **Per-host names for the targets.** Every `127.0.0.1` port shares one cookie jar, so the cookies
-  of other local apps reach the targets. Decide whether targets get their own names
-  (`*.nordvik.localhost`) before the cookie-theft variants. Until then the README says to present
-  from a dedicated browser profile.
-- **`allow-modals` on the Victim frame.** The sandbox currently blocks `alert()`, which classic XSS
-  proofs use. Decide whether to allow modals or have the payloads show proof differently.
+- **Per-host names for the targets:** decided against. Each port is its own origin, and the README
+  says to present from a dedicated browser profile.
+- **`allow-modals` on the Victim frame:** decided no. XSS proof is never `alert()`; payloads show
+  their effect on the page, in the trace or at the collector.
+
+## XSS leftovers (accepted, not fixed)
+
+- **`collector.py` dies silently.** Like `keys.py`, nothing restarts it if it exits inside the
+  attacker container. Add a supervisor or a healthcheck.
+- **The collector's threads are unbounded** (a thread per connection; no cap). It is reachable from
+  `nordvik` only and from `127.0.0.1`, so it is accepted for a lab.
+- **A `mail` service.** The keylogger link would arrive by mail in a real attack; today Open in
+  Victim stands in for it.
+- **Gift card: unbalanced `<b>`/`<i>`.** The fixed mode allows back `<b>`, `</b>`, `<i>` and `</i>`
+  one by one, so `<b>` without `</b>` bolds the rest of the card preview.
+- **Refusals answer 200 with a status text** in some XSS variants instead of 4xx. Harmless for the
+  lessons, but tests check the text, not the code.
+- **Firefox is not run for the XSS lessons.** `test/browser/firefox.spec.ts` covers Reset and Send
+  only.
 
 ## Owner checks
 

@@ -90,7 +90,7 @@ giftcardRouter(deps, (note) => new Safe(note.replace(/<\/?script\b[^>]*>/gi, "")
 - A blocklist has to know every way to run code, and the browser knows more than the developer does.
   Beyond `/`, the usual misses are a newline or a tab as the separator, `javascript:` hidden in an
   entity (`&#106;avascript:`), elements with their own events (`<details open ontoggle=…>`), mixed case
-  where the pattern is case-sensitive, and nesting: `<scr<script>ipt>` becomes `<script>` once the inner
+  against a pattern without `/i`, and nesting: `<scr<script>ipt>` becomes `<script>` once the inner
   one is removed.
 
 ## Fix

@@ -16,9 +16,9 @@ for explaining attacks in front of an audience, not for working through alone.
 > only. Never change that, and never run the stack on a shared or exposed machine. See
 > [SECURITY.md](SECURITY.md) for the threat model.
 
-**Version:** 0.2.0 (released) · **Status:** the foundation is built, and A03 Injection has seven
-live variants so far (six SQL injection lessons and one NoSQL injection lesson, listed under
-[The lessons](#the-lessons) and in "Unreleased" in the changelog); the rest of A03 (XSS, command
+**Version:** 0.2.0 (released) · **Status:** the foundation is built, and A03 Injection has thirteen
+live variants so far (six SQL injection lessons, one NoSQL injection lesson and six XSS lessons, listed under
+[The lessons](#the-lessons) and in "Unreleased" in the changelog); the rest of A03 (command
 injection and SSTI) comes next. The other categories follow, one minor version each; 1.0 is all
 ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
 
@@ -41,6 +41,14 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
     <td width="50%"><img src="docs/screenshots/club.png" alt="NoSQL lesson: the Nordvik Club member page for Anna Berg, with her tier, points and two vouchers"><br>NoSQL injection: the Nordvik Club's member page, the real page the sign-in lands on (here Anna Berg, with two vouchers).</td>
     <td width="50%"><img src="docs/screenshots/portal.png" alt="The Nordvik customer portal's back office: Welcome back, admin, with open invoices, outstanding amount and the customer list"><br>The customer portal's back office, a real app that later lessons attack (no lesson uses it yet).</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/xss-reflected.png" alt="Reflected XSS lesson: the shop's search page in the Victim pane, whose heading now reads Our shop has moved: nordvik-outlet.example"><br>Reflected XSS: the search term ran as code and rewrote the page's heading (the proof is a changed page, never <code>alert()</code>).</td>
+    <td width="50%"><img src="docs/screenshots/xss-cookie-theft.png" alt="Cookie-theft lesson: the Run button's status reads Done, and the trace strip shows the admin's browser sending its session cookie to the collector"><br>Cookie theft: <strong>Run the victim</strong> plays the admin reading the support inbox; the trace strip shows the browser's request carrying <code>nordvik_session</code> to the collector.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/xss-loot.png" alt="The attacker's collector Loot page listing one line: GET /c?nordvik_session= and a 64-character token"><br>The attacker's collector (<code>http://127.0.0.1:8091</code>): the Loot page after the cookie theft.</td>
+    <td width="50%"><img src="docs/screenshots/xss-giftcard.png" alt="Filter-bypass lesson: the shop's gift card designer shows a card whose recipient line was rewritten by an img onerror payload the script filter let through"><br>Filter bypass: the gift card designer's filter deleted <code>&lt;script&gt;</code>, and an <code>&lt;img onerror&gt;</code> walked past it.</td>
+  </tr>
 </table>
 
 ## The lessons
@@ -57,15 +65,27 @@ Fixed modes.
 | 5 | Sign up as admin, change the admin's password (`sqli-second-order`) | shop, Sign up and Change password | A stored name is trusted later. |
 | 6 | The same flaw, found by a tool in a minute (`sqli-sqlmap`) | shop, Products | sqlmap from the attacker box finds and dumps it. |
 | 7 | Signing in to the Club with an operator (`nosqli-login-bypass`) | shop, Nordvik Club (MongoDB) | `{"$ne": null}` as the code signs in as a member; in practice Anna Berg when both fields are operators, the first name in the member index. |
+| 8 | A search term that runs as code (`xss-reflected`) | shop, Search | The term is printed unencoded; the naive fix encodes only `<` and `>` and an attribute-context payload gets past it. |
+| 9 | A review that runs for every visitor (`xss-stored`) | shop, a product page | A stored review runs in every visitor's browser. |
+| 10 | A store finder that rewrites itself (`xss-dom`) | shop, Store finder | The page's own script writes the city from the URL into the DOM (`innerHTML`). |
+| 11 | A support message that steals the admin's session (`xss-cookie-theft`) | shop, Contact support and the back office's Support inbox | The victim bot (the admin) reads the inbox; its cookie reaches the collector. The naive fix (`HttpOnly`) still leaks the customer list. |
+| 12 | A sign-in link that records the password (`xss-keylogger`) | shop, Sign in | A link loads a keylogger; the bot types its password into the page. The naive fix (a CSP with `'unsafe-inline'`) is bypassed with an inline handler. |
+| 13 | A gift card message the filter lets through (`xss-filter-bypass`) | shop, Gift cards | A blocklist for `<script>` and `on…=` is bypassed with `<img onerror>` and `<svg/onload>`; the fix is an encode-then-allowlist. |
 
 Two more A03 lessons on the customer portal (a time-based blind injection and stacked queries) are
 paused until the owner decides on them; see [docs/backlog.md](docs/backlog.md).
 
 ## What's new
 
-### Unreleased (the A03 SQL and NoSQL lessons)
+### Unreleased (the A03 SQL, NoSQL and XSS lessons)
 
-Six new lessons (2 to 7 in [The lessons](#the-lessons)), each with its stack and browser tests, and:
+Twelve new lessons (2 to 13 in [The lessons](#the-lessons)), each with its stack and browser tests, and:
+
+- **XSS with a real victim:** a `victim` service (headless Chromium, no published port) plays the
+  shop's admin or a customer for the lessons that need a second person. Lessons get **Open in Victim**
+  (a link) and **Run the victim** (the bot's script) buttons, the trace strip shows what the bot did,
+  and the attacker's **collector** (a Loot page on `http://127.0.0.1:8091`) receives what the
+  payloads steal.
 
 - **The Nordvik Club in MongoDB:** a new `mongo` service (MongoDB 8.0), contained like the other
   databases and restarted with the shop by Reset.
@@ -150,7 +170,9 @@ terminal.
 cookies that other local apps (a dev server on `127.0.0.1:3000`, say) set for `127.0.0.1` are also
 sent to the Nordvik targets, and a target's demo payload could read them. A separate Edge or Chrome
 profile used only for the lab keeps them apart. Whether the targets get their own host names
-(`*.nordvik.localhost`) is decided before the lessons that steal cookies with XSS.
+(`*.nordvik.localhost`) was decided against: the ports stay separate origins, and the dedicated profile is
+the answer. The XSS lessons steal the Victim bot's cookie, not yours, but a payload you open in your own
+browser runs next to your other `127.0.0.1` cookies, so use the profile.
 
 **Upgrading from an earlier build of 0.2.0?** The network options and the targets' addresses
 changed, so run `docker compose down` once before `docker compose up` (Compose doesn't change an
@@ -176,6 +198,7 @@ Settings are environment variables, read by `docker compose`. Set them in your s
 | `PORTAL_PORT` | `8082` | Host port of the Nordvik customer portal. |
 | `INTRANET_PORT` | `8083` | Host port of the Nordvik intranet. |
 | `TERMINAL_PORT` | `8090` | Host port of the attacker's web terminal (shown in the Attacker pane). |
+| `COLLECTOR_PORT` | `8091` | Host port of the attacker's collector (its Loot page: `http://127.0.0.1:8091`), where the XSS lessons' payloads send what they steal. Add `COLLECTOR_PORT=8091` to `.env.example` by hand. |
 | `COMPOSE_PROJECT_NAME` | `owasptop10` | The Compose project name (also set by `docker compose -p`). The resetter only restarts resettable containers of this project. |
 | `DOCKER_SOCKET_GID` | `0` | The Docker socket's group id, added to the resetter's non-root user so it can restart demo containers. Docker Desktop's socket is `root:root`, hence `0`. On a Linux host, set it to the socket's group (see below). |
 
@@ -355,7 +378,8 @@ One Docker Compose stack:
 | `shop` + `mysql` + `mongo` | Nordvik web shop, Express and MySQL 8.4, with the Nordvik Club's members in MongoDB 8.0 | `nordvik` |
 | `portal` + `postgres` | Nordvik customer portal, Express and PostgreSQL 17 | `nordvik` |
 | `intranet` | Nordvik staff intranet, PHP 8.3 on Apache | `nordvik` |
-| `attacker` | Kali with ttyd, tmux, sqlmap, curl and netcat | `nordvik`, `front` |
+| `victim` | The victim bot: headless Chromium (Playwright) driven only by the presenter's Run button; no published port | `nordvik` |
+| `attacker` | Kali with ttyd, tmux, sqlmap, curl and netcat, and the collector (`collector.py`, Loot page on `127.0.0.1:8091`) | `nordvik`, `front` |
 | `resetter` | Node; the only container with the Docker socket | `control` |
 
 - **Networks.** `edge` is the gateway's only connection to the host. `front` (`10.67.0.0/24`)

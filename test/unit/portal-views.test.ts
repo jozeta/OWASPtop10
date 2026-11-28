@@ -107,3 +107,19 @@ test("ownInvoice: a failing owner lookup (only for the trace) still gives the 40
   assert.equal(calls, 2);
   assert.ok(events.some((e) => e.kind === "note" && /^owner check: invoice 1 .*→ refused$/.test(e.detail)), JSON.stringify(events));
 });
+
+test("portal: <main> carries data-customer only when a page asks for it", async () => {
+  const { html, portal } = await import("../../targets/portal/src/views.ts");
+  assert.match(portal("Overview", { base: "/app" }, html`<h1>x</h1>`, { customer: 3 }), /<main data-customer="3"><h1>x<\/h1><\/main>/);
+  assert.match(portal("Overview", { base: "/app" }, html`<h1>x</h1>`), /<main><h1>x<\/h1><\/main>/);
+});
+
+test("widget: a mode's load runs inside the script, which renders without HTML strings", async () => {
+  const { widget } = await import("../../targets/portal/src/variants/idor-uuid-leak/overview.ts");
+  const script = widget(`
+    const mine = await getJson("api/invoices?status=open");
+  `);
+  assert.match(script, /^ {4}const mine = await getJson\("api\/invoices\?status=open"\);$/m);
+  assert.doesNotMatch(script, /innerHTML|insertAdjacentHTML|document\.write/);
+  assert.doesNotMatch(script, /\.filter\(/, "the shared part never filters: only a mode's load may");
+});

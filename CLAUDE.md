@@ -25,7 +25,8 @@ On the intranet: `cmdi-append` (IT, Network check), `cmdi-blind` (Finance, Invoi
 `cmdi-eval` (Finance, Quick calculator).
 XSS proof is never `alert()`: the Victim sandbox has no `allow-modals`. The portal is a real app
 (sign-in, invoices, back office, password reset) at `/app`; its first A01 lesson is `idor-invoice-id`
-(`content/A01/idor/numeric-id.md`), the rest of A01 follows its plan; `sqli-time-blind` and
+(`content/A01/idor/numeric-id.md`), then `idor-uuid-leak` (`leaked-uuid.md`: the Overview's
+widget filters the invoice API's rows in the browser), the rest of A01 follows its plan; `sqli-time-blind` and
 `sqli-stacked-rce` are paused for the owner's decision, and so are the SSTI lesson (`ssti-twig`) and the
 reverse shell (`cmdi-reverse-shell`): A03 has four lessons paused for the owner (docs/backlog.md).
 Next: the owner's decision on those four, then one plan per category in the spec's order.

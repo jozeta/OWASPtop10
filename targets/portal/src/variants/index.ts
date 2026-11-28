@@ -5,6 +5,9 @@ import type { Mode } from "../../../../packages/trace/src/types.ts";
 import { fixed as idorIdFixed } from "./idor-invoice-id/fixed.ts";
 import { naive as idorIdNaive } from "./idor-invoice-id/naive.ts";
 import { vulnerable as idorIdVulnerable } from "./idor-invoice-id/vulnerable.ts";
+import { fixed as idorUuidFixed } from "./idor-uuid-leak/fixed.ts";
+import { naive as idorUuidNaive } from "./idor-uuid-leak/naive.ts";
+import { vulnerable as idorUuidVulnerable } from "./idor-uuid-leak/vulnerable.ts";
 
 export interface PortalDeps {
   /** The portal's own role: reads its tables, changes password hashes, keeps reset codes. */
@@ -21,4 +24,5 @@ export type ModeFactory = (deps: PortalDeps) => Router;
  */
 export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "idor-invoice-id": { vulnerable: idorIdVulnerable, naive: idorIdNaive, fixed: idorIdFixed },
+  "idor-uuid-leak": { vulnerable: idorUuidVulnerable, naive: idorUuidNaive, fixed: idorUuidFixed },
 };

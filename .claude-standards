@@ -128,6 +128,13 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   checks it on the page only, not in the print view) (A01 idor-invoice-id, CWE-639). Same marking:
 #   Semgrep (p/default, --disable-nosem) reports none, so the nosemgrep comments are bare. fixed.ts
 #   uses ownInvoice on both routes and is clean; invoices.ts (the routes) is safe in every mode.
+# - targets/portal/src/variants/idor-uuid-leak/{vulnerable,naive}.ts: the invoice API lists every
+#   customer's open invoices, UUIDs included, and the Overview widget filters them in the browser
+#   (naive filters on the server by the request's `customer` parameter); the invoice page loads any
+#   invoice by its UUID with loadInvoice (A01 idor-uuid-leak, CWE-639). Same marking: Semgrep
+#   (p/default, --disable-nosem) reports none on those lines, so the nosemgrep comments are bare.
+#   fixed.ts lists by the session's customer and uses ownInvoice; overview.ts (the routes, the page
+#   and the widget's DOM-only rendering) is safe in every mode.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

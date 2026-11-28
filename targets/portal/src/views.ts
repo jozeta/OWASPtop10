@@ -61,8 +61,11 @@ export interface PortalNav {
   links?: Array<{ href: string; label: string }>;
 }
 
-/** A page in the portal's layout: the header bar with the nav, and `body` as its main content. */
-export function portal(title: string, nav: PortalNav, body: Safe): string {
+/**
+ * A page in the portal's layout: the header bar with the nav, and `body` as its main content.
+ * `main.customer` puts the signed-in customer's id on `<main data-customer>`, for a page's own script.
+ */
+export function portal(title: string, nav: PortalNav, body: Safe, main: { customer?: number } = {}): string {
   const account = nav.base
     ? nav.user
       ? html`<a href="${nav.base}/${nav.user.role === "admin" ? "admin" : "invoices"}">${nav.user.role === "admin" ? "Back office" : "My invoices"}</a>`
@@ -74,7 +77,7 @@ export function portal(title: string, nav: PortalNav, body: Safe): string {
 <a class="brand" href="${nav.base}/">Nordvik</a><span class="tagline">Customer portal</span>
 <nav aria-label="Portal"><a href="${nav.base}/">Home</a>${(nav.links ?? []).map((l) => html`<a href="${l.href}">${l.label}</a>`)}${account}</nav>
 </header>
-<main>${body}</main>`,
+<main${main.customer === undefined ? "" : html` data-customer="${main.customer}"`}>${body}</main>`,
   );
 }
 

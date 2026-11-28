@@ -94,6 +94,14 @@ th { font-size: .7rem; font-weight: 600; letter-spacing: .05em; text-transform: 
 .badge-open { background: var(--accent-soft); color: var(--accent); }
 .badge-overdue { background: #fbeeec; color: #8a2a1c; }
 
+/* ---- the overview's widgets ------------------------------------------------------------------ */
+.widget { margin-bottom: .4rem; }
+.widget h2 { font-size: .8rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 0 0 .2rem; }
+.open-invoices { list-style: none; margin: 0; padding: 0; max-width: 36rem; }
+.open-invoices li { display: flex; align-items: baseline; gap: 1rem; padding: .3rem 0; border-bottom: 1px solid var(--line); }
+.open-invoices .due { color: var(--muted); }
+.open-invoices .num { margin-left: auto; font-weight: 600; }
+
 @media (max-width: 520px) {
   .tagline { display: none; }
   .stats, .people, .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }

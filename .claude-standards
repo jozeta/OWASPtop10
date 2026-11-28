@@ -300,6 +300,12 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   900 s, REMOTE_ADDR only via `nordvik_client_key($req, false)`, a scope of its own, bounded and
 #   reserved atomically like the account). The source is reserved first; a refused guess counts against no account, and a guess at a locked
 #   account gives the source its attempt back, so a cut-off source can't lock out real staff.
+#   Known cost: the attacker box can also reach the gateway on `front` (10.67.0.2:8083 with
+#   Host 127.0.0.1:8083), so its guesses there arrive with the gateway's REMOTE_ADDR, the one source
+#   every browser shares: five wrong guesses lock the Victim pane and the presenter out of Fixed for
+#   15 minutes. Behind a proxy every client is one source; a real deployment keys on the client
+#   address the proxy sets (trusted only from the proxy) and pairs it with per-account limits. The
+#   lesson says so. Refusing front/nordvik sources on 8081-8083 is the owner's decision (docs/backlog.md).
 # - targets/portal/src/variants/credential-stuffing/{vulnerable,naive}.ts: the portal's default
 #   sign-in with no defence against a replayed list of leaked pairs, so hydra -C with the Fjallgear
 #   leak signs in as sofia.nyman and lars.holm; naive refuses a post without a fresh one-time form

@@ -17,7 +17,8 @@ $throttle = static function (Request $req, string $staff) use ($accounts, $sourc
         return nordvik_sso_login_page($req, 'Too many failed sign-ins from your address. Try again in 15 minutes.', 429, false);
     }
     if (nordvik_counter_reserve($accounts, $account($staff), 900, 5) === null) {
-        // No password check for a locked account, so the source gets its attempt back.
+        // No password check for a locked account, so the source gets its attempt back. Release removes
+        // the source's newest attempt, which under concurrency may be another request's: the count is the same.
         nordvik_counter_release($sources, $source($req));
         return nordvik_sso_login_page($req, 'This account is locked for 15 minutes after too many failed sign-ins.', 429, false);
     }

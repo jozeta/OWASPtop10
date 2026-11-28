@@ -155,6 +155,9 @@ nordvik_counter_release($sources, $source($req));
   machine failing for many accounts.
 - **From the socket.** `false` means `REMOTE_ADDR` only; `X-Forwarded-For` changes nothing. Behind
   your own proxy, take the value the proxy added (the last one), never the first.
+- **Behind a proxy, every client is one source.** A limit keyed on the proxy's address can be used to
+  lock everyone out: five wrong guesses through the proxy refuse every user behind it. Key on the
+  real client address the proxy sets (trusted only from the proxy), and pair it with per-account limits.
 - **Source first, and a refusal costs no account anything.** A cut-off source can't go on guessing
   to lock out real staff: its refused guesses are never counted against Mattias. Mattias, from his
   own desk, still signs in.

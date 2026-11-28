@@ -139,6 +139,18 @@ export function resultsList(rows: Array<{ name: unknown; price_sek: unknown; des
 <p class="pager muted small"><span>Showing ${range} of ${total}</span>${nextHref ? html` <a href="${nextHref}">Next</a>` : ""}</p>`;
 }
 
+/** "Search": a one-field form and, below it, the results list or a message (plain text, escaped). */
+export const searchPage = (nav: ShopNav, q: string, content: Safe | string): string =>
+  storefront(
+    "Search",
+    nav,
+    html`<form method="get" action="search" class="stack-form search-form" role="search" autocomplete="off">
+<label>Search products<input name="q" value="${q}" ${QUIET}></label>
+<button type="submit">Search</button>
+</form>
+${content}`,
+  );
+
 /** A plain page with a heading and one message (a refused or empty request, a confirmation). */
 export const noticePage = (nav: ShopNav, title: string, message: string): string =>
   storefront(title, nav, html`<h1>${title}</h1><p class="muted">${message}</p>`);

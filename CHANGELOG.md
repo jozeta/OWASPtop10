@@ -4,6 +4,10 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A03 UNION-based SQL injection** (`sqli-union-enumeration`): the shop's product search pastes the
+  search text into its query and lists every row, so a `UNION SELECT` walks from the column count
+  to the version, databases, tables, columns and the users' password hashes. The naive fix strips
+  `union select` and falls to `UNION/**/SELECT`; the fixed version binds the text.
 - **A03 error-based SQL injection** (`sqli-error-based`): the shop's "Track your order" page prints
   database errors, so MySQL's `ExtractValue` carries the admin's password hash out in an error
   message (in two halves, because MySQL shows 32 characters). The naive fix blocks `extractvalue`

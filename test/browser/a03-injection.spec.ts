@@ -36,6 +36,23 @@ const CASES: Case[] = [
     steps: [{ fill: { order: "10014" }, submit: "button[type=submit]", shows: { selector: ".order-card", text: /Shipped/ } }],
     landing: { selector: ".order-card", text: /Shipped/ },
   },
+  {
+    variant: "sqli-union-enumeration",
+    target: "shop",
+    mode: "vulnerable",
+    steps: [
+      { fill: { q: "x' UNION SELECT username, 0, password_hash FROM users -- -" }, submit: "button[type=submit]", shows: { selector: ".results", text: /admin/ } },
+      { submit: ".pager a", shows: { selector: ".results", text: /ida\.sund/ } },
+    ],
+    landing: { selector: ".results", text: /ida\.sund/ },
+  },
+  {
+    variant: "sqli-union-enumeration",
+    target: "shop",
+    mode: "fixed",
+    steps: [{ fill: { q: "wool" }, submit: "button[type=submit]", shows: { selector: ".results", text: /Wool blanket/ } }],
+    landing: { selector: ".results", text: /Wool blanket/ },
+  },
 ];
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) {

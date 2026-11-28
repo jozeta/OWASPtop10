@@ -192,3 +192,34 @@ test("fixed: Sign out on one device does not sign out another session", async ()
   assert.equal(await rememberRows("fixed"), 1, "only the laptop's token is revoked");
   assert.ok(welcomed(await invoices("fixed", phone.remember)), "the phone's remember-me still works");
 });
+
+test("every mode: a remember-me token older than 30 days is refused and its cookie cleared", async () => {
+  for (const mode of MODES) {
+    const token = (mode === "vulnerable" ? "1" : mode === "naive" ? "2" : "3").repeat(64);
+    await portalSql(`INSERT INTO remember_tokens (scope, customer_id, token_hash, created_at) VALUES ('${ID}/${mode}', 3, '${sha256(token)}', now() - interval '31 days')`);
+    const r = await invoices(mode, `${REMEMBER}=${token}`);
+    assert.ok(refused(r, mode), `${mode}: ${r.status} ${r.location}`);
+    assert.equal(pairOf(r, SESSION), undefined, `${mode}: no session`);
+    assert.match(cookieOf(r, REMEMBER) ?? "", /Expires=Thu, 01 Jan 1970/, mode);
+  }
+});
+
+test("every mode: at most 10 remember-me tokens per customer, the oldest goes first", async () => {
+  for (const mode of MODES) {
+    const tokens: string[] = [];
+    for (let i = 0; i < 11; i++) tokens.push((await signIn(mode)).remember);
+    assert.equal(await rememberRows(mode), 10, mode);
+    assert.ok(refused(await invoices(mode, tokens[0]!), mode), `${mode}: the oldest token is dead`);
+    assert.ok(welcomed(await invoices(mode, tokens[1]!)), `${mode}: the second oldest still works`);
+    assert.ok(welcomed(await invoices(mode, tokens[10]!)), `${mode}: the newest works`);
+  }
+});
+
+test("every mode: a live session leaves a used or unknown remember-me cookie alone", async () => {
+  for (const mode of MODES) {
+    const { session } = await signIn(mode, false);
+    const r = await invoices(mode, `${session}; ${REMEMBER}=${"b".repeat(64)}`);
+    assert.ok(welcomed(r), mode);
+    assert.equal(cookieOf(r, REMEMBER), undefined, `${mode}: no Set-Cookie for the remember-me cookie`);
+  }
+});

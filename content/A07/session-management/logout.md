@@ -160,8 +160,12 @@ browser to the sign-in page.
 - **Revoke every token that can start a session.** Remember-me tokens, refresh tokens, API tokens
   issued to this sign-in: revoke them on the server. A token that can mint a session is a session.
 - **Store remember-me tokens hashed, use them once.** Here the table holds only the SHA-256, and a
-  token that starts a session is deleted and replaced by a new one, so a copy that has been used is
-  dead. Give them a hard expiry (30 days here) and keep the session itself short.
+  token that starts a session is deleted and replaced by a new one, so a copy is dead once the owner
+  has used the token. That only helps when the owner goes first: if a thief uses the copy first, the
+  owner's token dies instead, and the thief's new token outlives the owner's Sign out. Production
+  systems therefore also revoke the whole token family (every token descended from the same sign-in)
+  when a used token shows up again; this portal does not. Give tokens a hard expiry (30 days here)
+  and keep the session itself short.
 - **Sign out on one device is not sign out everywhere.** Anna's phone keeps its own session and
   token: that is what she expects. Offer *Sign out everywhere* as well, which would end every session
   of the customer (`sessions.destroyUser`) and delete all of their tokens, and do it automatically

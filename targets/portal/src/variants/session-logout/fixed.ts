@@ -1,7 +1,8 @@
 // Fixed: Sign out ends everything that can mint a session, on the server: the session, and the
 // remember-me token this browser holds (its row is deleted, so no copy of it works). Then it tells the
-// browser to forget both cookies. Other devices' sessions and tokens stay; "Sign out everywhere" would
-// be `sessions.destroyUser` plus deleting every token of the customer.
+// browser to forget both cookies. It revokes only the token this request carries: other devices'
+// sessions and tokens stay; "Sign out everywhere" would be `sessions.destroyUser` plus deleting every
+// token of the customer.
 import type { ModeFactory } from "../index.ts";
 import { rememberRouter } from "./remember.ts";
 

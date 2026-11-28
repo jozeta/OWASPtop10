@@ -106,7 +106,10 @@ export function rememberRouter(deps: PortalDeps, logout: Logout): Router {
   const router = express.Router();
 
   // Remember-me: no live session, but a token. A valid one is used up and starts a new session (with
-  // a fresh token for the next time); anything else is deleted from the browser.
+  // a fresh token for the next time); anything else is deleted from the browser. A request with a
+  // live session never reaches this, so it never clears the cookie. Known limit: two parallel
+  // requests that both bring the same token and no live session race; the loser clears the cookie,
+  // possibly after the winner set the fresh one, and the browser has to sign in again.
   router.use(async (req, res, next) => {
     const cookie = req.headers.cookie;
     if (!cookie?.includes(`${REMEMBER_COOKIE}=`) || portal.admitted(req) || (req.method === "POST" && req.path === "/logout")) return next();

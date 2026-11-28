@@ -1,4 +1,8 @@
-// Server-rendered views. Every interpolated value goes through the auto-escaping `html` tag.
+// Server-rendered views. Every interpolated value goes through the auto-escaping `html` tag: the
+// portal's bugs are SQL injection, not cross-site scripting.
+//
+// The portal is shown in the presenter's Victim pane, a frame roughly 700 × 260–340 px, so every page
+// is a compact web app that fits it without scrolling: short lists, one-row forms.
 
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
@@ -19,31 +23,197 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): Safe 
   return new Safe(strings.reduce((out, s, i) => out + s + (i < values.length ? part(values[i]) : ""), ""));
 }
 
-export function layout(title: string, body: Safe): string {
+/** The presenter's origin: Nordvik pages tell it their address (frame.js) so its address bar shows the real URL. */
+const presenterOrigin = process.env["PRESENTER_ORIGIN"] ?? "http://127.0.0.1:8080";
+
+export const sek = (n: number) => `${new Intl.NumberFormat("en-GB").format(Math.round(n)).replace(/,/g, " ")} SEK`;
+/** `sek(v)` for numbers, plain text for anything else (a UNION result puts any value in an amount cell). */
+export const sekOrText = (v: unknown): string => (typeof v === "number" ? sek(v) : String(v ?? ""));
+const pad = (n: number) => String(n).padStart(2, "0");
+/** The calendar day: node-postgres reads DATE as local midnight, so use the local fields. Anything else as text. */
+const day = (d: unknown): string =>
+  d instanceof Date ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : String(d ?? "");
+
+function page(title: string, body: Safe): string {
   return html`<!doctype html>
-<html lang="en">
+<html lang="en" data-presenter-origin="${presenterOrigin}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>${title} - Nordvik</title>
+<title>${title} · Nordvik</title>
 <link rel="stylesheet" href="/static/nordvik.css">
+<script src="/static/frame.js" defer></script>
 </head>
 <body>
-<header><a class="brand" href="/">Nordvik</a><span>Customer portal</span></header>
-<main>${body}</main>
+${body}
 </body>
 </html>`.value;
 }
 
-export const homePage = (customerCount: number): string =>
-  layout(
+/** Where the portal's links point: a lesson mode's own prefix, or the plain portal. */
+export interface PortalNav {
+  /** `/v/<variant>/<mode>` inside a lesson, "" for the plain portal at `/`. */
+  base: string;
+  /** The signed-in customer, if any. */
+  user?: { username: string; role: string };
+  /** Extra header links (a lesson's own pages), shown after Home. */
+  links?: Array<{ href: string; label: string }>;
+}
+
+function portal(title: string, nav: PortalNav, body: Safe): string {
+  const account = nav.base
+    ? nav.user
+      ? html`<a href="${nav.base}/${nav.user.role === "admin" ? "admin" : "invoices"}">${nav.user.role === "admin" ? "Back office" : "My invoices"}</a>`
+      : html`<a href="${nav.base}/login">Sign in</a>`
+    : "";
+  return page(
+    title,
+    html`<header class="bar">
+<a class="brand" href="${nav.base}/">Nordvik</a><span class="tagline">Customer portal</span>
+<nav aria-label="Portal"><a href="${nav.base}/">Home</a>${(nav.links ?? []).map((l) => html`<a href="${l.href}">${l.label}</a>`)}${account}</nav>
+</header>
+<main>${body}</main>`,
+  );
+}
+
+export const homePage = (customerCount: number, nav: PortalNav = { base: "" }): string =>
+  portal(
     "Customer portal",
-    html`<h1>Nordvik · Customer portal</h1>
-<p>View your invoices and order history. ${customerCount} customers use this portal.</p>
-<form method="post" action="/login" autocomplete="off">
-<label>Username<input name="username" autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other" disabled></label>
-<label>Password<input name="password" type="text" class="masked" autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other" disabled></label>
-<button type="submit" disabled>Sign in</button>
-</form>
-<p class="msg" role="status">Sign-in opens soon. Invoices are not available yet.</p>`,
+    nav,
+    html`<h1>Your invoices in one place</h1>
+<p class="muted">View your invoices and their status. ${customerCount} customers use the Nordvik customer portal.</p>
+${
+  nav.base
+    ? nav.user
+      ? ""
+      : html`<p class="actions"><a class="button" href="${nav.base}/login">Sign in</a><a href="${nav.base}/reset">Forgot your password?</a></p>`
+    : ""
+}`,
+  );
+
+/**
+ * No saved or suggested values on a lesson's inputs: a presenter types payloads, and the browser's
+ * and password managers' dropdowns cover the form. autocomplete=off covers the browser; each manager
+ * has its own opt-out (1Password, Bitwarden, LastPass, Dashlane). Browsers ignore autocomplete=off on
+ * type=password, so a password is a text field masked with CSS (.masked) instead.
+ */
+/** Field names that don't read as a login (no user, login, email, account, pass or pin), so managers that ignore the opt-outs don't pop up. */
+export const FIELD_USER = "customer";
+export const FIELD_SECRET = "secret";
+export const FIELD_ADDRESS = "address";
+export const FIELD_CODE = "code";
+const QUIET = new Safe('autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other"');
+
+export const loginPage = (nav: PortalNav, message?: string): string =>
+  portal(
+    "Sign in",
+    nav,
+    html`<h1>Sign in to the customer portal</h1>
+${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="muted">See your invoices and what is still open.</p>`}
+<form method="post" action="login" class="stack-form" autocomplete="off">
+<label>Username<input name="${FIELD_USER}" ${QUIET} required></label>
+<label>Password<input name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>
+<p class="actions"><button type="submit">Sign in</button><a href="reset">Forgot your password?</a></p>
+</form>`,
+  );
+
+/** The reset page's state: ask for a code, enter it, or done. `message` is an error for the code form. */
+export type ResetState = { stage: "ask" } | { stage: "code"; address: string; message?: string } | { stage: "done" };
+
+export const resetPage = (nav: PortalNav, state: ResetState): string =>
+  portal(
+    "Reset your password",
+    nav,
+    state.stage === "done"
+      ? html`<h1>Reset your password</h1><p class="notice" role="status">Your password has been changed.</p><p><a class="button" href="login">Sign in</a></p>`
+      : state.stage === "ask"
+        ? html`<h1>Reset your password</h1>
+<p class="muted">We send a 6-digit code to the address on your account.</p>
+<form method="post" action="reset" class="row-form" autocomplete="off">
+<label>Email address<input name="${FIELD_ADDRESS}" ${QUIET} required></label>
+<button type="submit">Send code</button>
+</form>`
+        : html`<h1>Reset your password</h1>
+${state.message ? html`<p class="alert" role="alert">${state.message}</p>` : html`<p class="notice" role="status">If ${state.address} is registered, we have sent a 6-digit code to it. It is valid for 15 minutes.</p>`}
+<form method="post" action="reset" class="row-form" autocomplete="off">
+<label>Email address<input name="${FIELD_ADDRESS}" value="${state.address}" ${QUIET} required></label>
+<label>Code<input name="${FIELD_CODE}" inputmode="numeric" maxlength="6" ${QUIET} required></label>
+<label>New password<input name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>
+<button type="submit">Change password</button>
+</form>`,
+  );
+
+export interface Invoice {
+  number: unknown;
+  description: unknown;
+  amount_sek: unknown;
+  status: unknown;
+  issued: unknown;
+}
+
+/** Invoice lists show the latest six: as many one-line rows as fit the frame. */
+export const INVOICES_SHOWN = 6;
+
+const badge = (status: unknown) => {
+  const s = String(status ?? "");
+  return html`<span class="badge badge-${s.toLowerCase().replace(/[^a-z]/g, "")}">${s}</span>`;
+};
+
+function invoicesTable(invoices: Invoice[]): Safe {
+  return html`<table class="results">
+<thead><tr><th scope="col">Invoice</th><th scope="col">Issued</th><th scope="col">Item</th><th scope="col">Status</th><th scope="col" class="num">Amount</th></tr></thead>
+<tbody>${invoices.slice(0, INVOICES_SHOWN).map(
+    (i) =>
+      html`<tr><td class="nowrap">${String(i.number ?? "")}</td><td class="nowrap">${day(i.issued)}</td><td class="cell-clip muted-cell" title="${String(i.description ?? "")}">${String(i.description ?? "")}</td><td>${badge(i.status)}</td><td class="num">${sekOrText(i.amount_sek)}</td></tr>`,
+  )}</tbody>
+</table>`;
+}
+
+export const invoicesPage = (nav: PortalNav & { user: { username: string; role: string } }, invoices: Invoice[], total: number): string =>
+  portal(
+    "My invoices",
+    nav,
+    html`<div class="head-row"><h1>Welcome back, ${nav.user.username}</h1>
+<form method="post" action="${nav.base}/logout"><button type="submit" class="secondary">Sign out</button></form></div>
+${
+  invoices.length
+    ? html`${invoicesTable(invoices)}${total > INVOICES_SHOWN ? html`<p class="muted small">Latest ${INVOICES_SHOWN} of ${total} invoices</p>` : ""}`
+    : html`<p class="muted">No invoices yet.</p>`
+}`,
+  );
+
+export interface OfficeStats {
+  openCount: number;
+  openTotal: number;
+  customers: number;
+}
+
+export interface PortalCustomer {
+  username: unknown;
+  email: unknown;
+  role: unknown;
+}
+
+/** The back office lists the first six customers: as many as fit the frame. */
+export const CUSTOMERS_SHOWN = 6;
+
+export const adminPage = (nav: PortalNav & { user: { username: string; role: string } }, stats: OfficeStats, customers: PortalCustomer[], total: number): string =>
+  page(
+    "Back office",
+    html`<header class="bar">
+<a class="brand" href="${nav.base}/admin">Nordvik</a><span class="tagline">Portal back office</span>
+<div class="who"><span class="greeting">Welcome back, ${nav.user.username}</span><span class="role">${nav.user.role}</span>
+<form method="post" action="${nav.base}/logout"><button type="submit" class="secondary">Sign out</button></form></div>
+</header>
+<main><h1 class="sr-only">Back office</h1>
+<div class="stats">
+<div><span class="stat-label">Open invoices</span><span class="stat-value">${stats.openCount}</span></div>
+<div><span class="stat-label">Outstanding</span><span class="stat-value">${sek(stats.openTotal)}</span></div>
+<div><span class="stat-label">Customers</span><span class="stat-value">${stats.customers}</span></div>
+</div>
+<ul class="people">${customers.slice(0, CUSTOMERS_SHOWN).map(
+      (c) =>
+        html`<li><span class="person">${String(c.username ?? "")}${c.role === "admin" ? html` <span class="role">admin</span>` : ""}</span><span class="email" title="${String(c.email ?? "")}">${String(c.email ?? "")}</span></li>`,
+    )}</ul>${total > CUSTOMERS_SHOWN ? html`<p class="muted small">Showing ${CUSTOMERS_SHOWN} of ${total} customers</p>` : ""}
+</main>`,
   );

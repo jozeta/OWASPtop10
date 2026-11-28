@@ -63,10 +63,8 @@ lesson. Remove an item when it is done; add new ones under the matching heading.
 
 ## Stack and images
 
-- **The presenter and portal images install every workspace's dependencies.** Install only their
-  own (`-w presenter`, `-w portal`).
-- **The portal image is missing trace support.** It drops `TRACE_ENDPOINT` and doesn't copy
-  `packages/trace`. The first portal variant needs both.
+- **The presenter image installs every workspace's dependencies.** Install only its own
+  (`-w presenter`), as the portal image does.
 - **Target CSS** is copied into all three targets and carries unused rules.
 - **`keys.py`:**
   - It is single-threaded and has no socket timeout.
@@ -78,9 +76,9 @@ lesson. Remove an item when it is done; add new ones under the matching heading.
 
 ## Targets
 
-- **The portal and the intranet don't report their address yet.** Only the shop loads `frame.js`
-  and sets `data-presenter-origin`, so their Victim address bar shows only the first URL. Add both
-  with their first lesson, together with real post-exploit pages.
+- **The intranet doesn't report its address yet.** The shop and the portal load `frame.js` and set
+  `data-presenter-origin`; the intranet doesn't, so its Victim address bar shows only the first
+  URL. Add both with its first lesson, together with real post-exploit pages.
 
 ## Tests
 

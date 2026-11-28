@@ -1,0 +1,166 @@
+// The customer portal as an app: sign-in, invoices, back office, password reset, trace and address
+// reporting. It runs on sqli-time-blind's Fixed mode, whose router is the plain portal for now.
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { ORIGINS, cookiePair, getPage, portalSql, postForm, readTrace } from "./helpers.ts";
+import type { PageResult } from "./helpers.ts";
+
+const base = `${ORIGINS.portal}/v/sqli-time-blind/fixed`;
+
+after(async () => {
+  await portalSql("DELETE FROM password_resets");
+});
+
+/** A successful sign-in: a 303 to `where` with a per-mode, HttpOnly portal session cookie. */
+function assertSignedIn(r: PageResult, where: "admin" | "invoices"): string {
+  assert.equal(r.status, 303, r.text);
+  assert.equal(r.location, where);
+  const raw = r.setCookies.find((c) => c.startsWith("nordvik_portal_session="));
+  assert.ok(raw, `a portal session cookie: ${JSON.stringify(r.setCookies)}`);
+  assert.match(raw, /;\s*Path=\/v\/sqli-time-blind\/fixed\/(;|$)/i);
+  assert.match(raw, /;\s*HttpOnly/i);
+  assert.match(raw, /;\s*SameSite=Lax/i);
+  assert.match(cookiePair(r), /^nordvik_portal_session=[0-9a-f]{64}$/);
+  return cookiePair(r);
+}
+
+const signIn = (customer: string, secret: string) => postForm(`${base}/login`, { customer, secret });
+
+test("a customer signs in and sees their invoices", async () => {
+  const cookie = assertSignedIn(await signIn("erik.lund", "lingonberry-2021"), "invoices");
+  const page = await getPage(`${base}/invoices`, cookie);
+  assert.equal(page.status, 200);
+  assert.match(page.text, /Welcome back, erik\.lund/);
+  assert.match(page.text, /NV-2021-0187/);
+  // Only their own invoices.
+  assert.doesNotMatch(page.text, /NV-2021-0102/);
+});
+
+test("the admin signs in to the back office with the customers list", async () => {
+  const cookie = assertSignedIn(await signIn("admin", "nordvik-admin-demo-only"), "admin"); // secret-scan:allow
+  const page = await getPage(`${base}/admin`, cookie);
+  assert.equal(page.status, 200);
+  assert.match(page.text, /Welcome back, admin/);
+  assert.match(page.text, /anna\.berg@nordvik\.example/);
+  assert.match(page.text, /Open invoices/);
+});
+
+test("a wrong password is refused", async () => {
+  const r = await signIn("erik.lund", "not-the-password");
+  assert.equal(r.status, 200);
+  assert.match(r.text, /Invalid username or password\./);
+  assert.equal(r.setCookies.length, 0);
+});
+
+test("a customer on the back office goes to their invoices, and a visitor to sign in", async () => {
+  const cookie = assertSignedIn(await signIn("anna.berg", "midsommar-pole-7"), "invoices");
+  const office = await getPage(`${base}/admin`, cookie);
+  assert.equal(office.status, 303);
+  assert.equal(office.location, `/v/sqli-time-blind/fixed/invoices`);
+  const visitor = await getPage(`${base}/invoices`);
+  assert.equal(visitor.status, 303);
+  assert.equal(visitor.location, `/v/sqli-time-blind/fixed/login`);
+});
+
+test("signing out ends the session", async () => {
+  const cookie = assertSignedIn(await signIn("sofia.nyman", "cloudberry-jam-3"), "invoices");
+  const out = await postForm(`${base}/logout`, {}, cookie);
+  assert.equal(out.status, 303);
+  assert.equal((await getPage(`${base}/invoices`, cookie)).status, 303);
+});
+
+test("a reset code dies after five wrong attempts, even for the right code", async () => {
+  await portalSql("DELETE FROM password_resets");
+  await portalSql("INSERT INTO password_resets (customer_id, code) SELECT id, '424242' FROM customers WHERE username = 'lars.holm'");
+  const attempt = (code: string) => postForm(`${base}/reset`, { address: "lars.holm@nordvik.example", code, secret: "new-secret-for-test" });
+  for (let i = 1; i <= 5; i++) {
+    const r = await attempt("000000");
+    assert.equal(r.status, 200, `attempt ${i}`);
+    assert.match(r.text, /That code is wrong\./, `attempt ${i}`);
+  }
+  const sixth = await attempt("424242");
+  assert.equal(sixth.status, 200);
+  assert.match(sixth.text, /This code has expired\. Ask for a new one\./);
+  // The password is unchanged.
+  assertSignedIn(await signIn("lars.holm", "northern-lights-9"), "invoices");
+});
+
+test("a reset with the right code changes the secret, and the code works only once", async () => {
+  await portalSql("DELETE FROM password_resets");
+  await portalSql("INSERT INTO password_resets (customer_id, code) SELECT id, '135790' FROM customers WHERE username = 'sofia.nyman'");
+  const fields = { address: "sofia.nyman@nordvik.example", code: "135790", secret: "a-new-cloudberry" };
+  try {
+    const r = await postForm(`${base}/reset`, fields);
+    assert.equal(r.status, 200);
+    assert.match(r.text, /Your password has been changed\./);
+    assertSignedIn(await signIn("sofia.nyman", "a-new-cloudberry"), "invoices");
+    assert.match((await postForm(`${base}/reset`, fields)).text, /This code has expired\. Ask for a new one\./);
+  } finally {
+    await portalSql("UPDATE customers SET password_hash = crypt('cloudberry-jam-3', gen_salt('bf', 8)) WHERE username = 'sofia.nyman'");
+  }
+});
+
+test("a code older than 15 minutes has expired", async () => {
+  await portalSql("DELETE FROM password_resets");
+  await portalSql("INSERT INTO password_resets (customer_id, code, created_at) SELECT id, '246810', now() - interval '16 minutes' FROM customers WHERE username = 'lars.holm'");
+  const r = await postForm(`${base}/reset`, { address: "lars.holm@nordvik.example", code: "246810", secret: "x-new" });
+  assert.match(r.text, /This code has expired\. Ask for a new one\./);
+});
+
+test("asking for a code creates one for a registered address and answers the same for any address", async () => {
+  await portalSql("DELETE FROM password_resets");
+  const known = await postForm(`${base}/reset`, { address: "erik.lund@nordvik.example" });
+  const unknown = await postForm(`${base}/reset`, { address: "nobody@nordvik.example" });
+  assert.equal(known.status, 200);
+  assert.match(known.text, /we have sent a 6-digit code/i);
+  assert.match(unknown.text, /we have sent a 6-digit code/i);
+  const codes = await portalSql("SELECT code FROM password_resets r JOIN customers c ON c.id = r.customer_id WHERE c.username = 'erik.lund'");
+  assert.match(codes.trim(), /^\d{6}$/);
+  assert.equal((await portalSql("SELECT count(*) FROM password_resets")).trim(), "1");
+});
+
+test("every portal page reports its address to the presenter and has no inline script", async () => {
+  const admin = assertSignedIn(await signIn("admin", "nordvik-admin-demo-only"), "admin"); // secret-scan:allow
+  const erik = assertSignedIn(await signIn("erik.lund", "lingonberry-2021"), "invoices");
+  const pages: Array<[string, string | undefined]> = [
+    [`${ORIGINS.portal}/`, undefined],
+    [`${base}/`, undefined],
+    [`${base}/login`, undefined],
+    [`${base}/reset`, undefined],
+    [`${base}/invoices`, erik],
+    [`${base}/admin`, admin],
+  ];
+  for (const [url, cookie] of pages) {
+    const r = await getPage(url, cookie);
+    assert.equal(r.status, 200, url);
+    assert.match(r.text, /<html lang="en" data-presenter-origin="http:\/\/127\.0\.0\.1:\d+">/, url);
+    assert.match(r.text, /<script src="\/static\/frame\.js" defer><\/script>/, url);
+    assert.doesNotMatch(r.text, /<script(?![^>]*\bsrc=)[^>]*>/, `${url} has an inline script`);
+  }
+  const frame = await getPage(`${ORIGINS.portal}/static/frame.js`);
+  assert.equal(frame.status, 200);
+  assert.match(frame.text, /nordvik:location/);
+});
+
+test("the portal home in a mode links to sign in", async () => {
+  const r = await getPage(`${base}/`);
+  assert.match(r.text, /Customer portal/);
+  assert.match(r.text, /href="\/v\/sqli-time-blind\/fixed\/login"/);
+});
+
+test("a sign-in emits a sql trace event", async (t) => {
+  // The presenter accepts and streams events only for variants in its catalogue; the time-blind
+  // lesson (content/A03/sql-injection/time-blind.md) arrives with its own task.
+  // (The lesson page, not the trace stream: the stream sends its headers only with the first event.)
+  if ((await getPage(`${ORIGINS.presenter}/v/sqli-time-blind`)).status === 404) {
+    t.skip("the presenter has no sqli-time-blind lesson yet");
+    return;
+  }
+  const marker = `x-${randomUUID()}`;
+  await signIn(marker, "whatever");
+  const event = await readTrace("sqli-time-blind", (e) => e["kind"] === "sql" && String(e["detail"]).includes(marker));
+  assert.equal(event["service"], "portal");
+  assert.match(String(event["detail"]), /SELECT id, username, role FROM customers WHERE username = \$1 AND password_hash = crypt\(\$2, password_hash\)/);
+  assert.match(String(event["detail"]), /-- params: /);
+});

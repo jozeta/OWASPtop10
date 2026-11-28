@@ -147,11 +147,15 @@ services:
         # Fixed: the gateway proxies to this literal address (no DNS, see gateway/nginx.conf).
         ipv4_address: 10.68.0.12
     environment:
+      TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace
       PRESENTER_ORIGIN: http://127.0.0.1:${PRESENTER_PORT:-8080}
       DB_HOST: postgres
       DB_NAME: nordvik
       DB_USER: portal
       DB_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
+      # The reports feature runs as the Postgres superuser (the stacked-queries lesson needs it).
+      REPORTS_DB_USER: postgres
+      REPORTS_DB_PASSWORD: nordvik-demo-postgres-not-secret # secret-scan:allow
     depends_on:
       postgres:
         condition: service_healthy

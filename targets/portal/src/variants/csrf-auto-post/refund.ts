@@ -116,14 +116,17 @@ export function refundRouter(deps: PortalDeps, opts: RefundOptions): Router {
     p.send(res, await account(req, user, error, status), status);
   };
 
-  /** A parser's error (too large, broken JSON) is answered as a 400, not with Express's error page. */
+  /**
+   * A parser's error (too large, broken JSON) is answered as a 400, not with Express's error page. The
+   * answer may need the database (the Account page); if that fails, Express's 500 answers instead.
+   */
   const parsers = opts.parsers.map(
     (parse): RequestHandler =>
       (req: Request, res: Response, next: NextFunction) => {
         parse(req, res, (err?: unknown) => {
           if (!err) return next();
           const user = p.sessions.get(tokenOf(req));
-          void refuse(req, res, user, 400, REFUND_MESSAGES.sendJson);
+          refuse(req, res, user, 400, REFUND_MESSAGES.sendJson).catch(next);
         });
       },
   );

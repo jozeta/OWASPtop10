@@ -95,7 +95,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function overviewRouter(deps: PortalDeps, mode: { list: ListOpen; detail: Detail; script: string }): Router {
   const p = createPortal(deps, {
     links: [{ href: "/overview", label: "Overview" }],
-    loginNext: () => "overview",
+    // Customers land on the Overview; the admin still lands in the back office.
+    loginNext: (_req, _next, landing) => (landing === "admin" ? landing : "overview"),
     invoiceLink: (i) => `invoice/${String(i.public_id)}`,
   });
 

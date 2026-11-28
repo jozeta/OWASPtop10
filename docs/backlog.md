@@ -74,9 +74,6 @@ These are about the portal's password-reset feature.
 
 ## A01 leftovers (accepted, not fixed)
 
-- **`loginNext` replaces the role-based landing.** When a portal mode sets `loginNext` (`open-redirect`,
-  and `idor-uuid-leak`'s Overview), the sign-in redirects there for everyone, so an admin signing in
-  through those modes lands on the `next` page or the Overview, not the back office.
 - **A session keeps the role it signed in with** (by design): a role changed by `mass-assignment` takes
   effect at the next sign-in, and the lesson says so. A real app would re-read it on each request.
 - **Firefox is not run for the A01 lessons.** `test/browser/firefox.spec.ts` still covers Reset and

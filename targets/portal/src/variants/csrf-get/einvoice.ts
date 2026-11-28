@@ -62,9 +62,14 @@ ${method === "post" ? html`<input type="hidden" name="${FIELD_CSRF}" value="${us
 export function einvoiceRouter(deps: PortalDeps, opts: { form: "get" | "post" }, register: RegisterRoutes): Router {
   const p = createPortal(deps, { links: [{ href: "/account", label: "Account" }] });
 
+  /**
+   * The Account page. A refusal's copy (`message`) has no POST form, so it never carries the session's
+   * token: a refused request may have come from another site's frame.
+   */
   const account = async (req: Request, user: SessionUser, message?: string, status = 200): Promise<string> => {
     const s = await loadSettings(deps, user.id);
-    return accountPage(p.nav(req), s, { einvoice: einvoiceForm(p.base, user, s.einvoiceEmail, opts.form), ...(message ? { message, status } : {}) });
+    const form = message && opts.form === "post" ? undefined : einvoiceForm(p.base, user, s.einvoiceEmail, opts.form);
+    return accountPage(p.nav(req), s, { ...(form ? { einvoice: form } : {}), ...(message ? { message, status } : {}) });
   };
 
   const e: Einvoice = {

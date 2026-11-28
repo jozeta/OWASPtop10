@@ -3,12 +3,15 @@
 // bundle, `portal.js`. The page checks the admin role itself, in every mode. What guards the API is the
 // mode's choice (`guard`): a middleware before every route (`before`) and the handlers on the API route
 // (`api`). `requireSignedIn` and `requireAdmin` read the user that this router puts in `res.locals`,
-// from the server-side session.
+// from the server-side session. In every mode the API answers only the portal's own script
+// (`fromPortal`: the portal's exact Origin and a JSON request), so another site's form can't use an
+// admin's session; that is not this lesson's flaw, so it is not in the mode files.
 import express from "express";
 import type { NextFunction, Request, RequestHandler, Response, Router } from "express";
 import { createPortal } from "../../account.ts";
 import type { SessionUser } from "../../session.ts";
 import { tokenOf } from "../../session.ts";
+import { checkOrigin } from "../../settings.ts";
 import { traceDbError, traceSql } from "../../trace.ts";
 import { Safe, badge, day, html, officeBar, page, portal, sek } from "../../views.ts";
 import type { PortalDeps } from "../index.ts";
@@ -25,6 +28,8 @@ export const OFFICE_MESSAGES = {
   notOpen: "We couldn't find that open invoice.",
   failed: "Something went wrong. Please try again.",
   forbidden: "You don't have access to this page.",
+  foreign: "This request came from another site.",
+  sendJson: "Send JSON.",
 } as const;
 
 /** What this router puts in `res.locals` for the guards: the session's user (if any) and the mode's trace. */
@@ -68,6 +73,22 @@ export const requireAdmin: RequestHandler = (req: Request, res: Response, next: 
 };
 
 /**
+ * Lets a request through only from the portal's own pages: its exact Origin (403 otherwise) and a JSON
+ * Content-Type (415 otherwise), which a form can't send and another origin's fetch can send only after
+ * a CORS preflight the portal never grants. The request needs no body.
+ */
+export const fromPortal: RequestHandler = (req: Request, res: Response, next: NextFunction) => {
+  const { deps } = locals(res);
+  if (!checkOrigin(req, deps)) return deny(res, 403, OFFICE_MESSAGES.foreign);
+  const type = req.get("content-type")?.split(";")[0]?.trim().toLowerCase() || "none";
+  if (type !== "application/json") {
+    decision(req, res, "content-type", `${type} → refused`);
+    return deny(res, 415, OFFICE_MESSAGES.sendJson);
+  }
+  next();
+};
+
+/**
  * The portal's client bundle, the same in every mode and served to anyone who asks: it names every API
  * the portal's pages call. Paths are relative to the bundle's own address (the mode's base). It renders
  * with textContent only.
@@ -90,7 +111,7 @@ export const PORTAL_JS = `// Nordvik customer portal: client bundle.
         const res = await fetch(new URL(API.markPaid(encodeURIComponent(n)), root), {
           method: "POST",
           credentials: "same-origin",
-          headers: { accept: "application/json" },
+          headers: { accept: "application/json", "content-type": "application/json" },
         });
         const body = await res.json();
         if (!res.ok) throw new Error(body.error || "HTTP " + res.status);
@@ -196,7 +217,7 @@ ${BUNDLE_TAG}
     res.type("text/javascript").setHeader("cache-control", "no-store").send(PORTAL_JS);
   });
 
-  router.post("/api/admin/invoices/:number/paid", ...guard.api, async (req: Request, res: Response) => {
+  router.post("/api/admin/invoices/:number/paid", fromPortal, ...guard.api, async (req: Request, res: Response) => {
     res.setHeader("cache-control", "no-store");
     const param = req.params["number"];
     const number = typeof param === "string" ? param : "";

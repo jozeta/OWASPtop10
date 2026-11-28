@@ -9,7 +9,7 @@ import { randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { compose, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, readTrace, resetA01Portal } from "./helpers.ts";
+import { ORIGINS, compose, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, readTrace, resetA01Portal } from "./helpers.ts";
 import type { PageResult } from "./helpers.ts";
 
 const ID = "vertical-admin-api";
@@ -25,9 +25,18 @@ const statusOf = async (number: string) => (await portalSql(`SELECT status FROM 
 /** A value unique to this run, carried in the query string so the trace notes can be told apart (the history is never cleared). */
 const marker = () => `m${100_000 + randomInt(1_000_000)}`;
 
-/** POSTs to the API with no body, as the Mark paid button and the lesson's curl do. */
-async function markPaid(mode: string, path: string, cookie?: string): Promise<PageResult> {
-  const res = await fetch(`${base(mode)}/${path}`, { method: "POST", redirect: "manual", headers: cookie ? { cookie } : {}, signal: AbortSignal.timeout(10_000) });
+/** What the Mark paid button (portal.js) and the lesson's curl send: the portal's Origin and a JSON body. */
+const FROM_PORTAL = { origin: ORIGINS.portal, "content-type": "application/json" };
+
+/** POSTs to the API as the Mark paid button and the lesson's curl do (or with `headers` instead). */
+async function markPaid(mode: string, path: string, cookie?: string, headers: Record<string, string> = FROM_PORTAL, body = "{}"): Promise<PageResult> {
+  const res = await fetch(`${base(mode)}/${path}`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { ...headers, ...(cookie ? { cookie } : {}) },
+    body,
+    signal: AbortSignal.timeout(10_000),
+  });
   return { status: res.status, text: await res.text(), location: res.headers.get("location") ?? "", setCookies: res.headers.getSetCookie() };
 }
 
@@ -180,6 +189,31 @@ test("the API needs a session, and a number that is an open invoice", async () =
   }
   assert.equal(await statusOf(ANNAS), "open");
   assert.equal(await statusOf("NV-2021-0101"), "paid");
+});
+
+test("SEC1: every mode refuses the admin API to another site's form, even with an admin's session", async () => {
+  const n = "NV-2021-0187";
+  const refusals: Array<[Record<string, string>, string, number, string]> = [
+    // An auto-submitted form on the collector's page: a same-site POST, so the cookie goes with it.
+    [{ origin: ORIGINS.collector, "content-type": "application/x-www-form-urlencoded" }, "x=1", 403, "This request came from another site."],
+    [{ origin: ORIGINS.collector, "content-type": "text/plain" }, '{"x":"="}', 403, "This request came from another site."],
+    [{ origin: ORIGINS.collector, "content-type": "application/json" }, "{}", 403, "This request came from another site."],
+    [{ "content-type": "application/json" }, "{}", 403, "This request came from another site."],
+    // The portal's Origin, but a form's body type.
+    [{ origin: ORIGINS.portal, "content-type": "application/x-www-form-urlencoded" }, "x=1", 415, "Send JSON."],
+    [{ origin: ORIGINS.portal, "content-type": "text/plain" }, "{}", 415, "Send JSON."],
+    [{ origin: ORIGINS.portal }, "", 415, "Send JSON."],
+  ];
+  for (const mode of MODES) {
+    const cookie = await admin(mode);
+    for (const [headers, body, status, error] of refusals) {
+      const label = `${mode} ${JSON.stringify(headers)}`;
+      const r = await markPaid(mode, `api/admin/invoices/${n}/paid`, cookie, headers, body);
+      assert.equal(r.status, status, `${label}: ${r.text}`);
+      assert.deepEqual(json(r), { error }, label);
+    }
+    assert.equal(await statusOf(n), "open", mode);
+  }
 });
 
 test("the admin still marks invoices paid in every mode", async () => {

@@ -165,6 +165,8 @@ test("fixed: GET changes nothing, a POST without the token or from another origi
       assert.equal(r.status, 403, `${label}: ${r.text}`);
       assert.match(r.text, message, label);
       assert.match(r.text, /<h1>Account<\/h1>/, label);
+      // CR2: a refusal page has no form, so it never carries the token (the request may be another site's).
+      assert.doesNotMatch(r.text, /[0-9a-f]{64}/, `${label}: no token on a refusal`);
       assert.equal(await eriks(), ERIKS_EMAIL, label);
       const origin = headers["origin"] ?? "none";
       await eventAfter(cur, "fixed", "note", (d) => d === `origin: ${origin} → ${origin === ORIGINS.portal ? "allowed" : "refused"}`);

@@ -31,10 +31,11 @@ export interface PortalOptions {
   /** Extra header links after Home; `href` is relative to the mode's base (`/search`). */
   links?: Array<{ href: string; label: string }>;
   /**
-   * Where a sign-in goes, given the form's `next` field (the open-redirect lessons' seam). Without it
-   * a sign-in lands on the role's page (the back office or the invoices) and `next` is ignored.
+   * Where a sign-in goes, given the form's `next` field and the role's page (`landing`: the back office
+   * or the invoices); the open-redirect lessons' seam. When it returns undefined, or without it, a
+   * sign-in lands on the role's page.
    */
-  loginNext?: (req: Request, next: string) => string;
+  loginNext?: (req: Request, next: string, landing: string) => string | undefined;
   /** Links each invoice in "My invoices" to its own page (`href` as given); without it the list has no links. */
   invoiceLink?: (i: Invoice) => string;
   /** A script "My invoices" loads, as a path under the mode's base (`menu.js`); without it the page has none. */
@@ -134,7 +135,7 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
       if (user) {
         setSessionCookie(res, `${base}/`, sessions.create({ id: user.id, username: user.username, role: user.role }));
         const landing = user.role === "admin" ? "admin" : "invoices";
-        res.redirect(303, opts.loginNext ? opts.loginNext(req, field(req, "next")) : landing);
+        res.redirect(303, opts.loginNext?.(req, field(req, "next"), landing) ?? landing);
         return;
       }
     } catch (err) {

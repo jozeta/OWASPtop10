@@ -90,7 +90,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `packages/trace/src/victim.ts`: `admin-reads-support` (no path) or `erik-follows-link login?…`;
   gets a "Run" button that has the victim bot do it, trace kind `browser`; Demo step only, at the top
   level, not in a list or quote), `attacker-terminal` (gets Send) or
-  `attacker-web`. The presenter refuses to start on invalid content. `{{collector}}` is replaced with the collector's host and port; any other
+  `attacker-web` (one line, `csrf/<page>` or `phish/<page>`; gets Open in Victim, which loads the
+  collector's `/<text>/<mode>` in the Victim frame, and Copy copies that URL; the presenter's
+  `frame-src` lists only the collector's `/csrf/` and `/phish/` paths). The presenter refuses to start on invalid content. `{{collector}}` is replaced with the collector's host and port; any other
   `{{…}}` is an error, and `\{{` writes a literal `{{` (prose and fences alike), e.g. `\{{7*7}}`. The Fix step appends the diff of `targets/<source>/vulnerable.*` → `fixed.*`.
 - `victim/` is the victim bot (Chromium, Playwright); `attacker/collector.py` is the attacker's
   collector (loot page, `10.68.0.20:8000`, published on 8091).

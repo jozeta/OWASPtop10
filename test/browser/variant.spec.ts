@@ -209,6 +209,77 @@ test.describe("variant page", () => {
     }
   });
 
+  // No lesson on the running stack has an attacker-web fence yet, so the test adds one (csrf/einvoice)
+  // with the markup the server renders (content-render.test.ts pins that markup).
+  test("Open in Victim on an attacker-web fence loads the attacker's page, the bar follows it, and Copy copies its URL", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(ORIGINS.presenter).origin });
+    await page.goto(`${PAGE}?step=2&mode=naive`);
+    await page.getByRole("button", { name: "Attacker only" }).click();
+    const addPage = (text: string) =>
+      page.locator("article[data-deck] .prose").evaluate((prose, t) => {
+        const fig = document.createElement("figure");
+        fig.className = "cmd";
+        fig.dataset["where"] = "attacker-web";
+        fig.dataset["test"] = t;
+        const pre = document.createElement("pre");
+        const code = document.createElement("code");
+        code.textContent = `${t}\n`;
+        pre.append(code);
+        const cap = document.createElement("figcaption");
+        for (const [attr, label] of [["data-copy", "Copy"], ["data-open-attacker", "Open in Victim"]] as const) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.setAttribute(attr, "");
+          b.textContent = label;
+          cap.append(b);
+        }
+        fig.append(pre, cap);
+        prose.prepend(fig);
+      }, text);
+    const url = `${ORIGINS.collector}/csrf/einvoice/naive`;
+    await addPage("csrf/einvoice");
+    const fig = page.locator(`figure[data-test="csrf/einvoice"]`);
+    await fig.locator("button[data-open-attacker]").click();
+    const frame = page.locator("iframe[data-victim]");
+    await expect(frame).toHaveAttribute("src", url);
+    await expect(page.locator(".victim-frame")).toBeVisible(); // "Attacker only" gave way
+    await expect(page.locator("#victim-title")).toBeFocused();
+    await expect(page.frameLocator("iframe[data-victim]").locator("h1")).toContainText("Nordvik Outlet");
+    await expect(page.locator("[data-victim-address]")).toHaveText(url);
+
+    await fig.locator("button[data-copy]").click();
+    await expect(fig.locator("button[data-copy]")).toHaveText("Copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+
+    // The mode switch moves it: the same fence now opens the page for Fixed.
+    await page.locator("[data-switch] [data-mode=fixed]").click();
+    await fig.locator("button[data-open-attacker]").click();
+    await expect(frame).toHaveAttribute("src", url.replace("/naive", "/fixed"));
+    await expect(page.locator("[data-victim-address]")).toHaveText(url.replace("/naive", "/fixed"));
+
+    for (const bad of ["../log.txt", "csrf/einvoice?x=//evil.example", "loot/x"]) {
+      await addPage(bad);
+      const b = page.locator(`figure[data-test="${bad}"] button[data-open-attacker]`);
+      await b.click();
+      await expect(b).toHaveText("Not opened: that isn't one of the attacker's pages");
+      await expect(frame).toHaveAttribute("src", url.replace("/naive", "/fixed"));
+    }
+  });
+
+  test("the presenter frames only the collector's attacker pages, never its loot page", async ({ page }) => {
+    await page.goto(`${PAGE}?step=2`);
+    const blocked = page.evaluate(
+      () =>
+        new Promise<string>((resolve) => {
+          document.addEventListener("securitypolicyviolation", (e) => resolve(`${e.effectiveDirective} ${e.blockedURI}`), { once: true });
+        }),
+    );
+    await page.locator("iframe[data-victim]").evaluate((f, src) => ((f as HTMLIFrameElement).src = src), `${ORIGINS.collector}/`);
+    // The report names only the origin of a cross-origin URL it blocked.
+    expect(await blocked).toBe(`frame-src ${ORIGINS.collector}`);
+    await expect(page.frameLocator("iframe[data-victim]").locator("pre, p")).toHaveCount(0);
+  });
+
   test("copy falls back to selecting the text when the clipboard is refused", async ({ page }) => {
     // Headless Chromium may still allow writeText, so this one test makes it reject to force the fallback.
     await page.addInitScript(() => {

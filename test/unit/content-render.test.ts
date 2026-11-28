@@ -43,6 +43,17 @@ test("victim-link renders Copy and Open in Victim", () => {
   assert.ok(out.includes('aria-label="Open link in the Victim pane"'));
 });
 
+test("attacker-web renders Copy and Open in Victim, named for the page it opens", () => {
+  const out = renderMarkdown("```attacker-web\ncsrf/<b>\n```").__html;
+  assert.match(out, /<figure class="cmd" data-where="attacker-web"/);
+  assert.ok(out.includes("<code>csrf/&lt;b&gt;</code>"));
+  assert.ok(!out.includes("<b>"));
+  assert.ok(out.includes("data-copy"));
+  assert.ok(out.includes(`<button type="button" data-open-attacker aria-label="Open the attacker&#39;s page csrf/&lt;b&gt; in the Victim pane">Open in Victim</button>`));
+  assert.ok(!out.includes("data-send"));
+  assert.ok(!out.includes("data-open-victim"));
+});
+
 test("several victim-links say which one", () => {
   const out = renderMarkdown("```victim-link\na\n```\n\n```victim-link\nb\n```").__html;
   assert.ok(out.includes('aria-label="Open link 1 of 2 in the Victim pane"'));

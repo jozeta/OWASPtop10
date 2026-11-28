@@ -2,6 +2,7 @@
 // and, for attacker-terminal commands, button[data-send]). Also the "current command" that C copies
 // and H points at.
 import { announce, flashLabel } from "./announce.ts";
+import { figureAttackerUrl } from "./attacker-page.ts";
 import { revealAttacker } from "./pane-layout.ts";
 import { sendResultText } from "./send-status.ts";
 import { figureLinkUrl } from "./victim-link.ts";
@@ -14,6 +15,11 @@ function commandText(fig: HTMLElement): string {
   // A victim-link is copied as the absolute URL it opens, so it can be pasted into any browser.
   if (fig.dataset["where"] === "victim-link") {
     const url = figureLinkUrl(fig);
+    if (url !== null) return url;
+  }
+  // So is an attacker-web page: the collector's absolute URL in the current mode.
+  if (fig.dataset["where"] === "attacker-web") {
+    const url = figureAttackerUrl(fig);
     if (url !== null) return url;
   }
   return (fig.querySelector("code")?.textContent ?? "").replace(/\n+$/, "");

@@ -1,6 +1,7 @@
-// Presenter client entry: wires the deck, the mode switch, copy/send, Open in Victim and Run, the trace strip, the terminal frame, Reset,
+// Presenter client entry: wires the deck, the mode switch, copy/send, Open in Victim (links and attacker pages) and Run, the trace strip, the terminal frame, Reset,
 // projector mode and the keyboard shortcuts. Loaded as a module (deferred), so the DOM is ready.
 import { announce } from "./announce.ts";
+import { initAttackerPage } from "./attacker-page.ts";
 import { copyCurrent, initCopy, toggleHint } from "./copy.ts";
 import { goStep } from "./deck.ts";
 import { initReset, requestReset } from "./reset.ts";
@@ -112,6 +113,7 @@ initVictimAddress();
 initPaneLayout(viewerStorage());
 initCopy();
 initVictimLink();
+initAttackerPage();
 initVictimRun();
 initTrace();
 initTerminalFrame();

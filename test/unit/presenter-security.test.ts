@@ -44,11 +44,12 @@ test("every public response carries the security headers", async () => {
     const csp = r.headers.get("content-security-policy")!;
     for (const d of ["default-src 'self'", "script-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'none'"]) assert.ok(csp.includes(d), `${p}: ${d}`);
     const frame = /frame-src ([^;]+)/.exec(csp)![1]!.split(" ").sort();
-    // Exactly the framed origins: the targets and the terminal. Never the collector, which serves
-    // attacker-written pages.
+    // Exactly the framed origins: the targets and the terminal, plus the collector's attacker pages
+    // (A01) by path only. Never the collector's origin as a whole: its loot page (/) and log
+    // (/log.txt) must not load in a presenter frame.
     const { shop, portal, intranet, terminal, collector } = deps.config.origins;
-    assert.deepEqual(frame, [shop, portal, intranet, terminal].sort());
-    assert.ok(!frame.includes(collector), `${p}: the collector is not framable`);
+    assert.deepEqual(frame, [shop, portal, intranet, terminal, `${collector}/csrf/`, `${collector}/phish/`].sort());
+    assert.ok(!frame.includes(collector) && !frame.includes(`${collector}/`), `${p}: the collector's origin is not framable`);
     assert.equal(r.headers.get("x-content-type-options"), "nosniff");
     // CR1: same-origin, not no-referrer: with no-referrer, Fetch-spec browsers (Firefox) send
     // `Origin: null` on same-origin POSTs, and requirePresenterOrigin refuses Reset and Send.

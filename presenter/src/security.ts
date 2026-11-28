@@ -3,7 +3,11 @@ import type { Config } from "./config.ts";
 
 /**
  * Security headers for every public response. frame-src lists exactly the framed origins: the three
- * targets and the attacker terminal. Never the collector: it serves attacker-written pages.
+ * targets and the attacker terminal, plus the collector's attacker pages (A01: the CSRF decoys and the
+ * phishing look-alike open in the Victim pane). Those are listed by path, never the collector's whole
+ * origin, so a frame can't be pointed at its loot page or log. CSP ignores a source's path once a
+ * request has been redirected, so the gateway's `frame-ancestors 'none'` on every other collector
+ * path is the lock that holds after a redirect.
  */
 export function securityHeaders(config: Config) {
   const csp = [
@@ -12,7 +16,14 @@ export function securityHeaders(config: Config) {
     "style-src 'self'",
     "img-src 'self' data:",
     "connect-src 'self'",
-    `frame-src ${[config.origins.shop, config.origins.portal, config.origins.intranet, config.origins.terminal].join(" ")}`,
+    `frame-src ${[
+      config.origins.shop,
+      config.origins.portal,
+      config.origins.intranet,
+      config.origins.terminal,
+      `${config.origins.collector}/csrf/`,
+      `${config.origins.collector}/phish/`,
+    ].join(" ")}`,
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'none'",

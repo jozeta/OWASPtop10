@@ -6,6 +6,7 @@ import { CATEGORIES } from "../catalog/categories.ts";
 import type { CategoryId } from "../catalog/categories.ts";
 import { TerminalTextError, validateTerminalText } from "../terminal.ts";
 import { VictimCommandError, parseVictimCommand } from "../../../packages/trace/src/victim.ts";
+import { ATTACKER_WEB } from "../../shared/attacker-web.ts";
 
 /** Values lessons may use as `{{name}}`. Any other placeholder is a ContentError. */
 export interface LessonVars {
@@ -283,6 +284,9 @@ export function parseVariant(source: string, file: string, vars: Partial<LessonV
       }
       if (c.where === "victim-link" && !checkVictimLink(c.text)) {
         throw new ContentError(file, `victim-link must be a relative path on one line, at most ${VICTIM_LINK_MAX} characters (step "${r.heading}")`);
+      }
+      if (c.where === "attacker-web" && !ATTACKER_WEB.test(c.text)) {
+        throw new ContentError(file, `attacker-web must be "csrf/<page>" or "phish/<page>" (step "${r.heading}")`);
       }
       if (c.where !== "attacker-terminal") continue;
       if (c.text.includes("\n")) {

@@ -18,22 +18,78 @@ export function modePrefix(src: string, origin: string): string | null {
   return m ? origin + m[0] : null;
 }
 
-/** The address a message names, or null if it is anything but a valid location under `prefix`. */
-export function acceptLocation(data: unknown, prefix: string): string | null {
+/** The href of a well-formed `nordvik:location` message (a string, not too long, no control characters), else null. */
+function locationHref(data: unknown): string | null {
   if (typeof data !== "object" || data === null) return null;
   const { type, href } = data as { type?: unknown; href?: unknown };
   if (type !== "nordvik:location" || typeof href !== "string") return null;
-  if (href.length > MAX_ADDRESS || !href.startsWith(prefix)) return null;
+  if (href.length > MAX_ADDRESS) return null;
   // eslint-disable-next-line no-control-regex -- refusing control characters is the point
   if (/[\u0000-\u001f\u007f]/.test(href)) return null;
   return href;
+}
+
+/** The address a message names, or null if it is anything but a valid location under `prefix`. */
+export function acceptLocation(data: unknown, prefix: string): string | null {
+  const href = locationHref(data);
+  return href !== null && href.startsWith(prefix) ? href : null;
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
+/**
+ * The address an attacker page's message names (A01: the collector's `/csrf/<page>/<mode>` and
+ * `/phish/<page>/<mode>`), or null unless it is one of those pages in the current `mode`. Never the
+ * collector's loot page or log.
+ */
+export function acceptAttackerLocation(data: unknown, attackerOrigin: string, mode: string): string | null {
+  const href = locationHref(data);
+  if (href === null || attackerOrigin === "") return null;
+  const page = new RegExp(`^${escapeRegExp(attackerOrigin)}/(csrf|phish)/[a-z0-9-]{1,40}/${escapeRegExp(mode)}(?:[?#].*)?$`);
+  return page.test(href) ? href : null;
+}
+
+export interface FrameContext {
+  /** The target's origin (the frame's data-origin). */
+  origin: string;
+  /** The collector's origin (the frame's data-attacker-origin), if the page has one. */
+  attackerOrigin?: string | undefined;
+  /** The frame's current src. */
+  src: string;
+  /** The lesson's variant (the frame's data-variant). */
+  variant: string;
+  /** The presenter's current mode. */
+  mode: string;
+}
+
+/**
+ * The address a message from the Victim frame names, by the rules of the origin it came from: the
+ * target's pages under the frame's mode prefix, the collector's attacker pages in the current mode.
+ * Any other origin, or a page that names an address of the other one, is refused. A frame sent to an
+ * attacker page may land back on the target (a decoy's form posts there, the phishing form redirects
+ * there): the target's reports then count under the lesson's own `/v/<variant>/<mode>/`.
+ */
+export function acceptMessage(eventOrigin: string, data: unknown, ctx: FrameContext): string | null {
+  if (eventOrigin === ctx.origin) {
+    let prefix = modePrefix(ctx.src, ctx.origin);
+    if (prefix === null && ctx.attackerOrigin && ctx.src.startsWith(`${ctx.attackerOrigin}/`) && /^[a-z0-9-]+$/.test(ctx.variant) && /^[a-z]+$/.test(ctx.mode)) {
+      prefix = `${ctx.origin}/v/${ctx.variant}/${ctx.mode}/`;
+    }
+    return prefix ? acceptLocation(data, prefix) : null;
+  }
+  if (ctx.attackerOrigin && eventOrigin === ctx.attackerOrigin) return acceptAttackerLocation(data, ctx.attackerOrigin, ctx.mode);
+  return null;
 }
 
 export function initVictimAddress(): void {
   const frame = document.querySelector<HTMLIFrameElement>("iframe[data-victim]");
   const bar = document.querySelector<HTMLElement>("[data-victim-address]");
   const origin = frame?.dataset["origin"];
+  const attackerOrigin = frame?.dataset["attackerOrigin"];
   if (!frame || !bar || !origin) return;
+  const currentMode = () => document.querySelector<HTMLElement>(".victim-panel[data-current-mode]")?.dataset["currentMode"] ?? "";
+  // The host the bar falls back to: the collector's while the frame was sent to an attacker page.
+  const host = () => (attackerOrigin && frame.src.startsWith(`${attackerOrigin}/`) ? attackerOrigin : origin);
 
   let reported = false;
   let timer = 0;
@@ -44,9 +100,8 @@ export function initVictimAddress(): void {
   new MutationObserver(showSrc).observe(frame, { attributes: true, attributeFilter: ["src"] });
 
   window.addEventListener("message", (e: MessageEvent) => {
-    if (e.source !== frame.contentWindow || e.origin !== origin) return;
-    const prefix = modePrefix(frame.src, origin);
-    const href = prefix ? acceptLocation(e.data, prefix) : null;
+    if (e.source !== frame.contentWindow) return;
+    const href = acceptMessage(e.origin, e.data, { origin, attackerOrigin, src: frame.src, variant: frame.dataset["variant"] ?? "", mode: currentMode() });
     if (!href) return;
     bar.textContent = href;
     reported = true;
@@ -54,13 +109,18 @@ export function initVictimAddress(): void {
 
   // Ask after every load: the page's own report may have come before this listener existed. A page
   // that never answers (an error page from the gateway) leaves only the host, not a stale address.
-  const ask = () => frame.contentWindow?.postMessage({ type: "nordvik:where" }, origin);
+  // The frame may be on the target or on an attacker page: ask both (a message for an origin the frame
+  // isn't on is dropped by the browser).
+  const ask = () => {
+    frame.contentWindow?.postMessage({ type: "nordvik:where" }, origin);
+    if (attackerOrigin) frame.contentWindow?.postMessage({ type: "nordvik:where" }, attackerOrigin);
+  };
   frame.addEventListener("load", () => {
     reported = false;
     ask();
     clearTimeout(timer);
     timer = window.setTimeout(() => {
-      if (!reported) bar.textContent = `${origin}/…`;
+      if (!reported) bar.textContent = `${host()}/…`;
     }, REPORT_MS);
   });
   // The frame may already have loaded (and reported) before this listener existed, so ask now. If
@@ -68,6 +128,6 @@ export function initVictimAddress(): void {
   // host; a slow first load starts its own timer on "load" and replaces this one.
   ask();
   timer = window.setTimeout(() => {
-    if (!reported) bar.textContent = `${origin}/…`;
+    if (!reported) bar.textContent = `${host()}/…`;
   }, INITIAL_REPORT_MS);
 }

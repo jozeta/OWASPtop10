@@ -69,6 +69,15 @@ const marked = new Marked({
           `<button type="button" data-open-victim aria-label="${escapeHtml(n)}">Open in Victim</button></figcaption></figure>\n`
         );
       }
+      if (where === "attacker-web") {
+        // The parser has checked the text (csrf/<page> or phish/<page>); it is escaped here all the same.
+        const open = `Open the attacker's page ${text} in the Victim pane`;
+        return (
+          `<figure class="cmd" data-where="attacker-web" aria-label="${escapeHtml(names.figure)}"><pre><code>${escapeHtml(text)}</code></pre>` +
+          `<figcaption><button type="button" data-copy aria-label="${escapeHtml(names.copy)}">Copy</button> ` +
+          `<button type="button" data-open-attacker aria-label="${escapeHtml(open)}">Open in Victim</button></figcaption></figure>\n`
+        );
+      }
       if (where === "victim-bot") {
         let command: VictimCommand;
         try {

@@ -173,6 +173,14 @@ test("a victim-link must be one relative line", () => {
   assert.throws(() => parseDemo("```victim-link\njavascript:alert(1)#x\n```"), contentError(/victim-link must be a relative path/));
 });
 
+test("an attacker-web fence names one attacker page: csrf/<page> or phish/<page>", () => {
+  for (const text of ["csrf/../x", "http://evil/csrf/x", "csrf/Refund", "csrf/", "loot/x", "csrf/refund?x=//evil", "csrf/refund/naive", " csrf/refund", "csrf/" + "a".repeat(41), "csrf/refund\nphish/portal"]) {
+    assert.throws(() => parseDemo("```attacker-web\n" + text + "\n```"), contentError(/attacker-web must be "csrf\/<page>" or "phish\/<page>"/), JSON.stringify(text));
+  }
+  assert.deepEqual(parseDemo("```attacker-web\ncsrf/einvoice\n```").steps[1]!.commands, [{ where: "attacker-web", text: "csrf/einvoice" }]);
+  assert.equal(parseDemo("```attacker-web\nphish/portal\n```").steps[1]!.commands[0]!.text, "phish/portal");
+});
+
 test("CR5: a victim-link that climbs out of the mode's folder is refused", () => {
   for (const text of ["../fixed/login", "%2e%2e/fixed/login", "%2E%2E/fixed/login", ".%2e/fixed/login", "a/../../fixed/login", "..", "login/../../x"]) {
     assert.throws(() => parseDemo("```victim-link\n" + text + "\n```"), contentError(/victim-link must be a relative path/), text);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { acceptLocation, modePrefix, MAX_ADDRESS } from "../../presenter/client/victim-address.ts";
+import { acceptAttackerLocation, acceptLocation, acceptMessage, modePrefix, MAX_ADDRESS } from "../../presenter/client/victim-address.ts";
 
 const ORIGIN = "http://127.0.0.1:8081";
 const PREFIX = `${ORIGIN}/v/sqli-auth-bypass/vulnerable/`;
@@ -40,4 +40,70 @@ test("the limit is 2048 characters", () => {
   const longest = `${PREFIX}${"a".repeat(MAX_ADDRESS - PREFIX.length)}`;
   assert.equal(longest.length, MAX_ADDRESS);
   assert.equal(acceptLocation(msg(longest), PREFIX), longest);
+});
+
+// The attacker's pages (A01): the frame may show the collector's /csrf/ and /phish/ pages too. Their
+// reports must come from the frame's data-attacker-origin and name a page in the current mode.
+const COLLECTOR = "http://127.0.0.1:8091";
+const ctx = (mode: string, src = `${ORIGIN}/v/sqli-auth-bypass/${mode}/login`) => ({ origin: ORIGIN, attackerOrigin: COLLECTOR, src, variant: "sqli-auth-bypass", mode });
+
+test("a collector report for an attacker page in the current mode is accepted", () => {
+  const href = `${COLLECTOR}/csrf/refund/naive`;
+  assert.equal(acceptMessage(COLLECTOR, msg(href), ctx("naive", href)), href);
+  assert.equal(acceptMessage(COLLECTOR, msg(`${href}?a=1#b`), ctx("naive")), `${href}?a=1#b`);
+  assert.equal(acceptMessage(COLLECTOR, msg(`${COLLECTOR}/phish/portal/naive`), ctx("naive")), `${COLLECTOR}/phish/portal/naive`);
+  assert.equal(acceptAttackerLocation(msg(href), COLLECTOR, "naive"), href);
+});
+
+test("a collector report for another mode, the loot page or anything else is refused", () => {
+  // The same page, but the presenter is in another mode now.
+  assert.equal(acceptMessage(COLLECTOR, msg(`${COLLECTOR}/csrf/refund/naive`), ctx("vulnerable")), null);
+  for (const href of [
+    `${COLLECTOR}/`,
+    `${COLLECTOR}/log.txt`,
+    `${COLLECTOR}/pages/frame.js`,
+    `${COLLECTOR}/csrf/refund/naive/x`,
+    `${COLLECTOR}/csrf/../naive`,
+    `${COLLECTOR}/loot/refund/naive`,
+    `${COLLECTOR}/csrf/Refund/naive`,
+    `${COLLECTOR}/csrf/refund/naivex`,
+    `${COLLECTOR}0/csrf/refund/naive`,
+    `${COLLECTOR}@evil.example/csrf/refund/naive`,
+    `http://evil.example/csrf/refund/naive`,
+    `${COLLECTOR}/csrf/refund/naive?x\ny`,
+    `${COLLECTOR}/csrf/refund/naive?${"a".repeat(MAX_ADDRESS)}`,
+  ]) {
+    assert.equal(acceptMessage(COLLECTOR, msg(href), ctx("naive")), null, href);
+  }
+  assert.equal(acceptMessage(COLLECTOR, msg(`${COLLECTOR}/csrf/refund/naive`, "other"), ctx("naive")), null);
+  // A collector page can't claim a target address, and a target can't claim a collector page.
+  assert.equal(acceptMessage(COLLECTOR, msg(`${ORIGIN}/v/sqli-auth-bypass/naive/login`), ctx("naive")), null);
+  assert.equal(acceptMessage(ORIGIN, msg(`${COLLECTOR}/csrf/refund/naive`), ctx("naive")), null);
+  // Any other origin is refused outright; without an attacker origin, collector reports are too.
+  assert.equal(acceptMessage("http://evil.example", msg(`${COLLECTOR}/csrf/refund/naive`), ctx("naive")), null);
+  assert.equal(acceptMessage(COLLECTOR, msg(`${COLLECTOR}/csrf/refund/naive`), { ...ctx("naive"), attackerOrigin: undefined }), null);
+  assert.equal(acceptMessage("", msg(`${COLLECTOR}/csrf/refund/naive`), { ...ctx("naive"), attackerOrigin: "" }), null);
+});
+
+test("the target's rules are unchanged through acceptMessage", () => {
+  const c = ctx("vulnerable", `${PREFIX}login`);
+  assert.equal(acceptMessage(ORIGIN, msg(`${PREFIX}admin`), c), `${PREFIX}admin`);
+  assert.equal(acceptMessage(ORIGIN, msg(`${ORIGIN}/v/sqli-auth-bypass/fixed/login`), c), null);
+  assert.equal(acceptMessage(ORIGIN, msg(`${PREFIX}admin`), { ...c, src: "http://evil.example/v/sqli-auth-bypass/vulnerable/" }), null);
+});
+
+test("a frame sent to an attacker page that lands back on the target reports under the lesson's own mode", () => {
+  // The decoy posts to the target, or the phishing form redirects there: the frame's src is still the
+  // collector's page, so the prefix comes from the lesson's variant and the current mode.
+  const c = ctx("vulnerable", `${COLLECTOR}/csrf/refund/vulnerable`);
+  assert.equal(acceptMessage(ORIGIN, msg(`${PREFIX}admin`), c), `${PREFIX}admin`);
+  assert.equal(acceptMessage(ORIGIN, msg(`${ORIGIN}/v/sqli-auth-bypass/fixed/admin`), c), null);
+  assert.equal(acceptMessage(ORIGIN, msg(`${ORIGIN}/v/other-lesson/vulnerable/admin`), c), null);
+  assert.equal(acceptMessage(ORIGIN, msg(`${ORIGIN}/`), c), null);
+  // Only when the src is the collector's: any other src without a prefix still accepts nothing.
+  assert.equal(acceptMessage(ORIGIN, msg(`${PREFIX}admin`), { ...c, src: "about:blank" }), null);
+  assert.equal(acceptMessage(ORIGIN, msg(`${PREFIX}admin`), { ...c, attackerOrigin: undefined }), null);
+  // A variant or mode that isn't a plain name builds no prefix.
+  assert.equal(acceptMessage(ORIGIN, msg(`${PREFIX}admin`), { ...c, variant: "" }), null);
+  assert.equal(acceptMessage(ORIGIN, msg(`${ORIGIN}/v/a/b/vulnerable/x`), { ...c, variant: "a/b" }), null);
 });

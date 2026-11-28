@@ -35,7 +35,11 @@ interface Actions {
    * lesson), then wait for the status line in that button's figure to read "Done".
    */
   runVictim?: number;
-  /** Click the n-th `[data-open-attacker]` (an `attacker-web` fence's button). Not played yet: Task 3 of the A01 plan adds it. */
+  /**
+   * Click the n-th `[data-open-attacker]` (0-based, in page order: an `attacker-web` fence's button),
+   * then wait for the Victim address bar to show `<collector>/<text>/<mode>`. Runs before `fill`, so a
+   * step can open the attacker's page and fill its form.
+   */
   openAttacker?: number;
 }
 
@@ -87,7 +91,13 @@ export async function play(page: Page, c: Case): Promise<void> {
   expect(await overflow(), "the entry page fits the pane").toBeLessThanOrEqual(0);
   let seen = "";
   for (const [i, step] of c.steps.entries()) {
-    if (step.openAttacker !== undefined) throw new Error("openAttacker is not implemented yet (A01 plan, Task 3)");
+    if (step.openAttacker !== undefined) {
+      const button = page.locator("[data-open-attacker]").nth(step.openAttacker);
+      const text = ((await button.locator("xpath=ancestor::figure[1]").locator("code").textContent()) ?? "").replace(/\n+$/, "");
+      await button.click();
+      // The attacker's page first: otherwise `shows` could be satisfied by the page it replaced.
+      await expect(page.locator("[data-victim-address]")).toHaveText(`${ORIGINS.collector}/${text}/${c.mode}`);
+    }
     if (step.goto !== undefined) {
       const href = new URL(step.goto, modeBase).href;
       await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), href);

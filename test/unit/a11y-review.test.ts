@@ -194,8 +194,11 @@ test("A10: Victim, Attacker and Trace are sibling regions with h2 headings", asy
   const body = await page("/v/sqli-auth-bypass?step=2");
   assert.doesNotMatch(body, /<aside/);
   const panel = tag(body, /<div class="victim-panel"[\s\S]*?<\/section>\s*<div class="reset">/);
-  const regions = [...panel.matchAll(/<section class="([^"]+)" aria-labelledby="([^"]+)">/g)].map((m) => [m[1], m[2]]);
-  assert.deepEqual(regions, [["pane", "victim-title"], ["pane pane-attacker", "attacker-title"], ["trace", "trace-title"]]);
+  const regions = [...panel.matchAll(/<section class="([^"]+)"(?: data-theme="light")? aria-labelledby="([^"]+)">/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(regions, [["pane pane-victim", "victim-title"], ["pane pane-attacker", "attacker-title"], ["trace", "trace-title"]]);
+  // The Victim pane is a light browser window in both themes, with the frame's address on top.
+  assert.match(panel, /<section class="pane pane-victim" data-theme="light"/);
+  assert.match(panel, /<p class="victim-address"><span class="visually-hidden">Address: <\/span><span class="address-url" data-victim-address>http:\/\/127\.0\.0\.1:\d+\/v\/sqli-auth-bypass\/vulnerable\/login<\/span><\/p>/);
   for (const id of ["victim-title", "attacker-title", "trace-title"]) assert.match(body, new RegExp(`<h2 class="[^"]+" id="${id}">`), id);
   assert.doesNotMatch(body, /<h3/);
 });

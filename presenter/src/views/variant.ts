@@ -133,9 +133,10 @@ ${step === DIFF_STEP ? diffView(d.diff) : ""}
 </article>
 ${showVictim
     ? html`<div class="victim-panel" data-current-mode="${mode}">
-<section class="pane" aria-labelledby="victim-title">
+<section class="pane pane-victim" data-theme="light" aria-labelledby="victim-title">
 <div class="pane-head"><span class="pane-dot" aria-hidden="true"></span><h2 class="pane-title" id="victim-title">Victim <span class="pane-sub">Nordvik ${label}</span></h2>
 <div class="switch" data-switch role="group" aria-label="Mode">${switchLinks}</div></div>
+${d.running ? html`<p class="victim-address"><span class="visually-hidden">Address: </span><span class="address-url" data-victim-address>${victimUrl(d.config.origins[meta.target], meta.id, mode, meta.entry)}</span></p>` : ""}
 <div class="victim-frame">${victim}</div>
 </section>
 <section class="pane pane-attacker" aria-labelledby="attacker-title">

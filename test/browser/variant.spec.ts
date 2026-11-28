@@ -21,9 +21,15 @@ test.describe("variant page", () => {
     await expect(page.locator("iframe[data-victim]")).toHaveAttribute("src", `${ORIGINS.shop}/v/sqli-auth-bypass/vulnerable/login`);
     await expect(page.locator("iframe[data-terminal]")).toHaveAttribute("src", new RegExp(`^${ORIGINS.terminal}/`));
 
+    await expect(page.locator("[data-victim-address]")).toHaveText(`${ORIGINS.shop}/v/sqli-auth-bypass/vulnerable/login`);
     await login(page, PAYLOAD);
-    await expect(page.frameLocator("iframe[data-victim]").locator("body")).toContainText("Signed in as admin (admin)");
+    // A real redirect into the back office, and the address bar follows the frame.
+    await expect(page.frameLocator("iframe[data-victim]").locator(".greeting")).toHaveText("Welcome back, admin");
+    await expect(page.locator("[data-victim-address]")).toHaveText(`${ORIGINS.shop}/v/sqli-auth-bypass/vulnerable/admin`);
     await expect(page.locator("ol[data-trace]")).toContainText(PAYLOAD);
+    // Back to the form for the next attempts.
+    await page.frameLocator("iframe[data-victim]").getByRole("button", { name: "Sign out" }).click();
+    await expect(page.locator("[data-victim-address]")).toHaveText(`${ORIGINS.shop}/v/sqli-auth-bypass/vulnerable/login`);
 
     // Hostile text must stay text: no element is created inside the trace strip.
     await login(page, "<img src=x onerror=alert(1)>");
@@ -35,8 +41,28 @@ test.describe("variant page", () => {
     await page.keyboard.press("3");
     await expect(page.locator("iframe[data-victim]")).toHaveAttribute("src", /\/fixed\//);
     await expect(page.locator("[data-switch] [data-mode=fixed]")).toHaveAttribute("aria-current", "true");
+    await expect(page.locator("[data-victim-address]")).toHaveText(`${ORIGINS.shop}/v/sqli-auth-bypass/fixed/login`);
     await login(page, PAYLOAD);
     await expect(page.frameLocator("iframe[data-victim]").locator("body")).toContainText("Invalid username or password.");
+  });
+
+  test("the Victim pane is a bright window next to the black terminal, in dark mode too", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto(`${PAGE}?step=2`);
+    const bg = (sel: string) => page.locator(sel).evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(await bg(".pane-victim")).toBe("rgb(255, 255, 255)");
+    expect(await bg(".pane-victim .pane-head .switch")).not.toMatch(/^rgb\((\d|[1-9]\d|1[0-4]\d), /); // not a dark control
+    expect(await page.frameLocator("iframe[data-victim]").locator("body").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(255, 255, 255)");
+    expect(await page.frameLocator("iframe[data-victim]").locator("html").evaluate((el) => getComputedStyle(el).colorScheme)).toBe("light");
+  });
+
+  test("a forged location message from the page itself does not change the address bar", async ({ page }) => {
+    await page.goto(`${PAGE}?step=2`);
+    const bar = page.locator("[data-victim-address]");
+    await expect(bar).toHaveText(`${ORIGINS.shop}/v/sqli-auth-bypass/vulnerable/login`);
+    await page.evaluate((shop) => window.postMessage({ type: "nordvik:location", href: `${shop}/v/forged` }, "*"), ORIGINS.shop);
+    await page.waitForTimeout(300);
+    await expect(bar).toHaveText(`${ORIGINS.shop}/v/sqli-auth-bypass/vulnerable/login`);
   });
 
   test("copy puts the exact command on the clipboard", async ({ page, context }) => {

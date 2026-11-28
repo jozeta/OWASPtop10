@@ -83,7 +83,8 @@ test("A2: after Send, focus is on Go to the terminal; Enter focuses the terminal
   await terminalLoaded(page);
   expect(await terminalHasKeys(page)).toBe(true);
   await page.keyboard.press("Enter");
-  await expect.poll(pane, { timeout: 15_000 }).toContain("Signed in as admin");
+  // The lesson's first attacker command: the injected login answers with a redirect to the back office.
+  await expect.poll(pane, { timeout: 15_000 }).toMatch(/303 -> http:\/\/shop:3000\/v\/sqli-auth-bypass\/vulnerable\/admin/);
   await compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "=attack:", "clear", "Enter");
 });
 

@@ -9,4 +9,9 @@ return [
         'naive' => __DIR__ . '/variants/cmdi-append/naive.php',
         'fixed' => __DIR__ . '/variants/cmdi-append/fixed.php',
     ],
+    'cmdi-blind' => [
+        'vulnerable' => __DIR__ . '/variants/cmdi-blind/vulnerable.php',
+        'naive' => __DIR__ . '/variants/cmdi-blind/naive.php',
+        'fixed' => __DIR__ . '/variants/cmdi-blind/fixed.php',
+    ],
 ];

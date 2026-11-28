@@ -64,6 +64,16 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   "nosemgrep: php.lang.security.exec-use.exec-use" with the reason (a false positive: no shell). The
 #   intranet image adds iputils-ping for this lesson, with the setuid bit and file capability removed
 #   (it pings through unprivileged ICMP datagram sockets).
+# - targets/intranet/src/variants/cmdi-blind/{vulnerable,naive}.php: Finance's Invoice archive pastes the
+#   label into `mkdir -p /tmp/archives && tar -czf /tmp/archives/<label>.tar.gz …` and runs it with exec;
+#   the page shows only ready or failed (blind: proved by timing and by a call to the attacker's collector)
+#   (naive puts the path in double quotes, which still expand $( )) (A03 cmdi-blind, CWE-78). Same marking
+#   as cmdi-append: the exec lines name php.lang.security.exec-use.exec-use, the line building the command
+#   has the bare form. The month is checked against the months on file in every mode. fixed.php runs tar
+#   from an argument list (proc_open with an array, no shell) after allowlisting the label and the month;
+#   that proc_open line carries "nosemgrep: php.lang.security.exec-use.exec-use" (a false positive: no
+#   shell). archive.php (the page and the download, which serves only `<label>.tar.gz` names from
+#   /tmp/archives) is ordinary, safe code in every mode.
 # - Semgrep check (2026-11-28, semgrep p/default --severity ERROR): 0 findings with the nosemgrep
 #   comments honoured, and 0 findings with --disable-nosem, so every marked line above is a bare
 #   "nosemgrep -- intentional demo vulnerability" (no rule id to name). Re-run it after adding a variant.

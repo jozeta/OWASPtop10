@@ -86,7 +86,8 @@ function nordvik_handler(string $file): ?Closure
     return $handler instanceof Closure ? $handler : null;
 }
 
-function nordvik_route(string $uri, string $method): Response
+/** @param array<string, array<string, string>>|null $variants the registry (null: variants.php) */
+function nordvik_route(string $uri, string $method, ?array $variants = null): Response
 {
     $path = parse_url($uri, PHP_URL_PATH);
     $queryString = parse_url($uri, PHP_URL_QUERY);
@@ -100,7 +101,7 @@ function nordvik_route(string $uri, string $method): Response
         return nordvik_not_found('/');
     }
     [, $variant, $mode] = $m;
-    $file = nordvik_variants()[$variant][$mode] ?? null;
+    $file = ($variants ?? nordvik_variants())[$variant][$mode] ?? null;
     if ($file === null) {
         return nordvik_not_found('/');
     }

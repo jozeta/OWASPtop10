@@ -49,6 +49,8 @@ button { display: inline-flex; align-items: center; min-height: 2.2rem; padding:
 /* Shortcuts under a tool's form (IT's known hosts): one muted line. */
 .known-hosts { display: flex; flex-wrap: wrap; gap: 0 1rem; list-style: none; margin: -.2rem 0 .5rem; padding: 0; font-size: .8rem; color: var(--muted); }
 .known-hosts code { color: var(--ink); }
+/* A task that ran without output (Finance's archive): one green line, with the download link. */
+.ready { margin: 0 0 .6rem; padding: .35rem .7rem; border-radius: .35rem; background: var(--accent-soft); color: var(--accent); }
 /* A page with tool output fills the frame below the top bar, and the output takes what is left. */
 @media (min-width: 601px) {
   main:has(> .output) { display: flex; flex-direction: column; height: calc(100vh - 2.6rem); }

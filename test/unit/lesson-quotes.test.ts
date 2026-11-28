@@ -4,11 +4,12 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 
 // CLAUDE.md: "Why quotes the exact flawed line, Fix centres on the real diff". Every line of a
-// ```ts fence under "## Why" must appear byte-for-byte in the variant's vulnerable.*, and every
-// line of one under "## Fix" in its fixed.*: a Fix quote that only exists in the vulnerable file
-// (or the other way round) fails.
+// ```ts fence under "## Why" must appear byte-for-byte in the variant's vulnerable.* (or, fence by
+// fence, in its naive.*, so Why can show what the naive fix got wrong), and every line of one under
+// "## Fix" in its fixed.*: a Fix quote that only exists in the vulnerable file (or the other way
+// round) fails.
 const ROOT = new URL("../../", import.meta.url).pathname;
-const QUOTED_FROM = { Why: "vulnerable", Fix: "fixed" } as const;
+const QUOTED_FROM = { Why: ["vulnerable", "naive"], Fix: ["fixed"] } as const;
 const FENCE_LANGUAGES: Record<string, string> = { ".ts": "ts", ".php": "php" };
 
 function lessons(dir: string): string[] {
@@ -32,24 +33,25 @@ function step(text: string, name: string): string {
 export function checkLessonQuotes(lessonText: string, sourceDir: string): string[] {
   const problems: string[] = [];
   const files = readdirSync(sourceDir);
-  for (const [name, mode] of Object.entries(QUOTED_FROM)) {
+  for (const [name, modes] of Object.entries(QUOTED_FROM)) {
     const vulnerable = files.find((f) => f.startsWith("vulnerable."));
     const ext = vulnerable ? extname(vulnerable) : "";
     const language = FENCE_LANGUAGES[ext];
-    const sourceFile = files.find((f) => f.startsWith(`${mode}.`) && extname(f) === ext);
-    if (!language || !sourceFile) {
-      problems.push(`${name}: no vulnerable.ts/.php and ${mode} file in ${sourceDir}`);
+    // The first mode's file must exist; the others (naive.*) count when they do.
+    const sourceFiles = modes.map((mode) => files.find((f) => f.startsWith(`${mode}.`) && extname(f) === ext));
+    if (!language || !sourceFiles[0]) {
+      problems.push(`${name}: no vulnerable.ts/.php and ${modes[0]} file in ${sourceDir}`);
       continue;
     }
-    const code = readFileSync(join(sourceDir, sourceFile), "utf8");
+    const sources = sourceFiles.filter((f) => f !== undefined).map((f) => ({ file: f, code: readFileSync(join(sourceDir, f), "utf8") }));
+    const where = sources.map((s) => s.file).join(" or ");
     const fences = [...step(lessonText, name).matchAll(new RegExp(`^\`\`\`${language}\\n([\\s\\S]*?)^\`\`\``, "gm"))].map((m) => m[1]!);
     if (fences.length < 1) problems.push(`${name} has no ${language} fence`);
     for (const fence of fences) {
-      for (const line of fence.split("\n")) {
-        const l = line.trim();
-        if (l === "" || l.startsWith("//")) continue;
-        if (!code.includes(l)) problems.push(`${name} quotes a line that is not in ${sourceFile}: ${l}`);
-      }
+      const lines = fence.split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("//"));
+      // A fence quotes one file: report the lines missing from the file it matches best.
+      const missing = sources.map(({ code }) => lines.filter((l) => !code.includes(l))).sort((a, b) => a.length - b.length)[0]!;
+      for (const l of missing) problems.push(`${name} quotes a line that is not in ${where}: ${l}`);
     }
   }
   return problems;
@@ -66,6 +68,22 @@ test("checkLessonQuotes: a php Fix quote that only exists in fixed.php passes, i
   // a Fix quote that only exists in vulnerable.php is reported too
   const swapped = `## Why\n\n\`\`\`php\n$out = shell_exec("ping " . $host);\n\`\`\`\n\n## Fix\n\n\`\`\`php\n$out = shell_exec("ping " . $host);\n\`\`\`\n`;
   assert.match(checkLessonQuotes(swapped, dir)[0]!, /^Fix quotes a line that is not in fixed\.php/);
+});
+
+test("checkLessonQuotes: a Why fence may quote naive.*, but each fence comes from one file", () => {
+  const dir = join(ROOT, "test/fixtures/lesson-quotes/php");
+  const VULN = '$out = shell_exec("ping " . $host);';
+  const NAIVE = `$out = shell_exec('ping "' . $host . '"');`;
+  const FIX = '$out = shell_exec("ping " . escapeshellarg($host));';
+  const lesson = (...why: string[]) =>
+    `## Why\n\n${why.map((w) => `\`\`\`php\n${w}\n\`\`\`\n\n`).join("")}## Fix\n\n\`\`\`php\n${FIX}\n\`\`\`\n\n## Recap\n`;
+  assert.deepEqual(checkLessonQuotes(lesson(VULN, NAIVE), dir), [], "one fence from each file");
+  const mixed = checkLessonQuotes(lesson(`${VULN}\n${NAIVE}`), dir);
+  assert.equal(mixed.length, 1, mixed.join("\n"));
+  assert.match(mixed[0]!, /^Why quotes a line that is not in vulnerable\.php or naive\.php/);
+  // naive.* never counts for Fix
+  const fixNaive = `## Why\n\n\`\`\`php\n${VULN}\n\`\`\`\n\n## Fix\n\n\`\`\`php\n${NAIVE}\n\`\`\`\n`;
+  assert.match(checkLessonQuotes(fixNaive, dir)[0]!, /^Fix quotes a line that is not in fixed\.php: /);
 });
 
 for (const file of [

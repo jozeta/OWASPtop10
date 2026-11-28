@@ -111,6 +111,30 @@ const CASES: Case[] = [
     landing: { selector: ".alert", text: /Enter a host name/ },
     absent: [".output", "pre:has-text('uid=')"],
   },
+  // cmdi-blind: the timing and out-of-band proofs are stack-only (a browser adds nothing to them).
+  {
+    variant: "cmdi-blind",
+    target: "intranet",
+    mode: "vulnerable",
+    steps: [{ fill: { label: "october-close" }, submit: "button[type=submit]", shows: { selector: ".ready", text: /is ready/ } }],
+    landing: { selector: ".ready a", text: /october-close\.tar\.gz/ },
+  },
+  {
+    variant: "cmdi-blind",
+    target: "intranet",
+    mode: "naive",
+    steps: [{ fill: { label: "x; sleep 3 #" }, submit: "button[type=submit]", shows: { selector: ".alert", text: /couldn't create/ } }],
+    landing: { selector: ".alert", text: /couldn't create/ },
+    absent: [".ready"],
+  },
+  {
+    variant: "cmdi-blind",
+    target: "intranet",
+    mode: "fixed",
+    steps: [{ fill: { label: "$(sleep 3)" }, submit: "button[type=submit]", shows: { selector: ".alert", text: /Use letters/ } }],
+    landing: { selector: ".alert", text: /Use letters/ },
+    absent: [".ready"],
+  },
 ];
 
 const signUp = (customer: string) => ({ customer, address: "mallory@example.com", secret: "x" });

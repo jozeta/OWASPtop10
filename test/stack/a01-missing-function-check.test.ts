@@ -147,18 +147,22 @@ test("the CSV route has the same check", async () => {
   }
 });
 
-test("the lesson's fences read the export on vulnerable and naive", async () => {
+test("the lesson's fences read the export on vulnerable and naive, and meet 403s on fixed", async () => {
   const fences = await demoFences("A01/function-level/hidden-admin-route.md");
-  assert.equal(fences.length, 7, String(fences.length));
+  assert.equal(fences.length, 11, String(fences.length));
   for (const f of fences) assert.ok(!f.includes("\n"), "one line");
   const vulnerable = await inAttacker(fences.slice(0, 3));
   assert.equal(vulnerable.code, 0, vulnerable.stderr);
   assert.match(vulnerable.stdout, /^303 -> .*\/v\/missing-function-check\/vulnerable\/invoices$/m);
   assert.match(vulnerable.stdout, /^admin\/customers\/export$/m);
   for (const e of EMAILS) assert.match(vulnerable.stdout, new RegExp(`^${e.replace(/\./g, "\\.")}$`, "m"), `vulnerable: ${e}`);
-  const naive = await inAttacker(fences.slice(3));
+  const naive = await inAttacker(fences.slice(3, 7));
   assert.equal(naive.code, 0, naive.stderr);
   assert.match(naive.stdout, /^403$/m);
   assert.match(naive.stdout, new RegExp(`^admin/customers/export\\?key=${KEY}$`, "m"));
   for (const e of EMAILS) assert.match(naive.stdout, new RegExp(`^${e.replace(/\./g, "\\.")}$`, "m"), `naive: ${e}`);
+  for (const f of fences.slice(7)) assert.match(f, /\/v\/missing-function-check\/fixed\//);
+  const fixed = await inAttacker(fences.slice(7));
+  assert.equal(fixed.code, 0, fixed.stderr);
+  assert.deepEqual(fixed.stdout.trim().split("\n"), ["403", "403", "403"], "without the key, with it, and the CSV");
 });

@@ -34,6 +34,16 @@ test("every mode: the list of the three documents, and the travel policy opens",
   }
 });
 
+test("every mode: the open document is marked in the list by its file name, however the path spells it", async () => {
+  for (const mode of ["vulnerable", "naive", "fixed"]) {
+    for (const doc of ["travel-policy.txt", "./travel-policy.txt"]) {
+      const r = await open(mode, doc);
+      assert.equal(r.status, 200, `${mode} ${doc}`);
+      assert.match(r.text, /doc=travel-policy\.txt" aria-current="page">Travel policy</, `${mode} ${doc}`);
+    }
+  }
+});
+
 test("vulnerable: ../ reads /etc/passwd", async () => {
   const r = await open("vulnerable", PASSWD);
   assert.equal(r.status, 200);

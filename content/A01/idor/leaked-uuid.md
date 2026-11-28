@@ -49,7 +49,8 @@ api/invoices?status=open
 ```
 
 The raw answer: five open invoices, from customers 2, 3, 4 and 5, each with its `public_id`. The
-widget showed one of them because its script threw the other four away.
+widget showed one of them because its script threw the other four away. (Without the address, the
+browser's developer tools show the same request under Network as the Overview loads.)
 
 **2. From the attacker box.** Sign in as Anna and keep the session cookie:
 

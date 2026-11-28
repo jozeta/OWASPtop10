@@ -136,7 +136,9 @@ ${WIDGET_TAG}`,
     try {
       const rows = await mode.list(deps, req, user);
       res.json(rows.map((r) => ({ public_id: r.public_id, number: r.number, customer_id: r.customer_id, amount_sek: r.amount_sek, due: day(r.due) })));
-    } catch {
+    } catch (err) {
+      // The cause goes to the server's log only; the browser gets the generic message.
+      console.error(err);
       res.status(500).json({ error: "Something went wrong. Please try again." });
     }
   });

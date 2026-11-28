@@ -73,4 +73,6 @@ button { display: inline-flex; align-items: center; min-height: 2.2rem; padding:
   .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
   .people { grid-template-columns: minmax(0, 1fr); }
   .who { display: none; }
+  /* A finger, not a pointer: the document links get a full touch target. */
+  .documents a { min-height: 44px; }
 }

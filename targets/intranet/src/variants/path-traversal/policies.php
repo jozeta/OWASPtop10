@@ -31,8 +31,10 @@ function nordvik_policy_head(string $text): string
  */
 function nordvik_policies_page(Request $req, string $docHtml, ?string $message): Response
 {
-    // The open document is marked in the list (the frame is short: no separate title above it).
-    $open = $docHtml !== '' ? ($req->query['doc'] ?? null) : null;
+    // The open document is marked in the list (the frame is short: no separate title above it), by its
+    // file name: `./travel-policy.txt` opens the travel policy too. Only the mark; reading is the mode's.
+    $doc = $req->query['doc'] ?? null;
+    $open = $docHtml !== '' && is_string($doc) ? basename($doc) : null;
     $list = '';
     foreach (NORDVIK_POLICY_LIST as $name => $title) {
         $current = $name === $open ? ' aria-current="page"' : '';

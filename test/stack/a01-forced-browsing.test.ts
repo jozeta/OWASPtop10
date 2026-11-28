@@ -37,7 +37,7 @@ function assertReport(r: { status: number; type: string; text: string }, month: 
 
 test("vulnerable: ffuf finds reports and the listing names the files", async () => {
   const fences = await demoFences("A01/forced-browsing/unlinked-pages.md");
-  assert.equal(fences.length, 5, String(fences.length));
+  assert.equal(fences.length, 7, String(fences.length));
   for (const f of fences) assert.ok(!f.includes("\n"), "one line");
   const found = await inAttacker([fences[0]!]);
   assert.equal(found.code, 0, found.stderr);
@@ -121,10 +121,13 @@ test("fixed: a visitor and a customer get the same 404 as a missing page, the ad
   assert.equal((await report("fixed", "2021-12", office)).status, 404, "an unknown month, even for the admin");
   assert.equal((await getPage(`${base("fixed")}/reports/`, office)).status, 404, "no listing, even for the admin");
   const fences = await demoFences("A01/forced-browsing/unlinked-pages.md");
-  const paths = await inAttacker([fences[3]!.replace("/naive/", "/fixed/")]);
+  // The lesson's own Fixed fences: the same two wordlists, against Fixed.
+  assert.equal(fences[5], fences[3]!.replace("/naive/", "/fixed/"));
+  assert.equal(fences[6], fences[4]!.replace("/naive/", "/fixed/"));
+  const paths = await inAttacker([fences[5]!]);
   assert.equal(paths.code, 0, paths.stderr);
-  assert.doesNotMatch(paths.stdout, /^reports$/m, "the paths wordlist doesn't find reports on Fixed");
-  const months = await inAttacker([fences[4]!.replace("/naive/", "/fixed/")]);
+  assert.deepEqual(paths.stdout.trim().split("\n").sort(), ["login", "reset"], "only the portal's public pages on Fixed");
+  const months = await inAttacker([fences[6]!]);
   assert.equal(months.code, 0, months.stderr);
   assert.equal(months.stdout.trim(), "", "the months wordlist finds nothing on Fixed");
 });

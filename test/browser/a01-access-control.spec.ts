@@ -14,12 +14,23 @@ const ANNA: Step = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }
 
 /** In idor-uuid-leak a sign-in lands on the Overview, whose widget lists Anna's one open invoice. */
 const ANNA_OVERVIEW: Step = { ...ANNA, shows: { selector: "ul.open-invoices", text: /NV-2021-0192/ } };
-/** Erik's open invoice's UUID, read from the database (the seed generates it, and Reset keeps it). */
-const ERIKS_UUID = (await portalSql("SELECT public_id FROM invoices WHERE number = 'NV-2021-0187'")).trim();
+/**
+ * In a case's steps and landing, replaced with Erik's open invoice's UUID. The seed generates it, so
+ * each test reads it from the database itself, after the reset beforeEach does, not at module load.
+ */
+const ERIKS_UUID = "ERIKS-UUID";
+const eriksUuid = async () => (await portalSql("SELECT public_id FROM invoices WHERE number = 'NV-2021-0187'")).trim();
+/** The case with ERIKS_UUID replaced in its steps' paths and texts and in its landing. */
+function withUuid(c: A01Case, uuid: string): A01Case {
+  const re = (r: RegExp) => new RegExp(r.source.replaceAll(ERIKS_UUID, uuid), r.flags);
+  const steps = c.steps.map((s) => ({ ...s, ...(s.goto ? { goto: s.goto.replaceAll(ERIKS_UUID, uuid) } : {}), ...(s.shows ? { shows: { ...s.shows, text: re(s.shows.text) } } : {}) }) as Step);
+  return { ...c, steps, landing: { ...c.landing, text: re(c.landing.text) } };
+}
 
 /**
  * horizontal-password's fences: [0] Anna's jar sign-in, [2] the change through the hidden field,
- * [5] and [6] the naive sign-in and the change with Anna's current password (to taken-over-2).
+ * [5] the naive sign-in, [6] the change without the current password (refused), [7] the change with
+ * Anna's current password (to taken-over-2).
  */
 const HORIZONTAL = await demoFences("A01/privilege-escalation/horizontal.md");
 const PASSWORD_PAGE: Step = { goto: "account/password", shows: { selector: "h1", text: /Change password/ } };
@@ -191,7 +202,7 @@ const CASES: A01Case[] = [
     variant: "horizontal-password",
     target: "portal",
     mode: "naive",
-    attacker: { run: [HORIZONTAL[5]!, HORIZONTAL[6]!], prints: PASSWORD_CHANGED },
+    attacker: { run: [HORIZONTAL[5]!, HORIZONTAL[7]!], prints: PASSWORD_CHANGED },
     steps: [ANNA, PASSWORD_PAGE, ...ERIK_WITH("taken-over-2", ERIK_IN)],
     landing: ERIK_IN,
   },
@@ -200,7 +211,7 @@ const CASES: A01Case[] = [
     target: "portal",
     mode: "fixed",
     // The naive fences against Fixed: the change goes to Anna's own account, so she signs in with taken-over-2.
-    attacker: { run: [HORIZONTAL[5]!, HORIZONTAL[6]!].map((f) => f.replaceAll("/naive/", "/fixed/")), prints: PASSWORD_CHANGED },
+    attacker: { run: [HORIZONTAL[5]!, HORIZONTAL[7]!].map((f) => f.replaceAll("/naive/", "/fixed/")), prints: PASSWORD_CHANGED },
     steps: [{ ...ANNA, fill: { customer: "anna.berg", secret: "taken-over-2" } }, PASSWORD_PAGE, ...ERIK_WITH("taken-over-2", REFUSED)],
     landing: REFUSED,
     absent: ["text=Welcome back, erik.lund"],
@@ -561,12 +572,13 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
       await page.setViewportSize({ width, height });
       const mark = `m${Date.now()}x${width}`;
       const marked = (s: string) => s.replaceAll(RUN, mark);
+      const cc = c.variant === "idor-uuid-leak" ? withUuid(c, await eriksUuid()) : c;
       if (c.attacker) {
         const r = await inAttacker(c.attacker.run.map(marked));
         expect(r.code, r.stderr).toBe(0);
         expect(r.stdout).toMatch(c.attacker.prints);
       }
-      await play(page, { ...c, ...(c.trace ? { trace: c.trace.map((t) => new RegExp(marked(t.source), t.flags)) } : {}) });
+      await play(page, { ...cc, ...(c.trace ? { trace: c.trace.map((t) => new RegExp(marked(t.source), t.flags)) } : {}) });
       if (c.afterwards) {
         const r = await inAttacker(c.afterwards.run);
         expect(r.code, r.stderr).toBe(0);

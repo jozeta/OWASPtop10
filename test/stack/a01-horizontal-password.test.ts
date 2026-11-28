@@ -124,6 +124,20 @@ test("a change signs the changed customer out", async () => {
   assert.equal((await getPage(`${base("vulnerable")}/invoices`, cookie)).status, 200, "Anna stays signed in");
 });
 
+test("fixed: a customer's change of her own password signs out her own sessions, this one too", async () => {
+  const cookie = await anna("fixed");
+  const other = await anna("fixed");
+  const own = await change("fixed", cookie, { customer: "anna.berg", current: "midsommar-pole-7", secret: "anna-new-secret-1" });
+  assert.equal(own.status, 200, own.text);
+  assert.match(own.text, CHANGED);
+  for (const [name, c] of [["this session", cookie], ["her other session", other]] as const) {
+    const after = await getPage(`${base("fixed")}/invoices`, c);
+    assert.equal(after.status, 303, name);
+    assert.match(after.location, /\/login$/, name);
+  }
+  assert.equal((await postForm(`${base("fixed")}/login`, { customer: "anna.berg", secret: "anna-new-secret-1" })).status, 303, "her new password works");
+});
+
 test("the page needs a session of its own mode, and a new password is required", async () => {
   for (const mode of ["vulnerable", "naive", "fixed"]) {
     const get = await getPage(`${base(mode)}/account/password`);
@@ -141,12 +155,13 @@ test("the page needs a session of its own mode, and a new password is required",
 
 test("the lesson's fences end in Welcome back, erik.lund", async () => {
   const fences = await demoFences("A01/privilege-escalation/horizontal.md");
-  assert.ok(fences.length >= 6, String(fences.length));
+  assert.equal(fences.length, 10);
   for (const f of fences) assert.ok(!f.includes("\n"), "one line");
   const r = await inAttacker(fences);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /^303 -> .*\/v\/horizontal-password\/vulnerable\/invoices$/m);
   assert.match(r.stdout, /^<input type="hidden" name="customer" value="anna\.berg">$/m);
+  assert.equal(r.stdout.match(/^Enter your current password\.$/gm)?.length, 1, "naive refuses the change without the current password");
   assert.equal(r.stdout.match(/^Your password has been changed\.$/gm)?.length, 2, "once on vulnerable, once on naive");
   assert.equal(r.stdout.match(/^Welcome back, erik\.lund$/gm)?.length, 2, "Erik's account, on vulnerable and on naive");
 });

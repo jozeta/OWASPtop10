@@ -85,10 +85,19 @@ ffuf -s -mc 200 -w /opt/wordlists/months-2021.txt -u http://portal:3000/v/forced
 reports/2021-11-customers.txt
 ```
 
-**3. Fixed.** Switch to *Fixed* (press `3`) and repeat (with `fixed` in the addresses). Neither
-wordlist finds anything: `reports/` and every report answer the same **Page not found** as a page
-that doesn't exist, signed in as Anna or not, so the answer doesn't even confirm that the file is
-there. Signed in as admin (`admin`, `nordvik-admin-demo-only`), the same address serves the report.
+**3. Fixed.** Switch to *Fixed* (press `3`) and run both wordlists against it:
+
+```attacker-terminal
+ffuf -s -mc 200 -w /opt/wordlists/common-paths.txt -u http://portal:3000/v/forced-browsing/fixed/FUZZ
+```
+
+```attacker-terminal
+ffuf -s -mc 200 -w /opt/wordlists/months-2021.txt -u http://portal:3000/v/forced-browsing/fixed/reports/FUZZ-customers.txt
+```
+
+Neither wordlist finds the reports: the first shows only `login` and `reset`, the second nothing.
+`reports/` and every report answer the same **Page not found** as a page that doesn't exist, signed
+in as Anna or not, so the answer doesn't even confirm that the file is there. Signed in as admin (`admin`, `nordvik-admin-demo-only`), the same address serves the report.
 
 ## Why
 

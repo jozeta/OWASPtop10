@@ -1,15 +1,16 @@
 // A01 idor-invoice-id: "My invoices" links each invoice to `invoices/<id>`, and the page loads the
 // invoice by that id without asking whose it is. The naive fix checks the owner on the page but not
 // in the Print view; the fixed portal checks it in the one loader every route uses.
-import { beforeEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { demoFences, getPage, inAttacker, portalBase, portalSignIn, readTrace, resetA01Portal } from "./helpers.ts";
+import { closeTraceCursors, demoFences, getPage, inAttacker, portalBase, portalSignIn, resetA01Portal, traceCursor } from "./helpers.ts";
 
 const ID = "idor-invoice-id";
 const base = (mode: string) => portalBase(ID, mode);
 const anna = (mode: string) => portalSignIn(base(mode), "anna.berg", "midsommar-pole-7");
 
 beforeEach(resetA01Portal);
+afterEach(closeTraceCursors);
 
 const ANNAS = /Billed to Anna Berg, Malmo/;
 const ERIKS = /Billed to Erik Lund, Uppsala/;
@@ -33,6 +34,11 @@ test("vulnerable: Anna opens Erik's invoice by changing the id", async () => {
   assert.match(eriks.text, ERIKS);
   // A signed-in page of the portal (the header's own links), not an error page.
   assert.match(eriks.text, /<a href="\/v\/idor-invoice-id\/vulnerable\/invoices">My invoices<\/a>/);
+
+  const print = await getPage(`${base("vulnerable")}/invoices/1/print`, cookie);
+  assert.equal(print.status, 200);
+  assert.match(print.text, /<main class="print">/);
+  assert.match(print.text, ERIKS);
 });
 
 test("naive: the invoice page checks the owner, the print view doesn't", async () => {
@@ -40,6 +46,9 @@ test("naive: the invoice page checks the owner, the print view doesn't", async (
   const own = await getPage(`${base("naive")}/invoices/4`, cookie);
   assert.equal(own.status, 200);
   assert.match(own.text, ANNAS);
+  const ownPrint = await getPage(`${base("naive")}/invoices/4/print`, cookie);
+  assert.equal(ownPrint.status, 200);
+  assert.match(ownPrint.text, ANNAS);
 
   const page = await getPage(`${base("naive")}/invoices/1`, cookie);
   assert.equal(page.status, 404);
@@ -74,9 +83,11 @@ test("fixed: another customer's invoice is a 404 identical to a missing one, on 
 
 test("fixed: the trace shows the owner check", async () => {
   const cookie = await anna("fixed");
+  // Only a note this request wrote counts, not one left in the history by an earlier run.
+  const cur = await traceCursor(ID);
   await getPage(`${base("fixed")}/invoices/1/print`, cookie);
-  const event = await readTrace(ID, (e) => e["mode"] === "fixed" && e["kind"] === "note" && /invoice 1 belongs to customer 2, session is customer 3 → refused/.test(String(e["detail"])));
-  assert.match(String(event["detail"]), /^owner check:/);
+  const event = await cur.next((e) => e["mode"] === "fixed" && e["kind"] === "note" && /invoice 1 belongs to customer 2, session is customer 3 → refused/.test(String(e["detail"])));
+  assert.equal(event["detail"], "owner check: invoice 1 belongs to customer 2, session is customer 3 → refused");
 });
 
 test("every route needs a session of its own mode, and an id that is not a number is a 404", async () => {

@@ -18,10 +18,10 @@ The Nordvik back office has **Export customers**, `admin/customers/export`: ever
 email address, city and open amount, as a table and as a CSV download. Only admins see it in the
 menu. That is the only check.
 
-The menu is drawn by `menu.js`, a script every signed-in page loads. It lists each entry with the
-roles that may see it and leaves out the others **in the browser**. The script itself is served to
-every customer, the admin entries included. A customer who reads it knows the route, and the route
-only asks whether someone is signed in.
+The menu is drawn by `menu.js`, a script the **My invoices** page loads. It lists each entry with
+the roles that may see it and leaves out the others **in the browser**. The script itself is served
+to anyone who asks for it, the admin entries included. A customer who reads it knows the route, and
+the route only asks whether someone is signed in.
 
 This is **missing function-level access control**: the server exposes a function and relies on the
 client not to show it. Hiding a link is not a check, and neither is a secret the client has to know.
@@ -103,11 +103,29 @@ Every email address again. In the Victim pane, Anna gets the export with the key
 admin/customers/export?key=nv-export-2021
 ```
 
-**3. Fixed.** Switch to *Fixed* (press `3`), sign in with a fresh jar and repeat (with `fixed` in the
-addresses). The export answers `403` with or without the key, and so does `export.csv`: the route
-checks the role. Anna's `menu.js` no longer names an admin route either, but that is a nicety, not
-the fix. As admin (`admin`, `nordvik-admin-demo-only`) the back office links **Export customers** in
-every mode, and the export opens.
+**3. Fixed.** Switch to *Fixed* (press `3`) and sign in with a fresh jar:
+
+```attacker-terminal
+curl -s -c ~/portal-fixed.jar -o /dev/null -X POST http://portal:3000/v/missing-function-check/fixed/login -d customer=anna.berg -d secret=midsommar-pole-7
+```
+
+Open the export without the key, with it, and as a CSV:
+
+```attacker-terminal
+curl -s -b ~/portal-fixed.jar -o /dev/null -w '%{http_code}\n' http://portal:3000/v/missing-function-check/fixed/admin/customers/export
+```
+
+```attacker-terminal
+curl -s -b ~/portal-fixed.jar -o /dev/null -w '%{http_code}\n' 'http://portal:3000/v/missing-function-check/fixed/admin/customers/export?key=nv-export-2021'
+```
+
+```attacker-terminal
+curl -s -b ~/portal-fixed.jar -o /dev/null -w '%{http_code}\n' http://portal:3000/v/missing-function-check/fixed/admin/customers/export.csv
+```
+
+`403` every time: the route checks the role. Anna's `menu.js` no longer names an admin route either,
+but that is a nicety, not the fix. As admin (`admin`, `nordvik-admin-demo-only`) the back office
+links **Export customers** in every mode, and the export opens.
 
 ## Why
 
@@ -141,7 +159,8 @@ allow: (_req, user) => user?.role === "admin",
 
 The same check guards the page and the CSV, because both go through it: every function the server
 offers needs its own role check, not just the page that links to it. No session, an unknown role and
-a customer are all refused (deny by default).
+a customer are all refused (deny by default); without a session, in every mode, the answer is a
+`303` to the sign-in page, as on any portal page.
 
 The fixed `menu.js` also leaves out the entries of other roles, so a customer's copy no longer names
 the admin routes. That is good hygiene, not access control: client code is public, and the route

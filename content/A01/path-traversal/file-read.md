@@ -104,7 +104,8 @@ static fn (string $doc): array => str_ends_with($doc, '.txt')
     ? [NORDVIK_POLICIES . '/' . $doc, null]
 ```
 
-- An extension says nothing about where a file is. `../hr-restricted/salaries-2026.txt` ends in
+- It checks how the name ends, not where the path leads. An extension says nothing about where a
+  file is. `../hr-restricted/salaries-2026.txt` ends in
   `.txt` and is outside the folder.
 - It is a blocklist in disguise: it stops the one file in the report, `/etc/passwd`, and every other
   `.txt` on the server, a backup, an export, another department's folder, still opens.
@@ -136,7 +137,8 @@ if (is_link($path) || $real === false || !str_starts_with($real, NORDVIK_POLICIE
   slash**: without the `/`, `/var/www/data/policies-old/x.txt` would pass a check for
   `/var/www/data/policies`.
 - **Refuse symlinks.** A link inside the folder can point anywhere, and `realpath` follows it to
-  wherever that is. `is_link` refuses the link itself, wherever it points.
+  wherever that is. The prefix check catches a link that leads out; `is_link` also refuses links
+  themselves, so a link in the folder can never be a way out.
 - **The same answer for every refusal.** "We couldn't find that document." is the 404 a missing
   file gets, so the answer doesn't tell an attacker which paths exist.
 - **And least privilege.** The web server's user should not be able to read HR's restricted

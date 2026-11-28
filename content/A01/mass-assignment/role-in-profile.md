@@ -159,8 +159,15 @@ for (const [key, value] of Object.entries(fields)) {
 }
 ```
 
-The values are bound parameters, so this is not SQL injection: the key has to look like a column
-name, and only a real column of `customers` that the portal may write gets through. But which
+The values are bound parameters, so this is not SQL injection: a regex keeps every key to letters,
+digits and underscores,
+
+```ts
+const COLUMN = /^[A-Za-z_][A-Za-z0-9_]{0,31}$/;
+```
+
+so a key can name a column but never carry SQL, and only a real column of `customers` that the
+portal may write gets through. But which
 columns? Whichever the client names. The form decides nothing; `role` is as writable as `city`.
 
 The naive fix adds a denylist of one:
@@ -189,7 +196,8 @@ const unexpected = Object.keys(body).find((k) => !ALLOWED.has(k));
 if (unexpected !== undefined) return { status: 400, error: `Unexpected field: ${unexpected}.` };
 ```
 
-and runs one constant statement keyed on the session's customer:
+It expects all three fields: an update that leaves out `full_name`, `email` or `city` is refused
+too. Then it runs one constant statement keyed on the session's customer:
 
 ```ts
 const UPDATE_SQL = "UPDATE customers SET full_name = $1, email = $2, city = $3 WHERE id = $4";

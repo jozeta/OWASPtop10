@@ -120,8 +120,9 @@ curl -s -b ~/portal-fixed.jar -w '\n' -X POST http://portal:3000/v/vertical-admi
 ```
 
 Both answer `{"error":"Admins only."}`, and so would `API/ADMIN`: the role check is on the route
-itself, so every path that reaches the route meets it. Anna's invoice stays **open**. As admin (`admin`, `nordvik-admin-demo-only`) the back office's **Open invoices**
-page still marks invoices paid in every mode.
+itself, so every path that reaches the route meets it. Anna's invoice stays **open**. As admin
+(`admin`, `nordvik-admin-demo-only`) the back office's **Open invoices** page still marks invoices
+paid in every mode.
 
 Reset the customer portal to put the data back.
 

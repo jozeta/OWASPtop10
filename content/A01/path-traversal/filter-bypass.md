@@ -158,6 +158,8 @@ if (is_link($path) || $real === false || !str_starts_with($real, NORDVIK_RUNBOOK
 
 - **Decode once, before validation.** Bring the value into its final form first, then check it,
   then use exactly what you checked. Nothing may change the value between the check and the use.
+  This app decodes twice by contract (its links encode the name twice), so the fixed code does both
+  decodings, PHP's and `rawurldecode`, before the check.
 - **Validate the result, not the input.** Don't edit the input into something "safe": a filter
   that removes or rewrites characters produces a value nobody checked. Check the path you are about
   to open: `realpath` resolves `..` and symlinks, and the result must start with the folder **and

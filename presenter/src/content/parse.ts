@@ -12,10 +12,13 @@ export interface LessonVars {
 
 const VICTIM_LINK_MAX = 2048;
 
-/** A victim-link is one relative line: not "/" or "//…", no scheme (a ":" before the first "?"). */
+/**
+ * A victim-link is one relative line: not "/" or "//…", no scheme (a ":" before the first "?"). Spaces
+ * are fine (a payload reads better with them; the URL parser percent-encodes them), other whitespace is not.
+ */
 function checkVictimLink(text: string): boolean {
   if (text === "" || text.length > VICTIM_LINK_MAX) return false;
-  if (/[\s\\]/.test(text) || text.startsWith("/")) return false;
+  if (/[^\S ]|\\/.test(text) || text.startsWith("/")) return false;
   return !text.split("?")[0]!.includes(":");
 }
 

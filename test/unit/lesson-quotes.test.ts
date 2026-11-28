@@ -23,7 +23,7 @@ function step(text: string, name: string): string {
   return end < 0 ? rest : rest.slice(0, end);
 }
 
-for (const file of [...lessons("sql-injection"), ...lessons("nosql-injection")]) {
+for (const file of [...lessons("sql-injection"), ...lessons("nosql-injection"), ...lessons("xss")]) {
   test(`${file.split("/content/")[1]}: Why quotes vulnerable.ts and Fix quotes fixed.ts, line for line`, () => {
     const text = readFileSync(file, "utf8");
     const source = /^source:\s*(\S+)/m.exec(text)?.[1];

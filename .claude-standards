@@ -37,6 +37,9 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   demo vulnerability" on the vulnerable lines; fixed.ts is clean.
 # - targets/shop/src/variants/nosqli-login-bypass/{vulnerable,naive}.ts: the request body's fields go
 #   straight into the MongoDB filter (A03 nosqli-login-bypass, CWE-943). Same marking; fixed.ts is clean.
+# - targets/shop/src/variants/xss-reflected/{vulnerable,naive}.ts: the search term is written unencoded
+#   into the heading and an inline script (naive encodes only < and >) (A03 xss-reflected, CWE-79).
+#   Same marking: bare "nosemgrep -- intentional demo vulnerability"; fixed.ts is clean.
 # - Semgrep check (2026-11-28, semgrep p/default --severity ERROR): 0 findings with the nosemgrep
 #   comments honoured, and 0 findings with --disable-nosem, so every marked line above is a bare
 #   "nosemgrep -- intentional demo vulnerability" (no rule id to name). Re-run it after adding a variant.

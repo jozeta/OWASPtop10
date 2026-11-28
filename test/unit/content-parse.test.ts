@@ -164,6 +164,8 @@ test("a victim-link must be one relative line", () => {
   for (const text of ["//evil.example/x", "/login", "", "https://evil.example/", "javascript:alert", "login\nmore", "a".repeat(2049)]) {
     assert.throws(() => parseDemo("```victim-link\n" + text + "\n```"), contentError(/victim-link must be a relative path/), JSON.stringify(text.slice(0, 20)));
   }
+  for (const text of ["login\tmore", "login\\x"]) assert.throws(() => parseDemo("```victim-link\n" + text + "\n```"), contentError(/victim-link must be a relative path/));
+  assert.equal(parseDemo("```victim-link\nsearch?q=<img src=x>\n```").steps[1]!.commands[0]!.text, "search?q=<img src=x>");
   assert.equal(parseDemo("```victim-link\nlogin?next=http://x\n```").steps[1]!.commands[0]!.text, "login?next=http://x");
 });
 

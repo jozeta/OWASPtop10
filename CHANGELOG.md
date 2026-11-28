@@ -4,6 +4,10 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A03 reflected XSS on the shop's search (`xss-reflected`):** the search term lands unencoded in the
+  heading and an inline script; the naive fix encodes only `<` and `>` and loses to a quote; the fixed
+  mode encodes per context, hands the term over as a JSON data block and sends a strict CSP. A
+  victim-link may now contain spaces (they are percent-encoded when the link opens).
 - **A victim browser on the lab network:** the `victim` service (headless Chromium, `10.68.0.14`,
   no published port) signs in as the shop's seeded admin or Erik and does what a lesson's Run
   button asks, taking orders from the presenter only, one run at a time. It is locked down like a

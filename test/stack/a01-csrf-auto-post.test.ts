@@ -45,7 +45,6 @@ const FORM = "application/x-www-form-urlencoded";
 const formBody = (iban: string) => new URLSearchParams({ iban }).toString();
 const jsonBody = (iban: string) => JSON.stringify({ iban });
 
-/** How far the targets' clocks (which stamp trace events) may be off this one's. */
 /** A position in this lesson's trace: only events written after it count (see a01-csrf-get.test.ts). */
 const cursor = () => traceCursor(ID);
 /** The first event after `cur` of this lesson's mode, kind and detail. */

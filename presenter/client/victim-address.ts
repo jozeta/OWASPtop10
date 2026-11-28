@@ -39,13 +39,13 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
 /**
  * The address an attacker page's message names (A01: the collector's `/csrf/<page>/<mode>` and
- * `/phish/<page>/<mode>`), or null unless it is one of those pages in the current `mode`. Never the
+ * `/phish/<page>/<mode>`), or null unless it is one of those pages in the current `mode` (a lowercase word). Never the
  * collector's loot page or log.
  */
 export function acceptAttackerLocation(data: unknown, attackerOrigin: string, mode: string): string | null {
   const href = locationHref(data);
-  if (href === null || attackerOrigin === "") return null;
-  const page = new RegExp(`^${escapeRegExp(attackerOrigin)}/(csrf|phish)/[a-z0-9-]{1,40}/${escapeRegExp(mode)}(?:[?#].*)?$`);
+  if (href === null || attackerOrigin === "" || !/^[a-z]{1,20}$/.test(mode)) return null;
+  const page = new RegExp(`^${escapeRegExp(attackerOrigin)}/(csrf|phish)/[a-z0-9-]{1,40}/${mode}(?:[?#].*)?$`);
   return page.test(href) ? href : null;
 }
 

@@ -167,6 +167,8 @@ const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 /**
  * Puts back every portal row the A01 lessons change, in one `portalSql` call: the customers'
  * passwords, roles and profiles, the invoice statuses, the account settings, and no delegates.
+ * It can't clear the portal's sessions (they live in the portal's memory), so a test signs in fresh
+ * after a reset rather than reusing a session from before it.
  */
 export async function resetA01Portal(): Promise<void> {
   const { customers, invoiceStatuses } = A01_PORTAL_SEED;
@@ -294,10 +296,10 @@ export function closeTraceCursors(): void {
 
 /**
  * An order-based position in a variant's trace: events written after this call, in the order the
- * presenter stored them, whatever the clocks say. It opens the variant's stream and keeps it open (the
- * store keeps only the last 200 events, so a position in the history alone could be pushed out), then
- * has `service` post a sentinel note to the trace intake from its own container and waits for it in
- * the stream: every event a later action causes arrives after it. The sentinel is a real event, so the
+ * presenter stored them, whatever the clocks say. It opens the variant's stream and keeps it open:
+ * the store keeps only the last 200 events, and a Reset of the target clears the variant's history,
+ * so a position in the history alone could be pushed out or wiped. Then it has `service` post a
+ * sentinel note to the trace intake from its own container and waits for it in the stream: every event a later action causes arrives after it. The sentinel is a real event, so the
  * presenter's trace strip shows it (`test cursor <id>`). The stream is not awaited before the sentinel
  * goes out: with no history the server sends nothing, not even its headers, until an event arrives.
  * Whether the sentinel then comes in the history or live, everything after it is newer.

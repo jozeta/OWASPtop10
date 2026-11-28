@@ -14,6 +14,8 @@ COPY tmux.conf /etc/tmux.conf
 COPY keys.py /opt/keys.py
 COPY collector.py /opt/collector.py
 COPY entrypoint.sh /opt/entrypoint.sh
+# ffuf and small in-repo wordlists for the A01 forced-browsing lessons: no download at build or run
+# time, and every run finds the same pages.
 # The collector's attacker pages (the A01 CSRF decoys and phishing look-alike) and ffuf's wordlists:
 # read-only, like the rest of /opt.
 COPY pages /opt/pages

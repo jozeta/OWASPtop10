@@ -29,7 +29,7 @@ test("an attacker page is served for a known page and mode, with the portal's mo
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("content-type"), "text/html; charset=utf-8");
   const csp = res.headers.get("content-security-policy") ?? "";
-  assert.match(csp, /default-src 'none'; script-src 'self'; style-src 'self' http:\/\/127\.0\.0\.1:8082; img-src 'self' http:\/\/127\.0\.0\.1:8082; form-action 'self' http:\/\/127\.0\.0\.1:8082; frame-src 'self' http:\/\/127\.0\.0\.1:8082/);
+  assert.match(csp, /default-src 'none'; script-src 'self'; style-src 'self' http:\/\/127\.0\.0\.1:8082; img-src 'self' http:\/\/127\.0\.0\.1:8082; form-action 'self' http:\/\/127\.0\.0\.1:8082; frame-src 'self' http:\/\/127\.0\.0\.1:8082; base-uri 'none'(?:,|$)/);
   const page = await res.text();
   assert.ok(page.includes('action="http://127.0.0.1:8082/v/csrf-auto-post/naive/account/refund"'), "the mode's refund URL");
   assert.ok(page.includes(`data-presenter-origin="${ORIGINS.presenter}"`), "the presenter's origin");
@@ -80,7 +80,14 @@ test("attacker pages may be framed by the presenter, the loot page by nobody", a
     assert.match(csp, new RegExp(`frame-ancestors ${ORIGINS.presenter.replaceAll(".", "\\.")}(?![\\w:])`), path);
     assert.doesNotMatch(csp, /frame-ancestors 'none'/, path);
   }
-  for (const path of ["/", "/log.txt", "/k.js", "/pages/frame.js", "/csrfx/refund/vulnerable", "/x/csrf/refund/vulnerable"]) {
+  // nginx merges the slashes before it picks a location: the page itself, framable, or a 404 is fine.
+  const doubled = await raw("//csrf/refund/vulnerable");
+  if (doubled.status !== 404) {
+    assert.equal(doubled.status, 200, "//csrf/refund/vulnerable");
+    assert.match(String(doubled.headers["content-security-policy"] ?? ""), new RegExp(`frame-ancestors ${ORIGINS.presenter.replaceAll(".", "\\.")}(?![\\w:])`), "//csrf/refund/vulnerable");
+  }
+  // An encoded climb out of /csrf/ to the log is not an attacker page: nobody may frame it.
+  for (const path of ["/", "/log.txt", "/k.js", "/pages/frame.js", "/csrfx/refund/vulnerable", "/x/csrf/refund/vulnerable", "/csrf/%2e%2e/log.txt"]) {
     const csp = String((await raw(path)).headers["content-security-policy"] ?? "");
     assert.match(csp, /frame-ancestors 'none'/, path);
     assert.doesNotMatch(csp, /frame-ancestors http/, path);

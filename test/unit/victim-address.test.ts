@@ -55,6 +55,14 @@ test("a collector report for an attacker page in the current mode is accepted", 
   assert.equal(acceptAttackerLocation(msg(href), COLLECTOR, "naive"), href);
 });
 
+test("a collector report is refused when the current mode is empty or not a plain word", () => {
+  // With mode "" the page pattern would end in "/": `/csrf/refund/` must not pass.
+  assert.equal(acceptAttackerLocation(msg(`${COLLECTOR}/csrf/refund/`), COLLECTOR, ""), null);
+  assert.equal(acceptAttackerLocation(msg(`${COLLECTOR}/csrf/refund/a/b`), COLLECTOR, "a/b"), null);
+  assert.equal(acceptAttackerLocation(msg(`${COLLECTOR}/csrf/refund/NAIVE`), COLLECTOR, "NAIVE"), null);
+  assert.equal(acceptAttackerLocation(msg(`${COLLECTOR}/csrf/refund/${"a".repeat(21)}`), COLLECTOR, "a".repeat(21)), null);
+});
+
 test("a collector report for another mode, the loot page or anything else is refused", () => {
   // The same page, but the presenter is in another mode now.
   assert.equal(acceptMessage(COLLECTOR, msg(`${COLLECTOR}/csrf/refund/naive`), ctx("vulnerable")), null);

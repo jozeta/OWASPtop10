@@ -244,7 +244,8 @@ test("the portal role may write only the columns the lessons write", async () =>
 
 test("an unknown portal page is a 404 in the portal's layout with frame.js", async () => {
   for (const [url, home] of [
-    [`${ORIGINS.portal}/v/nope/vulnerable/x`, "/v/nope/vulnerable/"],
+    [`${ORIGINS.portal}/v/idor-invoice-id/vulnerable/x`, "/v/idor-invoice-id/vulnerable/"],
+    [`${ORIGINS.portal}/v/nope/vulnerable/x`, "/app/"],
     [`${base}/nope`, "/app/"],
   ] as const) {
     const r = await getPage(url);

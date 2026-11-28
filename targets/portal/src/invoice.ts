@@ -83,7 +83,7 @@ export async function ownInvoice(ctx: PortalDeps, by: InvoiceKey, customerId: nu
     const owner = rows[0];
     note(ctx, owner ? `owner check: ${describe(by)} belongs to customer ${owner.customer_id}, session is customer ${customerId} → refused` : `owner check: ${describe(by)} does not exist → refused`);
   } catch {
-    note(ctx, `owner check: ${describe(by)} is not this customer's → refused`);
+    note(ctx, `owner check: ${describe(by)}: could not look up the owner → refused`);
   }
   return undefined;
 }

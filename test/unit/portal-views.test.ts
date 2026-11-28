@@ -105,7 +105,8 @@ test("ownInvoice: a failing owner lookup (only for the trace) still gives the 40
   const ctx = { db, trace: (e: { kind: string; detail: string }) => events.push(e), variant: "idor-invoice-id", mode: "fixed" } as unknown as Parameters<typeof ownInvoice>[0];
   assert.equal(await ownInvoice(ctx, { id: 1 }, 3), undefined);
   assert.equal(calls, 2);
-  assert.ok(events.some((e) => e.kind === "note" && /^owner check: invoice 1 .*→ refused$/.test(e.detail)), JSON.stringify(events));
+  // It doesn't know whose invoice it was, so it says only that the lookup failed.
+  assert.ok(events.some((e) => e.kind === "note" && e.detail === "owner check: invoice 1: could not look up the owner → refused"), JSON.stringify(events));
 });
 
 test("portal: <main> carries data-customer only when a page asks for it", async () => {

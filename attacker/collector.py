@@ -119,7 +119,7 @@ PORTAL_ORIGIN = "http://127.0.0.1:%s" % port_env("PORTAL_PORT", "8082")
 PRESENTER_ORIGIN = "http://127.0.0.1:%s" % port_env("PRESENTER_PORT", "8080")
 PAGE_CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self' {p}; img-src 'self' {p}; "
-    "form-action 'self' {p}; frame-src 'self' {p}"
+    "form-action 'self' {p}; frame-src 'self' {p}; base-uri 'none'"
 ).format(p=PORTAL_ORIGIN)
 
 
@@ -142,6 +142,11 @@ def render(key, mode):
         "{{mode}}": mode,
     }
     return re.sub(r"\{\{\w+\}\}", lambda m: values[m.group(0)], TEMPLATES[key]).encode()
+
+
+# Every page in every mode, rendered once at start: an unknown placeholder (a KeyError) stops the
+# collector here instead of failing one lesson's page later.
+RENDERED = {(key, mode): render(key, mode) for key in PAGES for mode in MODES}
 
 
 def page_key(route):
@@ -237,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
         found = page_key(route)
         if found:
             self.record()
-            return self.reply(200, render(*found), "text/html; charset=utf-8", PAGE_CSP)
+            return self.reply(200, RENDERED[found], "text/html; charset=utf-8", PAGE_CSP)
         self.reply(404)
 
     def do_POST(self):

@@ -48,6 +48,13 @@ test("the portal actions take an attacker page or a portal login link", () => {
   }
 });
 
+test("a portal login link's next is at most 500 characters", () => {
+  const next = (n: number) => `erik-follows-portal-link login?next=${"a".repeat(n)}`;
+  assert.deepEqual(parseVictimCommand(next(500)), { action: "erik-follows-portal-link", path: `login?next=${"a".repeat(500)}` });
+  assert.throws(() => parseVictimCommand(next(501)), VictimCommandError);
+  assert.throws(() => parseVictimCommand(next(0)), VictimCommandError);
+});
+
 test("every action names its target", () => {
   assert.equal(VICTIM_ACTIONS["admin-reads-support"].target, "shop");
   assert.equal(VICTIM_ACTIONS["erik-follows-link"].target, "shop");

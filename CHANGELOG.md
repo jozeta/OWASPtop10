@@ -4,6 +4,13 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A03 error-based SQL injection** (`sqli-error-based`): the shop's "Track your order" page prints
+  database errors, so MySQL's `ExtractValue` carries the admin's password hash out in an error
+  message (in two halves, because MySQL shows 32 characters). The naive fix blocks `extractvalue`
+  and falls to `updatexml`; the fixed version validates, binds and hides errors.
+- The shop's header shows a lesson's links (such as Track order) signed in as well as signed out,
+  also in My account and the back office.
+
 - **The Victim pane is a bright browser window** in both themes, with the frame's real address on
   top, so it never looks like the black attacker terminal. Nordvik's apps are light only.
 - **Exploits land where a real app would take you.** The SQL injection login now redirects into the

@@ -42,6 +42,7 @@ button { min-height: 2.4rem; padding: .35rem 1.1rem; border: 0; border-radius: .
 button.secondary { background: transparent; color: var(--ink); border: 1px solid #c9cfcb; }
 .alert { margin: 0 0 .7rem; padding: .4rem .7rem; border-radius: .4rem; background: #fbeeec; color: #8a2a1c; }
 .banner-error { margin: 0 0 .7rem; padding: .4rem .7rem; border-radius: .4rem; background: #fbeeec; color: #8a2a1c; border: 1px solid #efc9c3; }
+.order-card { margin: .7rem 0 0; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--soft); }
 .head-row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin-bottom: .5rem; }
 .head-row h1 { margin: 0; }
 

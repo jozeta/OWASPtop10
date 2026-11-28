@@ -11,11 +11,32 @@ interface Case {
   target: "shop" | "portal";
   mode: "vulnerable" | "naive" | "fixed";
   /** Each step runs in the Victim frame: fill fields (by name), click a submit control, or go to a path. */
-  steps: Array<{ fill?: Record<string, string>; submit?: string; goto?: string }>;
+  steps: Array<{
+    fill?: Record<string, string>;
+    submit?: string;
+    goto?: string;
+    /** What the page shows once the step has loaded; the page is then checked for scrolling. */
+    shows?: { selector: string; text: RegExp };
+  }>;
   landing: { selector: string; text: RegExp };
 }
 
-const CASES: Case[] = [];
+const CASES: Case[] = [
+  {
+    variant: "sqli-error-based",
+    target: "shop",
+    mode: "vulnerable",
+    steps: [{ fill: { order: "10014 AND extractvalue(1, concat(0x7e, version()))" }, submit: "button[type=submit]", shows: { selector: ".banner-error", text: /XPATH syntax error/ } }],
+    landing: { selector: ".banner-error", text: /XPATH syntax error/ },
+  },
+  {
+    variant: "sqli-error-based",
+    target: "shop",
+    mode: "fixed",
+    steps: [{ fill: { order: "10014" }, submit: "button[type=submit]", shows: { selector: ".order-card", text: /Shipped/ } }],
+    landing: { selector: ".order-card", text: /Shipped/ },
+  },
+];
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
   for (const c of CASES) {
@@ -33,12 +54,20 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
       const opened = (await iframe.getAttribute("src")) ?? "";
       const entry = opened.split("/vulnerable/")[1] ?? "";
       await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), `${origin}/v/${c.variant}/${c.mode}/${entry}`);
-      for (const step of c.steps) {
+      // The frame is on this mode's entry page: it must say so, and fit, before the first step.
+      await expect(page.locator("[data-victim-address]")).toHaveText(`${origin}/v/${c.variant}/${c.mode}/${entry}`);
+      await expect(frame.locator("main")).toBeVisible();
+      expect(await overflow(), "the entry page fits the pane").toBeLessThanOrEqual(0);
+      for (const [i, step] of c.steps.entries()) {
         if (step.goto !== undefined) {
           await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), `${origin}/v/${c.variant}/${c.mode}/${step.goto}`);
+          await expect(page.locator("[data-victim-address]")).toHaveText(`${origin}/v/${c.variant}/${c.mode}/${step.goto}`);
         }
         for (const [name, value] of Object.entries(step.fill ?? {})) await frame.locator(`[name=${name}]`).fill(value);
         if (step.submit !== undefined) await frame.locator(step.submit).first().click();
+        // Every page a step reaches is checked, not only the last one.
+        if (step.shows) await expect(frame.locator(step.shows.selector).first()).toContainText(step.shows.text);
+        expect(await overflow(), `step ${i + 1} fits the pane`).toBeLessThanOrEqual(0);
       }
       await expect(frame.locator(c.landing.selector).first()).toContainText(c.landing.text);
       expect(await overflow(), "the landing page fits the pane").toBeLessThanOrEqual(0);

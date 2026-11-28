@@ -183,7 +183,8 @@ ${orders.length ? html`${ordersTable(orders.slice(0, RECENT_SHOWN), false)}${lat
 
 export type OfficeSection = "dashboard" | "orders" | "customers";
 
-function office(title: string, section: OfficeSection, base: string, user: { username: string; role: string }, body: Safe): string {
+function office(title: string, section: OfficeSection, nav: ShopNav, user: { username: string; role: string }, body: Safe): string {
+  const base = nav.base;
   const tab = (s: OfficeSection, href: string, label: string) =>
     html`<a href="${base}${href}"${s === section ? new Safe(' aria-current="page"') : ""}>${label}</a>`;
   return page(
@@ -193,7 +194,7 @@ function office(title: string, section: OfficeSection, base: string, user: { use
 <div class="who"><span class="greeting">Welcome back, ${user.username}</span><span class="role">${user.role}</span>
 <form method="post" action="${base}/logout"><button type="submit" class="secondary">Sign out</button></form></div>
 </header>
-<nav class="tabs" aria-label="Back office">${tab("dashboard", "/admin", "Dashboard")}${tab("orders", "/admin/orders", "Orders")}${tab("customers", "/admin/customers", "Customers")}<a href="${base}/">View shop</a></nav>
+<nav class="tabs" aria-label="Back office">${tab("dashboard", "/admin", "Dashboard")}${tab("orders", "/admin/orders", "Orders")}${tab("customers", "/admin/customers", "Customers")}${(nav.links ?? []).map((l) => html`<a href="${l.href}">${l.label}</a>`)}<a href="${base}/">View shop</a></nav>
 <main><h1 class="sr-only">${title}</h1>${body}</main>`,
   );
 }
@@ -205,11 +206,11 @@ export interface Stats {
   open: number;
 }
 
-export const dashboardPage = (base: string, user: { username: string; role: string }, stats: Stats, recent: Order[]): string =>
+export const dashboardPage = (nav: ShopNav, user: { username: string; role: string }, stats: Stats, recent: Order[]): string =>
   office(
     "Dashboard",
     "dashboard",
-    base,
+    nav,
     user,
     html`<div class="stats">
 <div><span class="stat-label">Revenue</span><span class="stat-value">${sek(stats.revenue)}</span></div>
@@ -223,11 +224,11 @@ ${ordersTable(recent.slice(0, RECENT_SHOWN), true)}${latest(RECENT_SHOWN, stats.
 /** The Orders page lists the latest five: as many as fit the frame. */
 export const ORDERS_SHOWN = 5;
 
-export const ordersPage = (base: string, user: { username: string; role: string }, orders: Order[]): string =>
+export const ordersPage = (nav: ShopNav, user: { username: string; role: string }, orders: Order[]): string =>
   office(
     "Orders",
     "orders",
-    base,
+    nav,
     user,
     html`${ordersTable(orders.slice(0, ORDERS_SHOWN), true)}${latest(ORDERS_SHOWN, orders.length)}`,
   );
@@ -243,13 +244,36 @@ export interface Customer {
 /** The Customers page lists the first eight: as many as fit the frame. */
 export const CUSTOMERS_SHOWN = 8;
 
-export const customersPage = (base: string, user: { username: string; role: string }, customers: Customer[], total: number = customers.length): string =>
+export const customersPage = (nav: ShopNav, user: { username: string; role: string }, customers: Customer[], total: number = customers.length): string =>
   office(
     "Customers",
     "customers",
-    base,
+    nav,
     user,
     html`<ul class="people">${customers.map(
       (c) => html`<li><span class="person">${c.username}${c.role === "admin" ? html` <span class="role">admin</span>` : ""}</span><span class="email">${c.email}</span></li>`,
     )}</ul>${total > customers.length ? html`<p class="muted small">Showing ${customers.length} of ${total} customers</p>` : ""}`,
+  );
+
+// ---- track your order ---------------------------------------------------------------------------
+
+export type TrackResult = { kind: "found"; order: Order } | { kind: "none" } | { kind: "error"; shown: string };
+
+/** "Track your order": a one-field form and, below it, the order, "not found" or the error the shop prints. */
+export const trackPage = (nav: ShopNav, order: string, result?: TrackResult): string =>
+  storefront(
+    "Track your order",
+    nav,
+    html`<h1>Track your order</h1>
+<form method="get" action="track" class="stack-form" autocomplete="off">
+<label>Order number<input name="order" value="${order}" ${QUIET} required></label>
+<button type="submit">Track</button>
+</form>
+${result?.kind === "found"
+  ? html`<p class="order-card"><strong>Order #${10000 + result.order.id}</strong> · <span class="badge badge-${result.order.status.toLowerCase()}">${result.order.status}</span> · ${result.order.items} items · ${sek(result.order.total_sek)}</p>`
+  : result?.kind === "none"
+    ? html`<p class="muted">We couldn't find that order.</p>`
+    : result?.kind === "error"
+      ? html`<p class="banner-error" role="alert">We couldn't look up that order: ${result.shown}</p>`
+      : ""}`,
   );

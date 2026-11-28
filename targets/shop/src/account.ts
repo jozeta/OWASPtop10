@@ -38,18 +38,19 @@ function admin(ctx: AccountContext, req: Request, res: Response): SessionUser | 
 
 export function mountAccount(router: Router, ctx: AccountContext): void {
   const { db, base } = ctx;
+  const navOf = (req: Request): ShopNav => ctx.nav?.(req) ?? { base, user: ctx.sessions.get(tokenOf(req))?.username };
   const send = (res: Response, body: string) => res.type("html").setHeader("cache-control", "no-store").send(body);
 
   router.get("/", async (req, res) => {
     const [rows] = await db.query("SELECT name, price_sek, description FROM products ORDER BY id");
-    send(res, homePage(rows as Product[], ctx.nav?.(req) ?? { base, user: ctx.sessions.get(tokenOf(req))?.username }));
+    send(res, homePage(rows as Product[], navOf(req)));
   });
 
   router.get("/account", async (req, res) => {
     const user = signedIn(ctx, req, res);
     if (!user) return;
     const [rows] = await db.execute(`SELECT ${ORDER_COLUMNS} FROM orders o JOIN users u ON u.id = o.user_id WHERE o.user_id = ? ORDER BY o.placed_at DESC`, [user.id]);
-    send(res, accountPage({ base, user: user.username }, rows as Order[]));
+    send(res, accountPage({ ...navOf(req), user: user.username }, rows as Order[]));
   });
 
   router.get("/admin", async (req, res) => {
@@ -63,14 +64,14 @@ export function mountAccount(router: Router, ctx: AccountContext): void {
     )) as unknown as [Stats[]];
     const [recent] = await db.query(`SELECT ${ORDER_COLUMNS} FROM orders o JOIN users u ON u.id = o.user_id ORDER BY o.placed_at DESC LIMIT 3`);
     const s = stats!;
-    send(res, dashboardPage(base, user, { revenue: Number(s.revenue), orders: Number(s.orders), customers: Number(s.customers), open: Number(s.open ?? 0) }, recent as Order[]));
+    send(res, dashboardPage(navOf(req), user, { revenue: Number(s.revenue), orders: Number(s.orders), customers: Number(s.customers), open: Number(s.open ?? 0) }, recent as Order[]));
   });
 
   router.get("/admin/orders", async (req, res) => {
     const user = admin(ctx, req, res);
     if (!user) return;
     const [rows] = await db.query(`SELECT ${ORDER_COLUMNS} FROM orders o JOIN users u ON u.id = o.user_id ORDER BY o.placed_at DESC`);
-    send(res, ordersPage(base, user, rows as Order[]));
+    send(res, ordersPage(navOf(req), user, rows as Order[]));
   });
 
   router.get("/admin/customers", async (req, res) => {
@@ -82,7 +83,7 @@ export function mountAccount(router: Router, ctx: AccountContext): void {
         GROUP BY u.id ORDER BY u.id LIMIT ${CUSTOMERS_SHOWN}`,
     );
     const [[count]] = (await db.query("SELECT COUNT(*) AS n FROM users")) as unknown as [Array<{ n: number }>];
-    send(res, customersPage(base, user, (rows as Customer[]).map((c) => ({ ...c, orders: Number(c.orders), spent: Number(c.spent) })), Number(count!.n)));
+    send(res, customersPage(navOf(req), user, (rows as Customer[]).map((c) => ({ ...c, orders: Number(c.orders), spent: Number(c.spent) })), Number(count!.n)));
   });
 
   router.post("/logout", (req, res) => {

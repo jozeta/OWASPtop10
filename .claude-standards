@@ -18,6 +18,10 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   each vulnerable line has a bare "nosemgrep -- intentional demo vulnerability": no Semgrep rule
 #   in p/default matches these lines (semgrep 1.185.0 with --disable-nosem reports none), so there
 #   is no real rule id to name. fixed.ts carries no suppression and stays scanned.
+# - targets/shop/src/variants/sqli-error-based/{vulnerable,naive}.ts: the order number is pasted into
+#   the SQL text and the database error is printed on the page (A03 sqli-error-based, CWE-89 and
+#   CWE-209). Same marking; Semgrep (p/default, ERROR, --disable-nosem, targets/shop) reports none
+#   on these lines either, so the nosemgrep comments are bare. fixed.ts is clean.
 # - targets/shop/db/init.sql: unsalted MD5 password hashes (later A02 lessons crack them).
 # - Demo database passwords in docker-compose.yml are obviously fake ("nordvik-demo-not-secret")
 #   and marked "secret-scan:allow".

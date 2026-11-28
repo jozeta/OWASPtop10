@@ -2,6 +2,9 @@ import type { Router } from "express";
 import type { Pool } from "mysql2/promise";
 import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
+import { fixed as errorFixed } from "./sqli-error-based/fixed.ts";
+import { naive as errorNaive } from "./sqli-error-based/naive.ts";
+import { vulnerable as errorVulnerable } from "./sqli-error-based/vulnerable.ts";
 import { fixed as sqliFixed } from "./sqli-auth-bypass/fixed.ts";
 import { naive as sqliNaive } from "./sqli-auth-bypass/naive.ts";
 import { vulnerable as sqliVulnerable } from "./sqli-auth-bypass/vulnerable.ts";
@@ -16,4 +19,5 @@ export type ModeFactory = (deps: ShopDeps) => Router;
 
 export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "sqli-auth-bypass": { vulnerable: sqliVulnerable, naive: sqliNaive, fixed: sqliFixed },
+  "sqli-error-based": { vulnerable: errorVulnerable, naive: errorNaive, fixed: errorFixed },
 };

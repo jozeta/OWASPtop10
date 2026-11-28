@@ -1,0 +1,133 @@
+---
+id: sqli-error-based
+category: A03
+vulnerability: SQL injection
+title: Reading data from an error message
+target: shop
+entry: track
+modes: vulnerable, naive, fixed
+order: 20
+cwe: CWE-89
+cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+source: shop/src/variants/sqli-error-based
+---
+
+## What
+
+The Nordvik shop has a **Track order** page: you type an order number and it shows the order's
+status. Behind it is one SQL query, and the order number is pasted into it.
+
+Someone also decided that when the query fails, the page should print the database's error message,
+"to help support". That is the second mistake. The page never shows the rows of an injected query,
+but the *error text* can be made to contain anything the database can read. This is **error-based
+SQL injection**: you make MySQL fail on purpose, and the message carries the data out.
+
+## Demo
+
+**1. Vulnerable.** A normal lookup first: type `10014` in *Order number* and press Track. You get
+"Order #10014 · Shipped · 2 items · 568 SEK". Now ask MySQL for something it can't parse as XPath.
+Type this instead:
+
+```victim
+10014 AND extractvalue(1, concat(0x7e, version()))
+```
+
+The page prints "We couldn't look up that order: XPATH syntax error: '~8.4.…'". The database
+version is inside the error. Now ask for something worth stealing, the admin's username and password hash:
+
+```victim
+10014 AND extractvalue(1, concat(0x7e, (SELECT concat(username, ':', password_hash) FROM users WHERE role = 'admin')))
+```
+
+The error now holds `~admin:fa19d0b2cf866d5eb316667e6`. That is the start of the hash: MySQL shows
+**at most 32 characters** of the value. The trace strip below shows the query the shop ran.
+
+**2. The same attack from the attacker box.** First the beginning of the hash, then the rest, read
+from character 26 on:
+
+```attacker-terminal
+curl -s -G http://shop:3000/v/sqli-error-based/vulnerable/track --data-urlencode "order=10014 AND extractvalue(1, concat(0x7e, (SELECT concat(username, ':', password_hash) FROM users WHERE role = 'admin')))" | grep -o "XPATH syntax error: [^<]*"
+```
+
+```attacker-terminal
+curl -s -G http://shop:3000/v/sqli-error-based/vulnerable/track --data-urlencode "order=10014 AND extractvalue(1, concat(0x7e, (SELECT substring(password_hash, 26) FROM users WHERE role = 'admin')))" | grep -o "XPATH syntax error: [^<]*"
+```
+
+Put the two halves together (the `~` is only a marker) and you have the whole MD5 hash:
+`fa19d0b2cf866d5eb316667e61745a6e`.
+
+**3. Naive fix.** Switch to *Naive fix* (press `2`) and try the payload again: "Your input contains
+forbidden words." Someone blocked `extractvalue`. MySQL has a twin function that does the same:
+
+```victim
+10014 AND updatexml(1, concat(0x7e, (SELECT concat(username, ':', password_hash) FROM users WHERE role = 'admin')), 1)
+```
+
+The same hash, in the same kind of error.
+
+**4. Fixed.** Switch to *Fixed* (press `3`) and try the payloads: each is refused with "Order numbers
+have five digits." and no database error appears. `10014` still shows the order.
+
+## Why
+
+This is the line in `vulnerable.ts` that builds the query:
+
+```ts
+const sql = `SELECT id, placed_at, status, items, total_sek FROM orders WHERE 10000 + id = ${order}`;
+```
+
+`order` is the raw query-string value. With `10014 AND extractvalue(1, concat(0x7e, version()))`,
+the database receives:
+
+```sql
+SELECT id, placed_at, status, items, total_sek FROM orders WHERE 10000 + id = 10014 AND extractvalue(1, concat(0x7e, version()))
+```
+
+- There are no quotes to break out of: a number is not quoted, so the payload simply continues the
+  `WHERE` clause. Escaping quotes would not have helped.
+- `extractvalue(xml, xpath)` raises an error when the XPath is not valid. `0x7e` is `~`, which is
+  never valid in an XPath, so the error message includes everything from the `~` on.
+- `concat(0x7e, <any expression>)` puts the result of a subquery right into that message.
+- MySQL cuts the shown part at 32 characters. A 32-character hash plus the `~` and `admin:` does not fit, so
+  the attacker reads it in pieces with `substring(…)`.
+
+The page prints `err.message` unchanged. That is what turns a failed query into a way to read the
+database. Even without it, the injection would still be there, only harder to use.
+
+## Fix
+
+Three changes, in `fixed.ts`:
+
+```ts
+if (!/^\d{5}$/.test(order)) return { kind: "error", shown: "Order numbers have five digits." };
+const [rows] = await db.execute("SELECT … FROM orders WHERE id = ?", [Number(order) - 10000]);
+// on an error: log it (the trace note) and show a generic message
+```
+
+- **Validate the shape.** An order number is five digits. Anything else is refused before it reaches
+  the database.
+- **Bind the value.** `db.execute` sends the query text and the number separately, so no input can
+  change the query.
+- **Never show database errors.** Log them for the people who run the shop, and show the visitor
+  a short, generic message. The error text describes your schema and your data.
+
+**Why the naive fix failed.** It blocks the word `extractvalue` and still concatenates:
+
+- `updatexml(…)` raises the same kind of error, and so do `exp(~(SELECT …))` and the GTID functions
+  (`gtid_subset`) on other MySQL versions. A blocklist of one function name never finishes;
+- the check is on the text, and SQL has many ways to write the same thing;
+- the errors are still on the page, so every new function is a new leak.
+
+Parameters remove the reason the attack worked; hiding errors removes the way out for what is left.
+
+The diff below is the real change between the vulnerable and the fixed code:
+
+## Recap
+
+- Never build SQL by concatenating input, **numbers included**: an unquoted number has no quote to
+  escape, but it still takes any SQL after it. Bind it, or convert it to a number first.
+- Never print database errors to users. They help an attacker, not support. Log them.
+- A blocklist of function names is not a fix: `updatexml`, `exp` and the GTID functions do the same
+  job as `extractvalue`.
+- Weakness: [CWE-89: Improper Neutralization of Special Elements used in an SQL Command](https://cwe.mitre.org/data/definitions/89.html).
+- Further reading: the [OWASP SQL Injection Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html).

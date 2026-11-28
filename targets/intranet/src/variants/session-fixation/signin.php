@@ -34,6 +34,14 @@ function nordvik_fixation_handler(Closure $start, Closure $signedIn): Closure
             if ($active) {
                 $whose = $brought === session_id() ? 'the id the browser brought' : 'a new id';
                 nordvik_trace($req->variant, $req->mode, 'session', 'session ' . nordvik_fixation_short_id() . ' (' . $whose . ')');
+            } else {
+                // A cookie PHP won't take as an id (illegal characters, too long) starts no session:
+                // expire it, and on the sign-in the browser gets the form again, with a clean slate.
+                nordvik_trace($req->variant, $req->mode, 'session', 'no session: the cookie is not a session id');
+                nordvik_sso_end($req);
+                if ($req->path === 'sso/login') {
+                    return nordvik_sso_login_page($req);
+                }
             }
         }
         $staff = $active ? nordvik_sso_staff() : null;
@@ -44,9 +52,6 @@ function nordvik_fixation_handler(Closure $start, Closure $signedIn): Closure
                 // The trace names the staff ID (cut to the form's 64 characters), never the password.
                 nordvik_trace($req->variant, $req->mode, 'note', 'wrong password: ' . mb_strcut($name, 0, 64, 'UTF-8'));
                 return nordvik_sso_login_page($req, 'Wrong staff ID or password.');
-            }
-            if (!$active) {
-                throw new RuntimeException('the sign-in has no session');
             }
             $signedIn($account);
             nordvik_trace($req->variant, $req->mode, 'session', 'signed in: ' . $account['username'] . ', session ' . nordvik_fixation_short_id());

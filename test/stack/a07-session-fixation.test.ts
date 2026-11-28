@@ -61,6 +61,14 @@ async function loggedId(): Promise<string> {
 const signedInEvent = (mode: Mode) => (e: Record<string, unknown>) => e["mode"] === mode && e["kind"] === "session" && String(e["detail"]).startsWith("signed in: henrik.dahl, session ");
 const shortId = (e: Record<string, unknown>) => String(e["detail"]).slice("signed in: henrik.dahl, session ".length);
 
+/** Whether the mode's session store has a file for `id` (checked inside the intranet container). */
+async function sessionFileExists(mode: Mode, id: string): Promise<boolean> {
+  assert.match(id, /^[A-Za-z0-9,-]{22,128}$/);
+  const r = await intranetExec(`echo (int) is_file('/tmp/nordvik-sso-sessions/${ID}-${mode}/sess_${id}');`);
+  assert.equal(r.code, 0, r.stderr);
+  return r.stdout === "1";
+}
+
 beforeEach(async () => {
   await clearIntranetTmp();
   await clearCollector();
@@ -149,14 +157,22 @@ test("fixed: the id changes at sign-in for both links, and the old one is signed
   const old = await getPage(intranetBase(ID, "fixed"), `NORDVIK_SSO=${id}`);
   assert.equal(old.status, 303, "the old id is signed out");
   assert.equal(old.location, `/v/${ID}/fixed/sso/login`);
+  // Deleted, not only left behind: the file is gone, and on the sign-in page strict mode gives the old id a new one.
+  assert.equal(await sessionFileExists("fixed", id), false, "the old session file is deleted");
+  const again = await getPage(`${intranetBase(ID, "fixed")}sso/login`, `NORDVIK_SSO=${id}`);
+  const renewed = again.setCookies.map((c) => c.split(";")[0]!).find((c) => c.startsWith("NORDVIK_SSO="));
+  assert.ok(renewed && renewed !== `NORDVIK_SSO=${id}`, "the old id is unknown now: a new cookie");
 });
 
 test("fixed: an id issued before the sign-in no longer exists after it", async () => {
   const page = await getPage(`${intranetBase(ID, "fixed")}sso/login`);
   const before = page.setCookies.map((c) => c.split(";")[0]!).find((c) => c.startsWith("NORDVIK_SSO="))!;
   assert.ok(before, page.setCookies.join("\n"));
+  const beforeId = before.slice("NORDVIK_SSO=".length);
+  assert.equal(await sessionFileExists("fixed", beforeId), true, "the sign-in page made a session file");
   const signed = await postForm(`${intranetBase(ID, "fixed")}sso/login`, { staff: HENRIK.username, secret: HENRIK.secret }, before);
   assert.equal(signed.status, 303);
+  assert.equal(await sessionFileExists("fixed", beforeId), false, "session_regenerate_id(true) deleted the old session");
   const after = signed.setCookies.map((c) => c.split(";")[0]!).find((c) => c.startsWith("NORDVIK_SSO="));
   assert.ok(after && after !== before, "the sign-in sends a new id");
   assert.match((await getPage(intranetBase(ID, "fixed"), after)).text, /Signed in as <strong>henrik\.dahl<\/strong>/);
@@ -178,5 +194,28 @@ test("vulnerable and naive keep the id through the sign-in; a planted unknown id
     const sent = page.setCookies.map((c) => c.split(";")[0]!).find((c) => c.startsWith("NORDVIK_SSO="));
     if (mode === "vulnerable") assert.equal(sent, undefined, "vulnerable keeps the planted id (no new cookie)");
     else assert.ok(sent && sent !== planted, `${mode}: strict mode sends a new id`);
+  }
+});
+
+test("every mode: a cookie PHP refuses is expired and the sign-in page shown again, never an error", async () => {
+  for (const bad of ["NORDVIK_SSO=bad.id", `NORDVIK_SSO=${"a".repeat(300)}`]) {
+    for (const mode of MODES) {
+      const what = `${mode}, ${bad.slice(0, 20)}`;
+      const page = await getPage(`${intranetBase(ID, mode)}sso/login`, bad);
+      assert.equal(page.status, 200, what);
+      assert.match(page.text, /<form class="signin-form"/, what);
+      const signed = await postForm(`${intranetBase(ID, mode)}sso/login`, { staff: HENRIK.username, secret: HENRIK.secret }, bad);
+      assert.notEqual(signed.status, 500, what);
+      if (signed.status === 303) {
+        // Strict mode replaced the id: a session with a new id that PHP issued.
+        assert.match(signed.setCookies.join("\n"), /^NORDVIK_SSO=[A-Za-z0-9,-]{22,}; path=/m, what);
+        continue;
+      }
+      assert.equal(mode, "vulnerable", `${what}: only the mode without strict mode can fail to start a session`);
+      assert.equal(signed.status, 200, what);
+      assert.match(signed.text, /<form class="signin-form"/, `${what}: the sign-in page again`);
+      assert.match(signed.setCookies.join("\n"), /^NORDVIK_SSO=deleted; expires=[^;]+; Max-Age=0; path=\/v\/session-fixation\/vulnerable\/; HttpOnly; SameSite=Lax$/m, `${what}: the cookie is expired`);
+      assert.match(page.setCookies.join("\n"), /^NORDVIK_SSO=deleted;/m, `${what}: on the sign-in page too`);
+    }
   }
 });

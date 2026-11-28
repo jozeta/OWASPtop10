@@ -314,9 +314,14 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   Henrik signs in. naive turns strict mode on but still keeps the id, so phish/sso-issued (an id
 #   the intranet issued to the collector) works (A07 session-fixation, CWE-384). Semgrep reports none
 #   on these lines, so the nosemgrep comments are bare. fixed.php keeps strict mode and calls
-#   `session_regenerate_id(true)` at the sign-in. Vulnerable mode makes a session file for any
-#   planted well-formed id: bounded by PHP's gc (an hour) on the mode's own folder in the 16 MB tmpfs,
-#   like any session store, and reset clears it. The cookie stays HttpOnly, SameSite=Lax, on the mode's path.
+#   `session_regenerate_id(true)` at the sign-in. Known cost, not bounded by a cap: every cookieless
+#   GET of sso/login (all modes) and, in Vulnerable, every planted well-formed id makes an empty
+#   session file in the mode's folder on the intranet's shared /tmp tmpfs. Each uses an inode until
+#   PHP's gc (an hour, probability 1/100 per start) or a reset removes it, so a flood of requests can
+#   fill the tmpfs's inodes and break the other intranet lessons until a reset. Only the operator can
+#   send such a flood: the gateway refuses cross-site requests and other Host names, and the attacker
+#   box is operator-controlled. A cookie PHP refuses as an id is expired and the sign-in shown again.
+#   The cookie stays HttpOnly, SameSite=Lax, on the mode's path.
 # - targets/portal/src/variants/credential-stuffing/{vulnerable,naive}.ts: the portal's default
 #   sign-in with no defence against a replayed list of leaked pairs, so hydra -C with the Fjallgear
 #   leak signs in as sofia.nyman and lars.holm; naive refuses a post without a fresh one-time form

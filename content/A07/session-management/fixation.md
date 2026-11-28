@@ -171,8 +171,8 @@ $_SESSION['staff'] = $staff['username'];
   admin mode, a second factor). Every framework has this: `session_regenerate_id(true)` in PHP,
   `req.session.regenerate()` in Express, `changeSessionId()` in Java servlets. An id known before the
   sign-in is then worth nothing after it.
-- **Delete the old session.** Without `true`, the old id stays a valid, empty session for a while;
-  with it, the old session file goes.
+- **Delete the old session.** Without `true`, the old id keeps its old data, and stays a session
+  until garbage collection removes it; with `true`, the old session file goes at once.
 - **Strict mode too.** It is not the fix, but it means an id the server never issued is never a session:
 
 ```php

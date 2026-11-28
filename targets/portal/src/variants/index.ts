@@ -3,6 +3,9 @@ import type pg from "pg";
 import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
 import { createPortal } from "../account.ts";
+import { fixed as timeFixed } from "./sqli-time-blind/fixed.ts";
+import { naive as timeNaive } from "./sqli-time-blind/naive.ts";
+import { vulnerable as timeVulnerable } from "./sqli-time-blind/vulnerable.ts";
 
 export interface PortalDeps {
   /** The portal's own role: reads its tables, changes password hashes, keeps reset codes. */
@@ -19,6 +22,6 @@ export type ModeFactory = (deps: PortalDeps) => Router;
 const plain: ModeFactory = (deps) => createPortal(deps).router;
 
 export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
-  "sqli-time-blind": { vulnerable: plain, naive: plain, fixed: plain },
+  "sqli-time-blind": { vulnerable: timeVulnerable, naive: timeNaive, fixed: timeFixed },
   "sqli-stacked-rce": { vulnerable: plain, naive: plain, fixed: plain },
 };

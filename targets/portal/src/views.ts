@@ -143,6 +143,20 @@ ${state.message ? html`<p class="alert" role="alert">${state.message}</p>` : htm
 </form>`,
   );
 
+/** "Forgot password": the same answer whether or not the address has an account. */
+export const FORGOT_ANSWER = "If that address has an account, we've sent a reset code. Enter it below.";
+export const forgotPage = (nav: PortalNav, sent: boolean): string =>
+  portal(
+    "Forgot password",
+    nav,
+    html`<h1>Forgot your password?</h1>
+${sent ? html`<p class="notice" role="status">${FORGOT_ANSWER}</p><p><a class="button" href="reset">Enter the code</a></p>` : html`<p class="muted">Enter the email address on your account and we will send you a 6-digit code.</p>`}
+<form method="post" action="forgot" class="row-form" autocomplete="off">
+<label>Email address<input name="${FIELD_ADDRESS}" ${QUIET} required></label>
+<button type="submit">Send code</button>
+</form>`,
+  );
+
 export interface Invoice {
   number: unknown;
   description: unknown;

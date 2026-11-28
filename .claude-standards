@@ -26,6 +26,9 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   into the SQL text and every returned row is printed (A03 sqli-union-enumeration, CWE-89). Same
 #   marking: bare "nosemgrep -- intentional demo vulnerability" on the vulnerable lines
 #   (Semgrep p/default with --disable-nosem reports none there); fixed.ts is clean.
+# - targets/shop/src/variants/sqli-boolean-blind/{vulnerable,naive}.ts: the username is pasted into
+#   the SQL text and the page answers taken/available (A03 sqli-boolean-blind, CWE-89). Same
+#   marking: bare "nosemgrep -- intentional demo vulnerability" on the vulnerable lines; fixed.ts is clean.
 # - targets/shop/db/init.sql: unsalted MD5 password hashes (later A02 lessons crack them).
 # - Demo database passwords in docker-compose.yml are obviously fake ("nordvik-demo-not-secret")
 #   and marked "secret-scan:allow".

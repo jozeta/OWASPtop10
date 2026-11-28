@@ -53,6 +53,24 @@ const CASES: Case[] = [
     steps: [{ fill: { q: "wool" }, submit: "button[type=submit]", shows: { selector: ".results", text: /Wool blanket/ } }],
     landing: { selector: ".results", text: /Wool blanket/ },
   },
+  {
+    variant: "sqli-boolean-blind",
+    target: "shop",
+    mode: "vulnerable",
+    steps: [
+      { fill: { customer: "erik.lund' AND '1'='1" }, submit: "button[type=submit]", shows: { selector: ".check-result", text: /already taken/ } },
+      { fill: { customer: "erik.lund' AND '1'='2" }, submit: "button[type=submit]", shows: { selector: ".check-result", text: /available/ } },
+      { fill: { customer: "erik.lund' AND '1'='1" }, submit: "button[type=submit]", shows: { selector: ".check-result", text: /already taken/ } },
+    ],
+    landing: { selector: ".check-result", text: /already taken/ },
+  },
+  {
+    variant: "sqli-boolean-blind",
+    target: "shop",
+    mode: "fixed",
+    steps: [{ fill: { customer: "erik.lund' AND '1'='1" }, submit: "button[type=submit]", shows: { selector: ".check-result", text: /available/ } }],
+    landing: { selector: ".check-result", text: /available/ },
+  },
 ];
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) {

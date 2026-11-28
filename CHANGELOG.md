@@ -4,6 +4,10 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A03 boolean-based blind SQL injection** (`sqli-boolean-blind`): the shop's sign-up page says only
+  "taken" or "available" for a username, and that one bit, asked repeatedly, reads the admin's
+  password hash. The naive fix escapes quotes by hand and falls to a backslash and a numeric
+  comparison; the fixed version binds the name.
 - **A03 UNION-based SQL injection** (`sqli-union-enumeration`): the shop's product search pastes the
   search text into its query and lists every row, so a `UNION SELECT` walks from the column count
   to the version, databases, tables, columns and the users' password hashes. The naive fix strips

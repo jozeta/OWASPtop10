@@ -289,3 +289,23 @@ ${result?.kind === "found"
       ? html`<p class="banner-error" role="alert">We couldn't look up that order: ${result.shown}</p>`
       : ""}`,
   );
+
+// ---- sign-up: is this username free? ------------------------------------------------------------
+
+/** "Sign up": a one-field check and, below it, the one-line answer (and, when free, a way on). */
+export const registerPage = (nav: ShopNav, name: string, taken?: boolean): string =>
+  storefront(
+    "Sign up",
+    nav,
+    html`<h1>Create your account</h1>
+<form method="get" action="register" class="stack-form" autocomplete="off">
+<label>Choose a username<input name="${FIELD_USER}" value="${name}" ${QUIET} required></label>
+<button type="submit">Check</button>
+</form>
+${taken === undefined
+  ? ""
+  : taken
+    ? html`<p class="check-result check-taken" role="status">That username is already taken.</p>`
+    : html`<p class="check-result check-free" role="status">That username is available.</p>
+<p class="muted small">Accounts are created in store this season. <a href="login">Create account</a></p>`}`,
+  );

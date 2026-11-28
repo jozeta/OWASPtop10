@@ -3,6 +3,28 @@
 Known open items left after the 0.2.0 foundation. None of them blocks presenting the current
 lesson. Remove an item when it is done; add new ones under the matching heading.
 
+## A03 lessons paused for the owner's decision
+
+- **`sqli-time-blind`** (the portal): paused, waiting for the owner's decision. The portal's variant
+  registry already lists it with plain routes; there is no lesson yet.
+- **`sqli-stacked-rce`** (the portal): paused, waiting for the owner's decision. Same registry
+  entry, no lesson yet.
+
+## Portal (from the Task 3 review)
+
+These are about the portal's password-reset feature.
+
+- **No per-address cap on code requests.** Add one before a lesson relies on it.
+- **Sessions are not purged when a password is reset.** Sessions opened before the reset stay valid.
+- **Uncaught database errors in the reset flow.** A failing query there is not caught and reaches
+  the generic error handler.
+- **The password update is two statements.** Make it one statement (or a transaction).
+
+## Mongo
+
+- **Health check.** `mongo` is healthy once `ping` answers, which doesn't need authentication. If a
+  test ever waits on mongo alone, switch the check to an authenticated count on `club.members`.
+
 ## Decide before the XSS lessons
 
 - **Per-host names for the targets.** Every `127.0.0.1` port shares one cookie jar, so the cookies

@@ -115,6 +115,13 @@ checks both a listener on the test machine and one in the Docker host's network 
   its app on Reset. MongoDB requires authentication from the network: the shop logs in as a
   `readWrite` user of the `club` database only; the root user exists for the image's first-run seed.
   All their passwords are fake demo values.
+- **The portal's Postgres superuser.** The portal opens a second connection pool as the Postgres
+  superuser, for a reports feature that a later stacked-queries lesson will use; no shipped lesson
+  uses it yet (`sqli-stacked-rce` is paused). If that lesson ships, code running as the superuser
+  (including a shell started from Postgres) runs inside the `postgres` container, which has the
+  same containment as every other target: `nordvik` only, read-only root, `tmpfs` scratch, no
+  capabilities, no route to the host, the internet, `front` or `control`. It must be
+  re-checked against `test/stack/containment-runtime.test.ts` when it ships.
 - **Targets → presenter.** Targets reach only the trace intake. The presenter's public app listens on
   `front`, which no target joins.
 - **Presenter page → presenter API.** Reset and Send to terminal require the presenter's exact

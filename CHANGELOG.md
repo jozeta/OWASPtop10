@@ -4,6 +4,18 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Documentation for the A03 SQL and NoSQL lessons:** README (the lesson list, the `mongo` service,
+  new screenshots), CLAUDE.md, SECURITY.md (MongoDB, and the portal's Postgres superuser pool) and
+  the backlog. The paused lessons `sqli-time-blind` and `sqli-stacked-rce` are listed there as
+  waiting for the owner's decision.
+- **Tests:** the "operators in both fields" check now pins the sign-in to Anna Berg, the first name in
+  the member index (the lesson says so), and the browser table checks Anna's member page, the
+  longest one, fits the Victim pane.
+- **The Nordvik customer portal is a real app** (still without a lesson): sign-in, invoices, a back
+  office, password reset with a code, per-mode sessions, trace events and the real address in the
+  Victim pane's bar.
+- **Lessons have an order:** an optional `order:` number in a lesson's front matter sorts the
+  variants of a category in teaching order (A03 uses 10 to 90).
 - **A03 NoSQL operator injection** (`nosqli-login-bypass`): the Nordvik Club sign-in on the shop
   (`club/login`) passes the request body's fields straight into `members.findOne`, so a JSON body
   with `{"$ne": null}` as the code signs in as any member, from the attacker terminal (the browser

@@ -58,10 +58,12 @@ test("vulnerable: $ne in the code signs in as Anna and shows her vouchers", asyn
   assert.match((await clubPage("vulnerable", assertSignedIn(staff, "vulnerable"))).text, /STAFF-40/);
 });
 
-test("vulnerable: operators in both fields sign in as the first member MongoDB returns", async () => {
+test("vulnerable: operators in both fields sign in as Anna Berg, the first name in the member index", async () => {
   const r = await postJson(login("vulnerable"), { member: { $ne: null }, code: { $ne: null } });
-  // Which member is first depends on the index the query uses (the unique member index: Anna before Erik).
-  assert.match((await clubPage("vulnerable", assertSignedIn(r, "vulnerable"))).text, /Welcome back, (Anna Berg|Erik Lund)/);
+  // The query uses the unique member index, where "anna.berg" sorts before "erik.lund".
+  const page = await clubPage("vulnerable", assertSignedIn(r, "vulnerable"));
+  assert.match(page.text, /Welcome back, Anna Berg/);
+  assert.match(page.text, /WOOL-15/);
 });
 
 test("vulnerable: the trace shows the filter with the operator", async () => {

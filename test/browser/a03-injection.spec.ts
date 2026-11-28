@@ -111,8 +111,12 @@ const CASES: Case[] = [
     variant: "nosqli-login-bypass",
     target: "shop",
     mode: "vulnerable",
-    steps: [{ fill: { member: "anna.berg", code: '{"$ne": null}' }, submit: "button[type=submit]", shows: { selector: ".alert", text: /Wrong member name or code/ } }],
-    landing: { selector: ".alert", text: /Wrong member name or code/ },
+    steps: [
+      { fill: { member: "anna.berg", code: '{"$ne": null}' }, submit: "button[type=submit]", shows: { selector: ".alert", text: /Wrong member name or code/ } },
+      // Anna has two vouchers, the longest member page: it must still fit the pane.
+      { fill: { member: "anna.berg", code: "7305" }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, Anna Berg/ } },
+    ],
+    landing: { selector: "main", text: /SHIP-FREE/ },
   },
   {
     variant: "nosqli-login-bypass",

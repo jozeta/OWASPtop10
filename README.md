@@ -16,9 +16,11 @@ for explaining attacks in front of an audience, not for working through alone.
 > only. Never change that, and never run the stack on a shared or exposed machine. See
 > [SECURITY.md](SECURITY.md) for the threat model.
 
-**Version:** 0.2.0 · **Status:** the foundation is built, with one live variant (A03 SQL injection
-login bypass). The other categories follow, one minor version each; 1.0 is all ten. The full
-design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
+**Version:** 0.2.0 (released) · **Status:** the foundation is built, and A03 Injection has seven
+live variants so far (six SQL injection lessons and one NoSQL injection lesson, listed under
+[The lessons](#the-lessons) and in "Unreleased" in the changelog); the rest of A03 (XSS, command
+injection and SSTI) comes next. The other categories follow, one minor version each; 1.0 is all
+ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
 
 ## Screenshots
 
@@ -31,9 +33,48 @@ design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/super
     <td width="50%"><img src="docs/screenshots/fix.png" alt="Fix step: the explanation of bound parameters above the real diff between the vulnerable and the fixed code"><br>The Fix step: why the naive fix failed, and the real diff from vulnerable to fixed code.</td>
     <td width="50%"><img src="docs/screenshots/terminal.png" alt="Attacker pane: a Kali terminal where the injected login answered 303 to the back office, and the stolen session cookie opened it with Welcome back, admin"><br>The Attacker pane: the lesson's two <code>curl</code> commands, typed in with Send: the injected login redirects to <code>/admin</code>, and its cookie opens the back office.</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/union.png" alt="UNION lesson: the shop's search page in the Victim pane lists the users' names and password hashes as if they were products"><br>UNION-based injection: the search results list the users and their password hashes, six at a time, with a Next link.</td>
+    <td width="50%"><img src="docs/screenshots/error-based.png" alt="Error-based lesson: the shop's Track your order page prints an XPATH syntax error that contains the admin's password hash"><br>Error-based injection: the order-tracking page prints the database's error, and the error carries the admin's password hash.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/club.png" alt="NoSQL lesson: the Nordvik Club member page for Anna Berg, with her tier, points and two vouchers"><br>NoSQL injection: the Nordvik Club's member page, the real page the sign-in lands on (here Anna Berg, with two vouchers).</td>
+    <td width="50%"><img src="docs/screenshots/portal.png" alt="The Nordvik customer portal's back office: Welcome back, admin, with open invoices, outstanding amount and the customer list"><br>The customer portal's back office, a real app that later lessons attack (no lesson uses it yet).</td>
+  </tr>
 </table>
 
+## The lessons
+
+All in A03 Injection, in teaching order. Each has the five steps and the Vulnerable, Naive fix and
+Fixed modes.
+
+| # | Lesson | Where | What it shows |
+| --- | --- | --- | --- |
+| 1 | Logging in without a password (`sqli-auth-bypass`) | shop, Sign in | The classic login bypass; the naive blocklist is bypassed live with `admin' #`. |
+| 2 | Reading data from an error message (`sqli-error-based`) | shop, Track order | `ExtractValue` carries the admin's hash out in an error message. |
+| 3 | Walking the database with UNION (`sqli-union-enumeration`) | shop, Search | Column count, version, tables, columns, then the users' hashes. |
+| 4 | Is this username free? One bit at a time (`sqli-boolean-blind`) | shop, Sign up | A taken/available answer reads the admin's hash. |
+| 5 | Sign up as admin, change the admin's password (`sqli-second-order`) | shop, Sign up and Change password | A stored name is trusted later. |
+| 6 | The same flaw, found by a tool in a minute (`sqli-sqlmap`) | shop, Products | sqlmap from the attacker box finds and dumps it. |
+| 7 | Signing in to the Club with an operator (`nosqli-login-bypass`) | shop, Nordvik Club (MongoDB) | `{"$ne": null}` as the code signs in as a member; in practice Anna Berg when both fields are operators, the first name in the member index. |
+
+Two more A03 lessons on the customer portal (a time-based blind injection and stacked queries) are
+paused until the owner decides on them; see [docs/backlog.md](docs/backlog.md).
+
 ## What's new
+
+### Unreleased (the A03 SQL and NoSQL lessons)
+
+Six new lessons (2 to 7 in [The lessons](#the-lessons)), each with its stack and browser tests, and:
+
+- **The Nordvik Club in MongoDB:** a new `mongo` service (MongoDB 8.0), contained like the other
+  databases and restarted with the shop by Reset.
+- **The customer portal is a real app:** sign-in, invoices, a back office and password reset.
+- **Lessons are ordered** with an `order:` number in their front matter.
+- **The trace stream** no longer stalls behind the gateway's buffer (`X-Accel-Buffering: no`).
+
+The version number stays 0.2.0 until A03 is finished (XSS, command injection and SSTI are still to
+come); the details are under "Unreleased" in [CHANGELOG.md](CHANGELOG.md).
 
 ### 0.2.0
 
@@ -179,7 +220,7 @@ export them before running the tests against a stack with changed ports.
 ### Present a variant
 
 1. Start the stack and open <http://127.0.0.1:8080>. Pick a live category (A03 Injection) and a
-   variant (*Logging in without a password*).
+   variant (for example *Logging in without a password*; the lessons are in teaching order).
 2. **What** sets the scene. Press → (or click a step) to move on.
 3. **Demo** opens the Victim pane (the real Nordvik shop) and the Attacker pane (the Kali
    terminal). Follow the numbered sub-steps. Click **Copy** on a payload and paste it into the
@@ -239,7 +280,7 @@ The choice is remembered in this browser (`localStorage`, key `owasptop10.layout
 Click **Reset the lab** under the panes, or press `R`, and confirm. The confirmation opens with
 **Cancel** focused, so a stray `R` and Enter never reset anything. Reset restarts the variant's
 system from its image, database first, so it reloads its seed data, and waits until it answers
-again. That takes 10 to 30 seconds for the shop, because MySQL initialises its data again; if it
+again. That takes 10 to 30 seconds for the shop (about 20 on a laptop), because MySQL and MongoDB initialise their data again; if it
 takes longer than expected the page says so (it may still finish). Pressing Reset (or `R`) again
 while one runs only says "Already resetting": it never sends a second reset. Escape closes the
 confirmation wherever focus is. When the reset is done, the trace strip is empty again, also after a reload.

@@ -16,9 +16,13 @@ Reference only: the old ASP.NET site at
 reuse its structure: ten category cards, a table of contents, an About page). The sibling
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
-Status: 0.2.0, the foundation. One live variant: A03 `sqli-auth-bypass` on the shop. Portal and
-intranet are skeletons without vulnerabilities. Next: the rest of A03, then one plan per category
-in the spec's order.
+Status: 0.2.0 released, with the A03 SQL and NoSQL work under "Unreleased" (A03 is a finished
+minor release only after XSS, command injection and SSTI). Live variants, all on the shop:
+`sqli-auth-bypass`, `sqli-error-based`, `sqli-union-enumeration`, `sqli-boolean-blind`,
+`sqli-second-order`, `sqli-sqlmap` and `nosqli-login-bypass` (MongoDB). The portal is a real app
+(sign-in, invoices, back office, password reset) with no lesson yet; `sqli-time-blind` and
+`sqli-stacked-rce` are paused for the owner's decision (docs/backlog.md). The intranet is a skeleton.
+Next: the rest of A03, then one plan per category in the spec's order.
 
 ## Commands
 
@@ -50,9 +54,13 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `shared/` code used by both.
 - `packages/trace/`: the trace event types, validation and the fire-and-forget client targets use.
 - `targets/<system>/`: Nordvik. `shop` (Express + MySQL, `db/init.sql` seed, and MongoDB `mongo` for the club, `db/club-init.js`),
-  `portal` (Express + Postgres), `intranet` (PHP + Apache). Variants live in
+  `portal` (Express + Postgres; shared plumbing in `account.ts`, `session.ts`, `views.ts`, `trace.ts`),
+  `intranet` (PHP + Apache). Variants live in
   `targets/<system>/src/variants/<variant>/{vulnerable,naive,fixed}.ts` and are registered in
-  `variants/index.ts` (`VARIANTS`, `ModeFactory`); each mode is mounted at `/v/<variant>/<mode>/`.
+  `variants/index.ts` (`VARIANTS`, `ModeFactory`; the portal's registry lists `sqli-time-blind` and
+  `sqli-stacked-rce` with plain routes until their lessons exist); each mode is mounted at
+  `/v/<variant>/<mode>/`. The shop's lesson pages share `storefront.ts` and `account.ts`; the Club
+  (`mongo.ts`) uses the MongoDB driver with the credentials as options.
 - `attacker/`: Kali image (ttyd + tmux, `keys.py` for Send to terminal, `entrypoint.sh`). ttyd runs
   a loop around `tmux new-session -A -s attack` per connection, so `exit` in the shell starts a new
   session on the same connection (no "Press ⏎ to Reconnect"); keys.py recreates the session too.
@@ -65,12 +73,20 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   rendered by the nginx image's envsubst step into `/tmp` at start (only `PRESENTER_PORT`) and
   included by `nginx.conf` (`$presenter_origin`, for the terminal's frame-ancestors).
 - `content/<category>/<vulnerability>/<variant>.md`: the lessons. Front matter (`id`, `category`,
-  `vulnerability`, `title`, `target`, `entry`, `modes`, `cwe`, `cheatsheet`, `source`) and exactly
+  `vulnerability`, `title`, `target`, `entry`, `modes`, `cwe`, `cheatsheet`, `source`, and an
+  optional integer `order:` that sorts the variants of a category: A03 uses 10, 20, 30 … in teaching
+  order, and variants without one come last) and exactly
   five steps `## What`, `## Demo`, `## Why`, `## Fix`, `## Recap`. `modes` must include
   `vulnerable` and `fixed`. Commands go in fences (indented up to three spaces; the info string's
   first word counts) tagged `victim`, `attacker-terminal` (gets Send) or `attacker-web`. The presenter refuses to start on
   invalid content. The Fix step appends the diff of `targets/<source>/vulnerable.*` → `fixed.*`.
+- `content/A03/{sql-injection,nosql-injection}/`: the A03 lessons. `test/unit/lesson-quotes.test.ts`
+  checks that every line of a `ts` fence in an A03 lesson appears byte for byte in that variant's
+  source files, so a lesson can't quote code that no longer exists.
 - `test/unit`, `test/containment`, `test/stack`, `test/browser` (the four tiers), `test/fixtures`.
+  `test/browser/a03-injection.spec.ts` is one case table for the A03 lessons after the first: each
+  case plays its steps in the Victim frame, checks the landing page, and that no page needs
+  scrolling at 1280×800 and 1920×950. Add a row per new variant.
 - `vendor/`: Låda Glass and the self-hosted Source Serif 4 font.
 - `docs/screenshots/`: README images (1280 px, light theme), retaken from a running stack.
 - `docs/backlog.md`: known open items and decisions due before later lessons. Check it before
@@ -84,7 +100,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   attacker `10.67.0.20` (ttyd `:7681`, keys `:7001`, bound to that address only).
 - `nordvik` (internal, `10.68.0.0/24`): targets, databases, attacker, gateway, and the presenter's
   trace intake `10.68.0.10:8079`. Fixed: shop `10.68.0.11`, portal `10.68.0.12`, intranet
-  `10.68.0.13`; everything else takes a dynamic address from `ip_range` `10.68.0.128/25`.
+  `10.68.0.13`; everything else takes a dynamic address from `ip_range` `10.68.0.128/25`. `mongo`
+  (MongoDB 8.0, the shop's Nordvik Club) is one of those: `nordvik` only, no published port, uid
+  999, read-only, data on `tmpfs`, resettable; Reset restarts it with the shop (`resetWith` in
+  `presenter/src/config.ts`: `mysql` and `mongo` for the shop, `postgres` for the portal).
 - `control` (internal, `10.66.0.0/24`): presenter `10.66.0.10` and resetter `10.66.0.20:7000` only.
 - The internal networks have `com.docker.network.bridge.inhibit_ipv4: "true"`: no host address on
   their bridges, so no container can connect to the host. Keep it (containment test checks it).
@@ -146,8 +165,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   minimal, with real content, every link working, and **light only** (no dark mode), so the Victim
   pane (a white browser window with the frame's real address, `data-theme="light"`) never looks
   like the black attacker terminal. Shop pages load `/static/frame.js` and carry
-  `<html data-presenter-origin>` so the address bar can follow them; the portal and the intranet
-  get the same with their first lesson (docs/backlog.md), and until then their bar shows the host. Shop sessions are a
+  `<html data-presenter-origin>` so the address bar can follow them; the portal does the same and
+  posts trace events (its sessions are a `nordvik_portal_session` cookie per mode); the intranet gets
+  it with its first lesson (docs/backlog.md), and until then its bar shows the host. Shop sessions are a
   `nordvik_session` cookie scoped to the mode's path (`targets/shop/src/session.ts`); the pages
   an exploit lands on live in `targets/shop/src/account.ts` and are ordinary, safe code.
   No input in a target offers saved or suggested values: forms get `autocomplete="off"`, inputs

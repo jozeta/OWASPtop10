@@ -56,7 +56,7 @@ curl -s -b ~/club.jar http://shop:3000/v/nosqli-login-bypass/vulnerable/club | g
 Anna's name, her points and her vouchers: the real member page, without her code. Look at the trace
 strip: it shows the filter the shop sent to MongoDB, with your operator inside it. Two more
 bodies to try, with the same first command: `{"member":{"$ne":null},"code":{"$ne":null}}` signs in
-as whichever member MongoDB returns first, and `{"member":"nordvik.staff","code":{"$regex":"^"}}` signs in
+as whichever member MongoDB returns first (in practice Anna Berg, the first name in the member index), and `{"member":"nordvik.staff","code":{"$regex":"^"}}` signs in
 as the staff account and its `STAFF-40` voucher.
 
 **3. Naive fix.** Switch to *Naive fix* (press `2`) and send the first command again with `/naive/`

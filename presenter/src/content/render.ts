@@ -23,7 +23,13 @@ const WHERE_NAMES: Record<CommandTarget, string> = {
 
 // The command figures of the Markdown being rendered: their count, and how many are done. parse()
 // is synchronous, so renderMarkdown sets this right before and clears it right after.
-let figures: { total: number; done: number; links: number; linksDone: number; bots: number } | null = null;
+let figures: { total: number; done: number; links: number; linksDone: number; bots: number; botsTotal: number } | null = null;
+
+/** The accessible name of a Run button: "Have the victim do this, 2 of 3: <label>" when there are several (CR6). */
+function runName(index: number, label: string): string {
+  const total = figures?.botsTotal ?? 1;
+  return total <= 1 ? `Have the victim do this: ${label}` : `Have the victim do this, ${index + 1} of ${total}: ${label}`;
+}
 
 /** The accessible name of an "Open in Victim" button: "Open link 2 of 3 in the Victim pane". */
 function linkName(): string {
@@ -77,7 +83,7 @@ const marked = new Marked({
         return (
           `<figure class="cmd" data-where="victim-bot" aria-label="${escapeHtml(names.figure)}">` +
           `<p class="cmd-bot">${escapeHtml(label)}${path}</p>` +
-          `<figcaption><button type="button" data-run-victim data-index="${index}" aria-label="${escapeHtml(`Have the victim do this: ${label}`)}">Run</button>` +
+          `<figcaption><button type="button" data-run-victim data-index="${index}" aria-label="${escapeHtml(runName(index, label))}">Run</button>` +
           `<p data-run-status role="status" aria-live="polite"></p></figcaption></figure>\n`
         );
       }
@@ -97,16 +103,18 @@ const marked = new Marked({
   },
 });
 
-function countCommands(tokens: Token[]): { total: number; links: number } {
+function countCommands(tokens: Token[]): { total: number; links: number; botsTotal: number } {
   let total = 0;
   let links = 0;
+  let botsTotal = 0;
   marked.walkTokens(tokens, (t) => {
     if (t.type !== "code") return;
     const where = commandTarget((t as { lang?: string }).lang);
     if (where !== null) total++;
     if (where === "victim-link") links++;
+    if (where === "victim-bot") botsTotal++;
   });
-  return { total, links };
+  return { total, links, botsTotal };
 }
 
 /** Renders lesson Markdown. The result is trusted: everything not authored as Markdown syntax is escaped. */

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createInternalApp, createPublicApp } from "../../presenter/src/app.ts";
 import type { Deps } from "../../presenter/src/app.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
-import { createVictimClient, VICTIM_TIMEOUT_MS } from "../../presenter/src/victim.ts";
+import { createVictimClient, VICTIM_TIMEOUT_MS, VictimError } from "../../presenter/src/victim.ts";
 import { presenterProbes } from "../../presenter/src/health.ts";
 import type { VictimResult, VictimRun } from "../../packages/trace/src/victim.ts";
 import type { TraceEvent } from "../../packages/trace/src/types.ts";
@@ -184,6 +184,21 @@ test("a 409 from the victim is an error with status 409; another status is a pla
   await assert.rejects(createVictimClient("http://v", busy)(sample), (e: unknown) => (e as { status?: number }).status === 409);
   const broken = (async () => new Response("oops", { status: 500 })) as unknown as typeof fetch;
   await assert.rejects(createVictimClient("http://v", broken)(sample), (e: unknown) => e instanceof Error && (e as { status?: number }).status === undefined);
+});
+
+test("CR8: a reachable victim that answers 5xx is 'the victim's browser failed', not unreachable", async () => {
+  for (const status of [500, 503]) {
+    const broken = (async () => Response.json({ ok: false, log: ["failed: the browser did not start"] }, { status })) as unknown as typeof fetch;
+    await assert.rejects(createVictimClient("http://v", broken)(sample), { name: "VictimError", message: "the victim's browser failed" }, String(status));
+  }
+  // The presenter passes its own VictimError texts on (never the victim's), still as a 502.
+  behaviour = async () => {
+    throw new VictimError("the victim's browser failed");
+  };
+  const failed = await run(valid);
+  assert.equal(failed.status, 502);
+  assert.deepEqual(await failed.json(), { error: "the victim's browser failed" });
+  assert.equal(runResultText(502, await (await run(valid)).json()), "The victim couldn't do that: the victim's browser failed.");
 });
 
 test("the victim's answer is checked: wrong shapes are refused, the log is capped", async () => {

@@ -8,7 +8,8 @@ const MAX_LOG_LINES = 100;
 const MAX_LOG_LINE = 1000;
 const MAX_BODY = 256 * 1024;
 
-const UNREACHABLE = "the victim browser isn't reachable";
+export const UNREACHABLE = "the victim browser isn't reachable";
+const BROWSER_FAILED = "the victim's browser failed";
 
 /** `status` is set when the victim answered with one the presenter passes on (409: busy). */
 export class VictimError extends Error {
@@ -79,6 +80,8 @@ export function createVictimClient(
       throw new VictimError(UNREACHABLE);
     }
     if (res.status === 409) throw new VictimError("the victim is busy", 409);
+    // Reachable, but its Chromium did not start or broke (CR8): not the same as "isn't reachable".
+    if (res.status >= 500) throw new VictimError(BROWSER_FAILED);
     if (!res.ok) throw new VictimError(`the victim answered ${res.status}`);
     let body: unknown;
     try {

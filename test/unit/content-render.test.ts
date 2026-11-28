@@ -58,7 +58,16 @@ test("victim-bot renders its label, the path as code, and a Run button indexed p
   assert.ok(out.includes("<code>login?msg=&lt;i&gt;</code>"));
   assert.ok(!out.includes("<i>"));
   assert.ok(out.includes('<p data-run-status role="status" aria-live="polite">'));
-  assert.ok(out.includes('aria-label="Have the victim do this: Erik opens the link and signs in"'));
+  // CR6: two Run buttons, two different accessible names.
+  assert.ok(out.includes('aria-label="Have the victim do this, 1 of 2: The shop&#39;s admin opens the support inbox"'));
+  assert.ok(out.includes('aria-label="Have the victim do this, 2 of 2: Erik opens the link and signs in"'));
+});
+
+test("CR6: a single Run button keeps the plain name; repeated actions still get unique names", () => {
+  assert.ok(renderMarkdown("```victim-bot\nadmin-reads-support\n```").__html.includes('aria-label="Have the victim do this: The shop&#39;s admin opens the support inbox"'));
+  const out = renderMarkdown("```victim-bot\nadmin-reads-support\n```\n\n```attacker-web\nx\n```\n\n```victim-bot\nadmin-reads-support\n```").__html;
+  const names = [...out.matchAll(/data-run-victim data-index="\d" aria-label="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(names, ["Have the victim do this, 1 of 2: The shop&#39;s admin opens the support inbox", "Have the victim do this, 2 of 2: The shop&#39;s admin opens the support inbox"]);
 });
 
 test("a victim-bot fence that is not a valid command renders as plain escaped code", () => {

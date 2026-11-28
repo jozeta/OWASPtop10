@@ -93,7 +93,7 @@ test("a Demo step with victim fences renders Open in Victim and Run, with no inl
     assert.equal(status, 200);
     assert.match(body, /<button type="button" data-open-victim aria-label="Open link in the Victim pane">Open in Victim<\/button>/);
     assert.equal(body.match(/<button type="button" data-run-victim data-index="\d"/g)?.length, 2);
-    assert.match(body, /data-run-victim data-index="0" aria-label="Have the victim do this: The shop&#39;s admin opens the support inbox">Run<\/button>/);
+    assert.match(body, /data-run-victim data-index="0" aria-label="Have the victim do this, 1 of 2: The shop&#39;s admin opens the support inbox">Run<\/button>/);
     assert.match(body, /data-run-victim data-index="1"/);
     assert.match(body, /<p data-run-status role="status" aria-live="polite"><\/p>/);
     assert.match(body, /class="victim-panel" data-current-mode="naive"/);

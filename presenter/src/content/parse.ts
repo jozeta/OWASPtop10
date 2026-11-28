@@ -1,3 +1,5 @@
+import { Marked } from "marked";
+import type { Token, Tokens } from "marked";
 import { MODES } from "../../../packages/trace/src/types.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
 import { CATEGORIES } from "../catalog/categories.ts";
@@ -11,6 +13,10 @@ export interface LessonVars {
 }
 
 const VICTIM_LINK_MAX = 2048;
+/** Lexes as render.ts's Marked does (GFM); only used to see where victim-bot fences sit. */
+const markedLexer = new Marked({ gfm: true });
+/** A stand-in mode base (`/v/<variant>/<mode>/`) that victim-links are resolved against at parse time. */
+const LINK_BASE = new URL("http://victim-link.invalid/v/x/y/");
 
 /**
  * A victim-link is one relative line: not "/" or "//…", no scheme (a ":" before the first "?"). Spaces
@@ -22,7 +28,32 @@ function checkVictimLink(text: string): boolean {
   // Edge spaces and C0 controls are stripped by URL parsers, which would hide a "//host" start.
   if (text !== text.trim() || [...text].some((ch) => ch.charCodeAt(0) < 0x20)) return false;
   // A scheme ("javascript:") comes before any "?" or "#": a colon in the query or fragment is data.
-  return !text.split(/[?#]/)[0]!.includes(":");
+  if (text.split(/[?#]/)[0]!.includes(":")) return false;
+  // It must stay under the mode's folder: "../fixed/login" (or "%2e%2e/…", which URL parsers treat
+  // the same) would leave the mode the presenter picked (CR5).
+  let url: URL;
+  try {
+    url = new URL(text, LINK_BASE);
+  } catch {
+    return false;
+  }
+  return url.origin === LINK_BASE.origin && url.pathname.startsWith(LINK_BASE.pathname);
+}
+
+/**
+ * The texts of the victim-bot fences Markdown sees in `markdown`, or null when one sits inside a list,
+ * a quote or anything else but the top level: render.ts numbers the Run buttons by Markdown's view,
+ * the server by extractCommands' line-based one, and the two agree only for top-level fences (CR4).
+ */
+function topLevelBots(markdown: string): string[] | null {
+  const tokens = markedLexer.lexer(markdown);
+  const isBot = (t: Token) => t.type === "code" && commandTargetOf((t as Tokens.Code).lang ?? "") === "victim-bot";
+  let all = 0;
+  markedLexer.walkTokens(tokens, (t) => {
+    if (isBot(t)) all++;
+  });
+  const top = tokens.filter(isBot).map((t) => (t as Tokens.Code).text.trim());
+  return top.length === all ? top : null;
 }
 
 export const STEP_NAMES = ["What", "Demo", "Why", "Fix", "Recap"] as const;
@@ -232,6 +263,14 @@ export function parseVariant(source: string, file: string, vars: Partial<LessonV
       throw new ContentError(file, `steps out of order: expected "## ${STEP_NAMES[i]}" at position ${i + 1}, found "## ${r.heading}"`);
     }
     const commands = extractCommands(r.lines);
+    const markdown = r.lines.join("\n").trim();
+    const bots = commands.filter((c) => c.where === "victim-bot").map((c) => c.text.trim());
+    const seen = topLevelBots(markdown);
+    if (seen === null || seen.length !== bots.length || seen.some((t, j) => t !== bots[j])) {
+      throw new ContentError(file, `a victim-bot fence must stand on its own, not inside a list, a quote or HTML (step "${r.heading}")`);
+    }
+    // Run always names a Demo-step fence: anywhere else its button would run the wrong one (CR2).
+    if (bots.length > 0 && i !== DEMO_STEP - 1) throw new ContentError(file, `victim-bot fences belong in the Demo step (step "${r.heading}")`);
     // Every attacker-terminal command must pass Send's own check, or Send would refuse it on stage.
     for (const c of commands) {
       if (c.where === "victim-bot") {
@@ -256,7 +295,7 @@ export function parseVariant(source: string, file: string, vars: Partial<LessonV
         throw e;
       }
     }
-    return { name: STEP_NAMES[i]!, markdown: r.lines.join("\n").trim(), commands };
+    return { name: STEP_NAMES[i]!, markdown, commands };
   });
   return { meta, steps };
 }

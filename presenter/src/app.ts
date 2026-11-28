@@ -22,6 +22,7 @@ import { categoryView } from "./views/category.ts";
 import { homeView } from "./views/home.ts";
 import { layout, notFoundView } from "./views/layout.ts";
 import { stepTitle, variantView } from "./views/variant.ts";
+import { UNREACHABLE, VictimError } from "./victim.ts";
 
 export interface Deps {
   config: Config;
@@ -200,9 +201,10 @@ export function createPublicApp(deps: Deps): express.Express {
     try {
       res.json(await deps.runVictim(run));
     } catch (err) {
-      // The victim runs attacker-written pages: its error text is never passed on.
+      // The victim runs attacker-written pages: its error text is never passed on, only the
+      // presenter's own VictimError texts (busy, browser failed, unreachable, …).
       const busy = (err as { status?: unknown } | null)?.status === 409;
-      res.status(busy ? 409 : 502).json({ error: busy ? "the victim is busy" : "the victim browser isn't reachable" });
+      res.status(busy ? 409 : 502).json({ error: busy ? "the victim is busy" : err instanceof VictimError ? err.message : UNREACHABLE });
     }
   });
 

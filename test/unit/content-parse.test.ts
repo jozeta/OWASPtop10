@@ -173,6 +173,33 @@ test("a victim-link must be one relative line", () => {
   assert.throws(() => parseDemo("```victim-link\njavascript:alert(1)#x\n```"), contentError(/victim-link must be a relative path/));
 });
 
+test("CR5: a victim-link that climbs out of the mode's folder is refused", () => {
+  for (const text of ["../fixed/login", "%2e%2e/fixed/login", "%2E%2E/fixed/login", ".%2e/fixed/login", "a/../../fixed/login", "..", "login/../../x"]) {
+    assert.throws(() => parseDemo("```victim-link\n" + text + "\n```"), contentError(/victim-link must be a relative path/), text);
+  }
+  // Staying under the mode is fine, even with a dot segment inside it.
+  assert.equal(parseDemo("```victim-link\nadmin/../login?msg=x\n```").steps[1]!.commands[0]!.text, "admin/../login?msg=x");
+  assert.equal(parseDemo("```victim-link\nsearch?q=../../x\n```").steps[1]!.commands[0]!.text, "search?q=../../x");
+});
+
+test("CR2: a victim-bot fence outside the Demo step is refused (Run acts on the Demo step only)", () => {
+  const bot = "```victim-bot\nadmin-reads-support\n```";
+  for (const [i, name] of ["What", "Why", "Fix", "Recap"].entries()) {
+    const steps = ["## What", "## Demo", "## Why", "## Fix", "## Recap"].map((h) => (h === `## ${name}` ? `${h}\n\n${bot}` : h)).join("\n");
+    assert.throws(() => parseVariant(lesson("vulnerable, fixed", steps), "x.md"), contentError(new RegExp(`victim-bot fences belong in the Demo step \\(step "${name}"\\)`)), `${name} ${i}`);
+  }
+  assert.equal(parseDemo(bot).steps[1]!.commands[0]!.where, "victim-bot");
+});
+
+test("CR4: a victim-bot fence the command list can't see the way Markdown does (in a list, a quote or HTML) is refused", () => {
+  for (const md of ["- item\n\n  ```victim-bot\n  admin-reads-support\n  ```", "> ```victim-bot\n> admin-reads-support\n> ```", "<div>\n```victim-bot\nadmin-reads-support\n```\n</div>"]) {
+    assert.throws(() => parseDemo(md), contentError(/victim-bot fence must stand on its own/), md);
+  }
+  // A top-level fence indented up to three spaces is fine.
+  assert.equal(parseDemo("   ```victim-bot\n   admin-reads-support\n   ```").steps[1]!.commands[0]!.text, "admin-reads-support");
+  assert.equal(parseDemo("Then:\n\n   ```victim-bot\n   admin-reads-support\n   ```").steps[1]!.commands[0]!.text, "admin-reads-support");
+});
+
 test("{{collector}} is replaced in prose and commands, and any other placeholder is an error", () => {
   const vars = { collector: "127.0.0.1:8091" };
   const v = parseDemo("Send it to {{collector}}.\n\n```attacker-terminal\ncurl http://{{collector}}/log.txt\n```", vars);

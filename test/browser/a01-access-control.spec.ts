@@ -43,6 +43,11 @@ const ANNAS_BADGE = (text: RegExp): Step["shows"] & object => ({ selector: 'tr:h
 const RUN = "RUN-MARKER";
 const MARKED_PAID =/^\{"number":"NV-2021-0192","status":"paid"\}$/m;
 
+/** missing-function-check: the export's five rows (its last is Lars), and the refusal page. */
+const EXPORT_TABLE: Step["shows"] & object = { selector: "table.export tbody", text: /lars\.holm@nordvik\.example/ };
+const NO_ACCESS: Step["shows"] & object = { selector: "p.alert", text: /don't have access/ };
+const EXPORT_KEY = "nv-export-2021"; // secret-scan:allow
+
 /** One table for the A01 lessons: each variant task adds its rows. Every case starts from the seed. */
 const CASES: A01Case[] = [
   {
@@ -154,6 +159,50 @@ const CASES: A01Case[] = [
       { submit: 'button[data-mark-paid="NV-2021-0187"]', shows: { selector: 'tr:has-text("NV-2021-0187") .badge', text: /paid/ } },
     ],
     landing: { selector: "[data-office-status]", text: /NV-2021-0187 is marked paid\./ },
+  },
+  {
+    variant: "missing-function-check",
+    target: "portal",
+    mode: "vulnerable",
+    steps: [ANNA, { goto: "admin/customers/export", shows: EXPORT_TABLE }],
+    landing: { selector: "table.export", text: /erik\.lund@nordvik\.example/ },
+  },
+  {
+    variant: "missing-function-check",
+    target: "portal",
+    mode: "naive",
+    steps: [ANNA, { goto: "admin/customers/export", shows: NO_ACCESS }, { goto: `admin/customers/export?key=${EXPORT_KEY}`, shows: EXPORT_TABLE }],
+    landing: { selector: "table.export", text: /erik\.lund@nordvik\.example/ },
+  },
+  {
+    variant: "missing-function-check",
+    target: "portal",
+    mode: "fixed",
+    steps: [ANNA, { goto: "admin/customers/export", shows: NO_ACCESS }, { goto: `admin/customers/export?key=${EXPORT_KEY}`, shows: NO_ACCESS }],
+    landing: NO_ACCESS,
+    absent: ["text=erik.lund@nordvik.example", 'nav a:has-text("Export customers")'],
+  },
+  {
+    variant: "missing-function-check",
+    target: "portal",
+    mode: "fixed",
+    name: "the admin opens the export from the back office",
+    steps: [
+      { fill: { customer: "admin", secret: "nordvik-admin-demo-only" }, submit: "button[type=submit]", shows: { selector: ".greeting", text: /Welcome back, admin/ } }, // secret-scan:allow
+      { submit: 'nav a:has-text("Export customers")', shows: EXPORT_TABLE },
+    ],
+    landing: { selector: "table.export tbody", text: /lars\.holm@nordvik\.example/ },
+  },
+  {
+    variant: "missing-function-check",
+    target: "portal",
+    mode: "vulnerable",
+    name: "the admin's menu adds Export customers to My invoices",
+    steps: [
+      { fill: { customer: "admin", secret: "nordvik-admin-demo-only" }, submit: "button[type=submit]", shows: { selector: ".greeting", text: /Welcome back, admin/ } }, // secret-scan:allow
+      { goto: "invoices", shows: { selector: 'nav[aria-label="Portal"]', text: /Export customers/ } },
+    ],
+    landing: { selector: 'nav[aria-label="Portal"]', text: /Export customers/ },
   },
 ];
 

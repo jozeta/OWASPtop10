@@ -29,7 +29,9 @@ XSS proof is never `alert()`: the Victim sandbox has no `allow-modals`. The port
 widget filters the invoice API's rows in the browser), then `horizontal-password`
 (`privilege-escalation/horizontal.md`: Account → Change password trusts a hidden `customer` field), then
 `vertical-admin-api` (`privilege-escalation/vertical.md`: the back office's Mark paid API checks only the
-sign-in; naive's path-prefix guard is case-sensitive, Express routes are not), the rest of A01 follows its plan; `sqli-time-blind` and
+sign-in; naive's path-prefix guard is case-sensitive, Express routes are not), then
+`missing-function-check` (`function-level/hidden-admin-route.md`: the Customer export checks only the
+sign-in and `menu.js` hides it in the browser; naive's `?key=` is in the same public script), the rest of A01 follows its plan; `sqli-time-blind` and
 `sqli-stacked-rce` are paused for the owner's decision, and so are the SSTI lesson (`ssti-twig`) and the
 reverse shell (`cmdi-reverse-shell`): A03 has four lessons paused for the owner (docs/backlog.md).
 Next: the owner's decision on those four, then one plan per category in the spec's order.

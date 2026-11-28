@@ -148,6 +148,14 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   CWE-863). Same marking: Semgrep (p/default, --disable-nosem) reports none, so the nosemgrep
 #   comments are bare. fixed.ts puts requireAdmin on the route itself; office.ts (the routes, the
 #   page, the guards and portal.js) is safe in every mode.
+# - targets/portal/src/variants/missing-function-check/{vulnerable,naive}.ts: the back office's
+#   Customer export (`admin/customers/export` and `.csv`) only checks that someone is signed in, and
+#   menu.js, served to every signed-in page, names it and filters it by role in the browser; naive
+#   adds a `?key=` the menu's link carries, so the key is in the same public script (A01
+#   missing-function-check, CWE-285). The key `nv-export-2021` is demo data, published in the lesson
+#   (`secret-scan:allow`). Same marking: Semgrep (p/default, --disable-nosem) reports none, so the
+#   nosemgrep comments are bare. fixed.ts checks `user?.role === "admin"` on the server; export.ts
+#   (the routes, the page, the CSV and menu.js) is safe in every mode.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

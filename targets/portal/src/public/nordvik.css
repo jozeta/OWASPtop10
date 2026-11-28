@@ -70,6 +70,12 @@ button.secondary { background: transparent; color: var(--ink); border: 1px solid
 .office .act { text-align: right; }
 .head-row [data-office-status] { margin: 0; text-align: right; }
 button.small { min-height: 1.5rem; padding: .05rem .6rem; font-size: .78rem; }
+/* Customer export: one line per customer, the email gets the room; the CSV button sits in the heading row. */
+.export { table-layout: fixed; }
+.export th:nth-child(1) { width: 7.5rem; }
+.export th:nth-child(4) { width: 6.5rem; }
+.export th:nth-child(5) { width: 6.5rem; }
+.head-row > a.button[download] { min-height: 1.9rem; padding: .2rem .9rem; }
 
 /* ---- one invoice, its print view, the account page ----------------------------------------- */
 .head-row .actions { margin: 0; }
@@ -123,4 +129,6 @@ th { font-size: .7rem; font-weight: 600; letter-spacing: .05em; text-transform: 
   /* On a phone the back office keeps its links and the role; Open invoices drops the due date. */
   .bar:has(nav[aria-label="Back office"]) .greeting { display: none; }
   .office :is(th, td):nth-child(3) { display: none; }
+  /* The customer export drops the full name on a phone. */
+  .export :is(th, td):nth-child(2) { display: none; }
 }

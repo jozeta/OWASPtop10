@@ -63,9 +63,10 @@ export interface PortalNav {
 
 /**
  * A page in the portal's layout: the header bar with the nav, and `body` as its main content.
- * `main.customer` puts the signed-in customer's id on `<main data-customer>`, for a page's own script.
+ * `main.customer` puts the signed-in customer's id on `<main data-customer>`, and `main.role` their role
+ * on `<main data-role>`, for a page's own script.
  */
-export function portal(title: string, nav: PortalNav, body: Safe, main: { customer?: number } = {}): string {
+export function portal(title: string, nav: PortalNav, body: Safe, main: { customer?: number; role?: string } = {}): string {
   const account = nav.base
     ? nav.user
       ? html`<a href="${nav.base}/${nav.user.role === "admin" ? "admin" : "invoices"}">${nav.user.role === "admin" ? "Back office" : "My invoices"}</a>`
@@ -77,7 +78,7 @@ export function portal(title: string, nav: PortalNav, body: Safe, main: { custom
 <a class="brand" href="${nav.base}/">Nordvik</a><span class="tagline">Customer portal</span>
 <nav aria-label="Portal"><a href="${nav.base}/">Home</a>${(nav.links ?? []).map((l) => html`<a href="${l.href}">${l.label}</a>`)}${account}</nav>
 </header>
-<main${main.customer === undefined ? "" : html` data-customer="${main.customer}"`}>${body}</main>`,
+<main${main.customer === undefined ? "" : html` data-customer="${main.customer}"`}${main.role === undefined ? "" : html` data-role="${main.role}"`}>${body}</main>`,
   );
 }
 
@@ -171,6 +172,11 @@ export const badge = (status: unknown) => {
 /** How a list links each invoice to its own page (a lesson's option; the plain portal lists numbers only). */
 export interface InvoiceListOptions {
   linkTo?: (i: Invoice) => string;
+  /**
+   * A script the page loads (a lesson's option), as a path under the mode's base (`menu.js`); the page
+   * then also carries the customer's role on `<main data-role>` for it.
+   */
+  script?: string;
 }
 
 function invoicesTable(invoices: Invoice[], opts: InvoiceListOptions): Safe {
@@ -193,7 +199,9 @@ ${
   invoices.length
     ? html`${invoicesTable(invoices, opts)}${total > INVOICES_SHOWN ? html`<p class="muted small">Latest ${INVOICES_SHOWN} of ${total} invoices</p>` : ""}`
     : html`<p class="muted">No invoices yet.</p>`
-}`,
+}${opts.script ? html`
+<script src="${nav.base}/${opts.script}" defer></script>` : ""}`,
+    opts.script ? { role: nav.user.role } : {},
   );
 
 /** The portal's 404 page, for any path no route answers. */

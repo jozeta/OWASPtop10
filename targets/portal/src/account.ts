@@ -37,6 +37,8 @@ export interface PortalOptions {
   loginNext?: (req: Request, next: string) => string;
   /** Links each invoice in "My invoices" to its own page (`href` as given); without it the list has no links. */
   invoiceLink?: (i: Invoice) => string;
+  /** A script "My invoices" loads, as a path under the mode's base (`menu.js`); without it the page has none. */
+  invoicesScript?: string;
   /** Links in the back office's header (a lesson's back-office pages); `href` is relative to the mode's base. */
   officeLinks?: Array<{ href: string; label: string }>;
 }
@@ -147,7 +149,13 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
     if (!user) return;
     const { rows } = await db.query<Invoice>(INVOICES_SQL, [user.id]);
     const { rows: count } = await db.query<{ n: string }>("SELECT count(*) AS n FROM invoices WHERE customer_id = $1", [user.id]);
-    send(res, invoicesPage({ ...nav(req), user: { username: user.username, role: user.role } }, rows, Number(count[0]?.n ?? 0), opts.invoiceLink ? { linkTo: opts.invoiceLink } : {}));
+    send(
+      res,
+      invoicesPage({ ...nav(req), user: { username: user.username, role: user.role } }, rows, Number(count[0]?.n ?? 0), {
+        ...(opts.invoiceLink ? { linkTo: opts.invoiceLink } : {}),
+        ...(opts.invoicesScript ? { script: opts.invoicesScript } : {}),
+      }),
+    );
   });
 
   router.get("/admin", async (req, res) => {

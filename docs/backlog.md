@@ -39,6 +39,11 @@ These are about the portal's password-reset feature.
   one by one, so `<b>` without `</b>` bolds the rest of the card preview.
 - **Refusals answer 200 with a status text** in some XSS variants instead of 4xx. Harmless for the
   lessons, but tests check the text, not the code.
+- **All shop modes share one origin, and stored rows have no mode.** Every mode of every variant is
+  served from `127.0.0.1:8081`, and the `reviews` and `support_messages` tables have no mode column.
+  So a payload stored and run through Vulnerable in the presenter's browser can fetch and read the
+  Fixed pages of the same origin, with the cookies that browser holds. The victim bot is not affected: it gets a fresh context per run. Accepted for now; a mode
+  column (or a port per mode) would close it.
 - **Firefox is not run for the XSS lessons.** `test/browser/firefox.spec.ts` covers Reset and Send
   only.
 

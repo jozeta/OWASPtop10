@@ -12,6 +12,12 @@ All notable changes to OWASPtop10 are listed here, newest first.
   link checked and encoded) and `victim-bot` (Run the victim, with a status line), the trace kind
   `browser` for what the bot did, a `/api/status` probe that disables Run while the victim is stopped,
   and `POST /api/victim/run` behind the same exact-Origin check as the other state-changing APIs.
+  A run whose sign-in fails now reports the failure (it used to say "Done"); a victim that answers but
+  whose browser broke says so instead of "isn't reachable"; several Run buttons in a step have unique
+  accessible names. The presenter refuses a `victim-bot` fence outside the Demo step or inside a list
+  or quote, and a `victim-link` that climbs out of its mode (`../fixed/…`). "Reset everything" resets
+  the targets first and the victim bot after them, best effort: a stopped or broken victim no longer
+  fails the reset, it adds a `note`.
 - **Test harness:** every browser case now really runs in its own mode (the case table used the
   mode's page before the switch had taken effect, so some Naive and Fixed cases ran against the
   wrong mode).

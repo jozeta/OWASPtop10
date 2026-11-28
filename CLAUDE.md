@@ -80,8 +80,11 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   order, and variants without one come last) and exactly
   five steps `## What`, `## Demo`, `## Why`, `## Fix`, `## Recap`. `modes` must include
   `vulnerable` and `fixed`. Commands go in fences (indented up to three spaces; the info string's
-  first word counts) tagged `victim`, `victim-link` (a URL; gets Open in Victim), `victim-bot` (a JSON script the
-  victim bot runs; gets Run the victim, trace kind `browser`), `attacker-terminal` (gets Send) or
+  first word counts) tagged `victim`, `victim-link` (a relative path under the mode, one line; gets
+  Open in Victim), `victim-bot` (one line, `<action>` or `<action> <path>`, from
+  `packages/trace/src/victim.ts`: `admin-reads-support` (no path) or `erik-follows-link login?…`;
+  gets a "Run" button that has the victim bot do it, trace kind `browser`; Demo step only, at the top
+  level, not in a list or quote), `attacker-terminal` (gets Send) or
   `attacker-web`. The presenter refuses to start on invalid content. `{{collector}}` is replaced with the collector's host and port; any other
   `{{…}}` is an error, and `\{{` writes a literal `{{` (prose and fences alike), e.g. `\{{7*7}}`. The Fix step appends the diff of `targets/<source>/vulnerable.*` → `fixed.*`.
 - `victim/` is the victim bot (Chromium, Playwright); `attacker/collector.py` is the attacker's
@@ -116,7 +119,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `10.68.0.10`, one run at a time (409), a fresh context per run. Loopback forwarders inside it map
   `127.0.0.1:<SHOP_PORT>` to the shop and `127.0.0.1:<COLLECTOR_PORT>` to the collector, so its
   URLs match the presenter's browser. Chromium's sandbox is off (`--no-sandbox`); the container is
-  locked like a target instead (SECURITY.md). Only "Reset everything" restarts it (`resetAllAlso`).
+  locked like a target instead (SECURITY.md). Only "Reset everything" restarts it (`resetAllAlso`),
+  after the targets and best effort: skipped when it isn't running, any failure a `note`. A run
+  fails (`ok: false`) when the sign-in doesn't land on the user's own page (`admin`, `account`).
   The trace intake takes `victim` events only from `10.68.0.14`.
 - `control` (internal, `10.66.0.0/24`): presenter `10.66.0.10` and resetter `10.66.0.20:7000` only.
 - The internal networks have `com.docker.network.bridge.inhibit_ipv4: "true"`: no host address on

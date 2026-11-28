@@ -131,6 +131,11 @@ test("sameToken: only the exact token matches, and an empty one never does", asy
   assert.equal(sameToken("b".repeat(64), token), false);
   assert.equal(sameToken(token.slice(0, 63), token), false, "a shorter token, without timingSafeEqual throwing");
   assert.equal(sameToken(`${token}a`, token), false);
+  // The same string length, a different byte length: the length check is on bytes, so no throw.
+  const multibyte = `é${"a".repeat(63)}`;
+  assert.equal(multibyte.length, token.length);
+  assert.equal(sameToken(multibyte, token), false);
+  assert.equal(sameToken(token, multibyte), false);
   assert.equal(sameToken("", ""), false);
   assert.equal(sameToken("", token), false);
 });

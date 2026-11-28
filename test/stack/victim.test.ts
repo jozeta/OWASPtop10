@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { collectorLog, compose, inAttacker, portalSql, readTrace, resetA01Portal, shopSql } from "./helpers.ts";
+import { collectorLog, compose, inAttacker, portalSql, resetA01Portal, shopSql, traceCursor } from "./helpers.ts";
 
 /**
  * POSTs a run to the victim from inside the presenter's container, so the source is the presenter's
@@ -100,21 +100,22 @@ const parseResult = (stdout: string) => JSON.parse(stdout.split("\n").slice(1).j
 
 test("Erik signs in to the portal and opens an attacker page", { timeout: 60_000 }, async () => {
   await resetA01Portal();
-  // The victim's clock stamps the events: allow it to be off this one's by up to 200 ms, and leave
-  // 400 ms after any earlier event (the history is never cleared).
-  await new Promise((r) => setTimeout(r, 400));
-  const since = Date.now() - 200;
-  const r = await runFromPresenter({ action: "erik-opens-attacker-page", path: "csrf/einvoice", variant: "csrf-get", mode: "fixed" });
-  assert.match(r.stdout, /^STATUS 200$/m, r.stdout + r.stderr);
-  const result = parseResult(r.stdout);
-  assert.equal(result.ok, true, r.stdout);
-  // In this order: the sign-in lands on his invoices, then the attacker's page, then his Account page.
-  assert.deepEqual(result.log, ["signed in → /v/csrf-get/fixed/invoices", "opened the attacker's page → 200", "account → 200"], r.stdout);
-  // His browser really went there: the bot traces its top-level loads (the history is never cleared, hence `since`).
-  const browser = (detail: string) =>
-    readTrace("csrf-get", (e) => e["mode"] === "fixed" && e["kind"] === "browser" && Number(e["at"]) >= since && e["detail"] === detail);
-  await browser(`erik.lund's browser: GET http://127.0.0.1:${process.env["COLLECTOR_PORT"] ?? "8091"}/csrf/einvoice/fixed → 200`);
-  await browser(`erik.lund's browser: GET http://127.0.0.1:${process.env["PORTAL_PORT"] ?? "8082"}/v/csrf-get/fixed/account → 200`);
+  // Only events after this point count: the history is never cleared, and this run is the same every time.
+  const cur = await traceCursor("csrf-get");
+  try {
+    const r = await runFromPresenter({ action: "erik-opens-attacker-page", path: "csrf/einvoice", variant: "csrf-get", mode: "fixed" });
+    assert.match(r.stdout, /^STATUS 200$/m, r.stdout + r.stderr);
+    const result = parseResult(r.stdout);
+    assert.equal(result.ok, true, r.stdout);
+    // In this order: the sign-in lands on his invoices, then the attacker's page, then his Account page.
+    assert.deepEqual(result.log, ["signed in → /v/csrf-get/fixed/invoices", "opened the attacker's page → 200", "account → 200"], r.stdout);
+    // His browser really went there: the bot traces its top-level loads.
+    const browser = (detail: string) => cur.next((e) => e["mode"] === "fixed" && e["kind"] === "browser" && e["detail"] === detail);
+    await browser(`erik.lund's browser: GET http://127.0.0.1:${process.env["COLLECTOR_PORT"] ?? "8091"}/csrf/einvoice/fixed → 200`);
+    await browser(`erik.lund's browser: GET http://127.0.0.1:${process.env["PORTAL_PORT"] ?? "8082"}/v/csrf-get/fixed/account → 200`);
+  } finally {
+    cur.close();
+  }
 });
 
 test("CR1 on the portal: when Erik's password is not the seeded one, the run fails at the sign-in", { timeout: 60_000 }, async () => {

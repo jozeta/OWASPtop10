@@ -6,10 +6,10 @@
 // an enctype="text/plain" form can spell JSON. The fixed portal needs application/json (which another
 // origin can only send after a CORS preflight the portal never grants), its exact Origin and the
 // session's token in an X-CSRF-Token header.
-import { beforeEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, presenterApi, readTrace, resetA01Portal } from "./helpers.ts";
-import type { PageResult } from "./helpers.ts";
+import { ORIGINS, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, presenterApi, resetA01Portal, closeTraceCursors, traceCursor } from "./helpers.ts";
+import type { PageResult, TraceCursor } from "./helpers.ts";
 
 const ID = "csrf-auto-post";
 const MODES = ["vulnerable", "naive", "fixed"] as const;
@@ -26,6 +26,7 @@ const URLENCODED_PAGE = 0;
 const TEXT_PLAIN_PAGE = 1;
 
 beforeEach(resetA01Portal);
+afterEach(closeTraceCursors);
 
 const eriks = async () => (await portalSql("SELECT refund_iban FROM customer_settings WHERE customer_id = 2")).trim();
 
@@ -45,15 +46,11 @@ const formBody = (iban: string) => new URLSearchParams({ iban }).toString();
 const jsonBody = (iban: string) => JSON.stringify({ iban });
 
 /** How far the targets' clocks (which stamp trace events) may be off this one's. */
-const SKEW_MS = 200;
-/** A time to pass to `eventSince` before a request (see a01-csrf-get.test.ts: the history is never cleared). */
-async function mark(): Promise<number> {
-  await new Promise((r) => setTimeout(r, 2 * SKEW_MS));
-  return Date.now() - SKEW_MS;
-}
-/** A trace event of this lesson's mode written at or after `since` (from `mark`). */
-const eventSince = (mode: string, since: number, kind: string, match: (detail: string) => boolean) =>
-  readTrace(ID, (e) => e["mode"] === mode && e["kind"] === kind && Number(e["at"]) >= since && match(String(e["detail"])));
+/** A position in this lesson's trace: only events written after it count (see a01-csrf-get.test.ts). */
+const cursor = () => traceCursor(ID);
+/** The first event after `cur` of this lesson's mode, kind and detail. */
+const eventAfter = (cur: TraceCursor, mode: string, kind: string, match: (detail: string) => boolean) =>
+  cur.next((e) => e["mode"] === mode && e["kind"] === kind && match(String(e["detail"])));
 
 const UPDATE_SQL = "UPDATE customer_settings SET refund_iban = $1 WHERE customer_id = $2";
 /** The UPDATE, with the attacker's IBAN and Erik's id (2): the request carried Erik's session. */
@@ -80,10 +77,10 @@ async function assertAccountShows(mode: string, cookie: string, iban: string): P
 }
 
 test("vulnerable: the auto-submitted form changes Erik's refund account", { timeout: 90_000 }, async () => {
-  const since = await mark();
+  const cur = await cursor();
   await botRun("vulnerable", URLENCODED_PAGE);
   assert.equal(await eriks(), ATTACKER_IBAN);
-  await eventSince("vulnerable", since, "sql", updatedForErik);
+  await eventAfter(cur, "vulnerable", "sql", updatedForErik);
 
   // By hand: the same urlencoded POST, with Erik's cookie and the decoy's Origin, is a 303 to Account.
   await resetA01Portal();
@@ -95,10 +92,10 @@ test("vulnerable: the auto-submitted form changes Erik's refund account", { time
 });
 
 test("naive: a urlencoded form is refused as not JSON", { timeout: 90_000 }, async () => {
-  const since = await mark();
+  const cur = await cursor();
   await botRun("naive", URLENCODED_PAGE);
   assert.equal(await eriks(), ERIKS_IBAN);
-  await eventSince("naive", since, "note", (d) => d === `body: not text (${FORM}) → Send JSON.`);
+  await eventAfter(cur, "naive", "note", (d) => d === `body: not text (${FORM}) → Send JSON.`);
 
   const cookie = await erik("naive");
   const r = await post(`${base("naive")}/account/refund`, formBody(ATTACKER_IBAN), { cookie, origin: ORIGINS.collector, "content-type": FORM });
@@ -109,12 +106,12 @@ test("naive: a urlencoded form is refused as not JSON", { timeout: 90_000 }, asy
 });
 
 test("naive: a text/plain form spells JSON and passes", { timeout: 90_000 }, async () => {
-  const since = await mark();
+  const cur = await cursor();
   await botRun("naive", TEXT_PLAIN_PAGE);
   assert.equal(await eriks(), ATTACKER_IBAN);
   // This pins Chromium's text/plain encoding: name, "=", value (and a line break, trimmed).
-  await eventSince("naive", since, "note", (d) => d === `body: ${SPELLED_JSON}`);
-  await eventSince("naive", since, "sql", updatedForErik);
+  await eventAfter(cur, "naive", "note", (d) => d === `body: ${SPELLED_JSON}`);
+  await eventAfter(cur, "naive", "sql", updatedForErik);
 
   // By hand: the same body with a form's content type, and a broken JSON body is the same 400.
   await resetA01Portal();
@@ -173,12 +170,12 @@ test("fixed: the wrong type is 415, a missing token or a foreign origin is 403, 
 });
 
 test("the hidden frame never shows the portal's answer, but the row changed", { timeout: 90_000 }, async () => {
-  const since = await mark();
+  const cur = await cursor();
   const { log } = await botRun("vulnerable", URLENCODED_PAGE);
   assert.ok(!log.some((l) => /fail|error/i.test(l)), log.join("\n"));
   assert.equal(await eriks(), ATTACKER_IBAN);
   // Erik's browser posted the form and followed the 303 to Account in the hidden frame…
-  await eventSince("vulnerable", since, "browser", (d) => d === `erik.lund's browser: POST ${base("vulnerable")}/account/refund → 303`);
+  await eventAfter(cur, "vulnerable", "browser", (d) => d === `erik.lund's browser: POST ${base("vulnerable")}/account/refund → 303`);
   // …but every portal answer may be framed by the presenter only, so the frame showed nothing.
   const cookie = await erik("vulnerable");
   const r = await post(`${base("vulnerable")}/account/refund`, formBody(ATTACKER_IBAN), { cookie, "content-type": FORM });

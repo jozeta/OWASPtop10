@@ -278,3 +278,104 @@ export async function readTrace(
   }
   throw new Error(`no matching trace event for ${variant} within ${ms} ms (${seen} events seen)`);
 }
+
+export interface TraceCursor {
+  /** The first event after the cursor that matches, waiting up to `ms` for it to arrive. */
+  next(match: (event: Record<string, unknown>) => boolean, ms?: number): Promise<Record<string, unknown>>;
+  close(): void;
+}
+
+const openCursors = new Set<TraceCursor>();
+
+/** Closes every cursor still open (for `afterEach`, so a failed test leaves no stream behind). */
+export function closeTraceCursors(): void {
+  for (const c of openCursors) c.close();
+}
+
+/**
+ * An order-based position in a variant's trace: events written after this call, in the order the
+ * presenter stored them, whatever the clocks say. It opens the variant's stream and keeps it open (the
+ * store keeps only the last 200 events, so a position in the history alone could be pushed out), then
+ * has `service` post a sentinel note to the trace intake from its own container and waits for it in
+ * the stream: every event a later action causes arrives after it. The sentinel is a real event, so the
+ * presenter's trace strip shows it (`test cursor <id>`). The stream is not awaited before the sentinel
+ * goes out: with no history the server sends nothing, not even its headers, until an event arrives.
+ * Whether the sentinel then comes in the history or live, everything after it is newer.
+ */
+export async function traceCursor(variant: string, service = "portal", mode = "fixed"): Promise<TraceCursor> {
+  const id = `test cursor ${crypto.randomUUID()}`;
+  const ctrl = new AbortController();
+  const after: Record<string, unknown>[] = [];
+  let seen = false;
+  let wake: () => void = () => {};
+  let ended = false;
+  const stream = fetch(`${ORIGINS.presenter}/api/trace/${variant}`, { signal: ctrl.signal });
+  void (async () => {
+    const dec = new TextDecoder();
+    let buf = "";
+    try {
+      const reader = (await stream).body!.getReader();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data:")) continue;
+          let event: Record<string, unknown>;
+          try {
+            event = JSON.parse(line.slice(5)) as Record<string, unknown>;
+          } catch {
+            continue;
+          }
+          if (seen) after.push(event);
+          else if (event["detail"] === id) seen = true;
+        }
+        wake();
+      }
+    } catch {
+      // aborted by close()
+    } finally {
+      ended = true;
+      wake();
+    }
+  })();
+  const waitFor = async <T>(found: () => T | undefined, ms: number, what: string): Promise<T> => {
+    const deadline = Date.now() + ms;
+    for (;;) {
+      const hit = found();
+      if (hit !== undefined) return hit;
+      const left = deadline - Date.now();
+      if (left <= 0 || ended) throw new Error(`${what} (${after.length} events after the cursor)`);
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, left);
+        wake = () => {
+          clearTimeout(t);
+          resolve();
+        };
+      });
+    }
+  };
+  const cursor: TraceCursor = {
+    next: (match, ms = 5000) => waitFor(() => after.find(match), ms, `no matching trace event for ${variant} after the cursor within ${ms} ms`),
+    close() {
+      ctrl.abort();
+      openCursors.delete(cursor);
+    },
+  };
+  openCursors.add(cursor);
+  try {
+    const event = JSON.stringify({ service, variant, mode, kind: "note", detail: id, at: Date.now() });
+    const r = await compose(
+      "exec", "-T", service, "node", "-e",
+      `fetch(process.env.TRACE_ENDPOINT,{method:"POST",headers:{"content-type":"application/json"},body:${JSON.stringify(event)}}).then(r=>{if(r.status!==204)process.exit(1)},()=>process.exit(1))`,
+    );
+    if (r.code !== 0) throw new Error(`the sentinel trace event was refused: ${r.stdout}${r.stderr}`);
+    await waitFor(() => (seen ? true : undefined), 5000, `the sentinel never reached the ${variant} stream`);
+  } catch (err) {
+    cursor.close();
+    throw err;
+  }
+  return cursor;
+}

@@ -5,10 +5,10 @@
 // Referer but lets a request without one through, and `referrerpolicy="no-referrer"` sends none. The
 // fixed portal changes nothing on GET: the link shows a confirm page, and the change is a POST with
 // the session's token and the portal's exact Origin.
-import { beforeEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, presenterApi, readTrace, resetA01Portal } from "./helpers.ts";
-import type { PageResult } from "./helpers.ts";
+import { ORIGINS, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, presenterApi, resetA01Portal, closeTraceCursors, traceCursor } from "./helpers.ts";
+import type { PageResult, TraceCursor } from "./helpers.ts";
 
 const ID = "csrf-get";
 const MODES = ["vulnerable", "naive", "fixed"] as const;
@@ -24,6 +24,7 @@ const FOREIGN_ORIGIN = ORIGINS.collector;
 const ATTACK_PATH = `/account/einvoice?email=${ATTACKER_EMAIL}`;
 
 beforeEach(resetA01Portal);
+afterEach(closeTraceCursors);
 
 const eriks = async () => (await portalSql("SELECT einvoice_email FROM customer_settings WHERE customer_id = 2")).trim();
 
@@ -45,21 +46,11 @@ async function post(url: string, fields: Record<string, string>, headers: Record
   return { status: res.status, text: await res.text(), location: res.headers.get("location") ?? "", setCookies: res.headers.getSetCookie() };
 }
 
-/** How far the targets' clocks (which stamp trace events) may be off this one's. */
-const SKEW_MS = 200;
-/**
- * A time to pass to `eventSince` before a request: every event written before the call is older, and
- * every event written after it is not, as long as the clocks are within SKEW_MS. (The history is never
- * cleared, and the decoy's request is the same every run, so the time tells this run's events apart.)
- */
-async function mark(): Promise<number> {
-  await new Promise((r) => setTimeout(r, 2 * SKEW_MS));
-  return Date.now() - SKEW_MS;
-}
-
-/** A trace event of this lesson's mode written at or after `since` (from `mark`). */
-const eventSince = (mode: string, since: number, kind: string, match: (detail: string) => boolean) =>
-  readTrace(ID, (e) => e["mode"] === mode && e["kind"] === kind && Number(e["at"]) >= since && match(String(e["detail"])));
+/** A position in this lesson's trace: only events written after it count (the decoy's request is the same every run). */
+const cursor = () => traceCursor(ID);
+/** The first event after `cur` of this lesson's mode, kind and detail. */
+const eventAfter = (cur: TraceCursor, mode: string, kind: string, match: (detail: string) => boolean) =>
+  cur.next((e) => e["mode"] === mode && e["kind"] === kind && match(String(e["detail"])));
 
 const UPDATE_SQL = "UPDATE customer_settings SET einvoice_email = $1 WHERE customer_id = $2";
 /** The UPDATE, with the attacker's address and Erik's id (2): the request carried Erik's session. */
@@ -86,49 +77,49 @@ async function assertAccountShows(mode: string, cookie: string, email: string): 
 
 test("vulnerable: a GET from another port changes the address with the Lax cookie", async () => {
   const cookie = await erik("vulnerable");
-  const since = await mark();
+  const cur = await cursor();
   const r = await get(`${base("vulnerable")}${ATTACK_PATH}`, { cookie, referer: DECOY_REFERER });
   assert.equal(r.status, 303, r.text);
   assert.equal(r.location, `/v/${ID}/vulnerable/account`);
   assert.equal(await eriks(), ATTACKER_EMAIL);
   await assertAccountShows("vulnerable", cookie, ATTACKER_EMAIL);
-  await eventSince("vulnerable", since, "note", (d) => d === `referer: ${DECOY_REFERER}`);
-  await eventSince("vulnerable", since, "sql", updatedForErik);
+  await eventAfter(cur, "vulnerable", "note", (d) => d === `referer: ${DECOY_REFERER}`);
+  await eventAfter(cur, "vulnerable", "sql", updatedForErik);
 });
 
 test("the bot proves it in Chromium: the Lax cookie goes, and the Referer is the decoy's origin", { timeout: 90_000 }, async () => {
-  const since = await mark();
+  const cur = await cursor();
   await botRun("vulnerable", 0);
   assert.equal(await eriks(), ATTACKER_EMAIL);
   // This pins R1 (the cookie went: the UPDATE has Erik's id) and the header the other tests send by hand.
-  await eventSince("vulnerable", since, "sql", updatedForErik);
-  await eventSince("vulnerable", since, "note", (d) => d === `referer: ${DECOY_REFERER}`);
+  await eventAfter(cur, "vulnerable", "sql", updatedForErik);
+  await eventAfter(cur, "vulnerable", "note", (d) => d === `referer: ${DECOY_REFERER}`);
 });
 
 test("naive: a foreign Referer is refused, the row is unchanged", { timeout: 90_000 }, async () => {
   const cookie = await erik("naive");
-  const since = await mark();
+  const cur = await cursor();
   const r = await get(`${base("naive")}${ATTACK_PATH}`, { cookie, referer: DECOY_REFERER });
   assert.equal(r.status, 403, r.text);
-  assert.match(r.text, /<p class="alert" role="alert">This request came from another site\.<\/p>/);
+  assert.match(r.text, /<p class="alert" role="alert">This request did not come from the portal\.<\/p>/);
   assert.match(r.text, /<h1>Account<\/h1>/, "the refusal is the portal's own Account page");
   assert.equal(await eriks(), ERIKS_EMAIL);
-  await eventSince("naive", since, "note", (d) => d === `referer: ${DECOY_REFERER} → refused`);
+  await eventAfter(cur, "naive", "note", (d) => d === `referer: ${DECOY_REFERER} → refused`);
 
   // The same in Chromium: the decoy's request reaches the naive check signed in (the note is written
   // only for a signed-in request), and the check refuses it.
-  const botSince = await mark();
+  const botCur = await cursor();
   await botRun("naive", 0);
   assert.equal(await eriks(), ERIKS_EMAIL);
-  await eventSince("naive", botSince, "note", (d) => d === `referer: ${DECOY_REFERER} → refused`);
+  await eventAfter(botCur, "naive", "note", (d) => d === `referer: ${DECOY_REFERER} → refused`);
 });
 
 test("naive: the no-referrer page changes it", { timeout: 90_000 }, async () => {
-  const since = await mark();
+  const cur = await cursor();
   await botRun("naive", 1);
   assert.equal(await eriks(), ATTACKER_EMAIL);
-  await eventSince("naive", since, "note", (d) => d === "referer: none → allowed");
-  await eventSince("naive", since, "sql", updatedForErik);
+  await eventAfter(cur, "naive", "note", (d) => d === "referer: none → allowed");
+  await eventAfter(cur, "naive", "sql", updatedForErik);
 
   // By hand, with no Referer header at all: the same answer.
   await resetA01Portal();
@@ -163,18 +154,18 @@ test("fixed: GET changes nothing, a POST without the token or from another origi
     [{ email: ATTACKER_EMAIL }, { cookie, origin: ORIGINS.portal }, /This form has expired\. Open Account and try again\./, "no token"],
     [{ email: ATTACKER_EMAIL, csrf: "0".repeat(64) }, { cookie, origin: ORIGINS.portal }, /This form has expired\./, "a wrong token"],
     [{ email: ATTACKER_EMAIL, csrf: token.slice(0, 63) }, { cookie, origin: ORIGINS.portal }, /This form has expired\./, "a short token"],
-    [{ email: ATTACKER_EMAIL, csrf: token }, { cookie, origin: FOREIGN_ORIGIN }, /This request came from another site\./, "another origin"],
-    [{ email: ATTACKER_EMAIL, csrf: token }, { cookie }, /This request came from another site\./, "no Origin"],
+    [{ email: ATTACKER_EMAIL, csrf: token }, { cookie, origin: FOREIGN_ORIGIN }, /This request did not come from the portal\./, "another origin"],
+    [{ email: ATTACKER_EMAIL, csrf: token }, { cookie }, /This request did not come from the portal\./, "no Origin"],
   ];
   for (const [fields, headers, message, label] of refusals) {
-    const since = await mark();
+    const cur = await cursor();
     const r = await post(url, fields, headers);
     assert.equal(r.status, 403, `${label}: ${r.text}`);
     assert.match(r.text, message, label);
     assert.match(r.text, /<h1>Account<\/h1>/, label);
     assert.equal(await eriks(), ERIKS_EMAIL, label);
     const origin = headers["origin"] ?? "none";
-    await eventSince("fixed", since, "note", (d) => d === `origin: ${origin} → ${origin === ORIGINS.portal ? "allowed" : "refused"}`);
+    await eventAfter(cur, "fixed", "note", (d) => d === `origin: ${origin} → ${origin === ORIGINS.portal ? "allowed" : "refused"}`);
   }
   // Another session's token is not Erik's.
   const other = await portalSignIn(base("fixed"), "anna.berg", "midsommar-pole-7");

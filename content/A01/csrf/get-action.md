@@ -79,7 +79,8 @@ erik-opens-attacker-page csrf/einvoice
 **2. Naive fix.** Reset the customer portal first: Erik's address is the attacker's now, and all
 three modes share one database. The reset also signs everyone out. Then switch to *Naive fix* (press
 `2`) and sign Erik in again in the Victim pane, with the same name and password. Someone has added a
-check to the link: a request whose `Referer` is another site's is refused. Open the same decoy:
+check to the link: a request whose `Referer` is another origin's is refused. The decoy's other port
+makes it another origin, though it is the same site. Open the same decoy:
 
 ```attacker-web
 csrf/einvoice
@@ -140,23 +141,27 @@ Reset the customer portal to put the data back.
 
 ## Why
 
-The vulnerable and naive portals change the address in the handler of the GET link,
-`p.router.get("/account/einvoice", …)`, which runs `UPDATE customer_settings SET einvoice_email = $1`
-for whoever's cookie came with the request. The vulnerable mode turns that on with no check at all:
+The vulnerable mode registers the GET link's handler, and the handler saves:
 
 ```ts
-export const vulnerable: ModeFactory = (deps) => einvoiceRouter(deps, { change: "get" });
+router.get("/account/einvoice", async (req, res) => {
+const email = await e.email(req, res, user, req.query[FIELD_EMAIL]);
+await e.save(req, res, user, email);
 ```
+
+`e.save` runs `UPDATE customer_settings SET einvoice_email = $1 WHERE customer_id = $2` for whoever's
+cookie came with the request. Nothing asks where the request came from.
 
 GET is meant to be safe: it reads, it doesn't change. Browsers, link previews and prefetchers send
 GETs without asking anyone, and every page can make one with an `<img>`, a `<link>` or a plain link.
 A change behind a GET is one that any page can make for you.
 
-The naive fix checks the `Referer`:
+The naive fix keeps the GET and checks the `Referer` first:
 
 ```ts
 const r = req.get("referer");
-return r && !r.startsWith(PORTAL_ORIGIN + "/") ? "This request came from another site." : undefined;
+const foreign = r && !r.startsWith(PORTAL_ORIGIN + "/");
+if (foreign) return e.refuse(req, res, user, 403, EINVOICE_MESSAGES.foreign);
 ```
 
 `r &&` is the hole. When there is no Referer, the check refuses nothing. A missing Referer is normal:
@@ -180,28 +185,30 @@ site.
 
 ## Fix
 
-The fixed portal never changes anything on a GET. The link from the email shows a confirm page, and
-the change is a POST:
+The fixed mode's GET link changes nothing: it checks the address and shows a confirm page with a POST
+form. The change moves to a POST handler, which checks two things before it touches the row:
 
 ```ts
-export const fixed: ModeFactory = (deps) => einvoiceRouter(deps, { change: "post" });
+e.send(res, e.confirmPage(req, user, email));
+router.post("/account/einvoice", async (req, res) => {
+if (!checkOrigin(req, d)) return e.refuse(req, res, user, 403, EINVOICE_MESSAGES.foreign);
+if (!sameToken(e.field(req, FIELD_CSRF), user.csrf)) return e.refuse(req, res, user, 403, EINVOICE_MESSAGES.expired);
 ```
 
-The POST handler checks two things before it touches the row, and neither depends on `SameSite`:
+- **The exact Origin.** `checkOrigin` requires `Origin: http://127.0.0.1:8082`. Browsers send `Origin`
+  on every cross-origin POST, and a page can't change it; a missing one is refused.
+- **A token.** The confirm page and the Account form carry the session's **synchronizer token**, 64
+  random hex characters made with the session, as a hidden field. Another site can make Erik's browser
+  post, but it can't read the portal's pages, so it can't know the token. `sameToken` compares it in
+  constant time (`timingSafeEqual`, after a length check on the bytes).
 
-- `checkOrigin(req, deps)`: the `Origin` header must be exactly `http://127.0.0.1:8082`. Browsers
-  send `Origin` on every cross-origin POST, and a page can't change it; a missing one is refused.
-- `sameToken(bodyField(req, FIELD_CSRF), user.csrf)`: a **synchronizer token**, 64 random hex
-  characters made with the session and put in the portal's own forms as a hidden field. Another site
-  can make Erik's browser post, but it can't read the portal's pages, so it can't know the token. The
-  comparison is constant-time (`timingSafeEqual`, after a length check).
+Neither depends on `SameSite`: the attacker's other port is the same site, so the cookie goes anyway.
 
 A further layer is **Fetch Metadata**: browsers send `Sec-Fetch-Site`, and a state-changing request
 whose value isn't `same-origin` can be refused before any handler runs. For this attacker the value
 is `same-site`, so a rule that allowed `same-site` would let it through: allow `same-origin` only.
 
-The diff below is the real change between the vulnerable and the fixed mode; the confirm page and the
-POST handler it switches on are in `einvoice.ts`, next to the GET handler.
+The diff below is the real change between the vulnerable and the fixed mode.
 
 ## Recap
 

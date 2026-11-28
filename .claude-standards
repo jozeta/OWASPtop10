@@ -192,9 +192,10 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   SameSite=Lax cookie goes because the attacker's 127.0.0.1:8091 is the same site as the portal.
 #   Naive refuses a foreign Referer but lets a missing one through (`r &&`), and the decoy's
 #   referrerpolicy="no-referrer" sends none (A01 csrf-get, CWE-352). Semgrep (p/default,
-#   --disable-nosem) reports none, so the nosemgrep comments are bare. The routes are in einvoice.ts,
-#   switched by the mode's `change`; fixed.ts (`change: "post"`) changes nothing on GET and needs the
-#   session's token (`sameToken`, timingSafeEqual) and the exact Origin (`checkOrigin`).
+#   --disable-nosem) reports none, so the nosemgrep comments are bare. Each mode file registers its own
+#   routes; einvoice.ts is the safe plumbing (Account page, confirm page, address check, UPDATE). fixed.ts
+#   changes nothing on GET and its POST needs the exact Origin (`checkOrigin`) and the session's token
+#   (`sameToken`, timingSafeEqual).
 # - targets/portal/src/variants/csrf-auto-post/{vulnerable,naive}.ts: Account's refund IBAN changes on
 #   `POST account/refund` with no CSRF check, so the attacker's page auto-submits a hidden form into a
 #   hidden frame with Erik's same-site Lax cookie. Naive parses any body as text

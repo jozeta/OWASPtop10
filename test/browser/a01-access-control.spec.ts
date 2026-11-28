@@ -392,7 +392,6 @@ const CASES: A01Case[] = [
     mode: "vulnerable",
     steps: [ERIK, DECOY(0), EINVOICES_TO(ATTACKERS)],
     landing: { selector: 'section[aria-label="E-invoices"] p', text: ATTACKERS },
-    trace: [/^referer: http:\/\/127\.0\.0\.1:8091\/$/],
   },
   {
     variant: "csrf-get",
@@ -400,7 +399,6 @@ const CASES: A01Case[] = [
     mode: "naive",
     steps: [ERIK, DECOY(1), EINVOICES_TO(ERIKS), DECOY(2), EINVOICES_TO(ATTACKERS)],
     landing: { selector: 'section[aria-label="E-invoices"] p', text: ATTACKERS },
-    trace: [/^referer: http:\/\/127\.0\.0\.1:8091\/ → refused$/, /^referer: none → allowed$/],
   },
   {
     variant: "csrf-get",
@@ -420,7 +418,6 @@ const CASES: A01Case[] = [
       { fill: { email: "erik.invoices@nordvik.example" }, submit: 'section[aria-label="E-invoices"] button[type=submit]', shows: { selector: 'section[aria-label="E-invoices"] p', text: /^E-invoices go to erik\.invoices@nordvik\.example\.$/ } },
     ],
     landing: { selector: 'section[aria-label="E-invoices"] p', text: /erik\.invoices@nordvik\.example/ },
-    trace: [/^origin: http:\/\/127\.0\.0\.1:8082 → allowed$/],
   },
   {
     variant: "csrf-auto-post",
@@ -435,7 +432,6 @@ const CASES: A01Case[] = [
     mode: "naive",
     steps: [ERIK, DECOY(1), REFUNDS_TO(ERIKS_IBAN), DECOY(2), REFUNDS_TO(ATTACKERS_IBAN)],
     landing: { selector: REFUNDS, text: ATTACKERS_IBAN },
-    trace: [/^body: not text \(application\/x-www-form-urlencoded\) → Send JSON\.$/, /^body: \{"iban":"SE00 9999 8888 7777 6666 5555","pad":"="\}$/],
   },
   {
     variant: "csrf-auto-post",
@@ -455,7 +451,6 @@ const CASES: A01Case[] = [
       { fill: { iban: "SE00 1111 2222 3333 4444 0000" }, submit: 'section[aria-label="Refunds"] button[type=submit]', shows: { selector: REFUNDS, text: /^Refunds go to SE00 1111 2222 3333 4444 0000\.$/ } },
     ],
     landing: { selector: REFUNDS, text: /SE00 1111 2222 3333 4444 0000/ },
-    trace: [/^origin: http:\/\/127\.0\.0\.1:8082 → allowed$/],
   },
 ];
 

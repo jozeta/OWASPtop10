@@ -95,3 +95,37 @@ test("the bot's browser reaches the collector at 127.0.0.1:8091, the same URL as
   assert.match(r.stdout, /^STATUS 204$/m, r.stdout + r.stderr);
   assert.match(await collectorLog(), new RegExp(`GET /c\\?${probe}`));
 });
+
+const parseResult = (stdout: string) => JSON.parse(stdout.split("\n").slice(1).join("\n")) as { ok: boolean; log: string[] };
+
+// Until Task 14 registers csrf-get on the portal, its login is the portal's 404 and this run fails.
+test("Erik signs in to the portal and opens an attacker page", { timeout: 60_000, todo: "csrf-get is registered in Task 14" }, async () => {
+  const r = await runFromPresenter({ action: "erik-opens-attacker-page", path: "csrf/einvoice", variant: "csrf-get", mode: "fixed" });
+  assert.match(r.stdout, /^STATUS 200$/m, r.stdout + r.stderr);
+  const result = parseResult(r.stdout);
+  assert.equal(result.ok, true, r.stdout);
+  assert.ok(result.log.includes("signed in → /v/csrf-get/fixed/invoices"), r.stdout);
+  assert.ok(result.log.includes("opened the attacker's page → 200"), r.stdout);
+  assert.ok(result.log.some((l) => /^account → \d+$/.test(l)), r.stdout);
+});
+
+test("CR1 on the portal: when Erik can't sign in, the run fails before any attacker page", { timeout: 60_000 }, async () => {
+  // No such portal variant: the mode's login page is the portal's 404, so there is nothing to sign in to.
+  const r = await runFromPresenter({ action: "erik-opens-attacker-page", path: "csrf/einvoice", variant: "no-such-variant", mode: "fixed" });
+  assert.match(r.stdout, /^STATUS 200$/m, r.stdout + r.stderr);
+  const result = parseResult(r.stdout);
+  assert.equal(result.ok, false, r.stdout);
+  assert.equal(result.log.at(-1), "failed: Erik's sign-in failed — the portal's login page answered 404", r.stdout);
+  assert.ok(!result.log.some((l) => l.startsWith("opened the attacker's page")), "it never opens the attacker page");
+});
+
+test("a bad portal run from the presenter is a 400", async () => {
+  for (const body of [
+    { action: "erik-opens-attacker-page", path: "phish/portal", variant: "csrf-get", mode: "fixed" },
+    { action: "erik-opens-attacker-page", path: "csrf/../x", variant: "csrf-get", mode: "fixed" },
+    { action: "erik-follows-portal-link", path: "login?next=a&b=c", variant: "open-redirect", mode: "fixed" },
+  ]) {
+    const r = await runFromPresenter(body);
+    assert.match(r.stdout, /^STATUS 400$/m, `${JSON.stringify(body)}: ${r.stdout}`);
+  }
+});

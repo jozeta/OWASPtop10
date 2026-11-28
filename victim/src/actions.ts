@@ -5,9 +5,9 @@ import { MODES } from "../../packages/trace/src/types.ts";
 import type { Mode, TraceKind } from "../../packages/trace/src/types.ts";
 import type { Tracer } from "../../packages/trace/src/client.ts";
 import { isVictimAction, parseVictimCommand, VICTIM_ACTIONS, VictimCommandError } from "../../packages/trace/src/victim.ts";
-import type { VictimResult, VictimRun } from "../../packages/trace/src/victim.ts";
+import type { VictimResult, VictimRun, VictimTarget } from "../../packages/trace/src/victim.ts";
 
-/** The shop's seeded users (targets/shop/db/init.sql). Fake demo credentials. */
+/** The seeded users (targets/shop/db/init.sql; Erik has the same password in targets/portal/db/init.sql). Fake demo credentials. */
 export const IDENTITIES: Record<string, { user: string; password: string }> = {
   admin: { user: "admin", password: "nordvik-admin-demo-only" }, // secret-scan:allow
   "erik.lund": { user: "erik.lund", password: "lingonberry-2021" }, // secret-scan:allow
@@ -27,6 +27,7 @@ const MAX_DETAIL = 1000;
 
 export interface Ports {
   shop: number;
+  portal: number;
   collector: number;
 }
 
@@ -37,8 +38,8 @@ export class RunError extends Error {
   }
 }
 
-/** The shop's mode base on the bot's loopback forwarder: the same URL the presenter's browser uses. */
-export const modeBase = (shopPort: number, variant: string, mode: Mode): string => `http://127.0.0.1:${shopPort}/v/${variant}/${mode}/`;
+/** A target's mode base on the bot's loopback forwarder (`port` is the target's): the same URL the presenter's browser uses. */
+export const modeBase = (port: number, variant: string, mode: Mode): string => `http://127.0.0.1:${port}/v/${variant}/${mode}/`;
 
 /** The URL `path` resolves to under `base`, or null unless it is the mode's login page (with any query). */
 export function linkUrl(base: string, path: string): string | null {
@@ -52,8 +53,39 @@ export function linkUrl(base: string, path: string): string | null {
   return url.href === login || url.href.startsWith(`${login}?`) ? url.href : null;
 }
 
-/** Where the shop sends each identity after a good sign-in (storefront.ts): a failed one stays on login. */
-export const LANDING: Record<string, string> = { admin: "admin", "erik.lund": "account" };
+/**
+ * Where each target sends each identity after a good sign-in (the shop's storefront.ts, the portal's
+ * account.ts): a failed one stays on login.
+ */
+export const LANDING: Record<VictimTarget, Record<string, string>> = {
+  shop: { admin: "admin", "erik.lund": "account" },
+  portal: { "erik.lund": "invoices" },
+};
+
+/**
+ * The collector page `path` (`csrf/<page>`) names, for the lesson's mode, on the collector's loopback
+ * forwarder: `http://127.0.0.1:<collector>/<path>/<mode>`. Anything else is a RunError.
+ */
+export function attackerPageUrl(collectorPort: number, path: string, mode: Mode): string {
+  const refuse = () => new RunError("the attacker page must be a collector csrf page for the lesson's mode");
+  if (!VICTIM_ACTIONS["erik-opens-attacker-page"].path.test(path) || !(MODES as readonly string[]).includes(mode)) throw refuse();
+  const origin = `http://127.0.0.1:${collectorPort}`;
+  const url = new URL(`/${path}/${mode}`, origin);
+  if (url.origin !== origin || url.pathname !== `/${path}/${mode}`) throw refuse();
+  return url.href;
+}
+
+/**
+ * Whether `url` is off the portal's origin: only there is a sign-in form the attacker's look-alike
+ * (the portal's own login form never counts). An unparsable URL is not.
+ */
+export function offPortal(portalBase: string, url: string): boolean {
+  try {
+    return new URL(url).origin !== new URL(portalBase).origin;
+  } catch {
+    return false;
+  }
+}
 
 /** Whether `url` is the page `path` names under `base` (any query). */
 export function landedOn(base: string, url: string, path: string): boolean {
@@ -110,41 +142,85 @@ async function signIn(page: Page, who: string, typed: boolean): Promise<void> {
   await loaded;
 }
 
-/** Logs where the sign-in landed, and fails the run unless that is `who`'s own page (CR1). */
-function checkSignedIn(page: Page, who: string, base: string, log: string[]): void {
+/** Logs where the sign-in landed, and fails the run unless that is `who`'s own page on `target` (CR1). */
+function checkSignedIn(page: Page, who: string, target: VictimTarget, base: string, log: string[]): void {
   log.push(`signed in → ${finalPath(page)}`);
-  if (!landedOn(base, page.url(), LANDING[who]!)) throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — reset the shop`);
+  const landing = LANDING[target][who];
+  if (landing === undefined || !landedOn(base, page.url(), landing)) throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — reset the ${target}`);
 }
 
-async function steps(page: Page, run: VictimRun, base: string, log: string[]): Promise<void> {
-  const who = VICTIM_ACTIONS[run.action].who;
+/** Opens a login page, and fails the run at once when it isn't there (no form to wait for). */
+async function openLogin(page: Page, url: string, who: string, target: VictimTarget): Promise<void> {
+  const res = await page.goto(url);
+  if (!res?.ok()) throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — the ${target}'s login page answered ${res?.status() ?? "nothing"}`);
+}
+
+/** Waits for the network to go quiet, at most IDLE_CAP_MS, then SETTLE_MS for payload beacons. */
+async function settle(page: Page): Promise<void> {
+  // Only the timeout is swallowed (Playwright's TimeoutError): a closed page still fails the run.
+  await page.waitForLoadState("networkidle", { timeout: IDLE_CAP_MS }).catch((err: unknown) => {
+    if (!(err instanceof Error && err.name === "TimeoutError")) throw err;
+  });
+  await page.waitForTimeout(SETTLE_MS);
+}
+
+async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log: string[]): Promise<void> {
+  const { who, target } = VICTIM_ACTIONS[run.action];
   if (run.action === "admin-reads-support") {
     await page.goto(new URL("login", base).href);
     await signIn(page, who, false);
-    checkSignedIn(page, who, base, log);
+    checkSignedIn(page, who, target, base, log);
     const res = await page.goto(new URL("admin/support", base).href);
     log.push(`opened admin/support → ${res?.status() ?? "no answer"}`);
     if (landedOn(base, page.url(), "login")) throw new RunError("the admin's session didn't reach the support inbox — reset the shop");
-    // Only the timeout is swallowed (Playwright's TimeoutError): a closed page still fails the run.
-    await page.waitForLoadState("networkidle", { timeout: IDLE_CAP_MS }).catch((err: unknown) => {
-      if (!(err instanceof Error && err.name === "TimeoutError")) throw err;
-    });
+    await settle(page);
+    return;
+  }
+  if (run.action === "erik-opens-attacker-page") {
+    // Checked before anything loads: only a collector csrf page for this mode.
+    const attackerPage = attackerPageUrl(ports.collector, run.path ?? "", run.mode);
+    await openLogin(page, new URL("login", base).href, who, target);
+    await signIn(page, who, false);
+    checkSignedIn(page, who, target, base, log);
+    const res = await page.goto(attackerPage);
+    // The page may submit a form or load images on the portal: let that finish before moving on.
+    await settle(page);
+    log.push(`opened the attacker's page → ${res?.status() ?? "no answer"}`);
+    const account = await page.goto(new URL("account", base).href);
+    log.push(`account → ${account?.status() ?? "no answer"}`);
+    return;
+  }
+  // erik-follows-link and erik-follows-portal-link: the link must stay on the mode's login page.
+  const url = linkUrl(base, run.path ?? "");
+  if (url === null) throw new RunError("the link leaves the mode's login page");
+  if (run.action === "erik-follows-link") {
+    await page.goto(url);
+    await signIn(page, who, true);
+    checkSignedIn(page, who, target, base, log);
     await page.waitForTimeout(SETTLE_MS);
     return;
   }
-  // erik-follows-link: the link must stay on the mode's login page.
-  const url = linkUrl(base, run.path ?? "");
-  if (url === null) throw new RunError("the link leaves the mode's login page");
-  await page.goto(url);
+  // erik-follows-portal-link: he goes wherever the sign-in sends him (the open-redirect lessons' `next`).
+  await openLogin(page, url, who, target);
   await signIn(page, who, true);
-  checkSignedIn(page, who, base, log);
+  log.push(`signed in → ${page.url()}`);
+  if (landedOn(base, page.url(), "login") && (await page.locator("[role=alert]").count()) > 0) {
+    throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — reset the portal`);
+  }
+  // The look-alike: off the portal's origin and asking for the same two fields.
+  const lookAlike = offPortal(base, page.url()) && (await page.locator("[name=customer]").count()) > 0 && (await page.locator("[name=secret]").count()) > 0;
+  if (lookAlike) {
+    // "Your session has expired": a person signs in again, once.
+    await signIn(page, who, true);
+    log.push(`signed in again → ${page.url()}`);
+  }
   await page.waitForTimeout(SETTLE_MS);
 }
 
 /** Runs one action in a fresh context (no session outlives a run), within RUN_BUDGET_MS. */
 export async function runAction(browser: Browser, run: VictimRun, trace: Tracer, ports: Ports): Promise<VictimResult> {
-  const who = VICTIM_ACTIONS[run.action].who;
-  const base = modeBase(ports.shop, run.variant, run.mode);
+  const { who, target } = VICTIM_ACTIONS[run.action];
+  const base = modeBase(ports[target], run.variant, run.mode);
   const event = (kind: TraceKind, detail: string) => trace({ variant: run.variant, mode: run.mode, kind, detail: oneLine(detail) });
   const log: string[] = [];
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -170,7 +246,7 @@ export async function runAction(browser: Browser, run: VictimRun, trace: Tracer,
     const budget = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => reject(new RunError(`ran out of time after ${RUN_BUDGET_MS / 1000} s`)), RUN_BUDGET_MS);
     });
-    await Promise.race([steps(page, run, base, log), budget]);
+    await Promise.race([steps(page, run, base, ports, log), budget]);
     return { ok: true, log };
   } catch (err) {
     // Playwright's messages can quote the page: one short line, shown as text by the presenter.

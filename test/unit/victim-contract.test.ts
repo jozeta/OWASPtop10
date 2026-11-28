@@ -27,6 +27,34 @@ test("anything else is refused", () => {
   }
 });
 
+test("the portal actions take an attacker page or a portal login link", () => {
+  assert.deepEqual(parseVictimCommand("erik-opens-attacker-page csrf/refund"), { action: "erik-opens-attacker-page", path: "csrf/refund" });
+  assert.deepEqual(parseVictimCommand("erik-follows-portal-link login?next=//127.0.0.1:8091/phish/portal/naive"), {
+    action: "erik-follows-portal-link",
+    path: "login?next=//127.0.0.1:8091/phish/portal/naive",
+  });
+  for (const text of [
+    "erik-opens-attacker-page phish/portal",
+    "erik-opens-attacker-page csrf/../x",
+    "erik-opens-attacker-page csrf/refund/fixed",
+    "erik-opens-attacker-page //evil.example/csrf/x",
+    "erik-opens-attacker-page",
+    "erik-follows-portal-link login?next=a&b=c",
+    "erik-follows-portal-link login",
+    "erik-follows-portal-link login?next=x#y",
+    "erik-follows-portal-link admin?next=x",
+  ]) {
+    assert.throws(() => parseVictimCommand(text), VictimCommandError, JSON.stringify(text));
+  }
+});
+
+test("every action names its target", () => {
+  assert.equal(VICTIM_ACTIONS["admin-reads-support"].target, "shop");
+  assert.equal(VICTIM_ACTIONS["erik-follows-link"].target, "shop");
+  assert.equal(VICTIM_ACTIONS["erik-opens-attacker-page"].target, "portal");
+  assert.equal(VICTIM_ACTIONS["erik-follows-portal-link"].target, "portal");
+});
+
 test("every action has a label for the presenter", () => {
   for (const a of Object.values(VICTIM_ACTIONS)) assert.ok(a.label.length > 0);
 });

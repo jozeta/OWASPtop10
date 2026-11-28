@@ -262,7 +262,7 @@ services:
   # seccomp=unconfined, a custom profile or SYS_ADMIN, each weakening this container, which is the
   # real boundary (SECURITY.md). So it is locked down like a target, on nordvik only, with no ports
   # and bounded memory and processes. Loopback forwarders inside it give its Chromium the same
-  # 127.0.0.1:<port> URLs as the presenter's browser: the shop and the collector.
+  # 127.0.0.1:<port> URLs as the presenter's browser: the shop, the portal and the collector.
   victim:
     build:
       context: .
@@ -280,6 +280,7 @@ services:
       VICTIM_LISTEN: 10.68.0.14:7002
       PRESENTER_SOURCE: 10.68.0.10
       SHOP_PORT: ${SHOP_PORT:-8081}
+      PORTAL_PORT: ${PORTAL_PORT:-8082}
       COLLECTOR_PORT: ${COLLECTOR_PORT:-8091}
       TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace
     networks:
@@ -289,6 +290,8 @@ services:
         ipv4_address: 10.68.0.14
     depends_on:
       shop:
+        condition: service_healthy
+      portal:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://10.68.0.14:7002/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]

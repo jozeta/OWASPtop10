@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { IDENTITIES, LANDING, landedOn, linkUrl, modeBase, parseRun, RunError } from "../../victim/src/actions.ts";
+import { IDENTITIES, LANDING, attackerPageUrl, landedOn, linkUrl, modeBase, offPortal, parseRun, RunError } from "../../victim/src/actions.ts";
 
 const base = modeBase(8081, "xss-keylogger", "naive");
 
@@ -57,11 +57,53 @@ test("parseRun takes a valid run and refuses everything else", () => {
 });
 
 test("CR1: a sign-in counts only when it lands on the user's own page, never back on login", () => {
-  assert.equal(LANDING["admin"], "admin");
-  assert.equal(LANDING["erik.lund"], "account");
+  assert.equal(LANDING.shop["admin"], "admin");
+  assert.equal(LANDING.shop["erik.lund"], "account");
+  assert.equal(LANDING.portal["erik.lund"], "invoices");
+  assert.equal(LANDING.portal["admin"], undefined);
   assert.equal(landedOn(base, `${base}admin`, "admin"), true);
   assert.equal(landedOn(base, `${base}account?x=1`, "account"), true);
   for (const url of [`${base}login`, `${base}login?msg=x`, `${base}account`, "http://127.0.0.1:8081/v/other/naive/admin", "not a url"]) {
     assert.equal(landedOn(base, url, "admin"), false, url);
   }
+});
+
+const portal = modeBase(8082, "csrf-get", "fixed");
+
+test("the portal's mode base is its loopback URL, and its links stay on its login page", () => {
+  assert.equal(portal, "http://127.0.0.1:8082/v/csrf-get/fixed/");
+  assert.equal(linkUrl(portal, "login?next=//127.0.0.1:8091/phish/portal/fixed"), `${portal}login?next=//127.0.0.1:8091/phish/portal/fixed`);
+  for (const path of ["../vulnerable/login?next=x", "//127.0.0.1:8091/phish/portal/fixed", "invoices?next=x"]) assert.equal(linkUrl(portal, path), null, path);
+});
+
+test("an attacker page is the collector's page for the lesson's mode", () => {
+  assert.equal(attackerPageUrl(8091, "csrf/einvoice", "fixed"), "http://127.0.0.1:8091/csrf/einvoice/fixed");
+  for (const path of ["phish/portal", "csrf/../x", "csrf/a/b", "/csrf/a", "csrf/A"]) {
+    assert.throws(() => attackerPageUrl(8091, path, "fixed"), RunError, path);
+  }
+});
+
+test("parseRun takes the portal actions", () => {
+  assert.deepEqual(parseRun({ action: "erik-opens-attacker-page", path: "csrf/einvoice", variant: "csrf-get", mode: "fixed" }), {
+    action: "erik-opens-attacker-page",
+    path: "csrf/einvoice",
+    variant: "csrf-get",
+    mode: "fixed",
+  });
+  for (const body of [
+    { action: "erik-opens-attacker-page", variant: "csrf-get", mode: "fixed" },
+    { action: "erik-opens-attacker-page", path: "phish/portal", variant: "csrf-get", mode: "fixed" },
+    { action: "erik-follows-portal-link", path: "login?next=a&b=c", variant: "open-redirect", mode: "fixed" },
+  ]) {
+    assert.throws(() => parseRun(body), RunError, JSON.stringify(body));
+  }
+});
+
+test("the look-alike is looked for only off the portal's origin", () => {
+  assert.equal(offPortal(portal, "http://127.0.0.1:8091/phish/portal/vulnerable"), true);
+  assert.equal(offPortal(portal, "http://localhost:8082/v/csrf-get/fixed/login"), true);
+  // The real portal's own login form is never the look-alike, on any of its pages.
+  assert.equal(offPortal(portal, `${portal}login`), false);
+  assert.equal(offPortal(portal, "http://127.0.0.1:8082/v/other/naive/login"), false);
+  assert.equal(offPortal(portal, "not a url"), false);
 });

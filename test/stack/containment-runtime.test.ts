@@ -179,9 +179,11 @@ test("the victim browser's container reaches no internet, host, front or control
   }
 });
 
-test("the victim browser's container reaches the shop and the collector on nordvik", async () => {
-  const shop = await compose("exec", "-T", "victim", "node", "-e", `fetch("http://10.68.0.11:3000/healthz").then(r=>r.text()).then(t=>console.log(t))`);
-  assert.equal(shop.stdout.trim(), "ok");
+test("the victim browser's container reaches the shop, the portal and the collector on nordvik", async () => {
+  for (const url of ["http://10.68.0.11:3000/healthz", "http://10.68.0.12:3000/healthz"]) {
+    const r = await compose("exec", "-T", "victim", "node", "-e", `fetch(${JSON.stringify(url)}).then(r=>r.text()).then(t=>console.log(t))`);
+    assert.equal(r.stdout.trim(), "ok", url);
+  }
   assert.match((await fromVictim("http://10.68.0.20:8000/log.txt")).stdout, /STATUS 200/);
 });
 

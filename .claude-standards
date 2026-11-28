@@ -252,10 +252,20 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 # - targets/intranet/src/sso.php is the intranet A07 lessons' staff single sign-on and ordinary, safe
 #   code: bcrypt (cost 10) with a dummy hash for unknown staff IDs, PHP sessions with strict mode and
 #   a new id at sign-in (nordvik_sso_begin/complete), the cookie HttpOnly, SameSite=Lax, on the mode's
-#   path, stored per variant and mode under /tmp/nordvik-sso-sessions. A lesson's flaw is what its mode
-#   file passes to nordvik_sso_handler (the throttle and the failure hook) or how it starts the
-#   session. Failure counters are /tmp/nordvik-sso/<variant>-<mode>.json under flock, pruned to the
-#   window, at most 500 keys and 500 failures per key (the intranet's /tmp is a 16 MB tmpfs).
+#   path, stored per variant and mode under /tmp/nordvik-sso-sessions (folders 0700, PHP's GC set
+#   explicitly: probability 1/100, an hour). The handler starts a session only for a cookie that names
+#   an existing session file, or at a successful sign-in, so pages and failed attempts before a sign-in
+#   store nothing. A lesson's flaw is what its mode file passes to nordvik_sso_handler (the throttle and
+#   the failure hook) or how it starts the session.
+# - Sign out (POST sso/logout) has no CSRF token: the cookie is SameSite=Lax, so a cross-site POST
+#   carries no session, and logging someone out is the most a forged same-site request could do.
+# - Failure counters: /tmp/nordvik-sso/<variant>-<mode>.json under flock, pruned to the window on every
+#   write, written only after the new content encoded (JSON_THROW_ON_ERROR). Keys are stored as 16 hex
+#   of their SHA-256, so any posted bytes or length make a short valid key. At most 500 tracked keys
+#   and 50 failures per key (about 400 KB a file at worst; the intranet's /tmp is a 16 MB tmpfs). A
+#   tracked key is never evicted while it has failures in the window: keys beyond 500 share one
+#   overflow bucket, so made-up staff IDs can't push a real one's lockout out, and the flood is
+#   throttled as one key.
 # - Waiver (Semgrep generic.secrets.security.detected-bcrypt-hash): targets/intranet/data/
 #   staff-accounts.php holds the twelve staff's bcrypt hashes of published demo passwords, and sso.php
 #   the dummy hash of a random value; each line carries the rule's nosemgrep and secret-scan:allow.

@@ -38,6 +38,20 @@ async function request(method: "GET" | "POST", path: string, opts: { form?: Reco
   return JSON.parse(r.stdout) as Answer;
 }
 
+const SESSIONS = `/tmp/nordvik-sso-sessions/${VARIANT}-fixed`;
+
+/** Whether the fixture mode's store holds a session file for `sid`. */
+async function hasSession(sid: string): Promise<boolean> {
+  const r = await intranetExec(`echo file_exists('${SESSIONS}/sess_' . base64_decode('${Buffer.from(sid).toString("base64")}')) ? 'yes' : 'no';`);
+  return r.stdout.trim() === "yes";
+}
+
+/** The number of session files in the fixture mode's store. */
+async function sessionFiles(): Promise<number> {
+  const r = await intranetExec(`echo count(glob('${SESSIONS}/sess_*') ?: []);`);
+  return Number(r.stdout.trim());
+}
+
 before(async () => {
   await clearIntranetTmp();
   const fixture = "<?php return nordvik_sso_handler(fn () => null, fn () => null);";
@@ -118,24 +132,85 @@ test("a counter counts within its window and per scope", async () => {
     "for ($i = 0; $i < 600; $i++) { nordvik_counter_add('sso-test-c', 'key-' . $i, 60); }",
     "$counts[] = count(json_decode(file_get_contents('/tmp/nordvik-sso/sso-test-c.json'), true));",
     "$counts[] = nordvik_counter_count('sso-test-c', 'key-599', 60);",
+    "$counts[] = nordvik_counter_count('sso-test-c', 'key-0', 60);",
     "$counts[] = file_exists('/tmp/nordvik-sso/sso-test-a.json');",
     "echo json_encode($counts);",
   ].join(" ");
   const r = await intranetExec(code);
   assert.equal(r.code, 0, r.stdout + r.stderr);
-  const [a, a2, b, countA, countB, other, expired, again, bad, keys, newest, file] = JSON.parse(r.stdout) as unknown[];
+  const [a, a2, b, countA, countB, other, expired, again, bad, keys, newest, first, file] = JSON.parse(r.stdout) as unknown[];
   assert.deepEqual([a, a2, b, countA, countB, other], [1, 2, 1, 2, 1, 0], "two failures in scope a, one in scope b");
   assert.equal(expired, 0, "outside the window nothing counts");
   assert.equal(again, 1, "a new failure starts over");
   assert.equal(bad, "refused", "a scope is a plain name, never a path");
-  assert.equal(keys, 500, "at most 500 keys per file");
-  assert.equal(newest, 1, "the newest key is kept");
+  assert.equal(keys, 501, "at most 500 tracked keys per file, plus the shared overflow");
+  assert.equal(newest, 50, "a key beyond the 500 counts in the shared overflow (capped at 50)");
+  assert.equal(first, 1, "a tracked key is never pushed out");
   assert.equal(file, true, "one file per scope under /tmp/nordvik-sso");
 });
 
+test("a key that is not valid UTF-8 is counted and leaves the other keys intact", async () => {
+  const code = [
+    "require '/var/www/src/app.php';",
+    "nordvik_counter_add('sso-test-utf', 'henrik.dahl', 60); nordvik_counter_add('sso-test-utf', 'henrik.dahl', 60);",
+    "$bad = nordvik_counter_add('sso-test-utf', hex2bin('fffe'), 60);",
+    "$bad2 = nordvik_counter_add('sso-test-utf', hex2bin('fffe'), 60);",
+    "$json = json_decode(file_get_contents('/tmp/nordvik-sso/sso-test-utf.json'), true);",
+    "echo json_encode([nordvik_counter_count('sso-test-utf', 'henrik.dahl', 60), $bad, $bad2, is_array($json)]);",
+  ].join(" ");
+  const r = await intranetExec(code);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), [2, 1, 2, true], "henrik.dahl keeps 2, the bad key counts on its own, the file stays JSON");
+});
+
+test("a flood of long staff IDs keeps a counter file small", async () => {
+  const code = [
+    "require '/var/www/src/app.php';",
+    "for ($i = 0; $i < 2000; $i++) { nordvik_counter_add('sso-test-flood', str_repeat('x', 1000) . $i, 60); }",
+    "for ($i = 0; $i < 200; $i++) { $n = nordvik_counter_add('sso-test-flood', 'k' . $i % 3, 60); }",
+    "clearstatcache();",
+    "echo json_encode([filesize('/tmp/nordvik-sso/sso-test-flood.json'), $n]);",
+  ].join(" ");
+  const r = await intranetExec(code);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  const [size, added] = JSON.parse(r.stdout) as number[];
+  // 499 keys with one failure and a 50-failure overflow: keys are short hashes, whatever was posted.
+  assert.ok(size! < 40_000, `the file is ${size} bytes`);
+  assert.equal(added, 50, "at most 50 failures kept per key (here the shared overflow)");
+});
+
+test("500 junk staff IDs never reset a real staff member's count", async () => {
+  const code = [
+    "require '/var/www/src/app.php';",
+    "for ($i = 0; $i < 3; $i++) { nordvik_counter_add('sso-test-junk', 'linnea.forsberg', 60); }",
+    "for ($i = 0; $i < 600; $i++) { $j = nordvik_counter_add('sso-test-junk', 'junk-' . $i, 60); }",
+    "for ($i = 0; $i < 60; $i++) { $l = nordvik_counter_add('sso-test-junk', 'linnea.forsberg', 60); }",
+    "echo json_encode([$l, nordvik_counter_count('sso-test-junk', 'linnea.forsberg', 60), $j]);",
+  ].join(" ");
+  const r = await intranetExec(code);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), [50, 50, 50], "Linnea keeps counting (to the cap); junk past the 500 shares one capped bucket");
+  const fresh = await intranetExec("require '/var/www/src/app.php'; for ($i = 0; $i < 3; $i++) { nordvik_counter_add('sso-test-junk2', 'linnea.forsberg', 60); } for ($i = 0; $i < 600; $i++) { nordvik_counter_add('sso-test-junk2', 'junk-' . $i, 60); } echo nordvik_counter_count('sso-test-junk2', 'linnea.forsberg', 60);");
+  assert.equal(fresh.stdout.trim(), "3", "her 3 failures survive 600 junk IDs");
+});
+
+test("the session store gets PHP's garbage collection and a private folder, even one that was there", async () => {
+  await clearIntranetTmp();
+  const made = await intranetExec(`mkdir('${SESSIONS}', 0777, true); chmod('/tmp/nordvik-sso-sessions', 0777); chmod('${SESSIONS}', 0777);`);
+  assert.equal(made.code, 0, made.stderr);
+  const code = [
+    "require '/var/www/src/app.php';",
+    `nordvik_sso_session(new Request('${VARIANT}', 'fixed', '', 'GET', [], []));`,
+    "echo json_encode([ini_get('session.gc_probability'), ini_get('session.gc_divisor'), ini_get('session.gc_maxlifetime'), ini_get('session.use_strict_mode'), session_status() === PHP_SESSION_ACTIVE,",
+    `substr(sprintf('%o', fileperms('/tmp/nordvik-sso-sessions')), -3), substr(sprintf('%o', fileperms('${SESSIONS}')), -3)]);`,
+  ].join(" ");
+  const r = await intranetExec(code);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), ["1", "100", "3600", "0", false, "700", "700"]);
+});
+
 test("the signed-in home page shows the account and Sign out, and fits", async () => {
-  const page = await request("GET", "sso/login");
-  const signed = await request("POST", "sso/login", { form: { staff: "linnea.forsberg", secret: "Kanelbulle1" }, sid: page.sid });
+  const signed = await request("POST", "sso/login", { form: { staff: "linnea.forsberg", secret: "Kanelbulle1" } });
   assert.equal(signed.status, 303, signed.body);
   const home = await request("GET", "", { sid: signed.sid });
   assert.equal(home.status, 200);
@@ -159,6 +234,7 @@ test("the plain intranet still shows henrik.dahl without a sign-in", async () =>
 });
 
 test("nordvik_sso_handler with no throttle signs in, refuses a wrong secret and signs out", async () => {
+  await clearIntranetTmp();
   const start = await request("GET", "");
   assert.equal(start.status, 303);
   assert.equal(start.location, `${BASE}sso/login`, "the directory is behind the sign-in");
@@ -170,28 +246,35 @@ test("nordvik_sso_handler with no throttle signs in, refuses a wrong secret and 
   assert.match(login.body, /<input [^>]*name="staff"[^>]*autocomplete="off"[^>]*data-1p-ignore/);
   assert.match(login.body, /<input [^>]*name="secret" type="text" class="masked"[^>]*autocomplete="off"/);
   assert.doesNotMatch(login.body, /type="password"|Signed in as|henrik\.dahl/);
-  assert.match(login.sid, /^[A-Za-z0-9,-]{22,128}$/, "a session in PHP's own id format");
-  const perms = await intranetExec(`echo substr(sprintf('%o', fileperms('/tmp/nordvik-sso-sessions')), -3), ' ', substr(sprintf('%o', fileperms('/tmp/nordvik-sso-sessions/${VARIANT}-fixed')), -3);`);
-  assert.equal(perms.stdout.trim(), "700 700", "the session store is private, one folder per variant and mode");
+  assert.equal(login.sid, "", "no session before a sign-in");
+  assert.equal(await sessionFiles(), 0, "the pages before the sign-in store nothing");
 
-  const wrong = await request("POST", "sso/login", { form: { staff: "henrik.dahl", secret: "guess" }, sid: login.sid });
+  const wrong = await request("POST", "sso/login", { form: { staff: "henrik.dahl", secret: "guess" } });
   assert.equal(wrong.status, 200);
   assert.match(wrong.body, /Wrong staff ID or password\./);
   assert.match(wrong.body, /name="staff"/, "the form again");
-  const odd = await request("POST", "sso/login", { form: { staff: ["henrik.dahl"], secret: { x: 1 } }, sid: login.sid });
+  assert.equal(wrong.sid, "", "a wrong secret starts no session");
+  const odd = await request("POST", "sso/login", { form: { staff: ["henrik.dahl"], secret: { x: 1 } } });
   assert.equal(odd.status, 200, "fields that are not text are a wrong sign-in, not an error");
   assert.match(odd.body, /Wrong staff ID or password\./);
 
-  const ok = await request("POST", "sso/login", { form: { staff: "henrik.dahl", secret: "fjord-sysadmin-demo-only", extra: "ignored" }, sid: login.sid });
+  const first = await request("POST", "sso/login", { form: { staff: "saga.nilsson", secret: "saga-sso-demo-only" } });
+  assert.equal(first.status, 303, first.body);
+  assert.match(first.sid, /^[A-Za-z0-9,-]{22,128}$/, "a session in PHP's own id format");
+  const perms = await intranetExec(`echo substr(sprintf('%o', fileperms('/tmp/nordvik-sso-sessions')), -3), ' ', substr(sprintf('%o', fileperms('${SESSIONS}')), -3);`);
+  assert.equal(perms.stdout.trim(), "700 700", "the session store is private, one folder per variant and mode");
+
+  const ok = await request("POST", "sso/login", { form: { staff: "henrik.dahl", secret: "fjord-sysadmin-demo-only", extra: "ignored" }, sid: first.sid });
   assert.equal(ok.status, 303, ok.body);
   assert.equal(ok.location, BASE);
-  assert.notEqual(ok.sid, login.sid, "a new session id at sign-in");
+  assert.notEqual(ok.sid, first.sid, "a new session id at sign-in");
   assert.match(ok.sid, /^[A-Za-z0-9,-]{22,128}$/);
+  assert.equal(await hasSession(first.sid), false, "the session from before the sign-in is gone");
 
   const home = await request("GET", "", { sid: ok.sid });
   assert.equal(home.status, 200);
   assert.match(home.body, /Signed in as <strong>henrik\.dahl<\/strong>/);
-  const old = await request("GET", "", { sid: login.sid });
+  const old = await request("GET", "", { sid: first.sid });
   assert.equal(old.status, 303, "the id from before the sign-in signs nobody in");
   const again = await request("GET", "sso/login", { sid: ok.sid });
   assert.equal(again.status, 303, "signed in: the sign-in page goes to the directory");
@@ -201,10 +284,13 @@ test("nordvik_sso_handler with no throttle signs in, refuses a wrong secret and 
 
   const planted = await request("GET", "", { sid: "attacker-chosen-session-id-0001" });
   assert.equal(planted.status, 303);
-  assert.notEqual(planted.sid, "attacker-chosen-session-id-0001", "strict mode: an unknown id is never adopted");
+  assert.equal(planted.sid, "", "an unknown id is never adopted, and starts nothing");
+  assert.equal(await hasSession("attacker-chosen-session-id-0001"), false);
 
+  assert.equal(await hasSession(ok.sid), true);
   const out = await request("POST", "sso/logout", { sid: ok.sid });
   assert.equal(out.status, 303);
+  assert.equal(await hasSession(ok.sid), false, "logout removes the session file");
   assert.equal(out.location, `${BASE}sso/login`);
   const after = await request("GET", "", { sid: ok.sid });
   assert.equal(after.status, 303, "signed out");

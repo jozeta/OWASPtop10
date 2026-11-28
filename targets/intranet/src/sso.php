@@ -15,8 +15,12 @@ const NORDVIK_SSO_COOKIE = 'NORDVIK_SSO';
 const NORDVIK_SSO_FIELDS = ['staff', 'secret'];
 const NORDVIK_SSO_SESSIONS = '/tmp/nordvik-sso-sessions';
 const NORDVIK_SSO_COUNTERS = '/tmp/nordvik-sso';
-/** At most this many keys per counter file, and failures kept per key: the tmpfs is 16 MB. */
+/** At most this many tracked keys per counter file (the rest share the overflow): the tmpfs is 16 MB. */
 const NORDVIK_COUNTER_MAX = 500;
+/** Failures kept per key: a count stops here, well above any lesson's limit. */
+const NORDVIK_COUNTER_HISTORY = 50;
+/** The stored key that every key beyond NORDVIK_COUNTER_MAX shares. */
+const NORDVIK_COUNTER_OVERFLOW = 'overflow';
 /** An unknown staff ID is checked against this (bcrypt, cost 10, of a random value), so it costs as much as a wrong password. */
 const NORDVIK_SSO_DUMMY_HASH = '$2y$10$svSZP4rhUgGJtuO0NlIDtep5RPd7eWmSN7XizVlP7676Cr7p.hMDO'; // nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- the hash of a random value nobody knows; secret-scan:allow
 
@@ -39,11 +43,14 @@ function nordvik_sso_verify(string $staff, string $secret): ?array
     return ['username' => $staff, 'name' => $account['name'], 'title' => $account['title']];
 }
 
-/** A private folder under /tmp (the container is read-only), made on first use. */
+/** A private folder under /tmp (the container is read-only), made on first use; one that was already there is made private too. */
 function nordvik_sso_dir(string $dir): string
 {
     if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
         throw new RuntimeException('no folder ' . $dir);
+    }
+    if ((fileperms($dir) & 0777) !== 0700 && !@chmod($dir, 0700)) {
+        throw new RuntimeException('folder not private: ' . $dir);
     }
     return $dir;
 }
@@ -51,7 +58,8 @@ function nordvik_sso_dir(string $dir): string
 /**
  * Sets up the mode's session without starting it: the cookie name, a store of its own per variant
  * and mode (one mode's sessions never sign anyone in to another), and the cookie on the mode's path,
- * HttpOnly and SameSite=Lax. Strict mode is left as it is: that is a mode's choice.
+ * HttpOnly and SameSite=Lax. PHP's garbage collection is set explicitly (the php image ships no
+ * php.ini): an hour without use and a session file goes. Strict mode is left as it is: that is a mode's choice.
  */
 function nordvik_sso_session(Request $req): void
 {
@@ -59,6 +67,9 @@ function nordvik_sso_session(Request $req): void
     session_name(NORDVIK_SSO_COOKIE);
     session_save_path(nordvik_sso_dir(NORDVIK_SSO_SESSIONS . '/' . $req->variant . '-' . $req->mode));
     session_set_cookie_params(['lifetime' => 0, 'path' => $req->base(), 'httponly' => true, 'samesite' => 'Lax']);
+    ini_set('session.gc_probability', '1');
+    ini_set('session.gc_divisor', '100');
+    ini_set('session.gc_maxlifetime', '3600');
 }
 
 /** The safe start: only ids this server issued are accepted (an unknown one gets a fresh id). */
@@ -67,6 +78,22 @@ function nordvik_sso_begin(Request $req): void
     nordvik_sso_session($req);
     ini_set('session.use_strict_mode', '1');
     session_start();
+}
+
+/**
+ * The safe start, but only for a session that exists: the cookie must name a session file of this
+ * mode. Otherwise nothing starts (no file, no cookie), so pages before a sign-in store nothing.
+ */
+function nordvik_sso_resume(Request $req): bool
+{
+    nordvik_sso_session($req);
+    $id = $_COOKIE[NORDVIK_SSO_COOKIE] ?? null;
+    // D: `$` is the very end, not "before a final line break".
+    if (!is_string($id) || preg_match('/^[A-Za-z0-9,-]{22,256}$/D', $id) !== 1 || !is_file(session_save_path() . '/sess_' . $id)) {
+        return false;
+    }
+    nordvik_sso_begin($req);
+    return true;
 }
 
 /** The safe sign-in: a new session id first, so an id known before the sign-in is worth nothing after it. */
@@ -151,8 +178,9 @@ function nordvik_counter_file(string $scope): string
 }
 
 /**
- * Runs `$fn` on a scope's failures (key => list of unix times) under a lock, and writes back what it
- * returns when `$write`. Keys are stored with a `k:` prefix, so a numeric key stays a string.
+ * Runs `$fn` on a scope's failures (stored key => list of unix times) under a lock, and writes back
+ * what it returns when `$write`. The new content is encoded before the file is touched, so a failed
+ * encoding throws and leaves the file as it was.
  */
 function nordvik_counter_locked(string $scope, bool $write, Closure $fn): int
 {
@@ -165,9 +193,10 @@ function nordvik_counter_locked(string $scope, bool $write, Closure $fn): int
         $data = json_decode((string) stream_get_contents($handle), true);
         [$count, $data] = $fn(is_array($data) ? $data : []);
         if ($write) {
+            $json = json_encode($data, JSON_THROW_ON_ERROR);
             ftruncate($handle, 0);
             rewind($handle);
-            fwrite($handle, (string) json_encode($data));
+            fwrite($handle, $json);
             fflush($handle);
         }
         return $count;
@@ -183,39 +212,71 @@ function nordvik_counter_recent(mixed $times, float $since): array
     return is_array($times) ? array_values(array_filter($times, static fn ($t) => is_numeric($t) && $t > $since)) : [];
 }
 
-/** Records a failure for `$key` and returns its failures in the last `$windowSeconds` (this one included). */
+/**
+ * The stored form of a key: 16 hex characters of its SHA-256, whatever was posted (any length, any
+ * bytes), with a `k` in front so it never reads as a number.
+ */
+function nordvik_counter_id(string $key): string
+{
+    return 'k' . substr(hash('sha256', $key), 0, 16);
+}
+
+/**
+ * The stored key that counts `$key`: its own while there is room, else the shared overflow. A key
+ * that is tracked stays tracked until its failures leave the window: new keys never push it out, so
+ * a flood of made-up staff IDs can't reset a real one's lockout. The flood itself shares one bucket,
+ * which fills up fast and is throttled like any key.
+ */
+function nordvik_counter_slot(array $data, string $key): string
+{
+    $id = nordvik_counter_id($key);
+    if (isset($data[$id])) {
+        return $id;
+    }
+    $tracked = count($data) - (isset($data[NORDVIK_COUNTER_OVERFLOW]) ? 1 : 0);
+    return $tracked < NORDVIK_COUNTER_MAX ? $id : NORDVIK_COUNTER_OVERFLOW;
+}
+
+/** Every key's failures inside the window; keys with none are dropped. */
+function nordvik_counter_prune(array $data, float $since): array
+{
+    $kept = [];
+    foreach ($data as $k => $times) {
+        $recent = nordvik_counter_recent($times, $since);
+        if ($recent !== []) {
+            $kept[(string) $k] = $recent;
+        }
+    }
+    return $kept;
+}
+
+/**
+ * Records a failure for `$key` and returns its failures in the last `$windowSeconds` (this one
+ * included), at most NORDVIK_COUNTER_HISTORY. Every write prunes the file to the window, so it holds
+ * only what still counts: at most 500 tracked keys and the overflow, 50 times each (about 400 KB).
+ */
 function nordvik_counter_add(string $scope, string $key, int $windowSeconds): int
 {
-    $now = microtime(true);
+    $now = round(microtime(true), 3);
     $since = $now - $windowSeconds;
     return nordvik_counter_locked($scope, true, static function (array $data) use ($key, $now, $since): array {
-        // Prune every key to the window, so the file holds only what still counts.
-        $kept = [];
-        foreach ($data as $k => $times) {
-            $recent = nordvik_counter_recent($times, $since);
-            if ($recent !== []) {
-                $kept[$k] = $recent;
-            }
-        }
-        $id = 'k:' . $key;
-        $mine = $kept[$id] ?? [];
-        unset($kept[$id]);
-        $mine[] = $now;
-        // The newest key goes last; the keys failed longest ago go first once there are too many.
-        $kept[$id] = array_slice($mine, -NORDVIK_COUNTER_MAX);
-        if (count($kept) > NORDVIK_COUNTER_MAX) {
-            uasort($kept, static fn (array $a, array $b) => end($a) <=> end($b));
-            $kept = array_slice($kept, -NORDVIK_COUNTER_MAX, null, true);
-        }
-        return [count($kept[$id]), $kept];
+        $kept = nordvik_counter_prune($data, $since);
+        $slot = nordvik_counter_slot($kept, $key);
+        $times = $kept[$slot] ?? [];
+        $times[] = $now;
+        $kept[$slot] = array_slice($times, -NORDVIK_COUNTER_HISTORY);
+        return [count($kept[$slot]), $kept];
     });
 }
 
-/** `$key`'s failures in the last `$windowSeconds`. */
+/** `$key`'s failures in the last `$windowSeconds` (the overflow's, if `$key` would count there). */
 function nordvik_counter_count(string $scope, string $key, int $windowSeconds): int
 {
     $since = microtime(true) - $windowSeconds;
-    return nordvik_counter_locked($scope, false, static fn (array $data): array => [count(nordvik_counter_recent($data['k:' . $key] ?? [], $since)), $data]);
+    return nordvik_counter_locked($scope, false, static function (array $data) use ($key, $since): array {
+        $kept = nordvik_counter_prune($data, $since);
+        return [count($kept[nordvik_counter_slot($kept, $key)] ?? []), $data];
+    });
 }
 
 /**
@@ -230,9 +291,10 @@ function nordvik_counter_count(string $scope, string $key, int $windowSeconds): 
 function nordvik_sso_handler(Closure $throttle, Closure $failed): Closure
 {
     return static function (Request $req) use ($throttle, $failed): Response {
-        nordvik_sso_begin($req);
+        // A session only for a cookie that names one; the sign-in starts a new one.
+        $active = nordvik_sso_resume($req);
         $base = $req->base();
-        $staff = nordvik_sso_staff();
+        $staff = $active ? nordvik_sso_staff() : null;
         if ($req->path === 'sso/login' && $req->method === 'POST') {
             [$name, $secret] = array_map(static fn (string $f) => is_string($req->form[$f] ?? null) ? $req->form[$f] : '', NORDVIK_SSO_FIELDS);
             $refusal = $throttle($req, $name);
@@ -243,6 +305,9 @@ function nordvik_sso_handler(Closure $throttle, Closure $failed): Closure
             if ($account === null) {
                 $failed($req, $name);
                 return nordvik_sso_login_page($req, 'Wrong staff ID or password.');
+            }
+            if (!$active) {
+                nordvik_sso_begin($req);
             }
             nordvik_sso_complete($account);
             return nordvik_redirect($base);

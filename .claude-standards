@@ -187,6 +187,14 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   requires a file the runbooks folder lists, and refuses a symlink or a `realpath` outside
 #   `NORDVIK_RUNBOOKS . '/'`; runbooks.php (the page, the read, the 14-line cap) is safe in every mode.
 #   The proof is /etc/passwd of the read-only image: no real secret.
+# - targets/portal/src/variants/csrf-get/{vulnerable,naive}.ts: Account's e-invoice address changes on
+#   a GET (`account/einvoice?email=…`), so any page Erik opens can change it with an <img>; his
+#   SameSite=Lax cookie goes because the attacker's 127.0.0.1:8091 is the same site as the portal.
+#   Naive refuses a foreign Referer but lets a missing one through (`r &&`), and the decoy's
+#   referrerpolicy="no-referrer" sends none (A01 csrf-get, CWE-352). Semgrep (p/default,
+#   --disable-nosem) reports none, so the nosemgrep comments are bare. The routes are in einvoice.ts,
+#   switched by the mode's `change`; fixed.ts (`change: "post"`) changes nothing on GET and needs the
+#   session's token (`sameToken`, timingSafeEqual) and the exact Origin (`checkOrigin`).
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

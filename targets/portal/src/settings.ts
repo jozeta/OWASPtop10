@@ -1,6 +1,7 @@
 // The customer's Account page: where e-invoices and refunds go, and who may see their invoices. It
-// holds the page, its safe queries and the Origin check the fixed CSRF modes use. Ordinary, safe code:
+// holds the page, its safe queries and the Origin and token checks the fixed CSRF modes use. Ordinary, safe code:
 // each CSRF lesson supplies its own form for one section, and the lesson is in that form's handler.
+import { timingSafeEqual } from "node:crypto";
 import type { Request } from "express";
 import type { PortalDeps } from "./variants/index.ts";
 import { html, portal } from "./views.ts";
@@ -77,4 +78,15 @@ export function checkOrigin(req: Request, ctx: PortalDeps): boolean {
   const ok = origin === PORTAL_ORIGIN;
   ctx.trace({ variant: ctx.variant, mode: ctx.mode, kind: "note", detail: `origin: ${origin ?? "none"} → ${ok ? "allowed" : "refused"}` });
   return ok;
+}
+
+/**
+ * Whether a submitted CSRF token is the session's: compared in constant time (`timingSafeEqual`), after
+ * a length check, which `timingSafeEqual` needs and which says nothing about the secret but its length.
+ * An empty token never matches.
+ */
+export function sameToken(sent: string, expected: string): boolean {
+  const a = Buffer.from(sent);
+  const b = Buffer.from(expected);
+  return a.length > 0 && a.length === b.length && timingSafeEqual(a, b);
 }

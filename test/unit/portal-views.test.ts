@@ -123,3 +123,14 @@ test("widget: a mode's load runs inside the script, which renders without HTML s
   assert.doesNotMatch(script, /innerHTML|insertAdjacentHTML|document\.write/);
   assert.doesNotMatch(script, /\.filter\(/, "the shared part never filters: only a mode's load may");
 });
+
+test("sameToken: only the exact token matches, and an empty one never does", async () => {
+  const { sameToken } = await import("../../targets/portal/src/settings.ts");
+  const token = "a".repeat(64);
+  assert.equal(sameToken(token, token), true);
+  assert.equal(sameToken("b".repeat(64), token), false);
+  assert.equal(sameToken(token.slice(0, 63), token), false, "a shorter token, without timingSafeEqual throwing");
+  assert.equal(sameToken(`${token}a`, token), false);
+  assert.equal(sameToken("", ""), false);
+  assert.equal(sameToken("", token), false);
+});

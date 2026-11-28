@@ -80,6 +80,18 @@ const NO_DOCUMENT: Step["shows"] & object = { selector: "p.alert", text: /We cou
 const VPN: Step["shows"] & object = { selector: "pre.document", text: /VPN setup/ };
 const NO_RUNBOOK: Step["shows"] & object = { selector: "p.alert", text: /We couldn't find that runbook\./ };
 
+/**
+ * csrf-get: Erik signs in in the frame, then the Demo step's attacker pages open in it, in page order:
+ * [0] the decoy (Vulnerable), [1] the decoy and [2] the no-referrer decoy (Naive), [3] the decoy
+ * (Fixed). The decoy's note shows once its <img> has loaded, so the forged request has gone out before
+ * the next step. Victim link [4] is the email's link under Fixed, which only asks.
+ */
+const ERIK: Step = { fill: { customer: "erik.lund", secret: "lingonberry-2021" }, submit: "button[type=submit]", shows: ERIK_IN };
+const DECOY = (n: number): Step => ({ openAttacker: n, shows: { selector: "#thanks", text: /Thanks for visiting!/ } });
+const EINVOICES_TO = (email: RegExp): Step => ({ goto: "account", shows: { selector: 'section[aria-label="E-invoices"] p', text: email } });
+const ATTACKERS = /^E-invoices go to billing@nordvik-outlet\.example\.$/;
+const ERIKS = /^E-invoices go to erik\.lund@nordvik\.example\.$/;
+
 /** One table for the A01 lessons: each variant task adds its rows. Every case starts from the seed. */
 const CASES: A01Case[] = [
   {
@@ -363,6 +375,42 @@ const CASES: A01Case[] = [
       { submit: 'ul.documents a:has-text("Printer reset")', shows: { selector: "pre.document", text: /Clear print queue/ } },
     ],
     landing: { selector: 'ul.documents a[aria-current="page"]', text: /Printer reset/ },
+  },
+  {
+    variant: "csrf-get",
+    target: "portal",
+    mode: "vulnerable",
+    steps: [ERIK, DECOY(0), EINVOICES_TO(ATTACKERS)],
+    landing: { selector: 'section[aria-label="E-invoices"] p', text: ATTACKERS },
+    trace: [/^referer: http:\/\/127\.0\.0\.1:8091\/$/],
+  },
+  {
+    variant: "csrf-get",
+    target: "portal",
+    mode: "naive",
+    steps: [ERIK, DECOY(1), EINVOICES_TO(ERIKS), DECOY(2), EINVOICES_TO(ATTACKERS)],
+    landing: { selector: 'section[aria-label="E-invoices"] p', text: ATTACKERS },
+    trace: [/^referer: http:\/\/127\.0\.0\.1:8091\/ → refused$/, /^referer: none → allowed$/],
+  },
+  {
+    variant: "csrf-get",
+    target: "portal",
+    mode: "fixed",
+    steps: [ERIK, DECOY(3), EINVOICES_TO(ERIKS), { openLink: 4, shows: { selector: "h1", text: /^Send your e-invoices to billing@nordvik-outlet\.example\?$/ } }],
+    landing: { selector: "form button[type=submit]", text: /^Confirm$/ },
+  },
+  {
+    variant: "csrf-get",
+    target: "portal",
+    mode: "fixed",
+    name: "Erik saves a new address with the Account page's own form",
+    steps: [
+      ERIK,
+      { submit: 'nav a:has-text("Account")', shows: { selector: 'section[aria-label="E-invoices"] p', text: ERIKS } },
+      { fill: { email: "erik.invoices@nordvik.example" }, submit: 'section[aria-label="E-invoices"] button[type=submit]', shows: { selector: 'section[aria-label="E-invoices"] p', text: /^E-invoices go to erik\.invoices@nordvik\.example\.$/ } },
+    ],
+    landing: { selector: 'section[aria-label="E-invoices"] p', text: /erik\.invoices@nordvik\.example/ },
+    trace: [/^origin: http:\/\/127\.0\.0\.1:8082 → allowed$/],
   },
 ];
 

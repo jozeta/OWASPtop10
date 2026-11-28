@@ -6,14 +6,15 @@ body { margin: 0; color: var(--ink); background: #fff; font: 15px/1.45 system-ui
 .top { display: flex; align-items: baseline; gap: .8rem; padding: .7rem max(1rem, env(safe-area-inset-left)); background: var(--ink); color: #fff; }
 .logo { font-weight: 800; letter-spacing: .04em; }
 .tag { color: #c9d3cf; font-size: .85rem; }
-main { max-width: 40rem; padding: .8rem max(1rem, env(safe-area-inset-left)); }
+main { max-width: 40rem; padding: .7rem max(1rem, env(safe-area-inset-left)); }
 h1 { margin: 0 0 .3rem; font-size: 1.25rem; color: var(--sale); }
 .lead { margin: 0 0 .6rem; color: var(--muted); }
-.deals { list-style: none; margin: 0; padding: 0; }
-.deals li { display: flex; gap: .8rem; align-items: baseline; padding: .35rem 0; border-bottom: 1px solid var(--line); }
-.item { flex: 1; font-weight: 600; }
+/* The deals side by side, as cards (one per row on a phone): the page fits the Victim pane with its note shown. */
+.deals { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .5rem; }
+.deals li { display: flex; flex-wrap: wrap; gap: 0 .6rem; align-items: baseline; padding: .35rem .6rem; border: 1px solid var(--line); border-radius: .4rem; }
+.item { flex: 1 0 100%; font-weight: 600; }
 .was { color: var(--muted); text-decoration: line-through; font-size: .85rem; }
 .now { color: var(--sale); font-weight: 700; font-variant-numeric: tabular-nums; }
-.thanks { margin: .7rem 0 0; padding: .4rem .7rem; border-radius: .4rem; background: var(--soft); }
+.thanks { margin: .5rem 0 0; padding: .3rem .7rem; border-radius: .4rem; background: var(--soft); }
 .thanks[hidden] { display: none; }
 img[width="1"] { position: absolute; }

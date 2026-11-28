@@ -40,7 +40,11 @@ effect at the next sign-in), then on the intranet `path-traversal` (`path-traver
 Policies joins `?doc=` onto the policies folder; naive's `.txt` check still lets
 `../hr-restricted/salaries-2026.txt` through), then `path-traversal-filter`
 (`path-traversal/filter-bypass.md`: IT → Runbooks strips `../` once, so `....//` survives; naive
-strips in a loop but rawurldecodes after it, so `%252e%252e%252f` becomes `../` too late), the rest of A01 follows its plan; `sqli-time-blind` and
+strips in a loop but rawurldecodes after it, so `%252e%252e%252f` becomes `../` too late), then the
+first CSRF lesson, `csrf-get` (`csrf/get-action.md`: Account's e-invoice address changes on a GET, so the
+attacker's `<img>` on 8091 changes it with Erik's `Lax` cookie, the same site; naive refuses a foreign
+`Referer` but not a missing one, `referrerpolicy="no-referrer"`; fixed's GET only asks, the POST needs the
+session's token, `sameToken` in `settings.ts`, and the exact `Origin`), the rest of A01 follows its plan; `sqli-time-blind` and
 `sqli-stacked-rce` are paused for the owner's decision, and so are the SSTI lesson (`ssti-twig`) and the
 reverse shell (`cmdi-reverse-shell`): A03 has four lessons paused for the owner (docs/backlog.md).
 Next: the owner's decision on those four, then one plan per category in the spec's order.

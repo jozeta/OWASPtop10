@@ -2,6 +2,9 @@ import type { Router } from "express";
 import type pg from "pg";
 import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
+import { fixed as csrfGetFixed } from "./csrf-get/fixed.ts";
+import { naive as csrfGetNaive } from "./csrf-get/naive.ts";
+import { vulnerable as csrfGetVulnerable } from "./csrf-get/vulnerable.ts";
 import { fixed as forcedFixed } from "./forced-browsing/fixed.ts";
 import { naive as forcedNaive } from "./forced-browsing/naive.ts";
 import { vulnerable as forcedVulnerable } from "./forced-browsing/vulnerable.ts";
@@ -45,4 +48,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "missing-function-check": { vulnerable: missingFunctionVulnerable, naive: missingFunctionNaive, fixed: missingFunctionFixed },
   "forced-browsing": { vulnerable: forcedVulnerable, naive: forcedNaive, fixed: forcedFixed },
   "mass-assignment": { vulnerable: massVulnerable, naive: massNaive, fixed: massFixed },
+  "csrf-get": { vulnerable: csrfGetVulnerable, naive: csrfGetNaive, fixed: csrfGetFixed },
 };

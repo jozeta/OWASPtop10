@@ -71,6 +71,21 @@ function nordvik_variants(): array
     return $variants ??= require __DIR__ . '/variants.php';
 }
 
+function nordvik_server_error(string $base): Response
+{
+    $main = '<h1>Something went wrong</h1>
+<p>The intranet could not show this page.</p>
+<p><a href="' . nordvik_e($base) . '">Back to the directory</a></p>';
+    return new Response(500, nordvik_page('Error', '', $main, $base));
+}
+
+/** The handler a mode file returns, or null when the file returns anything but a Closure. */
+function nordvik_handler(string $file): ?Closure
+{
+    $handler = require $file;
+    return $handler instanceof Closure ? $handler : null;
+}
+
 function nordvik_route(string $uri, string $method): Response
 {
     $path = parse_url($uri, PHP_URL_PATH);
@@ -100,6 +115,9 @@ function nordvik_route(string $uri, string $method): Response
         parse_str($queryString, $query);
     }
     $form = $method === 'POST' ? $_POST : [];
-    $handler = require $file;
+    $handler = nordvik_handler($file);
+    if ($handler === null) {
+        return nordvik_server_error($base);
+    }
     return $handler(new Request($variant, $mode, $rest, $method, $query, $form));
 }

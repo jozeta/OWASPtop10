@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, compose, getPage } from "./helpers.ts";
+import { ORIGINS, compose, getPage, intranetExec } from "./helpers.ts";
 
 // The intranet's plumbing: one front controller, routes per variant and mode, the staff layout,
 // frame.js and the trace helper. Each lesson adds its own stack test.
@@ -63,4 +63,23 @@ test("the trace helper swallows errors when the presenter can't be reached", asy
   const r = await compose("exec", "-T", "-e", "TRACE_ENDPOINT=http://10.68.0.10:1/api/trace", "intranet", "php", "-r", code);
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.stdout.trim(), "DONE NULL");
+});
+
+test("a mode file that does not return a Closure is a plain 500 page without a trace", async () => {
+  const code = [
+    "require '/var/www/src/app.php';",
+    "file_put_contents('/tmp/not-a-closure.php', '<?php return 1;');",
+    "$r = nordvik_handler('/tmp/not-a-closure.php');",
+    "echo json_encode(['handler' => $r === null]);",
+    "$e = nordvik_server_error('/');",
+    'echo "\\n" . $e->status . "\\n" . $e->body;',
+    "unlink('/tmp/not-a-closure.php');",
+  ].join(" ");
+  const r = await intranetExec(code);
+  assert.equal(r.code, 0, r.stderr);
+  const [first, status, ...body] = r.stdout.split("\n");
+  assert.equal(first, '{"handler":true}');
+  assert.equal(status, "500");
+  assert.match(body.join("\n"), /Something went wrong/);
+  assert.doesNotMatch(body.join("\n"), /not-a-closure|Stack trace|#0/);
 });

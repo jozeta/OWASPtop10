@@ -1,17 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { extname, join } from "node:path";
 
 // CLAUDE.md: "Why quotes the exact flawed line, Fix centres on the real diff". Every line of a
-// ```ts fence under "## Why" must appear byte-for-byte in the variant's vulnerable.ts, and every
-// line of one under "## Fix" in its fixed.ts: a Fix quote that only exists in the vulnerable file
+// ```ts fence under "## Why" must appear byte-for-byte in the variant's vulnerable.*, and every
+// line of one under "## Fix" in its fixed.*: a Fix quote that only exists in the vulnerable file
 // (or the other way round) fails.
 const ROOT = new URL("../../", import.meta.url).pathname;
-const QUOTED_FROM = { Why: "vulnerable.ts", Fix: "fixed.ts" } as const;
+const QUOTED_FROM = { Why: "vulnerable", Fix: "fixed" } as const;
+const FENCE_LANGUAGES: Record<string, string> = { ".ts": "ts", ".php": "php" };
 
 function lessons(dir: string): string[] {
-  return readdirSync(join(ROOT, "content/A03", dir)).map((f) => join(ROOT, "content/A03", dir, f));
+  const path = join(ROOT, "content/A03", dir);
+  return existsSync(path) ? readdirSync(path).map((f) => join(path, f)) : [];
 }
 
 /** The body of the `## <name>` step, up to the next `## ` heading. */
@@ -23,22 +25,60 @@ function step(text: string, name: string): string {
   return end < 0 ? rest : rest.slice(0, end);
 }
 
-for (const file of [...lessons("sql-injection"), ...lessons("nosql-injection"), ...lessons("xss")]) {
-  test(`${file.split("/content/")[1]}: Why quotes vulnerable.ts and Fix quotes fixed.ts, line for line`, () => {
+/**
+ * The problems of one lesson's quotes against the variant's source directory (`vulnerable.*`,
+ * `fixed.*`): the extension of `vulnerable.*` decides the fence language (`ts`, `php`). Empty when fine.
+ */
+export function checkLessonQuotes(lessonText: string, sourceDir: string): string[] {
+  const problems: string[] = [];
+  const files = readdirSync(sourceDir);
+  for (const [name, mode] of Object.entries(QUOTED_FROM)) {
+    const vulnerable = files.find((f) => f.startsWith("vulnerable."));
+    const ext = vulnerable ? extname(vulnerable) : "";
+    const language = FENCE_LANGUAGES[ext];
+    const sourceFile = files.find((f) => f.startsWith(`${mode}.`) && extname(f) === ext);
+    if (!language || !sourceFile) {
+      problems.push(`${name}: no vulnerable.ts/.php and ${mode} file in ${sourceDir}`);
+      continue;
+    }
+    const code = readFileSync(join(sourceDir, sourceFile), "utf8");
+    const fences = [...step(lessonText, name).matchAll(new RegExp(`^\`\`\`${language}\\n([\\s\\S]*?)^\`\`\``, "gm"))].map((m) => m[1]!);
+    if (fences.length < 1) problems.push(`${name} has no ${language} fence`);
+    for (const fence of fences) {
+      for (const line of fence.split("\n")) {
+        const l = line.trim();
+        if (l === "" || l.startsWith("//")) continue;
+        if (!code.includes(l)) problems.push(`${name} quotes a line that is not in ${sourceFile}: ${l}`);
+      }
+    }
+  }
+  return problems;
+}
+
+test("checkLessonQuotes: a php Fix quote that only exists in fixed.php passes, in Why it is reported", () => {
+  const dir = join(ROOT, "test/fixtures/lesson-quotes/php");
+  const lesson = (why: string) =>
+    `## Why\n\n\`\`\`php\n${why}\n\`\`\`\n\n## Fix\n\n\`\`\`php\n$out = shell_exec("ping " . escapeshellarg($host));\n\`\`\`\n\n## Recap\n`;
+  assert.deepEqual(checkLessonQuotes(lesson('$out = shell_exec("ping " . $host);'), dir), []);
+  const problems = checkLessonQuotes(lesson('$out = shell_exec("ping " . escapeshellarg($host));'), dir);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0]!, /^Why quotes a line that is not in vulnerable\.php/);
+  // a Fix quote that only exists in vulnerable.php is reported too
+  const swapped = `## Why\n\n\`\`\`php\n$out = shell_exec("ping " . $host);\n\`\`\`\n\n## Fix\n\n\`\`\`php\n$out = shell_exec("ping " . $host);\n\`\`\`\n`;
+  assert.match(checkLessonQuotes(swapped, dir)[0]!, /^Fix quotes a line that is not in fixed\.php/);
+});
+
+for (const file of [
+  ...lessons("sql-injection"),
+  ...lessons("nosql-injection"),
+  ...lessons("xss"),
+  ...lessons("command-injection"),
+  ...lessons("ssti"),
+]) {
+  test(`${file.split("/content/")[1]}: Why quotes vulnerable.* and Fix quotes fixed.*, line for line`, () => {
     const text = readFileSync(file, "utf8");
     const source = /^source:\s*(\S+)/m.exec(text)?.[1];
     assert.ok(source, "front matter has source");
-    for (const [name, sourceFile] of Object.entries(QUOTED_FROM)) {
-      const code = readFileSync(join(ROOT, "targets", source, sourceFile), "utf8");
-      const fences = [...step(text, name).matchAll(/^```ts\n([\s\S]*?)^```/gm)].map((m) => m[1]!);
-      assert.ok(fences.length >= 1, `${name} has a ts fence`);
-      for (const fence of fences) {
-        for (const line of fence.split("\n")) {
-          const l = line.trim();
-          if (l === "" || l.startsWith("//")) continue;
-          assert.ok(code.includes(l), `${name} quotes a line that is not in ${source}/${sourceFile}: ${l}`);
-        }
-      }
-    }
+    assert.deepEqual(checkLessonQuotes(text, join(ROOT, "targets", source)), []);
   });
 }

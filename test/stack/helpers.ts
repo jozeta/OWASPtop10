@@ -128,6 +128,16 @@ export async function clearCollector(): Promise<void> {
   await inAttacker([": > ~/collector.log"]);
 }
 
+/** Runs PHP code in the intranet container (`php -r`; the code has no `<?php` tag). */
+export async function intranetExec(code: string): Promise<{ code: number; stdout: string; stderr: string }> {
+  return compose("exec", "-T", "intranet", "php", "-r", code);
+}
+
+/** Removes the files the intranet lessons' demos leave under /tmp/archives. */
+export async function clearIntranetTmp(): Promise<void> {
+  await compose("exec", "-T", "intranet", "sh", "-c", "rm -rf /tmp/archives");
+}
+
 /** Runs a statement in the portal's Postgres over its local socket (unaligned, tuples only). */
 export async function portalSql(sql: string): Promise<string> {
   const r = await compose("exec", "-T", "postgres", "psql", "-h", "/var/run/postgresql", "-U", "postgres", "-d", "nordvik", "-At", "-c", sql);

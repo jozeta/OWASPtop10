@@ -53,35 +53,67 @@ test("service and all scopes send their services in database-first order", async
   );
 });
 
-test("Reset everything also restarts the victim bot, after the shop it visits; no lesson reset does", async () => {
+const TARGETS = ["mysql", "mongo", "shop", "postgres", "portal", "intranet"];
+const bodies = (f: ReturnType<typeof fakeFetch>) => f.resetCalls().map((c) => JSON.parse(String(c.init?.body)) as unknown);
+
+test("Reset everything restarts the targets first, then the victim bot in its own call; no lesson reset does", async () => {
   const config = loadConfig({}, ROOT_PACKAGE_JSON);
   assert.deepEqual(config.resetAllAlso, ["victim"]);
   assert.ok(!config.services.some((s) => s.name === "victim" || s.resetWith.includes("victim")), "the victim is no lesson's reset target");
-  const f = fakeFetch();
-  const reset = createResetClient(RESETTER, config.services, catalog, f.impl, { ...FAST, alsoOnAll: config.resetAllAlso });
-  await reset({ kind: "variant", id: "sqli-auth-bypass" });
-  assert.deepEqual(await reset({ kind: "all" }), { restarted: ["mysql", "mongo", "shop", "postgres", "portal", "intranet", "victim"] });
-  assert.deepEqual(
-    f.resetCalls().map((c) => JSON.parse(String(c.init?.body))),
-    [{ services: ["mysql", "mongo", "shop"] }, { services: ["mysql", "mongo", "shop", "postgres", "portal", "intranet", "victim"] }],
-  );
-});
-
-test("Reset everything also waits for the victim bot's health, and fails if it never answers", async () => {
-  const config = loadConfig({}, ROOT_PACKAGE_JSON);
   const alsoHealth = presenterProbes(config, ["victim"]);
-  const healthUrl = alsoHealth[0]!.healthUrl;
   const f = fakeFetch();
   const reset = createResetClient(RESETTER, config.services, catalog, f.impl, { ...FAST, alsoOnAll: config.resetAllAlso, alsoHealth });
-  await reset({ kind: "all" });
-  assert.ok(f.calls.some((c) => c.url === healthUrl), "polls the victim's health");
-  const down = fakeFetch({ healthy: (url) => url !== healthUrl });
-  const resetDown = createResetClient(RESETTER, config.services, catalog, down.impl, { ...FAST, alsoOnAll: config.resetAllAlso, alsoHealth });
-  await assert.rejects(resetDown({ kind: "all" }), (err: unknown) => (err as { status?: number }).status === 502 && /Victim|victim/.test((err as Error).message));
-  // A lesson reset never waits for the victim.
-  const f2 = fakeFetch({ healthy: (url) => url !== healthUrl });
+  await reset({ kind: "variant", id: "sqli-auth-bypass" });
+  assert.deepEqual(await reset({ kind: "all" }), { restarted: [...TARGETS, "victim"] });
+  assert.deepEqual(bodies(f), [{ services: ["mysql", "mongo", "shop"] }, { services: TARGETS }, { services: ["victim"] }]);
+  assert.ok(f.calls.some((c) => c.url === alsoHealth[0]!.healthUrl), "polls the victim's health");
+});
+
+test("CR3: a victim that isn't running is skipped: the targets reset, and a note says so", async () => {
+  const config = loadConfig({}, ROOT_PACKAGE_JSON);
+  const alsoHealth = presenterProbes(config, ["victim"]);
+  const f = fakeFetch({ healthy: (url) => url !== alsoHealth[0]!.healthUrl });
+  const reset = createResetClient(RESETTER, config.services, catalog, f.impl, { ...FAST, alsoOnAll: config.resetAllAlso, alsoHealth });
+  const result = await reset({ kind: "all" });
+  assert.deepEqual(result.restarted, TARGETS);
+  assert.match(result.note ?? "", /victim bot wasn't running/);
+  assert.deepEqual(bodies(f), [{ services: TARGETS }], "the victim is never asked for");
+  // A lesson reset never looks at the victim.
+  const f2 = fakeFetch({ healthy: (url) => url !== alsoHealth[0]!.healthUrl });
   const lesson = createResetClient(RESETTER, config.services, catalog, f2.impl, { ...FAST, alsoOnAll: config.resetAllAlso, alsoHealth });
-  await lesson({ kind: "variant", id: "sqli-auth-bypass" });
+  assert.deepEqual(await lesson({ kind: "variant", id: "sqli-auth-bypass" }), { restarted: ["mysql", "mongo", "shop"] });
+  assert.ok(!f2.calls.some((c) => c.url === alsoHealth[0]!.healthUrl));
+});
+
+test("CR3: a victim restart that is refused or never comes back is a note; the targets' reset still succeeds", async () => {
+  const config = loadConfig({}, ROOT_PACKAGE_JSON);
+  const alsoHealth = presenterProbes(config, ["victim"]);
+  const opts = { ...FAST, alsoOnAll: config.resetAllAlso, alsoHealth };
+  const refused = fakeFetch({ resetter: (b) => ((b as { services: string[] }).services.includes("victim") ? Response.json({ error: "not resettable: victim" }, { status: 404 }) : Response.json({ restarted: (b as { services: string[] }).services })) });
+  const r1 = await createResetClient(RESETTER, config.services, catalog, refused.impl, opts)({ kind: "all" });
+  assert.deepEqual(r1.restarted, TARGETS);
+  assert.match(r1.note ?? "", /victim bot couldn't be restarted: not resettable: victim/);
+  // Healthy before its restart, never after it.
+  let victimRestarted = false;
+  const stuck = fakeFetch({
+    resetter: (b) => {
+      if ((b as { services: string[] }).services.includes("victim")) victimRestarted = true;
+      return Response.json({ restarted: (b as { services: string[] }).services });
+    },
+    healthy: (url) => url !== alsoHealth[0]!.healthUrl || !victimRestarted,
+  });
+  const r2 = await createResetClient(RESETTER, config.services, catalog, stuck.impl, opts)({ kind: "all" });
+  assert.deepEqual(r2.restarted, [...TARGETS, "victim"]);
+  assert.match(r2.note ?? "", /victim bot not healthy/);
+});
+
+test("CR3: when the targets' reset fails, Reset everything fails and the victim is left alone", async () => {
+  const config = loadConfig({}, ROOT_PACKAGE_JSON);
+  const alsoHealth = presenterProbes(config, ["victim"]);
+  const f = fakeFetch({ resetter: () => Response.json({ error: "boom" }, { status: 502 }) });
+  const reset = createResetClient(RESETTER, config.services, catalog, f.impl, { ...FAST, alsoOnAll: config.resetAllAlso, alsoHealth });
+  await assert.rejects(reset({ kind: "all" }), (err: unknown) => (err as { status?: number }).status === 502 && /boom/.test((err as Error).message));
+  assert.deepEqual(bodies(f), [{ services: TARGETS }]);
 });
 
 test("two overlapping calls: the second rejects with status 409", async () => {

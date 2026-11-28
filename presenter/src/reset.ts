@@ -36,6 +36,8 @@ function isUndiciTimeout(err: unknown): boolean {
 
 export interface ResetResult {
   restarted: string[];
+  /** What "Reset everything" could not do for its extras (the victim bot); the targets reset fine. */
+  note?: string;
 }
 
 /** `status` is the HTTP status the presenter should answer with (400, 409, 502 or 504). */
@@ -53,9 +55,12 @@ export interface ResetClientOptions {
   pollMs?: number;
   /** How long the resetter itself may take (default RESET_BUDGET_PER_SERVICE_MS per restarted service). */
   requestTimeoutMs?: number;
-  /** Extra containers the "all" scope restarts last (the victim bot), in this order. */
+  /**
+   * Extra containers the "all" scope restarts after the targets, in a call of their own (the victim
+   * bot): best effort, so a missing or broken victim never fails the targets' reset.
+   */
   alsoOnAll?: string[];
-  /** Health probes the "all" scope also waits for (the victim bot), so "done" means it is back. */
+  /** Their health probes: probed first (skip when down), then waited for after the restart. */
   alsoHealth?: (Probe & { label?: string })[];
 }
 
@@ -109,9 +114,8 @@ export function createResetClient(
     }
   }
 
-  async function run(targets: ServiceInfo[], extra: string[], extraHealth: Probe[]): Promise<ResetResult> {
-    // Databases before the apps that use them, then the extras; the resetter restarts in this order.
-    const names = [...new Set([...targets.flatMap((t) => [...t.resetWith, t.name]), ...extra])];
+  /** One POST /reset for `names`, in that order; resolves with what the resetter restarted. */
+  async function restart(names: string[]): Promise<string[]> {
     const signal = AbortSignal.timeout(opts.requestTimeoutMs ?? resetBudgetMs(names.length));
     let res: Response;
     try {
@@ -139,7 +143,37 @@ export function createResetClient(
     if (!Array.isArray(restarted) || !restarted.every((s) => typeof s === "string")) {
       throw new ResetError(502, "the resetter sent an unexpected answer");
     }
-    await waitHealthy([...targets, ...extraHealth]);
+    return restarted as string[];
+  }
+
+  async function run(targets: ServiceInfo[]): Promise<ResetResult> {
+    // Databases before the apps that use them; the resetter restarts in this order.
+    const restarted = await restart([...new Set(targets.flatMap((t) => [...t.resetWith, t.name]))]);
+    await waitHealthy(targets);
+    return { restarted };
+  }
+
+  /**
+   * "Reset everything"'s extras (the victim bot), after the targets and best effort (CR3): skipped
+   * when its probe already fails, and any failure is a note, never the reset's outcome.
+   */
+  async function extras(names: string[], health: (Probe & { label?: string })[]): Promise<{ restarted: string[]; note?: string }> {
+    if (names.length === 0) return { restarted: [] };
+    const what = names.map((n) => (n === "victim" ? "the victim bot" : n)).join(", ");
+    const before = await checkServices(health, fetchImpl);
+    if (health.some((h) => before[h.name] !== true)) return { restarted: [], note: `${what} wasn't running, so it was not restarted` };
+    let restarted: string[];
+    try {
+      restarted = await restart(names);
+    } catch (err) {
+      const reason = (err instanceof Error ? err.message : "failed").replace(/^the resetter refused: /, "");
+      return { restarted: [], note: `${what} couldn't be restarted: ${reason}` };
+    }
+    try {
+      await waitHealthy(health);
+    } catch {
+      return { restarted, note: `${what} not healthy ${Math.round(healthTimeoutMs / 1000)} s after the reset` };
+    }
     return { restarted };
   }
 
@@ -148,8 +182,10 @@ export function createResetClient(
     if (running) throw new ResetError(409, "Already resetting");
     running = true;
     try {
-      const all = scope.kind === "all";
-      return await run(targets, all ? (opts.alsoOnAll ?? []) : [], all ? (opts.alsoHealth ?? []) : []);
+      const result = await run(targets);
+      if (scope.kind !== "all") return result;
+      const extra = await extras(opts.alsoOnAll ?? [], opts.alsoHealth ?? []);
+      return { restarted: [...result.restarted, ...extra.restarted], ...(extra.note ? { note: extra.note } : {}) };
     } finally {
       running = false;
     }

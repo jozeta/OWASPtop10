@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, compose, postForm } from "./helpers.ts";
+import { ORIGINS, compose, postForm, waitHealthy } from "./helpers.ts";
 
 const login = `${ORIGINS.shop}/v/sqli-auth-bypass/vulnerable/login`;
 const bypass = () => postForm(login, { customer: "admin' -- -", secret: "x" });
@@ -30,6 +30,26 @@ test("Reset for a variant reseeds its database and target", { timeout: 180_000 }
   assert.equal(res.status, 200, await res.clone().text());
   assert.deepEqual(await res.json(), { restarted: ["mysql", "mongo", "shop"] });
   assert.equal((await bypass()).location, "admin");
+});
+
+test("CR3: Reset everything succeeds with the victim bot stopped, and says it left the victim alone", { timeout: 400_000 }, async () => {
+  const stop = await compose("stop", "victim");
+  assert.equal(stop.code, 0, stop.stderr);
+  try {
+    const res = await fetch(`${ORIGINS.presenter}/api/reset`, {
+      method: "POST",
+      headers: { origin: ORIGINS.presenter, "content-type": "application/json" },
+      body: JSON.stringify({ scope: { kind: "all" } }),
+      signal: AbortSignal.timeout(380_000),
+    });
+    assert.equal(res.status, 200, await res.clone().text());
+    const body = (await res.json()) as { restarted: string[]; note?: string };
+    assert.deepEqual(body.restarted, ["mysql", "mongo", "shop", "postgres", "portal", "intranet"]);
+    assert.match(body.note ?? "", /victim bot wasn't running/);
+  } finally {
+    await compose("start", "victim");
+    await waitHealthy("victim", 120_000);
+  }
 });
 
 test("Reset for an unknown variant is a 400", async () => {

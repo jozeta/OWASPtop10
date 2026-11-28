@@ -15,7 +15,7 @@ source: portal/src/variants/mfa-step-skipped
 ## What
 
 The customer portal's sign-in has two steps again: the password, then a six-digit code the portal
-emails. This time the code can't be guessed (a new code per sign-in, five tries each). But the
+emails. This time the code can't be guessed in one sitting (a new code per sign-in, five tries each). But the
 password step already creates the session and only marks it "code pending", and the pages decide
 for themselves whether that is enough.
 
@@ -131,6 +131,8 @@ const CODE_PAGES = ["/invoices", "/admin"];
 
 - The list holds the pages a sign-in lands on, the ones the developer tested. Account (where refunds
   go) isn't on it, and neither is the next page someone adds.
+- Even the listed pages open as `Invoices` or `invoices/`: the router ignores case and a trailing
+  slash, the list compares exact strings.
 - A list of pages to protect is allow by default: everything not on it is open to a half-finished
   sign-in.
 
@@ -142,16 +144,22 @@ const CODE_PAGES = ["/invoices", "/admin"];
 pending: false,
 ```
 
-- **No session after the password.** The password step keeps a separate pending record (its own
-  cookie, `nordvik_portal_pending`, read only by the code page). The session cookie is set only after
-  the right code, so a half-finished sign-in holds nothing any page could admit.
+- **No session after the password.** With `pending: false`, the shared `two-step.ts` keeps a
+  separate pending record (its own cookie, `nordvik_portal_pending`, read only by the code page) and
+  starts the session only after the right code, with
+  `transport.write(res, base, sessions.create(user));`. A half-finished sign-in holds nothing any page
+  could admit.
 - **Deny by default.** Fixed passes no `gate` and keeps the portal's default, which admits only a
   session with no step pending, on every page at once: invoices, the back office, Account and any page
   added later. There is no list to forget a page in.
-- **The pending record is short-lived and scoped.** It lives as long as the code (ten minutes), is
-  gone after five wrong codes, and is used up by the right one.
+- **The pending record is short-lived and scoped.** It lives as long as the code (ten minutes), the
+  current pending record is gone after five wrong codes (older ones simply expire: only the newest
+  code counts), and the right code uses it up.
+- **The code still needs its limits.** This lesson has no per-customer cap on new codes; the
+  brute-force lesson (Guessing the emailed sign-in code) adds one.
 
-The diff below is the real change between the vulnerable and the fixed code:
+The diff below is the real change between the vulnerable and the fixed code; the rest of the
+mechanism lives in the shared `two-step.ts`:
 
 ## Recap
 

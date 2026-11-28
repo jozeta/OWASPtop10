@@ -120,7 +120,12 @@ test("naive: My invoices asks for the code, Account does not", async () => {
   }
   const account = await getPage(at("naive", "account"), pending);
   assert.equal(account.status, 200);
-  assert.ok(account.text.includes(REFUNDS), account.text);
+  assert.ok(account.text.includes(REFUNDS), account.text);  // Even the listed pages open under another spelling: the router ignores case and a trailing slash.
+  for (const path of ["Invoices", "invoices/"]) {
+    const r = await getPage(at("naive", path), pending);
+    assert.equal(r.status, 200, `${path}: ${r.location}`);
+    assert.ok(r.text.includes(WELCOME), `${path}: ${r.text.slice(0, 200)}`);
+  }
 });
 
 test("fixed: the password step sets no session cookie, and every page sends the attacker to sign in", async () => {

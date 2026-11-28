@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, compose, getPage, intranetExec } from "./helpers.ts";
+import { ORIGINS, compose, getPage, intranetExec, readTrace } from "./helpers.ts";
 
 // The intranet's plumbing: one front controller, routes per variant and mode, the staff layout,
 // frame.js and the trace helper. Each lesson adds its own stack test.
@@ -51,11 +51,15 @@ test("src and data are never served", async () => {
   }
 });
 
-test("the trace helper reaches the presenter (refused while no lesson has the variant)", async () => {
-  const code = `require "/var/www/src/trace.php"; nordvik_trace("cmdi-append","vulnerable","note","probe"); echo "STATUS " . var_export(nordvik_trace_last_status(), true);`;
+test("the trace helper reaches the presenter's trace stream", async () => {
+  const marker = `probe-${Date.now()}`;
+  const code = `require "/var/www/src/trace.php"; nordvik_trace("cmdi-append","vulnerable","note","${marker}"); echo "STATUS " . var_export(nordvik_trace_last_status(), true);`;
   const r = await compose("exec", "-T", "intranet", "php", "-r", code);
   assert.equal(r.code, 0, r.stderr);
-  assert.equal(r.stdout.trim(), "STATUS 400", "the intake answered: unknown variant");
+  assert.match(r.stdout.trim(), /^STATUS 20\d$/, "the intake accepted the event");
+  const event = await readTrace("cmdi-append", (e) => e["kind"] === "note" && e["detail"] === marker);
+  assert.equal(event["service"], "intranet");
+  assert.equal(event["mode"], "vulnerable");
 });
 
 test("the trace helper swallows errors when the presenter can't be reached", async () => {

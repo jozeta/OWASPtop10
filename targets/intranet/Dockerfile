@@ -6,6 +6,15 @@ COPY targets/intranet/zz-nordvik.conf /etc/apache2/conf-available/zz-nordvik.con
 RUN sed -i 's/<VirtualHost \*:80>/<VirtualHost *:8080>/' /etc/apache2/sites-available/000-default.conf \
  && a2enmod headers rewrite \
  && a2enconf zz-nordvik
+# ping is IT's Network check (A03 cmdi-append), the only package added to the image. It runs
+# unprivileged through ICMP datagram sockets (Docker's default ping_group_range), so strip the setuid
+# bit and the file capability the package may set: copying the binary drops its xattr.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends iputils-ping \
+ && rm -rf /var/lib/apt/lists/* \
+ && cp --no-preserve=all /usr/bin/ping /usr/bin/ping.plain \
+ && mv /usr/bin/ping.plain /usr/bin/ping \
+ && chmod 0755 /usr/bin/ping
 COPY targets/intranet/php-nordvik.ini /usr/local/etc/php/conf.d/nordvik.ini
 COPY targets/intranet/www /var/www/html
 # Application code and data live outside the document root so they are never served directly.

@@ -42,8 +42,19 @@ input, select, textarea { min-height: 2.2rem; padding: .3rem .6rem; border: 1px 
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 button { display: inline-flex; align-items: center; min-height: 2.2rem; padding: .3rem 1rem; border: 0; border-radius: .35rem; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
 .alert { margin: 0 0 .6rem; padding: .35rem .7rem; border-radius: .35rem; background: #fbeeec; color: #8a2a1c; }
-/* A tool's real output: at most 14 lines are kept by the server, and the pane never grows past them. */
-.output { margin: 0; padding: .4rem .6rem; max-height: 15.5em; overflow: hidden; border: 1px solid var(--line); border-radius: .35rem; background: var(--soft); font: .75rem/1.1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A tool's real output: at most 14 lines are kept by the server, and the pane never grows past them.
+   It is a flex column packed at the end, so when the frame is too short for all of them the oldest
+   lines are cut at the top and the newest (an injected command's output) stay visible. */
+.output { display: flex; flex-direction: column; justify-content: flex-end; margin: 0; padding: .4rem .6rem; max-height: 15.5em; overflow: hidden; border: 1px solid var(--line); border-radius: .35rem; background: var(--soft); font: .75rem/1.1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Shortcuts under a tool's form (IT's known hosts): one muted line. */
+.known-hosts { display: flex; flex-wrap: wrap; gap: 0 1rem; list-style: none; margin: -.2rem 0 .5rem; padding: 0; font-size: .8rem; color: var(--muted); }
+.known-hosts code { color: var(--ink); }
+/* A page with tool output fills the frame below the top bar, and the output takes what is left. */
+@media (min-width: 601px) {
+  main:has(> .output) { display: flex; flex-direction: column; height: calc(100vh - 2.6rem); }
+  main:has(> .output) > * { flex: none; }
+  main:has(> .output) > .output { flex: 0 1 auto; min-height: 3em; }
+}
 
 /* ---- a phone: the sidebar goes above the content --------------------------------------------- */
 @media (max-width: 600px) {

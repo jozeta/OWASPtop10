@@ -3,4 +3,10 @@ declare(strict_types=1);
 
 // The intranet's lessons: variant id => mode => the mode file, which returns Closure(Request): Response.
 // Each mode is mounted at /v/<variant>/<mode>/.
-return [];
+return [
+    'cmdi-append' => [
+        'vulnerable' => __DIR__ . '/variants/cmdi-append/vulnerable.php',
+        'naive' => __DIR__ . '/variants/cmdi-append/naive.php',
+        'fixed' => __DIR__ . '/variants/cmdi-append/fixed.php',
+    ],
+];

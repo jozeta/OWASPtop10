@@ -3,7 +3,7 @@ import { demoFences, inAttacker, shopSql } from "../stack/helpers.ts";
 import { play } from "./victim-cases.ts";
 import type { Case } from "./victim-cases.ts";
 
-/** One table for every A03 SQL lesson after the first: each variant task adds its rows (the XSS lessons' are in a03-xss.spec.ts). */
+/** One table for every A03 lesson after the first (SQL, NoSQL, command injection): each variant task adds its rows (the XSS lessons' are in a03-xss.spec.ts). */
 const CASES: Case[] = [
   {
     variant: "sqli-error-based",
@@ -79,6 +79,37 @@ const CASES: Case[] = [
     mode: "fixed",
     steps: [{ fill: { member: "erik.lund", code: "4821" }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, Erik Lund/ } }],
     landing: { selector: "h1", text: /Welcome back, Erik Lund/ },
+  },
+  {
+    variant: "cmdi-append",
+    target: "intranet",
+    mode: "vulnerable",
+    steps: [
+      { fill: { host: "10.68.0.11; id" }, submit: "button[type=submit]", shows: { selector: ".output", text: /uid=33\(www-data\)/ } },
+      // The longest output the lesson shows: two ping replies and their summary, then hostname.
+      { fill: { host: "10.68.0.11 && hostname" }, submit: "button[type=submit]", shows: { selector: ".output", text: /rtt min/ } },
+      { fill: { host: "10.68.0.11; id" }, submit: "button[type=submit]", shows: { selector: ".output", text: /uid=33\(www-data\)/ } },
+    ],
+    landing: { selector: ".output", text: /uid=33\(www-data\)/ },
+  },
+  {
+    variant: "cmdi-append",
+    target: "intranet",
+    mode: "naive",
+    steps: [
+      { fill: { host: "10.68.0.11; id" }, submit: "button[type=submit]", shows: { selector: ".alert", text: /characters we don't allow/ } },
+      // The lesson's newline link (`%0a`), the only victim-link on the page.
+      { openLink: 0, shows: { selector: ".output", text: /uid=33/ } },
+    ],
+    landing: { selector: ".output", text: /uid=33/ },
+  },
+  {
+    variant: "cmdi-append",
+    target: "intranet",
+    mode: "fixed",
+    steps: [{ fill: { host: "10.68.0.11; id" }, submit: "button[type=submit]", shows: { selector: ".alert", text: /Enter a host name/ } }],
+    landing: { selector: ".alert", text: /Enter a host name/ },
+    absent: [".output", "pre:has-text('uid=')"],
   },
 ];
 

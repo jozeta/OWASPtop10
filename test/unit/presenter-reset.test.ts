@@ -49,11 +49,11 @@ test("service and all scopes send their services in database-first order", async
   await reset({ kind: "all" });
   assert.deepEqual(
     f.resetCalls().map((c) => JSON.parse(String(c.init?.body))),
-    [{ services: ["intranet"] }, { services: ["postgres", "portal"] }, { services: ["mysql", "mongo", "shop", "postgres", "portal", "intranet"] }],
+    [{ services: ["intranet"] }, { services: ["postgres", "mail", "portal"] }, { services: ["mysql", "mongo", "shop", "postgres", "mail", "portal", "intranet"] }],
   );
 });
 
-const TARGETS = ["mysql", "mongo", "shop", "postgres", "portal", "intranet"];
+const TARGETS = ["mysql", "mongo", "shop", "postgres", "mail", "portal", "intranet"];
 const bodies = (f: ReturnType<typeof fakeFetch>) => f.resetCalls().map((c) => JSON.parse(String(c.init?.body)) as unknown);
 
 test("Reset everything restarts the targets first, then the victim bot in its own call; no lesson reset does", async () => {

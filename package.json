@@ -12,7 +12,8 @@
     "packages/*",
     "targets/*",
     "resetter",
-    "victim"
+    "victim",
+    "mail"
   ],
   "scripts": {
     "start": "docker compose up --build",

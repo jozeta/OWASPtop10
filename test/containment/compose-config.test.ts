@@ -51,6 +51,7 @@ const ALLOWED_CAP_ADD: Record<string, string[]> = {
   postgres: [],
   intranet: [],
   victim: [],
+  mail: [],
 };
 
 // Exact network membership per service.
@@ -66,6 +67,7 @@ const MEMBERSHIP: Record<string, string[]> = {
   postgres: ["nordvik"],
   intranet: ["nordvik"],
   victim: ["nordvik"],
+  mail: ["nordvik"],
 };
 const FIXED_IPS: Record<string, Record<string, string>> = {
   gateway: { front: "10.67.0.2" },
@@ -76,6 +78,7 @@ const FIXED_IPS: Record<string, Record<string, string>> = {
   portal: { nordvik: "10.68.0.12" },
   intranet: { nordvik: "10.68.0.13" },
   victim: { nordvik: "10.68.0.14" },
+  mail: { nordvik: "10.68.0.15" },
 };
 // What each gateway port proxies to: the service, its network and its port there (S1).
 const UPSTREAMS: Record<string, [service: string, net: string, port: number]> = {
@@ -221,7 +224,7 @@ test("every base image is pinned by digest (S4)", () => {
   const pinned = /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/;
   for (const [name, s] of entries) if (s.image) assert.match(s.image, pinned, `${name} image ${s.image}`);
   const root = new URL("../../", import.meta.url);
-  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "victim"]) {
+  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "victim", "mail"]) {
     const file = readFileSync(new URL(`${dir}/Dockerfile`, root), "utf8");
     const froms = [...file.matchAll(/^FROM\s+(\S+)/gm)].map((m) => m[1]!).filter((f) => f !== "manifests");
     assert.ok(froms.length > 0, `${dir} has a FROM`);
@@ -365,4 +368,27 @@ test("the victim browser is contained like a target: no ports, the default secco
   assert.equal(dependsOn["shop"]?.condition, "service_healthy", "the victim waits for the shop (and Reset all restarts it after)");
   const presenter = svc("presenter").environment ?? {};
   assert.equal(presenter["VICTIM_URL"], "http://10.68.0.14:7002");
+});
+
+test("the mail catcher is contained like a target: no ports, nordvik only below .128, bounded, and only the portal may post", () => {
+  const m = svc("mail") as Service & { tmpfs?: string[]; depends_on?: Record<string, { condition?: string }> };
+  assert.ok(!m.ports?.length, "mail publishes nothing");
+  assert.ok(!m.cap_add?.length, "no capabilities");
+  assert.equal(m.user, "node");
+  assert.equal(m.labels?.["nordvik.resettable"], "true");
+  assert.deepEqual(netNames(m), ["nordvik"]);
+  const ip = netEntry(m, "nordvik")?.ipv4_address ?? "";
+  assert.equal(ip, "10.68.0.15");
+  assert.ok(Number(ip.split(".")[3]) < 128, "a fixed address below the dynamic range");
+  assert.equal(String(m.mem_limit), String(128 * 1024 ** 2), "mem_limit 128m");
+  assert.equal(m.pids_limit, 64, "pids_limit 64");
+  assert.ok((m.tmpfs ?? []).some((t) => t.split(":")[0] === "/tmp"), "/tmp on tmpfs");
+  assert.equal(m.environment?.["MAIL_LISTEN"], "10.68.0.15:8025");
+  assert.equal(m.environment?.["MAIL_SENDERS"], FIXED_IPS["portal"]!["nordvik"], "only the portal's address may post mail");
+  assert.match((m.healthcheck?.test ?? []).join(" "), /http:\/\/10\.68\.0\.15:8025\/healthz/, "a healthcheck on /healthz");
+  // Not proxied: no gateway server block reaches it.
+  assert.doesNotMatch(nginx, /10\.68\.0\.15/, "the gateway does not proxy to the mail catcher");
+  const portal = svc("portal") as Service & { depends_on?: Record<string, { condition?: string }> };
+  assert.equal(portal.environment?.["MAIL_URL"], "http://10.68.0.15:8025/api/messages");
+  assert.equal(portal.depends_on?.["mail"]?.condition, "service_healthy", "the portal waits for its mail (and a reset restarts mail first)");
 });

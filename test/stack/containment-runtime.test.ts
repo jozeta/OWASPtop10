@@ -240,7 +240,7 @@ test("every running resettable container (the databases included) is read-only, 
   const all = JSON.parse((await run("docker", ["inspect", ...ids])).stdout) as Inspected[];
   const resettable = all.filter((c) => c.Config.Labels["nordvik.resettable"] === "true");
   const services = resettable.map((c) => c.Config.Labels["com.docker.compose.service"]).sort();
-  assert.deepEqual(services, ["intranet", "mongo", "mysql", "portal", "postgres", "shop", "victim"]);
+  assert.deepEqual(services, ["intranet", "mail", "mongo", "mysql", "portal", "postgres", "shop", "victim"]);
   for (const c of resettable) {
     const name = c.Config.Labels["com.docker.compose.service"];
     assert.equal(c.HostConfig.ReadonlyRootfs, true, `${name} read-only`);
@@ -266,6 +266,47 @@ test("the victim browser is bounded (1 GiB, 512 processes) and its API listens o
   // anything reachable from the network must be the API on 10.68.0.14 and nothing else.
   const listeners = r.stdout.trim().split("\n").filter((l) => l && !l.startsWith("127."));
   assert.deepEqual(listeners, ["10.68.0.14:7002"], `listening sockets: ${listeners.join(", ")}`);
+});
+
+const fromMail = (url: string) => compose("exec", "-T", "mail", "node", "-e", nodeFetch(url));
+
+test("the mail catcher reaches no internet, host, presenter, front or control", async () => {
+  for (const url of ["https://example.com", "http://1.1.1.1", "http://10.68.0.10:8080/", "http://10.67.0.10:8080/", "http://10.67.0.20:7681/", "http://10.66.0.20:7000/"]) {
+    const r = await fromMail(url);
+    assert.notEqual(r.code, 0, `${url} answered: ${r.stdout}`);
+    assert.match(r.stdout, /FAILED/, url);
+  }
+  let connections = 0;
+  const server = createServer((s) => {
+    connections++;
+    s.destroy();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "0.0.0.0", resolve));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    for (const host of [await nordvikGateway(), "host.docker.internal"]) {
+      const r = await fromMail(`http://${host}:${port}/`);
+      assert.match(r.stdout, /FAILED/, `${host}:${port}: ${r.stdout}`);
+    }
+    assert.equal(connections, 0, "nothing reached the host listener");
+  } finally {
+    server.close();
+  }
+  // Control: the probe does connect where a route exists (the portal on nordvik).
+  assert.match((await fromMail("http://10.68.0.12:3000/healthz")).stdout, /STATUS 200/);
+});
+
+test("the mail catcher is bounded (128 MiB, 64 processes) and listens only on 10.68.0.15:8025", async () => {
+  const [id] = (await compose("ps", "-q", "mail")).stdout.trim().split("\n").filter(Boolean);
+  assert.ok(id, "the mail container is running");
+  const [c] = JSON.parse((await run("docker", ["inspect", id])).stdout) as Inspected[];
+  assert.equal(c!.HostConfig.Memory, 128 * 1024 ** 2, "memory limit");
+  assert.equal(c!.HostConfig.PidsLimit, 64, "process limit");
+  assert.equal(c!.Config.User, "node");
+  const script = `for (const f of ["/proc/net/tcp", "/proc/net/tcp6"]) for (const l of require("fs").readFileSync(f, "utf8").split("\\n").slice(1)) { const p = l.trim().split(/\\s+/); if (p[3] === "0A") console.log(f.endsWith("6") ? "v6:" + p[1] : p[1].split(":")[0].match(/../g).reverse().map((h) => parseInt(h, 16)).join(".") + ":" + parseInt(p[1].split(":")[1], 16)); }`;
+  const r = await compose("exec", "-T", "mail", "node", "-e", script);
+  const listeners = r.stdout.trim().split("\n").filter((l) => l && !l.startsWith("127."));
+  assert.deepEqual(listeners, ["10.68.0.15:8025"], `listening sockets: ${listeners.join(", ")}`);
 });
 
 test("the intranet is bounded (256 MiB, 128 processes, 16 MiB tmpfs mounts with their modes)", async () => {

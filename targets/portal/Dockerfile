@@ -8,6 +8,7 @@ COPY targets/shop/package.json targets/shop/
 COPY targets/portal/package.json targets/portal/
 COPY resetter/package.json resetter/
 COPY victim/package.json victim/
+COPY mail/package.json mail/
 # Only the portal's own dependencies (the other workspaces' package.json files keep the lockfile valid).
 RUN npm ci -w portal -w packages/trace --omit=dev --ignore-scripts
 

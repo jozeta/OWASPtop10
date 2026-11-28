@@ -3,7 +3,7 @@
 #  - `front` (gateway, presenter, attacker), `nordvik` (targets, attacker, gateway, presenter) and `control`
 #    (presenter, resetter only) are internal: no internet, no host access. Targets cannot reach the
 #    presenter's public listener, the attacker's shell or the resetter;
-#  - targets, databases and the victim bot are read-only, drop all capabilities and are resettable;
+#  - targets, databases, the victim bot and the mail catcher are read-only, drop all capabilities and are resettable;
 #  - only `resetter` mounts the Docker socket; only `attacker` has NET_RAW / NET_ADMIN.
 # attacker (Kali, ttyd + tmux) binds ttyd (:7681) and the keys service (:7001) to its `front` address
 # only, so nothing on `nordvik` can reach them. Its collector (:8000) binds to its fixed `nordvik`
@@ -194,8 +194,12 @@ services:
       DB_NAME: nordvik
       DB_USER: portal
       DB_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
+      # Where the portal sends its customers' emails (the mail catcher below).
+      MAIL_URL: http://10.68.0.15:8025/api/messages
     depends_on:
       postgres:
+        condition: service_healthy
+      mail:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
@@ -252,6 +256,32 @@ services:
       TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/healthz.php')==='ok'?0:1);"]
+      <<: *health
+
+  # Fjordpost Mail, the customers' mail provider: a mail catcher that takes the portal's emails
+  # (POST /api/messages, from the portal's address only) and shows each customer their own mailbox
+  # after a sign-in with its own password. On nordvik only, with no published port: the attacker box
+  # reads it at 10.68.0.15:8025. Its messages live in memory, so the portal's Reset (resetWith) empties it.
+  mail:
+    build:
+      context: .
+      dockerfile: mail/Dockerfile
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    mem_limit: 128m
+    pids_limit: 64
+    environment:
+      MAIL_LISTEN: 10.68.0.15:8025
+      MAIL_SENDERS: 10.68.0.12
+      PORTAL_PORT: ${PORTAL_PORT:-8082}
+    networks:
+      nordvik:
+        # Fixed: the portal posts to this literal address, and only the portal's (10.68.0.12) may post.
+        ipv4_address: 10.68.0.15
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://10.68.0.15:8025/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
 
   # The victim bot: headless Chromium that signs in as a seeded Nordvik user (the admin, Erik) and
@@ -311,8 +341,9 @@ services:
       # to start without either (no 0.0.0.0 fallback).
       ATTACKER_BIND: 10.67.0.20
       COLLECTOR_BIND: 10.68.0.20
-      # The collector's attacker pages point at the portal and report to the presenter on these ports.
+      # The collector's attacker pages point at the portal and the intranet and report to the presenter on these ports.
       PORTAL_PORT: ${PORTAL_PORT:-8082}
+      INTRANET_PORT: ${INTRANET_PORT:-8083}
       PRESENTER_PORT: ${PRESENTER_PORT:-8080}
     networks:
       nordvik:
@@ -373,7 +404,7 @@ networks:
         - subnet: 10.68.0.0/24
           # Dynamic addresses (databases, gateway) come from the top half only, so they
           # never take a fixed one (presenter .10, shop .11, portal .12, intranet .13, victim .14,
-          # attacker .20).
+          # mail .15, attacker .20).
           ip_range: 10.68.0.128/25
   control:
     internal: true

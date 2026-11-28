@@ -1,0 +1,9 @@
+{
+  "name": "mail",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}

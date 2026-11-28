@@ -8,6 +8,7 @@ COPY targets/shop/package.json targets/shop/
 COPY targets/portal/package.json targets/portal/
 COPY resetter/package.json resetter/
 COPY victim/package.json victim/
+COPY mail/package.json mail/
 
 # Everything needed to compile the browser client (includes typescript).
 FROM manifests AS build

@@ -47,7 +47,7 @@ test("services list health URLs and what resets with them", () => {
     s.map((x) => [x.name, x.label, x.healthUrl, x.resetWith]),
     [
       ["shop", "shop", "http://shop:3000/healthz", ["mysql", "mongo"]],
-      ["portal", "customer portal", "http://portal:3000/healthz", ["postgres"]],
+      ["portal", "customer portal", "http://portal:3000/healthz", ["postgres", "mail"]],
       ["intranet", "intranet", "http://intranet:8080/healthz.php", []],
     ],
   );

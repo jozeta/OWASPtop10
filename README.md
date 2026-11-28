@@ -16,10 +16,10 @@ for explaining attacks in front of an audience, not for working through alone.
 > only. Never change that, and never run the stack on a shared or exposed machine. See
 > [SECURITY.md](SECURITY.md) for the threat model.
 
-**Version:** 0.2.0 (released) · **Status:** the foundation is built, and A03 Injection has thirteen
-live variants so far (six SQL injection lessons, one NoSQL injection lesson and six XSS lessons, listed under
-[The lessons](#the-lessons) and in "Unreleased" in the changelog); the rest of A03 (command
-injection and SSTI) comes next. The other categories follow, one minor version each; 1.0 is all
+**Version:** 0.2.0 (released) · **Status:** the foundation is built, and A03 Injection has sixteen
+live variants so far (six SQL injection lessons, one NoSQL injection lesson, six XSS lessons and three command
+injection lessons, listed under [The lessons](#the-lessons) and in "Unreleased" in the changelog); four
+more A03 lessons wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The other categories follow, one minor version each; 1.0 is all
 ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
 
 ## Screenshots
@@ -49,6 +49,14 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
     <td width="50%"><img src="docs/screenshots/xss-loot.png" alt="The attacker's collector Loot page listing one line: GET /c?nordvik_session= and a 64-character token"><br>The attacker's collector (<code>http://127.0.0.1:8091</code>): the Loot page after the cookie theft.</td>
     <td width="50%"><img src="docs/screenshots/xss-giftcard.png" alt="Filter-bypass lesson: the shop's gift card designer shows a card whose recipient line was rewritten by an img onerror payload the script filter let through"><br>Filter bypass: the gift card designer's filter deleted <code>&lt;script&gt;</code>, and an <code>&lt;img onerror&gt;</code> walked past it.</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/cmdi-network.png" alt="The intranet's Network check: the ping output, then uid=33(www-data) printed by the injected id command"><br>Command injection: IT's Network check ran <code>; id</code> after the ping, and the page prints <code>uid=33(www-data)</code>.</td>
+    <td width="50%"><img src="docs/screenshots/cmdi-archive.png" alt="The intranet's Invoice archive, which answers only We couldn't create the archive after a command injected through the label"><br>Blind command injection: the Invoice archive only says it couldn't create the archive; the injected command ran anyway.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/cmdi-loot.png" alt="The attacker's collector Loot page listing GET /c?u=www-data"><br>The proof of the blind injection: the collector's Loot page shows the call the intranet made, carrying <code>www-data</code>.</td>
+    <td width="50%"><img src="docs/screenshots/cmdi-calculator.png" alt="The intranet's Quick calculator printing uid=33(www-data) for the expression shell_exec('id')"><br>Code injection: the Quick calculator runs the expression as PHP, so <code>shell_exec('id')</code> answers with the server's user.</td>
+  </tr>
 </table>
 
 ## The lessons
@@ -71,15 +79,26 @@ Fixed modes.
 | 11 | A support message that steals the admin's session (`xss-cookie-theft`) | shop, Contact support and the back office's Support inbox | The victim bot (the admin) reads the inbox; its cookie reaches the collector. The naive fix (`HttpOnly`) still leaks the customer list. |
 | 12 | A sign-in link that records the password (`xss-keylogger`) | shop, Sign in | A link loads a keylogger; the bot types its password into the page. The naive fix (a CSP with `'unsafe-inline'`) is bypassed with an inline handler. |
 | 13 | A gift card message the filter lets through (`xss-filter-bypass`) | shop, Gift cards | A blocklist for `<script>` and `on…=` is bypassed with `<img onerror>` and `<svg/onload>`; the fix is an encode-then-allowlist. |
+| 14 | A network check that runs any command (`cmdi-append`) | intranet, IT, Network check | The host goes into `ping …` in a shell; `; id` prints `uid=33(www-data)`. The naive blocklist for `; & |` is bypassed with a line break or `$( )`; the fix runs `ping` from an argument list. |
+| 15 | A blind command injection in the invoice archive (`cmdi-blind`) | intranet, Finance, Invoice archive | The label goes into a `tar` command line and the page only says ready or failed; timing and a call to the attacker's collector prove it. The naive double quotes still expand `$( )`. |
+| 16 | A calculator that runs PHP code (`cmdi-eval`) | intranet, Finance, Quick calculator | The expression goes into `eval`; the naive blocklist of function names is bypassed by assembling the name from a string. The fix is a small arithmetic parser. |
 
-Two more A03 lessons on the customer portal (a time-based blind injection and stacked queries) are
-paused until the owner decides on them; see [docs/backlog.md](docs/backlog.md).
+Four more A03 lessons are paused until the owner decides on them: two on the customer portal (a
+time-based blind injection and stacked queries), and two on the intranet (a template injection and a
+reverse shell); see [docs/backlog.md](docs/backlog.md).
 
 ## What's new
 
-### Unreleased (the A03 SQL, NoSQL and XSS lessons)
+### Unreleased (the A03 SQL, NoSQL, XSS and command injection lessons)
 
-Twelve new lessons (2 to 13 in [The lessons](#the-lessons)), each with its stack and browser tests, and:
+Fifteen new lessons (2 to 16 in [The lessons](#the-lessons)), each with its stack and browser tests, and:
+
+- **The staff intranet is a real app** (PHP on Apache): IT's Network check, Finance's Invoice archive
+  and Quick calculator, each page mounted per mode, with the same address bar and trace strip as the
+  shop. Its `ping` needs the `iputils-ping` package in the image (the base image has none); it pings
+  through unprivileged ICMP sockets, so the container gains no capability.
+- **Lesson quotes cover PHP:** the unit test that checks every quoted code line against the real
+  source now also reads `php` fences, and rejects a fence with no real code line.
 
 - **XSS with a real victim:** a `victim` service (headless Chromium, no published port) plays the
   shop's admin or a customer for the lessons that need a second person. Lessons get **Open in Victim**
@@ -94,8 +113,7 @@ Twelve new lessons (2 to 13 in [The lessons](#the-lessons)), each with its stack
 - **Lessons are ordered** with an `order:` number in their front matter.
 - **The trace stream** no longer stalls behind the gateway's buffer (`X-Accel-Buffering: no`).
 
-The version number stays 0.2.0 until A03 is finished (XSS, command injection and SSTI are still to
-come); the details are under "Unreleased" in [CHANGELOG.md](CHANGELOG.md).
+The version number stays 0.2.0 until A03 is finished (the four paused lessons are still to come); the details are under "Unreleased" in [CHANGELOG.md](CHANGELOG.md).
 
 ### 0.2.0
 
@@ -105,7 +123,7 @@ The foundation, with the first live variant:
   developers, with Vulnerable, Naive fix (a blocklist, bypassed live with `admin' #`) and Fixed
   (bound parameters) modes.
 - **Nordvik:** the shop (Express and MySQL) with the variant; the customer portal (Express and
-  PostgreSQL) and intranet (PHP on Apache) as skeletons for later lessons.
+  PostgreSQL) and intranet (PHP on Apache) as skeletons for later lessons (the intranet has lessons now).
 - **Attacker box:** a Kali web terminal with sqlmap, curl and netcat, and Send to terminal.
 - **Presenter:** the Birch Paper look, the Victim and Attacker panes, a live trace strip, copy
   buttons, the mode switch, Reset, projector mode and keyboard shortcuts.
@@ -377,7 +395,7 @@ One Docker Compose stack:
 | `presenter` | Node 24, TypeScript run natively, Express 5, server-rendered pages and a small TypeScript client | `front` (public app), `nordvik` (trace intake only), `control` |
 | `shop` + `mysql` + `mongo` | Nordvik web shop, Express and MySQL 8.4, with the Nordvik Club's members in MongoDB 8.0 | `nordvik` |
 | `portal` + `postgres` | Nordvik customer portal, Express and PostgreSQL 17 | `nordvik` |
-| `intranet` | Nordvik staff intranet, PHP 8.3 on Apache | `nordvik` |
+| `intranet` | Nordvik staff intranet, PHP 8.3 on Apache; the command injection lessons | `nordvik` |
 | `victim` | The victim bot: headless Chromium (Playwright) driven only by the presenter's Run button; no published port | `nordvik` |
 | `attacker` | Kali with ttyd, tmux, sqlmap, curl and netcat, and the collector (`collector.py`, Loot page on `127.0.0.1:8091`) | `nordvik`, `front` |
 | `resetter` | Node; the only container with the Docker socket | `control` |

@@ -109,6 +109,12 @@ checks both a listener on the test machine and one in the Docker host's network 
   `Content-Security-Policy: frame-ancestors http://127.0.0.1:<PRESENTER_PORT>` on every answer:
   inside a frame the terminal's WebSocket carries the terminal's own Origin, so only
   frame-ancestors stops another page from framing the live shell (clickjacking).
+- **Command injection on the intranet.** The intranet's command injection lessons run shell commands
+  and PHP code as `www-data` in a read-only container with `cap_drop: [ALL]`, `no-new-privileges` and
+  `tmpfs` scratch, on `nordvik` only (no internet, no host route). `ping` has no setuid bit or file
+  capability: it uses unprivileged ICMP datagram sockets, so no capability was added for it. A
+  payload can reach the other `nordvik` containers and the attacker's collector, as the lessons intend,
+  and nothing else.
 - **Gateway → upstreams.** nginx proxies only to literal fixed addresses (presenter `10.67.0.10`,
   shop `10.68.0.11`, portal `10.68.0.12`, intranet `10.68.0.13`, attacker `10.67.0.20`) and has no
   resolver, so it never looks a name up: the gateway is the one container on the non-internal

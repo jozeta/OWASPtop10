@@ -4,6 +4,24 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A03 command injection on the intranet (`cmdi-append`, `cmdi-blind`, `cmdi-eval`):** IT's Network
+  check pastes the host into `ping` (the naive blocklist for `; & |` misses a line break and `$( )`;
+  the fix runs `ping` from an argument list); Finance's Invoice archive pastes the label into `tar`
+  and answers only ready or failed, so the lesson proves it by timing and by a call to the attacker's
+  collector (the naive double quotes still expand `$( )`; the fix allowlists the label and runs `tar`
+  without a shell); Finance's Quick calculator runs the expression with `eval` (the naive function
+  blocklist is bypassed with a function name assembled from a string; the fix is an arithmetic parser).
+  Server-side payloads use the collector's address `10.68.0.20:8000`, not `{{collector}}`.
+- **Intranet plumbing:** per-variant routing (`/v/<variant>/<mode>/`), the staff layout, `frame.js` so
+  the Victim pane's address bar follows the pages, and trace events (`trace.php`, `quiet.php` for the
+  quiet inputs).
+- **Lesson quotes for PHP:** `test/unit/lesson-quotes.test.ts` also checks `php` fences against the
+  intranet's sources, and rejects a fence without a real code line.
+- **`iputils-ping` in the intranet image:** the Network check needs a real `ping`, and the PHP image has
+  none. The setuid bit and file capability are removed, so it pings through unprivileged ICMP datagram
+  sockets and the container's `cap_drop: [ALL]` stays as it is.
+- **Paused for the owner:** the SSTI lesson (`ssti-twig`) and the reverse-shell lesson
+  (`cmdi-reverse-shell`) are not built yet; see docs/backlog.md.
 - **The attacker's collector:** `attacker/collector.py` listens on the attacker box (`10.68.0.20:8000`
   on `nordvik`) and is published by the gateway on `127.0.0.1:8091` (`COLLECTOR_PORT`, with
   `frame-ancestors 'none'`). Payloads send loot to it; its Loot page lists what arrived (the log is

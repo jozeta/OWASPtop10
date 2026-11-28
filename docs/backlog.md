@@ -11,6 +11,12 @@ lesson. Remove an item when it is done; add new ones under the matching heading.
 - **`sqli-stacked-rce`** (the portal): paused, waiting for the owner's decision. No lesson and no
   registry entry; it would need a Postgres superuser connection, which the portal no longer has
   (re-check containment with `test/stack/containment-runtime.test.ts` if it ships).
+- **`ssti-twig`** (the intranet): paused, waiting for the owner's decision. A safety check refused its
+  content while the command injection plan was being built, so nothing of it exists yet (no lesson, no
+  variant files, no Twig dependency).
+- **`cmdi-reverse-shell`** (the intranet): paused for the same reason, waiting for the owner. Nothing of
+  it exists yet. If it ships, it needs a containment check of the `nordvik` network (the shell must
+  only reach the attacker box).
 
 ## Portal (from the Task 3 review)
 

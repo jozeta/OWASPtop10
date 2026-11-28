@@ -17,14 +17,17 @@ reuse its structure: ten category cards, a table of contents, an About page). Th
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
 Status: 0.2.0 released, with the A03 SQL and NoSQL work under "Unreleased" (A03 is a finished
-minor release only after XSS, command injection and SSTI). Live variants, all on the shop:
+minor release only after the four paused lessons below). Live variants on the shop:
 `sqli-auth-bypass`, `sqli-error-based`, `sqli-union-enumeration`, `sqli-boolean-blind`,
 `sqli-second-order`, `sqli-sqlmap` and `nosqli-login-bypass` (MongoDB), plus the six XSS variants
 `xss-reflected`, `xss-stored`, `xss-dom`, `xss-cookie-theft`, `xss-keylogger` and `xss-filter-bypass`.
+On the intranet: `cmdi-append` (IT, Network check), `cmdi-blind` (Finance, Invoice archive) and
+`cmdi-eval` (Finance, Quick calculator).
 XSS proof is never `alert()`: the Victim sandbox has no `allow-modals`. The portal is a real app
 (sign-in, invoices, back office, password reset) at `/app`, with no lesson yet; `sqli-time-blind` and
-`sqli-stacked-rce` are paused for the owner's decision (docs/backlog.md). The intranet is a skeleton.
-Next: the rest of A03, then one plan per category in the spec's order.
+`sqli-stacked-rce` are paused for the owner's decision, and so are the SSTI lesson (`ssti-twig`) and the
+reverse shell (`cmdi-reverse-shell`): A03 has four lessons paused for the owner (docs/backlog.md).
+Next: the owner's decision on those four, then one plan per category in the spec's order.
 
 ## Commands
 
@@ -57,7 +60,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
 - `packages/trace/`: the trace event types, validation and the fire-and-forget client targets use.
 - `targets/<system>/`: Nordvik. `shop` (Express + MySQL, `db/init.sql` seed, and MongoDB `mongo` for the club, `db/club-init.js`),
   `portal` (Express + Postgres; shared plumbing in `account.ts`, `session.ts`, `views.ts`, `trace.ts`),
-  `intranet` (PHP + Apache). Variants live in
+  `intranet` (PHP + Apache; `src/app.php` routes, `variants.php` is the PHP registry, `layout.php` the staff
+  layout, `trace.php` posts trace events, `quiet.php` has the quiet input attributes; variants are
+  `src/variants/<variant>/{vulnerable,naive,fixed}.php`). Variants live in
   `targets/<system>/src/variants/<variant>/{vulnerable,naive,fixed}.ts` and are registered in
   `variants/index.ts` (`VARIANTS`, `ModeFactory`; the portal's registry is empty until its paused
   lessons come back, and its plain app is mounted once at `/app`); each mode is mounted at
@@ -89,8 +94,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `{{…}}` is an error, and `\{{` writes a literal `{{` (prose and fences alike), e.g. `\{{7*7}}`. The Fix step appends the diff of `targets/<source>/vulnerable.*` → `fixed.*`.
 - `victim/` is the victim bot (Chromium, Playwright); `attacker/collector.py` is the attacker's
   collector (loot page, `10.68.0.20:8000`, published on 8091).
-- `content/A03/{sql-injection,nosql-injection,xss}/`: the A03 lessons. `test/unit/lesson-quotes.test.ts`
-  checks that every line of a `ts` fence in an A03 lesson appears byte for byte in that variant's
+- `content/A03/{sql-injection,nosql-injection,xss,command-injection}/`: the A03 lessons. Payloads that
+  run on a server (the intranet's command injection) use the collector's address `10.68.0.20:8000`
+  directly, not `{{collector}}`, which names the presenter's browser-side port. `test/unit/lesson-quotes.test.ts`
+  checks that every line of a `ts` or `php` fence in an A03 lesson appears byte for byte in that variant's
   source files, so a lesson can't quote code that no longer exists.
 - `test/unit`, `test/containment`, `test/stack`, `test/browser` (the four tiers), `test/fixtures`.
   `test/browser/a03-injection.spec.ts` is one case table for the A03 lessons after the first: each

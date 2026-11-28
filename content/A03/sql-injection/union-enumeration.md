@@ -71,8 +71,8 @@ x' UNION SELECT column_name, 0, column_type FROM information_schema.columns WHER
 x' UNION SELECT username, 0, password_hash FROM users -- -
 ```
 
-The list shows `admin` with `fa19d0b2cf866d5eb316667e61745a6e` and "Showing 1–6 of 8". Press
-**Next** for the rest of the users.
+The list shows the users with their hashes, among them `admin` with
+`fa19d0b2cf866d5eb316667e61745a6e`, and "Showing 1–6 of 8". Press **Next** for the rest of the users.
 
 **2. The same attack from the attacker box.** One command dumps the whole table; it pulls the
 username and the hash out of the page's rows:
@@ -139,8 +139,9 @@ const [rows] = await db.execute("SELECT name, price_sek, description FROM produc
 
 **Why the naive fix failed.** It rewrites the input and still concatenates it:
 
-- `UNION/**/SELECT`, `UNION ALL SELECT`, `UnIoN%0aSELECT` and a doubled word (`UNIOUNION SELECTN SELECT`,
-  stripped once) all get through. Each fix invites the next trick;
+- `UNION/**/SELECT`, `UNION ALL SELECT` and a doubled word (`UNIOUNION SELECTN SELECT`: the filter
+  strips once, and what is left is `UNION SELECT`) all get through. The filter already ignores case
+  and line breaks, and still loses. Each fix invites the next trick;
 - a filter has to know every spelling the database accepts, and the database's parser is the only
   thing that does;
 - the query is still built from the input, so the injection is still there.
@@ -154,7 +155,7 @@ The diff below is the real change between the vulnerable and the fixed code:
 - Never build SQL by concatenating input. Bind it as a parameter, wildcards and all.
 - Whatever a query returns is shown to the user, so an injection can read any table the shop's
   database account can read. Give that account the minimum it needs.
-- Don't try to rewrite input into safe input (`union select`, `/**/`, case): the filter never
+- Don't try to rewrite input into safe input (`union select`, comments, doubled words): the filter never
   catches up with the database's parser.
 - Weakness: [CWE-89: Improper Neutralization of Special Elements used in an SQL Command](https://cwe.mitre.org/data/definitions/89.html).
 - Further reading: the [OWASP SQL Injection Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html).

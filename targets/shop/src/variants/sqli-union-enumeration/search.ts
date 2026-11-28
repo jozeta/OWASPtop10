@@ -27,7 +27,7 @@ export function searchRouter(deps: ShopDeps, search: Search) {
       else {
         const start = (page - 1) * RESULTS_PER_PAGE;
         const next = start + RESULTS_PER_PAGE < rows.length ? `search?q=${encodeURIComponent(q)}&page=${page + 1}` : undefined;
-        content = rows.length > start ? resultsList(rows.slice(start), page, rows.length, next) : "No products match.";
+        content = rows.length > start ? resultsList(rows.slice(start), page, rows.length, next) : "No more results.";
       }
     }
     res.type("html").setHeader("cache-control", "no-store").send(searchPage(sf.nav(req), q, content));

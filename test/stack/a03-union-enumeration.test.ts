@@ -62,16 +62,24 @@ test("vulnerable: UNION walks version, databases, tables, columns, hashes", asyn
   const p1 = await search("vulnerable", HASHES);
   const first = rows(p1.text);
   assert.equal(first.length, 6);
-  assert.deepEqual(first[0]!.slice(0, 2), ["admin", "fa19d0b2cf866d5eb316667e61745a6e"]);
   assert.match(p1.text, /Showing 1–6 of 8/);
   const next = /<a href="([^"]+)">Next<\/a>/.exec(p1.text)?.[1];
   assert.ok(next, "page 1 has a Next link");
   const p2 = await getPage(new URL(decode(next), `${base("vulnerable")}/search`).href);
   const second = rows(p2.text);
   assert.equal(second.length, 2);
-  assert.ok(second.some((r) => r[0] === "ida.sund"), JSON.stringify(second));
+  const all = [...first, ...second].map((r) => `${r[0]} ${r[1]}`);
+  assert.equal(new Set(all).size, 8, "eight distinct users over the two pages");
+  assert.ok(all.includes("admin fa19d0b2cf866d5eb316667e61745a6e"), all.join());
+  assert.ok(all.some((r) => r.startsWith("ida.sund ")), all.join());
   assert.match(p2.text, /Showing 7–8 of 8/);
   assert.doesNotMatch(p2.text, />Next</);
+});
+
+test("a page past the last one says so, not that nothing matched", async () => {
+  const r = decode((await search("vulnerable", "wool", "5")).text);
+  assert.match(r, /No more results\./);
+  assert.doesNotMatch(r, /No products match/);
 });
 
 test("vulnerable: a search emits the exact SQL", async () => {
@@ -84,7 +92,15 @@ test("naive: the stripped keyword breaks the plain UNION, an inline comment brin
   assert.match((await search("naive", VERSION)).text, UNAVAILABLE);
   assert.match((await search("naive", HASHES)).text, UNAVAILABLE);
   const r = rows((await search("naive", BYPASS)).text);
-  assert.deepEqual(r[0]!.slice(0, 2), ["admin", "fa19d0b2cf866d5eb316667e61745a6e"]);
+  assert.ok(r.some((x) => x[0] === "admin" && x[1] === "fa19d0b2cf866d5eb316667e61745a6e"), JSON.stringify(r));
+  // The other spellings the lesson names get through the one-pass filter too; case and line breaks do not help the filter.
+  for (const q of [
+    "x' UNION ALL SELECT username, 0, password_hash FROM users -- -",
+    "x' UNIOUNION SELECTN SELECT username, 0, password_hash FROM users -- -",
+  ]) {
+    assert.ok(rows((await search("naive", q)).text).some((x) => x[0] === "admin"), q);
+  }
+  assert.match((await search("naive", "x' UnIoN\nSELECT username, 0, password_hash FROM users -- -")).text, UNAVAILABLE, "stripped despite case and a line break");
   const event = await readTrace("sqli-union-enumeration", (e) => e["mode"] === "naive" && e["kind"] === "sql" && String(e["detail"]).includes("x'  @@version"));
   assert.ok(event, "the trace shows the rewritten SQL");
 });

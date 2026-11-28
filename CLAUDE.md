@@ -48,7 +48,11 @@ session's token, `sameToken` in `settings.ts`, and the exact `Origin`), then `cs
 (`csrf/auto-submit.md`: the attacker's page auto-submits a hidden POST form to Account → refund account
 into a hidden frame; naive is "JSON only" but parses any body as text, so an `enctype="text/plain"` form
 spells the JSON; fixed needs `application/json`, the exact `Origin` and `X-CSRF-Token` from
-`<main data-csrf>`; the parsers and the checks are in the mode files), the rest of A01 follows its plan; `sqli-time-blind` and
+`<main data-csrf>`; the parsers and the checks are in the mode files), then `csrf-token-unchecked`
+(`csrf/unchecked-token.md`: Account → Sharing's form carries the token but vulnerable never compares
+it, so the decoy with Anna's copied token adds her and she reads Erik's invoices under Shared with you;
+naive compares it only when the field is sent; fixed needs the exact `Origin` and the session's own
+token; the `CheckToken` is in the mode files), the rest of A01 follows its plan; `sqli-time-blind` and
 `sqli-stacked-rce` are paused for the owner's decision, and so are the SSTI lesson (`ssti-twig`) and the
 reverse shell (`cmdi-reverse-shell`): A03 has four lessons paused for the owner (docs/backlog.md).
 Next: the owner's decision on those four, then one plan per category in the spec's order.

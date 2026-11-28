@@ -179,7 +179,7 @@ export interface InvoiceListOptions {
   script?: string;
 }
 
-function invoicesTable(invoices: Invoice[], opts: InvoiceListOptions): Safe {
+export function invoicesTable(invoices: Invoice[], opts: InvoiceListOptions): Safe {
   return html`<table class="results">
 <thead><tr><th scope="col">Invoice</th><th scope="col">Issued</th><th scope="col">Item</th><th scope="col">Status</th><th scope="col" class="num">Amount</th></tr></thead>
 <tbody>${invoices.slice(0, INVOICES_SHOWN).map(

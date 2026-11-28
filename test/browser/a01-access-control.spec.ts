@@ -7,7 +7,7 @@ import type { Case, Step } from "./victim-cases.ts";
  * A case, and the lesson's attacker-terminal fences to run (in one shell) before its steps, with a
  * line their output must have (`prints`). `name` tells apart two cases of one variant and mode.
  */
-type A01Case = Case & { name?: string; attacker?: { run: string[]; prints: RegExp } };
+type A01Case = Case & { name?: string; attacker?: { run: string[]; prints: RegExp }; afterwards?: { run: string[]; prints: RegExp } };
 
 /** Signs in on the portal's login page as Anna, the attacker of the A01 lessons; she lands on My invoices. */
 const ANNA: Step = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, anna\.berg/ } };
@@ -101,6 +101,21 @@ const REFUNDS = 'section[aria-label="Refunds"] p';
 const REFUNDS_TO = (iban: RegExp): Step => ({ goto: "account", shows: { selector: REFUNDS, text: iban } });
 const ATTACKERS_IBAN = /^Refunds go to SE00 9999 8888 7777 6666 5555\.$/;
 const ERIKS_IBAN = /^Refunds go to SE00 1111 2222 3333 4444 5555\.$/;
+
+/**
+ * csrf-token-unchecked: the Demo step's attacker pages, in page order: [0] the decoy with the copied
+ * token (Vulnerable), [1] it and [2] the decoy without the field (Naive), [3] and [4] the two under
+ * Fixed. Then Anna signs in in the frame (a new sign-in replaces Erik's cookie) and opens Shared with
+ * you; `afterwards` runs the lesson's jar fences for the same mode: [1]/[2] Vulnerable, [4]/[5] Naive.
+ */
+const SHARING_FENCES = await demoFences("A01/csrf/unchecked-token.md");
+const PEOPLE = 'section[aria-label="Sharing"] p';
+const SHARING_TO = (who: RegExp): Step => ({ goto: "account/sharing", shows: { selector: PEOPLE, text: who } });
+const WITH_ANNA = /^People who can see your invoices: anna\.berg\.$/;
+const WITH_NOBODY = /^People who can see your invoices: nobody\.$/;
+const ANNA_SHARED: Step[] = [{ goto: "login", shows: { selector: "h1", text: /Sign in/ } }, ANNA, { goto: "shared", shows: { selector: "h1", text: /^Shared with you$/ } }];
+const ERIKS_SHARED = /^Erik Lund shares 3 invoices with you$/;
+const ERIKS_NUMBERS = /^NV-2021-0187\nNV-2021-0144\nNV-2021-0101$/m;
 
 /** One table for the A01 lessons: each variant task adds its rows. Every case starts from the seed. */
 const CASES: A01Case[] = [
@@ -452,6 +467,44 @@ const CASES: A01Case[] = [
     ],
     landing: { selector: REFUNDS, text: /SE00 1111 2222 3333 4444 0000/ },
   },
+  {
+    variant: "csrf-token-unchecked",
+    target: "portal",
+    mode: "vulnerable",
+    steps: [ERIK, SHARING_TO(WITH_NOBODY), DECOY(0), SHARING_TO(WITH_ANNA), ...ANNA_SHARED],
+    landing: { selector: "h2.owner", text: ERIKS_SHARED },
+    afterwards: { run: [SHARING_FENCES[1]!, SHARING_FENCES[2]!], prints: ERIKS_NUMBERS },
+  },
+  {
+    variant: "csrf-token-unchecked",
+    target: "portal",
+    mode: "naive",
+    steps: [ERIK, DECOY(1), SHARING_TO(WITH_NOBODY), DECOY(2), SHARING_TO(WITH_ANNA), ...ANNA_SHARED],
+    landing: { selector: "h2.owner", text: ERIKS_SHARED },
+    afterwards: { run: [SHARING_FENCES[4]!, SHARING_FENCES[5]!], prints: ERIKS_NUMBERS },
+  },
+  {
+    variant: "csrf-token-unchecked",
+    target: "portal",
+    mode: "fixed",
+    steps: [ERIK, DECOY(3), DECOY(4), SHARING_TO(WITH_NOBODY), ...ANNA_SHARED],
+    landing: { selector: "main p.muted", text: /^Nobody shares their invoices with you yet\.$/ },
+    absent: ["h2.owner", "text=NV-2021-0101"],
+  },
+  {
+    variant: "csrf-token-unchecked",
+    target: "portal",
+    mode: "fixed",
+    name: "Erik shares his invoices with Anna with his own Sharing form",
+    steps: [
+      ERIK,
+      { submit: 'nav a:has-text("Account")', shows: { selector: PEOPLE, text: WITH_NOBODY } },
+      { submit: 'a:has-text("Manage sharing")', shows: { selector: "h1", text: /^Sharing$/ } },
+      { fill: { username: "anna.berg" }, submit: 'section[aria-label="Sharing"] button[type=submit]', shows: { selector: PEOPLE, text: WITH_ANNA } },
+      ...ANNA_SHARED,
+    ],
+    landing: { selector: "h2.owner", text: ERIKS_SHARED },
+  },
 ];
 
 // The lessons change portal rows (passwords, roles, statuses, settings, delegates): never rely on test order.
@@ -469,6 +522,11 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
         expect(r.stdout).toMatch(c.attacker.prints);
       }
       await play(page, { ...c, ...(c.trace ? { trace: c.trace.map((t) => new RegExp(marked(t.source), t.flags)) } : {}) });
+      if (c.afterwards) {
+        const r = await inAttacker(c.afterwards.run);
+        expect(r.code, r.stderr).toBe(0);
+        expect(r.stdout).toMatch(c.afterwards.prints);
+      }
     });
   }
 }

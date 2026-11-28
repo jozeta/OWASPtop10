@@ -8,6 +8,9 @@ import { vulnerable as csrfAutoPostVulnerable } from "./csrf-auto-post/vulnerabl
 import { fixed as csrfGetFixed } from "./csrf-get/fixed.ts";
 import { naive as csrfGetNaive } from "./csrf-get/naive.ts";
 import { vulnerable as csrfGetVulnerable } from "./csrf-get/vulnerable.ts";
+import { fixed as csrfTokenFixed } from "./csrf-token-unchecked/fixed.ts";
+import { naive as csrfTokenNaive } from "./csrf-token-unchecked/naive.ts";
+import { vulnerable as csrfTokenVulnerable } from "./csrf-token-unchecked/vulnerable.ts";
 import { fixed as forcedFixed } from "./forced-browsing/fixed.ts";
 import { naive as forcedNaive } from "./forced-browsing/naive.ts";
 import { vulnerable as forcedVulnerable } from "./forced-browsing/vulnerable.ts";
@@ -53,4 +56,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "mass-assignment": { vulnerable: massVulnerable, naive: massNaive, fixed: massFixed },
   "csrf-get": { vulnerable: csrfGetVulnerable, naive: csrfGetNaive, fixed: csrfGetFixed },
   "csrf-auto-post": { vulnerable: csrfAutoPostVulnerable, naive: csrfAutoPostNaive, fixed: csrfAutoPostFixed },
+  "csrf-token-unchecked": { vulnerable: csrfTokenVulnerable, naive: csrfTokenNaive, fixed: csrfTokenFixed },
 };

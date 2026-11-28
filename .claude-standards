@@ -204,6 +204,14 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   nosemgrep comments are bare. refund.ts holds the route, the page and refund.js; each mode file
 #   holds its parsers and its `read`. fixed.ts needs application/json (415), the exact Origin and the
 #   session's token in X-CSRF-Token (403).
+# - targets/portal/src/variants/csrf-token-unchecked/{vulnerable,naive}.ts: Account → Sharing adds a
+#   delegate on `POST account/sharing`; the form carries the session's token, but vulnerable's check is
+#   `() => undefined`, so the attacker's decoy with her own copied token adds her with Erik's same-site
+#   Lax cookie. Naive compares the token only when the field is there (`"csrf" in req.body &&`), so
+#   the decoy without the field passes (A01 csrf-token-unchecked, CWE-352). Semgrep (p/default,
+#   --disable-nosem) reports none, so the nosemgrep comments are bare. sharing.ts holds the Sharing
+#   and "Shared with you" pages, the bound lookup and INSERT; error pages carry no token. fixed.ts
+#   needs the exact Origin (`checkOrigin`) and the session's own token (`sameToken`, 403).
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

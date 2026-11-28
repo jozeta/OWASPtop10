@@ -2,6 +2,9 @@ import type { Router } from "express";
 import type pg from "pg";
 import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
+import { fixed as idorIdFixed } from "./idor-invoice-id/fixed.ts";
+import { naive as idorIdNaive } from "./idor-invoice-id/naive.ts";
+import { vulnerable as idorIdVulnerable } from "./idor-invoice-id/vulnerable.ts";
 
 export interface PortalDeps {
   /** The portal's own role: reads its tables, changes password hashes, keeps reset codes. */
@@ -13,7 +16,9 @@ export interface PortalDeps {
 export type ModeFactory = (deps: PortalDeps) => Router;
 
 /**
- * The portal's lesson variants. None ships yet: sqli-time-blind and sqli-stacked-rce are paused
+ * The portal's lesson variants (the A01 lessons). sqli-time-blind and sqli-stacked-rce are paused
  * (docs/backlog.md) and come back here with their lessons. The plain portal is mounted at /app.
  */
-export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {};
+export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
+  "idor-invoice-id": { vulnerable: idorIdVulnerable, naive: idorIdNaive, fixed: idorIdFixed },
+};

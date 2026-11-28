@@ -90,9 +90,10 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   marked line (all the TypeScript targets, and the PHP lines that build a command) has no matching
 #   rule, so it carries the bare "nosemgrep -- intentional demo vulnerability". Re-run it after adding a
 #   variant.
-# - targets/portal: the portal is ordinary, safe code today (bound parameters, sessions, password
-#   reset); it has no vulnerable files until its paused lessons (sqli-time-blind, sqli-stacked-rce)
-#   are decided. It connects only as its own `portal` role (no superuser pool).
+# - targets/portal: the plain portal (/app) is ordinary, safe code (bound parameters, sessions,
+#   password reset); its vulnerable files are the A01 variants' (below), and its paused A03 lessons
+#   (sqli-time-blind, sqli-stacked-rce) wait for a decision. It connects only as its own `portal`
+#   role (no superuser pool).
 # - targets/shop/db/init.sql: unsalted MD5 password hashes (later A02 lessons crack them).
 # - targets/shop/db/club-init.js: the Nordvik Club's member codes are stored in plaintext (the A03
 #   NoSQL injection lesson leaks them; an A02 flaw too, left for the A02 lessons). The `mongo`
@@ -122,6 +123,11 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   hash, an invoice's status, the account settings and the sharing rows: the columns the A01 lessons
 #   write (privilege escalation and mass assignment change `role`). It still can't rename a customer,
 #   change an amount or delete settings. The refund IBANs are obviously fake (SE00 1111 2222 …).
+# - targets/portal/src/variants/idor-invoice-id/{vulnerable,naive}.ts: the invoice page and its print
+#   view load the invoice by the id in the address with loadInvoice, never checking its owner (naive
+#   checks it on the page only, not in the print view) (A01 idor-invoice-id, CWE-639). Same marking:
+#   Semgrep (p/default, --disable-nosem) reports none, so the nosemgrep comments are bare. fixed.ts
+#   uses ownInvoice on both routes and is clean; invoices.ts (the routes) is safe in every mode.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

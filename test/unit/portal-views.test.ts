@@ -90,3 +90,20 @@ test("a session carries its own 64-hex CSRF token", () => {
   assert.match(a.csrf, /^[0-9a-f]{64}$/);
   assert.notEqual(a.csrf, b.csrf);
 });
+
+test("ownInvoice: a failing owner lookup (only for the trace) still gives the 404, and notes the refusal", async () => {
+  const { ownInvoice } = await import("../../targets/portal/src/invoice.ts");
+  const events: Array<{ kind: string; detail: string }> = [];
+  let calls = 0;
+  const db = {
+    query: async () => {
+      calls++;
+      if (calls === 1) return { rows: [] }; // the owner-filtered query: not this customer's
+      throw new Error("connection lost"); // the advisory owner lookup
+    },
+  };
+  const ctx = { db, trace: (e: { kind: string; detail: string }) => events.push(e), variant: "idor-invoice-id", mode: "fixed" } as unknown as Parameters<typeof ownInvoice>[0];
+  assert.equal(await ownInvoice(ctx, { id: 1 }, 3), undefined);
+  assert.equal(calls, 2);
+  assert.ok(events.some((e) => e.kind === "note" && /^owner check: invoice 1 .*→ refused$/.test(e.detail)), JSON.stringify(events));
+});

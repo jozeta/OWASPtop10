@@ -77,10 +77,14 @@ export async function ownInvoice(ctx: PortalDeps, by: InvoiceKey, customerId: nu
     return row;
   }
   // Only for the presenter's trace: whose invoice it was. Untraced (it is not the page's query), and
-  // its answer never reaches the response, which is the same 404 either way.
-  const { rows } = await ctx.db.query<{ customer_id: number }>("id" in by ? OWNER_BY_ID : OWNER_BY_PUBLIC_ID, [key]);
-  const owner = rows[0];
-  note(ctx, owner ? `owner check: ${describe(by)} belongs to customer ${owner.customer_id}, session is customer ${customerId} → refused` : `owner check: ${describe(by)} does not exist → refused`);
+  // its answer never reaches the response, which is the same 404 either way, even when it fails.
+  try {
+    const { rows } = await ctx.db.query<{ customer_id: number }>("id" in by ? OWNER_BY_ID : OWNER_BY_PUBLIC_ID, [key]);
+    const owner = rows[0];
+    note(ctx, owner ? `owner check: ${describe(by)} belongs to customer ${owner.customer_id}, session is customer ${customerId} → refused` : `owner check: ${describe(by)} does not exist → refused`);
+  } catch {
+    note(ctx, `owner check: ${describe(by)} is not this customer's → refused`);
+  }
   return undefined;
 }
 

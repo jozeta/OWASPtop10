@@ -24,7 +24,8 @@ minor release only after the four paused lessons below). Live variants on the sh
 On the intranet: `cmdi-append` (IT, Network check), `cmdi-blind` (Finance, Invoice archive) and
 `cmdi-eval` (Finance, Quick calculator).
 XSS proof is never `alert()`: the Victim sandbox has no `allow-modals`. The portal is a real app
-(sign-in, invoices, back office, password reset) at `/app`, with no lesson yet; `sqli-time-blind` and
+(sign-in, invoices, back office, password reset) at `/app`; its first A01 lesson is `idor-invoice-id`
+(`content/A01/idor/numeric-id.md`), the rest of A01 follows its plan; `sqli-time-blind` and
 `sqli-stacked-rce` are paused for the owner's decision, and so are the SSTI lesson (`ssti-twig`) and the
 reverse shell (`cmdi-reverse-shell`): A03 has four lessons paused for the owner (docs/backlog.md).
 Next: the owner's decision on those four, then one plan per category in the spec's order.
@@ -64,8 +65,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   layout, `trace.php` posts trace events, `quiet.php` has the quiet input attributes; variants are
   `src/variants/<variant>/{vulnerable,naive,fixed}.php`). Variants live in
   `targets/<system>/src/variants/<variant>/{vulnerable,naive,fixed}.ts` and are registered in
-  `variants/index.ts` (`VARIANTS`, `ModeFactory`; the portal's registry is empty until its paused
-  lessons come back, and its plain app is mounted once at `/app`); each mode is mounted at
+  `variants/index.ts` (`VARIANTS`, `ModeFactory`; the portal's holds the A01 variants, and its plain
+  app is mounted once at `/app`); each mode is mounted at
   `/v/<variant>/<mode>/`. The shop's lesson pages share `storefront.ts` and `account.ts`; the Club
   (`mongo.ts`) uses the MongoDB driver with the credentials as options.
 - `attacker/`: Kali image (ttyd + tmux, `keys.py` for Send to terminal, `entrypoint.sh`). ttyd runs

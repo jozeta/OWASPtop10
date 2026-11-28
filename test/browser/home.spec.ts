@@ -3,11 +3,11 @@ import { readFileSync } from "node:fs";
 
 const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
 
-test("home shows ten categories, A03 live, and the version", async ({ page }) => {
+test("home shows ten categories, A01 and A03 live, and the version", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("ol.cats > li.cat")).toHaveCount(10);
-  await expect(page.locator("li.cat-live")).toHaveCount(1);
-  await expect(page.locator("li.cat-live .cat-id")).toHaveText("A03");
+  await expect(page.locator("li.cat-live")).toHaveCount(2);
+  await expect(page.locator("li.cat-live .cat-id")).toHaveText(["A01", "A03"]);
   await expect(page.locator("footer.site-footer")).toContainText(`v${version}`);
 });
 

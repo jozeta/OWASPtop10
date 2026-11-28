@@ -46,6 +46,13 @@ These are about the portal's password-reset feature.
   column (or a port per mode) would close it.
 - **Firefox is not run for the XSS lessons.** `test/browser/firefox.spec.ts` covers Reset and Send
   only.
+- **Victim `/run` has no request timeout under 4 KB.** A presenter-only client that sends a small
+  body and stalls keeps the socket open; set `server.requestTimeout`/`headersTimeout`.
+- **The bot's landing check compares the exact path** (`admin`, `account`). A trailing-slash redirect
+  would fail every run.
+- **Untested:** the bot's "sent back to login after `admin/support`" branch.
+- **Content parser:** a closing fence indented three spaces under a numbered list item swallows the
+  following headings (found in the XSS fix wave, older than it).
 
 ## Owner checks
 

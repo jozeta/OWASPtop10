@@ -56,14 +56,19 @@ button.small { min-height: 36px; padding: 4px 12px; font-size: .85rem; }
 .who form { display: block; }
 .greeting { font-weight: 600; }
 .role { padding: 2px 8px; border-radius: 999px; background: #e6efeb; color: var(--accent); font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
-.office-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: calc(100vh - 57px); }
-@media (max-width: 720px) { .office-body { grid-template-columns: 1fr; } }
+/* The Victim pane is ~700 px wide: keep the sidebar there, stack only on phones. */
+.office-body { display: grid; grid-template-columns: 168px minmax(0, 1fr); min-height: calc(100vh - 57px); }
+@media (max-width: 540px) {
+  .office-body { grid-template-columns: 1fr; }
+  .side { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); }
+  .side a:last-child { margin-top: 0; }
+}
 .side { display: flex; flex-direction: column; gap: 2px; padding: 16px 12px; background: var(--card); border-right: 1px solid var(--line); }
 .side a { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 6px; color: var(--ink); text-decoration: none; font-size: .9rem; }
 .side a:hover { background: var(--soft); }
 .side a[aria-current="page"] { background: #e6efeb; color: var(--accent); font-weight: 600; }
 .side a:last-child { margin-top: auto; color: var(--muted); }
-.office main { padding: 28px; min-width: 0; }
+.office main { padding: 24px; min-width: 0; }
 .tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 .tile { display: grid; gap: 4px; padding: 18px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
 .tile-label { font-size: .8rem; color: var(--muted); }

@@ -4,6 +4,15 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **The Victim pane is a bright browser window** in both themes, with the frame's real address on
+  top, so it never looks like the black attacker terminal. Nordvik's apps are light only.
+- **Exploits land where a real app would take you.** The SQL injection login now redirects into the
+  shop's back office ("Welcome back, admin", revenue, every order and every customer's email)
+  instead of showing a status line. Customers land on My account; Sign out works.
+- **A fuller Nordvik shop:** a storefront with navigation and a footer, a sign-in page with member
+  benefits, real sessions (a cookie per mode), and seeded orders and customers.
+- **The attacker side is two real steps:** `curl` keeps the session cookie from the injected login
+  (`303 -> …/admin`), then opens the back office with it.
 - The "Intentionally vulnerable" bar above the header is gone; the warning stays in the README
   and on the About page.
 

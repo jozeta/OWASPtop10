@@ -76,7 +76,18 @@ lesson. Remove an item when it is done; add new ones under the matching heading.
   - `HEAD` requests get a body.
 - **The resetter's `{all: true}`** also starts containers that were stopped on purpose.
 
+## Targets
+
+- **The portal and the intranet don't report their address yet.** Only the shop loads `frame.js`
+  and sets `data-presenter-origin`, so their Victim address bar shows only the first URL. Add both
+  with their first lesson, together with real post-exploit pages.
+
 ## Tests
+
+- **The reconnect test fails while a presenter tab is open on a Demo step.** "After the shell is
+  ended, a reconnect gets a new shell" kills the tmux session and expects it to stay gone, but any
+  open terminal page reconnects at once and re-creates it. Close presenter tabs before
+  `npm run test:stack`, or make the test tolerate another client.
 
 - **Shared tmux pane.** Stack tests on it wait with fixed sleeps, which risks flakiness. Poll for
   the expected output instead.

@@ -47,7 +47,9 @@ without leaving the app, typing a payload, or fixing a broken container by hand.
   system in the browser, logged in as a seeded user where needed. The Attacker pane is a **real
   terminal in the attacker container** (and the attacker's own web pages when a demo needs them).
   A **trace strip** underneath shows what the target did: the SQL it ran, the shell command, the
-  outgoing request, the connection that opened.
+  outgoing request, the connection that opened. Amended on 2026-11-28 by
+  [the realistic-victim design](2026-11-28-realistic-victim-design.md): the Victim pane is a bright
+  browser window in both themes, and an exploit always lands on a real page of the target app.
 - **Copy everything.** Every command and payload has a copy button, terminal commands also have
   "send to terminal" (it types the command, the presenter presses Enter), and every step has a
   payload hint.

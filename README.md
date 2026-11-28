@@ -25,11 +25,11 @@ design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/super
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/home.png" alt="Home page with the ten OWASP 2021 categories as cards; A03 Injection is live"><br>The home page: the ten 2021 categories, with A03 Injection live.</td>
-    <td width="50%"><img src="docs/screenshots/demo.png" alt="Demo step: lesson text with copyable payloads, the Nordvik shop signed in as admin, the attacker terminal and the trace strip"><br>The Demo step: the payload signed the Victim pane in as admin, and the trace strip shows the injected SQL.</td>
+    <td width="50%"><img src="docs/screenshots/demo.png" alt="Demo step: lesson text with copyable payloads, and the Victim pane as a white browser window showing the Nordvik back office with Welcome back, admin, above the black attacker terminal"><br>The Demo step: the payload took the Victim pane into Nordvik's back office as admin; the address bar shows <code>…/admin</code>.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/fix.png" alt="Fix step: the explanation of bound parameters above the real diff between the vulnerable and the fixed code"><br>The Fix step: why the naive fix failed, and the real diff from vulnerable to fixed code.</td>
-    <td width="50%"><img src="docs/screenshots/terminal.png" alt="Attacker pane: a Kali terminal that ran the lesson's curl command and printed Signed in as admin, with a Go to the terminal button and a hint on how to leave it"><br>The Attacker pane: the lesson's <code>curl</code>, typed in with Send and run after <b>Go to the terminal</b>; the hint says how to leave it.</td>
+    <td width="50%"><img src="docs/screenshots/terminal.png" alt="Attacker pane: a Kali terminal where the injected login answered 303 to the back office, and the stolen session cookie opened it with Welcome back, admin"><br>The Attacker pane: the lesson's two <code>curl</code> commands, typed in with Send: the injected login redirects to <code>/admin</code>, and its cookie opens the back office.</td>
   </tr>
 </table>
 
@@ -235,8 +235,10 @@ then `docker compose up -d --wait`.
 
 ### Play the victim yourself
 
-The Victim pane is the real target. You can type into it, sign in with a seeded account (the shop
-has `erik.lund` with the password `lingonberry-2021`) or open the target in its own tab at
+The Victim pane is the real target, shown as a bright browser window with its current address on
+top. You can type into it, sign in with a seeded account (the shop has `erik.lund` with the
+password `lingonberry-2021`, who lands on My account; the injected `admin` lands in the back
+office) or open the target in its own tab at
 `http://127.0.0.1:8081/v/sqli-auth-bypass/vulnerable/login`. Each mode has its own URL, so you can
 show two modes side by side in two tabs.
 

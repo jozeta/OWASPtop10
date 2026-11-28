@@ -135,6 +135,18 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
 - **No fake demos.** Every variant has stack tests: the attack succeeds on Vulnerable, the bypass
   succeeds on Naive (the plain attack fails there), and both fail on Fixed. Write the failing test
   first.
+- **It has to feel real.** The result of an exploit is always a real page or response of the target
+  app, never a lab-style status line: a login bypass redirects into the back office ("Welcome
+  back, admin"), stolen data appears in the app's own tables, a shell prints its real output. The
+  stack and browser tests assert that page. Targets look like ordinary company apps: clean,
+  minimal, with real content, every link working, and **light only** (no dark mode), so the Victim
+  pane (a white browser window with the frame's real address, `data-theme="light"`) never looks
+  like the black attacker terminal. Nordvik pages load `/static/frame.js` and carry
+  `<html data-presenter-origin>` so the address bar can follow them. Shop sessions are a
+  `nordvik_session` cookie scoped to the mode's path (`targets/shop/src/session.ts`); the pages
+  an exploit lands on live in `targets/shop/src/account.ts` and are ordinary, safe code.
+  Commands in an `attacker-terminal` fence are one line each (Send refuses line breaks); split a
+  multi-step attack into several fences.
 - **Fake secrets** in compose and seeds use obviously fake values (`nordvik-demo-not-secret`,
   `DEMO-ACCESS-KEY-NOT-REAL`) with `# secret-scan:allow` on the line. Cracking wordlists are small
   and live in the repo.

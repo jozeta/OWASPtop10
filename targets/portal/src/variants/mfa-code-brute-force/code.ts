@@ -27,7 +27,7 @@ export interface CodeContext {
   user: SessionUser;
   /** The form's `code` field, trimmed. */
   code: string;
-  /** The code was right: promotes the session and lands on the customer's page. */
+  /** The code was right: promotes the session and lands, or (the sign-in ended meanwhile) says so. */
   done(): void;
   /** Answers with the code page and `message`; `form: false` leaves out the form (a "Sign in again" link). */
   refuse(message: string, opts?: { form?: boolean }): void;
@@ -87,6 +87,8 @@ export function codeRouter(deps: PortalDeps, m: { signIn: SignIn; check: CheckCo
         user,
         code: field(req, FIELD_CODE).trim(),
         done() {
+          // A parallel guess may have ended this sign-in while the right one was being checked.
+          if (sessions.get(token)?.stage !== "code") return send(res, loginPage(nav(req), ENDED));
           sessions.promote(token);
           deps.trace({ variant: deps.variant, mode: deps.mode, kind: "session", detail: `sign-in code accepted for ${user.username}` });
           res.redirect(303, `${base}/${user.role === "admin" ? "admin" : "invoices"}`);

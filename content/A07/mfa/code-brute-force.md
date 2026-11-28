@@ -110,8 +110,10 @@ and the sign-in loop finds nothing either:
 i=0; for c in $(seq -w 000 999); do [ $((i % 5)) = 0 ] && curl -s -c ~/fixed.jar -o /dev/null -X POST http://portal:3000/v/mfa-code-brute-force/fixed/login -d customer=erik.lund -d secret=lingonberry-2021; i=$((i+1)); curl -s -b ~/fixed.jar -o /dev/null -w "%{http_code} $c\n" -X POST http://portal:3000/v/mfa-code-brute-force/fixed/login/code -d code=$c | grep '^303' && break; done
 ```
 
-Every sign-in gets a new code, and after the third in 15 minutes there are no more: "Too many
-sign-in attempts. Try again in 15 minutes." Fifteen guesses per quarter hour against a million codes.
+Every sign-in gets a new code, and after the third in 15 minutes there are no more. The loop sends
+its sign-ins to `/dev/null`, so the refusal is silent here; sign in as Erik in the Victim pane now
+to see it: "Too many sign-in attempts. Try again in 15 minutes." Fifteen guesses per quarter hour
+against a million codes.
 
 ## Why
 
@@ -146,6 +148,8 @@ const n = (tries.get(ctx.token) ?? 0) + 1;
 
 ```ts
 const CHECK_SQL = `UPDATE mfa_codes SET attempts = attempts + 1
+ WHERE id = (SELECT id FROM mfa_codes WHERE scope = $1 AND customer_id = $2 AND used_at IS NULL
+               AND created_at > now() - interval '${MFA_MINUTES} minutes' ORDER BY id DESC LIMIT 1)
    AND attempts < ${ATTEMPTS}
 RETURNING id, code`;
 if (same(row.code, ctx.code) && (await useCode(deps, row.id))) return ctx.done();
@@ -162,6 +166,12 @@ if (same(row.code, ctx.code) && (await useCode(deps, row.id))) return ctx.done()
 - **Then six digits.** The lab's Vulnerable and Naive codes have three digits so the demo stays at a
   thousand requests; six digits alone would only make the same attack a thousand times slower, and the
   limits are what make it hopeless.
+- **What the limits cost.** A used or expired code gets the same "Too many wrong codes. Sign in
+  again." as five wrong guesses: the one `UPDATE` can't tell them apart, and signing in again is the
+  answer to all three. Only the newest code counts, so a code from an older email is "wrong" and
+  spends a guess. And Erik's own fourth sign-in within 15 minutes is refused: anyone with his
+  password can use up his three codes, but no stranger can. A real portal would tell him and ask
+  for a new password.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

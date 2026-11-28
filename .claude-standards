@@ -409,7 +409,12 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   minutes under a transaction-level advisory lock. Only the right password issues a code, so no
 #   stranger can use up a customer's codes or guesses; whoever has the password can (accepted: it is
 #   the second factor's purpose to stop them, and fifteen guesses per quarter hour against a million
-#   codes does).
+#   codes does). Also accepted in fixed.ts, and said in the lesson's Fix: a used or expired code gets
+#   the same "Too many wrong codes. Sign in again." as five wrong guesses (the one UPDATE can't tell
+#   them apart; signing in again is the answer to all three); the customer's own fourth sign-in
+#   within 15 minutes is refused; only the newest code counts, so a code from an older email is
+#   "wrong" and spends a guess. code.ts lands a right code only while its session is still pending:
+#   a right guess that finishes after a parallel guess ended the sign-in gets the ended page, not 303.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createResetClient } from "../../presenter/src/reset.ts";
+import { MAX_RESET_BUDGET_MS, RESET_BUDGET_PER_SERVICE_MS, createResetClient, resetBudgetMs } from "../../presenter/src/reset.ts";
 import { createPublicApp } from "../../presenter/src/app.ts";
 import { loadConfig } from "../../presenter/src/config.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
@@ -123,5 +123,25 @@ test("POST /api/reset passes 409 and 400 through and maps other failures to 502"
     } finally {
       await app.close();
     }
+  }
+});
+
+// CR5: Node's fetch (undici) gives up on a response whose headers take longer than 300 s
+// (headersTimeout), and reports it as a TypeError with cause.code UND_ERR_HEADERS_TIMEOUT. The
+// presenter's own budget stays below that, and undici's timeout still means "may still finish".
+test("the reset budget stays below undici's 300 s headers timeout", () => {
+  assert.equal(resetBudgetMs(1), RESET_BUDGET_PER_SERVICE_MS);
+  assert.equal(resetBudgetMs(2), 2 * RESET_BUDGET_PER_SERVICE_MS);
+  for (const n of [3, 5, 20]) assert.ok(resetBudgetMs(n) < 300_000, `${n} services: ${resetBudgetMs(n)} ms`);
+  assert.equal(resetBudgetMs(5), MAX_RESET_BUDGET_MS);
+});
+
+test("an undici headers or body timeout from the resetter is a 504, not 'unreachable'", async () => {
+  for (const code of ["UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"]) {
+    const answer = () => {
+      throw new TypeError("fetch failed", { cause: Object.assign(new Error("timeout"), { code }) });
+    };
+    const reset = createResetClient(RESETTER, services, catalog, fakeFetch({ resetter: answer }).impl, FAST);
+    await assert.rejects(reset({ kind: "all" }), (err: unknown) => (err as { status?: number }).status === 504, code);
   }
 });

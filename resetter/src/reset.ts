@@ -30,6 +30,27 @@ export interface ResetterOptions {
   pollMs?: number;
 }
 
+/**
+ * Orders `groups` so every service comes after the services it depends on (Compose's depends_on,
+ * the same relationship as the presenter's resetWith: a database before the apps that use it).
+ * Dependencies outside the set are ignored; a cycle falls back to list order, never dropping a service.
+ */
+function dependenciesFirst(groups: Map<string, string[]>, found: ContainerRef[]): Map<string, string[]> {
+  const deps = new Map<string, Set<string>>();
+  for (const c of found) for (const d of c.dependsOn ?? []) if (groups.has(d) && d !== c.service) deps.set(c.service, (deps.get(c.service) ?? new Set()).add(d));
+  const ordered = new Map<string, string[]>();
+  const visiting = new Set<string>();
+  const visit = (service: string) => {
+    if (ordered.has(service) || visiting.has(service)) return;
+    visiting.add(service);
+    for (const d of deps.get(service) ?? []) visit(d);
+    visiting.delete(service);
+    ordered.set(service, groups.get(service)!);
+  };
+  for (const service of groups.keys()) visit(service);
+  return ordered;
+}
+
 export function createResetter(docker: DockerApi, opts: ResetterOptions): Resetter {
   if (!opts.project) throw new Error("the resetter needs its Compose project name");
   const base = ["nordvik.resettable=true", `com.docker.compose.project=${opts.project}`];
@@ -41,9 +62,10 @@ export function createResetter(docker: DockerApi, opts: ResetterOptions): Resett
     const groups = new Map<string, string[]>();
     const add = (c: ContainerRef) => groups.set(c.service, [...(groups.get(c.service) ?? []), c.id]);
     if (services === "all") {
-      (await docker.listContainers(base)).forEach(add);
+      const found = await docker.listContainers(base);
+      found.forEach(add);
       if (groups.size === 0) throw new NotResettableError(["all"]);
-      return groups;
+      return dependenciesFirst(groups, found);
     }
     const missing: string[] = [];
     for (const name of new Set(services)) {
@@ -72,7 +94,8 @@ export function createResetter(docker: DockerApi, opts: ResetterOptions): Resett
       running = true;
       try {
         const groups = await resolve(services);
-        // In request order (databases first), each service ready again before the next one.
+        // A list of names: in request order (the presenter sends databases first). "all": dependencies
+        // first (see dependenciesFirst). Each service is ready again before the next one restarts.
         for (const [service, ids] of groups) {
           for (const id of ids) await docker.restart(id);
           for (const id of ids) await waitReady(service, id);

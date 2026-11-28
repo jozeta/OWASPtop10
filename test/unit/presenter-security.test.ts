@@ -46,7 +46,9 @@ test("every public response carries the security headers", async () => {
     const frame = /frame-src ([^;]+)/.exec(csp)![1]!.split(" ").sort();
     assert.deepEqual(frame, Object.values(deps.config.origins).sort());
     assert.equal(r.headers.get("x-content-type-options"), "nosniff");
-    assert.equal(r.headers.get("referrer-policy"), "no-referrer");
+    // CR1: same-origin, not no-referrer: with no-referrer, Fetch-spec browsers (Firefox) send
+    // `Origin: null` on same-origin POSTs, and requirePresenterOrigin refuses Reset and Send.
+    assert.equal(r.headers.get("referrer-policy"), "same-origin");
     assert.equal(r.headers.get("x-powered-by"), null);
   }
 });
@@ -109,7 +111,8 @@ test("internal app stores valid events, rejects invalid and oversized ones", asy
   assert.deepEqual(deps.traces.recent("sqli-auth-bypass"), [event]);
   assert.equal((await post(internal.base, "/api/trace", { ...event, kind: "bogus" })).status, 400);
   assert.equal((await post(internal.base, "/api/trace", "{bad")).status, 400);
-  assert.equal((await post(internal.base, "/api/trace", { ...event, detail: "x".repeat(9000) })).status, 413);
+  assert.equal((await post(internal.base, "/api/trace", { ...event, detail: "x".repeat(40_000) })).status, 413);
+  assert.equal((await post(internal.base, "/api/trace", { ...event, detail: "x".repeat(9000) })).status, 400, "too long a detail, within the body cap");
   assert.equal(deps.traces.recent("sqli-auth-bypass").length, 1);
   assert.equal((await fetch(internal.base + "/")).status, 404);
 });
@@ -168,4 +171,32 @@ test("a TerminalTextError from the keys client is a 400, not a 502", async () =>
   } finally {
     await rejecting.close();
   }
+});
+
+// CR3: the largest event the validator accepts (a 4096-character detail) must fit the body cap in
+// every encoding: JSON-escaped controls (6 bytes each), quotes (2) and 3-byte UTF-8 characters.
+test("the trace intake takes a worst-case 4096-character detail, JSON-escaped or multi-byte", async () => {
+  for (const [what, ch] of [["control characters", "\u0001"], ["quotes", '"'], ["backslashes", "\\"], ["3-byte UTF-8", "€"], ["4-byte UTF-8", "😀"]] as const) {
+    const detail = ch.repeat(4096 / ch.length);
+    assert.equal(detail.length, 4096);
+    const body = JSON.stringify({ ...event, detail });
+    assert.ok(Buffer.byteLength(body) > 8192, `${what}: the body is over the old 8 KB cap`);
+    const r = await post(internal.base, "/api/trace", body);
+    assert.equal(r.status, 204, `${what} (${Buffer.byteLength(body)} bytes)`);
+    assert.equal(deps.traces.recent("sqli-auth-bypass").at(-1)?.detail, detail, what);
+  }
+});
+
+// CR3: Send takes the largest text the validator accepts, as keys.py's MAX_BODY (32 KB) does.
+test("Send takes a 4096-character text, quote-heavy or multi-byte", async () => {
+  const origin = { origin: deps.config.presenterOrigin };
+  for (const [what, ch] of [["quotes", '"'], ["backslashes", "\\"], ["3-byte UTF-8", "€"], ["4-byte UTF-8", "😀"]] as const) {
+    const text = ch.repeat(4096 / ch.length);
+    const body = JSON.stringify({ text });
+    assert.ok(Buffer.byteLength(body) > 8192, `${what}: over the old 8 KB cap`);
+    const r = await post(pub.base, "/api/terminal/send", body, origin);
+    assert.equal(r.status, 204, `${what} (${Buffer.byteLength(body)} bytes)`);
+    assert.equal(keys.at(-1), text, what);
+  }
+  assert.equal((await post(pub.base, "/api/terminal/send", JSON.stringify({ text: "x".repeat(40_000) }), origin)).status, 413);
 });

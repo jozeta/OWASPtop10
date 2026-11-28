@@ -18,7 +18,9 @@ export function securityHeaders(config: Config) {
   return (_req: Request, res: Response, next: NextFunction): void => {
     res.setHeader("Content-Security-Policy", csp);
     res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "no-referrer");
+    // same-origin, not no-referrer: with no-referrer, Fetch-spec browsers (Firefox) send `Origin: null`
+    // on same-origin POSTs, which requirePresenterOrigin refuses. Other origins still get no referrer.
+    res.setHeader("Referrer-Policy", "same-origin");
     next();
   };
 }

@@ -9,6 +9,8 @@ import { request } from "node:http";
 export interface ContainerRef {
   id: string;
   service: string;
+  /** The Compose services this one depends on (its `com.docker.compose.depends_on` label), if any. */
+  dependsOn?: string[];
 }
 
 export interface DockerApi {
@@ -25,6 +27,16 @@ export class DockerError extends Error {}
 
 const CONTAINER_ID = /^[0-9a-f]{64}$/;
 const SERVICE_LABEL = "com.docker.compose.service";
+// Compose writes depends_on as "service:condition:restart" entries joined by commas.
+const DEPENDS_ON_LABEL = "com.docker.compose.depends_on";
+
+function dependsOnOf(label: unknown): string[] {
+  if (typeof label !== "string") return [];
+  return label
+    .split(",")
+    .map((entry) => entry.split(":")[0]!.trim())
+    .filter((name) => name !== "");
+}
 const MAX_RESPONSE = 4 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
 
@@ -78,7 +90,8 @@ export function createDockerApi(socketPath: string): DockerApi {
         if (!wanted.every(([k, v]) => l[k] === v)) continue;
         const service = l[SERVICE_LABEL];
         if (typeof service !== "string" || service === "") continue;
-        out.push({ id: c.Id, service });
+        const dependsOn = dependsOnOf(l[DEPENDS_ON_LABEL]);
+        out.push(dependsOn.length > 0 ? { id: c.Id, service, dependsOn } : { id: c.Id, service });
       }
       return out;
     },

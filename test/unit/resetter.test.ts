@@ -22,7 +22,10 @@ interface Fake extends DockerApi {
 }
 
 /** A fake Docker API holding `containers` (service name → ids), recording every call. */
-function fakeDocker(containers: Record<string, string[]>, opts: { gate?: Promise<void>; ready?: (id: string) => boolean } = {}): Fake {
+function fakeDocker(
+  containers: Record<string, string[]>,
+  opts: { gate?: Promise<void>; ready?: (id: string) => boolean; dependsOn?: Record<string, string[]> } = {},
+): Fake {
   const fake: Fake = {
     lists: [],
     restarts: [],
@@ -35,7 +38,7 @@ function fakeDocker(containers: Record<string, string[]>, opts: { gate?: Promise
       const out: ContainerRef[] = [];
       for (const [service, ids] of Object.entries(containers)) {
         if (only && service !== only) continue;
-        for (const id of ids) out.push({ id, service });
+        for (const id of ids) out.push(opts.dependsOn?.[service] ? { id, service, dependsOn: opts.dependsOn[service] } : { id, service });
       }
       return out;
     },
@@ -105,6 +108,46 @@ test("reset('all') lists only resettable containers of this project", async () =
   assert.deepEqual(await r.reset("all"), { restarted: ["mysql", "shop"] });
   assert.deepEqual(docker.lists, [BASE]);
   assert.deepEqual(docker.restarts, [ID(2), ID(1)]);
+});
+
+// CR7: Docker lists containers in no useful order, so {all: true} sorts them by Compose's depends_on
+// (the same relationship as the presenter's resetWith): each database before the apps that use it.
+test("reset('all') restarts databases before the apps that depend on them, whatever the list order", async () => {
+  const docker = fakeDocker(
+    { shop: [ID(1)], portal: [ID(3)], intranet: [ID(5)], mysql: [ID(2)], postgres: [ID(4)] },
+    { dependsOn: { shop: ["mysql"], portal: ["postgres"] } },
+  );
+  const r = createResetter(docker, { project: PROJECT, pollMs: 1 });
+  const { restarted } = await r.reset("all");
+  assert.deepEqual([...restarted].sort(), ["intranet", "mysql", "portal", "postgres", "shop"]);
+  const at = (s: string) => restarted.indexOf(s);
+  assert.ok(at("mysql") < at("shop"), `mysql before shop: ${restarted.join(", ")}`);
+  assert.ok(at("postgres") < at("portal"), `postgres before portal: ${restarted.join(", ")}`);
+  const serviceOf: Record<string, string> = { [ID(1)]: "shop", [ID(2)]: "mysql", [ID(3)]: "portal", [ID(4)]: "postgres", [ID(5)]: "intranet" };
+  assert.deepEqual(docker.restarts.map((id) => serviceOf[id]), restarted, "restarts follow the same order");
+  // A dependency outside the resettable set (or a cycle) never drops a service.
+  const odd = fakeDocker({ a: [ID(6)], b: [ID(7)] }, { dependsOn: { a: ["b", "gateway"], b: ["a"] } });
+  assert.deepEqual((await createResetter(odd, { project: PROJECT, pollMs: 1 }).reset("all")).restarted.sort(), ["a", "b"]);
+});
+
+test("createDockerApi reads each container's Compose depends_on label", async () => {
+  const engine = await fakeEngine(() => ({
+    status: 200,
+    body: [
+      { Id: ID(1), Labels: { ...labelsOf("shop"), "com.docker.compose.depends_on": "mysql:service_healthy:false" } },
+      { Id: ID(2), Labels: { ...labelsOf("portal"), "com.docker.compose.depends_on": "postgres:service_healthy:false,cache:service_started:true" } },
+      { Id: ID(3), Labels: { ...labelsOf("mysql"), "com.docker.compose.depends_on": "" } },
+    ],
+  }));
+  try {
+    assert.deepEqual(await createDockerApi(engine.socketPath).listContainers(BASE), [
+      { id: ID(1), service: "shop", dependsOn: ["mysql"] },
+      { id: ID(2), service: "portal", dependsOn: ["postgres", "cache"] },
+      { id: ID(3), service: "mysql" },
+    ]);
+  } finally {
+    await engine.close();
+  }
 });
 
 test("a concurrent second reset is rejected as busy", async () => {

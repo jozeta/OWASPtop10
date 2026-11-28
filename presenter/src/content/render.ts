@@ -1,12 +1,11 @@
 import { Marked } from "marked";
-import { COMMAND_TARGETS } from "./parse.ts";
-import type { CommandTarget } from "./parse.ts";
+import { commandTargetOf } from "./parse.ts";
 import { escapeHtml, raw } from "../html.ts";
 import type { SafeHtml } from "../html.ts";
 
-function commandTarget(lang: string | undefined): CommandTarget | null {
-  const word = (lang ?? "").trim().split(/\s+/)[0] ?? "";
-  return (COMMAND_TARGETS as readonly string[]).includes(word) ? (word as CommandTarget) : null;
+/** The same rule parse.ts uses for the commands it extracts (the info string's first word). */
+function commandTarget(lang: string | undefined) {
+  return commandTargetOf(lang ?? "");
 }
 
 const SAFE_HREF = /^(https?:\/\/|\/|#|mailto:)/i;

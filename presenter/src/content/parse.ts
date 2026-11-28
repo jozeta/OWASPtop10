@@ -80,6 +80,10 @@ function buildMeta(data: Record<string, string>, file: string): VariantMeta {
   for (const m of modes) {
     if (!(MODES as readonly string[]).includes(m)) throw new ContentError(file, `unknown mode "${m}"`);
   }
+  // The page opens on vulnerable, and the Fix step diffs vulnerable against fixed.
+  if (!modes.includes("vulnerable") || !modes.includes("fixed")) {
+    throw new ContentError(file, `modes must include "vulnerable" and "fixed", got "${d.modes}"`);
+  }
   return {
     id: d.id,
     category: d.category as CategoryId,
@@ -99,18 +103,46 @@ interface RawStep {
   lines: string[];
 }
 
+// Fenced code blocks as CommonMark (and marked, which renders them) defines them: an opening fence
+// of three or more backticks or tildes, indented by up to three spaces, then the info string; it
+// closes with a fence of the same character, at least as long, indented by up to three spaces and
+// followed only by spaces. Content lines lose up to the opening fence's indentation.
+interface OpenFence {
+  marker: string;
+  indent: number;
+  info: string;
+}
+
+function openingFence(line: string): OpenFence | null {
+  const m = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(line);
+  if (!m) return null;
+  const info = m[3]!.trim();
+  if (m[2]![0] === "`" && info.includes("`")) return null; // not a fence: inline code
+  return { marker: m[2]!, indent: m[1]!.length, info };
+}
+
+function closesFence(line: string, open: OpenFence): boolean {
+  const m = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+  return m !== null && m[1]![0] === open.marker[0] && m[1]!.length >= open.marker.length;
+}
+
+/** The command target named by a fence's info string: its first word, as render.ts reads it. */
+export function commandTargetOf(info: string): CommandTarget | null {
+  const word = info.trim().split(/\s+/)[0] ?? "";
+  return (COMMAND_TARGETS as readonly string[]).includes(word) ? (word as CommandTarget) : null;
+}
+
 /** Splits the body at `## ` headings that are not inside a fenced code block. */
 function splitSteps(lines: string[]): RawStep[] {
   const steps: RawStep[] = [];
-  let fence: string | null = null;
+  let fence: OpenFence | null = null;
   for (const line of lines) {
-    const f = /^(`{3,}|~{3,})/.exec(line);
-    if (fence === null && f) fence = f[1]!;
-    else if (fence !== null && f && f[1]![0] === fence[0] && f[1]!.length >= fence.length && line.trim() === f[1]) fence = null;
-    else if (fence === null && line.startsWith("## ")) {
+    if (fence === null && line.startsWith("## ")) {
       steps.push({ heading: line.slice(3).trim(), lines: [] });
       continue;
     }
+    if (fence === null) fence = openingFence(line);
+    else if (closesFence(line, fence)) fence = null;
     steps.at(-1)?.lines.push(line);
   }
   return steps;
@@ -118,23 +150,24 @@ function splitSteps(lines: string[]): RawStep[] {
 
 function extractCommands(lines: string[]): Command[] {
   const commands: Command[] = [];
-  let fence: string | null = null;
+  let fence: OpenFence | null = null;
   let where: CommandTarget | null = null;
   let buf: string[] = [];
   for (const line of lines) {
-    const f = /^(`{3,}|~{3,})\s*(.*)$/.exec(line);
     if (fence === null) {
-      if (f) {
-        fence = f[1]!;
-        const info = f[2]!.trim();
-        where = (COMMAND_TARGETS as readonly string[]).includes(info) ? (info as CommandTarget) : null;
+      fence = openingFence(line);
+      if (fence) {
+        where = commandTargetOf(fence.info);
         buf = [];
       }
-    } else if (f && f[1]![0] === fence[0] && f[1]!.length >= fence.length && f[2]!.trim() === "") {
+    } else if (closesFence(line, fence)) {
       if (where) commands.push({ where, text: buf.join("\n").replace(/\s+$/, "") });
       fence = null;
       where = null;
-    } else buf.push(line);
+    } else {
+      const strip = Math.min(fence.indent, /^ */.exec(line)![0].length);
+      buf.push(line.slice(strip));
+    }
   }
   return commands;
 }

@@ -41,7 +41,7 @@ test("parseVariant reads the fixture", () => {
 test("each bad fixture throws ContentError naming the file and reason", () => {
   const reasons: Record<string, RegExp> = {
     "missing-key": /cwe/, "unknown-category": /category/, "out-of-order": /order|expected/i,
-    "four-steps": /five|5|step/i, "bad-mode": /mode/, "bad-id": /id/,
+    "four-steps": /five|5|step/i, "bad-mode": /mode/, "bad-id": /id/, "no-fixed-mode": /modes must include "vulnerable" and "fixed"/,
   };
   const files = readdirSync(fx("bad")).filter((f) => f.endsWith(".md"));
   assert.equal(files.length, Object.keys(reasons).length);
@@ -63,4 +63,52 @@ test("loadCatalog returns all ten categories; only A03 is live", async () => {
   assert.equal(a03.live, true);
   assert.equal(a03.variants.length, 1);
   assert.deepEqual(cat.filter((c) => c.live).map((c) => c.id), ["A03"]);
+});
+
+const lesson = (modes: string, body: string) =>
+  `---\nid: x\ncategory: A03\nvulnerability: v\ntitle: t\ntarget: shop\nentry: /login\nmodes: ${modes}\ncwe: CWE-89\ncheatsheet: https://example.org\nsource: shop/src/variants/x\n---\n${body}`;
+const FIVE = "## What\n\n## Demo\n\n## Why\n\n## Fix\n\n## Recap\n";
+
+// CR6: the app opens on vulnerable and the Fix step diffs vulnerable against fixed.
+test("modes must include vulnerable and fixed", () => {
+  for (const modes of ["vulnerable, naive", "naive, fixed", "vulnerable", "fixed"]) {
+    assert.throws(() => parseVariant(lesson(modes, FIVE), "m.md"), (e: unknown) => e instanceof ContentError && /modes must include "vulnerable" and "fixed"/.test(e.message), modes);
+  }
+  assert.deepEqual(parseVariant(lesson("vulnerable, fixed", FIVE), "m.md").meta.modes, ["vulnerable", "fixed"]);
+});
+
+// CR9: CommonMark fences may be indented by up to three spaces; the info string's first word is the
+// command target, as in render.ts.
+test("fences indented by up to three spaces hide ## lines and carry commands", () => {
+  const body = [
+    "## What",
+    "   ```text",
+    "## Not a step",
+    "   ```",
+    "## Demo",
+    "  ```victim title=\"payload\"",
+    "  admin' -- -",
+    "  ```",
+    " ~~~~ attacker-terminal",
+    " id",
+    " ~~~~",
+    "    ```victim",
+    "    not a fence: indented code",
+    "    ```",
+    "## Why",
+    "## Fix",
+    "## Recap",
+  ].join("\n");
+  const v = parseVariant(lesson("vulnerable, naive, fixed", body), "f.md");
+  assert.deepEqual(v.steps.map((s) => s.name), ["What", "Demo", "Why", "Fix", "Recap"]);
+  assert.deepEqual(v.steps[1]!.commands, [
+    { where: "victim", text: "admin' -- -" },
+    { where: "attacker-terminal", text: "id" },
+  ]);
+});
+
+test("a fence closes only with the same character, at least as long, and nothing after it", () => {
+  const body = ["## What", "## Demo", "```victim", "a", "~~~", "``", "b", "``` x", "```", "## Why", "## Fix", "## Recap"].join("\n");
+  const v = parseVariant(lesson("vulnerable, fixed", body), "g.md");
+  assert.deepEqual(v.steps[1]!.commands, [{ where: "victim", text: "a\n~~~\n``\nb\n``` x" }]);
 });

@@ -13,6 +13,26 @@ export type ResetScope = { kind: "all" } | { kind: "service"; name: string } | {
  */
 export const RESET_BUDGET_PER_SERVICE_MS = 130_000;
 
+/**
+ * The whole wait is capped below undici's (Node's fetch) default headersTimeout of 300 s, so our
+ * own deadline, not a transport error, decides when the presenter answers 504. A bigger reset (the
+ * `all` scope) keeps running in the resetter after that; the page says it may still finish.
+ */
+export const MAX_RESET_BUDGET_MS = 290_000;
+
+/** How long the presenter waits for the resetter to restart `services` services. */
+export function resetBudgetMs(services: number): number {
+  return Math.min(services * RESET_BUDGET_PER_SERVICE_MS, MAX_RESET_BUDGET_MS);
+}
+
+const UNDICI_TIMEOUTS = new Set(["UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"]);
+
+/** undici rejects fetch with a TypeError whose cause carries the code. */
+function isUndiciTimeout(err: unknown): boolean {
+  const code = (err as { cause?: { code?: unknown } } | null)?.cause?.code;
+  return typeof code === "string" && UNDICI_TIMEOUTS.has(code);
+}
+
 export interface ResetResult {
   restarted: string[];
 }
@@ -87,7 +107,7 @@ export function createResetClient(
   async function run(targets: ServiceInfo[]): Promise<ResetResult> {
     // Databases before the apps that use them; the resetter restarts in this order.
     const names = [...new Set(targets.flatMap((t) => [...t.resetWith, t.name]))];
-    const signal = AbortSignal.timeout(opts.requestTimeoutMs ?? names.length * RESET_BUDGET_PER_SERVICE_MS);
+    const signal = AbortSignal.timeout(opts.requestTimeoutMs ?? resetBudgetMs(names.length));
     let res: Response;
     try {
       res = await fetchImpl(endpoint, {
@@ -96,9 +116,10 @@ export function createResetClient(
         body: JSON.stringify({ services: names }),
         signal,
       });
-    } catch {
-      // Our own deadline passed: the resetter may well still be restarting the containers.
-      if (signal.aborted) throw new ResetError(504, "The reset is taking longer than expected; it may still finish");
+    } catch (err) {
+      // A deadline passed (ours, or undici's own transport timeout): the resetter may well still be
+      // restarting the containers.
+      if (signal.aborted || isUndiciTimeout(err)) throw new ResetError(504, "The reset is taking longer than expected; it may still finish");
       throw new ResetError(502, "the resetter is unreachable");
     }
     if (res.status === 409) throw new ResetError(409, "Already resetting");

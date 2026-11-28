@@ -33,6 +33,11 @@ export interface Deps {
 const PUBLIC_DIR = fileURLToPath(new URL("../public/", import.meta.url));
 const VENDOR_DIR = fileURLToPath(new URL("../../vendor/", import.meta.url));
 const STATIC_OPTIONS = { index: false, dotfiles: "ignore", redirect: false } as const;
+// Body caps that fit the largest input the validators accept, a 4096-character trace detail or
+// terminal text, JSON-escaped (a control character is 6 bytes) or in 3-byte UTF-8. keys.py's MAX_BODY
+// is 32 KB as well.
+const TRACE_BODY_LIMIT = "32kb";
+const API_BODY_LIMIT = "32kb";
 
 function page(res: Response, status: number, title: string, body: SafeHtml, version: string): void {
   res.status(status).type("html").send(layout(title, body, version).__html);
@@ -126,7 +131,7 @@ export function createPublicApp(deps: Deps): express.Express {
 
   app.get("/api/trace/:variant", traceStream(deps));
 
-  const guarded = [requirePresenterOrigin(config), express.json({ limit: "8kb" })];
+  const guarded = [requirePresenterOrigin(config), express.json({ limit: API_BODY_LIMIT })];
 
   app.post("/api/reset", ...guarded, async (req, res) => {
     const scope = parseScope((req.body as { scope?: unknown } | undefined)?.scope, deps);
@@ -172,7 +177,7 @@ export function createPublicApp(deps: Deps): express.Express {
 export function createInternalApp(deps: Deps): express.Express {
   const app = express();
   app.disable("x-powered-by");
-  app.post("/api/trace", express.json({ limit: "8kb" }), traceIngest(deps));
+  app.post("/api/trace", express.json({ limit: TRACE_BODY_LIMIT }), traceIngest(deps));
   app.use((_req, res) => {
     res.status(404).json({ error: "not found" });
   });

@@ -15,12 +15,13 @@ const NORDVIK_SSO_COOKIE = 'NORDVIK_SSO';
 const NORDVIK_SSO_FIELDS = ['staff', 'secret'];
 const NORDVIK_SSO_SESSIONS = '/tmp/nordvik-sso-sessions';
 const NORDVIK_SSO_COUNTERS = '/tmp/nordvik-sso';
-/** At most this many tracked keys per counter file (the rest share the overflow): the tmpfs is 16 MB. */
+/**
+ * At most this many tracked keys per counter file besides the staff accounts (which are always
+ * tracked): the tmpfs is 16 MB. A key beyond it is not tracked and counts as 0.
+ */
 const NORDVIK_COUNTER_MAX = 500;
 /** Failures kept per key: a count stops here, well above any lesson's limit. */
 const NORDVIK_COUNTER_HISTORY = 50;
-/** The stored key that every key beyond NORDVIK_COUNTER_MAX shares. */
-const NORDVIK_COUNTER_OVERFLOW = 'overflow';
 /** An unknown staff ID is checked against this (bcrypt, cost 10, of a random value), so it costs as much as a wrong password. */
 const NORDVIK_SSO_DUMMY_HASH = '$2y$10$svSZP4rhUgGJtuO0NlIDtep5RPd7eWmSN7XizVlP7676Cr7p.hMDO'; // nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- the hash of a random value nobody knows; secret-scan:allow
 
@@ -221,20 +222,28 @@ function nordvik_counter_id(string $key): string
     return 'k' . substr(hash('sha256', $key), 0, 16);
 }
 
+/** The stored keys of the twelve staff accounts: always tracked, never counted against the cap. */
+function nordvik_counter_staff_ids(): array
+{
+    static $ids = null;
+    return $ids ??= array_fill_keys(array_map('nordvik_counter_id', array_map('strval', array_keys(nordvik_sso_accounts()))), true);
+}
+
 /**
- * The stored key that counts `$key`: its own while there is room, else the shared overflow. A key
- * that is tracked stays tracked until its failures leave the window: new keys never push it out, so
- * a flood of made-up staff IDs can't reset a real one's lockout. The flood itself shares one bucket,
- * which fills up fast and is throttled like any key.
+ * The stored key that counts `$key`, or null when it is not tracked (it then counts as 0). A real
+ * staff ID is always tracked. Any other key is tracked while fewer than NORDVIK_COUNTER_MAX other
+ * keys are, and stays tracked until its failures leave the window: new keys never push it out. So a
+ * flood of made-up staff IDs (or forged addresses) can neither reset a real account's count nor
+ * add to it: no key ever shares a count with another.
  */
-function nordvik_counter_slot(array $data, string $key): string
+function nordvik_counter_slot(array $data, string $key): ?string
 {
     $id = nordvik_counter_id($key);
-    if (isset($data[$id])) {
+    $staff = nordvik_counter_staff_ids();
+    if (isset($data[$id]) || isset($staff[$id])) {
         return $id;
     }
-    $tracked = count($data) - (isset($data[NORDVIK_COUNTER_OVERFLOW]) ? 1 : 0);
-    return $tracked < NORDVIK_COUNTER_MAX ? $id : NORDVIK_COUNTER_OVERFLOW;
+    return count(array_diff_key($data, $staff)) < NORDVIK_COUNTER_MAX ? $id : null;
 }
 
 /** Every key's failures inside the window; keys with none are dropped. */
@@ -252,8 +261,9 @@ function nordvik_counter_prune(array $data, float $since): array
 
 /**
  * Records a failure for `$key` and returns its failures in the last `$windowSeconds` (this one
- * included), at most NORDVIK_COUNTER_HISTORY. Every write prunes the file to the window, so it holds
- * only what still counts: at most 500 tracked keys and the overflow, 50 times each (about 400 KB).
+ * included), at most NORDVIK_COUNTER_HISTORY; 0 for a key that is not tracked. Every write prunes the
+ * file to the window, so it holds only what still counts: the twelve staff accounts and at most 500
+ * other keys, 50 times each (about 400 KB).
  */
 function nordvik_counter_add(string $scope, string $key, int $windowSeconds): int
 {
@@ -262,6 +272,9 @@ function nordvik_counter_add(string $scope, string $key, int $windowSeconds): in
     return nordvik_counter_locked($scope, true, static function (array $data) use ($key, $now, $since): array {
         $kept = nordvik_counter_prune($data, $since);
         $slot = nordvik_counter_slot($kept, $key);
+        if ($slot === null) {
+            return [0, $kept];
+        }
         $times = $kept[$slot] ?? [];
         $times[] = $now;
         $kept[$slot] = array_slice($times, -NORDVIK_COUNTER_HISTORY);
@@ -269,13 +282,14 @@ function nordvik_counter_add(string $scope, string $key, int $windowSeconds): in
     });
 }
 
-/** `$key`'s failures in the last `$windowSeconds` (the overflow's, if `$key` would count there). */
+/** `$key`'s failures in the last `$windowSeconds` (0 for a key that is not tracked). */
 function nordvik_counter_count(string $scope, string $key, int $windowSeconds): int
 {
     $since = microtime(true) - $windowSeconds;
     return nordvik_counter_locked($scope, false, static function (array $data) use ($key, $since): array {
         $kept = nordvik_counter_prune($data, $since);
-        return [count($kept[nordvik_counter_slot($kept, $key)] ?? []), $data];
+        $slot = nordvik_counter_slot($kept, $key);
+        return [$slot === null ? 0 : count($kept[$slot] ?? []), $data];
     });
 }
 
@@ -297,15 +311,20 @@ function nordvik_sso_handler(Closure $throttle, Closure $failed): Closure
         $staff = $active ? nordvik_sso_staff() : null;
         if ($req->path === 'sso/login' && $req->method === 'POST') {
             [$name, $secret] = array_map(static fn (string $f) => is_string($req->form[$f] ?? null) ? $req->form[$f] : '', NORDVIK_SSO_FIELDS);
+            // The trace names the staff ID (cut to the form's 64 characters), never the password.
+            $who = mb_strcut($name, 0, 64, 'UTF-8');
             $refusal = $throttle($req, $name);
             if ($refusal !== null) {
+                nordvik_trace($req->variant, $req->mode, 'note', 'sign-in refused (' . $refusal->status . '): ' . $who);
                 return $refusal;
             }
             $account = nordvik_sso_verify($name, $secret);
             if ($account === null) {
+                nordvik_trace($req->variant, $req->mode, 'note', 'wrong password: ' . $who);
                 $failed($req, $name);
                 return nordvik_sso_login_page($req, 'Wrong staff ID or password.');
             }
+            nordvik_trace($req->variant, $req->mode, 'note', 'signed in: ' . $account['username']);
             if (!$active) {
                 nordvik_sso_begin($req);
             }

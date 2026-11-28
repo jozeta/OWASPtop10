@@ -48,9 +48,11 @@ button { display: inline-flex; align-items: center; min-height: 2.2rem; padding:
 /* A password is plain text, drawn as dots: browsers offer to save a type="password" field whatever autocomplete says. */
 .masked { -webkit-text-security: disc; }
 /* The staff sign-in (an SSO lesson, signed out): one narrow column under the top bar, no sidebar. */
-.signin { max-width: 24rem; margin: 0 auto; padding: 1.4rem 1rem; }
-.signin-form { display: grid; gap: .6rem; margin: 0 0 .6rem; }
-.signin-form button { justify-self: start; }
+/* The staff sign-on: each label beside its field, so the form and a message fit the Victim pane. */
+.signin { max-width: 26rem; margin: 0 auto; padding: .5rem 1rem; }
+.signin-form { display: grid; gap: .4rem; margin: 0; }
+.signin-form label { grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; column-gap: .6rem; }
+.signin-form button { justify-self: start; margin-left: 6.1rem; }
 .alert { margin: 0 0 .6rem; padding: .35rem .7rem; border-radius: .35rem; background: #fbeeec; color: #8a2a1c; }
 /* A tool's real output: at most 14 lines are kept by the server, and the pane never grows past them.
    It is a flex column packed at the end, so when the frame is too short for all of them the oldest
@@ -85,6 +87,9 @@ button { display: inline-flex; align-items: center; min-height: 2.2rem; padding:
   .who { display: none; }
   .signout { margin-left: auto; }
   .signout button { min-height: 44px; }
+  /* On a phone the labels go back above their fields. */
+  .signin-form label { grid-template-columns: minmax(0, 1fr); }
+  .signin-form button { margin-left: 0; min-height: 44px; }
   /* A finger, not a pointer: the document links get a full touch target. */
   .documents a { min-height: 44px; }
 }

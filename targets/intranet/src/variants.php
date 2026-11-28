@@ -29,4 +29,9 @@ return [
         'naive' => __DIR__ . '/variants/path-traversal-filter/naive.php',
         'fixed' => __DIR__ . '/variants/path-traversal-filter/fixed.php',
     ],
+    'brute-force-hydra' => [
+        'vulnerable' => __DIR__ . '/variants/brute-force-hydra/vulnerable.php',
+        'naive' => __DIR__ . '/variants/brute-force-hydra/naive.php',
+        'fixed' => __DIR__ . '/variants/brute-force-hydra/fixed.php',
+    ],
 ];

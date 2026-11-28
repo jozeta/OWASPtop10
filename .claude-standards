@@ -261,11 +261,23 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   carries no session, and logging someone out is the most a forged same-site request could do.
 # - Failure counters: /tmp/nordvik-sso/<variant>-<mode>.json under flock, pruned to the window on every
 #   write, written only after the new content encoded (JSON_THROW_ON_ERROR). Keys are stored as 16 hex
-#   of their SHA-256, so any posted bytes or length make a short valid key. At most 500 tracked keys
-#   and 50 failures per key (about 400 KB a file at worst; the intranet's /tmp is a 16 MB tmpfs). A
-#   tracked key is never evicted while it has failures in the window: keys beyond 500 share one
-#   overflow bucket, so made-up staff IDs can't push a real one's lockout out, and the flood is
-#   throttled as one key.
+#   of their SHA-256, so any posted bytes or length make a short valid key. The twelve staff accounts'
+#   keys are always tracked; at most 500 other keys (made-up staff IDs, client addresses) are, and 50
+#   failures per key (about 400 KB a file at worst; the intranet's /tmp is a 16 MB tmpfs). A tracked
+#   key is never evicted while it has failures in the window. A key beyond the 500 is not tracked and
+#   counts as 0: no key ever shares a count with another, so a flood of made-up staff IDs can neither
+#   reset a real account's lockout nor lock out a real account that has no failures of its own. The
+#   cost: once 500 made-up IDs are tracked, a further made-up ID is not locked (a real one still is).
+# - Logins and refusals are traced as notes with the staff ID cut to 64 characters, never the password.
+# - targets/intranet/src/variants/brute-force-hydra/{vulnerable,naive}.php: the staff sign-on with no
+#   limit on failed sign-ins (`$throttle = fn () => null`), so hydra finds linnea.forsberg's
+#   `Kanelbulle1` in a 40-word list; naive counts failures per client address but takes it from the
+#   first X-Forwarded-For value (`nordvik_client_key($req, true)`), so a new forged address per guess
+#   walks past it (A07 brute-force-hydra, CWE-307). Semgrep (p/default, --disable-nosem) reports none
+#   on these lines, so the nosemgrep comments are bare. fixed.php locks the lowercased staff ID after
+#   5 failures in 900 s, checked before the password, with the same page for an unknown ID. The
+#   lesson's lists are 40 lines, well under the counter's 500 keys, and the stack test runs the whole
+#   forged-address list through Naive. hydra and ffuf run with `-t 4` (R6).
 # - Waiver (Semgrep generic.secrets.security.detected-bcrypt-hash): targets/intranet/data/
 #   staff-accounts.php holds the twelve staff's bcrypt hashes of published demo passwords, and sso.php
 #   the dummy hash of a random value; each line carries the rule's nosemgrep and secret-scan:allow.

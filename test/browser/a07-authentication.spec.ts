@@ -1,16 +1,33 @@
 import { expect, test } from "@playwright/test";
-import { inAttacker, resetA07Portal } from "../stack/helpers.ts";
+import { clearIntranetTmp, demoFences, inAttacker, resetA07Portal } from "../stack/helpers.ts";
 import { play } from "./victim-cases.ts";
-import type { TerminalCase } from "./victim-cases.ts";
+import type { Shows, Step, TerminalCase } from "./victim-cases.ts";
+
+// brute-force-hydra: hydra (or ffuf) first, then Linnea's sign-in in the Victim pane with the lesson's two fences.
+const HYDRA = await demoFences("A07/brute-force/hydra.md");
+const [HYDRA_STAFF, HYDRA_SECRET] = await demoFences("A07/brute-force/hydra.md", "victim");
+const linneaSignsIn = (shows: Shows): Step[] => [{ fill: { staff: HYDRA_STAFF!, secret: HYDRA_SECRET! }, submit: "button[type=submit]", shows }];
+const SIGNED_IN = { selector: ".who", text: /linnea\.forsberg/ };
+const LOCKED = { selector: "p.alert", text: /locked for 15 minutes/ };
+/** A wrong guess first, so the page with its message is checked to fit too. */
+const WRONG: Step = { fill: { staff: HYDRA_STAFF!, secret: "not-her-password" }, submit: "button[type=submit]", shows: { selector: "p.alert", text: /Wrong staff ID or password/ } };
 
 /**
  * The A07 lessons, one row per case: the attacker box's commands (`attacker`), the steps in the
  * Victim frame, then the lesson's follow-up fences (`afterwards`). Each lesson adds its rows.
  */
-const CASES: TerminalCase[] = [];
+const CASES: TerminalCase[] = [
+  { variant: "brute-force-hydra", target: "intranet", mode: "vulnerable", attacker: { run: [HYDRA[0]!], prints: /password: Kanelbulle1/ }, steps: [WRONG, ...linneaSignsIn(SIGNED_IN)], landing: SIGNED_IN },
+  { variant: "brute-force-hydra", target: "intranet", mode: "naive", attacker: { run: [HYDRA[2]!], prints: /Kanelbulle1/ }, steps: linneaSignsIn(SIGNED_IN), landing: SIGNED_IN },
+  { variant: "brute-force-hydra", target: "intranet", mode: "fixed", attacker: { run: [HYDRA[3]!], prints: /0 valid password/ }, steps: linneaSignsIn(LOCKED), landing: LOCKED, absent: ["form.signin-form"] },
+];
 
-// The lessons change portal rows and add codes and tokens: never rely on test order.
-test.beforeEach(resetA07Portal);
+// The lessons change portal rows, add codes and tokens, and fill the intranet's failure counters:
+// never rely on test order.
+test.beforeEach(async () => {
+  await resetA07Portal();
+  await clearIntranetTmp();
+});
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
   for (const c of CASES) {

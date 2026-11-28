@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { A07_STAFF, ORIGINS, clearIntranetTmp, closeTraceCursors, getPage, intranetExec, median, traceCursor } from "./helpers.ts";
 
 // The intranet's staff single sign-on (targets/intranet/src/sso.php): accounts, sessions, failure
-// counters and the shared sign-in handler of the brute-force and spraying modes. No lesson uses it
-// yet, so the handler runs through a fixture mode on a temporary registry passed to nordvik_route
+// counters and the shared sign-in handler of the brute-force and spraying modes. The handler runs
+// here through a fixture mode (the lessons' own modes have their own stack tests) on a temporary registry passed to nordvik_route
 // (the real registry is read-only in the image), one `php -r` per request.
 
 const FIXTURE = "/tmp/sso-fixture.php";
@@ -143,8 +143,8 @@ test("a counter counts within its window and per scope", async () => {
   assert.equal(expired, 0, "outside the window nothing counts");
   assert.equal(again, 1, "a new failure starts over");
   assert.equal(bad, "refused", "a scope is a plain name, never a path");
-  assert.equal(keys, 501, "at most 500 tracked keys per file, plus the shared overflow");
-  assert.equal(newest, 50, "a key beyond the 500 counts in the shared overflow (capped at 50)");
+  assert.equal(keys, 500, "at most 500 tracked keys per file, and no shared bucket");
+  assert.equal(newest, 0, "a key beyond the 500 is not tracked: it counts as 0, never as someone else's count");
   assert.equal(first, 1, "a tracked key is never pushed out");
   assert.equal(file, true, "one file per scope under /tmp/nordvik-sso");
 });
@@ -167,16 +167,16 @@ test("a flood of long staff IDs keeps a counter file small", async () => {
   const code = [
     "require '/var/www/src/app.php';",
     "for ($i = 0; $i < 2000; $i++) { nordvik_counter_add('sso-test-flood', str_repeat('x', 1000) . $i, 60); }",
-    "for ($i = 0; $i < 200; $i++) { $n = nordvik_counter_add('sso-test-flood', 'k' . $i % 3, 60); }",
+    "for ($i = 0; $i < 200; $i++) { $n = nordvik_counter_add('sso-test-flood', 'henrik.dahl', 60); }",
     "clearstatcache();",
     "echo json_encode([filesize('/tmp/nordvik-sso/sso-test-flood.json'), $n]);",
   ].join(" ");
   const r = await intranetExec(code);
   assert.equal(r.code, 0, r.stdout + r.stderr);
   const [size, added] = JSON.parse(r.stdout) as number[];
-  // 499 keys with one failure and a 50-failure overflow: keys are short hashes, whatever was posted.
+  // 500 junk keys with one failure and Henrik's 50: keys are short hashes, whatever was posted.
   assert.ok(size! < 40_000, `the file is ${size} bytes`);
-  assert.equal(added, 50, "at most 50 failures kept per key (here the shared overflow)");
+  assert.equal(added, 50, "at most 50 failures kept per key (here a real staff ID, tracked after the flood)");
 });
 
 test("500 junk staff IDs never reset a real staff member's count", async () => {
@@ -189,9 +189,48 @@ test("500 junk staff IDs never reset a real staff member's count", async () => {
   ].join(" ");
   const r = await intranetExec(code);
   assert.equal(r.code, 0, r.stdout + r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout), [50, 50, 50], "Linnea keeps counting (to the cap); junk past the 500 shares one capped bucket");
+  assert.deepEqual(JSON.parse(r.stdout), [50, 50, 0], "Linnea keeps counting (to the cap); junk past the 500 is not tracked");
   const fresh = await intranetExec("require '/var/www/src/app.php'; for ($i = 0; $i < 3; $i++) { nordvik_counter_add('sso-test-junk2', 'linnea.forsberg', 60); } for ($i = 0; $i < 600; $i++) { nordvik_counter_add('sso-test-junk2', 'junk-' . $i, 60); } echo nordvik_counter_count('sso-test-junk2', 'linnea.forsberg', 60);");
   assert.equal(fresh.stdout.trim(), "3", "her 3 failures survive 600 junk IDs");
+});
+
+test("a flood of junk staff IDs never counts against a real staff member who has no failures", async () => {
+  const code = [
+    "require '/var/www/src/app.php';",
+    "for ($i = 0; $i < 600; $i++) { nordvik_counter_add('sso-test-flood2', 'junk-' . $i, 60); }",
+    "$out = [];",
+    "foreach (['linnea.forsberg', 'henrik.dahl', 'viktor.strand'] as $u) { $out[] = nordvik_counter_count('sso-test-flood2', $u, 60); }",
+    "$out[] = nordvik_counter_count('sso-test-flood2', 'junk-599', 60);",
+    "$out[] = nordvik_counter_add('sso-test-flood2', 'junk-700', 60);",
+    "for ($i = 0; $i < 5; $i++) { $l = nordvik_counter_add('sso-test-flood2', 'linnea.forsberg', 60); }",
+    "$out[] = $l;",
+    "$out[] = count(json_decode(file_get_contents('/tmp/nordvik-sso/sso-test-flood2.json'), true));",
+    "echo json_encode($out);",
+  ].join(" ");
+  const r = await intranetExec(code);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), [0, 0, 0, 0, 0, 5, 501], "real staff start at 0; untracked junk counts 0; Linnea's own failures count; 500 junk keys plus hers");
+});
+
+test("after a flood of 600 junk staff IDs a real staff member signs in, and her own failures still throttle her", async () => {
+  const LOCKING = "/tmp/sso-fixture-locking.php";
+  const locking = `<?php return nordvik_sso_handler(
+    fn (Request $req, string $staff) => nordvik_counter_count('sso-test-lock', strtolower($staff), 900) >= 5 ? new Response(429, 'locked') : null,
+    function (Request $req, string $staff): void { nordvik_counter_add('sso-test-lock', strtolower($staff), 900); },
+  );`;
+  const w = await intranetExec(`require '/var/www/src/app.php'; file_put_contents('${LOCKING}', base64_decode('${Buffer.from(locking).toString("base64")}')); for ($i = 0; $i < 600; $i++) { nordvik_counter_add('sso-test-lock', 'junk-' . $i, 900); }`);
+  assert.equal(w.code, 0, w.stderr);
+  try {
+    const linnea = A07_STAFF.find((s) => s.username === "linnea.forsberg")!;
+    const ok = await request("POST", "sso/login", { form: { staff: linnea.username, secret: linnea.secret }, file: LOCKING });
+    assert.equal(ok.status, 303, "the flood did not lock her out");
+    for (let i = 0; i < 5; i++) assert.equal((await request("POST", "sso/login", { form: { staff: "maja.lindqvist", secret: "wrong" }, file: LOCKING })).status, 200);
+    const maja = A07_STAFF.find((s) => s.username === "maja.lindqvist")!;
+    const locked = await request("POST", "sso/login", { form: { staff: maja.username, secret: maja.secret }, file: LOCKING });
+    assert.equal(locked.status, 429, "five of her own failures lock her");
+  } finally {
+    await intranetExec(`@unlink('${LOCKING}');`);
+  }
 });
 
 test("the session store gets PHP's garbage collection and a private folder, even one that was there", async () => {

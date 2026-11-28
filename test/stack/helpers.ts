@@ -166,7 +166,9 @@ export async function intranetSignIn(base: string, staff: string, secret: string
   const url = `${base.endsWith("/") ? base : `${base}/`}sso/login`;
   const r = await postForm(url, { staff, secret });
   if (r.status !== 303) throw new Error(`intranet sign-in as ${staff} at ${base} answered ${r.status}: ${r.text.slice(0, 200)}`);
-  const pair = r.setCookies.map((c) => c.split(";")[0]!).find((c) => c.startsWith("NORDVIK_SSO="));
+  // The last one counts, as in a browser: a sign-in without a session starts one, then
+  // session_regenerate_id sends the new id in a second Set-Cookie.
+  const pair = r.setCookies.map((c) => c.split(";")[0]!).filter((c) => c.startsWith("NORDVIK_SSO=")).at(-1);
   if (!pair) throw new Error(`intranet sign-in as ${staff} at ${base} set no NORDVIK_SSO cookie`);
   return pair;
 }

@@ -95,10 +95,11 @@ GRANT UPDATE (full_name, email, city, role, password_hash) ON customers TO porta
 GRANT UPDATE (status) ON invoices TO portal;
 GRANT SELECT, INSERT, UPDATE ON customer_settings TO portal;
 GRANT SELECT, INSERT, DELETE ON delegates TO portal;
-GRANT SELECT, INSERT, UPDATE ON password_resets TO portal;
+GRANT SELECT, INSERT, UPDATE (attempts, used_at) ON password_resets TO portal;
 GRANT USAGE ON SEQUENCE password_resets_id_seq TO portal;
--- Codes and reset links are used up (used_at), never deleted; a remember-me token is deleted when it
--- is used or its customer signs out.
-GRANT SELECT, INSERT, UPDATE ON mfa_codes, reset_tokens TO portal;
+-- Codes and reset links are counted (attempts) and used up (used_at), never changed or deleted; a
+-- remember-me token is deleted when it is used or its customer signs out.
+GRANT SELECT, INSERT, UPDATE (attempts, used_at) ON mfa_codes TO portal;
+GRANT SELECT, INSERT, UPDATE (used_at) ON reset_tokens TO portal;
 GRANT SELECT, INSERT, DELETE ON remember_tokens TO portal;
 GRANT USAGE ON SEQUENCE mfa_codes_id_seq, reset_tokens_id_seq, remember_tokens_id_seq TO portal;

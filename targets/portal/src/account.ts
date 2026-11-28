@@ -24,6 +24,13 @@ export interface Portal {
   transport: SessionTransport;
   /** The request's session token, as the transport reads it. */
   token(req: Request): string | undefined;
+  /**
+   * The signed-in customer, read through the transport and admitted by the gate, or undefined; it
+   * sends nothing. A07 routes use this (or `signedIn`), never `sessions.get(tokenOf(req))`, which
+   * bypasses both: it would read the cookie under a URL transport and admit a session whose sign-in
+   * code is still pending.
+   */
+  admitted(req: Request): SessionUser | undefined;
   /** The header's navigation for this request: the base, the signed-in customer and the lesson's links. */
   nav(req: Request): PortalNav;
   /** The current customer, or (having sent a redirect to sign in) undefined. */
@@ -94,7 +101,8 @@ export interface PortalOptions {
   transport?: SessionTransport;
   /**
    * The answer to a request for a reset code, given whether the address is registered. Default: the
-   * neutral "If … is registered" notice and the code form.
+   * neutral "If … is registered" notice and the code form. Only Vulnerable and Naive modes set it (the
+   * user-enumeration lesson's seam); a Fixed mode never does.
    */
   resetNotice?: (address: string, known: boolean) => { notice: string; stage: "ask" | "code" };
 }
@@ -329,10 +337,18 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
       if (!body || !(FIELD_CODE in body)) {
         // Asking for a code: the answer is the same whether or not the address is registered, and
         // whether or not the cap allowed a new code. The code goes to the address the database
-        // holds for the customer, never to one from the request.
+        // holds for the customer, never to one from the request. The mail goes out only once the
+        // answer has been sent, so a registered address doesn't take longer to answer than an
+        // unknown one (sendMail never rejects).
         const { rows } = await db.query<{ email: string; code: string }>(NEW_CODE_SQL, [address, String(randomInt(0, 1_000_000)).padStart(6, "0")]);
         const added = rows[0];
-        if (added) await sendMail(deps, { to: added.email, subject: "Your Nordvik reset code", text: `Your code is ${added.code}. It is valid for ${CODE_MINUTES} minutes.` });
+        if (added) {
+          res.once("finish", () => {
+            void sendMail(deps, { to: added.email, subject: "Your Nordvik reset code", text: `Your code is ${added.code}. It is valid for ${CODE_MINUTES} minutes.` });
+          });
+        }
+        // A user-enumeration seam for the Vulnerable and Naive modes only: their answer says whether the
+        // address is registered. Fixed modes and the plain portal leave it out and keep the neutral answer.
         if (opts.resetNotice) {
           const known = added !== undefined || (await db.query(KNOWN_SQL, [address])).rows.length > 0;
           const answer = opts.resetNotice(address, known);
@@ -378,5 +394,5 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
     });
   }
 
-  return { router, sessions, base, transport, token, nav, signedIn, send };
+  return { router, sessions, base, transport, token, admitted, nav, signedIn, send };
 }

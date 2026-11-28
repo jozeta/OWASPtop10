@@ -46,7 +46,11 @@ export interface SessionTransport {
 export const SESSION_COOKIE = "nordvik_portal_session";
 const TOKEN = /^[0-9a-f]{64}$/;
 
-/** An in-memory store; the oldest session goes once `max` are open, so memory stays bounded. */
+/**
+ * An in-memory store; the oldest session goes once `max` are open, so memory stays bounded. Anonymous
+ * sessions count toward `max` like signed-in ones, so handing out many of them pushes out the oldest
+ * sessions of either kind.
+ */
 export function createSessions(max = 1000): Sessions {
   // null: an anonymous session (issued, no one signed in yet).
   const open = new Map<string, SessionUser | null>();

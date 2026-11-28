@@ -26,9 +26,10 @@ const LIVE_SQL = `SELECT id, code, attempts FROM mfa_codes
 
 /** Stores a new sign-in code for this mode and mails it to the customer's stored address. */
 export async function issueCode(deps: PortalDeps, user: PortalUser, code: string): Promise<void> {
-  const params = [scopeOf(deps), user.id, code];
-  traceSql(deps, ISSUE_SQL, params);
-  await deps.db.query(ISSUE_SQL, params);
+  // The trace shows the code masked: the trace strip is on screen, and a live code there would be the
+  // second factor handed out.
+  traceSql(deps, ISSUE_SQL, [scopeOf(deps), user.id, "•••"]);
+  await deps.db.query(ISSUE_SQL, [scopeOf(deps), user.id, code]);
   await sendMail(deps, { to: user.email, subject: "Your Nordvik sign-in code", text: `Your sign-in code is ${code}. It is valid for ${MFA_MINUTES} minutes.` });
 }
 

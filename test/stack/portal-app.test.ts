@@ -5,7 +5,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { A01_PORTAL_SEED, A07_MAILBOXES, ORIGINS, cookiePair, getPage, portalSql, postForm, readMailbox, readTrace, resetA01Portal, resetA07Portal } from "./helpers.ts";
+import { A01_PORTAL_SEED, A07_MAILBOXES, ORIGINS, cookiePair, getPage, portalSql, postForm, median, readMailbox, readTrace, resetA01Portal, resetA07Portal } from "./helpers.ts";
 import type { PageResult } from "./helpers.ts";
 
 const base = `${ORIGINS.portal}/app`;
@@ -298,6 +298,43 @@ test("the A07 tables exist, are empty, and the portal role may not delete codes 
   }
   // A remember-me token is deleted when it is used or the customer signs out: that one it may delete.
   await portalSql("SET ROLE portal; DELETE FROM remember_tokens");
+  // A code or token is only counted and used up: its value, owner and scope never change.
+  const asPortal = (sql: string) => portalSql(`SET ROLE portal; ${sql}`);
+  await asPortal("UPDATE mfa_codes SET attempts = attempts, used_at = used_at WHERE false");
+  await asPortal("UPDATE reset_tokens SET used_at = used_at WHERE false");
+  await asPortal("UPDATE password_resets SET attempts = attempts, used_at = used_at WHERE false");
+  for (const sql of [
+    "UPDATE mfa_codes SET code = code WHERE false",
+    "UPDATE mfa_codes SET customer_id = customer_id WHERE false",
+    "UPDATE reset_tokens SET token = token WHERE false",
+    "UPDATE reset_tokens SET scope = scope WHERE false",
+    "UPDATE password_resets SET code = code WHERE false",
+    "UPDATE password_resets SET created_at = created_at WHERE false",
+  ]) {
+    await assert.rejects(asPortal(sql), /permission denied/, sql);
+  }
+});
+
+test("asking for a reset code takes as long for a registered address as for an unknown one", { timeout: 120_000 }, async () => {
+  // The mail goes out after the answer, so a registered address takes the same path as an unknown one.
+  const time = async (address: string) => {
+    await portalSql("DELETE FROM password_resets");
+    const start = performance.now();
+    const r = await postForm(`${base}/reset`, { address });
+    const ms = performance.now() - start;
+    assert.equal(r.status, 200);
+    return ms;
+  };
+  await time("lars.holm@nordvik.example"); // warm-up
+  const known: number[] = [];
+  const unknown: number[] = [];
+  for (let i = 0; i < 15; i++) {
+    known.push(await time("lars.holm@nordvik.example"));
+    unknown.push(await time("nobody.here@nordvik.example"));
+  }
+  const gap = median(known) - median(unknown);
+  assert.ok(Math.abs(gap) < 15, `medians differ by ${gap.toFixed(1)} ms (known ${median(known).toFixed(1)}, unknown ${median(unknown).toFixed(1)})`);
+  await portalSql("DELETE FROM password_resets");
 });
 
 test("the plain reset mails its code to the customer", { timeout: 60_000 }, async () => {
@@ -307,7 +344,7 @@ test("the plain reset mails its code to the customer", { timeout: 60_000 }, asyn
   assert.equal(r.status, 200);
   const code = (await portalSql("SELECT code FROM password_resets r JOIN customers c ON c.id = r.customer_id WHERE c.username = 'anna.berg'")).trim();
   assert.match(code, /^\d{6}$/);
-  const inbox = await readMailbox(anna, A07_MAILBOXES[anna]!);
+  const inbox = await readMailbox(anna, A07_MAILBOXES[anna]!, `Your code is ${code}.`);
   assert.ok(inbox.includes("Your Nordvik reset code"), "the subject");
   assert.ok(inbox.includes(`Your code is ${code}. It is valid for 15 minutes.`), "the code that password_resets holds");
 });

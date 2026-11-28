@@ -239,9 +239,16 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   portal's address, so the portal must never be a relay: `to` is always the customer's stored email
 #   from the database (the built-in reset takes it from the INSERT's RETURNING, the MFA code from the
 #   signed-in customer's row), never request input. test/unit/portal-signin.test.ts checks that a
-#   request's address is not used. It awaits the post (1 s timeout) and never throws.
-# - targets/portal/db/init.sql: mfa_codes, reset_tokens (SELECT, INSERT, UPDATE: used up, never
-#   deleted) and remember_tokens (SELECT, INSERT, DELETE) for the `portal` role; empty in the seed.
+#   request's address is not used. It awaits the post (1 s timeout) and never throws. The built-in
+#   reset sends after its answer has gone out (`res.once("finish")`), so a registered address answers
+#   as fast as an unknown one (portal-app.test.ts compares the medians); resetNotice, which says
+#   whether an address is registered, is a seam for Vulnerable and Naive modes only. issueCode traces
+#   its code as "•••".
+# - Routes use Portal.admitted(req) or signedIn (transport and gate), never sessions.get(tokenOf(req)).
+# - targets/portal/db/init.sql: for the `portal` role, mfa_codes is SELECT, INSERT, UPDATE (attempts,
+#   used_at); reset_tokens SELECT, INSERT, UPDATE (used_at); password_resets narrowed to UPDATE
+#   (attempts, used_at) the same way; remember_tokens SELECT, INSERT, DELETE. A code's value, owner
+#   and scope never change, and none is deleted. Empty in the seed.
 # - targets/intranet/src/sso.php is the intranet A07 lessons' staff single sign-on and ordinary, safe
 #   code: bcrypt (cost 10) with a dummy hash for unknown staff IDs, PHP sessions with strict mode and
 #   a new id at sign-in (nordvik_sso_begin/complete), the cookie HttpOnly, SameSite=Lax, on the mode's

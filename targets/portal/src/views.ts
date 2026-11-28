@@ -64,11 +64,12 @@ export interface PortalNav {
 }
 
 /**
- * `href` with `carry` appended as a query parameter (before any `#fragment`). A link to another origin
- * (a scheme, or `//host`) never gets it, and without `carry` the href is unchanged.
+ * `href` with `carry` appended as a query parameter (before any `#fragment`). A link that may name
+ * another origin never gets it: a scheme, or two leading slashes in any mix of `/` and `\` (browsers
+ * read `\` as `/`), after any leading whitespace (which browsers drop). Without `carry` the href is unchanged.
  */
 export function withCarry(href: string, carry: string | undefined): string {
-  if (!carry || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) return href;
+  if (!carry || /^\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i.test(href)) return href;
   const hash = href.indexOf("#");
   const [path, fragment] = hash < 0 ? [href, ""] : [href.slice(0, hash), href.slice(hash)];
   return `${path}${path.includes("?") ? "&" : "?"}${carry}${fragment}`;

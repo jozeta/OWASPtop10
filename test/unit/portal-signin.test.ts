@@ -6,6 +6,7 @@ import express from "express";
 import type pg from "pg";
 import { createPortal } from "../../targets/portal/src/account.ts";
 import type { PortalOptions } from "../../targets/portal/src/account.ts";
+import { issueCode } from "../../targets/portal/src/mfa.ts";
 import { createSessions } from "../../targets/portal/src/session.ts";
 import type { PortalDeps } from "../../targets/portal/src/variants/index.ts";
 import { invoicesPage, withCarry } from "../../targets/portal/src/views.ts";
@@ -97,8 +98,29 @@ test("with nav.carry, every href and action of the invoices page carries it", ()
   // Links to another origin would not carry it.
   assert.equal(withCarry("http://127.0.0.1:8091/x", carry), "http://127.0.0.1:8091/x");
   assert.equal(withCarry("//elsewhere.example/x", carry), "//elsewhere.example/x");
+  // Browsers read a backslash as a slash and drop leading whitespace: these name another origin too.
+  for (const other of ["\\\\elsewhere.example/x", "/\\elsewhere.example/x", "\\/elsewhere.example/x", " //elsewhere.example/x", "\t/\\elsewhere.example", " https://elsewhere.example/"]) {
+    assert.equal(withCarry(other, carry), other, JSON.stringify(other));
+  }
+  assert.equal(withCarry("/v/x/fixed/invoices", carry), `/v/x/fixed/invoices?${carry}`);
   assert.equal(withCarry("login#top", carry), `login?${carry}#top`);
   assert.equal(withCarry("login", undefined), "login");
+});
+
+test("issueCode traces its INSERT with the code masked, never the live value", async () => {
+  const events: string[] = [];
+  const queries: unknown[][] = [];
+  const d = deps((_sql, params) => {
+    queries.push(params);
+    return [];
+  });
+  d.trace = (e) => void events.push(String(e.detail));
+  await issueCode(d, { id: 2, username: "erik.lund", role: "customer", email: "erik.lund@nordvik.example" }, "417");
+  assert.deepEqual(queries[0], ["test-variant/fixed", 2, "417"], "the database gets the real code");
+  const sql = events.find((e) => e.startsWith("INSERT INTO mfa_codes"));
+  assert.ok(sql, events.join("\n"));
+  assert.match(sql, /-- params: \["test-variant\/fixed",2,"•••"\]/);
+  for (const e of events) assert.ok(!e.includes("417"), `no trace shows the code: ${e}`);
 });
 
 test("adopt on an unknown token creates it; issued is false for a token never created", () => {
@@ -116,25 +138,83 @@ test("adopt on an unknown token creates it; issued is false for a token never cr
   assert.equal(s.get(anon)?.stage, "code");
 });
 
-test("the built-in reset mails the code to the stored address, never to the one in the request", async () => {
+/** A stand-in mail service that records each message and answers after `delayMs`. */
+async function mailCatcher(delayMs = 0) {
   const got: unknown[] = [];
   const mail = createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       got.push(JSON.parse(body));
-      res.writeHead(202).end("{}");
+      setTimeout(() => res.writeHead(202).end("{}"), delayMs);
     });
   });
   mail.listen(0, "127.0.0.1");
   await new Promise((r) => mail.once("listening", r));
   servers.push(mail);
   process.env["MAIL_URL"] = `http://127.0.0.1:${(mail.address() as AddressInfo).port}/api/messages`;
+  return got;
+}
+
+const until = async (ok: () => boolean, ms = 2000) => {
+  const deadline = Date.now() + ms;
+  while (!ok() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+};
+
+test("the built-in reset answers before it sends the mail, so a registered address takes no longer", async () => {
+  const got = await mailCatcher(800);
+  try {
+    const { url } = await serve(deps((sql) => (sql.includes("INSERT INTO password_resets") ? [{ email: "anna.berg@nordvik.example", code: "123456" }] : [])));
+    const start = performance.now();
+    const res = await fetch(`${url}/reset`, { method: "POST", body: new URLSearchParams({ address: "anna.berg@nordvik.example" }) });
+    await res.text();
+    const ms = performance.now() - start;
+    assert.equal(res.status, 200);
+    assert.ok(ms < 400, `answered in ${ms.toFixed(0)} ms, not after the mail service's 800`);
+    await until(() => got.length === 1);
+    assert.equal(got.length, 1, "the mail still goes out");
+  } finally {
+    delete process.env["MAIL_URL"];
+  }
+});
+
+test("a mail service that is down or slow never breaks the reset page", async () => {
+  process.env["MAIL_URL"] = "http://127.0.0.1:1/api/messages";
+  const notes: string[] = [];
+  try {
+    const d = deps((sql) => (sql.includes("INSERT INTO password_resets") ? [{ email: "anna.berg@nordvik.example", code: "123456" }] : []));
+    d.trace = (e) => void notes.push(String(e.detail));
+    const { url } = await serve(d);
+    const res = await fetch(`${url}/reset`, { method: "POST", body: new URLSearchParams({ address: "anna.berg@nordvik.example" }) });
+    assert.equal(res.status, 200);
+    await until(() => notes.some((n) => n.startsWith("mail to anna.berg@nordvik.example failed: ")));
+    assert.ok(notes.some((n) => n.startsWith("mail to anna.berg@nordvik.example failed: ")), notes.join("\n"));
+  } finally {
+    delete process.env["MAIL_URL"];
+  }
+});
+
+test("admitted goes through the transport and the gate", async () => {
+  const { portal } = await serve(deps());
+  const half = portal.sessions.create({ id: 2, username: "erik.lund", role: "customer", stage: "code" });
+  const full = portal.sessions.create({ id: 2, username: "erik.lund", role: "customer" });
+  const req = (token: string) => ({ headers: { cookie: `${COOKIE}=${token}` } }) as unknown as Parameters<typeof portal.admitted>[0];
+  assert.equal(portal.admitted(req(half)), undefined, "a session with its code pending is not admitted");
+  assert.equal(portal.admitted(req(full))?.username, "erik.lund");
+  assert.equal(portal.admitted(req("c".repeat(64))), undefined);
+  const gated = await serve(deps(), { gate: () => false });
+  const t = gated.portal.sessions.create({ id: 2, username: "erik.lund", role: "customer" });
+  assert.equal(gated.portal.admitted(req(t)), undefined, "a lesson's gate decides");
+});
+
+test("the built-in reset mails the code to the stored address, never to the one in the request", async () => {
+  const got = await mailCatcher();
   try {
     // The stand-in database matches any address to Anna, as a case-insensitive lookup might.
     const { url } = await serve(deps((sql) => (sql.includes("INSERT INTO password_resets") ? [{ email: "anna.berg@nordvik.example", code: "123456" }] : [])));
     const res = await fetch(`${url}/reset`, { method: "POST", body: new URLSearchParams({ address: "attacker@evil.example" }) });
     assert.equal(res.status, 200);
+    await until(() => got.length > 0);
     assert.deepEqual(got, [
       { from: "Nordvik <no-reply@nordvik.example>", to: "anna.berg@nordvik.example", subject: "Your Nordvik reset code", text: "Your code is 123456. It is valid for 15 minutes." },
     ]);

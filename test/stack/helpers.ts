@@ -236,16 +236,25 @@ const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 /** The mail service, as the attacker box reaches it (it has no published port). */
 const MAIL = "http://10.68.0.15:8025";
 
-/** Signs in to a Fjordpost mailbox from the attacker box (curl, a jar of its own) and returns the inbox's HTML. */
-export async function readMailbox(address: string, secret: string): Promise<string> {
-  const jar = `/tmp/mailbox-${crypto.randomUUID()}.jar`;
-  const r = await inAttacker([
-    `curl -s -m 5 -c ${jar} -o /dev/null --data-urlencode address=${shq(address)} --data-urlencode secret=${shq(secret)} ${MAIL}/login`,
-    `curl -s -m 5 -b ${jar} ${MAIL}/`,
-    `rm -f ${jar}`,
-  ]);
-  if (!r.stdout.includes("Fjordpost Mail")) throw new Error(`no mailbox page for ${address}: ${r.stdout.slice(0, 200)}${r.stderr}`);
-  return r.stdout;
+/**
+ * Signs in to a Fjordpost mailbox from the attacker box (curl, a jar of its own) and returns the inbox's
+ * HTML. The portal mails after it has answered, so with `until` it reads again (for up to 3 s) until
+ * the inbox shows that text, and returns the last inbox either way.
+ */
+export async function readMailbox(address: string, secret: string, until?: string | RegExp): Promise<string> {
+  const deadline = Date.now() + 3000;
+  for (;;) {
+    const jar = `/tmp/mailbox-${crypto.randomUUID()}.jar`;
+    const r = await inAttacker([
+      `curl -s -m 5 -c ${jar} -o /dev/null --data-urlencode address=${shq(address)} --data-urlencode secret=${shq(secret)} ${MAIL}/login`,
+      `curl -s -m 5 -b ${jar} ${MAIL}/`,
+      `rm -f ${jar}`,
+    ]);
+    if (!r.stdout.includes("Fjordpost Mail")) throw new Error(`no mailbox page for ${address}: ${r.stdout.slice(0, 200)}${r.stderr}`);
+    const found = until === undefined || (typeof until === "string" ? r.stdout.includes(until) : until.test(r.stdout));
+    if (found || Date.now() > deadline) return r.stdout;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
 }
 
 /** Times `fn`: one warm-up run that is discarded, then `n` sequential runs, in milliseconds. */

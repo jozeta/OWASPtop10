@@ -190,6 +190,20 @@ test("Henrik follows the attacker's issued-id link on Naive and signs in with th
   assert.match(home.stdout, /Signed in as <strong>henrik\.dahl<\/strong>/);
 });
 
+test("Erik follows the attacker's issued-sid link on Naive and signs in with that sid", { timeout: 60_000 }, async () => {
+  await resetA01Portal();
+  const r = await runFromPresenter({ action: "erik-follows-attacker-link", path: "phish/portal-sid-issued", variant: "session-id-in-url", mode: "naive" });
+  assert.match(r.stdout, /^STATUS 200$/m, r.stdout + r.stderr);
+  const result = parseResult(r.stdout);
+  assert.equal(result.ok, true, r.stdout);
+  // The link led to the portal's sign-in with the sid the collector logged, and his sign-in kept it.
+  const sid = [...(await collectorLog()).matchAll(/fixation: sid=([0-9a-f]{64})$/gm)].at(-1)?.[1];
+  assert.ok(sid, "the collector logged the issued sid");
+  assert.deepEqual(result.log, [`signed in → /v/session-id-in-url/naive/invoices?sid=${sid}`], r.stdout);
+  const page = await inAttacker([`curl -s "http://portal:3000/v/session-id-in-url/naive/invoices?sid=${sid}" | grep -o 'Welcome back, [^<]*'`]);
+  assert.equal(page.stdout.trim(), "Welcome back, erik.lund");
+});
+
 test("an attacker link that leads anywhere but the mode's sign-in page fails the run before any sign-in", { timeout: 60_000 }, async () => {
   // The collector's link always goes to the session-id-in-url lesson's login: for another variant
   // that is off the mode's base, so Erik never types anything.

@@ -148,7 +148,7 @@ test("unknown pages and modes stay 404", async () => {
   assert.doesNotMatch(await collectorLog(), /fixation:/, "nothing logged as a fixation");
 });
 
-test("the portal's issued page logs the sid the portal issued", { todo: "Task 13 adds the portal's session-id-in-url login" }, async () => {
+test("the portal's issued page logs the sid the portal issued", async () => {
   const sid = await get("/phish/portal-sid-issued/vulnerable");
   assert.equal(sid.status, 303);
   const issued = /[?&]sid=([0-9a-f]{64})$/.exec(sid.headers.get("location") ?? "")?.[1];
@@ -174,9 +174,8 @@ test("the intranet's issued page tosses and logs an id the intranet issued", asy
 });
 
 test("an issued page without a target id is a plain 502 and logs no fixation", async () => {
-  // Until Task 13 the portal has no session-id-in-url login, so it issues no sid.
-  const res = await get("/phish/portal-sid-issued/naive");
-  if (res.status === 303) return; // Task 13 is in: the portal test above covers it.
+  // The session-id-in-url lesson's Fixed mode keeps its session in a cookie, so it issues no sid.
+  const res = await get("/phish/portal-sid-issued/fixed");
   assert.equal(res.status, 502);
   assert.equal(await res.text(), "The page could not be loaded.");
   assert.doesNotMatch(await collectorLog(), /fixation:/);

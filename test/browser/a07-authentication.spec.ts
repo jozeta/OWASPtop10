@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ORIGINS, clearIntranetTmp, demoFences, inAttacker, resetA07Portal } from "../stack/helpers.ts";
+import { ORIGINS, clearIntranetTmp, demoFences, inAttacker, postForm, resetA07Portal } from "../stack/helpers.ts";
 import { play } from "./victim-cases.ts";
 import type { Shows, Step, TerminalCase } from "./victim-cases.ts";
 
@@ -93,6 +93,34 @@ const logoutCase = (mode: "vulnerable" | "naive" | "fixed", run: string[], print
   afterwards: { run, prints },
 });
 
+// session-id-in-url: the attacker's link (an attacker-web fence) in the Victim pane lands on the portal's
+// sign-in with a sid in the address; the presenter signs in as Erik; then the lesson's replay from the
+// attacker box. Vulnerable and Naive keep the sid in the address after the sign-in; Fixed ignores it
+// and signs Erik in with a cookie, so his address has no sid.
+const SID_URL = await demoFences("A07/session-management/id-in-url.md");
+const [ERIK_USER, ERIK_SECRET] = await demoFences("A07/session-management/id-in-url.md", "victim");
+const CHOSEN_SID = "a7".repeat(32);
+const SID_LESSON = `${ORIGINS.portal}/v/session-id-in-url`;
+const ERIK_IN = { selector: "h1", text: /Welcome back, erik\.lund/ };
+const PORTAL_SIGN_IN = { selector: "h1", text: /Sign in to the customer portal/ };
+const ERIK_REPLAYED = /^Welcome back, erik\.lund$/m;
+/** `<mode base><page>?sid=<a sid the portal issued>`: 64 hex characters, never the attacker's chosen sid. */
+const issuedAt = (mode: string, page: string) => new RegExp(`^${`${SID_LESSON}/${mode}/${page}`.replace(/[.?]/g, "\\$&")}\\?sid=(?!${CHOSEN_SID})[0-9a-f]{64}$`);
+const sidCase = (mode: "vulnerable" | "naive" | "fixed", link: 0 | 1, signInAt: string | RegExp, landsAt: string | RegExp, replay: number, works: boolean): TerminalCase => ({
+  variant: "session-id-in-url",
+  target: "portal",
+  mode,
+  name: link === 0 ? "chosen sid" : "issued sid",
+  // Vulnerable and Naive hand out a sid on the sign-in page; Fixed shows the page as it is.
+  ...(mode === "fixed" ? {} : { entryAddress: issuedAt(mode, "login") }),
+  steps: [
+    { openAttacker: link, address: signInAt, shows: PORTAL_SIGN_IN },
+    { fill: { customer: ERIK_USER!, secret: ERIK_SECRET! }, submit: "button[type=submit]", address: landsAt, shows: ERIK_IN },
+  ],
+  landing: ERIK_IN,
+  afterwards: works ? { run: [SID_URL[replay]!], prints: ERIK_REPLAYED } : { run: [SID_URL[replay]!, 'echo "grep exit $?"'], prints: REFUSED },
+});
+
 /**
  * The A07 lessons, one row per case: the attacker box's commands (`attacker`), the steps in the
  * Victim frame, then the lesson's follow-up fences (`afterwards`). Each lesson adds its rows.
@@ -127,6 +155,11 @@ const CASES: TerminalCase[] = [
   logoutCase("vulnerable", LOGOUT.slice(0, 3), ANNA_BACK),
   logoutCase("naive", LOGOUT.slice(3, 7), /^303 -> http:\/\/portal:3000\/v\/session-logout\/naive\/login\nWelcome back, anna\.berg$/m),
   logoutCase("fixed", [...LOGOUT.slice(7, 11), 'echo "grep exit $?"'], /^303 -> http:\/\/portal:3000\/v\/session-logout\/fixed\/login\n303 -> http:\/\/portal:3000\/v\/session-logout\/fixed\/login\ngrep exit 1$/m),
+  sidCase("vulnerable", 0, `${SID_LESSON}/vulnerable/login?sid=${CHOSEN_SID}`, `${SID_LESSON}/vulnerable/invoices?sid=${CHOSEN_SID}`, 0, true),
+  sidCase("naive", 0, issuedAt("naive", "login"), issuedAt("naive", "invoices"), 1, false),
+  sidCase("naive", 1, issuedAt("naive", "login"), issuedAt("naive", "invoices"), 2, true),
+  // Fixed ignores the sid: the sign-in page keeps the link's address, and Erik lands with none.
+  sidCase("fixed", 0, `${SID_LESSON}/fixed/login?sid=${CHOSEN_SID}`, `${SID_LESSON}/fixed/invoices`, 3, false),
 ];
 
 // The lessons change portal rows, add codes and tokens, and fill the intranet's failure counters:
@@ -134,6 +167,8 @@ const CASES: TerminalCase[] = [
 test.beforeEach(async () => {
   await resetA07Portal();
   await clearIntranetTmp();
+  // Portal sessions live in memory: sign out the attacker's chosen sid, which an earlier case made Erik's.
+  await postForm(`${SID_LESSON}/vulnerable/logout?sid=${CHOSEN_SID}`, {});
 });
 // Leave the A07 tables empty (remember-me rows), as portal-app.test.ts expects them.
 test.afterAll(resetA07Portal);

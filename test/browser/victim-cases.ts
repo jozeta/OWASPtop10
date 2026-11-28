@@ -23,6 +23,8 @@ export interface Case {
   across?: { selector: string; texts: RegExp[] };
   /** Lines the presenter's trace strip must show once the steps are done (each within 10 s). */
   trace?: RegExp[];
+  /** The Victim address bar on the entry page, when the entry redirects (a sign-in that hands out a sid). Default: the entry's URL. */
+  entryAddress?: RegExp;
 }
 
 /**
@@ -56,7 +58,7 @@ interface Actions {
    * The Victim address bar must show this URL once the step's page has loaded (a sign-in that
    * redirects to another origin, so the step lands somewhere its own action doesn't name).
    */
-  address?: string;
+  address?: string | RegExp;
 }
 
 /**
@@ -102,7 +104,7 @@ export async function play(page: Page, c: Case): Promise<void> {
   // it (setting src again could race that load); on Vulnerable the frame is already there.
   if (c.mode === "vulnerable") await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), `${modeBase}${entry}`);
   // The frame is on this mode's entry page: it must say so, and fit, before the first step.
-  await expect(page.locator("[data-victim-address]")).toHaveText(`${modeBase}${entry}`);
+  await expect(page.locator("[data-victim-address]")).toHaveText(c.entryAddress ?? `${modeBase}${entry}`);
   await expect(frame.locator("main")).toBeVisible();
   expect(await overflow(), "the entry page fits the pane").toBeLessThanOrEqual(0);
   let seen = "";

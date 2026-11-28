@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { connect, createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { promisify } from "node:util";
-import { compose, imageOf } from "./helpers.ts";
+import { compose, imageOf, inAttacker } from "./helpers.ts";
 
 const run = promisify(execFile);
 const nordvikNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_nordvik`;
@@ -123,11 +123,32 @@ test("a target cannot reach the attacker's front address", async () => {
   }
 });
 
-test("a target cannot use the gateway to reach the terminal or the presenter", async () => {
+test("a target cannot use the gateway to reach the terminal, the presenter or the collector's published port", async () => {
   const r = await fromShop("http://gateway:8090/");
   assert.match(r.stdout, /STATUS 403/);
   const p = await fromShop("http://gateway:8080/");
   assert.match(p.stdout, /STATUS 403/);
+  const c = await fromShop("http://gateway:8091/log.txt");
+  assert.match(c.stdout, /STATUS 403/);
+});
+
+test("the attacker has its fixed nordvik address", async () => {
+  assert.equal(await attackerNordvikIp(), "10.68.0.20");
+});
+
+test("the collector listens only on the attacker's nordvik address", async () => {
+  const r = await inAttacker(["curl -s -m 3 -o /dev/null -w '%{http_code}' http://10.67.0.20:8000/log.txt || echo refused"]);
+  // curl's -w prints 000 when no HTTP answer came, then the fallback prints "refused".
+  assert.match(r.stdout.trim(), /^(000)?refused$/, r.stdout);
+  const ss = await compose("exec", "-T", "attacker", "ss", "-ltnH");
+  const local = ss.stdout.split("\n").filter(Boolean).map((l) => l.trim().split(/\s+/)[3]);
+  assert.ok(local.includes("10.68.0.20:8000"), `10.68.0.20:8000 in ${local.join(", ")}`);
+  assert.ok(!local.some((a) => /^(0\.0\.0\.0|\*|\[::\]):/.test(a ?? "")), `a wildcard listener exists: ${local.join(", ")}`);
+});
+
+test("a target reaches the collector on nordvik (by design: the victim bot and payloads report there)", async () => {
+  const r = await fromShop("http://10.68.0.20:8000/log.txt");
+  assert.match(r.stdout, /STATUS 200/);
 });
 
 interface Inspected {
@@ -157,4 +178,6 @@ test("every running resettable container (the databases included) is read-only, 
 test("the gateway publishes only on 127.0.0.1", async () => {
   const r = await compose("port", "gateway", "8080");
   assert.equal(r.stdout.trim(), "127.0.0.1:8080");
+  const c = await compose("port", "gateway", "8091");
+  assert.equal(c.stdout.trim(), `127.0.0.1:${process.env["COLLECTOR_PORT"] ?? "8091"}`, "the collector's port");
 });

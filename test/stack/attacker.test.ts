@@ -196,6 +196,10 @@ test("the entrypoint refuses to start without a specific bind address", async ()
     });
   assert.equal(await exitCode([]), 64);
   assert.equal(await exitCode(["-e", "ATTACKER_BIND=0.0.0.0"]), 64);
+  // The collector needs its own specific address too.
+  for (const collector of [[], ["-e", "COLLECTOR_BIND="], ["-e", "COLLECTOR_BIND=0.0.0.0"], ["-e", "COLLECTOR_BIND=::"]]) {
+    assert.equal(await exitCode(["--network", "none", "-e", "ATTACKER_BIND=10.67.0.20", ...collector]), 64, collector.join(" ") || "no COLLECTOR_BIND");
+  }
 });
 
 test("inAttacker kills its docker compose exec child when it times out (CR7)", async () => {

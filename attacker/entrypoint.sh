@@ -1,7 +1,9 @@
 #!/bin/sh
-# Starts the tmux session, the keys service and the web terminal. Both network listeners bind to
-# ATTACKER_BIND (the attacker's address on the `front` network) so that nothing on `nordvik` can
-# reach them. Without it there is no safe default: fail instead of listening on every interface.
+# Starts the tmux session, the keys service, the collector and the web terminal. The terminal and
+# the keys service bind to ATTACKER_BIND (the attacker's address on the `front` network) so that
+# nothing on `nordvik` can reach them. The collector binds to COLLECTOR_BIND (its address on
+# `nordvik`), where the targets and the victim bot send stolen data, and never to `front`. Without
+# either there is no safe default: fail instead of listening on every interface.
 set -eu
 
 bind="${ATTACKER_BIND:-}"
@@ -12,10 +14,19 @@ case "$bind" in
     ;;
 esac
 
+cbind="${COLLECTOR_BIND:-}"
+case "$cbind" in
+  "" | 0.0.0.0 | :: | "[::]" | "*")
+    echo "attacker: COLLECTOR_BIND must be set to the nordvik-network address (got '${cbind}'); refusing to listen on every interface" >&2
+    exit 64
+    ;;
+esac
+
 # A UTF-8 locale for the shell in tmux (lesson commands may contain non-ASCII text).
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
 tmux -u new-session -d -s attack -x 120 -y 30
 ATTACKER_BIND="$bind" python3 /opt/keys.py &
+COLLECTOR_BIND="$cbind" python3 /opt/collector.py &
 
 # -W: writable. -O: only accept a WebSocket from the page's own origin (the gateway checks too).
 # -i takes an address or interface name. The theme follows the presenter's Birch palette.

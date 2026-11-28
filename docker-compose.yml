@@ -6,8 +6,10 @@
 #  - targets and databases are read-only, drop all capabilities and are resettable;
 #  - only `resetter` mounts the Docker socket; only `attacker` has NET_RAW / NET_ADMIN.
 # attacker (Kali, ttyd + tmux) binds ttyd (:7681) and the keys service (:7001) to its `front` address
-# only, so nothing on `nordvik` can reach them. As the non-root user `kali` its NET_RAW / NET_ADMIN
-# are not effective for the user's own processes (no file capabilities are set).
+# only, so nothing on `nordvik` can reach them. Its collector (:8000) binds to its fixed `nordvik`
+# address only (10.68.0.20): the targets and the victim bot reach it there by design, and the gateway
+# publishes it on 127.0.0.1:8091 for payloads in the presenter's browser. As the non-root user `kali`
+# its NET_RAW / NET_ADMIN are not effective for the user's own processes (no file capabilities are set).
 name: owasptop10
 
 x-locked: &locked
@@ -42,6 +44,7 @@ services:
       - "127.0.0.1:${PORTAL_PORT:-8082}:8082"
       - "127.0.0.1:${INTRANET_PORT:-8083}:8083"
       - "127.0.0.1:${TERMINAL_PORT:-8090}:8090"
+      - "127.0.0.1:${COLLECTOR_PORT:-8091}:8091"
     networks:
       edge: {}
       front:
@@ -255,15 +258,20 @@ services:
       - /tmp:mode=1777
       - /home/kali:uid=1000,gid=1000,mode=0755
     environment:
-      # The address on `front`; the entrypoint refuses to start without it (no 0.0.0.0 fallback).
+      # The address on `front` (ttyd, keys) and on `nordvik` (the collector); the entrypoint refuses
+      # to start without either (no 0.0.0.0 fallback).
       ATTACKER_BIND: 10.67.0.20
+      COLLECTOR_BIND: 10.68.0.20
     networks:
-      nordvik: {}
+      nordvik:
+        # Fixed: the gateway proxies 8091 to this literal address (no DNS, see gateway/nginx.conf).
+        ipv4_address: 10.68.0.20
       front:
         ipv4_address: 10.67.0.20
     healthcheck:
-      # The terminal page, and any answer from the keys service (it answers 404 to everything but POST /send).
-      test: ["CMD-SHELL", "curl -sf -m 3 -o /dev/null http://10.67.0.20:7681/ && curl -s -m 3 -o /dev/null http://10.67.0.20:7001/"]
+      # The terminal page, any answer from the keys service (it answers 404 to everything but
+      # POST /send) and the collector's log.
+      test: ["CMD-SHELL", "curl -sf -m 3 -o /dev/null http://10.67.0.20:7681/ && curl -s -m 3 -o /dev/null http://10.67.0.20:7001/ && curl -s -m 3 -o /dev/null http://10.68.0.20:8000/log.txt"]
       <<: *health
 
   resetter:
@@ -311,8 +319,8 @@ networks:
     ipam:
       config:
         - subnet: 10.68.0.0/24
-          # Dynamic addresses (databases, gateway, attacker) come from the top half only, so they
-          # never take a fixed one (presenter .10, shop .11, portal .12, intranet .13).
+          # Dynamic addresses (databases, gateway) come from the top half only, so they
+          # never take a fixed one (presenter .10, shop .11, portal .12, intranet .13, attacker .20).
           ip_range: 10.68.0.128/25
   control:
     internal: true

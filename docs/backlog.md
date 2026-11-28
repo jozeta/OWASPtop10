@@ -87,7 +87,8 @@ These are about the portal's password-reset feature.
   - It is single-threaded and has no socket timeout.
   - A lone surrogate or a `RecursionError` produces a traceback.
   - Its bind check is a denylist (`0`, `0.0`, `localhost`). Make it an allowlist.
-  - If it dies, the container keeps running instead of failing fast.
+  - If it dies, the container keeps running instead of failing fast. The same goes for
+    `collector.py`; the healthcheck does mark the container unhealthy then.
   - `HEAD` requests get a body.
 - **The resetter's `{all: true}`** also starts containers that were stopped on purpose.
 

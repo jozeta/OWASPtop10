@@ -12,15 +12,17 @@ RUN apt-get update \
 
 COPY tmux.conf /etc/tmux.conf
 COPY keys.py /opt/keys.py
+COPY collector.py /opt/collector.py
 COPY entrypoint.sh /opt/entrypoint.sh
-RUN chmod 0555 /opt/keys.py /opt/entrypoint.sh
+RUN chmod 0555 /opt/keys.py /opt/collector.py /opt/entrypoint.sh
 
 USER kali
 WORKDIR /home/kali
 # The shell inside tmux must run in a UTF-8 locale, or readline treats each byte of non-ASCII text
 # as a Meta key. The entrypoint forces the same values.
 ENV TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8
-# Both listeners bind to ATTACKER_BIND only (the address on the `front` network); there is no default,
-# the entrypoint refuses to start without it. See docker-compose.yml.
-EXPOSE 7681 7001
+# ttyd and keys bind to ATTACKER_BIND only (the address on the `front` network), the collector to
+# COLLECTOR_BIND only (the address on `nordvik`); there are no defaults, the entrypoint refuses to
+# start without them. See docker-compose.yml.
+EXPOSE 7681 7001 8000
 ENTRYPOINT ["/opt/entrypoint.sh"]

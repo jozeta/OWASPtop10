@@ -65,7 +65,7 @@ const MEMBERSHIP: Record<string, string[]> = {
 const FIXED_IPS: Record<string, Record<string, string>> = {
   gateway: { front: "10.67.0.2" },
   presenter: { front: "10.67.0.10", nordvik: "10.68.0.10", control: "10.66.0.10" },
-  attacker: { front: "10.67.0.20" },
+  attacker: { front: "10.67.0.20", nordvik: "10.68.0.20" },
   resetter: { control: "10.66.0.20" },
   shop: { nordvik: "10.68.0.11" },
   portal: { nordvik: "10.68.0.12" },
@@ -78,6 +78,7 @@ const UPSTREAMS: Record<string, [service: string, net: string, port: number]> = 
   "8082": ["portal", "nordvik", 3000],
   "8083": ["intranet", "nordvik", 8080],
   "8090": ["attacker", "front", 7681],
+  "8091": ["attacker", "nordvik", 8000],
 };
 const TARGET_PORTS = ["8081", "8082", "8083"];
 const SUBNETS: Record<string, string> = { control: "10.66.0.0/24", front: "10.67.0.0/24", nordvik: "10.68.0.0/24" };
@@ -113,6 +114,11 @@ test("only the gateway publishes ports, and only on 127.0.0.1", () => {
   assert.ok(svc("gateway").ports?.length, "gateway publishes ports");
 });
 
+test("the gateway publishes exactly the proxied ports, each on 127.0.0.1 at its own number", () => {
+  const published = (svc("gateway").ports ?? []).map((p) => `${p.host_ip}:${p.published}:${p.target}`).sort();
+  assert.deepEqual(published, Object.keys(UPSTREAMS).map((port) => `127.0.0.1:${port}:${port}`).sort());
+});
+
 test("every network a non-gateway service uses is internal (including default)", () => {
   for (const [name, s] of entries) {
     if (name === "gateway") continue;
@@ -130,10 +136,10 @@ test("internal networks give the host no address on their bridge, so containers 
   }
 });
 
-test("nginx refuses cross-site requests on 8080 and 8090, and only the presenter may frame the terminal", () => {
-  // 8090 and the target ports refuse every cross-site request; 8080 refuses all but a top-level
+test("nginx refuses cross-site requests on 8080, 8090 and 8091, and only the presenter may frame the terminal", () => {
+  // 8090, 8091 and the target ports refuse every cross-site request; 8080 refuses all but a top-level
   // navigation to a document (CR8), through the $presenter_cross_site map.
-  for (const port of ["8090", ...TARGET_PORTS]) {
+  for (const port of ["8090", "8091", ...TARGET_PORTS]) {
     assert.match(serverBlock(port) ?? "", /if \(\$http_sec_fetch_site = "cross-site"\) \{ return 403; \}/, `${port} Sec-Fetch-Site`);
   }
   assert.match(serverBlock("8080") ?? "", /if \(\$presenter_cross_site\) \{ return 403; \}/, "8080 Sec-Fetch-Site");
@@ -143,6 +149,8 @@ test("nginx refuses cross-site requests on 8080 and 8090, and only the presenter
     "the 8080 exception is exactly a cross-site navigate to a document",
   );
   assert.match(serverBlock("8090") ?? "", /add_header Content-Security-Policy "frame-ancestors \$presenter_origin" always;/);
+  // Nothing may frame the collector's loot page, not even the presenter (it is not in its frame-src).
+  assert.match(serverBlock("8091") ?? "", /add_header Content-Security-Policy "frame-ancestors 'none'" always;/);
   assert.match(nginx, /include \/tmp\/presenter-origin\.conf;/);
   const template = readFileSync(new URL("../../gateway/templates/presenter-origin.conf.template", import.meta.url), "utf8");
   assert.match(template, /\$presenter_origin \{\s*default "http:\/\/127\.0\.0\.1:\$\{PRESENTER_PORT\}";/);
@@ -201,8 +209,8 @@ test("the target ports check the Host header, like 8080 and 8090 (CR2)", () => {
   }
 });
 
-test("nginx 8080 and 8090 blocks deny target/control sources and check the Host header", () => {
-  for (const port of ["8080", "8090"]) {
+test("nginx 8080, 8090 and 8091 blocks deny target/control sources and check the Host header", () => {
+  for (const port of ["8080", "8090", "8091"]) {
     const block = serverBlock(port);
     assert.ok(block, `server block for ${port}`);
     assert.match(block, /deny 10\.68\.0\.0\/24;/, `${port} denies nordvik`);
@@ -291,8 +299,11 @@ test("the resetter runs as a non-root user and is scoped to this Compose project
   assert.notEqual(r.labels?.["nordvik.resettable"], "true", "the resetter cannot restart itself");
 });
 
-test("the attacker is non-root and binds its listeners to its front address only (no wildcard fallback)", () => {
+test("the attacker is non-root and binds the terminal and keys to its front address, the collector to its nordvik one", () => {
   const a = svc("attacker");
   assert.equal(a.environment?.["ATTACKER_BIND"], FIXED_IPS["attacker"]!["front"]);
+  assert.equal(a.environment?.["COLLECTOR_BIND"], FIXED_IPS["attacker"]!["nordvik"]);
+  const check = (a.healthcheck?.test ?? []).join(" ");
+  assert.match(check, /curl -s -m 3 -o \/dev\/null http:\/\/10\.68\.0\.20:8000\/log\.txt/, "the healthcheck asks the collector");
   assert.ok(a.user && !ROOTISH.test(a.user), `attacker user ${a.user}`);
 });

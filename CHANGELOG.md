@@ -4,6 +4,12 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A03 DOM-based XSS in the shop's store finder (`xss-dom`):** the page's script reads the city from
+  `?city=` or `#city=` and writes it with `innerHTML`; the naive fix is a server filter that refuses
+  `<` and `>`, which never sees the part after `#`; the fixed mode sets the city as text and sends a
+  strict CSP. A victim-link may now contain a colon after `?` or `#`. The browser case table switches
+  mode with the presenter's own switch (so a crafted link is built for the case's mode), `openLink`
+  steps must say what they show, and the Victim address bar must show the link's URL first.
 - **A03 stored XSS in the shop's product reviews (`xss-stored`):** a review is stored and shown to every
   visitor of the product; the naive fix escapes the review text but trusts the nickname because the form
   limits it to 24 characters, which only the browser enforces (curl posts past it); the fixed mode

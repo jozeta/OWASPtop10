@@ -19,6 +19,9 @@ import { vulnerable as sqlmapVulnerable } from "./sqli-sqlmap/vulnerable.ts";
 import { fixed as unionFixed } from "./sqli-union-enumeration/fixed.ts";
 import { naive as unionNaive } from "./sqli-union-enumeration/naive.ts";
 import { vulnerable as unionVulnerable } from "./sqli-union-enumeration/vulnerable.ts";
+import { fixed as domFixed } from "./xss-dom/fixed.ts";
+import { naive as domNaive } from "./xss-dom/naive.ts";
+import { vulnerable as domVulnerable } from "./xss-dom/vulnerable.ts";
 import { fixed as reflectedFixed } from "./xss-reflected/fixed.ts";
 import { naive as reflectedNaive } from "./xss-reflected/naive.ts";
 import { vulnerable as reflectedVulnerable } from "./xss-reflected/vulnerable.ts";
@@ -51,5 +54,6 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "sqli-sqlmap": { vulnerable: sqlmapVulnerable, naive: sqlmapNaive, fixed: sqlmapFixed },
   "sqli-union-enumeration": { vulnerable: unionVulnerable, naive: unionNaive, fixed: unionFixed },
   "xss-stored": { vulnerable: storedVulnerable, naive: storedNaive, fixed: storedFixed },
+  "xss-dom": { vulnerable: domVulnerable, naive: domNaive, fixed: domFixed },
   "xss-reflected": { vulnerable: reflectedVulnerable, naive: reflectedNaive, fixed: reflectedFixed },
 };

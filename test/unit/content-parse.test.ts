@@ -167,6 +167,9 @@ test("a victim-link must be one relative line", () => {
   for (const text of ["login\tmore", "login\\x"]) assert.throws(() => parseDemo("```victim-link\n" + text + "\n```"), contentError(/victim-link must be a relative path/));
   assert.equal(parseDemo("```victim-link\nsearch?q=<img src=x>\n```").steps[1]!.commands[0]!.text, "search?q=<img src=x>");
   assert.equal(parseDemo("```victim-link\nlogin?next=http://x\n```").steps[1]!.commands[0]!.text, "login?next=http://x");
+  // A colon after "#" is data, a scheme before it is still refused.
+  assert.equal(parseDemo("```victim-link\nstores#city=a: b\n```").steps[1]!.commands[0]!.text, "stores#city=a: b");
+  assert.throws(() => parseDemo("```victim-link\njavascript:alert(1)#x\n```"), contentError(/victim-link must be a relative path/));
 });
 
 test("{{collector}} is replaced in prose and commands, and any other placeholder is an error", () => {

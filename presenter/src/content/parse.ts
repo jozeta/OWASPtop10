@@ -19,7 +19,8 @@ const VICTIM_LINK_MAX = 2048;
 function checkVictimLink(text: string): boolean {
   if (text === "" || text.length > VICTIM_LINK_MAX) return false;
   if (/[^\S ]|\\/.test(text) || text.startsWith("/")) return false;
-  return !text.split("?")[0]!.includes(":");
+  // A scheme ("javascript:") comes before any "?" or "#": a colon in the query or fragment is data.
+  return !text.split(/[?#]/)[0]!.includes(":");
 }
 
 export const STEP_NAMES = ["What", "Demo", "Why", "Fix", "Recap"] as const;

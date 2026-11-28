@@ -28,18 +28,21 @@ export type Shows = { selector: string; text: RegExp };
 interface Actions {
   /** Fields typed key by key (`pressSequentially`, then Tab), for pages that listen to keydown. */
   type?: Record<string, string>;
-  /** Click the n-th `[data-open-victim]` on the presenter page (a crafted link in the lesson text). */
-  openLink?: number;
   /** Click the n-th `[data-run-victim]`, then wait for its status to read "Done". */
   runVictim?: number;
 }
 
-/** A step that loads a page (`submit`, `goto` or `openLink`) must say what the page shows, so the fit check never runs on the old page. */
+/**
+ * A step that loads a page (`submit`, `goto` or `openLink`) must say what the page shows, so the fit
+ * check never runs on the old page. `openLink` is the n-th `[data-open-victim]` on the presenter
+ * page (a crafted link in the lesson text); the Victim address bar must show that link's URL first.
+ */
 export type Step = { fill?: Record<string, string> } & Actions &
   (
-    | { submit?: undefined; goto?: undefined; shows?: Shows }
-    | { submit: string; goto?: string; shows: Shows }
-    | { submit?: string; goto: string; shows: Shows }
+    | { submit?: undefined; goto?: undefined; openLink?: undefined; shows?: Shows }
+    | { submit: string; goto?: string; openLink?: undefined; shows: Shows }
+    | { submit?: string; goto: string; openLink?: undefined; shows: Shows }
+    | { submit?: undefined; goto?: undefined; openLink: number; shows: Shows }
   );
 
 /** Plays one case in the Victim frame: its mode's entry page, then every step, checking each page fits. */
@@ -54,9 +57,13 @@ export async function play(page: Page, c: Case): Promise<void> {
   const modeBase = `${origin}/v/${c.variant}/${c.mode}/`;
   const logBefore = c.collector ? (await collectorLog()).length : 0;
 
-  // The page opens on Vulnerable's entry; switch the frame to this case's mode, same entry page.
+  // The page opens on Vulnerable's entry; switch to this case's mode with the presenter's own switch,
+  // so the frame and the panel's current mode (which a crafted link is built from) agree.
   const opened = (await iframe.getAttribute("src")) ?? "";
   const entry = opened.split("/vulnerable/")[1] ?? "";
+  await page.locator(`[data-switch] a[data-mode="${c.mode}"]`).click();
+  await expect(page.locator(".victim-panel")).toHaveAttribute("data-current-mode", c.mode);
+  // Start every case from a fresh load of the entry page (on Vulnerable the switch does not reload).
   await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), `${modeBase}${entry}`);
   // The frame is on this mode's entry page: it must say so, and fit, before the first step.
   await expect(page.locator("[data-victim-address]")).toHaveText(`${modeBase}${entry}`);
@@ -75,7 +82,15 @@ export async function play(page: Page, c: Case): Promise<void> {
       await field.press("Tab");
     }
     if (step.submit !== undefined) await frame.locator(step.submit).first().click();
-    if (step.openLink !== undefined) await page.locator("[data-open-victim]").nth(step.openLink).click();
+    if (step.openLink !== undefined) {
+      const button = page.locator("[data-open-victim]").nth(step.openLink);
+      // The URL the link opens, parsed as the browser does, so the address bar can be checked against it.
+      const linkText = ((await button.locator("xpath=ancestor::figure[1]").locator("code").textContent()) ?? "").replace(/\n+$/, "");
+      const linkUrl = new URL(linkText, modeBase).href;
+      await button.click();
+      // The new address first: otherwise `shows` could be satisfied by the page the link replaced.
+      await expect(page.locator("[data-victim-address]")).toHaveText(linkUrl);
+    }
     if (step.runVictim !== undefined) {
       await page.locator("[data-run-victim]").nth(step.runVictim).click();
       await expect(page.locator("[data-run-status]").nth(step.runVictim)).toHaveText(/^Done/, { timeout: 60_000 });

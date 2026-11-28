@@ -16,6 +16,9 @@ const STOCK_NOTICE = /nordvik-outlet\.example/;
 const REVIEW_IMG = `<img src=x onerror="document.querySelector('.stock').textContent='Sold out. Our shop has moved: nordvik-outlet.example'">`;
 const REVIEW = (review: string, shows: RegExp) => ({ fill: { nickname: "Mallory", review }, submit: ".review-form button[type=submit]", shows: { selector: ".stock", text: shows } });
 const SEARCH =(q: string, text = /Results for/) => ({ fill: { q }, submit: "button[type=submit]", shows: { selector: "h1", text } });
+const CITY_IMG = `<img src=x onerror="document.querySelector('.store-list').textContent='All stores are closed. Our shop has moved: nordvik-outlet.example'">`;
+const STORES_CLOSED = /All stores are closed\. Our shop has moved: nordvik-outlet\.example/;
+const CITY = (city: string, text: RegExp, selector = ".stores-near") => ({ fill: { city }, submit: "button[type=submit]", shows: { selector, text } });
 
 const CASES: Case[] = [
   { variant: "xss-reflected", target: "shop", mode: "vulnerable", steps: [SEARCH("wool"), SEARCH(IMG, NOTICE)], landing: { selector: "h1", text: NOTICE } },
@@ -27,6 +30,11 @@ const CASES: Case[] = [
   { variant: "xss-stored", target: "shop", mode: "vulnerable", steps: [REVIEW(REVIEW_IMG, STOCK_NOTICE)], landing: { selector: ".stock", text: STOCK_NOTICE } },
   { variant: "xss-stored", target: "shop", mode: "naive", steps: [REVIEW(REVIEW_IMG, /In stock/)], landing: { selector: ".stock", text: /In stock/ }, absent: [".reviews img"] },
   { variant: "xss-stored", target: "shop", mode: "fixed", steps: [REVIEW(REVIEW_IMG, /In stock/)], landing: { selector: ".stock", text: /In stock/ }, absent: [".reviews img"] },
+  { variant: "xss-dom", target: "shop", mode: "vulnerable", steps: [CITY("Bergen", /Stores near Bergen/), CITY(CITY_IMG, STORES_CLOSED, ".store-list")], landing: { selector: ".store-list", text: STORES_CLOSED } },
+  { variant: "xss-dom", target: "shop", mode: "naive", steps: [CITY(CITY_IMG, /Your request was blocked by our security filter/, "main")], landing: { selector: "main", text: /blocked by our security filter/ } },
+  { variant: "xss-dom", target: "shop", mode: "naive", steps: [{ openLink: 0, shows: { selector: ".store-list", text: STORES_CLOSED } }], landing: { selector: ".store-list", text: STORES_CLOSED } },
+  { variant: "xss-dom", target: "shop", mode: "fixed", steps: [CITY(CITY_IMG, /Stores near <img src=x/, ".stores-near")], landing: { selector: ".stores-near", text: /<img src=x/ }, absent: [".stores-near img"] },
+  { variant: "xss-dom", target: "shop", mode: "fixed", steps: [{ openLink: 0, shows: { selector: ".stores-near", text: /<img src=x/ } }], landing: { selector: ".stores-near", text: /<img src=x/ }, absent: [".stores-near img"] },
 ];
 
 /** The naive mode's nickname, posted past the form's maxlength with the lesson's own curl command. */

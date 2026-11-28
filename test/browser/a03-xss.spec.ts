@@ -27,6 +27,12 @@ const ADMIN_INBOX = [
   { goto: "login", fill: { customer: "admin", secret: "nordvik-admin-demo-only" }, submit: "main button[type=submit]", shows: { selector: ".greeting", text: /Welcome back, admin/ } }, // secret-scan:allow
   { goto: "admin/support", shows: { selector: ".inbox", text: /Do you ship to Åland\?/ } },
 ];
+const EXPIRED = /Your session has expired\. Please sign in again\./;
+// The presenter plays Erik: the lesson's link, then his sign-in typed key by key (a keylogger sees keydown, not fill()).
+const ERIK_SIGNS_IN: Case["steps"] = [
+  { openLink: 0, shows: { selector: "main .notice", text: EXPIRED } },
+  { type: { customer: "erik.lund", secret: "lingonberry-2021" }, submit: "main button[type=submit]", shows: { selector: "h1", text: /Welcome back, erik\.lund/ } }, // secret-scan:allow
+];
 const BOT_VISIT = (mode: string) => new RegExp(`^admin's browser: GET http://127\\.0\\.0\\.1:\\d+/v/xss-cookie-theft/${mode}/admin/support → 200$`);
 
 const CASES: Case[] = [
@@ -55,6 +61,15 @@ const CASES: Case[] = [
   // The inbox fits too, reached by signing in as the admin in the frame: raw on Vulnerable (the presenter's own cookie goes out), text on Fixed.
   { variant: "xss-cookie-theft", target: "shop", mode: "vulnerable", steps: [SUPPORT(COOKIE_MSG), ...ADMIN_INBOX], landing: { selector: ".inbox", text: /Do you ship/ }, collector: { matches: [/GET \/c\?nordvik_session=[0-9a-f]{64}/] } },
   { variant: "xss-cookie-theft", target: "shop", mode: "fixed", steps: [SUPPORT(COOKIE_MSG), ...ADMIN_INBOX], landing: { selector: ".inbox", text: /<img src=x onerror=/ }, absent: [".inbox img"], collector: { none: /\/c/ } },
+  // xss-keylogger: the sign-in link loads k.js (Vulnerable), the CSP blocks it (Naive), the notice is never shown (Fixed).
+  {
+    variant: "xss-keylogger", target: "shop", mode: "vulnerable", steps: ERIK_SIGNS_IN, landing: { selector: "h1", text: /Welcome back, erik\.lund/ },
+    collector: { matches: [/GET \/k\.js/, /POST \/k .*erik\.lund lingonberry-2021/] }, trace: [/^sign-in notice: Your session has expired\. Please sign in again\.<script src=/],
+  },
+  { variant: "xss-keylogger", target: "shop", mode: "naive", steps: ERIK_SIGNS_IN, landing: { selector: "h1", text: /Welcome back, erik\.lund/ }, collector: { none: /k\.js/ } },
+  { variant: "xss-keylogger", target: "shop", mode: "fixed", steps: [{ openLink: 0, shows: { selector: "main h1", text: /Sign in to your account/ } }, ERIK_SIGNS_IN[1]!], landing: { selector: "h1", text: /Welcome back, erik\.lund/ }, collector: { none: /\/k/ } },
+  { variant: "xss-keylogger", target: "shop", mode: "fixed", steps: [{ openLink: 0, shows: { selector: "main h1", text: /Sign in to your account/ } }], landing: { selector: "main h1", text: /Sign in/ }, absent: ["main .notice"] },
+  { variant: "xss-keylogger", target: "shop", mode: "fixed", steps: [{ goto: "login?msg=expired", shows: { selector: "main .notice", text: EXPIRED } }], landing: { selector: "main .notice", text: EXPIRED } },
 ];
 
 /** The naive mode's nickname, posted past the form's maxlength with the lesson's own curl command. */

@@ -117,7 +117,7 @@ export const loginPage = (nav: ShopNav, message?: string, notice?: Safe): string
     nav,
     html`<h1>Sign in to your account</h1>
 ${notice ? html`<p class="notice" role="status">${notice}</p>` : ""}
-${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="muted">Track your orders and check out faster.</p>`}
+${message ? html`<p class="alert" role="alert">${message}</p>` : notice ? "" : html`<p class="muted">Track your orders and check out faster.</p>`}
 <form method="post" action="login" class="stack-form" autocomplete="off">
 <label>Username<input name="${FIELD_USER}" ${QUIET} required></label>
 <label>Password<input name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>

@@ -4,6 +4,13 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A03 XSS keylogger through the shop's sign-in notice (`xss-keylogger`):** the sign-in page prints
+  the link's `msg` above the form unencoded; the attacker's link loads a keylogger from the collector,
+  the victim bot (Erik) signs in key by key, and the lesson's curl signs in with what it typed. The
+  naive fix is a CSP with `'unsafe-inline'`: the external script is blocked (the trace shows the CSP
+  report), and an inline keylogger in an `onerror` handler runs anyway. The fixed mode shows notices by
+  code (`login?msg=expired`) and sends a strict CSP. The presenter can also play Erik with the link. A
+  sign-in notice now takes the place of the page's tagline, so the page still fits the Victim pane.
 - **A03 XSS session-cookie theft through the shop's support inbox (`xss-cookie-theft`):** anyone can
   write to Contact support, and the back office's Support inbox shows the message unencoded; the victim
   bot (the shop's admin) reads the inbox and its session cookie reaches the attacker's collector, and the

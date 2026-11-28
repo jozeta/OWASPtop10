@@ -49,6 +49,9 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 # - targets/shop/src/variants/xss-cookie-theft/{vulnerable,naive}.ts: the back office's Support inbox writes
 #   a message unencoded, and vulnerable's session cookie is not HttpOnly (naive makes it HttpOnly and keeps
 #   the raw inbox) (A03 xss-cookie-theft, CWE-79, CWE-1004). Same marking; fixed.ts is clean.
+# - targets/shop/src/variants/xss-keylogger/{vulnerable,naive}.ts: the sign-in page prints the link's `msg`
+#   unencoded above the form (naive adds a CSP with 'unsafe-inline', which blocks only <script src>)
+#   (A03 xss-keylogger, CWE-79). Same marking; fixed.ts is clean (0 findings with --disable-nosem).
 # - Semgrep check (2026-11-28, semgrep p/default --severity ERROR): 0 findings with the nosemgrep
 #   comments honoured, and 0 findings with --disable-nosem, so every marked line above is a bare
 #   "nosemgrep -- intentional demo vulnerability" (no rule id to name). Re-run it after adding a variant.

@@ -48,6 +48,14 @@ test("loginPage renders a notice above the form", () => {
   assert.doesNotMatch(loginPage({ base: "" }), /class="notice"/);
 });
 
+test("loginPage shows a notice in place of the tagline, so the page still fits the pane", () => {
+  assert.match(loginPage({ base: "" }), /Track your orders/);
+  assert.doesNotMatch(loginPage({ base: "" }, undefined, new Safe("Signed out.")), /Track your orders/);
+  const failed = loginPage({ base: "" }, "Invalid username or password.", new Safe("Signed out."));
+  assert.match(failed, /class="notice"/);
+  assert.match(failed, /role="alert">Invalid username or password\./);
+});
+
 test("giftcardPage puts the recipient before the note", () => {
   const out = giftcardPage({ base: "/v/x/vulnerable" }, { to: new Safe("Ann"), note: new Safe("Hi"), amount: "500 SEK" });
   assert.ok(out.indexOf('class="gift-to"') > -1);

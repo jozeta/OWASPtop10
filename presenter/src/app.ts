@@ -9,6 +9,7 @@ import type { CatalogEntry } from "./content/load.ts";
 import { DEMO_STEP, STEP_NAMES, demoStep } from "./content/parse.ts";
 import { VictimCommandError, parseVictimCommand } from "../../packages/trace/src/victim.ts";
 import type { VictimResult, VictimRun } from "../../packages/trace/src/victim.ts";
+import { followMode } from "../shared/attacker-web.ts";
 import { diffModes } from "./diff.ts";
 import type { DiffLine } from "./diff.ts";
 import type { SafeHtml } from "./html.ts";
@@ -41,7 +42,7 @@ export interface Deps {
  * the Demo step and `index` the position of a victim-bot fence in it. The request never carries an
  * action or a URL; both come from the trusted lesson. Returns an error text for a 400 instead.
  */
-function victimRunFor(input: unknown, catalog: CatalogEntry[]): VictimRun | string {
+function victimRunFor(input: unknown, catalog: CatalogEntry[], collectorHost: string): VictimRun | string {
   if (typeof input !== "object" || input === null || Array.isArray(input)) return "expected { variant, mode, step, index }";
   const { variant: id, mode, step, index } = input as Record<string, unknown>;
   const found = typeof id === "string" ? findVariant(catalog, id) : undefined;
@@ -52,7 +53,8 @@ function victimRunFor(input: unknown, catalog: CatalogEntry[]): VictimRun | stri
   const bots = demoStep(variant).commands.filter((c) => c.where === "victim-bot");
   if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= bots.length) return "that step has no such victim command";
   try {
-    return { ...parseVictimCommand(bots[index]!.text), variant: variant.meta.id, mode: mode as Mode };
+    // An attacker page in the fence's link follows the run's mode, as Open in Victim does (followMode).
+    return { ...parseVictimCommand(followMode(bots[index]!.text, collectorHost, mode)), variant: variant.meta.id, mode: mode as Mode };
   } catch (err) {
     if (err instanceof VictimCommandError) return "that victim command is invalid"; // the parser refuses such a lesson already
     throw err;
@@ -196,7 +198,7 @@ export function createPublicApp(deps: Deps): express.Express {
   });
 
   app.post("/api/victim/run", ...guarded, async (req, res) => {
-    const run = victimRunFor(req.body, catalog);
+    const run = victimRunFor(req.body, catalog, new URL(config.origins.collector).host);
     if (typeof run === "string") return void res.status(400).json({ error: run });
     try {
       res.json(await deps.runVictim(run));

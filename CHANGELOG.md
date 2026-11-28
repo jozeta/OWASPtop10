@@ -22,7 +22,14 @@ All notable changes to OWASPtop10 are listed here, newest first.
   the address bar follows an attacker page back to the target, but only under the lesson's own
   `/v/<variant>/<mode>/`.
 - **Victim bot:** a forwarder for `127.0.0.1:<PORTAL_PORT>` and two actions, `erik-opens-attacker-page`
-  and `erik-follows-portal-link`.
+  and `erik-follows-portal-link`. A lesson may use only the actions for its own target, and only the
+  collector's known pages (one shared list for the parser, the client, the bot and the collector).
+- **Attacker pages follow the mode:** a victim-link or victim-bot fence that names a collector page
+  (open-redirect's `next`) opens the look-alike of the mode the presenter is in.
+- **The back office's admin API** (`vertical-admin-api`) takes only the portal's own Origin and a JSON
+  request in every mode, so another site's form can't use an admin's session; the lesson's curl
+  commands send both. A sign-in through `open-redirect` or `idor-uuid-leak` without a usable target
+  lands on the role's own page (the admin in the back office).
 - **Attacker box:** `ffuf` and two self-authored wordlists in `/opt/wordlists` (`common-paths.txt`,
   `months-2021.txt`).
 - **The portal's registry holds the A01 variants** (the plain app stays at `/app`); the `portal` database

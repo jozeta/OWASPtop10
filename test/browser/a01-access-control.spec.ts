@@ -544,7 +544,13 @@ const CASES: A01Case[] = [
     variant: "open-redirect",
     target: "portal",
     mode: "naive",
-    steps: [OPEN_EMAIL_LINK(1), { ...ERIK, address: `${ORIGINS.portal}/v/open-redirect/naive/invoices` }, OPEN_EMAIL_LINK(2), PHISHED("naive"), ERIK],
+    steps: [
+      OPEN_EMAIL_LINK(1),
+      { ...ERIK, address: `${ORIGINS.portal}/v/open-redirect/naive/invoices` },
+      OPEN_EMAIL_LINK(2),
+      PHISHED("naive"),
+      { ...ERIK, address: `${ORIGINS.portal}/v/open-redirect/naive/invoices` },
+    ],
     landing: ERIK_IN,
     collector: { matches: [ERIKS_CREDENTIALS("naive")] },
   },
@@ -560,6 +566,16 @@ const CASES: A01Case[] = [
     ],
     landing: ERIK_IN,
     collector: { none: /\/phish\// },
+  },
+  {
+    variant: "open-redirect",
+    target: "portal",
+    mode: "vulnerable",
+    name: "a link from the naive part opens this mode's look-alike",
+    // CR6: the naive part's backslash link, opened on Vulnerable, names /phish/portal/vulnerable.
+    steps: [OPEN_EMAIL_LINK(2), PHISHED("vulnerable"), { ...ERIK, address: `${ORIGINS.portal}/v/open-redirect/vulnerable/invoices` }],
+    landing: ERIK_IN,
+    collector: { matches: [ERIKS_CREDENTIALS("vulnerable")] },
   },
 ];
 
@@ -607,9 +623,14 @@ test("open-redirect: a redirect from the portal to the collector's / loads nothi
   const res = await loot;
   expect(res.status()).toBe(200);
   expect(res.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
-  await page.waitForTimeout(1_000);
+  // The frame is there; once it has left the portal's sign-in, it holds the browser's error page or
+  // anything but the loot page.
   const content = await (await iframe.elementHandle())?.contentFrame();
-  expect(content?.url()).not.toBe(`${ORIGINS.collector}/`);
+  expect(content, "the Victim frame exists").toBeTruthy();
+  await expect
+    .poll(() => content!.url().startsWith("chrome-error://") || !content!.url().startsWith(`${ORIGINS.portal}/`), { message: "the frame leaves the sign-in" })
+    .toBe(true);
+  expect(content!.url()).not.toBe(`${ORIGINS.collector}/`);
   // Neither the loot page (its <title> is "Loot", its lines a <pre>) nor any other page is in the frame.
   await expect(frame.locator("title", { hasText: "Loot" })).toHaveCount(0);
   await expect(frame.locator("pre, h1, main")).toHaveCount(0);

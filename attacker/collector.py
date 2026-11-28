@@ -40,7 +40,9 @@ from urllib.parse import unquote
 
 PORT = 8000
 PAGES_DIR = "/opt/pages"
-# (kind, page) -> (file in PAGES_DIR, the portal variant whose modes it attacks).
+# (kind, page) -> (file in PAGES_DIR, the portal variant whose modes it attacks). The keys and
+# PAGE_ROUTE match packages/trace/src/attacker-pages.ts (ATTACKER_PAGES, ATTACKER_PAGE), which the
+# presenter and the victim bot check against; test/unit/attacker-pages.test.ts compares them.
 PAGES = {
     ("csrf", "einvoice"): ("csrf-einvoice.html", "csrf-get"),
     ("csrf", "einvoice-quiet"): ("csrf-einvoice-quiet.html", "csrf-get"),
@@ -57,7 +59,7 @@ STATIC = {
     "frame.js": "text/javascript; charset=utf-8",
     "outlet.css": "text/css; charset=utf-8",
 }
-PAGE_ROUTE = re.compile(r"^/([a-z]+)/([a-z-]+)/([a-z]+)$")
+PAGE_ROUTE = re.compile(r"^/(csrf|phish)/([a-z0-9-]{1,40})/([a-z]+)$")
 LOG = "/home/kali/collector.log"
 MAX_BODY = 16 * 1024
 MAX_VALUE = 2000

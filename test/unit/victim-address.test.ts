@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { acceptAttackerLocation, acceptLocation, acceptMessage, modePrefix, MAX_ADDRESS } from "../../presenter/client/victim-address.ts";
+import { acceptAttackerLocation, acceptLocation, acceptMessage, fallbackAddress, modePrefix, MAX_ADDRESS } from "../../presenter/client/victim-address.ts";
 
 const ORIGIN = "http://127.0.0.1:8081";
 const PREFIX = `${ORIGIN}/v/sqli-auth-bypass/vulnerable/`;
@@ -114,4 +114,19 @@ test("a frame sent to an attacker page that lands back on the target reports und
   // A variant or mode that isn't a plain name builds no prefix.
   assert.equal(acceptMessage(ORIGIN, msg(`${PREFIX}admin`), { ...c, variant: "" }), null);
   assert.equal(acceptMessage(ORIGIN, msg(`${ORIGIN}/v/a/b/vulnerable/x`), { ...c, variant: "a/b" }), null);
+});
+
+test("CR7: without a report the bar shows the host of the last reported address, not the src's", () => {
+  const PORTAL = "http://127.0.0.1:8082";
+  const COLLECTOR = "http://127.0.0.1:8091";
+  const src = `${PORTAL}/v/open-redirect/vulnerable/login?next=http://127.0.0.1:8091/phish/portal/vulnerable`;
+  // The sign-in's redirect took the frame to the look-alike, which reported; a later page didn't.
+  assert.equal(fallbackAddress(`${COLLECTOR}/phish/portal/vulnerable`, src, PORTAL, COLLECTOR), `${COLLECTOR}/…`);
+  // The look-alike's 303 back to the portal, which reported.
+  assert.equal(fallbackAddress(`${PORTAL}/v/open-redirect/vulnerable/invoices`, `${COLLECTOR}/phish/portal/vulnerable`, PORTAL, COLLECTOR), `${PORTAL}/…`);
+  // Before any report: the src's host.
+  assert.equal(fallbackAddress(null, src, PORTAL, COLLECTOR), `${PORTAL}/…`);
+  assert.equal(fallbackAddress(null, `${COLLECTOR}/csrf/refund/naive`, PORTAL, COLLECTOR), `${COLLECTOR}/…`);
+  assert.equal(fallbackAddress(null, `${COLLECTOR}/csrf/refund/naive`, PORTAL), `${PORTAL}/…`);
+  assert.equal(fallbackAddress("not a url", src, PORTAL, COLLECTOR), `${PORTAL}/…`);
 });

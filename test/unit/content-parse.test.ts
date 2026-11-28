@@ -6,6 +6,7 @@ import { parseVariant, ContentError } from "../../presenter/src/content/parse.ts
 import { CATEGORIES } from "../../presenter/src/catalog/categories.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { VARS } from "../helpers/presenter.ts";
+import { ATTACKER_PAGES } from "../../packages/trace/src/attacker-pages.ts";
 
 const fx = (p: string) => fileURLToPath(new URL(`../fixtures/${p}`, import.meta.url));
 const good = fx("content/A03/sql-injection/auth-bypass.md");
@@ -175,7 +176,7 @@ test("a victim-link must be one relative line", () => {
 
 test("an attacker-web fence names one attacker page: csrf/<page> or phish/<page>", () => {
   for (const text of ["csrf/../x", "http://evil/csrf/x", "csrf/Refund", "csrf/", "loot/x", "csrf/refund?x=//evil", "csrf/refund/naive", " csrf/refund", "csrf/" + "a".repeat(41), "csrf/refund\nphish/portal"]) {
-    assert.throws(() => parseDemo("```attacker-web\n" + text + "\n```"), contentError(/attacker-web must be "csrf\/<page>" or "phish\/<page>"/), JSON.stringify(text));
+    assert.throws(() => parseDemo("```attacker-web\n" + text + "\n```"), contentError(/attacker-web must name one of the collector's pages/), JSON.stringify(text));
   }
   assert.deepEqual(parseDemo("```attacker-web\ncsrf/einvoice\n```").steps[1]!.commands, [{ where: "attacker-web", text: "csrf/einvoice" }]);
   assert.equal(parseDemo("```attacker-web\nphish/portal\n```").steps[1]!.commands[0]!.text, "phish/portal");
@@ -225,4 +226,33 @@ test("\\{{ is a literal {{, in prose and in code fences, so a lesson can show a 
   assert.ok(v.steps[1]!.markdown.includes("Try {{7*7}} or {{collector}}."));
   // Without vars too: an escaped placeholder is never a missing one.
   assert.equal(parseDemo("```victim\n\\{{x}}\n```").steps[1]!.commands[0]!.text, "{{x}}");
+});
+
+const onTarget = (target: string, fence: string) => parseVariant(lesson("vulnerable, fixed", demoWith(fence)).replace("target: shop", `target: ${target}`), "x.md");
+
+test("CR3: a victim-bot fence must act on the lesson's own target", () => {
+  for (const [target, bot] of [
+    ["shop", "erik-opens-attacker-page csrf/refund"],
+    ["shop", "erik-follows-portal-link login?next=invoices"],
+    ["portal", "admin-reads-support"],
+    ["portal", "erik-follows-link login?msg=hi"],
+    ["intranet", "admin-reads-support"],
+  ] as const) {
+    const re = /victim action "[a-z-]+" acts on the (shop|portal), not on this lesson's target "(shop|portal|intranet)"/;
+    assert.throws(() => onTarget(target, "```victim-bot\n" + bot + "\n```"), contentError(re), `${target}: ${bot}`);
+  }
+  assert.equal(onTarget("portal", "```victim-bot\nerik-opens-attacker-page csrf/refund\n```").steps[1]!.commands[0]!.text, "erik-opens-attacker-page csrf/refund");
+  assert.equal(onTarget("shop", "```victim-bot\nadmin-reads-support\n```").steps[1]!.commands[0]!.text, "admin-reads-support");
+});
+
+test("CR4: attacker-web and the bot's attacker page name only pages the collector serves", () => {
+  for (const text of ["csrf/nope", "phish/refund", "csrf/portal", "phish/x"]) {
+    assert.throws(() => parseDemo("```attacker-web\n" + text + "\n```"), contentError(/attacker-web must name one of the collector's pages/), text);
+  }
+  for (const page of ATTACKER_PAGES) assert.equal(parseDemo("```attacker-web\n" + page + "\n```").steps[1]!.commands[0]!.text, page);
+  assert.throws(() => onTarget("portal", "```victim-bot\nerik-opens-attacker-page csrf/nope\n```"), contentError(/is not allowed for victim action/));
+  assert.throws(() => onTarget("portal", "```victim-bot\nerik-opens-attacker-page phish/portal\n```"), contentError(/is not allowed for victim action/));
+  for (const page of ATTACKER_PAGES.filter((p) => p.startsWith("csrf/"))) {
+    assert.equal(onTarget("portal", "```victim-bot\nerik-opens-attacker-page " + page + "\n```").steps[1]!.commands[0]!.text, `erik-opens-attacker-page ${page}`);
+  }
 });

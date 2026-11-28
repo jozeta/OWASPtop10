@@ -37,7 +37,8 @@ her page as `next`. Open it in the Victim pane, as if Erik clicked the link:
 login?next=http://{{collector}}/phish/portal/vulnerable
 ```
 
-It is the portal's real sign-in. Sign in as Erik. The customer name:
+It is the portal's real sign-in. (Open in Victim and Run always use the look-alike of the mode you
+are in, whichever part of the lesson a link is in.) Sign in as Erik. The customer name:
 
 ```victim
 erik.lund
@@ -164,8 +165,9 @@ redirectRouter(deps, (raw) => (raw.startsWith("/") && !raw.startsWith("//") ? ra
 It decides on the characters, but the browser decides on the parsed URL, and the two disagree. The
 WHATWG URL parser, which every browser uses, treats `\` as `/` in `http:` and `https:` URLs, so
 `/\host` is a scheme-relative URL to `host`. Other inputs that look like paths to a string check and
-like hosts to a parser: a tab or a newline inside `//` (`/\t/host`; the parser drops them), and
-`%2F%2Fhost` when something decodes the value once more before it is used. A string check of a URL
+like hosts to a parser: a tab or a newline inside `//` (`/\t/host`; the parser drops them, in a
+framework that writes the Location as it is; Express's `res.redirect` percent-encodes them, so not
+here), and `%2F%2Fhost` when something decodes the value once more before it is used. A string check of a URL
 is always one parser quirk behind.
 
 ## Fix

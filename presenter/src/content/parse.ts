@@ -5,8 +5,9 @@ import type { Mode } from "../../../packages/trace/src/types.ts";
 import { CATEGORIES } from "../catalog/categories.ts";
 import type { CategoryId } from "../catalog/categories.ts";
 import { TerminalTextError, validateTerminalText } from "../terminal.ts";
-import { VictimCommandError, parseVictimCommand } from "../../../packages/trace/src/victim.ts";
-import { ATTACKER_WEB } from "../../shared/attacker-web.ts";
+import { VICTIM_ACTIONS, VictimCommandError, parseVictimCommand } from "../../../packages/trace/src/victim.ts";
+import { ATTACKER_PAGES } from "../../../packages/trace/src/attacker-pages.ts";
+import { isAttackerWeb } from "../../shared/attacker-web.ts";
 
 /** Values lessons may use as `{{name}}`. Any other placeholder is a ContentError. */
 export interface LessonVars {
@@ -275,18 +276,24 @@ export function parseVariant(source: string, file: string, vars: Partial<LessonV
     // Every attacker-terminal command must pass Send's own check, or Send would refuse it on stage.
     for (const c of commands) {
       if (c.where === "victim-bot") {
+        let action: keyof typeof VICTIM_ACTIONS;
         try {
-          parseVictimCommand(c.text);
+          ({ action } = parseVictimCommand(c.text));
         } catch (e) {
           if (e instanceof VictimCommandError) throw new ContentError(file, `${e.message} (step "${r.heading}")`);
           throw e;
+        }
+        // The bot signs in to the action's target and opens its pages there: it must be the lesson's.
+        const acts = VICTIM_ACTIONS[action].target;
+        if (acts !== meta.target) {
+          throw new ContentError(file, `victim action "${action}" acts on the ${acts}, not on this lesson's target "${meta.target}" (step "${r.heading}")`);
         }
       }
       if (c.where === "victim-link" && !checkVictimLink(c.text)) {
         throw new ContentError(file, `victim-link must be a relative path on one line, at most ${VICTIM_LINK_MAX} characters (step "${r.heading}")`);
       }
-      if (c.where === "attacker-web" && !ATTACKER_WEB.test(c.text)) {
-        throw new ContentError(file, `attacker-web must be "csrf/<page>" or "phish/<page>" (step "${r.heading}")`);
+      if (c.where === "attacker-web" && !isAttackerWeb(c.text)) {
+        throw new ContentError(file, `attacker-web must name one of the collector's pages: ${ATTACKER_PAGES.join(", ")} (step "${r.heading}")`);
       }
       if (c.where !== "attacker-terminal") continue;
       if (c.text.includes("\n")) {

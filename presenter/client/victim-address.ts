@@ -5,6 +5,8 @@
 // an address in the frame's current mode (so a late report from before a mode switch can't win).
 // It is shown with textContent only.
 
+import { ATTACKER_PAGE } from "../../packages/trace/src/attacker-pages.ts";
+
 export const MAX_ADDRESS = 2048;
 /** How long a loaded page has to report its address before the bar shows only the host. */
 const REPORT_MS = 800;
@@ -45,8 +47,25 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 export function acceptAttackerLocation(data: unknown, attackerOrigin: string, mode: string): string | null {
   const href = locationHref(data);
   if (href === null || attackerOrigin === "" || !/^[a-z]{1,20}$/.test(mode)) return null;
-  const page = new RegExp(`^${escapeRegExp(attackerOrigin)}/(csrf|phish)/[a-z0-9-]{1,40}/${mode}(?:[?#].*)?$`);
+  const page = new RegExp(`^${escapeRegExp(attackerOrigin)}/${ATTACKER_PAGE}/${mode}(?:[?#].*)?$`);
   return page.test(href) ? href : null;
+}
+
+/**
+ * What the bar shows when a loaded page doesn't report: only a host, `<host>/…`. The host is that of
+ * the last address a page reported since the frame's src last changed (a redirect may have left the
+ * src's host: the sign-in's `next` to the collector, the look-alike's 303 back to the portal); before
+ * any report, the src's (the collector's for an attacker page, else the target's).
+ */
+export function fallbackAddress(lastReported: string | null, src: string, origin: string, attackerOrigin?: string): string {
+  if (lastReported !== null) {
+    try {
+      return `${new URL(lastReported).origin}/…`;
+    } catch {
+      // An accepted address always parses; if not, fall through to the src's host.
+    }
+  }
+  return `${attackerOrigin && src.startsWith(`${attackerOrigin}/`) ? attackerOrigin : origin}/…`;
 }
 
 export interface FrameContext {
@@ -88,13 +107,15 @@ export function initVictimAddress(): void {
   const attackerOrigin = frame?.dataset["attackerOrigin"];
   if (!frame || !bar || !origin) return;
   const currentMode = () => document.querySelector<HTMLElement>(".victim-panel[data-current-mode]")?.dataset["currentMode"] ?? "";
-  // The host the bar falls back to: the collector's while the frame was sent to an attacker page.
-  const host = () => (attackerOrigin && frame.src.startsWith(`${attackerOrigin}/`) ? attackerOrigin : origin);
 
   let reported = false;
+  /** The last address a page in the frame reported since its src changed (fallbackAddress). */
+  let lastReported: string | null = null;
   let timer = 0;
+  const fallback = () => fallbackAddress(lastReported, frame.src, origin, attackerOrigin);
   // A new src (the mode switch, a reset) shows the page being loaded until it reports in.
   const showSrc = () => {
+    lastReported = null;
     bar.textContent = frame.src;
   };
   new MutationObserver(showSrc).observe(frame, { attributes: true, attributeFilter: ["src"] });
@@ -104,6 +125,7 @@ export function initVictimAddress(): void {
     const href = acceptMessage(e.origin, e.data, { origin, attackerOrigin, src: frame.src, variant: frame.dataset["variant"] ?? "", mode: currentMode() });
     if (!href) return;
     bar.textContent = href;
+    lastReported = href;
     reported = true;
   });
 
@@ -120,7 +142,7 @@ export function initVictimAddress(): void {
     ask();
     clearTimeout(timer);
     timer = window.setTimeout(() => {
-      if (!reported) bar.textContent = `${host()}/…`;
+      if (!reported) bar.textContent = fallback();
     }, REPORT_MS);
   });
   // The frame may already have loaded (and reported) before this listener existed, so ask now. If
@@ -128,6 +150,6 @@ export function initVictimAddress(): void {
   // host; a slow first load starts its own timer on "load" and replaces this one.
   ask();
   timer = window.setTimeout(() => {
-    if (!reported) bar.textContent = `${host()}/…`;
+    if (!reported) bar.textContent = fallback();
   }, INITIAL_REPORT_MS);
 }

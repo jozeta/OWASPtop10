@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { ORIGINS, collectorLog } from "../stack/helpers.ts";
+import { followMode } from "../../presenter/shared/attacker-web.ts";
 
 /**
  * A case plays its steps in the Victim frame (type into fields, press a button, open an address,
@@ -120,7 +121,8 @@ export async function play(page: Page, c: Case): Promise<void> {
       const button = page.locator("[data-open-victim]").nth(step.openLink);
       // The URL the link opens, parsed as the browser does, so the address bar can be checked against it.
       const linkText = ((await button.locator("xpath=ancestor::figure[1]").locator("code").textContent()) ?? "").replace(/\n+$/, "");
-      const linkUrl = new URL(linkText, modeBase).href;
+      // An attacker page it names follows the case's mode (CR6).
+      const linkUrl = new URL(followMode(linkText, new URL(ORIGINS.collector).host, c.mode), modeBase).href;
       await button.click();
       // The new address first: otherwise `shows` could be satisfied by the page the link replaced.
       await expect(page.locator("[data-victim-address]")).toHaveText(linkUrl);

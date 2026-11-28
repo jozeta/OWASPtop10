@@ -87,6 +87,19 @@ export function offPortal(portalBase: string, url: string): boolean {
   }
 }
 
+/**
+ * Whether `url` is a sign-in page on the portal's origin, in any mode or none (`…/login`, any query):
+ * back on one after a sign-in, the sign-in failed, whichever mode's login the `next` named.
+ */
+export function onPortalLogin(portalBase: string, url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.origin === new URL(portalBase).origin && u.pathname.endsWith("/login");
+  } catch {
+    return false;
+  }
+}
+
 /** Whether `url` is the page `path` names under `base` (any query). */
 export function landedOn(base: string, url: string, path: string): boolean {
   try {
@@ -203,8 +216,8 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
   // erik-follows-portal-link: he goes wherever the sign-in sends him (the open-redirect lessons' `next`).
   await openLogin(page, url, who, target);
   await signIn(page, who, true);
-  // Back on the portal's own sign-in (a wrong password, or a `next` that leads there) is never a sign-in.
-  if (!offPortal(base, page.url()) && landedOn(base, page.url(), "login")) {
+  // Back on a sign-in of the portal's (a wrong password, or a `next` that leads to any mode's login) is never a sign-in.
+  if (onPortalLogin(base, page.url())) {
     throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — reset the portal`);
   }
   log.push(`signed in → ${page.url()}`);

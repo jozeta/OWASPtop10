@@ -1,6 +1,8 @@
 // "Open in Victim" for victim-link figures: loads a crafted link (relative to the current mode's base,
 // `<origin>/v/<variant>/<mode>/`) into the Victim frame. The link comes from the lesson, but the
-// built URL is checked anyway: it must stay on the frame's origin and under that base.
+// built URL is checked anyway: it must stay on the frame's origin and under that base. An attacker
+// page the link names (the open-redirect lesson's `next`) follows the current mode too (followMode).
+import { followMode } from "../shared/attacker-web.ts";
 import { announce, flashLabel } from "./announce.ts";
 import { revealVictim } from "./pane-layout.ts";
 
@@ -27,13 +29,22 @@ function linkText(fig: HTMLElement): string {
   return (fig.querySelector("code")?.textContent ?? "").replace(/\n+$/, "");
 }
 
+/** The collector's host (`127.0.0.1:8091`) from its origin, or "" without a valid one. */
+export function hostOf(origin: string | undefined): string {
+  try {
+    return origin ? new URL(origin).host : "";
+  } catch {
+    return "";
+  }
+}
+
 /** The URL a victim-link figure opens in the current mode; null without a frame or for a link that leaves the base. */
 export function figureLinkUrl(fig: HTMLElement): string | null {
   const frame = victimFrame();
-  const { origin, variant } = frame?.dataset ?? {};
+  const { origin, variant, attackerOrigin } = frame?.dataset ?? {};
   const mode = document.querySelector<HTMLElement>(".victim-panel[data-current-mode]")?.dataset["currentMode"];
   if (!origin || !variant || !mode) return null;
-  return victimLinkUrl(linkText(fig), origin, variant, mode);
+  return victimLinkUrl(followMode(linkText(fig), hostOf(attackerOrigin), mode), origin, variant, mode);
 }
 
 function openFigure(fig: HTMLElement, button: HTMLButtonElement): void {

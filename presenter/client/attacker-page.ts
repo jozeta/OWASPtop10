@@ -3,13 +3,13 @@
 // as if the victim had followed a link to the attacker's site. The text comes from the lesson and was
 // checked by the parser; the built URL is checked again here: it must stay on the collector's origin
 // and name an attacker page, never the loot page or the log.
-import { ATTACKER_WEB } from "../shared/attacker-web.ts";
+import { isAttackerWeb } from "../shared/attacker-web.ts";
 import { announce, flashLabel } from "./announce.ts";
 import { revealVictim } from "./pane-layout.ts";
 
 /** `<attackerOrigin>/<text>/<mode>`, or null when the text, the mode or the origin isn't what it should be. */
 export function attackerPageUrl(text: string, attackerOrigin: string, mode: string): string | null {
-  if (!ATTACKER_WEB.test(text) || !/^[a-z]{1,20}$/.test(mode)) return null;
+  if (!isAttackerWeb(text) || !/^[a-z]{1,20}$/.test(mode)) return null;
   let origin: string;
   try {
     origin = new URL(attackerOrigin).origin;

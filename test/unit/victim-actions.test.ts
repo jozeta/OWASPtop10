@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { IDENTITIES, LANDING, attackerPageUrl, landedOn, linkUrl, modeBase, offPortal, parseRun, RunError } from "../../victim/src/actions.ts";
+import { IDENTITIES, LANDING, attackerPageUrl, landedOn, linkUrl, modeBase, offPortal, onPortalLogin, parseRun, RunError } from "../../victim/src/actions.ts";
 
 const base = modeBase(8081, "xss-keylogger", "naive");
 
@@ -96,6 +96,15 @@ test("parseRun takes the portal actions", () => {
     { action: "erik-follows-portal-link", path: "login?next=a&b=c", variant: "open-redirect", mode: "fixed" },
   ]) {
     assert.throws(() => parseRun(body), RunError, JSON.stringify(body));
+  }
+});
+
+test("T17c: any login page on the portal's origin, in any mode, is a failed sign-in", () => {
+  for (const url of [`${portal}login`, `${portal}login?next=x`, "http://127.0.0.1:8082/v/open-redirect/vulnerable/login", "http://127.0.0.1:8082/app/login"]) {
+    assert.equal(onPortalLogin(portal, url), true, url);
+  }
+  for (const url of [`${portal}invoices`, "http://127.0.0.1:8091/phish/portal/vulnerable", "http://127.0.0.1:8091/v/x/naive/login", `${portal}login/x`, `${portal}xlogin`, "not a url"]) {
+    assert.equal(onPortalLogin(portal, url), false, url);
   }
 });
 

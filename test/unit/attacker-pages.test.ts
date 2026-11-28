@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
+import { ATTACKER_PAGE, ATTACKER_PAGES, PAGE_NAME } from "../../packages/trace/src/attacker-pages.ts";
 
 // The attacker's pages (attacker/pages, served by attacker/collector.py on 8091): the CSRF decoys
 // and the phishing look-alike the A01 lessons use.
@@ -25,6 +26,21 @@ test("every page the collector serves exists", () => {
   ]) {
     assert.ok(lessonPages.includes(name), name);
   }
+});
+
+test("CR4: the collector serves exactly ATTACKER_PAGES, by the shared page pattern", () => {
+  const py = readFileSync(new URL("../../attacker/collector.py", import.meta.url), "utf8");
+  const block = /^PAGES = \{\n([\s\S]*?)\n\}$/m.exec(py)?.[1] ?? "";
+  const keys = [...block.matchAll(/^ {4}\("([a-z]+)", "([a-z0-9-]+)"\): \("([a-z0-9-]+\.html)", "[a-z0-9-]+"\),$/gm)].map((m) => {
+    assert.equal(m[3], `${m[1]}-${m[2]}.html`, "each page's file is <kind>-<page>.html");
+    return `${m[1]}/${m[2]}`;
+  });
+  assert.equal(keys.length, block.split("\n").length, "every PAGES line is read");
+  assert.deepEqual(keys, [...ATTACKER_PAGES]);
+  const route = /^PAGE_ROUTE = re\.compile\(r"(.*)"\)$/m.exec(py)?.[1];
+  assert.equal(route, `^/(csrf|phish)/(${PAGE_NAME})/([a-z]+)$`);
+  assert.equal(ATTACKER_PAGE, `(?:csrf|phish)/${PAGE_NAME}`);
+  for (const page of ATTACKER_PAGES) assert.match(page, new RegExp(`^${ATTACKER_PAGE}$`), page);
 });
 
 test("every csrf and phish page targets {{portal}}, reports to the presenter and has no inline script", () => {

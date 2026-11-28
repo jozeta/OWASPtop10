@@ -4,6 +4,9 @@ import type { Pool } from "mysql2/promise";
 import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
 import type { Member } from "../mongo.ts";
+import { fixed as nosqlFixed } from "./nosqli-login-bypass/fixed.ts";
+import { naive as nosqlNaive } from "./nosqli-login-bypass/naive.ts";
+import { vulnerable as nosqlVulnerable } from "./nosqli-login-bypass/vulnerable.ts";
 import { fixed as blindFixed } from "./sqli-boolean-blind/fixed.ts";
 import { naive as blindNaive } from "./sqli-boolean-blind/naive.ts";
 import { vulnerable as blindVulnerable } from "./sqli-boolean-blind/vulnerable.ts";
@@ -34,6 +37,7 @@ export interface ShopDeps {
 export type ModeFactory = (deps: ShopDeps) => Router;
 
 export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
+  "nosqli-login-bypass": { vulnerable: nosqlVulnerable, naive: nosqlNaive, fixed: nosqlFixed },
   "sqli-auth-bypass": { vulnerable: sqliVulnerable, naive: sqliNaive, fixed: sqliFixed },
   "sqli-error-based": { vulnerable: errorVulnerable, naive: errorNaive, fixed: errorFixed },
   "sqli-boolean-blind": { vulnerable: blindVulnerable, naive: blindNaive, fixed: blindFixed },

@@ -29,7 +29,7 @@ export function traceStream(deps: Deps) {
       res.status(404).json({ error: "not found" });
       return;
     }
-    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" });
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", Connection: "keep-alive" });
     const send = (e: unknown) => res.write(`data: ${JSON.stringify(e)}\n\n`);
     for (const e of deps.traces.recent(variant)) send(e);
     const off = deps.traces.subscribe(variant, send);

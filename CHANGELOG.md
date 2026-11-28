@@ -4,6 +4,13 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A03 NoSQL operator injection** (`nosqli-login-bypass`): the Nordvik Club sign-in on the shop
+  (`club/login`) passes the request body's fields straight into `members.findOne`, so a JSON body
+  with `{"$ne": null}` as the code signs in as any member, from the attacker terminal (the browser
+  form can only send text). The naive fix blocks `$ne` and falls to `$gt`; the fixed version checks
+  that both fields are strings and compares with `$eq`.
+- The trace stream now sends `X-Accel-Buffering: no`, so the gateway no longer holds back live events
+  once a variant's history is longer than one buffer.
 - **The Nordvik Club in MongoDB** (`mongo`, MongoDB 8.0): the shop's loyalty members, seeded from
   `targets/shop/db/club-init.js`, for the coming NoSQL injection lesson. It is contained like the
   other databases (only on `nordvik`, read-only, uid 999, no capabilities, data on `tmpfs`) and

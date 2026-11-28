@@ -343,6 +343,48 @@ ${message ? html`<p class="alert" role="alert">${message}</p>` : ""}
 </form>`,
   );
 
+// ---- Nordvik Club -------------------------------------------------------------------------------
+
+export const FIELD_MEMBER = "member";
+export const FIELD_CODE = "code";
+
+/** "Nordvik Club": member name and code; a refusal shows above the form. The code is shown as typed. */
+export const clubLoginPage = (nav: ShopNav, message?: string): string =>
+  storefront(
+    "Nordvik Club",
+    nav,
+    html`<h1>Nordvik Club</h1>
+${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="muted">Sign in with your member name and code.</p>`}
+<form method="post" action="login" class="stack-form" autocomplete="off">
+<label>Member name<input name="${FIELD_MEMBER}" ${QUIET} required></label>
+<label>Member code<input name="${FIELD_CODE}" type="text" ${QUIET} required></label>
+<button type="submit">Sign in</button>
+</form>`,
+  );
+
+export interface ClubMember {
+  name: string;
+  tier: string;
+  points: number;
+  vouchers: Array<{ code: string; text: string }>;
+}
+
+/** The member's page: tier, points and vouchers, as many as fit the frame. */
+export const clubPage = (nav: ShopNav, m: ClubMember): string =>
+  storefront(
+    "Nordvik Club",
+    nav,
+    html`<div class="head-row"><h1>Welcome back, ${m.name}</h1>
+<form method="post" action="${nav.base}/club/logout"><button type="submit" class="secondary">Sign out</button></form></div>
+<p><span class="badge">${m.tier}</span> <span class="muted">${new Intl.NumberFormat("en-GB").format(m.points).replace(/,/g, " ")} points</span></p>
+${m.vouchers.length
+  ? html`<div class="table-wrap"><table>
+<thead><tr><th scope="col">Voucher</th><th scope="col">Offer</th></tr></thead>
+<tbody>${m.vouchers.slice(0, 3).map((v) => html`<tr><td>${v.code}</td><td>${v.text}</td></tr>`)}</tbody>
+</table></div>`
+  : html`<p class="muted">No vouchers right now.</p>`}`,
+  );
+
 // ---- products by category -----------------------------------------------------------------------
 
 /** "Products": one tab per category and, below them, the category's products as cards (or a message). */

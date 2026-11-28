@@ -102,6 +102,20 @@ const CASES: Case[] = [
     steps: [{ submit: ".cat-tabs a:has-text('Textiles')", shows: { selector: ".grid", text: /Wool blanket/ } }],
     landing: { selector: ".grid", text: /Wool blanket/ },
   },
+  {
+    variant: "nosqli-login-bypass",
+    target: "shop",
+    mode: "vulnerable",
+    steps: [{ fill: { member: "anna.berg", code: '{"$ne": null}' }, submit: "button[type=submit]", shows: { selector: ".alert", text: /Wrong member name or code/ } }],
+    landing: { selector: ".alert", text: /Wrong member name or code/ },
+  },
+  {
+    variant: "nosqli-login-bypass",
+    target: "shop",
+    mode: "fixed",
+    steps: [{ fill: { member: "erik.lund", code: "4821" }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, Erik Lund/ } }],
+    landing: { selector: "h1", text: /Welcome back, Erik Lund/ },
+  },
 ];
 
 /** Sign-up leaves real rows (and a changed admin password) behind: put the seed back after each case. */

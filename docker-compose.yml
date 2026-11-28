@@ -163,7 +163,7 @@ services:
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--norc", "--eval", "quit(db.runCommand({ ping: 1 }).ok ? 0 : 1)"]
       interval: 3s
-      timeout: 3s
+      timeout: 5s
       retries: 40
       start_period: 10s
 

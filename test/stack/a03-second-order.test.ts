@@ -28,7 +28,7 @@ async function registerAndChange(mode: string, name: string) {
 test("vulnerable: a stored username rewrites the admin's password, and the admin back office opens", async () => {
   const { cookie, changed } = await registerAndChange("vulnerable", HOSTILE);
   assert.equal(changed.status, 303);
-  assert.equal(changed.location, "../account?changed=1");
+  assert.equal(changed.location, `${new URL(base("vulnerable")).pathname}/account?changed=1`);
   const account = await getPage(`${base("vulnerable")}/account?changed=1`, cookie);
   assert.match(account.text, /Your password has been changed\./);
   const r = await signIn("vulnerable", "admin", NEW_PASSWORD);
@@ -76,7 +76,7 @@ test("naive: comment characters are refused at sign-up, but a quote-and-OR name 
     assert.equal(r.setCookies.length, 0);
   }
   const { changed } = await registerAndChange("naive", "admin' OR 'a'='b");
-  assert.equal(changed.location, "../account?changed=1");
+  assert.equal(changed.location, `${new URL(base("naive")).pathname}/account?changed=1`);
   const r = await signIn("naive", "admin", NEW_PASSWORD);
   assert.equal(r.status, 303);
   assert.equal(r.location, "admin");
@@ -85,7 +85,7 @@ test("naive: comment characters are refused at sign-up, but a quote-and-OR name 
 
 test("fixed: the hostile name is stored, and only its own password changes", async () => {
   const { changed } = await registerAndChange("fixed", HOSTILE);
-  assert.equal(changed.location, "../account?changed=1");
+  assert.equal(changed.location, `${new URL(base("fixed")).pathname}/account?changed=1`);
   assert.match((await signIn("fixed", "admin", NEW_PASSWORD)).text, /Invalid username or password\./);
   const own = await signIn("fixed", HOSTILE, NEW_PASSWORD);
   assert.equal(own.status, 303);

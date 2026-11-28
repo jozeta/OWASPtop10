@@ -4,7 +4,7 @@ import { trackPage } from "../../views.ts";
 import type { Order } from "../../views.ts";
 import type { ShopDeps } from "../index.ts";
 
-export type LookupResult = { kind: "found"; order: Order } | { kind: "none" } | { kind: "error"; shown: string };
+export type LookupResult = { kind: "found"; order: Order } | { kind: "none" } | { kind: "error"; shown: string; generic?: true };
 export type Lookup = (db: Pool, order: string, deps: ShopDeps) => Promise<LookupResult>;
 
 /** This variant's modes differ only in `lookup`; "Track your order" is the same page in all three. */

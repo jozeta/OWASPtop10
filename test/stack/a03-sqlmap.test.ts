@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, demoFences, getPage, getQuery, inAttacker } from "./helpers.ts";
+import { ORIGINS, demoFences, getPage, getQuery, inAttacker, readTrace } from "./helpers.ts";
 
 const base = (mode: string) => `${ORIGINS.shop}/v/sqli-sqlmap/${mode}`;
 const products = (mode: string, category: string) => getQuery(`${base(mode)}/products`, { category });
 
 const decode = (s: string) => s.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-const names = (html: string) => [...html.matchAll(/<article class="card"><h2>(.*?)<\/h2>/g)].map((m) => decode(m[1]!));
+const names = (html: string) => [...html.matchAll(/<article class="card"><h2[^>]*>(.*?)<\/h2>/g)].map((m) => decode(m[1]!));
 
 const SQLMAP_TIMEOUT = 240_000;
 const LESSON = "A03/sql-injection/sqlmap.md";
@@ -63,8 +63,10 @@ test("sqlmap lists the tables and dumps the users", { timeout: 2 * SQLMAP_TIMEOU
   assert.match(tables, /-D nordvik/);
   assert.match(dump, /-T users -C username,email,password_hash --dump --disable-hashing/);
   const t = await sqlmap(tables, "sqlmap-t2");
+  assert.match(t.stdout, /Type: UNION query/);
   for (const table of ["categories", "products", "users"]) assert.match(t.stdout, new RegExp(`\\| ${table}\\s+\\|`), `${table} in the table list`);
   const d = await sqlmap(dump, "sqlmap-t3");
+  assert.match(d.stdout, /Type: UNION query/);
   assert.match(d.stdout, /admin\s*\|\s*admin@nordvik\.example\s*\|\s*fa19d0b2cf866d5eb316667e61745a6e/);
 });
 
@@ -104,6 +106,10 @@ test("fixed: sqlmap finds nothing, and the page still works", { timeout: SQLMAP_
     assert.equal(bad.status, 400, c);
     assert.match(bad.text, /Unknown category\./, c);
   }
+  const marker = "9".repeat(3) + "x";
+  await products("fixed", marker);
+  const note = await readTrace("sqli-sqlmap", (e) => e["kind"] === "note" && String(e["detail"]).includes(marker));
+  assert.match(String(note["detail"]), /invalid category/);
   const fence = await fenceFor("/fixed/products");
   const s = await sqlmap(fence, "sqlmap-t6");
   assert.match(s.stdout, /all tested parameters do not appear to be injectable/);

@@ -98,7 +98,8 @@ Keep the query text constant and send the values separately, as **bound paramete
 
 ```ts
 const SQL = "SELECT id, username, role FROM users WHERE username = ? AND password_hash = MD5(?)";
-const [rows] = await db.execute(SQL, [username, password]);
+const params = [username, password];
+const [rows] = await db.execute(SQL, params);
 ```
 
 `db.execute` prepares the statement first. MySQL parses `SQL`, with its two `?` placeholders,

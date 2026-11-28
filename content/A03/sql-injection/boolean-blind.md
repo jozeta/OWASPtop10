@@ -114,7 +114,8 @@ SELECT 1 FROM users WHERE username = 'admin' AND substring(password_hash,1,1)='f
 One change, in `fixed.ts`:
 
 ```ts
-const [rows] = await db.execute("SELECT 1 FROM users WHERE username = ?", [name]);
+const SQL = "SELECT 1 FROM users WHERE username = ?";
+const [rows] = await db.execute(SQL, [name]);
 ```
 
 - **Bind the value.** The username is sent apart from the query text, so quotes, `AND` and `--`
@@ -123,8 +124,10 @@ const [rows] = await db.execute("SELECT 1 FROM users WHERE username = ?", [name]
 **Why the naive fix failed.** It escaped by hand, and hand-made escaping misses cases:
 
 - the escape character itself: a `\` in the input swallows the `\` the shop adds, which frees the quote;
-- the character set and mode of the connection decide what counts as a quote or an escape, and
-  the shop's code does not know them;
+- the character set and SQL mode of the connection decide what counts as a quote or an escape, and
+  the shop's code does not know them: `\'` only works as an escape because the server is *not* in
+  `NO_BACKSLASH_ESCAPES` mode. In that mode a backslash is an ordinary character and the shop's
+  `\'` no longer escapes anything, so the naive escaping silently depends on a server setting;
 - in a numeric context (`WHERE id = ${id}`) there is no quote to escape at all.
 
 Never escape by hand; bind. An aside: a page that shows nothing at all can still be read through

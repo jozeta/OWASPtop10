@@ -11,15 +11,19 @@ interface Case {
   target: "shop" | "portal";
   mode: "vulnerable" | "naive" | "fixed";
   /** Each step runs in the Victim frame: fill fields (by name), click a submit control, or go to a path. */
-  steps: Array<{
-    fill?: Record<string, string>;
-    submit?: string;
-    goto?: string;
-    /** What the page shows once the step has loaded; the page is then checked for scrolling. */
-    shows?: { selector: string; text: RegExp };
-  }>;
+  steps: Step[];
   landing: { selector: string; text: RegExp };
+  /** Rows a paged result may put on any page: each text must show up somewhere across the steps' `selector` text. */
+  across?: { selector: string; texts: RegExp[] };
 }
+
+type Shows = { selector: string; text: RegExp };
+/** A step that loads a page (`submit` or `goto`) must say what the page shows, so the fit check never runs on the old page. */
+type Step = { fill?: Record<string, string> } & (
+  | { submit?: undefined; goto?: undefined; shows?: Shows }
+  | { submit: string; goto?: string; shows: Shows }
+  | { submit?: string; goto: string; shows: Shows }
+);
 
 const CASES: Case[] = [
   {
@@ -41,10 +45,11 @@ const CASES: Case[] = [
     target: "shop",
     mode: "vulnerable",
     steps: [
-      { fill: { q: "x' UNION SELECT username, 0, password_hash FROM users -- -" }, submit: "button[type=submit]", shows: { selector: ".results", text: /admin/ } },
-      { submit: ".pager a", shows: { selector: ".results", text: /ida\.sund/ } },
+      { fill: { q: "x' UNION SELECT username, 0, password_hash FROM users -- -" }, submit: "button[type=submit]", shows: { selector: "main", text: /Showing 1–6 of/ } },
+      { submit: ".pager a", shows: { selector: "main", text: /Showing 7–/ } },
     ],
-    landing: { selector: ".results", text: /ida\.sund/ },
+    landing: { selector: "main", text: /Showing 7–/ },
+    across: { selector: "main", texts: [/admin/, /ida\.sund/] },
   },
   {
     variant: "sqli-union-enumeration",
@@ -145,6 +150,7 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
       await expect(page.locator("[data-victim-address]")).toHaveText(`${origin}/v/${c.variant}/${c.mode}/${entry}`);
       await expect(frame.locator("main")).toBeVisible();
       expect(await overflow(), "the entry page fits the pane").toBeLessThanOrEqual(0);
+      let seen = "";
       for (const [i, step] of c.steps.entries()) {
         if (step.goto !== undefined) {
           await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), `${origin}/v/${c.variant}/${c.mode}/${step.goto}`);
@@ -154,8 +160,10 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
         if (step.submit !== undefined) await frame.locator(step.submit).first().click();
         // Every page a step reaches is checked, not only the last one.
         if (step.shows) await expect(frame.locator(step.shows.selector).first()).toContainText(step.shows.text);
+        if (c.across) seen += (await frame.locator(c.across.selector).first().innerText()) + "\n";
         expect(await overflow(), `step ${i + 1} fits the pane`).toBeLessThanOrEqual(0);
       }
+      for (const t of c.across?.texts ?? []) expect(seen, `${t} shows up across the pages`).toMatch(t);
       await expect(frame.locator(c.landing.selector).first()).toContainText(c.landing.text);
       expect(await overflow(), "the landing page fits the pane").toBeLessThanOrEqual(0);
     });
@@ -164,4 +172,5 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
 
 test("the A03 case table is valid", () => {
   expect(new Set(CASES.map((c) => `${c.variant}/${c.mode}`)).size).toBe(CASES.length);
+  for (const c of CASES) for (const s of c.steps) if (s.submit !== undefined || s.goto !== undefined) expect(s.shows, `${c.variant}/${c.mode}: a page-loading step says what it shows`).toBeDefined();
 });

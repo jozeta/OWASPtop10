@@ -79,7 +79,7 @@ This is the code in `vulnerable.ts`:
 
 ```ts
 const filter = { member: body["member"], code: body["code"] };
-return club.findOne(filter);
+return club.findOne(filter as Filter<Member>);
 ```
 
 `body` is whatever the client sent. Express's JSON parser happily turns `{"$ne":null}` into an
@@ -106,8 +106,12 @@ review: the same handler serves two clients, and only one of them can send objec
 Check the types, and compare with `$eq` so a value can never be read as an operator:
 
 ```ts
-if (typeof member !== "string" || typeof code !== "string") return "invalid";
-return club.findOne({ member: { $eq: member }, code: { $eq: code } });
+if (typeof member !== "string" || typeof code !== "string") {
+  // …a trace note, then:
+  return "invalid";
+}
+const filter = { member: { $eq: member }, code: { $eq: code } };
+return club.findOne(filter);
 ```
 
 - A **type check** refuses the object before it gets near the database. For a bigger body use a

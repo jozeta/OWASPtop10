@@ -130,7 +130,8 @@ SELECT name, price_sek, description FROM products WHERE name LIKE '%x' UNION SEL
 One change, in `fixed.ts`:
 
 ```ts
-const [rows] = await db.execute("SELECT name, price_sek, description FROM products WHERE name LIKE CONCAT('%', ?, '%') ORDER BY name", [q]);
+const SQL = "SELECT name, price_sek, description FROM products WHERE name LIKE CONCAT('%', ?, '%') ORDER BY name";
+const [rows] = await db.execute(SQL, [q]);
 ```
 
 - **Bind the value.** `db.execute` sends the query text and the search text separately. The text

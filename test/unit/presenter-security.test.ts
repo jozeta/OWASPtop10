@@ -142,6 +142,15 @@ async function readEvents(url: string, want: number): Promise<{ type: string; te
   return { type, text };
 }
 
+test("the SSE stream asks nginx not to buffer it", async () => {
+  const ac = new AbortController();
+  const r = await fetch(`${pub.base}/api/trace/sqli-auth-bypass`, { signal: ac.signal });
+  assert.equal(r.headers.get("x-accel-buffering"), "no");
+  assert.match(r.headers.get("cache-control") ?? "", /no-cache/);
+  ac.abort();
+  await r.body?.cancel().catch(() => undefined);
+});
+
 test("SSE delivers recent and live events as JSON text, never markup", async () => {
   const xss: TraceEvent = { ...event, detail: "<img src=x onerror=alert(1)>", at: 2 };
   deps.traces.add(xss);

@@ -31,6 +31,13 @@ interface Service {
 interface Net { internal?: boolean; driver_opts?: Record<string, string>; ipam?: { config?: { subnet?: string; ip_range?: string }[] } }
 interface Compose { name: string; services: Record<string, Service>; networks: Record<string, Net> }
 
+/** A `user:` whose uid or gid is root (`root`, `0`, `0:0`, `999:0`, `app:root`). */
+const ROOTISH = /^(root|0)(:|$)|:(root|0)$/;
+test("the root check catches a root uid or a root group", () => {
+  for (const u of ["root", "0", "0:0", "999:0", "999:root", "app:0"]) assert.ok(ROOTISH.test(u), u);
+  for (const u of ["node", "999:999", "101:101", "33:33", "1000:1000"]) assert.ok(!ROOTISH.test(u), u);
+});
+
 // Capabilities a contained target may add back after `cap_drop: [ALL]`. Empty by default.
 // Extend an entry only with a comment saying why (e.g. "mysql: CHOWN/SETUID to drop to the mysql user").
 const ALLOWED_CAP_ADD: Record<string, string[]> = {
@@ -224,7 +231,7 @@ test("every resettable service is locked down and only on nordvik", () => {
 test("every resettable service runs as a non-root user", () => {
   for (const [name, s] of entries) {
     if (s.labels?.["nordvik.resettable"] !== "true") continue;
-    assert.ok(s.user && !/^(root|0)(:|$)/.test(s.user), `${name} user ${s.user}`);
+    assert.ok(s.user && !ROOTISH.test(s.user), `${name} user ${s.user}`);
   }
   assert.equal(svc("mongo").user, "999:999", "mongo runs as the image's mongodb user");
 });
@@ -273,7 +280,7 @@ test("only the resetter mounts the Docker socket or the runtime directories", ()
 
 test("the resetter runs as a non-root user and is scoped to this Compose project", () => {
   const r = svc("resetter");
-  assert.ok(r.user && !/^(root|0)(:|$)/.test(r.user), `resetter user ${r.user}`);
+  assert.ok(r.user && !ROOTISH.test(r.user), `resetter user ${r.user}`);
   assert.equal(r.environment?.["COMPOSE_PROJECT_NAME"], compose.name, "resetter project scope");
   assert.notEqual(r.labels?.["nordvik.resettable"], "true", "the resetter cannot restart itself");
 });
@@ -281,5 +288,5 @@ test("the resetter runs as a non-root user and is scoped to this Compose project
 test("the attacker is non-root and binds its listeners to its front address only (no wildcard fallback)", () => {
   const a = svc("attacker");
   assert.equal(a.environment?.["ATTACKER_BIND"], FIXED_IPS["attacker"]!["front"]);
-  assert.ok(a.user && !/^(root|0)(:|$)/.test(a.user), `attacker user ${a.user}`);
+  assert.ok(a.user && !ROOTISH.test(a.user), `attacker user ${a.user}`);
 });

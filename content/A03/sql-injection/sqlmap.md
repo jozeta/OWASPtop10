@@ -92,8 +92,10 @@ const sql = `SELECT name, price_sek, description FROM products WHERE category_id
   sqlmap needs to see: the page changes when the SQL changes.
 - A number in SQL has no quotes, so there is nothing for the attacker to close. Escaping quotes
   would not have helped here, which is one more reason escaping is not the answer.
+- The page prints no database error (a broken query just says "Something went wrong"), so sqlmap's
+  error-based technique gets nowhere here: it works from what the page shows and hides.
 - sqlmap tried boolean payloads (`AND 1=1` against `AND 1=2`), error payloads (a query that makes
-  MySQL print part of the answer) and UNION payloads (it found that the query has three columns, as you
+  MySQL print part of the answer, which gets nowhere here) and UNION payloads (it found that the query has three columns, as you
   did with `ORDER BY`), then read `information_schema` and the `users` table through the UNION.
   Nothing it did is new: it is the earlier lessons, automated.
 - The page's own "Something went wrong" for a broken query is already the first hint. A tool
@@ -104,8 +106,12 @@ const sql = `SELECT name, price_sek, description FROM products WHERE category_id
 The change, in `fixed.ts`:
 
 ```ts
-if (!/^\d{1,3}$/.test(category)) return "invalid";
-const [rows] = await db.execute("SELECT name, price_sek, description FROM products WHERE category_id = ? ORDER BY name", [Number(category)]);
+if (!/^\d{1,3}$/.test(category)) {
+  // …a trace note, then:
+  return "invalid";
+}
+const SQL = "SELECT name, price_sek, description FROM products WHERE category_id = ? ORDER BY name";
+const [rows] = await db.execute(SQL, [Number(category)]);
 ```
 
 - **Validate the type.** A category is a small whole number. Anything else gets a `400`

@@ -32,6 +32,11 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 # - targets/shop/src/variants/sqli-second-order/{vulnerable,naive}.ts: Change password pastes the
 #   stored username into an UPDATE (A03 sqli-second-order, CWE-89). Same marking: bare
 #   "nosemgrep -- intentional demo vulnerability" on the vulnerable lines; fixed.ts is clean.
+# - targets/shop/src/variants/sqli-sqlmap/{vulnerable,naive}.ts: the category id from the URL is
+#   pasted into the SQL text (A03 sqli-sqlmap, CWE-89). Same marking: bare "nosemgrep -- intentional
+#   demo vulnerability" on the vulnerable lines; fixed.ts is clean.
+# - targets/shop/src/variants/nosqli-login-bypass/{vulnerable,naive}.ts: the request body's fields go
+#   straight into the MongoDB filter (A03 nosqli-login-bypass, CWE-943). Same marking; fixed.ts is clean.
 # - targets/shop/db/init.sql: unsalted MD5 password hashes (later A02 lessons crack them).
 # - targets/shop/db/club-init.js: the Nordvik Club's member codes are stored in plaintext (the A03
 #   NoSQL injection lesson leaks them; an A02 flaw too, left for the A02 lessons). The `mongo`
@@ -48,6 +53,3 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   and amd64); Dependabot bumps it monthly. Its apt packages (ttyd, tmux, sqlmap, curl, netcat)
 #   come from the rolling Kali repo and can't be pinned to stable versions, so a rebuild may bring
 #   newer tools. The attacker box has no secrets and sits only on internal networks.
-# - targets/shop/src/variants/sqli-sqlmap/{vulnerable,naive}.ts: the category id from the URL is
-#   pasted into the SQL text (A03 sqli-sqlmap, CWE-89). Same marking: bare "nosemgrep -- intentional
-#   demo vulnerability" on the vulnerable lines; fixed.ts is clean.

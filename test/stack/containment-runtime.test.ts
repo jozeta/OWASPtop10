@@ -9,6 +9,9 @@ import { compose, imageOf } from "./helpers.ts";
 const run = promisify(execFile);
 const nordvikNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_nordvik`;
 
+/** A `user` whose uid or gid is root (`root`, `0`, `0:0`, `999:0`, `app:root`). */
+const ROOTISH = /^(root|0)(:|$)|:(root|0)$/;
+
 // Runtime counterpart of test/containment/compose-config.test.ts: checks the running stack.
 
 const nodeFetch = (url: string, ms = 3000) =>
@@ -142,7 +145,7 @@ test("every running resettable container (the databases included) is read-only, 
   for (const c of resettable) {
     const name = c.Config.Labels["com.docker.compose.service"];
     assert.equal(c.HostConfig.ReadonlyRootfs, true, `${name} read-only`);
-    assert.ok(c.Config.User && !/^(root|0)(:|$)/.test(c.Config.User), `${name} user ${c.Config.User}`);
+    assert.ok(c.Config.User && !ROOTISH.test(c.Config.User), `${name} user ${c.Config.User}`);
     assert.deepEqual(c.HostConfig.CapDrop, ["ALL"], `${name} drops all capabilities`);
     assert.ok(!c.HostConfig.CapAdd?.length, `${name} adds ${c.HostConfig.CapAdd}`);
     assert.ok(c.HostConfig.SecurityOpt?.includes("no-new-privileges:true"), `${name} no-new-privileges`);

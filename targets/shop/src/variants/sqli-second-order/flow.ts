@@ -69,7 +69,7 @@ export function secondOrderRouter(deps: ShopDeps, impl: SecondOrder) {
     if (!secret) return show("Enter a new password.");
     try {
       await impl.changePassword(deps.db, user, secret, deps);
-      res.redirect(303, "../account?changed=1");
+      res.redirect(303, `${sf.base}/account?changed=1`);
     } catch (err) {
       note(`database error: ${(err as Error).message}`);
       show("Something went wrong. Please try again.");

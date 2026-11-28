@@ -26,7 +26,7 @@ main { max-width: 64rem; margin: 0 auto; padding: .7rem 1rem; }
 /* ---- storefront ------------------------------------------------------------------------------ */
 .grid { display: grid; gap: .55rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .card { padding: .6rem .8rem; border: 1px solid var(--line); border-radius: .5rem; }
-.card h2 { font-size: .92rem; font-weight: 600; margin: 0 0 .1rem; }
+.card h2 { font-size: .92rem; font-weight: 600; margin: 0 0 .1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .price { color: var(--accent); font-weight: 600; font-size: .85rem; }
 
 /* ---- forms ----------------------------------------------------------------------------------- */
@@ -35,7 +35,7 @@ main { max-width: 64rem; margin: 0 auto; padding: .7rem 1rem; }
 .stack-form button { justify-self: start; }
 /* The sign-up form has three fields: tighter rows so it still fits the frame. */
 .compact-form { gap: .3rem; }
-.compact-form input { min-height: 2rem; padding: .2rem .6rem; }
+.compact-form input { min-height: 2.25rem; padding: .2rem .6rem; }
 .compact-form button { min-height: 2.1rem; }
 /* The search field and its button share a row, so six result rows still fit the frame. */
 .search-form { grid-template-columns: 1fr auto; align-items: end; max-width: 30rem; margin-bottom: .3rem; }
@@ -63,6 +63,8 @@ button.secondary { background: transparent; color: var(--ink); border: 1px solid
 .tabs a { display: inline-flex; align-items: center; min-height: 2.4rem; padding: 0 .8rem; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; }
 .tabs a[aria-current="page"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
 .tabs a:last-child { margin-left: auto; }
+.cat-tabs { margin: 0 0 .6rem; padding: 0; }
+.cat-tabs a:last-child { margin-left: 0; }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; margin-bottom: .5rem; }
 .stats div { display: grid; padding: .2rem .7rem; border: 1px solid var(--line); border-radius: .5rem; line-height: 1.3; }
 .stat-label { font-size: .72rem; color: var(--muted); }
@@ -99,5 +101,3 @@ th { font-size: .7rem; font-weight: 600; letter-spacing: .05em; text-transform: 
   .tagline { display: none; }
   .grid, .stats, .people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.cat-tabs { margin: 0 0 .6rem; padding: 0; }
-.cat-tabs a:last-child { margin-left: 0; }

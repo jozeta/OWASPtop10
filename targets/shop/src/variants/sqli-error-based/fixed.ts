@@ -16,7 +16,7 @@ const lookup: Lookup = async (db, order, deps) => {
     return first ? { kind: "found", order: first } : { kind: "none" };
   } catch (err) {
     deps.trace({ variant: deps.variant, mode: deps.mode, kind: "note", detail: `database error: ${(err as Error).message}` });
-    return { kind: "error", shown: "Please try again." };
+    return { kind: "error", shown: "Please try again.", generic: true };
   }
 };
 

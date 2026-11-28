@@ -82,7 +82,7 @@ registered (sign in as `admin' -- -`) has the new password.
 This is the line in `vulnerable.ts` that builds the query:
 
 ```ts
-const sql = `UPDATE users SET password_hash = MD5(?) WHERE username = '${row.username}'`;
+const sql = `UPDATE users SET password_hash = MD5(?) WHERE username = '${row!["username"]}'`;
 ```
 
 `row.username` was read from the database a moment earlier, with a safe, bound `SELECT`. With the
@@ -106,7 +106,8 @@ UPDATE users SET password_hash = MD5(?) WHERE username = 'admin' -- -'
 Two changes in `fixed.ts`, one idea:
 
 ```ts
-await db.execute("UPDATE users SET password_hash = MD5(?) WHERE id = ?", [secret, user.id]);
+const SQL = "UPDATE users SET password_hash = MD5(?) WHERE id = ?";
+await db.execute(SQL, [secret, user.id]);
 ```
 
 - **Bind every value, whatever its origin.** Data read from the database, a queue, a file or a

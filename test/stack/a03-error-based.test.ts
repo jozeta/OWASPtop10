@@ -100,6 +100,8 @@ test("the lesson's attacker-terminal commands print the hash", async () => {
   for (const f of fences) assert.ok(!f.includes("\n"), "one line");
   const r = await inAttacker(fences);
   assert.equal(r.code, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /&#39;/, "the lesson's own command decodes the quotes");
+  assert.match(r.stdout, /error: '~admin:/);
   const out = decode(r.stdout);
   assert.match(out, /~admin:fa19d0b2cf866d5eb316667e6/);
   assert.match(out, /~1745a6e/);

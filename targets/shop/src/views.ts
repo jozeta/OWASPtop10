@@ -270,7 +270,7 @@ export const customersPage = (nav: ShopNav, user: { username: string; role: stri
 
 // ---- track your order ---------------------------------------------------------------------------
 
-export type TrackResult = { kind: "found"; order: Order } | { kind: "none" } | { kind: "error"; shown: string };
+export type TrackResult = { kind: "found"; order: Order } | { kind: "none" } | { kind: "error"; shown: string; generic?: true };
 
 /** "Track your order": a one-field form and, below it, the order, "not found" or the error the shop prints. */
 export const trackPage = (nav: ShopNav, order: string, result?: TrackResult): string =>
@@ -287,7 +287,7 @@ ${result?.kind === "found"
   : result?.kind === "none"
     ? html`<p class="muted">We couldn't find that order.</p>`
     : result?.kind === "error"
-      ? html`<p class="banner-error" role="alert">We couldn't look up that order: ${result.shown}</p>`
+      ? html`<p class="banner-error" role="alert">We couldn't look up that order${result.generic ? ". " : ": "}${result.shown}</p>`
       : ""}`,
   );
 
@@ -403,7 +403,8 @@ export const productsPage = (
 ${content}`,
   );
 
+/** Up to FEATURED cards (a long name is cut with an ellipsis, its full text in `title`); more rows get a "Showing 6 of N" line. */
 export const productCards = (products: Array<{ name: unknown; price_sek: unknown }>): Safe =>
   html`<div class="grid">${products.slice(0, FEATURED).map(
-    (p) => html`<article class="card"><h2>${String(p.name ?? "")}</h2><span class="price">${sekOrText(p.price_sek)}</span></article>`,
-  )}</div>`;
+    (p) => html`<article class="card"><h2 title="${String(p.name ?? "")}">${String(p.name ?? "")}</h2><span class="price">${sekOrText(p.price_sek)}</span></article>`,
+  )}</div>${products.length > FEATURED ? html`<p class="muted small">Showing ${FEATURED} of ${products.length}</p>` : ""}`;

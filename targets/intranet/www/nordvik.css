@@ -1,6 +1,6 @@
 /* Nordvik's apps are light only, like most company sites: in the presenter they must never look like the terminal.
    The intranet's accent is Nordvik's green. */
-:root { --bg: #ffffff; --ink: #1c2321; --muted: #5a6662; --accent: #2f5d4e; --accent-soft: #e7f0ec; --on-accent: #ffffff; --card: #ffffff; --soft: #f3f5f4; --line: #e3e6e3; }
+:root { --bg: #ffffff; --ink: #1c2321; --muted: #5a6662; --accent: #2f5d4e; --accent-soft: #e7f0ec; --on-accent: #ffffff; --card: #ffffff; --soft: #f3f5f4; --line: #e3e6e3; --top-h: 2.6rem; }
 /* Simple and compact: every page fits the presenter's Victim pane without scrolling, so no
    scrollbars are drawn. The base size follows the frame (vh/vw are the frame's) and every size is in
    rem, as in the shop and the portal. Controls may be under 44 px in a small frame (see .claude-standards). */
@@ -13,7 +13,7 @@ h1 { font-size: 1.2rem; margin: 0 0 .35rem; }
 .muted { color: var(--muted); margin: 0 0 .7rem; }
 
 /* ---- the bar on top and the sidebar ---------------------------------------------------------- */
-.top { display: flex; align-items: center; gap: .8rem; min-height: 2.6rem; padding: 0 max(1rem, env(safe-area-inset-left)); background: var(--accent); color: var(--on-accent); }
+.top { display: flex; align-items: center; gap: .8rem; min-height: var(--top-h); padding: 0 max(1rem, env(safe-area-inset-left)); background: var(--accent); color: var(--on-accent); }
 .brand { font-weight: 700; letter-spacing: .04em; color: var(--on-accent); text-decoration: none; }
 .who { margin-left: auto; font-size: .8rem; }
 /* The fixed grid: the sidebar, then the content. */
@@ -53,7 +53,7 @@ button { display: inline-flex; align-items: center; min-height: 2.2rem; padding:
 .ready { margin: 0 0 .6rem; padding: .35rem .7rem; border-radius: .35rem; background: var(--accent-soft); color: var(--accent); }
 /* A page with tool output fills the frame below the top bar, and the output takes what is left. */
 @media (min-width: 601px) {
-  main:has(> .output) { display: flex; flex-direction: column; height: calc(100vh - 2.6rem); }
+  main:has(> .output) { display: flex; flex-direction: column; height: calc(100vh - var(--top-h)); }
   main:has(> .output) > * { flex: none; }
   main:has(> .output) > .output { flex: 0 1 auto; min-height: 3em; }
 }

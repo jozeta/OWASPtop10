@@ -6,6 +6,9 @@ COPY targets/intranet/zz-nordvik.conf /etc/apache2/conf-available/zz-nordvik.con
 RUN sed -i 's/<VirtualHost \*:80>/<VirtualHost *:8080>/' /etc/apache2/sites-available/000-default.conf \
  && a2enmod headers rewrite \
  && a2enconf zz-nordvik
+# iputils-ping comes unpinned from the Debian release of the (digest-pinned) base image, so the
+# package version moves only with the base. It is the only added package: nothing else in the image
+# needs one, and every extra package is extra attack surface.
 # ping is IT's Network check (A03 cmdi-append), the only package added to the image. It runs
 # unprivileged through ICMP datagram sockets (Docker's default ping_group_range), so strip the setuid
 # bit and the file capability the package may set: copying the binary drops its xattr.

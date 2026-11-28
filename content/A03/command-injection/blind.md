@@ -36,7 +36,7 @@ comment:
 x; sleep 3 #
 ```
 
-Nothing on the page shows that anything ran. But the page took three seconds to answer: the server
+The page says "We couldn't create the archive." (this label gives that answer in Vulnerable and in Naive alike, so the page alone tells you nothing about which one ran your command). Nothing on the page shows that anything ran. But the page took three seconds to answer: the server
 ran `sleep 3`. A yes-or-no question asked through time works for anything: `[ "$(whoami)" = root ] &&
 sleep 3` is slow only when the answer is yes.
 

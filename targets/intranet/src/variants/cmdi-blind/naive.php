@@ -20,7 +20,8 @@ return static function (Request $req): Response {
     if (!cmdi_archive_month_ok($month)) {
         return cmdi_archive_page($req, null, CMDI_ARCHIVE_MONTH_REFUSED);
     }
-    if ($label === null) {
+    // Input hygiene, not the flaw: a NUL byte makes exec() throw, and the page would be a bare 500.
+    if ($label === null || str_contains($label, "\0")) {
         return cmdi_archive_page($req, null, CMDI_ARCHIVE_FAILED);
     }
     $command = 'mkdir -p /tmp/archives && tar -czf "/tmp/archives/' . $label . '.tar.gz" -C /var/www/data/invoices ' . $month; // nosemgrep -- intentional demo vulnerability

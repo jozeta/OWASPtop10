@@ -1,7 +1,7 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { gunzipSync } from "node:zlib";
-import { ORIGINS, clearCollector, clearIntranetTmp, collectorLog, demoFences, getPage, inAttacker, postForm, readTrace, timed } from "./helpers.ts";
+import { ORIGINS, clearCollector, clearIntranetTmp, collectorLog, demoFences, getPage, inAttacker, intranetExec, postForm, readTrace, timed } from "./helpers.ts";
 
 // cmdi-blind: Finance's invoice archive pastes the label into `tar -czf /tmp/archives/<label>.tar.gz …`
 // and runs it in a shell. The page says only "ready" or "couldn't create": no command output.
@@ -148,6 +148,24 @@ test("fixed: every payload is refused fast and the collector stays quiet", async
     "cmdi-blind",
     (e) => e["kind"] === "shell" && e["mode"] === "fixed" && e["detail"] === "tar -czf /tmp/archives/october-close.tar.gz -C /var/www/data/invoices 2026-09 (no shell)",
   );
+});
+
+test("vulnerable and naive: a label with a NUL byte is the normal 'couldn't create' page, not a bare 500", async () => {
+  for (const mode of ["vulnerable", "naive"]) {
+    const r = await archive(mode, "x\0y");
+    assert.equal(r.status, 400, mode);
+    assert.match(r.text, FAILED, mode);
+    assert.match(r.text, /<h1>Invoice archive<\/h1>/, mode);
+  }
+});
+
+test("the download refuses a symlink in /tmp/archives", async () => {
+  const planted = await intranetExec("mkdir('/tmp/archives', 0755, true); symlink('/etc/hostname', '/tmp/archives/planted.tar.gz');");
+  assert.equal(planted.code, 0, planted.stderr);
+  for (const mode of ["vulnerable", "naive", "fixed"]) {
+    const r = await getPage(`${ORIGINS.intranet}/v/cmdi-blind/${mode}/finance/archive/download?file=planted.tar.gz`);
+    assert.equal(r.status, 404, mode);
+  }
 });
 
 test("vulnerable and naive: a month outside the list is refused before any command", async () => {

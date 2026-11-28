@@ -89,7 +89,8 @@ if (preg_match('/\b(system|exec|shell_exec|passthru|popen|proc_open|eval|assert)
 - A list of names is a blocklist, and PHP has thousands of functions: `file_get_contents`,
   `scandir`, `mail`, `fsockopen`. The list will always be short of one.
 - It can't even stop the ones it names. `('shell_ex' . 'ec')('id')` calls `shell_exec` without the
-  word ever appearing in the input: PHP calls a function from a string at run time, and a regular
+  word ever appearing in the input (the split goes inside the word: a quote is a word boundary, so
+  `('shell_' . 'exec')` is still caught): PHP calls a function from a string at run time, and a regular
   expression only sees the text before it runs.
 
 ## Fix
@@ -100,6 +101,7 @@ if (preg_match('/\b(system|exec|shell_exec|passthru|popen|proc_open|eval|assert)
 try {
     $result = (string) nordvik_arith($expr);
 } catch (InvalidArgumentException) {
+    nordvik_trace($req->variant, $req->mode, 'note', 'not arithmetic: ' . $expr);
     return cmdi_calculator_page($req, $expr, null, CMDI_CALCULATOR_FAILED);
 }
 ```

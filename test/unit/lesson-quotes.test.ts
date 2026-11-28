@@ -10,6 +10,8 @@ import { extname, join } from "node:path";
 // round) fails.
 const ROOT = new URL("../../", import.meta.url).pathname;
 const QUOTED_FROM = { Why: ["vulnerable", "naive"], Fix: ["fixed"] } as const;
+// A fence must quote at least one line this long, so it cannot pass on `}` and `)` alone.
+const MIN_QUOTE = 8;
 const FENCE_LANGUAGES: Record<string, string> = { ".ts": "ts", ".php": "php" };
 
 function lessons(dir: string): string[] {
@@ -49,6 +51,13 @@ export function checkLessonQuotes(lessonText: string, sourceDir: string): string
     if (fences.length < 1) problems.push(`${name} has no ${language} fence`);
     for (const fence of fences) {
       const lines = fence.split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("//"));
+      if (lines.length === 0) {
+        problems.push(`${name} has a ${language} fence with no code line (empty, or comments only)`);
+        continue;
+      }
+      if (!lines.some((l) => l.replace(/\s/g, "").length >= MIN_QUOTE)) {
+        problems.push(`${name} has a ${language} fence with no quoted line of ${MIN_QUOTE}+ non-space characters: ${lines.join(" / ")}`);
+      }
       // A fence quotes one file: report the lines missing from the file it matches best.
       const missing = sources.map(({ code }) => lines.filter((l) => !code.includes(l))).sort((a, b) => a.length - b.length)[0]!;
       for (const l of missing) problems.push(`${name} quotes a line that is not in ${where}: ${l}`);
@@ -84,6 +93,22 @@ test("checkLessonQuotes: a Why fence may quote naive.*, but each fence comes fro
   // naive.* never counts for Fix
   const fixNaive = `## Why\n\n\`\`\`php\n${VULN}\n\`\`\`\n\n## Fix\n\n\`\`\`php\n${NAIVE}\n\`\`\`\n`;
   assert.match(checkLessonQuotes(fixNaive, dir)[0]!, /^Fix quotes a line that is not in fixed\.php: /);
+});
+
+test("checkLessonQuotes: a fence with no code line, or only trivial lines, is reported", () => {
+  const dir = join(ROOT, "test/fixtures/lesson-quotes/php");
+  const FIX = '$out = shell_exec("ping " . escapeshellarg($host));';
+  const lesson = (why: string) => `## Why\n\n\`\`\`php\n${why}\n\`\`\`\n\n## Fix\n\n\`\`\`php\n${FIX}\n\`\`\`\n\n## Recap\n`;
+  for (const empty of ["", "// only a comment\n// and another"]) {
+    const problems = checkLessonQuotes(lesson(empty), dir);
+    assert.equal(problems.length, 1, problems.join("\n"));
+    assert.match(problems[0]!, /^Why has a php fence with no code line/);
+  }
+  const short = checkLessonQuotes(lesson("<?php"), dir);
+  assert.equal(short.length, 1, short.join("\n"));
+  assert.match(short[0]!, /^Why has a php fence with no quoted line of 8\+ non-space characters/);
+  // one long line is enough; short lines may sit beside it
+  assert.deepEqual(checkLessonQuotes(lesson('$out = shell_exec("ping " . $host);'), dir), []);
 });
 
 for (const file of [

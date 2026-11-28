@@ -8,6 +8,7 @@ declare(strict_types=1);
 //   term    = unary { ("*" | "/") unary }
 //   unary   = "-" unary | percent
 //   percent = primary [ "%" ]            (25% is 0.25)
+//   `%` is a postfix "per cent" on a primary, not an operator between terms: 100 + 10% is 100.1.
 //   primary = number | "(" expr ")"
 //   number  = digit { digit } [ "." digit { digit } ]
 //

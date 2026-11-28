@@ -44,6 +44,12 @@ const ONE_MESSAGE = { selector: "p.alert", text: /Invalid username or password\.
 const NO_CUSTOMER_USES = { selector: "p.notice", text: /No customer uses nils\.ek@nordvik\.example\./ };
 const neutral = (address: string) => ({ selector: "p.notice", text: new RegExp(`If ${address.replace(/\./g, "\\.")} is registered, we have sent a 6-digit code to it\\.`) });
 
+// user-enum-timing: no timing in the browser; the sign-in refusal for a stranger and a customer is the
+// same message in every mode, and the page fits.
+const [TIMING_STRANGER, TIMING_SECRET, TIMING_CUSTOMER] = await demoFences("A07/user-enumeration/response-timing.md", "victim");
+const timingSignIn = (customer: string): Step => ({ fill: { customer, secret: TIMING_SECRET! }, submit: "button[type=submit]", shows: ONE_MESSAGE });
+const timingCase = (mode: "vulnerable" | "naive" | "fixed"): TerminalCase => ({ variant: "user-enum-timing", target: "portal", mode, steps: [timingSignIn(TIMING_STRANGER!), timingSignIn(TIMING_CUSTOMER!)], landing: ONE_MESSAGE });
+
 /**
  * The A07 lessons, one row per case: the attacker box's commands (`attacker`), the steps in the
  * Victim frame, then the lesson's follow-up fences (`afterwards`). Each lesson adds its rows.
@@ -67,6 +73,9 @@ const CASES: TerminalCase[] = [
     steps: [enumSignIn(ENUM_STRANGER!, ONE_MESSAGE), ...enumAskCode(ENUM_STRANGER_ADDRESS!, neutral(ENUM_STRANGER_ADDRESS!)), ...enumAskCode(ENUM_CUSTOMER_ADDRESS!, neutral(ENUM_CUSTOMER_ADDRESS!))],
     landing: neutral(ENUM_CUSTOMER_ADDRESS!),
   },
+  timingCase("vulnerable"),
+  timingCase("naive"),
+  timingCase("fixed"),
 ];
 
 // The lessons change portal rows, add codes and tokens, and fill the intranet's failure counters:

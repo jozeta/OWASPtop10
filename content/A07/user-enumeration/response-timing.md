@@ -1,0 +1,159 @@
+---
+id: user-enum-timing
+category: A07
+vulnerability: User enumeration
+title: Response times that tell who has an account
+target: portal
+entry: login
+modes: vulnerable, naive, fixed
+order: 50
+cwe: CWE-208
+cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#authentication-and-error-messages
+source: portal/src/variants/user-enum-timing
+---
+
+## What
+
+The previous lesson made every refusal read the same. But a page has one more property an attacker
+can measure: how long it took. If the server does more work for a real account than for a name that
+does not exist, the response time answers the question the message no longer does. That is
+**timing-based user enumeration**, a kind of observable timing discrepancy.
+
+Nordvik's portal slows down password guessing: a wrong password waits 200 ms before it answers. A
+username nobody has answers at once, because there is no account to protect. Every refusal says
+"Invalid username or password.", and the stopwatch tells the rest.
+
+## Demo
+
+**1. Vulnerable.** Sign in in the Victim pane as someone who is not a customer. The username:
+
+```victim
+nils.ek
+```
+
+and a wrong password:
+
+```victim
+wrong-guess
+```
+
+"Invalid username or password." Now the same password for a customer:
+
+```victim
+erik.lund
+```
+
+The same message, the same page. The browser shows nothing more, but the attacker box has a clock.
+curl prints how long each answer took, in seconds:
+
+```attacker-terminal
+for u in erik.lund nils.ek; do curl -s -o /dev/null -w "$u %{time_total}\n" -X POST http://portal:3000/v/user-enum-timing/vulnerable/login -d customer=$u -d secret=wrong-guess; done
+```
+
+About `0.21` for `erik.lund` and `0.002` for `nils.ek`. One request per name sorts a list into
+customers and strangers. The trace strip says why: `failure delay: 200 ms (known customer)` and
+`failure delay: 0 ms (unknown name)`.
+
+**2. Naive fix.** Switch to *Naive fix* (press `2`). The developer makes an unknown name wait too, a
+random time between 0 and 200 ms. Run the same loop three times:
+
+```attacker-terminal
+for u in erik.lund nils.ek; do curl -s -o /dev/null -w "$u %{time_total}\n" -X POST http://portal:3000/v/user-enum-timing/naive/login -d customer=$u -d secret=wrong-guess; done
+```
+
+Now `nils.ek` sometimes answers in `0.03` and sometimes in `0.19`: one request no longer tells. But
+the customer's side has not changed. Every failure for a real account still costs bcrypt and the full
+200 ms, while the stranger's wait averages 100 ms. Ask ten times per name and take the mean:
+
+```attacker-terminal
+for u in erik.lund nils.ek sofia.nyman olle.berg; do for i in $(seq 10); do curl -s -o /dev/null -w '%{time_total}\n' -X POST http://portal:3000/v/user-enum-timing/naive/login -d customer=$u -d secret=wrong-guess; done | python3 -c "import sys,statistics as s; print('$u', round(s.mean(float(x) for x in sys.stdin)*1000), 'ms')"; done
+```
+
+`erik.lund` and `sofia.nyman` come out above 200 ms; `nils.ek` and `olle.berg` around 100. Ten
+requests per name, and the list sorts as cleanly as before.
+
+**3. Fixed.** Switch to *Fixed* (press `3`) and run both:
+
+```attacker-terminal
+for u in erik.lund nils.ek; do curl -s -o /dev/null -w "$u %{time_total}\n" -X POST http://portal:3000/v/user-enum-timing/fixed/login -d customer=$u -d secret=wrong-guess; done
+```
+
+```attacker-terminal
+for u in erik.lund nils.ek sofia.nyman olle.berg; do for i in $(seq 10); do curl -s -o /dev/null -w '%{time_total}\n' -X POST http://portal:3000/v/user-enum-timing/fixed/login -d customer=$u -d secret=wrong-guess; done | python3 -c "import sys,statistics as s; print('$u', round(s.mean(float(x) for x in sys.stdin)*1000), 'ms')"; done
+```
+
+Every name takes the same time, a little over 200 ms, single request or mean of ten. The trace shows
+`failure delay: 200 ms` for the known customer and the unknown name alike. The right password still
+signs in at once: only a failure waits.
+
+## Why
+
+The vulnerable sign-in looks the customer up first and refuses at once when there is none. Only a
+real customer reaches the password check (bcrypt) and the delay:
+
+```ts
+if (!(await kit.lookup())) {
+return kit.refuse(MESSAGES.invalid);
+await sleep(FAIL_DELAY_MS);
+```
+
+- The early return is the leak. The message is the same, but one path does nothing and the other
+  runs bcrypt and sleeps 200 ms. Even without the delay, bcrypt alone (about 15 ms at cost 8)
+  separates them: the previous lesson's Fixed mode leaks exactly that.
+- Over a network the gap still shows. Jitter on a LAN or even the internet is a few milliseconds; a
+  difference of 200 ms, or of 15, survives it, and averaging removes what is left.
+
+The naive fix adds a random wait for unknown names only:
+
+```ts
+const jitter = randomInt(0, FAIL_DELAY_MS + 1);
+```
+
+- Random noise does not hide a difference in averages, it only costs more samples. The stranger's
+  wait has a mean of 100 ms and the customer's is always 200 ms plus bcrypt; the mean of ten
+  requests is enough to tell them apart, and the mean of a hundred is unmistakable.
+
+## Fix
+
+`fixed.ts` makes every sign-in do the same work. One query runs bcrypt against the customer's stored
+hash or, for a name nobody has, against `DUMMY_HASH`, a bcrypt hash of a random string at the same
+cost, and returns the customer only when both the name and the password match:
+
+```ts
+const params = [kit.username, kit.secret, DUMMY_HASH];
+SELECT c.id, crypt($2, COALESCE(c.password_hash, $3)) = COALESCE(c.password_hash, $3) AS matches
+```
+
+Then every failure waits the same 200 ms:
+
+```ts
+if (!row || row.id === null) {
+await sleep(FAIL_DELAY_MS);
+return kit.refuse(MESSAGES.invalid);
+```
+
+- **The same work on every path.** No early return before the expensive step: a dummy hash with the
+  same algorithm and cost makes an unknown name cost what a wrong password costs. The stack test
+  takes 12 samples of each and finds the medians and the means within a few milliseconds.
+- **Then the same delay.** A deliberate delay is fine for slowing guessing, as long as every failure
+  gets it. Jitter on one path only adds noise, and averaging removes noise.
+- **Every form, again.** "Forgot your password?" does a little more for a registered address too (it
+  stores a code; the mail itself goes out after the answer). That difference is one small INSERT:
+  measured against this portal, a median of 1.4 ms for a customer's address and 1.3 ms for a
+  stranger's, a tenth of a millisecond, below the noise of a single request and far below
+  bcrypt's 15 ms. This lesson is about the sign-in, where the gap is large; a determined attacker
+  with thousands of samples could still look for the reset's. The same rule applies everywhere: do
+  the slow parts (mail, hashing) after answering, or on every path.
+- **Rate limits still matter.** Constant time makes enumeration expensive; a per-account and
+  per-source limit, and MFA, make the list worth little.
+
+The diff below is the real change between the vulnerable and the fixed code:
+
+## Recap
+
+- A uniform message is not enough: the response time can still say whether an account exists.
+- An early return before the expensive step (bcrypt, a delay) is the leak.
+- Random jitter only on one path is defeated by averaging; do the same work and wait the same time
+  on every path, with a dummy hash for unknown names.
+- Weakness: [CWE-208: Observable Timing Discrepancy](https://cwe.mitre.org/data/definitions/208.html).
+- Further reading: the OWASP [Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#authentication-and-error-messages).

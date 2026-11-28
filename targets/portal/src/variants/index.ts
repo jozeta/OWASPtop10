@@ -38,6 +38,9 @@ import { vulnerable as openRedirectVulnerable } from "./open-redirect/vulnerable
 import { fixed as enumMessagesFixed } from "./user-enum-messages/fixed.ts";
 import { naive as enumMessagesNaive } from "./user-enum-messages/naive.ts";
 import { vulnerable as enumMessagesVulnerable } from "./user-enum-messages/vulnerable.ts";
+import { fixed as enumTimingFixed } from "./user-enum-timing/fixed.ts";
+import { naive as enumTimingNaive } from "./user-enum-timing/naive.ts";
+import { vulnerable as enumTimingVulnerable } from "./user-enum-timing/vulnerable.ts";
 import { fixed as verticalFixed } from "./vertical-admin-api/fixed.ts";
 import { naive as verticalNaive } from "./vertical-admin-api/naive.ts";
 import { vulnerable as verticalVulnerable } from "./vertical-admin-api/vulnerable.ts";
@@ -69,4 +72,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "open-redirect": { vulnerable: openRedirectVulnerable, naive: openRedirectNaive, fixed: openRedirectFixed },
   "credential-stuffing": { vulnerable: stuffingVulnerable, naive: stuffingNaive, fixed: stuffingFixed },
   "user-enum-messages": { vulnerable: enumMessagesVulnerable, naive: enumMessagesNaive, fixed: enumMessagesFixed },
+  "user-enum-timing": { vulnerable: enumTimingVulnerable, naive: enumTimingNaive, fixed: enumTimingFixed },
 };

@@ -1,0 +1,149 @@
+import { afterEach, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { closeTraceCursors, demoFences, inAttacker, portalBase, postForm, resetA07Portal, traceCursor } from "./helpers.ts";
+
+// user-enum-timing: every answer reads "Invalid username or password.", but the clock tells. A wrong
+// password for a real customer waits 200 ms (and runs bcrypt); an unknown name answers at once.
+// Vulnerable: one request per name tells them apart. Naive: unknown names wait a random 0 to 200 ms,
+// so one request is a coin toss, but the mean of a dozen still separates them. Fixed: the same bcrypt
+// work and the same 200 ms on every failure.
+//
+// The statistics are made robust for a busy machine: the names are sampled in turn (round-robin, so
+// a load spike hits all of them alike), after one warm-up request each; the gaps the tests look for
+// are about 200 ms against margins of 40 to 150 ms; and the means are trimmed (the fastest and the
+// slowest sample of 12 set aside), so one stalled request cannot move a mean by tens of milliseconds.
+
+const ID = "user-enum-timing";
+const LESSON = "A07/user-enumeration/response-timing.md";
+const INVALID = "Invalid username or password.";
+const SAMPLES = 12;
+const CUSTOMERS = ["admin", "anna.berg", "erik.lund", "lars.holm", "sofia.nyman"];
+
+const at = (mode: string) => `${portalBase(ID, mode)}/login`;
+
+const median = (xs: number[]): number => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+};
+/** The mean without the fastest and the slowest sample. */
+const trimmedMean = (xs: number[]): number => {
+  const s = [...xs].sort((a, b) => a - b).slice(1, -1);
+  return s.reduce((a, b) => a + b, 0) / s.length;
+};
+const round = (xs: number[]) => xs.map((x) => Math.round(x));
+
+/** One wrong-password sign-in, timed from the host (through the gateway); its answer is checked too. */
+async function timed(mode: string, customer: string): Promise<number> {
+  const t0 = performance.now();
+  const r = await postForm(at(mode), { customer, secret: "wrong-guess" });
+  const ms = performance.now() - t0;
+  assert.equal(r.status, 200, `${mode} ${customer}`);
+  assert.ok(r.text.includes(INVALID), r.text);
+  assert.deepEqual(r.setCookies, []);
+  return ms;
+}
+
+/** `n` timed sign-ins per name after one warm-up each, the names taken in turn. */
+async function sample(mode: string, names: string[], n = SAMPLES): Promise<Record<string, number[]>> {
+  for (const name of names) await timed(mode, name);
+  const out: Record<string, number[]> = Object.fromEntries(names.map((name) => [name, []]));
+  for (let i = 0; i < n; i++) for (const name of names) out[name]!.push(await timed(mode, name));
+  return out;
+}
+
+/** The 25 names in the attacker's list that are not customers. */
+async function strangers(): Promise<string[]> {
+  const list = (await readFile(new URL("../../attacker/wordlists/a07-customers.txt", import.meta.url), "utf8")).split("\n").filter(Boolean);
+  const out = list.filter((u) => !CUSTOMERS.includes(u));
+  assert.equal(out.length, 25);
+  return out;
+}
+
+const loop = (mode: string) =>
+  `for u in erik.lund nils.ek; do curl -s -o /dev/null -w "$u %{time_total}\\n" -X POST http://portal:3000/v/${ID}/${mode}/login -d customer=$u -d secret=wrong-guess; done`;
+const average = (mode: string) =>
+  `for u in erik.lund nils.ek sofia.nyman olle.berg; do for i in $(seq 10); do curl -s -o /dev/null -w '%{time_total}\\n' -X POST http://portal:3000/v/${ID}/${mode}/login -d customer=$u -d secret=wrong-guess; done | python3 -c "import sys,statistics as s; print('$u', round(s.mean(float(x) for x in sys.stdin)*1000), 'ms')"; done`;
+
+beforeEach(resetA07Portal);
+afterEach(() => closeTraceCursors());
+
+test("the lesson's fences: the two usernames and the password in the Victim pane, the brief's curl loops", async () => {
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["nils.ek", "wrong-guess", "erik.lund"]);
+  assert.deepEqual(await demoFences(LESSON), [loop("vulnerable"), loop("naive"), average("naive"), loop("fixed"), average("fixed")]);
+});
+
+test("vulnerable: a customer's wrong password is 150 ms slower than an unknown name", { timeout: 120_000 }, async () => {
+  const trace = await traceCursor(ID, "portal", "vulnerable");
+  const s = await sample("vulnerable", ["erik.lund", "nils.ek"]);
+  const erik = s["erik.lund"]!;
+  const nils = s["nils.ek"]!;
+  console.log(`vulnerable erik.lund ${round(erik).join(" ")} (median ${Math.round(median(erik))})`);
+  console.log(`vulnerable nils.ek   ${round(nils).join(" ")} (median ${Math.round(median(nils))})`);
+  assert.ok(median(erik) - median(nils) >= 150, `median gap ${median(erik) - median(nils)} ms`);
+  assert.ok(nils.filter((x) => x < 120).length >= 10, `nils.ek under 120 ms: ${nils.filter((x) => x < 120).length} of ${SAMPLES}`);
+  await trace.next((e) => e["detail"] === "failure delay: 200 ms (known customer)");
+  await trace.next((e) => e["detail"] === "failure delay: 0 ms (unknown name)");
+  // The right password still signs in.
+  const right = await postForm(at("vulnerable"), { customer: "erik.lund", secret: "lingonberry-2021" }); // secret-scan:allow
+  assert.equal(right.status, 303);
+  assert.equal(right.location, "invoices");
+});
+
+test("naive, the plain attack: one request per name calls at least 3 of the 25 strangers customers", { timeout: 120_000 }, async () => {
+  const names = await strangers();
+  await timed("naive", names[0]!);
+  const times: Record<string, number> = {};
+  for (const name of names) times[name] = await timed("naive", name);
+  const falseCustomers = names.filter((n) => times[n]! > 120);
+  console.log(`naive, one request each: ${names.map((n) => `${n} ${Math.round(times[n]!)}`).join(", ")}`);
+  console.log(`naive, slower than 120 ms (false customers): ${falseCustomers.length}: ${falseCustomers.join(" ")}`);
+  assert.ok(falseCustomers.length >= 3, `false customers: ${falseCustomers.length}`);
+});
+
+test("naive, the bypass: the mean of 12 is at least 170 ms exactly for the customers", { timeout: 180_000 }, async () => {
+  const customers = ["erik.lund", "anna.berg", "sofia.nyman"];
+  const unknown = (await strangers()).slice(0, 3).concat(["nils.ek", "olle.berg", "karin.ost"]);
+  const s = await sample("naive", [...customers, ...unknown]);
+  const slow: string[] = [];
+  for (const [name, xs] of Object.entries(s)) {
+    const mean = trimmedMean(xs);
+    console.log(`naive ${name.padEnd(12)} trimmed mean ${Math.round(mean)} ms: ${round(xs).join(" ")}`);
+    if (mean >= 170) slow.push(name);
+  }
+  assert.deepEqual(slow.sort(), [...customers].sort());
+});
+
+test("fixed: a customer and an unknown name take the same time", { timeout: 120_000 }, async () => {
+  const trace = await traceCursor(ID, "portal", "fixed");
+  const s = await sample("fixed", ["erik.lund", "nils.ek"]);
+  const erik = s["erik.lund"]!;
+  const nils = s["nils.ek"]!;
+  console.log(`fixed erik.lund ${round(erik).join(" ")} (median ${Math.round(median(erik))}, trimmed mean ${Math.round(trimmedMean(erik))})`);
+  console.log(`fixed nils.ek   ${round(nils).join(" ")} (median ${Math.round(median(nils))}, trimmed mean ${Math.round(trimmedMean(nils))})`);
+  assert.ok(Math.abs(median(erik) - median(nils)) < 40, `median gap ${median(erik) - median(nils)} ms`);
+  assert.ok(Math.abs(trimmedMean(erik) - trimmedMean(nils)) < 40, `mean gap ${trimmedMean(erik) - trimmedMean(nils)} ms`);
+  // Both wait the full delay: the slow path is now every path.
+  assert.ok(median(nils) >= 200, `nils.ek median ${median(nils)} ms`);
+  await trace.next((e) => e["detail"] === "failure delay: 200 ms (known customer)");
+  await trace.next((e) => e["detail"] === "failure delay: 200 ms (unknown name)");
+  // The right password still signs in, at once (no delay), and starts a session.
+  const right = await postForm(at("fixed"), { customer: "erik.lund", secret: "lingonberry-2021" }); // secret-scan:allow
+  assert.equal(right.status, 303);
+  assert.equal(right.location, "invoices");
+  assert.equal(right.setCookies.length, 1);
+  const admin = await postForm(at("fixed"), { customer: "admin", secret: "nordvik-admin-demo-only" }); // secret-scan:allow
+  assert.equal(admin.status, 303);
+  assert.equal(admin.location, "admin");
+});
+
+test("the lesson's averaging fence prints a mean per name", { timeout: 180_000 }, async () => {
+  const f = await demoFences(LESSON);
+  for (const fence of [f[2]!, f[4]!]) {
+    const r = await inAttacker([fence], 120_000);
+    console.log(r.stdout.trim());
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /^erik\.lund \d+ ms\nnils\.ek \d+ ms\nsofia\.nyman \d+ ms\nolle\.berg \d+ ms\n$/);
+  }
+});

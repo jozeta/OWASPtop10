@@ -214,19 +214,24 @@ app on the `front` network: it is the presenter's tool, and [SECURITY.md](SECURI
 that allows.
 
 Every open terminal page shares one shell, and the smallest of them sets its size (so a second tab
-never makes the terminal jump or flicker). If the terminal looks small, with dots filling the rest,
-another terminal is open somewhere: a lesson tab on a phone, or a second browser tab. Close it and
-the terminal grows back.
+never makes the terminal jump or flicker). If the terminal only fills part of its pane, with blank
+space around it, another terminal is open somewhere: a lesson tab on a phone, or a second browser
+tab. Close it and the terminal grows back.
 
-If you end the shell (`exit` or Ctrl-D), the terminal reconnects to a new one (press Enter if it
-asks); Send also starts a new shell when there is none. If the terminal still doesn't come back,
-run `docker compose restart attacker` and reload the page.
+If you end the shell (`exit` or Ctrl-D), a new one starts at once in the same terminal; Send also
+starts a new shell when there is none. If the terminal still doesn't come back, run
+`docker compose restart attacker` and reload the page.
 
 ### Show one pane
 
-Next to **Reset the lab**, choose **Both**, **Victim only** or **Attacker only**. The pane you keep
-takes the whole height; the hidden one keeps running (the terminal stays connected). The choice is
-remembered in this browser.
+Next to **Reset the lab**, choose **Both** (the default), **Victim only** or **Attacker only**. The
+pane you keep takes the whole height:
+
+- **Victim only** disconnects the terminal while it is hidden, so it can't shrink the shared shell;
+  showing it again reconnects to the same shell. **Send** shows the Attacker pane again by itself.
+- **Attacker only** keeps the Victim pane's top row, so the mode switch stays in view.
+
+The choice is remembered in this browser (`localStorage`, key `owasptop10.layout`).
 
 ### Reset the lab
 

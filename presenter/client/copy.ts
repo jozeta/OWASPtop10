@@ -2,6 +2,7 @@
 // and, for attacker-terminal commands, button[data-send]). Also the "current command" that C copies
 // and H points at.
 import { announce, flashLabel } from "./announce.ts";
+import { revealAttacker } from "./pane-layout.ts";
 import { sendResultText } from "./send-status.ts";
 
 const IS_MAC = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
@@ -66,7 +67,11 @@ async function sendFigure(fig: HTMLElement, button: HTMLButtonElement): Promise<
   } finally {
     button.removeAttribute("aria-disabled");
   }
-  if (sent) focusTerminalButton();
+  if (sent) {
+    // The text is in the terminal now: show it, even if the viewer had chosen "Victim only".
+    revealAttacker();
+    focusTerminalButton();
+  }
 }
 
 function figures(): HTMLElement[] {

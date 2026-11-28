@@ -8,6 +8,8 @@
 export const MAX_ADDRESS = 2048;
 /** How long a loaded page has to report its address before the bar shows only the host. */
 const REPORT_MS = 800;
+/** The same before the first load event, which may already have happened or still be coming. */
+const INITIAL_REPORT_MS = 4000;
 
 /** `<origin>/v/<variant>/<mode>/` of a victim URL, or null if the URL isn't one on that origin. */
 export function modePrefix(src: string, origin: string): string | null {
@@ -61,7 +63,11 @@ export function initVictimAddress(): void {
       if (!reported) bar.textContent = `${origin}/…`;
     }, REPORT_MS);
   });
-  // The frame may already have loaded (and reported) before this listener existed. Only a real
-  // load starts the no-report timer, so a slow first load keeps the server-rendered address.
+  // The frame may already have loaded (and reported) before this listener existed, so ask now. If
+  // nothing answers within a longer wait (a gateway error page that loaded early), show only the
+  // host; a slow first load starts its own timer on "load" and replaces this one.
   ask();
+  timer = window.setTimeout(() => {
+    if (!reported) bar.textContent = `${origin}/…`;
+  }, INITIAL_REPORT_MS);
 }

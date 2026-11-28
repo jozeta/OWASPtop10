@@ -82,5 +82,6 @@ export function initTerminalFrame(): void {
     if (document.activeElement !== frame) chosen = false;
   });
   document.querySelector<HTMLButtonElement>("button[data-terminal-focus]")?.addEventListener("click", () => focusTerminal());
-  f.src = src;
+  // "Victim only" keeps the terminal disconnected (pane-layout.ts connects it when it is shown).
+  f.src = f.closest<HTMLElement>(".victim-panel")?.dataset["layout"] === "victim" ? "about:blank" : src;
 }

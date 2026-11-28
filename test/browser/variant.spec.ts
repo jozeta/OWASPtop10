@@ -98,20 +98,31 @@ test.describe("variant page", () => {
     const terminalBoth = await height(".terminal-frame");
 
     await page.getByRole("button", { name: "Attacker only" }).click();
-    await expect(page.locator(".pane-victim")).toBeHidden();
+    await expect(page.locator(".victim-frame")).toBeHidden();
+    // The Victim pane's head stays, so the live mode is still in view.
+    await expect(page.locator("[data-switch]")).toBeVisible();
     await expect(page.getByRole("button", { name: "Attacker only" })).toHaveAttribute("aria-pressed", "true");
-    expect(await height(".terminal-frame")).toBeGreaterThan(terminalBoth + 100);
+    const terminalAlone = await height(".terminal-frame");
+    expect(terminalAlone).toBeGreaterThan(terminalBoth + 100);
+    // The terminal fills its pane: no empty band below the frame.
+    expect(await page.locator(".terminal-frame iframe").evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(terminalAlone - 1);
 
     await page.getByRole("button", { name: "Victim only" }).click();
     await expect(page.locator(".pane-attacker")).toBeHidden();
     await expect(page.locator(".pane-victim")).toBeVisible();
     expect(await height(".victim-frame")).toBeGreaterThan(victimBoth + 100);
+    // Hidden, the terminal is disconnected, so it can't shrink the shared shell for other tabs.
+    await expect(page.locator("iframe[data-terminal]")).toHaveAttribute("src", "about:blank");
 
     await page.reload();
     await expect(page.locator(".pane-attacker")).toBeHidden();
-    await page.getByRole("button", { name: "Both" }).click();
+    await expect(page.locator("iframe[data-terminal]")).toHaveAttribute("src", "about:blank");
+    // Send types into the terminal, so it brings the Attacker pane (and its connection) back.
+    await page.locator("article[data-deck] figure.cmd button[data-send]").first().click();
     await expect(page.locator(".pane-attacker")).toBeVisible();
-    await expect(page.locator(".pane-victim")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Both" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("iframe[data-terminal]")).toHaveAttribute("src", new RegExp(`^${ORIGINS.terminal}/`));
+    await compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "=attack:", "C-u");
   });
 
   test("the shop's password field shows dots, though it is not type=password", async ({ page }) => {

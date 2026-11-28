@@ -139,7 +139,7 @@ function ordersTable(orders: Order[], withCustomer: boolean): Safe {
 }
 
 /** "Latest 3 of 5 orders": a short list always says it is one. */
-const latest = (shown: number, total: number) => html`<p class="muted small">Latest ${Math.min(shown, total)} of ${total} orders</p>`;
+const latest = (shown: number, total: number) => (total > shown ? html`<p class="muted small">Latest ${shown} of ${total} orders</p>` : "");
 
 /** My account and the dashboard list the latest three: as many as fit the frame. */
 export const RECENT_SHOWN = 3;
@@ -191,7 +191,7 @@ export const dashboardPage = (base: string, user: { username: string; role: stri
 <div><span class="stat-label">Customers</span><span class="stat-value">${stats.customers}</span></div>
 <div><span class="stat-label">To ship</span><span class="stat-value">${stats.open}</span></div>
 </div>
-${ordersTable(recent.slice(0, RECENT_SHOWN), true)}`,
+${ordersTable(recent.slice(0, RECENT_SHOWN), true)}${latest(RECENT_SHOWN, stats.orders)}`,
   );
 
 /** The Orders page lists the latest five: as many as fit the frame. */

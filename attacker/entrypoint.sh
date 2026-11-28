@@ -21,7 +21,8 @@ ATTACKER_BIND="$bind" python3 /opt/keys.py &
 # -i takes an address or interface name. The theme follows the presenter's Birch palette.
 # ttyd runs the command for each connection: `new-session -A` attaches to `attack`, or creates it
 # again when the shell in it was ended (`exit`, Ctrl-D). The loop does that on the same connection,
-# so the page never stops at "Press ⏎ to Reconnect". The client options turn off the cols × rows
+# so the page never stops at "Press ⏎ to Reconnect". Five quick failures in a row (tmux can't start)
+# end the loop, so a broken tmux closes the connection instead of spinning. The client options turn off the cols × rows
 # overlay on every resize (it flickers) and the browser's "leave this page?" prompt.
 exec ttyd -p 7681 -i "$bind" -W -O \
   -t 'theme={"background":"#1c1b19","foreground":"#e9e4d8","cursor":"#e9e4d8","selectionBackground":"#4a463c","black":"#1c1b19","red":"#d9776a","green":"#8fb573","yellow":"#d6b25e","blue":"#7fa6c9","magenta":"#b894c4","cyan":"#79b8b0","white":"#e9e4d8"}' \
@@ -30,4 +31,4 @@ exec ttyd -p 7681 -i "$bind" -W -O \
   -t titleFixed="Attacker terminal" \
   -t disableResizeOverlay=true \
   -t disableLeaveAlert=true \
-  sh -c 'while :; do tmux -u new-session -A -s attack -x 120 -y 30; sleep 0.3; done'
+  sh -c 'fails=0; while :; do start=$(date +%s); tmux -u new-session -A -s attack -x 120 -y 30; if [ $(( $(date +%s) - start )) -lt 2 ]; then fails=$((fails + 1)); else fails=0; fi; [ "$fails" -ge 5 ] && exit 1; sleep 0.3; done'

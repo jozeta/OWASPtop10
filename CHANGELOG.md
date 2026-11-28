@@ -10,17 +10,21 @@ All notable changes to OWASPtop10 are listed here, newest first.
   shop's back office ("Welcome back, admin", revenue, every order and every customer's email)
   instead of showing a status line. Customers land on My account; Sign out works.
 - **A simple, real-feeling Nordvik shop** that fits the Victim pane with no scrollbars: navigation,
-  a one-row sign-in form, a back office with Dashboard, Orders and Customers tabs, real sessions (a
+  a sign-in form with one field per row, a back office with Dashboard, Orders and Customers tabs, real sessions (a
   cookie per mode), and seeded orders and customers. Its size follows the pane, so it fills the
   window on a 1080p screen and still fits at 1280 × 800.
 - **Made for a 1080p screen:** the page uses more of a 1920 px wide screen, the Victim pane's head
   keeps the address on one line, and the trace strip shows about three rows (it scrolls), so the
   panes keep their height.
 - **The attacker terminal no longer flickers or jumps** when a second tab, a test or a screenshot
-  attaches to it: the smallest open terminal sets the size. Escape and Alt keys are no longer
-  delayed.
-- **Show one pane or both:** Both / Victim only / Attacker only next to Reset. The pane left takes
-  the whole height, and the choice is remembered in this browser.
+  attaches to it: the smallest open terminal sets the size, the size overlay is off, and any spare
+  space is blank instead of a grid of dots. Ending the shell starts a new one at once, with no
+  "Press ⏎ to Reconnect". Escape and Alt keys are no longer delayed.
+- **Show one pane or both:** Both (the default) / Victim only / Attacker only next to Reset. The
+  pane left takes the whole height, and the choice is remembered in this browser. Send shows the
+  Attacker pane again.
+- **Login fields named `customer` and `secret`:** password managers that ignore every opt-out
+  (iCloud Passwords) no longer pop up over the form. The lesson's `curl` uses the new names.
 - **No autofill dropdowns** on Nordvik's inputs: the browser and password managers (1Password,
   Bitwarden, LastPass, Dashlane) no longer suggest or offer to save values while you type a payload.
 - **Lesson checks:** a terminal command in a lesson must be one line (Send refuses line breaks); the

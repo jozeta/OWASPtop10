@@ -54,8 +54,12 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `targets/<system>/src/variants/<variant>/{vulnerable,naive,fixed}.ts` and are registered in
   `variants/index.ts` (`VARIANTS`, `ModeFactory`); each mode is mounted at `/v/<variant>/<mode>/`.
 - `attacker/`: Kali image (ttyd + tmux, `keys.py` for Send to terminal, `entrypoint.sh`). ttyd runs
-  `tmux new-session -A -s attack` per connection, so `exit` in the shell never kills the terminal for
-  good; keys.py recreates the session too.
+  a loop around `tmux new-session -A -s attack` per connection, so `exit` in the shell starts a new
+  session on the same connection (no "Press ⏎ to Reconnect"); keys.py recreates the session too.
+  ttyd runs with `disableResizeOverlay` and `disableLeaveAlert`; `tmux.conf` sets
+  `window-size smallest`, a blank `fill-character` and `escape-time 0`. Every terminal page shares
+  one window, so anything that attaches a small client (a hidden frame, a phone tab) shrinks it for
+  all: pane-layout.ts disconnects the terminal frame under "Victim only" for that reason.
 - `resetter/`: the only service with the Docker socket.
 - `gateway/nginx.conf`: the only service with published ports. `gateway/templates/*.template` are
   rendered by the nginx image's envsubst step into `/tmp` at start (only `PRESENTER_PORT`) and

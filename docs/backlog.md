@@ -81,6 +81,15 @@ These are about the portal's password-reset feature.
 - **Owner check (R3):** present the CSRF and phishing lessons once in your own Edge or Chrome and
   confirm that no Local Network Access prompt appears when the Victim pane loads the collector's pages
   (R2), and that the framing exception on 8091 behaves there as it does in the tests.
+- **`vertical-admin-api` fences hard-code `Origin: http://127.0.0.1:8082`.** With a non-default
+  `PORTAL_PORT` the API curls get 403. Add a `{{portal_origin}}` lesson variable next to `{{collector}}`.
+- **Address bar after a cross-host redirect to a page that never reports** (e.g. the collector's `/`,
+  refused by `frame-ancestors`): it keeps showing the last reported portal host. Show a neutral
+  placeholder instead.
+- **`csrf-get` Fixed:** a customer's own typo (400) shows Account without the e-invoice form; add a
+  "Try again" link.
+- **`followMode` can lengthen a fence** (naive → vulnerable adds 5 characters); the parser checks only the
+  text as written. Validate each fence under every mode.
 
 ## Presenter
 

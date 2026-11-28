@@ -264,10 +264,18 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   of their SHA-256, so any posted bytes or length make a short valid key. The twelve staff accounts'
 #   keys are always tracked; at most 500 other keys (made-up staff IDs, client addresses) are, and 50
 #   failures per key (about 400 KB a file at worst; the intranet's /tmp is a 16 MB tmpfs). A tracked
-#   key is never evicted while it has failures in the window. A key beyond the 500 is not tracked and
-#   counts as 0: no key ever shares a count with another, so a flood of made-up staff IDs can neither
-#   reset a real account's lockout nor lock out a real account that has no failures of its own. The
-#   cost: once 500 made-up IDs are tracked, a further made-up ID is not locked (a real one still is).
+#   key is never evicted while it has failures in the window, and no key ever shares a count with
+#   another, so a flood of made-up staff IDs can neither reset a real account's lockout nor lock out a
+#   real account that has no failures of its own. Throttles use nordvik_counter_reserve: the check
+#   and the record of the attempt happen in one step under the file's LOCK_EX, before the bcrypt
+#   check, so parallel guesses can't all pass (the stack test sends 10 at once: exactly 5 are
+#   checked); the handler's `$passed` hook gives the attempt back (nordvik_counter_release) after a
+#   correct password. A key the counter can't track (beyond the 500) is refused in an account-keyed
+#   scope (fail closed: only made-up IDs can land there, so even after a flood the lock page never tells
+#   a real account from a made-up one) and let through unrecorded in an
+#   address-keyed scope (fail open: refusing would lock out the gateway's shared address for
+#   everyone). Account keys and address keys never share a scope, so a flood of junk IDs can't turn
+#   off a per-address limit.
 # - Logins and refusals are traced as notes with the staff ID cut to 64 characters, never the password.
 # - targets/intranet/src/variants/brute-force-hydra/{vulnerable,naive}.php: the staff sign-on with no
 #   limit on failed sign-ins (`$throttle = fn () => null`), so hydra finds linnea.forsberg's
@@ -275,7 +283,8 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   first X-Forwarded-For value (`nordvik_client_key($req, true)`), so a new forged address per guess
 #   walks past it (A07 brute-force-hydra, CWE-307). Semgrep (p/default, --disable-nosem) reports none
 #   on these lines, so the nosemgrep comments are bare. fixed.php locks the lowercased staff ID after
-#   5 failures in 900 s, checked before the password, with the same page for an unknown ID. The
+#   5 failures in 900 s, reserved atomically before the password (fail closed), with the same page
+#   for an unknown ID; naive reserves the same way per address (fail open). The
 #   lesson's lists are 40 lines, well under the counter's 500 keys, and the stack test runs the whole
 #   forged-address list through Naive. hydra and ffuf run with `-t 4` (R6).
 # - targets/portal/src/variants/credential-stuffing/{vulnerable,naive}.ts: the portal's default

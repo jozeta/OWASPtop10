@@ -165,6 +165,38 @@ test("fixed: a flood of 600 made-up staff IDs never locks a real account", async
   assert.equal((await guess("fixed", LINNEA.username, LINNEA.secret)).status, 429, "her own failures still lock her");
 });
 
+for (const mode of ["naive", "fixed"] as const) {
+  test(`${mode}: ten parallel wrong guesses get at most five password checks, the rest the refusal`, async () => {
+    const trace = await traceCursor(ID, "intranet", mode);
+    const answers = await Promise.all(Array.from({ length: 10 }, (_, i) => guess(mode, LINNEA.username, `parallel-${i}`)));
+    const statuses = answers.map((a) => a.status).sort();
+    assert.deepEqual(statuses, [200, 200, 200, 200, 200, 429, 429, 429, 429, 429], "the attempt is reserved before the password check, under one lock");
+    for (const a of answers.filter((x) => x.status === 429)) assert.ok(a.text.includes(mode === "fixed" ? LOCKED : FROM_ADDRESS));
+    await trace.next((e) => e["mode"] === mode && String(e["detail"]).endsWith(": 5 of 5"));
+    await assert.rejects(trace.next((e) => e["mode"] === mode && /: [6-9] of 5$/.test(String(e["detail"])), 1500), "never more than five failures");
+  });
+}
+
+test("fixed: a right password does not count as a failure", async () => {
+  for (let i = 1; i <= 4; i++) assert.equal((await guess("fixed", LINNEA.username, `wrong-${i}`)).status, 200, `guess ${i}`);
+  assert.equal((await guess("fixed", LINNEA.username, LINNEA.secret)).status, 303, "the right password, with four failures");
+  assert.equal((await guess("fixed", LINNEA.username, "wrong-5")).status, 200, "the sign-in gave its attempt back: this is failure five");
+  assert.equal((await guess("fixed", LINNEA.username, LINNEA.secret)).status, 429, "now locked");
+});
+
+test("fixed: after a flood of made-up staff IDs, an unknown ID gets the same lock page as a locked real one", async () => {
+  const maja = A07_STAFF.find((s) => s.username === "maja.lindqvist")!;
+  for (let i = 1; i <= 5; i++) await guess("fixed", maja.username, `wrong-${i}`);
+  const lockedReal = await guess("fixed", maja.username, maja.secret);
+  assert.equal(lockedReal.status, 429);
+  const flood = await intranetExec("require '/var/www/src/app.php'; for ($i = 0; $i < 600; $i++) { nordvik_counter_add('brute-force-hydra-fixed', 'junk-' . $i, 900); }");
+  assert.equal(flood.code, 0, flood.stderr);
+  const unknown = await guess("fixed", "nobody.new", "anything");
+  assert.equal(unknown.status, 429, "an ID the counter cannot track counts as locked");
+  assert.equal(unknown.text, lockedReal.text, "so the lock tells real accounts from made-up ones apart in no state");
+  await intranetSignIn(intranetBase(ID, "fixed"), LINNEA.username, LINNEA.secret);
+});
+
 test("a throttled answer is not a hydra hit", async () => {
   // The attacker box's own address is used up first, so every guess hydra makes is refused with
   // 429, the right one included: with a success condition on Location, none of them is a hit.

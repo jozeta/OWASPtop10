@@ -128,23 +128,37 @@ come from:
 $account = static fn (string $staff): string => strtolower($staff);
 ```
 
-and refuses before the password is checked once there are five in 15 minutes:
+and reserves the attempt before the password is checked, refusing once there are five in 15 minutes:
 
 ```php
-$throttle = static fn (Request $req, string $staff): ?Response => nordvik_counter_count($scope, $account($staff), 900) >= 5
-? nordvik_sso_login_page($req, 'This account is locked for 15 minutes after too many failed sign-ins.', 429, false)
+$throttle = static fn (Request $req, string $staff): ?Response => nordvik_counter_reserve($scope, $account($staff), 900, 5, true) === null
+    ? nordvik_sso_login_page($req, 'This account is locked for 15 minutes after too many failed sign-ins.', 429, false)
+    : null;
+```
+
+The right password gives the attempt back, so a sign-in never counts as a failure:
+
+```php
+$passed = static fn (Request $req, string $staff) => nordvik_counter_release($scope, $account($staff));
 ```
 
 - **Limit per account.** Five wrong guesses for `linnea.forsberg` lock that account, from one
   address or from forty. The ID is lowercased, so `Linnea.Forsberg` is the same account.
 - **Check the limit before the password.** A locked account refuses the right password too:
   otherwise the attacker would simply keep guessing and wait for the one answer that is different.
-- **The same page whether or not the account exists.** A made-up staff ID locks the same way, so the
-  lock tells an attacker nothing about who works at Nordvik.
-- **Limit per source as well, from the socket only.** A second, looser limit per address catches one
-  machine trying many accounts (password spraying). Take the address from the
-  connection (`REMOTE_ADDR`), or from `X-Forwarded-For` only when the request came from your own
-  proxy, and then the value your proxy added (the last one), never the first.
+- **Check and count in one step.** Reading the count, checking the password and only then adding the
+  failure is a race: forty guesses sent at once all read "0 failures" and all get a password check.
+  `nordvik_counter_reserve` checks the count and records the attempt under one file lock, before
+  the slow bcrypt check, so at most five guesses are ever checked.
+- **The same page whether or not the account exists.** A made-up staff ID locks the same way. The
+  counter keeps only so many made-up IDs; one it cannot keep counts as locked, so even after a flood
+  of made-up IDs the lock page never tells a real account from a made-up one. Real staff are always
+  counted, so the flood never locks them out.
+- **Advice beyond this fix: limit per source as well, from the socket only.** `fixed.php` limits per
+  account only. A second, looser limit per address (in a counter of its own) catches one machine
+  trying many accounts, which is password spraying. Take the address from the connection
+  (`REMOTE_ADDR`), or from `X-Forwarded-For` only when the request came from your own proxy, and
+  then the value your proxy added (the last one), never the first.
 - **What it costs.** A hard lockout is a denial of service for Linnea: anyone who knows her staff ID
   can lock her out every 15 minutes. Prefer a delay that grows with each failure, tell the owner of
   the account ("someone tried to sign in to your account 40 times"), and require a second factor:
@@ -156,7 +170,7 @@ The diff below is the real change between the vulnerable and the fixed code:
 ## Recap
 
 - A password check that can be asked without limit is a guessing machine: limit failed sign-ins per
-  account, and check the limit before the password.
+  account, and check and count the attempt in one step, before the password.
 - Count per source too, but take the address from the connection; trust a proxy's header only from
   the proxy, and only the value it added.
 - A lockout is a denial of service for the account's owner: prefer growing delays, notify the owner,

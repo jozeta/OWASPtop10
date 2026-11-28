@@ -233,6 +233,58 @@ test("after a flood of 600 junk staff IDs a real staff member signs in, and her 
   }
 });
 
+test("a reservation checks and records an attempt in one step, and a release gives it back", async () => {
+  const code = [
+    "require '/var/www/src/app.php';",
+    "$out = [];",
+    "for ($i = 0; $i < 7; $i++) { $out[] = nordvik_counter_reserve('sso-test-rsv', 'linnea.forsberg', 60, 5, true); }",
+    "nordvik_counter_release('sso-test-rsv', 'linnea.forsberg');",
+    "$out[] = nordvik_counter_count('sso-test-rsv', 'linnea.forsberg', 60);",
+    "$out[] = nordvik_counter_reserve('sso-test-rsv', 'linnea.forsberg', 60, 5, true);",
+    "nordvik_counter_release('sso-test-rsv', 'nobody-ever');",
+    "echo json_encode($out);",
+  ].join(" ");
+  const r = await intranetExec(code);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), [1, 2, 3, 4, 5, null, null, 4, 5], "five reserved, then refused; a release frees one; releasing an unknown key is harmless");
+});
+
+test("beyond the key cap an untracked key is refused where the scope fails closed, and let through (unrecorded) where it fails open", async () => {
+  const code = [
+    "require '/var/www/src/app.php';",
+    "for ($i = 0; $i < 600; $i++) { nordvik_counter_add('sso-test-cap', 'junk-' . $i, 60); }",
+    "echo json_encode([",
+    "nordvik_counter_reserve('sso-test-cap', 'nobody.new', 60, 5, true),",
+    "nordvik_counter_reserve('sso-test-cap', 'nobody.new', 60, 5, false),",
+    "nordvik_counter_reserve('sso-test-cap', 'linnea.forsberg', 60, 5, true),",
+    "nordvik_counter_reserve('sso-test-cap', 'junk-0', 60, 5, true),",
+    "]);",
+  ].join(" ");
+  const r = await intranetExec(code);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), [null, 0, 1, 2], "untracked: refused (closed) or 0 (open); real staff and tracked keys count as ever");
+});
+
+test("the handler's success hook runs only after the right password", async () => {
+  const HOOKED = "/tmp/sso-fixture-hooked.php";
+  const hooked = `<?php return nordvik_sso_handler(
+    fn () => null,
+    function (Request $req, string $staff): void { file_put_contents('/tmp/sso-fixture-hooks.log', "failed $staff\n", FILE_APPEND); },
+    function (Request $req, string $staff): void { file_put_contents('/tmp/sso-fixture-hooks.log', "passed $staff\n", FILE_APPEND); },
+  );`;
+  const w = await intranetExec(`@unlink('/tmp/sso-fixture-hooks.log'); file_put_contents('${HOOKED}', base64_decode('${Buffer.from(hooked).toString("base64")}'));`);
+  assert.equal(w.code, 0, w.stderr);
+  try {
+    const linnea = A07_STAFF.find((s) => s.username === "linnea.forsberg")!;
+    assert.equal((await request("POST", "sso/login", { form: { staff: linnea.username, secret: "wrong" }, file: HOOKED })).status, 200);
+    assert.equal((await request("POST", "sso/login", { form: { staff: linnea.username, secret: linnea.secret }, file: HOOKED })).status, 303);
+    const log = await intranetExec("echo file_get_contents('/tmp/sso-fixture-hooks.log');");
+    assert.equal(log.stdout, "failed linnea.forsberg\npassed linnea.forsberg\n");
+  } finally {
+    await intranetExec(`@unlink('${HOOKED}'); @unlink('/tmp/sso-fixture-hooks.log');`);
+  }
+});
+
 test("the session store gets PHP's garbage collection and a private folder, even one that was there", async () => {
   await clearIntranetTmp();
   const made = await intranetExec(`mkdir('${SESSIONS}', 0777, true); chmod('/tmp/nordvik-sso-sessions', 0777); chmod('${SESSIONS}', 0777);`);

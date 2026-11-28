@@ -282,6 +282,57 @@ function nordvik_counter_add(string $scope, string $key, int $windowSeconds): in
     });
 }
 
+/**
+ * Checks and records an attempt for `$key` in one step, under one lock, so parallel requests can't all
+ * pass a check that only one of them should: with fewer than `$limit` attempts in the last
+ * `$windowSeconds`, it records this one and returns the new count; at the limit it returns null (refuse).
+ * A key the counter can't track (beyond the cap) is refused when `$failClosed`, else let through
+ * unrecorded (0). Account-keyed scopes fail closed: real staff are always tracked, so only made-up IDs
+ * can land there, and then they lock like a real one would. Address-keyed scopes fail open: refusing
+ * would lock out a shared address (the gateway's) for everyone. A correct password gives the attempt
+ * back with nordvik_counter_release.
+ */
+function nordvik_counter_reserve(string $scope, string $key, int $windowSeconds, int $limit, bool $failClosed): ?int
+{
+    $now = round(microtime(true), 3);
+    $since = $now - $windowSeconds;
+    $refused = -1;
+    $count = nordvik_counter_locked($scope, true, static function (array $data) use ($key, $now, $since, $limit, $failClosed, $refused): array {
+        $kept = nordvik_counter_prune($data, $since);
+        $slot = nordvik_counter_slot($kept, $key);
+        if ($slot === null) {
+            return [$failClosed ? $refused : 0, $kept];
+        }
+        $times = $kept[$slot] ?? [];
+        if (count($times) >= $limit) {
+            return [$refused, $kept];
+        }
+        $times[] = $now;
+        $kept[$slot] = array_slice($times, -NORDVIK_COUNTER_HISTORY);
+        return [count($kept[$slot]), $kept];
+    });
+    return $count === $refused ? null : $count;
+}
+
+/** Gives back `$key`'s newest attempt (a reservation that ended in a correct password). */
+function nordvik_counter_release(string $scope, string $key): void
+{
+    nordvik_counter_locked($scope, true, static function (array $data) use ($key): array {
+        $id = nordvik_counter_id($key);
+        if (isset($data[$id]) && is_array($data[$id])) {
+            $times = $data[$id];
+            sort($times);
+            array_pop($times);
+            if ($times === []) {
+                unset($data[$id]);
+            } else {
+                $data[$id] = array_values($times);
+            }
+        }
+        return [0, $data];
+    });
+}
+
 /** `$key`'s failures in the last `$windowSeconds` (0 for a key that is not tracked). */
 function nordvik_counter_count(string $scope, string $key, int $windowSeconds): int
 {
@@ -296,15 +347,17 @@ function nordvik_counter_count(string $scope, string $key, int $windowSeconds): 
 /**
  * The brute-force and spraying modes' whole handler. `$throttle(Request, string $staff): ?Response`
  * runs before the password is checked (a refusal, or null to go on); `$failed(Request, string $staff)`
- * runs after a wrong password. So the mode file is only those two closures, and the Fix is the throttle.
+ * runs after a wrong password, `$passed(Request, string $staff)` after a right one (to give back an
+ * attempt the throttle reserved). So the mode file is only those closures, and the Fix is the throttle.
  *
  * @param Closure(Request, string): ?Response $throttle
  * @param Closure(Request, string): void $failed
+ * @param ?Closure(Request, string): void $passed
  * @return Closure(Request): Response
  */
-function nordvik_sso_handler(Closure $throttle, Closure $failed): Closure
+function nordvik_sso_handler(Closure $throttle, Closure $failed, ?Closure $passed = null): Closure
 {
-    return static function (Request $req) use ($throttle, $failed): Response {
+    return static function (Request $req) use ($throttle, $failed, $passed): Response {
         // A session only for a cookie that names one; the sign-in starts a new one.
         $active = nordvik_sso_resume($req);
         $base = $req->base();
@@ -323,6 +376,9 @@ function nordvik_sso_handler(Closure $throttle, Closure $failed): Closure
                 nordvik_trace($req->variant, $req->mode, 'note', 'wrong password: ' . $who);
                 $failed($req, $name);
                 return nordvik_sso_login_page($req, 'Wrong staff ID or password.');
+            }
+            if ($passed !== null) {
+                $passed($req, $name);
             }
             nordvik_trace($req->variant, $req->mode, 'note', 'signed in: ' . $account['username']);
             if (!$active) {

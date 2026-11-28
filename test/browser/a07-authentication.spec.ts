@@ -190,6 +190,24 @@ const mfaCase = (mode: "vulnerable" | "naive" | "fixed"): TerminalCase => ({
   ...(mode === "naive" ? { absent: ["form"] } : {}),
 });
 
+// mfa-step-skipped: Erik's password in the Victim pane gets the code page; then the attacker's move,
+// straight to a signed-in page. Vulnerable opens My invoices, Naive sends it back to the code but opens
+// Account, and Fixed (no session before the code) sends it to sign in.
+const [SKIP_USER, SKIP_SECRET] = await demoFences("A07/mfa/step-skipped.md", "victim");
+const SKIP_REFUNDS = { selector: "section[aria-label=Refunds]", text: /SE00 1111 2222 3333 4444 5555/ };
+/** `lands`: where the page redirects the frame, when it does (Naive to the code, Fixed to the sign-in). */
+const skipCase = (mode: "vulnerable" | "naive" | "fixed", page: "invoices" | "account", shows: Shows, lands?: string): TerminalCase => ({
+  variant: "mfa-step-skipped",
+  target: "portal",
+  mode,
+  name: page,
+  steps: [
+    { fill: { customer: SKIP_USER!, secret: SKIP_SECRET! }, submit: "button[type=submit]", address: `${ORIGINS.portal}/v/mfa-step-skipped/${mode}/login/code`, shows: CODE_PAGE(6) },
+    { goto: page, shows, ...(lands ? { address: `${ORIGINS.portal}/v/mfa-step-skipped/${mode}/${lands}` } : {}) },
+  ],
+  landing: shows,
+});
+
 /**
  * The A07 lessons, one row per case: the attacker box's commands (`attacker`), the steps in the
  * Victim frame, then the lesson's follow-up fences (`afterwards`). Each lesson adds its rows.
@@ -232,6 +250,11 @@ const CASES: TerminalCase[] = [
   mfaCase("vulnerable"),
   mfaCase("naive"),
   mfaCase("fixed"),
+  skipCase("vulnerable", "invoices", ERIK_IN),
+  skipCase("naive", "invoices", CODE_PAGE(6), "login/code"),
+  skipCase("naive", "account", SKIP_REFUNDS),
+  skipCase("fixed", "invoices", PORTAL_SIGN_IN, "login"),
+  skipCase("fixed", "account", PORTAL_SIGN_IN, "login"),
 ];
 
 // The lessons change portal rows, add codes and tokens, and fill the intranet's failure counters:

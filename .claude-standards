@@ -415,6 +415,21 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   within 15 minutes is refused; only the newest code counts, so a code from an older email is
 #   "wrong" and spends a guess. code.ts lands a right code only while its session is still pending:
 #   a right guess that finishes after a parallel guess ended the sign-in gets the ended page, not 303.
+# - targets/portal/src/variants/mfa-step-skipped/{vulnerable,naive}.ts: the password step starts a
+#   session marked "code pending", and vulnerable's gate admits it on every page (`() => true`), so
+#   the password alone opens the invoices; naive's gate refuses it only on the pages a sign-in lands
+#   on (CODE_PAGES: /invoices and /admin), so Account still opens, as does any spelling of a path
+#   that isn't exactly on the list (A07 mfa-step-skipped, CWE-288). Semgrep (p/default,
+#   --disable-nosem) reports none on these lines, so the nosemgrep comments are bare. two-step.ts is
+#   safe plumbing: a new six-digit code per sign-in mailed to the stored address, five guesses per
+#   code counted in the UPDATE that reads it, a timingSafeEqual compare, the right code used up at
+#   once, only `code` read, no 303 without a pending sign-in, and a refused code-pending session sent
+#   back to the code page. fixed.ts starts no session before the code: a separate pending record
+#   (HttpOnly cookie nordvik_portal_pending on the mode's path, 32 random bytes, in memory, capped at
+#   1000, living as long as the code) that only the code page reads; the session is created with the
+#   right code, and the default gate admits only a session with no step pending. There is no
+#   per-customer cap on codes here (the code-brute-force lesson has it); whoever has the password
+#   can ask for new codes, each with five guesses.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

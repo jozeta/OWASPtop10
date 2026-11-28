@@ -53,6 +53,9 @@ import { vulnerable as resetTokenVulnerable } from "./predictable-reset-token/vu
 import { fixed as mfaBruteFixed } from "./mfa-code-brute-force/fixed.ts";
 import { naive as mfaBruteNaive } from "./mfa-code-brute-force/naive.ts";
 import { vulnerable as mfaBruteVulnerable } from "./mfa-code-brute-force/vulnerable.ts";
+import { fixed as mfaSkipFixed } from "./mfa-step-skipped/fixed.ts";
+import { naive as mfaSkipNaive } from "./mfa-step-skipped/naive.ts";
+import { vulnerable as mfaSkipVulnerable } from "./mfa-step-skipped/vulnerable.ts";
 import { fixed as verticalFixed } from "./vertical-admin-api/fixed.ts";
 import { naive as verticalNaive } from "./vertical-admin-api/naive.ts";
 import { vulnerable as verticalVulnerable } from "./vertical-admin-api/vulnerable.ts";
@@ -89,4 +92,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "session-id-in-url": { vulnerable: sidUrlVulnerable, naive: sidUrlNaive, fixed: sidUrlFixed },
   "predictable-reset-token": { vulnerable: resetTokenVulnerable, naive: resetTokenNaive, fixed: resetTokenFixed },
   "mfa-code-brute-force": { vulnerable: mfaBruteVulnerable, naive: mfaBruteNaive, fixed: mfaBruteFixed },
+  "mfa-step-skipped": { vulnerable: mfaSkipVulnerable, naive: mfaSkipNaive, fixed: mfaSkipFixed },
 };

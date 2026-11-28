@@ -9,7 +9,7 @@ import { ORIGINS, collectorLog } from "../stack/helpers.ts";
  */
 export interface Case {
   variant: string;
-  target: "shop" | "portal";
+  target: "shop" | "portal" | "intranet";
   mode: "vulnerable" | "naive" | "fixed";
   /** Each step runs in the Victim frame: fill fields (by name), click a submit control, or go to a path. */
   steps: Step[];

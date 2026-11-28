@@ -1,0 +1,79 @@
+<?php
+declare(strict_types=1);
+
+// The staff intranet's look: the top bar, the sidebar and the page around a mode's content.
+
+/** The one escaping helper: every value that goes into HTML passes through it. */
+function nordvik_e(string $s): string
+{
+    return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+/**
+ * The intranet's pages, by path under a base: section => [path => label]. The sidebar shows the
+ * Directory, and of these only the page that is open (a lesson's mode mounts one feature page).
+ */
+const NORDVIK_PAGES = [
+    'IT' => ['it/network' => 'Network check', 'it/logs' => 'Log viewer'],
+    'Finance' => ['finance/archive' => 'Invoice archive', 'finance/calculator' => 'Quick calculator'],
+    'Marketing' => ['marketing/letters' => 'Letter templates'],
+];
+
+/** The presenter's origin: pages tell it their address (frame.js) so its address bar shows the real URL. */
+function nordvik_presenter_origin(): string
+{
+    $origin = getenv('PRESENTER_ORIGIN');
+    return $origin === false || $origin === '' ? 'http://127.0.0.1:8080' : $origin;
+}
+
+/** The signed-in employee: ['username', 'name', 'title']. */
+function nordvik_staff(): array
+{
+    static $staff = null;
+    return $staff ??= require '/var/www/data/staff-session.php';
+}
+
+function nordvik_sidebar(string $active, string $base): string
+{
+    $link = static function (string $path, string $label) use ($active, $base): string {
+        $current = $path === $active ? ' aria-current="page"' : '';
+        return '<li><a href="' . nordvik_e($base . $path) . '"' . $current . '>' . nordvik_e($label) . '</a></li>';
+    };
+    $html = '<nav class="sidebar" aria-label="Intranet"><ul>' . $link('', 'Directory') . '</ul>';
+    foreach (NORDVIK_PAGES as $section => $pages) {
+        if (isset($pages[$active])) {
+            $html .= '<h2>' . nordvik_e($section) . '</h2><ul>' . $link($active, $pages[$active]) . '</ul>';
+        }
+    }
+    return $html . '</nav>';
+}
+
+/**
+ * A whole page. `$active` is the open page's path under `$base` ('' for the directory); `$base` is
+ * `/` for the plain intranet or `/v/<variant>/<mode>/` inside a lesson. `$mainHtml` is already escaped.
+ */
+function nordvik_page(string $title, string $active, string $mainHtml, string $base): string
+{
+    $staff = nordvik_staff();
+    return '<!doctype html>
+<html lang="en" data-presenter-origin="' . nordvik_e(nordvik_presenter_origin()) . '">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>' . nordvik_e($title) . ' · Nordvik intranet</title>
+<link rel="stylesheet" href="/nordvik.css">
+<script src="/static/frame.js" defer></script>
+</head>
+<body>
+<header class="top"><a class="brand" href="' . nordvik_e($base) . '">Nordvik intranet</a>'
+        . '<span class="who">Signed in as <strong>' . nordvik_e($staff['username']) . '</strong> · ' . nordvik_e($staff['title']) . '</span></header>
+<div class="layout">
+' . nordvik_sidebar($active, $base) . '
+<main>
+' . $mainHtml . '
+</main>
+</div>
+</body>
+</html>
+';
+}

@@ -4,11 +4,12 @@ FROM php:8.3-apache@sha256:28e8ffe3a7265b554113c252d42f1367edcc7f2d4d925f87c31b8
 COPY targets/intranet/apache-ports.conf /etc/apache2/ports.conf
 COPY targets/intranet/zz-nordvik.conf /etc/apache2/conf-available/zz-nordvik.conf
 RUN sed -i 's/<VirtualHost \*:80>/<VirtualHost *:8080>/' /etc/apache2/sites-available/000-default.conf \
- && a2enmod headers \
+ && a2enmod headers rewrite \
  && a2enconf zz-nordvik
 COPY targets/intranet/php-nordvik.ini /usr/local/etc/php/conf.d/nordvik.ini
 COPY targets/intranet/www /var/www/html
-# Data lives outside the document root so it is never served directly.
+# Application code and data live outside the document root so they are never served directly.
+COPY targets/intranet/src /var/www/src
 COPY targets/intranet/data /var/www/data
 # Run as www-data: no setuid/chown needed, so no capabilities. The pid, lock and run dirs are tmpfs (see docker-compose.yml).
 USER www-data

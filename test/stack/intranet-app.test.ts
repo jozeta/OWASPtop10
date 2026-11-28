@@ -1,0 +1,66 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ORIGINS, compose, getPage } from "./helpers.ts";
+
+// The intranet's plumbing: one front controller, routes per variant and mode, the staff layout,
+// frame.js and the trace helper. Each lesson adds its own stack test.
+
+test("the directory renders in the layout with the presenter origin and frame.js", async () => {
+  const r = await getPage(`${ORIGINS.intranet}/`);
+  assert.equal(r.status, 200);
+  assert.match(r.text, /<html lang="en" data-presenter-origin="http:\/\/127\.0\.0\.1:8080">/);
+  assert.match(r.text, /<script src="\/static\/frame\.js" defer><\/script>/);
+  assert.match(r.text, /Ingrid Sandberg/);
+  assert.match(r.text, /Nordvik intranet/);
+  assert.match(r.text, /henrik\.dahl/);
+  assert.match(r.text, /<nav class="sidebar"/);
+});
+
+test("frame.js is served as JavaScript", async () => {
+  const res = await fetch(`${ORIGINS.intranet}/static/frame.js`);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") ?? "", /javascript/);
+  assert.match(await res.text(), /nordvik:location/);
+});
+
+test("an unknown variant is a 404 page in the layout", async () => {
+  const r = await getPage(`${ORIGINS.intranet}/v/nope/vulnerable/`);
+  assert.equal(r.status, 404);
+  assert.match(r.text, /This page doesn(&#039;|&#39;|')t exist on the intranet\./);
+  assert.match(r.text, /data-presenter-origin=/);
+  assert.match(r.text, /<nav class="sidebar"/);
+});
+
+test("a bad mode is a 404", async () => {
+  const r = await getPage(`${ORIGINS.intranet}/v/x/admin/`);
+  assert.equal(r.status, 404);
+  assert.match(r.text, /This page doesn(&#039;|&#39;|')t exist on the intranet\./);
+});
+
+test("an unknown path outside /v/ is a 404 page in the layout", async () => {
+  const r = await getPage(`${ORIGINS.intranet}/nothing-here`);
+  assert.equal(r.status, 404);
+  assert.match(r.text, /This page doesn(&#039;|&#39;|')t exist on the intranet\./);
+});
+
+test("src and data are never served", async () => {
+  for (const path of ["/src/app.php", "/data/employees.php", "/../src/app.php", "/data/staff-session.php", "/src/variants.php"]) {
+    const r = await getPage(`${ORIGINS.intranet}${path}`);
+    assert.ok(r.status === 403 || r.status === 404, `${path}: ${r.status}`);
+    assert.doesNotMatch(r.text, /<\?php|declare\(strict_types|return \[/, `${path} leaks PHP source`);
+  }
+});
+
+test("the trace helper reaches the presenter (refused while no lesson has the variant)", async () => {
+  const code = `require "/var/www/src/trace.php"; nordvik_trace("cmdi-append","vulnerable","note","probe"); echo "STATUS " . var_export(nordvik_trace_last_status(), true);`;
+  const r = await compose("exec", "-T", "intranet", "php", "-r", code);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.stdout.trim(), "STATUS 400", "the intake answered: unknown variant");
+});
+
+test("the trace helper swallows errors when the presenter can't be reached", async () => {
+  const code = `require "/var/www/src/trace.php"; nordvik_trace("cmdi-append","vulnerable","note","probe"); echo "DONE " . var_export(nordvik_trace_last_status(), true);`;
+  const r = await compose("exec", "-T", "-e", "TRACE_ENDPOINT=http://10.68.0.10:1/api/trace", "intranet", "php", "-r", code);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.stdout.trim(), "DONE NULL");
+});

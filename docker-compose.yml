@@ -244,6 +244,7 @@ services:
       - /var/lock/apache2:uid=33,gid=33,mode=0755
     environment:
       PRESENTER_ORIGIN: http://127.0.0.1:${PRESENTER_PORT:-8080}
+      TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/healthz.php')==='ok'?0:1);"]
       <<: *health

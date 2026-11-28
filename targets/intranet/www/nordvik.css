@@ -1,13 +1,54 @@
-/* Nordvik's apps are light only, like most company sites: in the presenter they must never look like the terminal. */
-:root { --bg: #ffffff; --ink: #1c2321; --muted: #5a6662; --accent: #2f5d4e; --on-accent: #ffffff; --card: #ffffff; --line: #e3e6e3; }
+/* Nordvik's apps are light only, like most company sites: in the presenter they must never look like the terminal.
+   The intranet's accent is Nordvik's green. */
+:root { --bg: #ffffff; --ink: #1c2321; --muted: #5a6662; --accent: #2f5d4e; --accent-soft: #e7f0ec; --on-accent: #ffffff; --card: #ffffff; --soft: #f3f5f4; --line: #e3e6e3; }
+/* Simple and compact: every page fits the presenter's Victim pane without scrolling, so no
+   scrollbars are drawn. The base size follows the frame (vh/vw are the frame's) and every size is in
+   rem, as in the shop and the portal. Controls may be under 44 px in a small frame (see .claude-standards). */
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-header { padding: 16px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
-header a { color: var(--ink); text-decoration: none; }
-.brand { font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-main { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
-h1 { font-size: 1.5rem; margin: 0 0 16px; }
-.table-wrap { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; background: var(--card); border: 1px solid var(--line); }
-th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
-th { color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; }
+html { color-scheme: light; scrollbar-width: none; font-size: clamp(11px, min(5vh, 2.2vw), 18px); }
+html::-webkit-scrollbar { display: none; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--accent); }
+h1 { font-size: 1.2rem; margin: 0 0 .35rem; }
+.muted { color: var(--muted); margin: 0 0 .7rem; }
+
+/* ---- the bar on top and the sidebar ---------------------------------------------------------- */
+.top { display: flex; align-items: center; gap: .8rem; min-height: 2.6rem; padding: 0 max(1rem, env(safe-area-inset-left)); background: var(--accent); color: var(--on-accent); }
+.brand { font-weight: 700; letter-spacing: .04em; color: var(--on-accent); text-decoration: none; }
+.who { margin-left: auto; font-size: .8rem; }
+/* The fixed grid: the sidebar, then the content. */
+.layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); }
+.sidebar { padding: .6rem .6rem .6rem max(.6rem, env(safe-area-inset-left)); border-right: 1px solid var(--line); background: var(--soft); }
+.sidebar h2 { margin: .5rem .5rem .15rem; font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.sidebar ul { list-style: none; margin: 0; padding: 0; }
+.sidebar a { display: flex; align-items: center; min-height: 2rem; padding: 0 .5rem; border-radius: .35rem; color: var(--ink); text-decoration: none; }
+.sidebar a:hover { background: var(--line); }
+.sidebar a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+main { padding: .7rem 1rem; min-width: 0; }
+
+/* ---- the directory --------------------------------------------------------------------------- */
+.people { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem 1rem; }
+/* The name (cut with an ellipsis if it must be) and the extension on one line, the role under them. */
+.people li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: .4rem; padding: .15rem 0; border-bottom: 1px solid var(--line); line-height: 1.3; min-width: 0; }
+.person { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ext { color: var(--muted); font-variant-numeric: tabular-nums; }
+.role { grid-column: 1 / -1; font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- forms and tool output ------------------------------------------------------------------- */
+.row-form { display: flex; flex-wrap: wrap; align-items: end; gap: .45rem .6rem; margin: 0 0 .6rem; }
+.row-form label { flex: 1 1 9rem; }
+label { display: grid; gap: .15rem; font-size: .8rem; font-weight: 600; }
+input, select, textarea { min-height: 2.2rem; padding: .3rem .6rem; border: 1px solid #c4cbc7; border-radius: .35rem; background: var(--card); color: var(--ink); font: inherit; font-size: 1rem; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { display: inline-flex; align-items: center; min-height: 2.2rem; padding: .3rem 1rem; border: 0; border-radius: .35rem; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.alert { margin: 0 0 .6rem; padding: .35rem .7rem; border-radius: .35rem; background: #fbeeec; color: #8a2a1c; }
+/* A tool's real output: at most 14 lines are kept by the server, and the pane never grows past them. */
+.output { margin: 0; padding: .4rem .6rem; max-height: 15.5em; overflow: hidden; border: 1px solid var(--line); border-radius: .35rem; background: var(--soft); font: .75rem/1.1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---- a phone: the sidebar goes above the content --------------------------------------------- */
+@media (max-width: 600px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
+  .people { grid-template-columns: minmax(0, 1fr); }
+  .who { display: none; }
+}

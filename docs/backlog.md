@@ -117,12 +117,6 @@ These are about the portal's password-reset feature.
   - `HEAD` requests get a body.
 - **The resetter's `{all: true}`** also starts containers that were stopped on purpose.
 
-## Targets
-
-- **The intranet doesn't report its address yet.** The shop and the portal load `frame.js` and set
-  `data-presenter-origin`; the intranet doesn't, so its Victim address bar shows only the first
-  URL. Add both with its first lesson, together with real post-exploit pages.
-
 ## Tests
 
 - **The reconnect test fails while a presenter tab is open on a Demo step.** "After the shell is

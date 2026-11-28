@@ -189,8 +189,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   pane (a white browser window with the frame's real address, `data-theme="light"`) never looks
   like the black attacker terminal. Shop pages load `/static/frame.js` and carry
   `<html data-presenter-origin>` so the address bar can follow them; the portal does the same and
-  posts trace events (its sessions are a `nordvik_portal_session` cookie per mode); the intranet gets
-  it with its first lesson (docs/backlog.md), and until then its bar shows the host. Shop sessions are a
+  posts trace events (its sessions are a `nordvik_portal_session` cookie per mode); the intranet does the
+  same from its layout (`targets/intranet/src/layout.php`) and posts trace events with
+  `nordvik_trace()` (`src/trace.php`). Shop sessions are a
   `nordvik_session` cookie scoped to the mode's path (`targets/shop/src/session.ts`); the pages
   an exploit lands on live in `targets/shop/src/account.ts` and are ordinary, safe code.
   No input in a target offers saved or suggested values: forms get `autocomplete="off"`, inputs

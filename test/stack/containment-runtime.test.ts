@@ -185,6 +185,48 @@ test("the victim browser's container reaches the shop and the collector on nordv
   assert.match((await fromVictim("http://10.68.0.20:8000/log.txt")).stdout, /STATUS 200/);
 });
 
+/**
+ * A request from inside the intranet as www-data (the user a shell there would have), with PHP's own
+ * HTTP client and a 3 s timeout: prints STATUS <code> or FAILED.
+ */
+const fromIntranet = (url: string) =>
+  compose(
+    "exec",
+    "-T",
+    "intranet",
+    "php",
+    "-r",
+    `ini_set("default_socket_timeout","3"); $c=stream_context_create(["http"=>["timeout"=>3,"ignore_errors"=>true]]); $r=@file_get_contents(${JSON.stringify(url)},false,$c); if($r===false){echo "FAILED";exit(1);} echo "STATUS ".explode(" ",$http_response_header[0]??"")[1];`,
+  );
+
+test("the intranet, as www-data, reaches no internet, host, front, control or attacker shell", async () => {
+  assert.equal((await compose("exec", "-T", "intranet", "id", "-un")).stdout.trim(), "www-data");
+  for (const url of ["http://1.1.1.1", "http://10.67.0.10:8080/", "http://10.67.0.20:7681/", "http://10.66.0.20:7000/", "http://10.68.0.20:7681/", "http://10.68.0.20:7001/"]) {
+    const r = await fromIntranet(url);
+    assert.notEqual(r.code, 0, `${url} answered: ${r.stdout}`);
+    assert.match(r.stdout, /FAILED/, url);
+  }
+  // A listener on the host, as the intranet's network would see it (see "a target cannot reach a listener on the host").
+  let connections = 0;
+  const server = createServer((s) => {
+    connections++;
+    s.destroy();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "0.0.0.0", resolve));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    for (const host of [await nordvikGateway(), "host.docker.internal"]) {
+      const r = await fromIntranet(`http://${host}:${port}/`);
+      assert.match(r.stdout, /FAILED/, `${host}:${port}: ${r.stdout}`);
+    }
+    assert.equal(connections, 0, "nothing reached the host listener");
+  } finally {
+    server.close();
+  }
+  // Control: the probe does connect where a route exists (the shop on nordvik).
+  assert.match((await fromIntranet("http://10.68.0.11:3000/healthz")).stdout, /STATUS 200/);
+});
+
 interface Inspected {
   Config: { User: string; Labels: Record<string, string> };
   HostConfig: { Memory: number; PidsLimit: number | null; ReadonlyRootfs: boolean; CapAdd: string[] | null; CapDrop: string[] | null; SecurityOpt: string[] | null; PortBindings: Record<string, unknown> | null };

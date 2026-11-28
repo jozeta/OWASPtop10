@@ -131,10 +131,13 @@ test("Henrik is the intranet's staff member, signing in with its staff and secre
 
 test("an attacker link must land on the target's sign-in page under the mode base", () => {
   const b = modeBase(8082, "x", "naive");
-  assert.equal(onSignInPage(b, "http://127.0.0.1:8082/v/x/naive/login?sid=abc123"), true);
-  assert.equal(onSignInPage(b, "http://127.0.0.1:8082/v/x/naive/login"), true);
-  assert.equal(onSignInPage(b, "http://127.0.0.1:8082/v/x/naive/sso/login"), true);
-  assert.equal(onSignInPage(b, "http://127.0.0.1:8082/v/x/naive/sso/login?next=x"), true);
+  // The portal signs in at login, the intranet at sso/login; neither takes the other's page.
+  assert.equal(onSignInPage(b, "http://127.0.0.1:8082/v/x/naive/login?sid=abc123", "portal"), true);
+  assert.equal(onSignInPage(b, "http://127.0.0.1:8082/v/x/naive/login", "portal"), true);
+  assert.equal(onSignInPage(b, "http://127.0.0.1:8082/v/x/naive/sso/login", "intranet"), true);
+  assert.equal(onSignInPage(b, "http://127.0.0.1:8082/v/x/naive/sso/login?next=x", "intranet"), true);
+  assert.equal(onSignInPage(b, "http://127.0.0.1:8082/v/x/naive/sso/login", "portal"), false, "sso/login is not the portal's");
+  assert.equal(onSignInPage(b, "http://127.0.0.1:8082/v/x/naive/login", "intranet"), false, "login is not the intranet's");
   for (const url of [
     "http://127.0.0.1:8091/phish/portal-sid/naive",
     "http://127.0.0.1:8091/v/x/naive/login",
@@ -142,10 +145,16 @@ test("an attacker link must land on the target's sign-in page under the mode bas
     "http://127.0.0.1:8082/v/y/naive/login",
     "http://127.0.0.1:8082/v/x/naive/invoices",
     "http://127.0.0.1:8082/v/x/naive/login/x",
+    "http://127.0.0.1:8082/v/x/naive/loginx",
+    "http://127.0.0.1:8082/v/x/naive/xlogin",
+    "http://127.0.0.1:8082/v/x/naive/ssologin",
+    "http://127.0.0.1:8082/v/x/naive/sso/loginx",
+    "http://127.0.0.1:8082/v/x/naive/sso/login/x",
+    "http://127.0.0.1:8082/v/x/naivelogin",
     "http://localhost:8082/v/x/naive/login",
     "not a url",
   ]) {
-    assert.equal(onSignInPage(b, url), false, url);
+    for (const target of ["portal", "intranet"] as const) assert.equal(onSignInPage(b, url, target), false, `${target} ${url}`);
   }
 });
 

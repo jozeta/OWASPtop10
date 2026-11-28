@@ -111,3 +111,14 @@ test("pagesMatching takes exactly the listed pages that start with a prefix, anc
   assert.equal(pagesOfKind("csrf").source, pagesMatching("csrf/").source, "pagesOfKind is pagesMatching(kind/)");
   assert.doesNotMatch("phish/sso", pagesOfKind("csrf"));
 });
+
+test("pagesMatching cuts only at a name boundary: the name itself, or a longer name after a `-`", () => {
+  // A prefix names whole pages plus their `-` variants: phish/portal takes phish/portal-sid* too.
+  const portal = pagesMatching("phish/portal");
+  for (const yes of ["phish/portal", "phish/portal-sid", "phish/portal-sid-issued"]) assert.match(yes, portal, yes);
+  // A cut in the middle of a name is not a page family: it throws instead of matching.
+  for (const mid of ["phish/ss", "phish/portal-s", "csrf/refund-js", "csrf"]) {
+    assert.throws(() => pagesMatching(mid), /no attacker page/, mid);
+  }
+  assert.match("csrf/refund-json", pagesMatching("csrf/refund"));
+});

@@ -17,7 +17,8 @@ bot and the targets reach it directly on `nordvik`.
   anything else      404
 
 The attacker pages (the A01 CSRF decoys and the phishing look-alike) are fixed files loaded once at
-start; the A07 fixation pages are PAGES entries of kind "redirect", handled in code with no file; a request picks one by an exact (kind, page) key and a mode from MODES, so no request path ever
+start; the A07 fixation pages are PAGES entries of kind "redirect", handled in code with no file. A
+request picks one by an exact (kind, page) key and a mode from MODES, so no request path ever
 reaches the file system. Their placeholders are replaced with constants: {{portal}} (the lesson
 mode's portal base, as the browser reaches it), {{portal_origin}}, {{presenter}} and {{mode}}. The
 gateway lets the presenter frame /csrf/ and /phish/ (they open in the Victim pane); nothing else.
@@ -43,10 +44,10 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 PORT = 8000
 PAGES_DIR = "/opt/pages"
-# (kind, page) -> (file in PAGES_DIR, or "redirect" for a page handled in code, and the variant whose
-# modes it attacks). The keys and
-# PAGE_ROUTE match packages/trace/src/attacker-pages.ts (ATTACKER_PAGES, ATTACKER_PAGE), which the
-# presenter and the victim bot check against; test/unit/attacker-pages.test.ts compares them.
+# (kind, page) -> (file in PAGES_DIR, or "redirect" for a page handled in code; the variant whose
+# modes it attacks). The keys and PAGE_ROUTE match packages/trace/src/attacker-pages.ts
+# (ATTACKER_PAGES, ATTACKER_PAGE), which the presenter and the victim bot check against;
+# test/unit/attacker-pages.test.ts compares them.
 PAGES = {
     ("csrf", "einvoice"): ("csrf-einvoice.html", "csrf-get"),
     ("csrf", "einvoice-quiet"): ("csrf-einvoice-quiet.html", "csrf-get"),
@@ -75,15 +76,15 @@ MAX_VALUE = 2000
 MAX_LOG_BYTES = 1024 * 1024
 LOG_LINES = 200
 LOOT_LINES = 30
-# C0 controls (tab and newlines included), DEL and C1 controls, plus the Unicode line separators.
-# The A07 session fixation ids: the attacker's own picks (portal sid, intranet PHP session id), and the
-# shapes an id the target issued must have before the collector passes it on.
+# The A07 session fixation ids: the attacker's own picks (portal sid, intranet PHP session id),
+# and the shapes an id the target issued must have before the collector passes it on.
 PORTAL_SID = "a7" * 32
 SSO_SID = "fixatedbyattacker7a7a7a7a7a7a7a7"
 SSO_COOKIE = "NORDVIK_SSO"
 ISSUED_SID = re.compile(r"[0-9a-f]{64}")
 ISSUED_SSO = re.compile(r"[A-Za-z0-9,-]{22,128}")
 UPSTREAM_TIMEOUT = 3
+# C0 controls (tab and newlines included), DEL and C1 controls, plus the Unicode line separators.
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f  ]")
 
 KEYLOGGER = """(() => {

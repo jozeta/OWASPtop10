@@ -118,15 +118,21 @@ export function onPortalLogin(portalBase: string, url: string): boolean {
   }
 }
 
+/** Each fixation target's sign-in page, under the mode base. */
+const SIGN_IN_PATHS: Partial<Record<VictimTarget, string>> = { portal: "login", intranet: "sso/login" };
+
 /**
- * Whether `url` is a sign-in page under `base` (`login` or `sso/login`, any query): where an
- * attacker's fixation link must lead before the victim types anything.
+ * Whether `url` is `target`'s sign-in page under `base` (any query): `login` on the portal,
+ * `sso/login` on the intranet. Where an attacker's fixation link must lead before the victim types
+ * anything.
  */
-export function onSignInPage(base: string, url: string): boolean {
+export function onSignInPage(base: string, url: string, target: VictimTarget): boolean {
+  const path = SIGN_IN_PATHS[target];
+  if (path === undefined) return false;
   try {
     const u = new URL(url);
     const b = new URL(base);
-    return u.origin === b.origin && (u.pathname === `${b.pathname}login` || u.pathname === `${b.pathname}sso/login`);
+    return u.origin === b.origin && u.pathname === `${b.pathname}${path}`;
   } catch {
     return false;
   }
@@ -244,7 +250,7 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
     // Checked before anything loads: only a collector page this action allows, for this mode.
     const link = attackerPageUrl(ports.collector, run.path ?? "", run.mode, run.action);
     const res = await page.goto(link);
-    if (!onSignInPage(base, page.url())) throw new RunError(`the link did not lead to the sign-in page → ${oneLine(page.url())}`);
+    if (!onSignInPage(base, page.url(), target)) throw new RunError(`the link did not lead to the sign-in page → ${oneLine(page.url())}`);
     if (!res?.ok()) throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — the ${target}'s login page answered ${res?.status() ?? "nothing"}`);
     await signIn(page, who, true, target);
     checkSignedIn(page, who, target, base, log, true);

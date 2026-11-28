@@ -188,6 +188,10 @@ test("the victim browser's container reaches the shop, the portal, the intranet 
   // The intranet, for Henrik's staff sign-on (its fixed address, the victim's fourth forwarder).
   const intranet = await compose("exec", "-T", "victim", "node", "-e", `fetch("http://10.68.0.13:8080/healthz.php").then(r=>r.text()).then(t=>console.log(t))`);
   assert.equal(intranet.stdout.trim(), "ok", "http://10.68.0.13:8080/healthz.php");
+  // And through that forwarder, as Chromium reaches it: loopback, on the intranet's published port.
+  const forwarded = `http://127.0.0.1:${process.env["INTRANET_PORT"] ?? "8083"}/healthz.php`;
+  const viaForwarder = await compose("exec", "-T", "victim", "node", "-e", `fetch(${JSON.stringify(forwarded)}).then(r=>r.text()).then(t=>console.log(t))`);
+  assert.equal(viaForwarder.stdout.trim(), "ok", forwarded);
 });
 
 /**

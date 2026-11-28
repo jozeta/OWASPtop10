@@ -38,11 +38,16 @@ export function isAttackerPage(text: string): text is AttackerPage {
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
 /**
- * A pattern that matches exactly the collector's pages whose name starts with `prefix`, anchored:
- * `pagesMatching("phish/sso")` takes `phish/sso` and `phish/sso-issued`, and nothing else.
+ * A pattern that matches exactly the collector's pages in the family `prefix` names, anchored. A
+ * family is the page itself plus every page whose name continues it after a `-`, or, for a prefix
+ * ending in `/`, every page of that kind: `pagesMatching("phish/sso")` takes `phish/sso` and
+ * `phish/sso-issued`, and `pagesMatching("phish/portal")` takes `phish/portal-sid*` as well. A
+ * prefix that cuts a name in the middle (`phish/ss`) matches no family and throws.
  */
 export function pagesMatching(prefix: string): RegExp {
-  const pages = ATTACKER_PAGES.filter((p) => p.startsWith(prefix));
+  const inFamily = (p: string) =>
+    prefix.endsWith("/") ? p.startsWith(prefix) : p === prefix || p.startsWith(`${prefix}-`);
+  const pages = ATTACKER_PAGES.filter(inFamily);
   if (pages.length === 0) throw new Error(`no attacker page starts with ${prefix}`);
   return new RegExp(`^(?:${pages.map(escapeRegExp).join("|")})$`);
 }

@@ -7,7 +7,8 @@ import type { Mode } from "./types.ts";
  * `target` is the app the user signs in to. `path` is relative to that target's mode base
  * (`/v/<variant>/<mode>/`), except for `erik-opens-attacker-page` and the `…-follows-attacker-link`
  * actions, where it names one of the collector's pages (`<kind>/<page>`, from ATTACKER_PAGES, opened
- * for the lesson's mode): the csrf decoys, or the A07 fixation links; `null` means the action takes none. A lesson may use an action only when its `target` is the lesson's.
+ * for the lesson's mode): the csrf decoys, or the A07 fixation links; `null` means the action takes
+ * none. A lesson may use an action only when its `target` is the lesson's.
  */
 export const VICTIM_ACTIONS = {
   "admin-reads-support": { who: "admin", target: "shop", label: "The shop's admin opens the support inbox", path: null },

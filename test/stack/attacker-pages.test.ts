@@ -174,7 +174,11 @@ test("the intranet's issued page tosses and logs an id the intranet issued", asy
 });
 
 test("an issued page without a target id is a plain 502 and logs no fixation", async () => {
-  // The session-id-in-url lesson's Fixed mode keeps its session in a cookie, so it issues no sid.
+  // The session-id-in-url lesson's Fixed mode keeps its session in a cookie, so it never issues a
+  // sid: the portal answers its sign-in, but with no sid in a Location for the collector to pass on.
+  const signIn = await fetch(`${ORIGINS.portal}/v/session-id-in-url/fixed/login`, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
+  assert.ok(signIn.status < 500, `the portal answers (${signIn.status})`);
+  assert.doesNotMatch(signIn.headers.get("location") ?? "", /[?&]sid=/, "Fixed issues no sid in a link");
   const res = await get("/phish/portal-sid-issued/fixed");
   assert.equal(res.status, 502);
   assert.equal(await res.text(), "The page could not be loaded.");

@@ -26,7 +26,7 @@ test("the shop home page renders and may only be framed by the presenter", async
   assert.equal(res.status, 200);
   const body = await res.text();
   assert.match(body, /Nordvik/);
-  assert.match(body, /<footer/);
+  assert.match(body, /<nav aria-label="Shop">/);
   assert.match(res.headers.get("content-security-policy") ?? "", /frame-ancestors http:\/\/127\.0\.0\.1:\d+/);
 });
 

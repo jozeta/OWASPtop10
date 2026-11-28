@@ -56,6 +56,33 @@ test.describe("variant page", () => {
     expect(await page.frameLocator("iframe[data-victim]").locator("html").evaluate((el) => getComputedStyle(el).colorScheme)).toBe("light");
   });
 
+  for (const [width, height] of [[1280, 800], [1920, 950]] as const) test(`every page of the demo fits the Victim pane at ${width}×${height}, with nothing to scroll`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${PAGE}?step=2`);
+    // The panel is sticky: scroll it fully into view, as the presenter does on the Demo step.
+    await page.evaluate(() => window.scrollTo(0, document.querySelector(".victim-panel")!.getBoundingClientRect().top + window.scrollY - 16));
+    const frame = page.frameLocator("iframe[data-victim]");
+    const overflow = () => frame.locator("html").evaluate((el) => el.scrollHeight - el.clientHeight);
+    const visit = async (path: string) => {
+      const url = `${ORIGINS.shop}/v/sqli-auth-bypass/vulnerable/${path}`;
+      await page.locator("iframe[data-victim]").evaluate((f, src) => ((f as HTMLIFrameElement).src = src), url);
+      // The new page has loaded and reported itself once the address bar shows it.
+      await expect(page.locator("[data-victim-address]")).toHaveText(url);
+    };
+    await frame.locator("input[name=username]").waitFor();
+    expect(await overflow(), "sign in").toBeLessThanOrEqual(0);
+    await login(page, PAYLOAD);
+    await expect(frame.locator(".greeting")).toHaveText("Welcome back, admin");
+    expect(await overflow(), "dashboard").toBeLessThanOrEqual(0);
+    for (const path of ["admin/orders", "admin/customers", ""]) {
+      await visit(path);
+      expect(await overflow(), path || "shop").toBeLessThanOrEqual(0);
+    }
+    await frame.getByRole("link", { name: "My account" }).click();
+    await expect(frame.locator("h1")).toHaveText("Welcome back, admin");
+    expect(await overflow(), "account").toBeLessThanOrEqual(0);
+  });
+
   test("a forged location message from the page itself does not change the address bar", async ({ page }) => {
     await page.goto(`${PAGE}?step=2`);
     const bar = page.locator("[data-victim-address]");

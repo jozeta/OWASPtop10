@@ -1,5 +1,8 @@
 // Server-rendered views. Every interpolated value goes through the auto-escaping `html` tag:
 // this shop's bug is SQL injection, not cross-site scripting.
+//
+// The shop is shown in the presenter's Victim pane, a frame roughly 700 × 200–300 px, so every page
+// is a simple, compact web app that fits it without scrolling: short lists, one-row forms.
 
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
@@ -24,9 +27,14 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): Safe 
 const presenterOrigin = process.env["PRESENTER_ORIGIN"] ?? "http://127.0.0.1:8080";
 
 const sek = (n: number) => `${new Intl.NumberFormat("en-GB").format(Math.round(n)).replace(/,/g, " ")} SEK`;
-const day = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
+const pad = (n: number) => String(n).padStart(2, "0");
+/** The calendar day as stored: mysql2 reads DATETIME in the process's zone, so use the local fields. */
+const day = (d: Date | string) => {
+  const t = d instanceof Date ? d : new Date(d);
+  return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+};
 
-function page(title: string, bodyClass: string, body: Safe): string {
+function page(title: string, body: Safe): string {
   return html`<!doctype html>
 <html lang="en" data-presenter-origin="${presenterOrigin}">
 <head>
@@ -36,7 +44,7 @@ function page(title: string, bodyClass: string, body: Safe): string {
 <link rel="stylesheet" href="/static/nordvik.css">
 <script src="/static/frame.js" defer></script>
 </head>
-<body class="${bodyClass}">
+<body>
 ${body}
 </body>
 </html>`.value;
@@ -53,22 +61,16 @@ export interface ShopNav {
 function storefront(title: string, nav: ShopNav, body: Safe): string {
   const account = nav.base
     ? nav.user
-      ? html`<a href="${nav.base}/account">${nav.user}</a>`
+      ? html`<a href="${nav.base}/account">My account</a>`
       : html`<a href="${nav.base}/login">Sign in</a>`
     : "";
   return page(
     title,
-    "store",
-    html`<header class="topbar">
-<a class="brand" href="${nav.base}/"><span class="brand-mark" aria-hidden="true"></span>Nordvik</a>
+    html`<header class="bar">
+<a class="brand" href="${nav.base}/">Nordvik</a><span class="tagline">Nordic home goods</span>
 <nav aria-label="Shop"><a href="${nav.base}/">Shop</a>${account}</nav>
 </header>
-<main>${body}</main>
-<footer class="footer">
-<div><strong>Nordvik AB</strong><br>Strandvägen 12, 114 56 Stockholm</div>
-<div>Customer service<br>Weekdays 9–17 · kundservice@nordvik.example</div>
-<div>Free shipping over 500 SEK<br>30-day returns</div>
-</footer>`,
+<main>${body}</main>`,
   );
 }
 
@@ -78,18 +80,16 @@ export interface Product {
   description: string;
 }
 
+/** The storefront shows six products: as many as fit the frame. */
+export const FEATURED = 6;
+
 export const homePage = (products: Product[], nav: ShopNav = { base: "" }): string =>
   storefront(
     "Shop",
     nav,
-    html`<section class="hero">
-<p class="eyebrow">Winter collection</p>
-<h1>Made for long Nordic evenings</h1>
-<p>Wool, birch and linen from small workshops across Sweden and Norway.</p>
-</section>
-<h2 class="section-title">All products</h2>
-<div class="grid">${products.map(
-      (p) => html`<article class="card"><div class="card-img" aria-hidden="true"></div><h3>${p.name}</h3><p>${p.description}</p><span class="price">${sek(p.price_sek)}</span></article>`,
+    html`<h1>Winter favourites</h1>
+<div class="grid">${products.slice(0, FEATURED).map(
+      (p) => html`<article class="card"><h2>${p.name}</h2><span class="price">${sek(p.price_sek)}</span></article>`,
     )}</div>`,
   );
 
@@ -97,22 +97,13 @@ export const loginPage = (nav: ShopNav, message?: string): string =>
   storefront(
     "Sign in",
     nav,
-    html`<div class="auth">
-<section class="auth-card">
-<h1>Sign in</h1>
-<p class="muted">Welcome back to Nordvik. Sign in to see your orders.</p>
-${message ? html`<p class="alert" role="alert">${message}</p>` : ""}
-<form method="post" action="login">
+    html`<h1>Sign in to your account</h1>
+${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="muted">Track your orders and check out faster.</p>`}
+<form method="post" action="login" class="inline-form">
 <label>Username<input name="username" autocomplete="username" required></label>
 <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
 <button type="submit">Sign in</button>
-</form>
-</section>
-<aside class="auth-aside">
-<h2>Member benefits</h2>
-<ul><li>Order history and tracking</li><li>Free shipping over 500 SEK</li><li>Early access to the winter sale</li></ul>
-</aside>
-</div>`,
+</form>`,
   );
 
 export interface Order {
@@ -125,28 +116,23 @@ export interface Order {
   email?: string;
 }
 
-const statusBadge = (s: string) => html`<span class="badge badge-${s.toLowerCase()}">${s}</span>`;
-
 function ordersTable(orders: Order[], withCustomer: boolean): Safe {
-  return html`<div class="table-wrap"><table>
-<thead><tr><th scope="col">Order</th><th scope="col">Date</th>${withCustomer ? html`<th scope="col">Customer</th>` : ""}<th scope="col">Items</th><th scope="col">Status</th><th scope="col" class="num">Total</th></tr></thead>
+  return html`<table>
+<thead><tr><th scope="col">Order</th><th scope="col">Date</th>${withCustomer ? html`<th scope="col">Customer</th>` : ""}<th scope="col">Status</th><th scope="col" class="num">Total</th></tr></thead>
 <tbody>${orders.map(
     (o) =>
-      html`<tr><td>#${10000 + o.id}</td><td class="date">${day(o.placed_at)}</td>${withCustomer ? html`<td>${o.username}<span class="sub">${o.email}</span></td>` : ""}<td>${o.items}</td><td>${statusBadge(o.status)}</td><td class="num">${sek(o.total_sek)}</td></tr>`,
+      html`<tr><td>#${10000 + o.id}</td><td class="nowrap">${day(o.placed_at)}</td>${withCustomer ? html`<td>${o.email}</td>` : ""}<td><span class="badge badge-${o.status.toLowerCase()}">${o.status}</span></td><td class="num">${sek(o.total_sek)}</td></tr>`,
   )}</tbody>
-</table></div>`;
+</table>`;
 }
 
 export const accountPage = (nav: ShopNav & { user: string }, orders: Order[]): string =>
   storefront(
     "My account",
     nav,
-    html`<div class="account-head">
-<div><p class="eyebrow">My account</p><h1>Welcome back, ${nav.user}</h1></div>
-<form method="post" action="${nav.base}/logout"><button type="submit" class="secondary">Sign out</button></form>
-</div>
-<h2 class="section-title">Your orders</h2>
-${orders.length ? ordersTable(orders, false) : html`<p class="muted">No orders yet.</p>`}`,
+    html`<div class="head-row"><h1>Welcome back, ${nav.user}</h1>
+<form method="post" action="${nav.base}/logout"><button type="submit" class="secondary">Sign out</button></form></div>
+${orders.length ? ordersTable(orders.slice(0, 3), false) : html`<p class="muted">No orders yet.</p>`}`,
   );
 
 // ---- back office -------------------------------------------------------------------------------
@@ -154,20 +140,17 @@ ${orders.length ? ordersTable(orders, false) : html`<p class="muted">No orders y
 export type OfficeSection = "dashboard" | "orders" | "customers";
 
 function office(title: string, section: OfficeSection, base: string, user: { username: string; role: string }, body: Safe): string {
-  const link = (s: OfficeSection, href: string, label: string) =>
+  const tab = (s: OfficeSection, href: string, label: string) =>
     html`<a href="${base}${href}"${s === section ? new Safe(' aria-current="page"') : ""}>${label}</a>`;
   return page(
     title,
-    "office",
-    html`<header class="office-bar">
-<a class="brand" href="${base}/admin"><span class="brand-mark" aria-hidden="true"></span>Nordvik <span class="brand-sub">Back office</span></a>
+    html`<header class="bar office-bar">
+<a class="brand" href="${base}/admin">Nordvik</a><span class="tagline">Back office</span>
 <div class="who"><span class="greeting">Welcome back, ${user.username}</span><span class="role">${user.role}</span>
-<form method="post" action="${base}/logout"><button type="submit" class="secondary small">Sign out</button></form></div>
+<form method="post" action="${base}/logout"><button type="submit" class="secondary">Sign out</button></form></div>
 </header>
-<div class="office-body">
-<nav class="side" aria-label="Back office">${link("dashboard", "/admin", "Dashboard")}${link("orders", "/admin/orders", "Orders")}${link("customers", "/admin/customers", "Customers")}<a href="${base}/">View shop</a></nav>
-<main>${body}</main>
-</div>`,
+<nav class="tabs" aria-label="Back office">${tab("dashboard", "/admin", "Dashboard")}${tab("orders", "/admin/orders", "Orders")}${tab("customers", "/admin/customers", "Customers")}<a href="${base}/">View shop</a></nav>
+<main>${body}</main>`,
   );
 }
 
@@ -184,19 +167,26 @@ export const dashboardPage = (base: string, user: { username: string; role: stri
     "dashboard",
     base,
     user,
-    html`<h1>Dashboard</h1>
-<div class="tiles">
-<div class="tile"><span class="tile-label">Revenue</span><span class="tile-value">${sek(stats.revenue)}</span></div>
-<div class="tile"><span class="tile-label">Orders</span><span class="tile-value">${stats.orders}</span></div>
-<div class="tile"><span class="tile-label">Customers</span><span class="tile-value">${stats.customers}</span></div>
-<div class="tile"><span class="tile-label">To ship</span><span class="tile-value">${stats.open}</span></div>
+    html`<div class="stats">
+<div><span class="stat-label">Revenue</span><span class="stat-value">${sek(stats.revenue)}</span></div>
+<div><span class="stat-label">Orders</span><span class="stat-value">${stats.orders}</span></div>
+<div><span class="stat-label">Customers</span><span class="stat-value">${stats.customers}</span></div>
+<div><span class="stat-label">To ship</span><span class="stat-value">${stats.open}</span></div>
 </div>
-<h2 class="section-title">Recent orders</h2>
-${ordersTable(recent, true)}`,
+${ordersTable(recent.slice(0, 3), true)}`,
   );
 
+/** The Orders page lists the latest five: as many as fit the frame. */
+export const ORDERS_SHOWN = 5;
+
 export const ordersPage = (base: string, user: { username: string; role: string }, orders: Order[]): string =>
-  office("Orders", "orders", base, user, html`<h1>Orders</h1>${ordersTable(orders, true)}`);
+  office(
+    "Orders",
+    "orders",
+    base,
+    user,
+    html`${ordersTable(orders.slice(0, ORDERS_SHOWN), true)}<p class="muted small">Latest ${Math.min(ORDERS_SHOWN, orders.length)} of ${orders.length} orders</p>`,
+  );
 
 export interface Customer {
   username: string;
@@ -212,11 +202,7 @@ export const customersPage = (base: string, user: { username: string; role: stri
     "customers",
     base,
     user,
-    html`<h1>Customers</h1>
-<div class="table-wrap"><table>
-<thead><tr><th scope="col">Username</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Spent</th></tr></thead>
-<tbody>${customers.map(
-      (c) => html`<tr><td>${c.username}</td><td>${c.email}</td><td>${c.role}</td><td class="num">${c.orders}</td><td class="num">${sek(c.spent)}</td></tr>`,
-    )}</tbody>
-</table></div>`,
+    html`<ul class="people">${customers.map(
+      (c) => html`<li><span class="person">${c.username}${c.role === "admin" ? html` <span class="role">admin</span>` : ""}</span><span class="email">${c.email}</span></li>`,
+    )}</ul>`,
   );

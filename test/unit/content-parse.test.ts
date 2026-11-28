@@ -107,6 +107,20 @@ test("fences indented by up to three spaces hide ## lines and carry commands", (
   ]);
 });
 
+// Send types one line into the terminal and refuses line breaks, so a two-line command would fail
+// on stage. A multi-step attack is several fences.
+test("an attacker-terminal command must be one line; other targets may span lines", () => {
+  const demo = (fence: string) => ["## What", "## Demo", fence, "## Why", "## Fix", "## Recap"].join("\n");
+  for (const fence of ["```attacker-terminal\nid\nwhoami\n```", "  ~~~ attacker-terminal title\n  id\n  whoami\n  ~~~"]) {
+    assert.throws(
+      () => parseVariant(lesson("vulnerable, fixed", demo(fence)), "t.md"),
+      (e: unknown) => e instanceof ContentError && /attacker-terminal command must be a single line/.test(e.message) && e.message.includes("t.md"),
+      fence,
+    );
+  }
+  assert.equal(parseVariant(lesson("vulnerable, fixed", demo("```victim\na\nb\n```")), "v.md").steps[1]!.commands[0]!.text, "a\nb");
+});
+
 test("a fence closes only with the same character, at least as long, and nothing after it", () => {
   const body = ["## What", "## Demo", "```victim", "a", "~~~", "``", "b", "``` x", "```", "## Why", "## Fix", "## Recap"].join("\n");
   const v = parseVariant(lesson("vulnerable, fixed", body), "g.md");

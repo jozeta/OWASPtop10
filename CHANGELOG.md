@@ -9,8 +9,18 @@ All notable changes to OWASPtop10 are listed here, newest first.
 - **Exploits land where a real app would take you.** The SQL injection login now redirects into the
   shop's back office ("Welcome back, admin", revenue, every order and every customer's email)
   instead of showing a status line. Customers land on My account; Sign out works.
-- **A fuller Nordvik shop:** a storefront with navigation and a footer, a sign-in page with member
-  benefits, real sessions (a cookie per mode), and seeded orders and customers.
+- **A simple, real-feeling Nordvik shop** that fits the Victim pane with no scrollbars: navigation,
+  a one-row sign-in form, a back office with Dashboard, Orders and Customers tabs, real sessions (a
+  cookie per mode), and seeded orders and customers. Its size follows the pane, so it fills the
+  window on a 1080p screen and still fits at 1280 × 800.
+- **Made for a 1080p screen:** the page uses more of a 1920 px wide screen, the Victim pane's head
+  keeps the address on one line, and the trace strip shows about three rows (it scrolls), so the
+  panes keep their height.
+- **The attacker terminal no longer flickers or jumps** when a second tab, a test or a screenshot
+  attaches to it: the smallest open terminal sets the size. Escape and Alt keys are no longer
+  delayed.
+- **Lesson checks:** a terminal command in a lesson must be one line (Send refuses line breaks); the
+  presenter refuses to start otherwise.
 - **The attacker side is two real steps:** `curl` keeps the session cookie from the injected login
   (`303 -> …/admin`), then opens the back office with it.
 - The "Intentionally vulnerable" bar above the header is gone; the warning stays in the README

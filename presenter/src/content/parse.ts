@@ -186,7 +186,12 @@ export function parseVariant(source: string, file: string): Variant {
     if (r.heading !== STEP_NAMES[i]) {
       throw new ContentError(file, `steps out of order: expected "## ${STEP_NAMES[i]}" at position ${i + 1}, found "## ${r.heading}"`);
     }
-    return { name: STEP_NAMES[i]!, markdown: r.lines.join("\n").trim(), commands: extractCommands(r.lines) };
+    const commands = extractCommands(r.lines);
+    // Send types a command without running it and refuses line breaks: one fence, one command.
+    if (commands.some((c) => c.where === "attacker-terminal" && c.text.includes("\n"))) {
+      throw new ContentError(file, `an attacker-terminal command must be a single line (step "${r.heading}"); split a multi-step attack into several fences`);
+    }
+    return { name: STEP_NAMES[i]!, markdown: r.lines.join("\n").trim(), commands };
   });
   return { meta, steps };
 }

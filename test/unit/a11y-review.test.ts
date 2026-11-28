@@ -198,7 +198,7 @@ test("A10: Victim, Attacker and Trace are sibling regions with h2 headings", asy
   assert.deepEqual(regions, [["pane pane-victim", "victim-title"], ["pane pane-attacker", "attacker-title"], ["trace", "trace-title"]]);
   // The Victim pane is a light browser window in both themes, with the frame's address on top.
   assert.match(panel, /<section class="pane pane-victim" data-theme="light"/);
-  assert.match(panel, /<p class="victim-address"><span class="visually-hidden">Address: <\/span><span class="address-url" data-victim-address>http:\/\/127\.0\.0\.1:\d+\/v\/sqli-auth-bypass\/vulnerable\/login<\/span><\/p>/);
+  assert.match(panel, /<\/h2>\s*<p class="victim-address"><span class="lg-sr-only">Address: <\/span><span class="address-url"><span class="address-text" data-victim-address>http:\/\/127\.0\.0\.1:\d+\/v\/sqli-auth-bypass\/vulnerable\/login<\/span><\/span><\/p>/);
   for (const id of ["victim-title", "attacker-title", "trace-title"]) assert.match(body, new RegExp(`<h2 class="[^"]+" id="${id}">`), id);
   assert.doesNotMatch(body, /<h3/);
 });

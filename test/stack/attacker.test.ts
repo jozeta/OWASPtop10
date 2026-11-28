@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { parseVariant } from "../../presenter/src/content/parse.ts";
 import { ORIGINS, compose, imageOf } from "./helpers.ts";
 
 const send = (text: string, origin = ORIGINS.presenter) =>
@@ -146,11 +147,13 @@ test("the attacker box runs as a non-root user", async () => {
 
 test("the attacker can reach the shop and perform the SQL injection login bypass", async () => {
   // The lesson's own two commands, run in the attacker box's shell.
-  const lesson = await readFile(new URL("../../content/A03/sql-injection/auth-bypass.md", import.meta.url), "utf8");
-  const fences = [...lesson.matchAll(/```attacker-terminal\n([\s\S]*?)```/g)].map((m) => m[1]!.trim());
+  // The content parser itself (it refuses multi-line terminal commands), so no fence form is missed.
+  const file = new URL("../../content/A03/sql-injection/auth-bypass.md", import.meta.url);
+  const demo = parseVariant(await readFile(file, "utf8"), file.pathname).steps.find((s) => s.name === "Demo")!;
+  const fences = demo.commands.filter((c) => c.where === "attacker-terminal").map((c) => c.text);
   assert.ok(fences.length >= 2, "the Demo step signs in, then opens the back office with the cookie");
-  for (const f of fences) assert.ok(!f.includes("\n"), `one command per fence, so Send types exactly one: ${f}`);
-  const r = await compose("exec", "-T", "-w", "/home/kali", "attacker", "bash", "-c", fences.join("\n"));
+  // Run from / (read-only here): the jar lives in the home directory, so a `cd` mid-demo doesn't break it.
+  const r = await compose("exec", "-T", "-w", "/", "attacker", "bash", "-c", fences.join("\n"));
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /^303 /m, "the injected login redirects");
   assert.match(r.stdout, /\/v\/sqli-auth-bypass\/vulnerable\/admin/);

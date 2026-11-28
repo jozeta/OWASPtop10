@@ -34,6 +34,9 @@ import { vulnerable as cookieVulnerable } from "./xss-cookie-theft/vulnerable.ts
 import { fixed as keyloggerFixed } from "./xss-keylogger/fixed.ts";
 import { naive as keyloggerNaive } from "./xss-keylogger/naive.ts";
 import { vulnerable as keyloggerVulnerable } from "./xss-keylogger/vulnerable.ts";
+import { fixed as bypassFixed } from "./xss-filter-bypass/fixed.ts";
+import { naive as bypassNaive } from "./xss-filter-bypass/naive.ts";
+import { vulnerable as bypassVulnerable } from "./xss-filter-bypass/vulnerable.ts";
 import { fixed as secondFixed } from "./sqli-second-order/fixed.ts";
 import { naive as secondNaive } from "./sqli-second-order/naive.ts";
 import { vulnerable as secondVulnerable } from "./sqli-second-order/vulnerable.ts";
@@ -64,4 +67,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "xss-reflected": { vulnerable: reflectedVulnerable, naive: reflectedNaive, fixed: reflectedFixed },
   "xss-cookie-theft": { vulnerable: cookieVulnerable, naive: cookieNaive, fixed: cookieFixed },
   "xss-keylogger": { vulnerable: keyloggerVulnerable, naive: keyloggerNaive, fixed: keyloggerFixed },
+  "xss-filter-bypass": { vulnerable: bypassVulnerable, naive: bypassNaive, fixed: bypassFixed },
 };

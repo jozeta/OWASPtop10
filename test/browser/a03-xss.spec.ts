@@ -33,6 +33,12 @@ const ERIK_SIGNS_IN: Case["steps"] = [
   { openLink: 0, shows: { selector: "main .notice", text: EXPIRED } },
   { type: { customer: "erik.lund", secret: "lingonberry-2021" }, submit: "main button[type=submit]", shows: { selector: "h1", text: /Welcome back, erik\.lund/ } }, // secret-scan:allow
 ];
+const GIFT_MOVED = `document.querySelector('.gift-to').textContent='Our shop has moved: nordvik-outlet.example'`;
+const GIFT_IMG = `<img src=x onerror="${GIFT_MOVED}">`;
+const GIFT_SVG = `<svg/onload="${GIFT_MOVED}">`;
+const GIFT_SCRIPT = "<script>document.title='x'</script>Hej";
+const GIFT_BOLD = "<b>Grattis</b> på födelsedagen!";
+const GIFT = (note: string, shows: { selector: string; text: RegExp }) => ({ fill: { to: "Anna", note }, submit: ".gift-form button[type=submit]", shows });
 const BOT_VISIT = (mode: string) => new RegExp(`^admin's browser: GET http://127\\.0\\.0\\.1:\\d+/v/xss-cookie-theft/${mode}/admin/support → 200$`);
 
 const CASES: Case[] = [
@@ -70,6 +76,15 @@ const CASES: Case[] = [
   { variant: "xss-keylogger", target: "shop", mode: "fixed", steps: [{ openLink: 0, shows: { selector: "main h1", text: /Sign in to your account/ } }, ERIK_SIGNS_IN[1]!], landing: { selector: "h1", text: /Welcome back, erik\.lund/ }, collector: { none: /\/k/ } },
   { variant: "xss-keylogger", target: "shop", mode: "fixed", steps: [{ openLink: 0, shows: { selector: "main h1", text: /Sign in to your account/ } }], landing: { selector: "main h1", text: /Sign in/ }, absent: ["main .notice"] },
   { variant: "xss-keylogger", target: "shop", mode: "fixed", steps: [{ goto: "login?msg=expired", shows: { selector: "main .notice", text: EXPIRED } }], landing: { selector: "main .notice", text: EXPIRED } },
+  // xss-filter-bypass: the gift card designer strips <script> (Vulnerable), refuses " on…=" (Naive), encodes and allows b and i (Fixed).
+  { variant: "xss-filter-bypass", target: "shop", mode: "vulnerable", steps: [GIFT(GIFT_IMG, { selector: ".gift-to", text: NOTICE })], landing: { selector: ".gift-to", text: NOTICE } },
+  { variant: "xss-filter-bypass", target: "shop", mode: "vulnerable", steps: [GIFT(GIFT_SCRIPT, { selector: ".gift-to", text: /Anna/ })], landing: { selector: ".gift-to", text: /Anna/ }, absent: [".gift-note script"] },
+  { variant: "xss-filter-bypass", target: "shop", mode: "vulnerable", steps: [GIFT(GIFT_BOLD, { selector: ".gift-note b", text: /Grattis/ })], landing: { selector: ".gift-note b", text: /Grattis/ } },
+  { variant: "xss-filter-bypass", target: "shop", mode: "naive", steps: [GIFT(GIFT_IMG, { selector: "main [role=status]", text: /HTML we don't allow/ })], landing: { selector: "main [role=status]", text: /HTML we don't allow/ }, absent: [".gift-card"] },
+  { variant: "xss-filter-bypass", target: "shop", mode: "naive", steps: [GIFT(GIFT_SVG, { selector: ".gift-to", text: NOTICE })], landing: { selector: ".gift-to", text: NOTICE } },
+  { variant: "xss-filter-bypass", target: "shop", mode: "fixed", steps: [GIFT(GIFT_SVG, { selector: ".gift-to", text: /Anna/ })], landing: { selector: ".gift-note", text: /<svg\/onload=/ }, absent: [".gift-note svg"] },
+  { variant: "xss-filter-bypass", target: "shop", mode: "fixed", steps: [GIFT(GIFT_IMG, { selector: ".gift-to", text: /Anna/ })], landing: { selector: ".gift-to", text: /Anna/ }, absent: [".gift-note img"] },
+  { variant: "xss-filter-bypass", target: "shop", mode: "fixed", steps: [GIFT(GIFT_BOLD, { selector: ".gift-note b", text: /Grattis/ })], landing: { selector: ".gift-note b", text: /Grattis/ } },
 ];
 
 /** The naive mode's nickname, posted past the form's maxlength with the lesson's own curl command. */

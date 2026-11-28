@@ -5,7 +5,8 @@
 // is a simple, compact web app that fits it without scrolling: short lists, one-row forms.
 
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
+/** HTML-encodes `& < > " '`. */
+export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
 
 export class Safe {
   readonly value: string;
@@ -504,12 +505,21 @@ export const supportInboxPage = (nav: ShopNav, user: { username: string; role: s
     )}</tbody></table>`,
   );
 
-/** A gift card: who it is for, the note and the amount; `to` and `note` are rendered by the mode. */
+/** The amounts a gift card can have, in SEK. */
+export const GIFT_AMOUNTS = ["250", "500", "1000"] as const;
+
+/** The gift card designer: a form (recipient, message, amount) and, once one is made, the card; `to` and `note` are rendered by the mode. */
 export const giftcardPage = (nav: ShopNav, card?: { to: Safe; note: Safe; amount: string }, message?: string): string =>
   storefront(
     "Gift card",
     nav,
     html`<h1>Nordvik gift card</h1>
+<form method="get" action="${nav.base}/giftcard" class="gift-form" autocomplete="off">
+<label>To<input name="to" maxlength="40" ${QUIET} required></label>
+<label>Message<input name="note" maxlength="300" ${QUIET} required></label>
+<label>Amount<select name="amount">${GIFT_AMOUNTS.map((a) => html`<option value="${a}">${sek(Number(a))}</option>`)}</select></label>
+<button type="submit">Preview</button>
+</form>
 ${message ? html`<p class="muted" role="status">${message}</p>` : ""}
 ${card
   ? html`<div class="gift-card"><p class="gift-to">${card.to}</p><p class="gift-note">${card.note}</p><p class="gift-amount">${card.amount}</p></div>`

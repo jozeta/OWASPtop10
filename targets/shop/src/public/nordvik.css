@@ -103,10 +103,16 @@ select { min-height: 2.25rem; padding: .2rem .5rem; border: 1px solid #c9cfcb; b
 .inbox th:nth-child(2), .inbox td:nth-child(2) { width: 5rem; }
 .inbox th:nth-child(3), .inbox td:nth-child(3) { width: 6.5rem; }
 .inbox td { padding: .18rem .55rem; }
-.gift-card { display: grid; gap: .1rem; max-width: 22rem; padding: .6rem .9rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--soft); }
-.gift-card p { margin: 0; }
+.gift-form { display: flex; flex-wrap: wrap; align-items: end; gap: .35rem .6rem; margin-bottom: .4rem; }
+.gift-form label { display: grid; gap: .1rem; font-size: .8rem; color: var(--muted); }
+.gift-form input, .gift-form select, .gift-form button { min-height: 2.25rem; }
+.gift-form input[name=to] { width: 8rem; }
+.gift-form input[name=note] { width: 14rem; }
+.gift-card { display: grid; gap: .1rem; max-width: 44rem; padding: .45rem .9rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--soft); }
+.gift-card p { margin: 0; overflow-wrap: anywhere; }
 .gift-to { font-weight: 650; }
-.gift-note { color: var(--muted); }
+.gift-note { color: var(--muted); font-size: .9rem; }
+.gift-note svg { width: 1.4rem; height: 1.4rem; vertical-align: middle; }
 .gift-amount { color: var(--accent); font-weight: 650; }
 
 /* ---- tables ---------------------------------------------------------------------------------- */

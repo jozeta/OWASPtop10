@@ -63,6 +63,15 @@ test("giftcardPage puts the recipient before the note", () => {
   assert.match(out, /class="gift-amount"/);
 });
 
+test("giftcardPage has a quiet form for the recipient, the message and the three amounts", () => {
+  const out = giftcardPage({ base: "/v/x/vulnerable" });
+  assert.match(out, /<form method="get" action="\/v\/x\/vulnerable\/giftcard"/);
+  assert.match(out, /name="to" maxlength="40" autocomplete="off"/);
+  assert.match(out, /name="note" maxlength="300" autocomplete="off"/);
+  assert.deepEqual([...out.matchAll(/<option value="(\d+)">/g)].map((m) => m[1]), ["250", "500", "1000"]);
+  assert.doesNotMatch(out, /class="gift-card"/);
+});
+
 test("the XSS pages render their parts and escape the rest", () => {
   const nav = { base: "/v/x/vulnerable" };
   const product = { name: "Wool", price_sek: 1, description: "d" };

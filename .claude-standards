@@ -52,6 +52,9 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 # - targets/shop/src/variants/xss-keylogger/{vulnerable,naive}.ts: the sign-in page prints the link's `msg`
 #   unencoded above the form (naive adds a CSP with 'unsafe-inline', which blocks only <script src>)
 #   (A03 xss-keylogger, CWE-79). Same marking; fixed.ts is clean (0 findings with --disable-nosem).
+# - targets/shop/src/variants/xss-filter-bypass/{vulnerable,naive}.ts: the gift card message is "cleaned" by
+#   deleting <script> tags and written as HTML (naive also refuses `\son…=`, which `<svg/onload=…>` walks
+#   past) (A03 xss-filter-bypass, CWE-79). Same marking; fixed.ts is clean.
 # - Semgrep check (2026-11-28, semgrep p/default --severity ERROR): 0 findings with the nosemgrep
 #   comments honoured, and 0 findings with --disable-nosem, so every marked line above is a bare
 #   "nosemgrep -- intentional demo vulnerability" (no rule id to name). Re-run it after adding a variant.

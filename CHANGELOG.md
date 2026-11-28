@@ -4,6 +4,13 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A03 XSS filter bypasses on the shop's gift card designer (`xss-filter-bypass`):** the designer
+  previews a card and allows `<b>` and `<i>`, so the shop filters the message instead of encoding it.
+  Vulnerable deletes `<script>` tags, so an `<img onerror>` walks past; the naive fix also refuses an
+  `on…=` attribute after whitespace, and `<svg/onload=…>` (a `/` as the separator) walks past that. The
+  fixed mode encodes everything, allows back exactly `<b>`, `</b>`, `<i>` and `</i>`, and sends a strict
+  CSP; the lesson names DOMPurify and sanitize-html for richer allowlists. The shop's gift card page
+  gains its form (recipient, message, amount).
 - **A03 XSS keylogger through the shop's sign-in notice (`xss-keylogger`):** the sign-in page prints
   the link's `msg` above the form unencoded; the attacker's link loads a keylogger from the collector,
   the victim bot (Erik) signs in key by key, and the lesson's curl signs in with what it typed. The

@@ -46,7 +46,7 @@ test("home lists all ten categories, A03 live, the rest coming soon", async () =
   assert.equal(body.match(/Coming soon/g)?.length, 9);
   assert.ok(body.includes(CATEGORIES[0]!.owaspUrl));
   assert.ok(body.includes(`v${deps.config.version}`));
-  assert.ok(body.includes("Intentionally vulnerable"));
+  assert.ok(!body.includes("Intentionally vulnerable"), "no warning banner on top");
   assert.ok(body.includes("/vendor/lada-glass/2.5.0/lada-glass.css"));
   assert.match(body, /<script type="module" src="\/js\/presenter\/client\/main.js">/);
   assert.ok(!/<script(?![^>]*\bsrc=)/.test(body), "no inline scripts");

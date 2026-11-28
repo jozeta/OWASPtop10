@@ -5,7 +5,7 @@
 // region (A14) and the diff's name (A15).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPublicApp } from "../../presenter/src/app.ts";
@@ -181,9 +181,13 @@ test("A7: the not-running Copy button has a descriptive name", async () => {
   }
 });
 
-test("A9: the vulnerable-on-purpose banner is a named region", async () => {
-  assert.match(await page("/"), /<section class="banner" aria-label="Warning">/);
-  assert.doesNotMatch(await page("/"), /role="note"/);
+test("the page has no warning banner above the header, and the header keeps the top safe area", async () => {
+  const body = await page("/");
+  assert.doesNotMatch(body, /class="banner/);
+  assert.match(body, /<body class="lg">\s*<a class="skip-link"[^>]*>[^<]*<\/a>\s*<header class="site-header">/);
+  const css = await readFile(new URL("../../presenter/public/css/app.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /\.banner\b/);
+  assert.match(css, /\.site-header \{[^}]*padding-top: max\(0\.5rem, env\(safe-area-inset-top\)\)/);
 });
 
 test("A10: Victim, Attacker and Trace are sibling regions with h2 headings", async () => {

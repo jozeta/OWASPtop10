@@ -4,6 +4,9 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- The "Intentionally vulnerable" bar above the header is gone; the warning stays in the README
+  and on the About page.
+
 ## 0.2.0 (2026-11-27)
 
 The foundation: the contained stack, the presenter app and the first live variant.

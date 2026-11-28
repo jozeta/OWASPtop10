@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" data-presenter-origin="{{presenter}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign in · Nordvik</title>
+<link rel="stylesheet" href="{{portal_origin}}/static/nordvik.css">
+<script src="/pages/frame.js" defer></script>
+</head>
+<body>
+<header class="bar">
+<a class="brand" href="{{portal}}/">Nordvik</a><span class="tagline">Customer portal</span>
+<nav aria-label="Portal"><a href="{{portal}}/">Home</a><a href="{{portal}}/login">Sign in</a></nav>
+</header>
+<main><h1>Sign in to the customer portal</h1>
+<p class="alert" role="alert">Your session timed out for security reasons. Please sign in again.</p>
+<form method="post" action="{{mode}}" class="stack-form" autocomplete="off">
+<label>Username<input name="customer" autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other" required></label>
+<label>Password<input name="secret" type="text" class="masked" autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other" required></label>
+<p class="actions"><button type="submit">Sign in</button><a href="{{portal}}/reset">Forgot your password?</a></p>
+</form></main>
+</body>
+</html>

@@ -1,0 +1,111 @@
+import { beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { request } from "node:http";
+import { ORIGINS, clearCollector, collectorLog, inAttacker } from "./helpers.ts";
+
+// The attacker's pages on the collector (attacker/collector.py, attacker/pages), published on 8091:
+// the CSRF decoys and the phishing look-alike of the A01 lessons, and ffuf with its wordlists.
+
+const collector = new URL(ORIGINS.collector);
+const get = (path: string, init: RequestInit = {}) => fetch(`${ORIGINS.collector}${path}`, { redirect: "manual", ...init, signal: AbortSignal.timeout(10_000) });
+
+/** A raw GET, so the path goes out exactly as written (fetch normalises `..`). */
+function raw(path: string): Promise<{ status: number; headers: Record<string, string | string[] | undefined> }> {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: collector.hostname, port: collector.port, path, headers: { host: collector.host }, timeout: 10_000 }, (res) => {
+      res.resume();
+      resolve({ status: res.statusCode ?? 0, headers: res.headers });
+    });
+    req.on("timeout", () => req.destroy(new Error("timed out")));
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+beforeEach(clearCollector);
+
+test("an attacker page is served for a known page and mode, with the portal's mode base", async () => {
+  const res = await get("/csrf/refund/naive");
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "text/html; charset=utf-8");
+  const csp = res.headers.get("content-security-policy") ?? "";
+  assert.match(csp, /default-src 'none'; script-src 'self'; style-src 'self' http:\/\/127\.0\.0\.1:8082; img-src 'self' http:\/\/127\.0\.0\.1:8082; form-action 'self' http:\/\/127\.0\.0\.1:8082; frame-src 'self' http:\/\/127\.0\.0\.1:8082/);
+  const page = await res.text();
+  assert.ok(page.includes('action="http://127.0.0.1:8082/v/csrf-auto-post/naive/account/refund"'), "the mode's refund URL");
+  assert.ok(page.includes(`data-presenter-origin="${ORIGINS.presenter}"`), "the presenter's origin");
+  assert.doesNotMatch(page, /\{\{/, "every placeholder replaced");
+  assert.match(await collectorLog(), /GET \/csrf\/refund\/naive$/m, "logged like any request");
+
+  const phish = await (await get("/phish/portal/fixed")).text();
+  assert.ok(phish.includes('href="http://127.0.0.1:8082/static/nordvik.css"'), "hotlinks the real portal's stylesheet");
+  assert.ok(phish.includes('action="fixed"'), "posts to itself");
+  const einvoice = await (await get("/csrf/einvoice/vulnerable")).text();
+  assert.ok(einvoice.includes('src="http://127.0.0.1:8082/v/csrf-get/vulnerable/account/einvoice?email=billing@nordvik-outlet.example"'));
+  const sharing = await (await get("/csrf/sharing-notoken/fixed")).text();
+  assert.ok(sharing.includes('action="http://127.0.0.1:8082/v/csrf-token-unchecked/fixed/account/sharing"'));
+
+  for (const script of ["/pages/autosubmit.js", "/pages/frame.js"]) {
+    const js = await get(script);
+    assert.equal(js.status, 200, script);
+    assert.match(js.headers.get("content-type") ?? "", /^text\/javascript/, script);
+  }
+});
+
+test("unknown pages, modes and traversal attempts are 404", async () => {
+  // The gateway itself refuses a path that climbs above the root (400); the collector behind it 404s
+  // the same raw path.
+  const traversal = "/csrf/..%2f..%2fetc%2fpasswd/vulnerable";
+  assert.ok([400, 404].includes((await raw(traversal)).status), `${traversal} through the gateway`);
+  const direct = await inAttacker([`curl -s --path-as-is -o /dev/null -w '%{http_code}' 'http://10.68.0.20:8000${traversal}'`]);
+  assert.equal(direct.stdout, "404", `${traversal} at the collector`);
+  for (const path of [
+    "/csrf/nope/vulnerable",
+    "/csrf/refund/admin",
+    "/csrf/..%2fcollector.py/vulnerable",
+    "/csrf/refund",
+    "/csrf/refund/naive/x",
+    "/phish/einvoice/vulnerable",
+    "/csrf/portal/vulnerable",
+    "/pages/csrf-refund.html",
+    "/pages/../collector.py",
+    "/pages/nope.js",
+  ]) {
+    assert.equal((await raw(path)).status, 404, path);
+  }
+});
+
+test("attacker pages may be framed by the presenter, the loot page by nobody", async () => {
+  for (const path of ["/csrf/refund/vulnerable", "/phish/portal/naive", "/csrf/nope/vulnerable"]) {
+    const csp = String((await raw(path)).headers["content-security-policy"] ?? "");
+    assert.match(csp, new RegExp(`frame-ancestors ${ORIGINS.presenter.replaceAll(".", "\\.")}(?![\\w:])`), path);
+    assert.doesNotMatch(csp, /frame-ancestors 'none'/, path);
+  }
+  for (const path of ["/", "/log.txt", "/k.js", "/pages/frame.js", "/csrfx/refund/vulnerable", "/x/csrf/refund/vulnerable"]) {
+    const csp = String((await raw(path)).headers["content-security-policy"] ?? "");
+    assert.match(csp, /frame-ancestors 'none'/, path);
+    assert.doesNotMatch(csp, /frame-ancestors http/, path);
+  }
+});
+
+test("a phishing post is logged and sent back to the real portal", async () => {
+  const res = await get("/phish/portal/vulnerable", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "customer=erik.lund&secret=x",
+  });
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get("location"), "http://127.0.0.1:8082/v/open-redirect/vulnerable/invoices");
+  assert.match(await collectorLog(), /POST \/phish\/portal\/vulnerable customer=erik\.lund&secret=x$/m);
+  assert.equal((await get("/phish/portal/admin", { method: "POST", body: "a=b" })).status, 404, "unknown mode");
+  assert.equal((await get("/csrf/refund/vulnerable", { method: "POST", body: "a=b" })).status, 404, "only the phishing page takes a post");
+});
+
+test("ffuf and the wordlists are on the attacker box", async () => {
+  const r = await inAttacker(["ffuf -V && wc -l /opt/wordlists/months-2021.txt && wc -l < /opt/wordlists/common-paths.txt && stat -c %a /opt/wordlists /opt/wordlists/months-2021.txt /opt/pages /opt/pages/frame.js"]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /ffuf version/i);
+  assert.match(r.stdout, /^12 \/opt\/wordlists\/months-2021\.txt$/m);
+  const lines = r.stdout.trim().split("\n");
+  assert.ok(Number(lines.at(-5)) >= 50, `common-paths has about 60 entries (${lines.at(-5)})`);
+  assert.deepEqual(lines.slice(-4), ["555", "444", "555", "444"], "read-only pages and wordlists");
+});

@@ -308,6 +308,9 @@ services:
       # to start without either (no 0.0.0.0 fallback).
       ATTACKER_BIND: 10.67.0.20
       COLLECTOR_BIND: 10.68.0.20
+      # The collector's attacker pages point at the portal and report to the presenter on these ports.
+      PORTAL_PORT: ${PORTAL_PORT:-8082}
+      PRESENTER_PORT: ${PRESENTER_PORT:-8080}
     networks:
       nordvik:
         # Fixed: the gateway proxies 8091 to this literal address (no DNS, see gateway/nginx.conf).

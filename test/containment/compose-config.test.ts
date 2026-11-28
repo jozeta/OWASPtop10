@@ -155,8 +155,23 @@ test("nginx refuses cross-site requests on 8080, 8090 and 8091, and only the pre
     "the 8080 exception is exactly a cross-site navigate to a document",
   );
   assert.match(serverBlock("8090") ?? "", /add_header Content-Security-Policy "frame-ancestors \$presenter_origin" always;/);
-  // Nothing may frame the collector's loot page, not even the presenter (it is not in its frame-src).
-  assert.match(serverBlock("8091") ?? "", /add_header Content-Security-Policy "frame-ancestors 'none'" always;/);
+  // Nothing may frame the collector's loot page, not even the presenter (it is not in its frame-src):
+  // 'none' is the 8091 server's default, for every path but the attacker pages below.
+  const collector = (serverBlock("8091") ?? "").replace(/#.*$/gm, "");
+  const [collectorServer = ""] = collector.split(/\n\s*location\b/);
+  assert.match(collectorServer, /add_header Content-Security-Policy "frame-ancestors 'none'" always;/, "8091 server-level 'none'");
+  // The one exception (R3): the attacker pages under /csrf/ and /phish/, framable by the presenter only
+  // (the lessons open them in the Victim pane). nginx doesn't inherit add_header into a location that
+  // has its own, so this replaces 'none' there and nowhere else.
+  const locations = [...collector.matchAll(/location\s+([^{]+?)\s*\{([^}]*)\}/g)].map((m) => ({ match: m[1]!, body: m[2]! }));
+  assert.deepEqual(locations.map((l) => l.match).sort(), ["/", "~ ^/(csrf|phish)/"], "8091 has exactly the default and the attacker-pages location");
+  const pagesLoc = locations.find((l) => l.match === "~ ^/(csrf|phish)/")!;
+  assert.match(pagesLoc.body, /^\s*add_header Content-Security-Policy "frame-ancestors \$presenter_origin" always;\s*proxy_pass http:\/\/10\.68\.0\.20:8000;\s*$/, "attacker pages: presenter-only framing, the collector upstream, nothing else");
+  const rootLoc = locations.find((l) => l.match === "/")!;
+  assert.doesNotMatch(rootLoc.body, /add_header/, "8091 location / inherits the server's 'none'");
+  assert.equal((collector.match(/frame-ancestors \$presenter_origin/g) ?? []).length, 1, "the presenter exception appears once on 8091");
+  assert.equal((nginx.match(/location ~ \^\/\(csrf\|phish\)\//g) ?? []).length, 1, "exactly one attacker-pages location in nginx.conf");
+  for (const m of collector.matchAll(/proxy_pass\s+([^;]+);/g)) assert.equal(m[1], "http://10.68.0.20:8000", "every 8091 proxy_pass is the collector");
   assert.match(nginx, /include \/tmp\/presenter-origin\.conf;/);
   const template = readFileSync(new URL("../../gateway/templates/presenter-origin.conf.template", import.meta.url), "utf8");
   assert.match(template, /\$presenter_origin \{\s*default "http:\/\/127\.0\.0\.1:\$\{PRESENTER_PORT\}";/);
@@ -185,7 +200,12 @@ test("fixed addresses", () => {
 
 test("nginx proxies only to literal lab addresses, each the upstream's fixed compose IP, and resolves no names (S1)", () => {
   const targets = [...nginx.matchAll(/^\s*proxy_pass\s+([^;]+);/gm)].map((m) => m[1]!);
-  assert.equal(targets.length, Object.keys(UPSTREAMS).length, "one proxy_pass per server block");
+  // One proxy_pass per server block, except 8091's second one (its attacker-pages location, same upstream).
+  assert.equal(targets.length, Object.keys(UPSTREAMS).length + 1, "one proxy_pass per server block, two on 8091");
+  for (const port of Object.keys(UPSTREAMS)) {
+    const count = (serverBlock(port)?.match(/proxy_pass\s/g) ?? []).length;
+    assert.equal(count, port === "8091" ? 2 : 1, `${port} proxy_pass count`);
+  }
   for (const t of targets) assert.match(t, /^http:\/\/10\.6[678]\.0\.\d{1,3}:\d+$/, `proxy_pass ${t} is a literal 10.6x address`);
   for (const [port, [service, net, upPort]] of Object.entries(UPSTREAMS)) {
     const ip = netEntry(svc(service), net)?.ipv4_address;

@@ -6,7 +6,7 @@ FROM kalilinux/kali-rolling:latest@sha256:69a9a33d98a584a537bd0f7144d20c3b6d23f3
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      ttyd tmux netcat-traditional curl sqlmap python3 iproute2 ca-certificates \
+      ttyd tmux netcat-traditional curl sqlmap ffuf python3 iproute2 ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home --uid 1000 --shell /bin/bash kali
 
@@ -14,7 +14,12 @@ COPY tmux.conf /etc/tmux.conf
 COPY keys.py /opt/keys.py
 COPY collector.py /opt/collector.py
 COPY entrypoint.sh /opt/entrypoint.sh
-RUN chmod 0555 /opt/keys.py /opt/collector.py /opt/entrypoint.sh
+# The collector's attacker pages (the A01 CSRF decoys and phishing look-alike) and ffuf's wordlists:
+# read-only, like the rest of /opt.
+COPY pages /opt/pages
+COPY wordlists /opt/wordlists
+RUN chmod 0555 /opt/keys.py /opt/collector.py /opt/entrypoint.sh /opt/pages /opt/wordlists \
+ && chmod 0444 /opt/pages/* /opt/wordlists/*
 
 USER kali
 WORKDIR /home/kali

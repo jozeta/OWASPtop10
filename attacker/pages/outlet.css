@@ -1,0 +1,19 @@
+/* The CSRF decoys' look: a plain discount shop, light only (it opens in the Victim pane). */
+:root { color-scheme: light; --ink: #1d2a25; --muted: #5d6b65; --line: #e3e7e4; --sale: #b4321f; --soft: #f4f6f4; }
+* { box-sizing: border-box; }
+html { background: #fff; }
+body { margin: 0; color: var(--ink); background: #fff; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.top { display: flex; align-items: baseline; gap: .8rem; padding: .7rem max(1rem, env(safe-area-inset-left)); background: var(--ink); color: #fff; }
+.logo { font-weight: 800; letter-spacing: .04em; }
+.tag { color: #c9d3cf; font-size: .85rem; }
+main { max-width: 40rem; padding: .8rem max(1rem, env(safe-area-inset-left)); }
+h1 { margin: 0 0 .3rem; font-size: 1.25rem; color: var(--sale); }
+.lead { margin: 0 0 .6rem; color: var(--muted); }
+.deals { list-style: none; margin: 0; padding: 0; }
+.deals li { display: flex; gap: .8rem; align-items: baseline; padding: .35rem 0; border-bottom: 1px solid var(--line); }
+.item { flex: 1; font-weight: 600; }
+.was { color: var(--muted); text-decoration: line-through; font-size: .85rem; }
+.now { color: var(--sale); font-weight: 700; font-variant-numeric: tabular-nums; }
+.thanks { margin: .7rem 0 0; padding: .4rem .7rem; border-radius: .4rem; background: var(--soft); }
+.thanks[hidden] { display: none; }
+img[width="1"] { position: absolute; }

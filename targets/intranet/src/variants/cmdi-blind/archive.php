@@ -50,14 +50,31 @@ function cmdi_archive_done(Request $req, string $label, int $status): Response
  * `GET finance/archive/download?file=<label>.tar.gz`: only archive names, only from /tmp/archives, and
  * never a symlink. All three modes share /tmp/archives (lab state: Reset clears it), so an archive made
  * in one mode can be downloaded through another.
+ *
+ * The name is checked once and opened once: lstat says it is a regular file (not a symlink), and the
+ * handle that is read must be that same file (device and inode), so swapping in a symlink between the
+ * check and the open is refused rather than followed.
  */
 function cmdi_archive_download(Request $req): Response
 {
     $file = $req->query['file'] ?? null;
-    if (!is_string($file) || preg_match(CMDI_ARCHIVE_FILE, $file) !== 1 || !is_file(CMDI_ARCHIVE_DIR . '/' . $file) || is_link(CMDI_ARCHIVE_DIR . '/' . $file)) {
+    if (!is_string($file) || preg_match(CMDI_ARCHIVE_FILE, $file) !== 1) {
         return nordvik_not_found($req->base());
     }
-    $body = file_get_contents(CMDI_ARCHIVE_DIR . '/' . $file);
+    $path = CMDI_ARCHIVE_DIR . '/' . $file;
+    $link = @lstat($path);
+    if ($link === false || ($link['mode'] & 0170000) !== 0100000) {
+        return nordvik_not_found($req->base());
+    }
+    $handle = @fopen($path, 'rb');
+    if ($handle === false) {
+        return nordvik_not_found($req->base());
+    }
+    $opened = fstat($handle);
+    $body = $opened !== false && $opened['dev'] === $link['dev'] && $opened['ino'] === $link['ino']
+        ? stream_get_contents($handle)
+        : false;
+    fclose($handle);
     if ($body === false) {
         return nordvik_not_found($req->base());
     }

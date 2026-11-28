@@ -1,7 +1,7 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { gunzipSync } from "node:zlib";
-import { ORIGINS, clearCollector, clearIntranetTmp, collectorLog, demoFences, getPage, inAttacker, intranetExec, postForm, readTrace, timed } from "./helpers.ts";
+import { ORIGINS, clearCollector, clearIntranetTmp, collectorLog, compose, demoFences, getPage, inAttacker, intranetExec, postForm, readTrace, timed } from "./helpers.ts";
 
 // cmdi-blind: Finance's invoice archive pastes the label into `tar -czf /tmp/archives/<label>.tar.gz …`
 // and runs it in a shell. The page says only "ready" or "couldn't create": no command output.
@@ -165,6 +165,15 @@ test("the download refuses a symlink in /tmp/archives", async () => {
   for (const mode of ["vulnerable", "naive", "fixed"]) {
     const r = await getPage(`${ORIGINS.intranet}/v/cmdi-blind/${mode}/finance/archive/download?file=planted.tar.gz`);
     assert.equal(r.status, 404, mode);
+  }
+});
+
+test("the download serves only regular files: a directory or a FIFO with an archive's name is a 404, without hanging", async () => {
+  const planted = await compose("exec", "-T", "intranet", "sh", "-c", "mkdir -p /tmp/archives/dir.tar.gz && mkfifo /tmp/archives/fifo.tar.gz");
+  assert.equal(planted.code, 0, planted.stderr);
+  for (const file of ["dir.tar.gz", "fifo.tar.gz"]) {
+    const r = await getPage(`${ORIGINS.intranet}/v/cmdi-blind/vulnerable/finance/archive/download?file=${file}`);
+    assert.equal(r.status, 404, file);
   }
 });
 

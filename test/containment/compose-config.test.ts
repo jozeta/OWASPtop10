@@ -314,6 +314,19 @@ test("the attacker is non-root and binds the terminal and keys to its front addr
   assert.ok(a.user && !ROOTISH.test(a.user), `attacker user ${a.user}`);
 });
 
+test("the intranet, which runs attacker-chosen commands in its lessons, is bounded: memory, processes and tmpfs sizes", () => {
+  const i = svc("intranet") as Service & { tmpfs?: string[] };
+  assert.equal(String(i.mem_limit), String(256 * 1024 ** 2), "mem_limit 256m");
+  assert.equal(i.pids_limit, 128, "pids_limit 128");
+  const tmpfs = i.tmpfs ?? [];
+  assert.deepEqual(tmpfs.map((t) => t.split(":")[0]).sort(), ["/tmp", "/var/lock/apache2", "/var/run/apache2"]);
+  for (const t of tmpfs) {
+    const options = (t.split(":")[1] ?? "").split(",");
+    assert.ok(options.includes("size=16m"), `${t}: size=16m`);
+    assert.ok(options.some((o) => o.startsWith("mode=")), `${t}: keeps its mode`);
+  }
+});
+
 test("the victim browser is contained like a target: no ports, the default seccomp profile, no shared memory, bounded", () => {
   const v = svc("victim");
   assert.ok(!v.ports?.length, "victim publishes nothing");

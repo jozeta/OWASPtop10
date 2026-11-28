@@ -108,3 +108,21 @@ test("a registered mode whose file does not return a Closure gives the plain 500
   const left = await compose("exec", "-T", "intranet", "test", "-e", "/tmp/not-a-closure.php");
   assert.notEqual(left.code, 0, "the probe file is removed");
 });
+
+test("a handler that throws gives the plain 500 page in the mode's layout, not a bare error", async () => {
+  // A registry passed to nordvik_route, so the real one (read-only in the image) is never touched.
+  const code = [
+    "require '/var/www/src/app.php';",
+    `file_put_contents('/tmp/throws.php', '<?php return static function (Request $req): Response { throw new RuntimeException("probe-boom"); };');`,
+    "try { $r = nordvik_route('/v/probe/fixed/it/network', 'GET', ['probe' => ['fixed' => '/tmp/throws.php']]); } finally { unlink('/tmp/throws.php'); }",
+    'echo $r->status . "\\n" . $r->body;',
+  ].join(" ");
+  const r = await intranetExec(code);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  const [status, ...body] = r.stdout.split("\n");
+  assert.equal(status, "500");
+  const page = body.join("\n");
+  assert.match(page, /Something went wrong/);
+  assert.match(page, /<a class="brand" href="\/v\/probe\/fixed\/">/, "in the mode's layout");
+  assert.doesNotMatch(page, /probe-boom|RuntimeException|Stack trace|#0/);
+});

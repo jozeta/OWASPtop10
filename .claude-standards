@@ -81,9 +81,15 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   the rule. fixed.php has no eval: arith.php is a recursive-descent parser for numbers, + - * /,
 #   brackets, unary minus and per cent (at most 200 characters). calculator.php (the page) is ordinary,
 #   safe code in every mode.
-# - Semgrep check (2026-11-28, semgrep p/default --severity ERROR): 0 findings with the nosemgrep
-#   comments honoured, and 0 findings with --disable-nosem, so every marked line above is a bare
-#   "nosemgrep -- intentional demo vulnerability" (no rule id to name). Re-run it after adding a variant.
+# - Semgrep check (2026-11-28, semgrep 1.185.0 p/default --severity ERROR): 0 findings with the
+#   nosemgrep comments honoured. With --disable-nosem there are 8, all in the intranet's PHP and each on
+#   a line whose comment names that rule: php.lang.security.exec-use.exec-use on the shell_exec lines of
+#   cmdi-append/{vulnerable,naive}.php, the exec lines of cmdi-blind/{vulnerable,naive}.php and the
+#   proc_open lines of both fixed.php files (argument lists, no shell: false positives), and
+#   php.lang.security.eval-use.eval-use on the eval lines of cmdi-eval/{vulnerable,naive}.php. Every other
+#   marked line (all the TypeScript targets, and the PHP lines that build a command) has no matching
+#   rule, so it carries the bare "nosemgrep -- intentional demo vulnerability". Re-run it after adding a
+#   variant.
 # - targets/portal: the portal is ordinary, safe code today (bound parameters, sessions, password
 #   reset); it has no vulnerable files until its paused lessons (sqli-time-blind, sqli-stacked-rce)
 #   are decided. It connects only as its own `portal` role (no superuser pool).

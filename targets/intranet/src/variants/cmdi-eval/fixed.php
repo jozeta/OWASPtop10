@@ -23,6 +23,10 @@ return static function (Request $req): Response {
         nordvik_trace($req->variant, $req->mode, 'note', 'not arithmetic: ' . $expr);
         return cmdi_calculator_page($req, $expr, null, CMDI_CALCULATOR_FAILED);
     }
+    // -0.0 (from `0 * -1`) would print as "-0"; a calculator shows 0.
+    if ($result === '-0') {
+        $result = '0';
+    }
     nordvik_trace($req->variant, $req->mode, 'note', 'arithmetic: ' . $expr . ' = ' . $result . ' (no eval)');
     return cmdi_calculator_page($req, $expr, $result, null);
 };

@@ -266,6 +266,22 @@ test("the victim browser is bounded (1 GiB, 512 processes) and its API listens o
   assert.deepEqual(listeners, ["10.68.0.14:7002"], `listening sockets: ${listeners.join(", ")}`);
 });
 
+test("the intranet is bounded (256 MiB, 128 processes, 16 MiB tmpfs mounts with their modes)", async () => {
+  const [id] = (await compose("ps", "-q", "intranet")).stdout.trim().split("\n").filter(Boolean);
+  assert.ok(id, "the intranet container is running");
+  const [c] = JSON.parse((await run("docker", ["inspect", id])).stdout) as (Inspected & { HostConfig: { Tmpfs: Record<string, string> | null } })[];
+  assert.equal(c!.HostConfig.Memory, 256 * 1024 ** 2, "memory limit");
+  assert.equal(c!.HostConfig.PidsLimit, 128, "process limit");
+  assert.deepEqual(c!.HostConfig.Tmpfs, {
+    "/tmp": "mode=1777,size=16m",
+    "/var/run/apache2": "uid=33,gid=33,mode=0755,size=16m",
+    "/var/lock/apache2": "uid=33,gid=33,mode=0755,size=16m",
+  });
+  // The kernel's view: /tmp really is 16 MiB.
+  const df = await compose("exec", "-T", "intranet", "df", "-k", "--output=size", "/tmp");
+  assert.equal(df.stdout.trim().split("\n").at(-1)?.trim(), String(16 * 1024), df.stdout);
+});
+
 test("the gateway publishes only on 127.0.0.1", async () => {
   const r = await compose("port", "gateway", "8080");
   assert.equal(r.stdout.trim(), "127.0.0.1:8080");

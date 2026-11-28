@@ -20,6 +20,11 @@ All notable changes to OWASPtop10 are listed here, newest first.
 - **`iputils-ping` in the intranet image:** the Network check needs a real `ping`, and the PHP image has
   none. The setuid bit and file capability are removed, so it pings through unprivileged ICMP datagram
   sockets and the container's `cap_drop: [ALL]` stays as it is.
+- **The intranet is bounded:** its lessons run attacker-chosen commands, so it gets a 256 MB memory
+  limit, 128 processes and 16 MB on each `tmpfs` mount (the containment tests check all three).
+  A handler error is the intranet's plain error page; a NUL byte in the Network check's host is a
+  "couldn't check" message instead of an empty 500; the calculator shows `0`, not `-0`; and the
+  archive download opens a file once and checks that what it reads is the file it checked.
 - **Paused for the owner:** the SSTI lesson (`ssti-twig`) and the reverse-shell lesson
   (`cmdi-reverse-shell`) are not built yet; see docs/backlog.md.
 - **The attacker's collector:** `attacker/collector.py` listens on the attacker box (`10.68.0.20:8000`

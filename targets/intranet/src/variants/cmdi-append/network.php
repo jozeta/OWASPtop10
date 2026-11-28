@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 const CMDI_NETWORK_PATH = 'it/network';
 const CMDI_NETWORK_LINES = 14;
+const CMDI_NETWORK_FAILED = "We couldn't check that host.";
 
 /** The hosts IT checks most: name => address. */
 const CMDI_KNOWN_HOSTS = ['Shop' => '10.68.0.11', 'Customer portal' => '10.68.0.12', 'Mail relay' => '10.68.0.13'];

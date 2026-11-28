@@ -10,6 +10,7 @@ const ping = (mode: string, host: string) => getQuery(page(mode), { host });
 const UID = "uid=33(www-data) gid=33(www-data) groups=33(www-data)";
 const REFUSED_NAIVE = /That host name contains characters we don(&#039;|')t allow\./;
 const REFUSED_FIXED = "Enter a host name or an IPv4 address.";
+const UNCHECKABLE = /We couldn(&#039;|')t check that host\./;
 const REPLIES = /64 bytes from 10\.68\.0\.11: icmp_seq=1[\s\S]*64 bytes from 10\.68\.0\.11: icmp_seq=2/;
 
 /** ping's error for a name it can't resolve: on the internal network Docker's DNS can't forward the lookup. */
@@ -102,6 +103,16 @@ test("fixed: validation refuses every payload and ping runs without a shell", as
   const ok = await ping("fixed", "10.68.0.11");
   assert.match(ok.text, REPLIES);
   await readTrace("cmdi-append", (e) => e["kind"] === "shell" && e["mode"] === "fixed" && e["detail"] === "ping -c 2 -W 1 -- 10.68.0.11 (no shell)");
+});
+
+test("vulnerable and naive: a host with a NUL byte is the Network check page with a message, not a bare 500", async () => {
+  for (const mode of ["vulnerable", "naive"]) {
+    const r = await ping(mode, "10.68.0.11\0; id");
+    assert.equal(r.status, 400, mode);
+    assert.match(r.text, /<h1>Network check<\/h1>/, mode);
+    assert.match(r.text, UNCHECKABLE, mode);
+    assert.doesNotMatch(r.text, /uid=|class="output"/, mode);
+  }
 });
 
 test("the output is escaped and keeps only the last 14 lines", async () => {

@@ -120,5 +120,10 @@ function nordvik_route(string $uri, string $method, ?array $variants = null): Re
     if ($handler === null) {
         return nordvik_server_error($base);
     }
-    return $handler(new Request($variant, $mode, $rest, $method, $query, $form));
+    // An error in a handler is the plain error page, never PHP's own output.
+    try {
+        return $handler(new Request($variant, $mode, $rest, $method, $query, $form));
+    } catch (\Throwable) {
+        return nordvik_server_error($base);
+    }
 }

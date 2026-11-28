@@ -112,7 +112,9 @@ checks both a listener on the test machine and one in the Docker host's network 
 - **Command injection on the intranet.** The intranet's command injection lessons run shell commands
   and PHP code as `www-data` in a read-only container with `cap_drop: [ALL]`, `no-new-privileges` and
   `tmpfs` scratch, on `nordvik` only (no internet, no host route). `ping` has no setuid bit or file
-  capability: it uses unprivileged ICMP datagram sockets, so no capability was added for it. A
+  capability: it uses unprivileged ICMP datagram sockets, so no capability was added for it. Because
+  the attacker picks the commands, the container is also bounded: 256 MB of memory, 128 processes and
+  16 MB on each `tmpfs` mount, so a fork bomb, a memory hog or a filled `/tmp` stays inside it. A
   payload can reach the other `nordvik` containers and the attacker's collector, as the lessons intend,
   and nothing else.
 - **Gateway → upstreams.** nginx proxies only to literal fixed addresses (presenter `10.67.0.10`,

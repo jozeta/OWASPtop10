@@ -238,10 +238,14 @@ services:
       nordvik:
         # Fixed: the gateway proxies to this literal address (no DNS, see gateway/nginx.conf).
         ipv4_address: 10.68.0.13
+    # Its lessons run attacker-chosen commands, so memory, processes and scratch space are bounded:
+    # a fork bomb or a filled /tmp stays inside this container (SECURITY.md).
     tmpfs:
-      - /tmp:mode=1777
-      - /var/run/apache2:uid=33,gid=33,mode=0755
-      - /var/lock/apache2:uid=33,gid=33,mode=0755
+      - /tmp:mode=1777,size=16m
+      - /var/run/apache2:uid=33,gid=33,mode=0755,size=16m
+      - /var/lock/apache2:uid=33,gid=33,mode=0755,size=16m
+    mem_limit: 256m
+    pids_limit: 128
     environment:
       PRESENTER_ORIGIN: http://127.0.0.1:${PRESENTER_PORT:-8080}
       TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace

@@ -92,6 +92,8 @@ test("fixed: arithmetic still works", async () => {
     ["-3 * 2", "= -6"],
     ["200 * 25%", "= 50"],
     ["412 * 2.5", "= 1030"],
+    ["0*-1", "= 0"],
+    ["-0", "= 0"],
     ["1/0", null],
   ];
   for (const [expr, want] of cases) {

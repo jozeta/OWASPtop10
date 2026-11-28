@@ -12,6 +12,10 @@ return static function (Request $req): Response {
     if (!is_string($host)) {
         return cmdi_network_page($req, null, null);
     }
+    // Input hygiene, not the flaw: a NUL byte makes shell_exec() throw, and the page would be a bare 500.
+    if (str_contains($host, "\0")) {
+        return cmdi_network_page($req, null, CMDI_NETWORK_FAILED);
+    }
     $command = 'ping -c 2 -W 1 ' . $host . ' 2>&1'; // nosemgrep -- intentional demo vulnerability
     nordvik_trace($req->variant, $req->mode, 'shell', $command);
     $output = shell_exec($command); // nosemgrep: php.lang.security.exec-use.exec-use -- intentional demo vulnerability

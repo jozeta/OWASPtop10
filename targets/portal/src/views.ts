@@ -59,7 +59,23 @@ export interface PortalNav {
   user?: { username: string; role: string };
   /** Extra header links (a lesson's own pages), shown after Home. */
   links?: Array<{ href: string; label: string }>;
+  /** A query parameter (`sid=<64 hex>`) for a session carried in the URL: every in-portal link and form gets it. */
+  carry?: string;
 }
+
+/**
+ * `href` with `carry` appended as a query parameter (before any `#fragment`). A link to another origin
+ * (a scheme, or `//host`) never gets it, and without `carry` the href is unchanged.
+ */
+export function withCarry(href: string, carry: string | undefined): string {
+  if (!carry || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) return href;
+  const hash = href.indexOf("#");
+  const [path, fragment] = hash < 0 ? [href, ""] : [href.slice(0, hash), href.slice(hash)];
+  return `${path}${path.includes("?") ? "&" : "?"}${carry}${fragment}`;
+}
+
+/** `withCarry` for this nav: an in-portal href or form action. */
+const at = (nav: PortalNav, href: string): string => withCarry(href, nav.carry);
 
 /**
  * A page in the portal's layout: the header bar with the nav, and `body` as its main content.
@@ -69,14 +85,14 @@ export interface PortalNav {
 export function portal(title: string, nav: PortalNav, body: Safe, main: { customer?: number; role?: string; csrf?: string } = {}): string {
   const account = nav.base
     ? nav.user
-      ? html`<a href="${nav.base}/${nav.user.role === "admin" ? "admin" : "invoices"}">${nav.user.role === "admin" ? "Back office" : "My invoices"}</a>`
-      : html`<a href="${nav.base}/login">Sign in</a>`
+      ? html`<a href="${at(nav, `${nav.base}/${nav.user.role === "admin" ? "admin" : "invoices"}`)}">${nav.user.role === "admin" ? "Back office" : "My invoices"}</a>`
+      : html`<a href="${at(nav, `${nav.base}/login`)}">Sign in</a>`
     : "";
   return page(
     title,
     html`<header class="bar">
-<a class="brand" href="${nav.base}/">Nordvik</a><span class="tagline">Customer portal</span>
-<nav aria-label="Portal"><a href="${nav.base}/">Home</a>${(nav.links ?? []).map((l) => html`<a href="${l.href}">${l.label}</a>`)}${account}</nav>
+<a class="brand" href="${at(nav, `${nav.base}/`)}">Nordvik</a><span class="tagline">Customer portal</span>
+<nav aria-label="Portal"><a href="${at(nav, `${nav.base}/`)}">Home</a>${(nav.links ?? []).map((l) => html`<a href="${at(nav, l.href)}">${l.label}</a>`)}${account}</nav>
 </header>
 <main${main.customer === undefined ? "" : html` data-customer="${main.customer}"`}${main.role === undefined ? "" : html` data-role="${main.role}"`}${main.csrf === undefined ? "" : html` data-csrf="${main.csrf}"`}>${body}</main>`,
   );
@@ -92,7 +108,7 @@ ${
   nav.base
     ? nav.user
       ? ""
-      : html`<p class="actions"><a class="button" href="${nav.base}/login">Sign in</a><a href="${nav.base}/reset">Forgot your password?</a></p>`
+      : html`<p class="actions"><a class="button" href="${at(nav, `${nav.base}/login`)}">Sign in</a><a href="${at(nav, `${nav.base}/reset`)}">Forgot your password?</a></p>`
     : ""
 }`,
   );
@@ -110,40 +126,54 @@ export const FIELD_ADDRESS = "address";
 export const FIELD_CODE = "code";
 export const QUIET = new Safe('autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other"');
 
-/** The sign-in page. `next` (from `?next=`) rides along in a hidden field; what it does is up to the mode's `loginNext`. */
-export const loginPage = (nav: PortalNav, message?: string, next = ""): string =>
+/**
+ * The sign-in page. `next` (from `?next=`) rides along in a hidden field; what it does is up to the
+ * mode's `loginNext`. `extra` is a lesson's own fields inside the form (a remember-me box, a form
+ * token). With `form` false the page has no form (and so no hidden field), only a "Try again" link.
+ */
+export const loginPage = (nav: PortalNav, message?: string, next = "", extra: Safe | string = "", form = true): string =>
   portal(
     "Sign in",
     nav,
     html`<h1>Sign in to the customer portal</h1>
 ${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="muted">See your invoices and what is still open.</p>`}
-<form method="post" action="login" class="stack-form" autocomplete="off">
+${
+  form
+    ? html`<form method="post" action="${at(nav, "login")}" class="stack-form" autocomplete="off">
 <input type="hidden" name="next" value="${next}">
 <label>Username<input name="${FIELD_USER}" ${QUIET} required></label>
-<label>Password<input name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>
-<p class="actions"><button type="submit">Sign in</button><a href="reset">Forgot your password?</a></p>
-</form>`,
+<label>Password<input name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>${extra}
+<p class="actions"><button type="submit">Sign in</button><a href="${at(nav, "reset")}">Forgot your password?</a></p>
+</form>`
+    : html`<p class="actions"><a class="button" href="${at(nav, `${nav.base}/login`)}">Try again</a><a href="${at(nav, `${nav.base}/reset`)}">Forgot your password?</a></p>`
+}`,
   );
 
-/** The reset page's state: ask for a code, enter it, or done. `message` is an error for the code form. */
-export type ResetState = { stage: "ask" } | { stage: "code"; address: string; message?: string } | { stage: "done" };
+/**
+ * The reset page's state: ask for a code, enter it, or done. `message` is an error for the code form;
+ * `notice` replaces the default status line (a mode's own answer to a request for a code).
+ */
+export type ResetState = { stage: "ask"; notice?: string } | { stage: "code"; address: string; message?: string; notice?: string } | { stage: "done" };
+
+/** The neutral answer to a request for a code: the same whether or not the address is registered. */
+export const resetNotice = (address: string): string => `If ${address} is registered, we have sent a 6-digit code to it. It is valid for 15 minutes.`;
 
 export const resetPage = (nav: PortalNav, state: ResetState): string =>
   portal(
     "Reset your password",
     nav,
     state.stage === "done"
-      ? html`<h1>Reset your password</h1><p class="notice" role="status">Your password has been changed. Anyone signed in with the old one has been signed out.</p><p><a class="button" href="login">Sign in</a></p>`
+      ? html`<h1>Reset your password</h1><p class="notice" role="status">Your password has been changed. Anyone signed in with the old one has been signed out.</p><p><a class="button" href="${at(nav, "login")}">Sign in</a></p>`
       : state.stage === "ask"
         ? html`<h1>Reset your password</h1>
-<p class="muted">We send a 6-digit code to the address on your account.</p>
-<form method="post" action="reset" class="row-form" autocomplete="off">
+${state.notice ? html`<p class="notice" role="status">${state.notice}</p>` : html`<p class="muted">We send a 6-digit code to the address on your account.</p>`}
+<form method="post" action="${at(nav, "reset")}" class="row-form" autocomplete="off">
 <label>Email address<input name="${FIELD_ADDRESS}" ${QUIET} required></label>
 <button type="submit">Send code</button>
 </form>`
         : html`<h1>Reset your password</h1>
-${state.message ? html`<p class="alert" role="alert">${state.message}</p>` : html`<p class="notice" role="status">If ${state.address} is registered, we have sent a 6-digit code to it. It is valid for 15 minutes.</p>`}
-<form method="post" action="reset" class="row-form" autocomplete="off">
+${state.message ? html`<p class="alert" role="alert">${state.message}</p>` : html`<p class="notice" role="status">${state.notice ?? resetNotice(state.address)}</p>`}
+<form method="post" action="${at(nav, "reset")}" class="row-form" autocomplete="off">
 <label>Email address<input name="${FIELD_ADDRESS}" value="${state.address}" ${QUIET} required></label>
 <label>Code<input name="${FIELD_CODE}" inputmode="numeric" maxlength="6" ${QUIET} required></label>
 <label>New password<input name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>
@@ -194,10 +224,10 @@ export const invoicesPage = (nav: PortalNav & { user: { username: string; role: 
     "My invoices",
     nav,
     html`<div class="head-row"><h1>Welcome back, ${nav.user.username}</h1>
-<form method="post" action="${nav.base}/logout"><button type="submit" class="secondary">Sign out</button></form></div>
+<form method="post" action="${at(nav, `${nav.base}/logout`)}"><button type="submit" class="secondary">Sign out</button></form></div>
 ${
   invoices.length
-    ? html`${invoicesTable(invoices, opts)}${total > INVOICES_SHOWN ? html`<p class="muted small">Latest ${INVOICES_SHOWN} of ${total} invoices</p>` : ""}`
+    ? html`${invoicesTable(invoices, opts.linkTo ? { ...opts, linkTo: (i) => at(nav, opts.linkTo!(i)) } : opts)}${total > INVOICES_SHOWN ? html`<p class="muted small">Latest ${INVOICES_SHOWN} of ${total} invoices</p>` : ""}`
     : html`<p class="muted">No invoices yet.</p>`
 }${opts.script ? html`
 <script src="${nav.base}/${opts.script}" defer></script>` : ""}`,
@@ -211,7 +241,7 @@ export const notFoundPage = (nav: PortalNav): string =>
     nav,
     html`<h1>Page not found</h1>
 <p class="muted">We couldn't find that page. Check the address, or start again from the home page.</p>
-<p><a class="button" href="${nav.base}/">Go to the home page</a></p>`,
+<p><a class="button" href="${at(nav, `${nav.base}/`)}">Go to the home page</a></p>`,
   );
 
 export interface OfficeStats {
@@ -232,9 +262,9 @@ export const CUSTOMERS_SHOWN = 6;
 /** The back office's header bar: the brand, a lesson's back-office pages (`links`, hrefs as given) and who is signed in. */
 export const officeBar = (nav: PortalNav & { user: { username: string; role: string } }, links: Array<{ href: string; label: string }> = []): Safe =>
   html`<header class="bar">
-<a class="brand" href="${nav.base}/admin">Nordvik</a><span class="tagline">Portal back office</span>
-${links.length ? html`<nav aria-label="Back office">${links.map((l) => html`<a href="${l.href}">${l.label}</a>`)}</nav>` : ""}<div class="who"><span class="greeting">Welcome back, ${nav.user.username}</span><span class="role">${nav.user.role}</span>
-<form method="post" action="${nav.base}/logout"><button type="submit" class="secondary">Sign out</button></form></div>
+<a class="brand" href="${at(nav, `${nav.base}/admin`)}">Nordvik</a><span class="tagline">Portal back office</span>
+${links.length ? html`<nav aria-label="Back office">${links.map((l) => html`<a href="${at(nav, l.href)}">${l.label}</a>`)}</nav>` : ""}<div class="who"><span class="greeting">Welcome back, ${nav.user.username}</span><span class="role">${nav.user.role}</span>
+<form method="post" action="${at(nav, `${nav.base}/logout`)}"><button type="submit" class="secondary">Sign out</button></form></div>
 </header>`;
 
 export const adminPage = (

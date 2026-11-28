@@ -227,6 +227,22 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   The vulnerable `allow` is `!!user` and the vulnerable `served` returns the whole menu; both are
 #   marked in the mode files, not in export.ts (safe plumbing).
 #
+# A07 (Identification and Authentication Failures):
+# - targets/portal/src/{account,session,views,mailer,mfa}.ts are the A07 lessons' shared plumbing and
+#   ordinary, safe code in every mode. account.ts's seams (signIn, gate, transport, builtin,
+#   loginFields, resetNotice) default to today's safe behaviour; a lesson's flaw is what its mode files
+#   pass in, so the diff shows it. LOGIN_SQL is unchanged (the A01 lessons quote it); check() adds the
+#   email by id. session.ts adds anonymous sessions, adopt/issued/promote and the SessionTransport
+#   (the cookie by default; a URL `carry` the views append to in-portal links only, never to another
+#   origin). mfa.ts stores sign-in codes per mode (`scope` = `<variant>/<mode>`).
+# - targets/portal/src/mailer.ts posts to the mail catcher (MAIL_URL), which trusts any mail from the
+#   portal's address, so the portal must never be a relay: `to` is always the customer's stored email
+#   from the database (the built-in reset takes it from the INSERT's RETURNING, the MFA code from the
+#   signed-in customer's row), never request input. test/unit/portal-signin.test.ts checks that a
+#   request's address is not used. It awaits the post (1 s timeout) and never throws.
+# - targets/portal/db/init.sql: mfa_codes, reset_tokens (SELECT, INSERT, UPDATE: used up, never
+#   deleted) and remember_tokens (SELECT, INSERT, DELETE) for the `portal` role; empty in the seed.
+#
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64
 #   and amd64); Dependabot bumps it monthly. Its apt packages (ttyd, tmux, sqlmap, curl, netcat)

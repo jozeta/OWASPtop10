@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
+import { MAILBOXES } from "../../mail/src/mailboxes.ts";
 import { parseVariant } from "../../presenter/src/content/parse.ts";
 
 const run = promisify(execFile);
@@ -184,6 +185,52 @@ DELETE FROM customer_settings;
 INSERT INTO customer_settings (customer_id, einvoice_email, refund_iban) VALUES ${settings};
 COMMIT;`);
 }
+
+/** The customers' Fjordpost mailboxes and their demo passwords (address → secret), as the mail service holds them. */
+export const A07_MAILBOXES: Readonly<Record<string, string>> = MAILBOXES;
+
+/**
+ * resetA01Portal, then empties what the A07 lessons add: sign-in codes, reset links, remember-me
+ * tokens and reset codes. It runs as `postgres`, so the portal role's missing DELETE grant doesn't matter.
+ */
+export async function resetA07Portal(): Promise<void> {
+  await resetA01Portal();
+  await portalSql("BEGIN; DELETE FROM mfa_codes; DELETE FROM reset_tokens; DELETE FROM remember_tokens; DELETE FROM password_resets; COMMIT;");
+}
+
+/** A shell word in single quotes. */
+const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+
+/** The mail service, as the attacker box reaches it (it has no published port). */
+const MAIL = "http://10.68.0.15:8025";
+
+/** Signs in to a Fjordpost mailbox from the attacker box (curl, a jar of its own) and returns the inbox's HTML. */
+export async function readMailbox(address: string, secret: string): Promise<string> {
+  const jar = `/tmp/mailbox-${crypto.randomUUID()}.jar`;
+  const r = await inAttacker([
+    `curl -s -m 5 -c ${jar} -o /dev/null --data-urlencode address=${shq(address)} --data-urlencode secret=${shq(secret)} ${MAIL}/login`,
+    `curl -s -m 5 -b ${jar} ${MAIL}/`,
+    `rm -f ${jar}`,
+  ]);
+  if (!r.stdout.includes("Fjordpost Mail")) throw new Error(`no mailbox page for ${address}: ${r.stdout.slice(0, 200)}${r.stderr}`);
+  return r.stdout;
+}
+
+/** Times `fn`: one warm-up run that is discarded, then `n` sequential runs, in milliseconds. */
+export async function samples(n: number, fn: () => Promise<unknown>): Promise<number[]> {
+  await fn();
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) out.push((await timed(fn)).ms);
+  return out;
+}
+
+export function median(xs: number[]): number {
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+}
+
+export const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 /** A lesson mode's portal base URL, as the browser reaches it: `http://127.0.0.1:8082/v/<id>/<mode>`. */
 export const portalBase = (id: string, mode: string): string => `${ORIGINS.portal}/v/${id}/${mode}`;

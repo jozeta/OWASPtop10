@@ -25,6 +25,13 @@ export interface Case {
   trace?: RegExp[];
 }
 
+/**
+ * A case with attacker-box commands around it: `attacker` runs before the steps and must print
+ * `prints`, `afterwards` runs after them (the lesson's own fences, for the same mode). `name` tells
+ * apart cases of the same variant and mode.
+ */
+export type TerminalCase = Case & { name?: string; attacker?: { run: string[]; prints: RegExp }; afterwards?: { run: string[]; prints: RegExp } };
+
 export type Shows = { selector: string; text: RegExp };
 
 /** The ways a step acts besides filling fields. */
@@ -38,8 +45,9 @@ interface Actions {
   runVictim?: number;
   /**
    * Click the n-th `[data-open-attacker]` (0-based, in page order: an `attacker-web` fence's button),
-   * then wait for the Victim address bar to show `<collector>/<text>/<mode>`. Runs before `fill`, so a
-   * step can open the attacker's page and fill its form.
+   * then wait for the Victim address bar to show `<collector>/<text>/<mode>`, or `address` when the
+   * step sets it (an attacker page that redirects at once). Runs before `fill`, so a step can open the
+   * attacker's page and fill its form.
    */
   openAttacker?: number;
   /**
@@ -101,8 +109,9 @@ export async function play(page: Page, c: Case): Promise<void> {
       const button = page.locator("[data-open-attacker]").nth(step.openAttacker);
       const text = ((await button.locator("xpath=ancestor::figure[1]").locator("code").textContent()) ?? "").replace(/\n+$/, "");
       await button.click();
-      // The attacker's page first: otherwise `shows` could be satisfied by the page it replaced.
-      await expect(page.locator("[data-victim-address]")).toHaveText(`${ORIGINS.collector}/${text}/${c.mode}`);
+      // The attacker's page first (or, for one that redirects at once, where it sends the frame):
+      // otherwise `shows` could be satisfied by the page it replaced.
+      await expect(page.locator("[data-victim-address]")).toHaveText(step.address ?? `${ORIGINS.collector}/${text}/${c.mode}`);
     }
     if (step.goto !== undefined) {
       const href = new URL(step.goto, modeBase).href;

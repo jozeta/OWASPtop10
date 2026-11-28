@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { ORIGINS, demoFences, inAttacker, portalSql, resetA01Portal } from "../stack/helpers.ts";
 import { play } from "./victim-cases.ts";
-import type { Case, Step } from "./victim-cases.ts";
+import type { Step, TerminalCase } from "./victim-cases.ts";
 
 /**
  * A case, and the lesson's attacker-terminal fences to run (in one shell) before its steps, with a
  * line their output must have (`prints`). `name` tells apart two cases of one variant and mode.
  */
-type A01Case = Case & { name?: string; attacker?: { run: string[]; prints: RegExp }; afterwards?: { run: string[]; prints: RegExp } };
+type A01Case = TerminalCase;
 
 /** Signs in on the portal's login page as Anna, the attacker of the A01 lessons; she lands on My invoices. */
 const ANNA: Step = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, anna\.berg/ } };

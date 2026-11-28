@@ -122,7 +122,9 @@ test("lessons reads an A01 lesson directory, and every lesson in it is checked",
 const A03 = ["sql-injection", "nosql-injection", "xss", "command-injection", "ssti"];
 const A01 = ["idor", "privilege-escalation", "function-level", "forced-browsing", "mass-assignment", "path-traversal", "csrf", "open-redirect"];
 
-for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d))].flat()) {
+const A07 = ["brute-force", "credential-stuffing", "password-spraying", "user-enumeration", "session-management", "password-reset", "mfa"];
+
+for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d)), ...A07.map((d) => lessons("A07", d))].flat()) {
   test(`${file.split("/content/")[1]}: Why quotes vulnerable.* and Fix quotes fixed.*, line for line`, () => {
     const text = readFileSync(file, "utf8");
     const source = /^source:\s*(\S+)/m.exec(text)?.[1];

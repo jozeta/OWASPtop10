@@ -1,22 +1,29 @@
 // The customer portal's shared plumbing for lesson routers: home, sign-in, sessions, invoices, the
 // back office, password reset and sign-out. Ordinary, safe code (constant SQL, bound parameters,
 // escaped views); it is where an exploit lands, not a lesson's vulnerability. A lesson mounts its own
-// feature routes on the returned router and adds header links with `opts.links`.
+// feature routes on the returned router and adds header links with `opts.links`; the A07 lessons
+// replace the sign-in (`signIn`), the session check (`gate`), where the token travels (`transport`)
+// or a built-in route (`builtin`), and their flaw lives in what they pass in, in their mode files.
 import { randomInt, timingSafeEqual } from "node:crypto";
 import express from "express";
 import type { Request, Response, Router } from "express";
-import { clearSessionCookie, createSessions, setSessionCookie, tokenOf } from "./session.ts";
-import type { SessionUser, Sessions } from "./session.ts";
+import { sendMail } from "./mailer.ts";
+import { cookieTransport, createSessions } from "./session.ts";
+import type { SessionTransport, SessionUser, Sessions } from "./session.ts";
 import { traceDbError, traceSql } from "./trace.ts";
 import type { PortalDeps } from "./variants/index.ts";
-import { CUSTOMERS_SHOWN, FIELD_ADDRESS, FIELD_CODE, FIELD_SECRET, FIELD_USER, INVOICES_SHOWN, adminPage, homePage, invoicesPage, loginPage, resetPage } from "./views.ts";
-import type { Invoice, PortalCustomer, PortalNav } from "./views.ts";
+import { CUSTOMERS_SHOWN, FIELD_ADDRESS, FIELD_CODE, FIELD_SECRET, FIELD_USER, INVOICES_SHOWN, adminPage, homePage, invoicesPage, loginPage, resetPage, withCarry } from "./views.ts";
+import type { Invoice, PortalCustomer, PortalNav, Safe } from "./views.ts";
 
 export interface Portal {
   router: Router;
   sessions: Sessions;
   /** `/v/<variant>/<mode>`; also the session cookie's path (with a trailing slash). */
   base: string;
+  /** How this mode carries its session token (the cookie unless the lesson says otherwise). */
+  transport: SessionTransport;
+  /** The request's session token, as the transport reads it. */
+  token(req: Request): string | undefined;
   /** The header's navigation for this request: the base, the signed-in customer and the lesson's links. */
   nav(req: Request): PortalNav;
   /** The current customer, or (having sent a redirect to sign in) undefined. */
@@ -24,6 +31,39 @@ export interface Portal {
   /** Sends a page as HTML, never cached. */
   send(res: Response, body: string, status?: number): void;
 }
+
+/** A customer as a sign-in finds them; `email` is the stored address, the only one mail goes to. */
+export interface PortalUser {
+  id: number;
+  username: string;
+  role: string;
+  email: string;
+}
+
+/** What a mode's sign-in works with: the form's fields, read once, and the portal's own steps. */
+export interface SignInKit {
+  deps: PortalDeps;
+  sessions: Sessions;
+  base: string;
+  /** The form's `customer` field. */
+  username: string;
+  /** The form's `secret` field. */
+  secret: string;
+  /** LOGIN_SQL's check (username and password), plus the customer's email; traced. */
+  check(): Promise<PortalUser | undefined>;
+  /** The customer by username only, with the password hash; traced. */
+  lookup(): Promise<(PortalUser & { password_hash: string }) | undefined>;
+  /** Starts a session (a fresh token, or `token` adopted), hands it out with the transport, traces it. */
+  start(user: PortalUser, opts?: { token?: string; stage?: "code" }): string;
+  /** Redirects (303) to the role's page (or where `loginNext` says), with the transport's `carry`. */
+  land(user: PortalUser): void;
+  /** Answers with the sign-in page and `message`; `form: false` leaves out the form (a "Try again" link). */
+  refuse(message: string, opts?: { status?: number; form?: boolean }): void;
+}
+
+export type SignIn = (req: Request, res: Response, kit: SignInKit) => Promise<void>;
+/** Whether a session may use the signed-in pages. */
+export type Gate = (user: SessionUser, req: Request) => boolean;
 
 export interface PortalOptions {
   /** The mount path, when it is not a lesson mode's `/v/<variant>/<mode>` (the plain portal's `/app`). */
@@ -42,9 +82,27 @@ export interface PortalOptions {
   invoicesScript?: string;
   /** Links in the back office's header (a lesson's back-office pages); `href` is relative to the mode's base. */
   officeLinks?: Array<{ href: string; label: string }>;
+  /** The sign-in (POST login). Default: `check`, then `start` and `land`, else `refuse(MESSAGES.invalid)`. */
+  signIn?: SignIn;
+  /** Extra fields inside the sign-in form (a remember-me box, a form token). */
+  loginFields?: (req: Request) => Safe;
+  /** `signedIn()` admits a session only when this passes. Default: no sign-in code pending. */
+  gate?: Gate;
+  /** The built-in routes a lesson replaces with its own: `reset` (GET/POST reset), `logout`. Both on by default. */
+  builtin?: { reset?: boolean; logout?: boolean };
+  /** Where the session token travels. Default: the HttpOnly cookie. */
+  transport?: SessionTransport;
+  /**
+   * The answer to a request for a reset code, given whether the address is registered. Default: the
+   * neutral "If … is registered" notice and the code form.
+   */
+  resetNotice?: (address: string, known: boolean) => { notice: string; stage: "ask" | "code" };
 }
 
 export const LOGIN_SQL = "SELECT id, username, role FROM customers WHERE username = $1 AND password_hash = crypt($2, password_hash)";
+const EMAIL_SQL = "SELECT email FROM customers WHERE id = $1";
+const LOOKUP_SQL = "SELECT id, username, role, email, password_hash FROM customers WHERE username = $1";
+const KNOWN_SQL = "SELECT 1 FROM customers WHERE email = $1";
 const INVOICES_SQL = `SELECT id, public_id, number, description, amount_sek, status, issued FROM invoices WHERE customer_id = $1 ORDER BY issued DESC, id DESC LIMIT ${INVOICES_SHOWN}`;
 /** A reset code lives 15 minutes and allows 5 attempts; then it is dead and the customer asks for a new one. */
 const CODE_MINUTES = 15;
@@ -59,13 +117,18 @@ RETURNING r.id, r.code, r.customer_id`;
 /** At most this many unused codes per customer in CODE_MINUTES; past it, the same reply and no new code. */
 const CODE_REQUESTS = 3;
 // The cap is part of the INSERT, so there is no separate check to race. (Parallel requests can still
-// slip a few past it, but only the latest code is ever checked, so they buy no extra guesses.)
-const NEW_CODE_SQL = `INSERT INTO password_resets (customer_id, code)
+// slip a few past it, but only the latest code is ever checked, so they buy no extra guesses.) It
+// returns the stored address of the customer it added a code for: the mail goes there, never to the
+// address the form typed.
+const NEW_CODE_SQL = `WITH added AS (
+INSERT INTO password_resets (customer_id, code)
 SELECT c.id, $2 FROM customers c
  WHERE c.email = $1
    AND (SELECT count(*) FROM password_resets r
          WHERE r.customer_id = c.id AND r.used_at IS NULL
-           AND r.created_at > now() - interval '${CODE_MINUTES} minutes') < ${CODE_REQUESTS}`;
+           AND r.created_at > now() - interval '${CODE_MINUTES} minutes') < ${CODE_REQUESTS}
+RETURNING customer_id, code)
+SELECT c.email, a.code FROM added a JOIN customers c ON c.id = a.customer_id`;
 
 export const MESSAGES = {
   invalid: "Invalid username or password.",
@@ -75,7 +138,11 @@ export const MESSAGES = {
   noSecret: "Choose a new password.",
 } as const;
 
-const field = (req: Request, name: string): string => {
+/** The rows of the A07 tables (codes, tokens) belong to one mode: `<variant>/<mode>`. */
+export const scopeOf = (deps: PortalDeps): string => `${deps.variant}/${deps.mode}`;
+
+/** A form field as a string ("" when it is missing or not a string). */
+export const field = (req: Request, name: string): string => {
   const v = (req.body as Record<string, unknown> | undefined)?.[name];
   return typeof v === "string" ? v : "";
 };
@@ -86,6 +153,17 @@ const sameCode = (a: string, b: string): boolean => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
+/** The default sign-in: the right username and password start a full session. */
+const passwordSignIn: SignIn = async (_req, _res, kit) => {
+  const user = await kit.check();
+  if (!user) return kit.refuse(MESSAGES.invalid);
+  kit.start(user);
+  kit.land(user);
+};
+
+/** The default gate: a session whose sign-in code is still pending is not signed in. */
+const fullSession: Gate = (user) => user.stage === undefined;
+
 /**
  * One mode's portal: its own sessions and cookie path. A successful sign-in redirects as a real portal
  * does: staff to the back office, customers to their invoices.
@@ -95,20 +173,32 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
   const router = express.Router();
   const base = opts.base ?? `/v/${deps.variant}/${deps.mode}`;
   const sessions = createSessions();
+  const transport = opts.transport ?? cookieTransport;
+  const gate = opts.gate ?? fullSession;
+  const token = (req: Request) => transport.read(req);
+  /** The signed-in customer whom the gate admits. */
+  const admitted = (req: Request): SessionUser | undefined => {
+    const user = sessions.get(token(req));
+    return user && gate(user, req) ? user : undefined;
+  };
+  const carryOf = (t: string | undefined) => (t && transport.carry ? transport.carry(t) : undefined);
   const nav = (req: Request): PortalNav => {
-    const user = sessions.get(tokenOf(req));
+    const user = admitted(req);
+    const carry = carryOf(token(req));
     return {
       base,
       ...(user ? { user: { username: user.username, role: user.role } } : {}),
       ...(opts.links ? { links: opts.links.map((l) => ({ href: `${base}${l.href}`, label: l.label })) } : {}),
+      ...(carry ? { carry } : {}),
     };
   };
   const send = (res: Response, body: string, status = 200) => {
     res.status(status).type("html").setHeader("cache-control", "no-store").send(body);
   };
+  const extraFields = (req: Request) => opts.loginFields?.(req) ?? "";
 
   const signedIn = (req: Request, res: Response): SessionUser | undefined => {
-    const user = sessions.get(tokenOf(req));
+    const user = admitted(req);
     if (!user) res.redirect(303, `${base}/login`);
     return user;
   };
@@ -120,29 +210,70 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
 
   router.get("/login", (req, res) => {
     const next = req.query["next"];
-    send(res, loginPage(nav(req), undefined, typeof next === "string" ? next : ""));
+    send(res, loginPage(nav(req), undefined, typeof next === "string" ? next : "", extraFields(req)));
   });
 
   router.post("/login", async (req, res) => {
     // The fields are named `customer` and `secret`, not username/password: password managers ignore
     // every opt-out and pop up over a field they take for a login.
-    const params = [field(req, FIELD_USER), field(req, FIELD_SECRET)];
-    traceSql(deps, LOGIN_SQL, params);
-    let message: string = MESSAGES.invalid;
-    try {
-      const { rows } = await db.query<{ id: number; username: string; role: string }>(LOGIN_SQL, params);
-      const user = rows[0];
-      if (user) {
-        setSessionCookie(res, `${base}/`, sessions.create({ id: user.id, username: user.username, role: user.role }));
+    const username = field(req, FIELD_USER);
+    const secret = field(req, FIELD_SECRET);
+    let started: string | undefined;
+    const kit: SignInKit = {
+      deps,
+      sessions,
+      base,
+      username,
+      secret,
+      async check() {
+        const params = [username, secret];
+        traceSql(deps, LOGIN_SQL, params);
+        const { rows } = await db.query<{ id: number; username: string; role: string }>(LOGIN_SQL, params);
+        const user = rows[0];
+        if (!user) return undefined;
+        traceSql(deps, EMAIL_SQL, [user.id]);
+        const { rows: email } = await db.query<{ email: string }>(EMAIL_SQL, [user.id]);
+        return { id: user.id, username: user.username, role: user.role, email: email[0]?.email ?? "" };
+      },
+      async lookup() {
+        traceSql(deps, LOOKUP_SQL, [username]);
+        const { rows } = await db.query<PortalUser & { password_hash: string }>(LOOKUP_SQL, [username]);
+        return rows[0];
+      },
+      start(user, o = {}) {
+        const session = { id: user.id, username: user.username, role: user.role, ...(o.stage ? { stage: o.stage } : {}) };
+        let t: string;
+        if (o.token) {
+          sessions.adopt(o.token, session);
+          t = o.token;
+        } else {
+          t = sessions.create(session);
+        }
+        transport.write(res, base, t);
+        started = t;
+        deps.trace({
+          variant: deps.variant,
+          mode: deps.mode,
+          kind: "session",
+          detail: `${o.token ? "signed in on the token the request brought" : "new session"} for ${user.username}${o.stage ? ", sign-in code pending" : ""}`,
+        });
+        return t;
+      },
+      land(user) {
         const landing = user.role === "admin" ? "admin" : "invoices";
-        res.redirect(303, opts.loginNext?.(req, field(req, "next"), landing) ?? landing);
-        return;
-      }
+        const to = opts.loginNext?.(req, field(req, "next"), landing) ?? landing;
+        res.redirect(303, withCarry(to, carryOf(started)));
+      },
+      refuse(message, o = {}) {
+        send(res, loginPage(nav(req), message, field(req, "next"), extraFields(req), o.form ?? true), o.status ?? 200);
+      },
+    };
+    try {
+      await (opts.signIn ?? passwordSignIn)(req, res, kit);
     } catch (err) {
       traceDbError(deps, err);
-      message = MESSAGES.failed;
+      if (!res.headersSent) kit.refuse(MESSAGES.failed);
     }
-    send(res, loginPage(nav(req), message, field(req, "next")));
   });
 
   router.get("/invoices", async (req, res) => {
@@ -163,7 +294,7 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
     const user = signedIn(req, res);
     if (!user) return;
     if (user.role !== "admin") {
-      res.redirect(303, `${base}/invoices`);
+      res.redirect(303, withCarry(`${base}/invoices`, carryOf(token(req))));
       return;
     }
     const { rows: stats } = await db.query<{ open_count: string; open_total: string; customers: string }>(
@@ -187,52 +318,65 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
     );
   });
 
-  router.get("/reset", (req, res) => {
-    send(res, resetPage(nav(req), { stage: "ask" }));
-  });
+  if (opts.builtin?.reset !== false) {
+    router.get("/reset", (req, res) => {
+      send(res, resetPage(nav(req), { stage: "ask" }));
+    });
 
-  router.post("/reset", async (req, res) => {
-    const address = field(req, FIELD_ADDRESS).trim();
-    const body = req.body as Record<string, unknown> | undefined;
-    if (!body || !(FIELD_CODE in body)) {
-      // Asking for a code: the answer is the same whether or not the address is registered, and
-      // whether or not the cap allowed a new code.
-      await db.query(NEW_CODE_SQL, [address, String(randomInt(0, 1_000_000)).padStart(6, "0")]);
-      send(res, resetPage(nav(req), { stage: "code", address }));
-      return;
-    }
-    const secret = field(req, FIELD_SECRET);
-    if (!secret) {
-      send(res, resetPage(nav(req), { stage: "code", address, message: MESSAGES.noSecret }));
-      return;
-    }
-    const { rows } = await db.query<{ id: number; code: string; customer_id: number }>(CHECK_CODE_SQL, [address]);
-    const reset = rows[0];
-    if (!reset) {
-      send(res, resetPage(nav(req), { stage: "code", address, message: MESSAGES.expired }));
-      return;
-    }
-    if (!sameCode(reset.code, field(req, FIELD_CODE).trim())) {
-      send(res, resetPage(nav(req), { stage: "code", address, message: MESSAGES.wrongCode }));
-      return;
-    }
-    // Use the code up first, so two requests with the same code change the password only once.
-    const used = await db.query("UPDATE password_resets SET used_at = now() WHERE id = $1 AND used_at IS NULL", [reset.id]);
-    if (used.rowCount !== 1) {
-      send(res, resetPage(nav(req), { stage: "code", address, message: MESSAGES.expired }));
-      return;
-    }
-    await db.query("UPDATE customers SET password_hash = crypt($2, gen_salt('bf', 8)) WHERE id = $1", [reset.customer_id, secret]);
-    // A new password ends every session signed in with the old one (this request's, if it had one).
-    sessions.destroyUser(reset.customer_id);
-    send(res, resetPage(nav(req), { stage: "done" }));
-  });
+    router.post("/reset", async (req, res) => {
+      const address = field(req, FIELD_ADDRESS).trim();
+      const body = req.body as Record<string, unknown> | undefined;
+      if (!body || !(FIELD_CODE in body)) {
+        // Asking for a code: the answer is the same whether or not the address is registered, and
+        // whether or not the cap allowed a new code. The code goes to the address the database
+        // holds for the customer, never to one from the request.
+        const { rows } = await db.query<{ email: string; code: string }>(NEW_CODE_SQL, [address, String(randomInt(0, 1_000_000)).padStart(6, "0")]);
+        const added = rows[0];
+        if (added) await sendMail(deps, { to: added.email, subject: "Your Nordvik reset code", text: `Your code is ${added.code}. It is valid for ${CODE_MINUTES} minutes.` });
+        if (opts.resetNotice) {
+          const known = added !== undefined || (await db.query(KNOWN_SQL, [address])).rows.length > 0;
+          const answer = opts.resetNotice(address, known);
+          send(res, resetPage(nav(req), answer.stage === "ask" ? { stage: "ask", notice: answer.notice } : { stage: "code", address, notice: answer.notice }));
+          return;
+        }
+        send(res, resetPage(nav(req), { stage: "code", address }));
+        return;
+      }
+      const secret = field(req, FIELD_SECRET);
+      if (!secret) {
+        send(res, resetPage(nav(req), { stage: "code", address, message: MESSAGES.noSecret }));
+        return;
+      }
+      const { rows } = await db.query<{ id: number; code: string; customer_id: number }>(CHECK_CODE_SQL, [address]);
+      const reset = rows[0];
+      if (!reset) {
+        send(res, resetPage(nav(req), { stage: "code", address, message: MESSAGES.expired }));
+        return;
+      }
+      if (!sameCode(reset.code, field(req, FIELD_CODE).trim())) {
+        send(res, resetPage(nav(req), { stage: "code", address, message: MESSAGES.wrongCode }));
+        return;
+      }
+      // Use the code up first, so two requests with the same code change the password only once.
+      const used = await db.query("UPDATE password_resets SET used_at = now() WHERE id = $1 AND used_at IS NULL", [reset.id]);
+      if (used.rowCount !== 1) {
+        send(res, resetPage(nav(req), { stage: "code", address, message: MESSAGES.expired }));
+        return;
+      }
+      await db.query("UPDATE customers SET password_hash = crypt($2, gen_salt('bf', 8)) WHERE id = $1", [reset.customer_id, secret]);
+      // A new password ends every session signed in with the old one (this request's, if it had one).
+      sessions.destroyUser(reset.customer_id);
+      send(res, resetPage(nav(req), { stage: "done" }));
+    });
+  }
 
-  router.post("/logout", (req, res) => {
-    sessions.destroy(tokenOf(req));
-    clearSessionCookie(res, `${base}/`);
-    res.redirect(303, "login");
-  });
+  if (opts.builtin?.logout !== false) {
+    router.post("/logout", (req, res) => {
+      sessions.destroy(token(req));
+      transport.clear(res, base);
+      res.redirect(303, "login");
+    });
+  }
 
-  return { router, sessions, base, nav, signedIn, send };
+  return { router, sessions, base, transport, token, nav, signedIn, send };
 }

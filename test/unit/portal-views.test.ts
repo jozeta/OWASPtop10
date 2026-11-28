@@ -4,6 +4,7 @@ import { invoiceNotFound, printPage } from "../../targets/portal/src/invoice.ts"
 import type { InvoiceRow } from "../../targets/portal/src/invoice.ts";
 import { accountPage } from "../../targets/portal/src/settings.ts";
 import { createSessions } from "../../targets/portal/src/session.ts";
+import { codePage, maskEmail } from "../../targets/portal/src/mfa.ts";
 import { loginPage, notFoundPage } from "../../targets/portal/src/views.ts";
 
 const invoice = (over: Partial<InvoiceRow> = {}): InvoiceRow => ({
@@ -139,4 +140,27 @@ test("sameToken: only the exact token matches, and an empty one never does", asy
   assert.equal(sameToken(token, multibyte), false);
   assert.equal(sameToken("", ""), false);
   assert.equal(sameToken("", token), false);
+});
+
+test("codePage asks for the code, escapes the masked address, and has no form when form: false", () => {
+  const nav = { base: "/v/mfa/vulnerable" };
+  const out = codePage(nav, { masked: maskEmail("erik.lund@nordvik.example"), digits: 3 });
+  assert.match(out, /Enter the 3-digit code we emailed to e•••@nordvik\.example\./);
+  assert.match(out, /<form method="post" action="\/v\/mfa\/vulnerable\/login\/code"[^>]*autocomplete="off"/);
+  assert.match(out, /name="code" [^>]*type="text" class="masked"/);
+  assert.match(out, /maxlength="3"/);
+  assert.doesNotMatch(out, /type="password"/);
+  const evil = codePage(nav, { masked: '<b>"x"</b>', digits: 6, message: "That code is wrong." });
+  assert.match(evil, /&lt;b&gt;&quot;x&quot;&lt;\/b&gt;/);
+  assert.doesNotMatch(evil, /<b>/);
+  assert.match(evil, /<p class="alert" role="alert">That code is wrong\.<\/p>/);
+  const closed = codePage(nav, { masked: "e•••@nordvik.example", digits: 3, message: "Too many attempts.", form: false });
+  assert.doesNotMatch(closed, /<form/);
+  assert.doesNotMatch(closed, /type="hidden"/);
+  assert.match(closed, /href="\/v\/mfa\/vulnerable\/login"/);
+});
+
+test("maskEmail keeps the first letter and the domain", () => {
+  assert.equal(maskEmail("anna.berg@nordvik.example"), "a•••@nordvik.example");
+  assert.equal(maskEmail("x"), "•••");
 });

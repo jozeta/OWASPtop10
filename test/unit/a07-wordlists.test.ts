@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { A07_MAILBOXES } from "../stack/helpers.ts";
 
 // The A07 wordlists (attacker/wordlists, copied to /opt/wordlists): small, self-authored and fake.
 // Each lesson finds exactly one seeded secret at a known line, so a list may hold no other one.
@@ -39,14 +40,14 @@ const STAFF = [
 ];
 const PORTAL_CUSTOMERS = ["admin", "erik.lund", "anna.berg", "sofia.nyman", "lars.holm"];
 
-/** Every seeded secret: the shop's and portal's seeds, the mailboxes (Task 3), the staff SSO (Task 4). */
+/** Every seeded secret: the shop's and portal's seeds, the mailboxes (A07_MAILBOXES), the staff SSO (Task 4). */
 function seededSecrets(): Set<string> {
   const secrets = new Set<string>();
   for (const seed of ["../../targets/portal/db/init.sql", "../../targets/shop/db/init.sql"]) {
     const sql = readFileSync(new URL(seed, import.meta.url), "utf8");
     for (const m of sql.matchAll(/(?:crypt|MD5)\('([^']+)'/g)) secrets.add(m[1]!);
   }
-  for (const user of PORTAL_CUSTOMERS) secrets.add(`${user.split(".")[0]}-mail-demo-only`);
+  for (const secret of Object.values(A07_MAILBOXES)) secrets.add(secret);
   secrets.add("fjord-sysadmin-demo-only");
   secrets.add("Kanelbulle1");
   secrets.add("Vinter2021!");

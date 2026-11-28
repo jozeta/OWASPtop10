@@ -80,9 +80,15 @@ CREATE TABLE password_resets (
   attempts INT NOT NULL DEFAULT 0
 );
 
+-- The A07 lessons' sign-in codes, reset links and remember-me tokens. `scope` is the lesson mode that
+-- issued the row (`<variant>/<mode>`), so modes never share a code or a token. Empty in the seed.
+CREATE TABLE mfa_codes (id SERIAL PRIMARY KEY, scope VARCHAR(80) NOT NULL, customer_id INT NOT NULL REFERENCES customers(id), code VARCHAR(6) NOT NULL, attempts INT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), used_at TIMESTAMPTZ);
+CREATE TABLE reset_tokens (id SERIAL PRIMARY KEY, scope VARCHAR(80) NOT NULL, customer_id INT NOT NULL REFERENCES customers(id), token VARCHAR(64) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), used_at TIMESTAMPTZ);
+CREATE TABLE remember_tokens (id SERIAL PRIMARY KEY, scope VARCHAR(80) NOT NULL, customer_id INT NOT NULL REFERENCES customers(id), token_hash CHAR(64) NOT NULL UNIQUE, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+
 -- The portal's own database user: it reads its tables, writes only the columns the lessons write
 -- (a customer's profile, role and password hash, an invoice's status, the account settings and
--- sharing), and keeps reset codes. It can never rename a customer or change an amount.
+-- sharing), and keeps reset codes and the A07 codes and tokens. It can never rename a customer or change an amount.
 CREATE ROLE portal LOGIN PASSWORD 'nordvik-demo-not-secret'; -- secret-scan:allow
 GRANT SELECT ON customers, invoices TO portal;
 GRANT UPDATE (full_name, email, city, role, password_hash) ON customers TO portal;
@@ -91,3 +97,8 @@ GRANT SELECT, INSERT, UPDATE ON customer_settings TO portal;
 GRANT SELECT, INSERT, DELETE ON delegates TO portal;
 GRANT SELECT, INSERT, UPDATE ON password_resets TO portal;
 GRANT USAGE ON SEQUENCE password_resets_id_seq TO portal;
+-- Codes and reset links are used up (used_at), never deleted; a remember-me token is deleted when it
+-- is used or its customer signs out.
+GRANT SELECT, INSERT, UPDATE ON mfa_codes, reset_tokens TO portal;
+GRANT SELECT, INSERT, DELETE ON remember_tokens TO portal;
+GRANT USAGE ON SEQUENCE mfa_codes_id_seq, reset_tokens_id_seq, remember_tokens_id_seq TO portal;

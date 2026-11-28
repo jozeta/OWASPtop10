@@ -5,7 +5,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { A01_PORTAL_SEED, ORIGINS, cookiePair, getPage, portalSql, postForm, readTrace, resetA01Portal } from "./helpers.ts";
+import { A01_PORTAL_SEED, A07_MAILBOXES, ORIGINS, cookiePair, getPage, portalSql, postForm, readMailbox, readTrace, resetA01Portal, resetA07Portal } from "./helpers.ts";
 import type { PageResult } from "./helpers.ts";
 
 const base = `${ORIGINS.portal}/app`;
@@ -287,4 +287,36 @@ test("resetA01Portal restores a changed password, role, status and setting", asy
   assert.equal((await portalSql("SELECT count(*) FROM delegates")).trim(), "0");
   assertSignedIn(await signIn("anna.berg", "midsommar-pole-7"), "invoices");
   assertSignedIn(await signIn("admin", "nordvik-admin-demo-only"), "admin"); // secret-scan:allow
+});
+
+const A07_TABLES = ["mfa_codes", "reset_tokens", "remember_tokens"];
+
+test("the A07 tables exist, are empty, and the portal role may not delete codes or tokens", async () => {
+  for (const table of A07_TABLES) assert.equal((await portalSql(`SELECT count(*) FROM ${table}`)).trim(), "0", table);
+  for (const table of ["mfa_codes", "reset_tokens"]) {
+    await assert.rejects(portalSql(`SET ROLE portal; DELETE FROM ${table}`), /permission denied/, table);
+  }
+  // A remember-me token is deleted when it is used or the customer signs out: that one it may delete.
+  await portalSql("SET ROLE portal; DELETE FROM remember_tokens");
+});
+
+test("the plain reset mails its code to the customer", { timeout: 60_000 }, async () => {
+  await portalSql("DELETE FROM password_resets");
+  const anna = "anna.berg@nordvik.example";
+  const r = await postForm(`${base}/reset`, { address: anna });
+  assert.equal(r.status, 200);
+  const code = (await portalSql("SELECT code FROM password_resets r JOIN customers c ON c.id = r.customer_id WHERE c.username = 'anna.berg'")).trim();
+  assert.match(code, /^\d{6}$/);
+  const inbox = await readMailbox(anna, A07_MAILBOXES[anna]!);
+  assert.ok(inbox.includes("Your Nordvik reset code"), "the subject");
+  assert.ok(inbox.includes(`Your code is ${code}. It is valid for 15 minutes.`), "the code that password_resets holds");
+});
+
+test("resetA07Portal empties the A07 tables", async () => {
+  await portalSql(`INSERT INTO mfa_codes (scope, customer_id, code) VALUES ('test/fixed', 2, '417');
+    INSERT INTO reset_tokens (scope, customer_id, token) VALUES ('test/fixed', 2, 'abc');
+    INSERT INTO remember_tokens (scope, customer_id, token_hash) VALUES ('test/fixed', 2, repeat('a', 64));
+    INSERT INTO password_resets (customer_id, code) VALUES (2, '123456')`);
+  await resetA07Portal();
+  for (const table of [...A07_TABLES, "password_resets"]) assert.equal((await portalSql(`SELECT count(*) FROM ${table}`)).trim(), "0", table);
 });

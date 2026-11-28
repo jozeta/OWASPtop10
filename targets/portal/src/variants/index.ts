@@ -14,6 +14,9 @@ import { vulnerable as idorIdVulnerable } from "./idor-invoice-id/vulnerable.ts"
 import { fixed as idorUuidFixed } from "./idor-uuid-leak/fixed.ts";
 import { naive as idorUuidNaive } from "./idor-uuid-leak/naive.ts";
 import { vulnerable as idorUuidVulnerable } from "./idor-uuid-leak/vulnerable.ts";
+import { fixed as massFixed } from "./mass-assignment/fixed.ts";
+import { naive as massNaive } from "./mass-assignment/naive.ts";
+import { vulnerable as massVulnerable } from "./mass-assignment/vulnerable.ts";
 import { fixed as missingFunctionFixed } from "./missing-function-check/fixed.ts";
 import { naive as missingFunctionNaive } from "./missing-function-check/naive.ts";
 import { vulnerable as missingFunctionVulnerable } from "./missing-function-check/vulnerable.ts";
@@ -41,4 +44,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "vertical-admin-api": { vulnerable: verticalVulnerable, naive: verticalNaive, fixed: verticalFixed },
   "missing-function-check": { vulnerable: missingFunctionVulnerable, naive: missingFunctionNaive, fixed: missingFunctionFixed },
   "forced-browsing": { vulnerable: forcedVulnerable, naive: forcedNaive, fixed: forcedFixed },
+  "mass-assignment": { vulnerable: massVulnerable, naive: massNaive, fixed: massFixed },
 };

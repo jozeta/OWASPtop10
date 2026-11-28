@@ -33,7 +33,10 @@ sign-in; naive's path-prefix guard is case-sensitive, Express routes are not), t
 `missing-function-check` (`function-level/hidden-admin-route.md`: the Customer export checks only the
 sign-in and `menu.js` hides it in the browser; naive's `?key=` is in the same public script), then
 `forced-browsing` (`forced-browsing/unlinked-pages.md`: `ffuf` finds the unlinked `reports/`; naive hides
-the listing, a months wordlist still finds the files), the rest of A01 follows its plan; `sqli-time-blind` and
+the listing, a months wordlist still finds the files), then `mass-assignment`
+(`mass-assignment/role-in-profile.md`: `PATCH api/profile` writes every key as a column, `"role":"admin"`
+included; naive refuses `role`, Postgres folds `ROLE` to it; sessions keep their role, so it takes
+effect at the next sign-in), the rest of A01 follows its plan; `sqli-time-blind` and
 `sqli-stacked-rce` are paused for the owner's decision, and so are the SSTI lesson (`ssti-twig`) and the
 reverse shell (`cmdi-reverse-shell`): A03 has four lessons paused for the owner (docs/backlog.md).
 Next: the owner's decision on those four, then one plan per category in the spec's order.

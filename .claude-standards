@@ -163,6 +163,13 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   the nosemgrep comments are bare. fixed.ts allows `user?.role === "admin"` only and answers
 #   everyone else the portal's ordinary 404; reports.ts (the routes, the listing, bound SQL) is safe
 #   in every mode.
+# - targets/portal/src/variants/mass-assignment/{vulnerable,naive}.ts: the profile API writes every
+#   JSON key that looks like a column name (`updateColumns`, keys unquoted, values bound), so
+#   `"role":"admin"` makes a customer an admin; naive refuses only the exact key `role`, and Postgres
+#   folds `ROLE` to `role` (A01 mass-assignment, CWE-915). Same marking: Semgrep (p/default,
+#   --disable-nosem) reports none, so the nosemgrep comments are bare. fixed.ts allows exactly
+#   full_name, email and city and runs one constant UPDATE; profile.ts (the page, profile.js, the
+#   route) is safe in every mode.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

@@ -53,6 +53,17 @@ const REPORT = "reports/2021-11-customers.txt";
 const ERIK_IN_REPORT: Step["shows"] & object = { selector: "body", text: /erik\.lund@nordvik\.example/ };
 const NOT_FOUND: Step["shows"] & object = { selector: "h1", text: /Page not found/ };
 
+/**
+ * mass-assignment's fences: [0] Anna's jar sign-in, [1] the update with `role`, [5] the naive sign-in,
+ * [7] the update with `ROLE`, [10] the fixed sign-in, [11] and [12] both updates on Fixed. The session
+ * keeps its role, so the frame signs Anna in after the attacker's update and that sign-in reads it.
+ */
+const MASS = await demoFences("A01/mass-assignment/role-in-profile.md");
+const SAVED = /^\{"ok":true\}$/m;
+const ANNA_IN_OFFICE: Step = { ...ANNA, shows: { selector: ".greeting", text: /Welcome back, anna\.berg/ } };
+/** Anna's row in the back office's customer list, with the admin badge. */
+const ANNA_ADMIN: Step["shows"] & object = { selector: 'ul.people li:has-text("anna.berg") .role', text: /admin/ };
+
 /** One table for the A01 lessons: each variant task adds its rows. Every case starts from the seed. */
 const CASES: A01Case[] = [
   {
@@ -230,6 +241,43 @@ const CASES: A01Case[] = [
     steps: [ANNA, { goto: "reports/", shows: NOT_FOUND }, { goto: REPORT, shows: NOT_FOUND }],
     landing: NOT_FOUND,
     absent: ["text=erik.lund@nordvik.example"],
+  },
+  {
+    variant: "mass-assignment",
+    target: "portal",
+    mode: "vulnerable",
+    attacker: { run: [MASS[0]!, MASS[1]!], prints: SAVED },
+    steps: [ANNA_IN_OFFICE],
+    landing: ANNA_ADMIN,
+  },
+  {
+    variant: "mass-assignment",
+    target: "portal",
+    mode: "naive",
+    attacker: { run: [MASS[5]!, MASS[7]!], prints: SAVED },
+    steps: [ANNA_IN_OFFICE],
+    landing: ANNA_ADMIN,
+  },
+  {
+    variant: "mass-assignment",
+    target: "portal",
+    mode: "fixed",
+    attacker: { run: [MASS[10]!, MASS[11]!, MASS[12]!], prints: /^\{"error":"Unexpected field: role\."\}\n\{"error":"Unexpected field: ROLE\."\}$/m },
+    steps: [ANNA],
+    landing: { selector: "h1", text: /Welcome back, anna\.berg/ },
+    absent: [".greeting", 'nav[aria-label="Back office"]'],
+  },
+  {
+    variant: "mass-assignment",
+    target: "portal",
+    mode: "vulnerable",
+    name: "Anna saves her city on the Account page",
+    steps: [
+      ANNA,
+      { submit: 'nav a:has-text("Account")', shows: { selector: "h1", text: /Profile/ } },
+      { fill: { city: "Lund" }, submit: "button[type=submit]", shows: { selector: "[data-profile-status]", text: /Your profile has been saved\./ } },
+    ],
+    landing: { selector: "[data-profile-status]", text: /Your profile has been saved\./ },
   },
 ];
 

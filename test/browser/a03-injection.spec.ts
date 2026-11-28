@@ -135,6 +135,41 @@ const CASES: Case[] = [
     landing: { selector: ".alert", text: /Use letters/ },
     absent: [".ready"],
   },
+  {
+    variant: "cmdi-eval",
+    target: "intranet",
+    mode: "vulnerable",
+    steps: [
+      { goto: "finance/calculator?expr=1250+*+1.25", shows: { selector: ".output", text: /= 1562\.5/ } },
+      { fill: { expr: "shell_exec('id')" }, submit: "button[type=submit]", shows: { selector: ".output", text: /= uid=33\(www-data\)/ } },
+      { fill: { expr: "implode(' ', scandir('/var/www/src'))" }, submit: "button[type=submit]", shows: { selector: ".output", text: /app\.php layout\.php/ } },
+    ],
+    landing: { selector: ".output", text: /app\.php/ },
+  },
+  {
+    variant: "cmdi-eval",
+    target: "intranet",
+    mode: "naive",
+    steps: [
+      { fill: { expr: "shell_exec('id')" }, submit: "button[type=submit]", shows: { selector: ".alert", text: /Calculations can't call functions/ } },
+      { fill: { expr: "('shell_ex' . 'ec')('id')" }, submit: "button[type=submit]", shows: { selector: ".output", text: /= uid=33\(www-data\)/ } },
+    ],
+    landing: { selector: ".output", text: /uid=33/ },
+  },
+  {
+    variant: "cmdi-eval",
+    target: "intranet",
+    mode: "fixed",
+    // Arithmetic between the two refusals: two pages in a row that show the same alert would let the
+    // second step's check pass on the first page.
+    steps: [
+      { fill: { expr: "shell_exec('id')" }, submit: "button[type=submit]", shows: { selector: ".alert", text: /That isn't a calculation/ } },
+      { fill: { expr: "200 * 25%" }, submit: "button[type=submit]", shows: { selector: ".output", text: /= 50/ } },
+      { fill: { expr: "('shell_ex' . 'ec')('id')" }, submit: "button[type=submit]", shows: { selector: ".alert", text: /That isn't a calculation/ } },
+    ],
+    landing: { selector: ".alert", text: /That isn't a calculation/ },
+    absent: [".output"],
+  },
 ];
 
 const signUp = (customer: string) => ({ customer, address: "mallory@example.com", secret: "x" });

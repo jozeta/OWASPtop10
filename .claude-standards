@@ -74,6 +74,13 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   that proc_open line carries "nosemgrep: php.lang.security.exec-use.exec-use" (a false positive: no
 #   shell). archive.php (the page and the download, which serves only `<label>.tar.gz` names from
 #   /tmp/archives) is ordinary, safe code in every mode.
+# - targets/intranet/src/variants/cmdi-eval/{vulnerable,naive}.php: Finance's Quick calculator runs the
+#   expression as PHP with `eval('return ' . $expr . ';')` (naive refuses a blocklist of function names
+#   and backticks first, but PHP calls a function from an assembled string) (A03 cmdi-eval, CWE-95).
+#   Same marking; Semgrep reports php.lang.security.eval-use.eval-use on the eval lines, so those name
+#   the rule. fixed.php has no eval: arith.php is a recursive-descent parser for numbers, + - * /,
+#   brackets, unary minus and per cent (at most 200 characters). calculator.php (the page) is ordinary,
+#   safe code in every mode.
 # - Semgrep check (2026-11-28, semgrep p/default --severity ERROR): 0 findings with the nosemgrep
 #   comments honoured, and 0 findings with --disable-nosem, so every marked line above is a bare
 #   "nosemgrep -- intentional demo vulnerability" (no rule id to name). Re-run it after adding a variant.

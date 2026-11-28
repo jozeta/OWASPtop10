@@ -14,4 +14,9 @@ return [
         'naive' => __DIR__ . '/variants/cmdi-blind/naive.php',
         'fixed' => __DIR__ . '/variants/cmdi-blind/fixed.php',
     ],
+    'cmdi-eval' => [
+        'vulnerable' => __DIR__ . '/variants/cmdi-eval/vulnerable.php',
+        'naive' => __DIR__ . '/variants/cmdi-eval/naive.php',
+        'fixed' => __DIR__ . '/variants/cmdi-eval/fixed.php',
+    ],
 ];

@@ -125,6 +125,12 @@ These are about the portal's password-reset feature.
 
 ## Tests
 
+- **`xss-stored (fixed)` case 9 at 1280×800 failed once** in a full `npm run test:browser` run
+  (2026-11-28, after the command injection fix wave) and passed in a full rerun of
+  `a03-xss.spec.ts` (69/69). Likely leftover state from an earlier case; watch for a repeat.
+- **Intranet leftovers (accepted):** the archive download can hang on a FIFO swapped in between its
+  check and its open (needs a `www-data` shell, hangs only that request); `nordvik_route` drops a
+  handler's exception without logging it.
 - **The reconnect test fails while a presenter tab is open on a Demo step.** "After the shell is
   ended, a reconnect gets a new shell" kills the tmux session and expects it to stay gone, but any
   open terminal page reconnects at once and re-creates it. Close presenter tabs before

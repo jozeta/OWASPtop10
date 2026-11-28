@@ -38,8 +38,9 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 button, .button { display: inline-flex; align-items: center; min-height: 2.4rem; padding: .35rem 1.1rem; border: 0; border-radius: .4rem; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
 button.secondary { background: transparent; color: var(--ink); border: 1px solid #c9ced6; }
 .actions { display: flex; align-items: center; gap: 1rem; margin: .2rem 0 0; }
-.alert { margin: 0 0 .7rem; padding: .4rem .7rem; border-radius: .4rem; background: #fbeeec; color: #8a2a1c; }
-.notice { margin: 0 0 .7rem; padding: .4rem .7rem; border-radius: .4rem; background: var(--accent-soft); color: var(--accent); }
+/* Messages take the place of a page's .muted line: kept compact, so a failed sign-in still fits the frame. */
+.alert { margin: 0 0 .5rem; padding: .3rem .7rem; border-radius: .4rem; background: #fbeeec; color: #8a2a1c; }
+.notice { margin: 0 0 .5rem; padding: .3rem .7rem; border-radius: .4rem; background: var(--accent-soft); color: var(--accent); }
 .head-row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin-bottom: .5rem; }
 .head-row h1 { margin: 0; }
 

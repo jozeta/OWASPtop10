@@ -135,6 +135,12 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   (p/default, --disable-nosem) reports none on those lines, so the nosemgrep comments are bare.
 #   fixed.ts lists by the session's customer and uses ownInvoice; overview.ts (the routes, the page
 #   and the widget's DOM-only rendering) is safe in every mode.
+# - targets/portal/src/variants/horizontal-password/{vulnerable,naive}.ts: Account → Change password
+#   updates the password of the customer the form's hidden `customer` field names (`WHERE username =
+#   $1`); naive checks the current password for the signed-in customer but still updates the field's
+#   (A01 horizontal-password, CWE-639). Same marking: Semgrep (p/default, --disable-nosem) reports
+#   none, so the nosemgrep comments are bare. fixed.ts ignores the field and updates `WHERE id = $1`
+#   with the session's id; password.ts (the routes and the page) is safe in every mode.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

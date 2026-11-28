@@ -21,10 +21,14 @@ export interface Config {
   keysUrl: string;
   /** The victim bot's API on `nordvik`. */
   victimUrl: string;
+  /** The victim bot's own address (its API's host): the only source the intake takes `victim` events from. */
+  victimSource: string;
   /** The attacker's terminal (ttyd) on `front`, probed as the `attacker` entry of /api/status. */
   attackerHealthUrl: string;
   version: string;
   services: ServiceInfo[];
+  /** Containers "Reset everything" restarts too, after every service above (none is a lesson's target). */
+  resetAllAlso: string[];
 }
 
 function port(env: Record<string, string | undefined>, key: string, fallback: number): number {
@@ -40,6 +44,7 @@ export function loadConfig(env: Record<string, string | undefined>, rootPackageJ
   const root = dirname(rootPackageJson);
   const version = (JSON.parse(readFileSync(rootPackageJson, "utf8")) as { version: string }).version;
   const origin = (key: string, fallback: number) => `http://127.0.0.1:${port(env, key, fallback)}`;
+  const victimUrl = env["VICTIM_URL"] || "http://10.68.0.14:7002";
   return {
     publicHost: env["PUBLIC_HOST"] || "127.0.0.1",
     publicPort: port(env, "PUBLIC_PORT", 8080),
@@ -57,13 +62,17 @@ export function loadConfig(env: Record<string, string | undefined>, rootPackageJ
     targetsDir: resolve(root, env["TARGETS_DIR"] || "targets"),
     resetterUrl: env["RESETTER_URL"] || "http://10.66.0.20:7000",
     keysUrl: env["KEYS_URL"] || "http://10.67.0.20:7001",
-    victimUrl: env["VICTIM_URL"] || "http://10.68.0.14:7002",
+    victimUrl,
+    victimSource: new URL(victimUrl).hostname,
     attackerHealthUrl: env["ATTACKER_HEALTH_URL"] || "http://10.67.0.20:7681/",
     version,
+    // The reset targets of one lesson. The victim bot is not one: only "Reset everything" restarts it
+    // (resetAllAlso), last, after the shop it visits.
     services: [
       { name: "shop", label: "shop", healthUrl: "http://shop:3000/healthz", resetWith: ["mysql", "mongo"] },
       { name: "portal", label: "customer portal", healthUrl: "http://portal:3000/healthz", resetWith: ["postgres"] },
       { name: "intranet", label: "intranet", healthUrl: "http://intranet:8080/healthz.php", resetWith: [] },
     ],
+    resetAllAlso: ["victim"],
   };
 }

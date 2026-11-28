@@ -151,6 +151,40 @@ test("a target reaches the collector on nordvik (by design: the victim bot and p
   assert.match(r.stdout, /STATUS 200/);
 });
 
+const fromVictim = (url: string) => compose("exec", "-T", "victim", "node", "-e", nodeFetch(url));
+
+test("the victim browser's container reaches no internet, host, front or control", async () => {
+  // It runs attacker-written JavaScript in a Chromium without its own sandbox: the container is the boundary.
+  for (const url of ["https://example.com", "http://1.1.1.1", "http://10.67.0.10:8080/", "http://10.67.0.20:7681/", "http://10.67.0.20:7001/", "http://10.66.0.20:7000/", "http://10.66.0.10:8080/"]) {
+    const r = await fromVictim(url);
+    assert.notEqual(r.code, 0, `${url} answered: ${r.stdout}`);
+    assert.match(r.stdout, /FAILED/, url);
+  }
+  // A listener on the host, as the victim's network would see it (see "a target cannot reach a listener on the host").
+  let connections = 0;
+  const server = createServer((s) => {
+    connections++;
+    s.destroy();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "0.0.0.0", resolve));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    for (const host of [await nordvikGateway(), "host.docker.internal"]) {
+      const r = await fromVictim(`http://${host}:${port}/`);
+      assert.match(r.stdout, /FAILED/, `${host}:${port}: ${r.stdout}`);
+    }
+    assert.equal(connections, 0, "nothing reached the host listener");
+  } finally {
+    server.close();
+  }
+});
+
+test("the victim browser's container reaches the shop and the collector on nordvik", async () => {
+  const shop = await compose("exec", "-T", "victim", "node", "-e", `fetch("http://10.68.0.11:3000/healthz").then(r=>r.text()).then(t=>console.log(t))`);
+  assert.equal(shop.stdout.trim(), "ok");
+  assert.match((await fromVictim("http://10.68.0.20:8000/log.txt")).stdout, /STATUS 200/);
+});
+
 interface Inspected {
   Config: { User: string; Labels: Record<string, string> };
   HostConfig: { ReadonlyRootfs: boolean; CapAdd: string[] | null; CapDrop: string[] | null; SecurityOpt: string[] | null; PortBindings: Record<string, unknown> | null };
@@ -162,7 +196,7 @@ test("every running resettable container (the databases included) is read-only, 
   const all = JSON.parse((await run("docker", ["inspect", ...ids])).stdout) as Inspected[];
   const resettable = all.filter((c) => c.Config.Labels["nordvik.resettable"] === "true");
   const services = resettable.map((c) => c.Config.Labels["com.docker.compose.service"]).sort();
-  assert.deepEqual(services, ["intranet", "mongo", "mysql", "portal", "postgres", "shop"]);
+  assert.deepEqual(services, ["intranet", "mongo", "mysql", "portal", "postgres", "shop", "victim"]);
   for (const c of resettable) {
     const name = c.Config.Labels["com.docker.compose.service"];
     assert.equal(c.HostConfig.ReadonlyRootfs, true, `${name} read-only`);

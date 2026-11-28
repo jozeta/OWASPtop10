@@ -19,6 +19,7 @@ updates:
       - /targets/shop
       - /targets/portal
       - /targets/intranet
+      - /victim
     schedule:
       interval: monthly
   # Images used directly in docker-compose.yml (gateway nginx, MySQL, MongoDB, Postgres).

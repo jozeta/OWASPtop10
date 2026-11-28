@@ -52,6 +52,8 @@ export interface ResetClientOptions {
   pollMs?: number;
   /** How long the resetter itself may take (default RESET_BUDGET_PER_SERVICE_MS per restarted service). */
   requestTimeoutMs?: number;
+  /** Extra containers the "all" scope restarts last (the victim bot), in this order. */
+  alsoOnAll?: string[];
 }
 
 function targetsOf(scope: ResetScope, services: ServiceInfo[], catalog: CatalogEntry[]): ServiceInfo[] {
@@ -104,9 +106,9 @@ export function createResetClient(
     }
   }
 
-  async function run(targets: ServiceInfo[]): Promise<ResetResult> {
-    // Databases before the apps that use them; the resetter restarts in this order.
-    const names = [...new Set(targets.flatMap((t) => [...t.resetWith, t.name]))];
+  async function run(targets: ServiceInfo[], extra: string[]): Promise<ResetResult> {
+    // Databases before the apps that use them, then the extras; the resetter restarts in this order.
+    const names = [...new Set([...targets.flatMap((t) => [...t.resetWith, t.name]), ...extra])];
     const signal = AbortSignal.timeout(opts.requestTimeoutMs ?? resetBudgetMs(names.length));
     let res: Response;
     try {
@@ -143,7 +145,7 @@ export function createResetClient(
     if (running) throw new ResetError(409, "Already resetting");
     running = true;
     try {
-      return await run(targets);
+      return await run(targets, scope.kind === "all" ? (opts.alsoOnAll ?? []) : []);
     } finally {
       running = false;
     }

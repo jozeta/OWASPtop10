@@ -107,17 +107,43 @@ test("a busy victim is a 409; any other failure is a 502 with only the generic t
   assert.deepEqual(await failed.json(), { error: "the victim browser isn't reachable" });
 });
 
-test("the intake takes the victim's trace for a lesson with a victim-bot fence, not for one without", async () => {
-  const ev: TraceEvent = { service: "victim", variant: "xss-bot", mode: "naive", kind: "browser", detail: "admin's browser: GET http://shop:3000/v/xss-bot/naive/support → 200", at: 1 };
+/** An internal app whose victim bot is on loopback, so this test's requests come from the bot's address. */
+async function withLoopbackVictim(fn: (post: (e: TraceEvent) => Promise<Response>, d: Deps) => Promise<void>): Promise<void> {
+  const d = await makeDeps({ catalog: await loadCatalog(VICTIM_CONTENT, VARS), env: { VICTIM_URL: "http://127.0.0.1:7002" } });
+  const app = await listen(createInternalApp(d));
+  try {
+    await fn((e) => fetch(`${app.base}/api/trace`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(e) }), d);
+  } finally {
+    await app.close();
+  }
+}
+
+test("the victim's address is its API's host: 10.68.0.14 by default", () => {
+  assert.equal(deps.config.victimSource, "10.68.0.14");
+});
+
+test("the intake takes the victim's trace only from the victim's own address", async () => {
+  const ev: TraceEvent = { service: "victim", variant: "xss-bot", mode: "naive", kind: "browser", detail: "admin's browser: GET http://127.0.0.1:8081/v/xss-bot/naive/support → 200", at: 1 };
+  // This test's requests come from 127.0.0.1, not the bot's 10.68.0.14: a target claiming to be the victim.
   const post = (e: TraceEvent) => fetch(`${internal.base}/api/trace`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(e) });
-  assert.equal((await post(ev)).status, 204);
-  assert.deepEqual(deps.traces.recent("xss-bot"), [ev]);
-  assert.equal((await post({ ...ev, variant: "xss-link", mode: "vulnerable" })).status, 400);
-  assert.deepEqual(deps.traces.recent("xss-link"), []);
-  // The owner still may: the shop for its own lessons.
+  assert.equal((await post(ev)).status, 400);
+  assert.deepEqual(deps.traces.recent("xss-bot"), []);
+  // The shop's own events still come in from any nordvik address.
   assert.equal((await post({ ...ev, service: "shop", variant: "xss-link", mode: "vulnerable", kind: "note" })).status, 204);
-  // And no one else.
-  assert.equal((await post({ ...ev, service: "portal" })).status, 400);
+});
+
+test("the intake takes the victim's trace for a lesson with a victim-bot fence, not for one without", async () => {
+  await withLoopbackVictim(async (post, d) => {
+    const ev: TraceEvent = { service: "victim", variant: "xss-bot", mode: "naive", kind: "browser", detail: "admin's browser: GET http://shop:3000/v/xss-bot/naive/support → 200", at: 1 };
+    assert.equal((await post(ev)).status, 204);
+    assert.deepEqual(d.traces.recent("xss-bot"), [ev]);
+    assert.equal((await post({ ...ev, variant: "xss-link", mode: "vulnerable" })).status, 400);
+    assert.deepEqual(d.traces.recent("xss-link"), []);
+    // The owner still may: the shop for its own lessons.
+    assert.equal((await post({ ...ev, service: "shop", variant: "xss-link", mode: "vulnerable", kind: "note" })).status, 204);
+    // And no one else.
+    assert.equal((await post({ ...ev, service: "portal" })).status, 400);
+  });
 });
 
 // ---- createVictimClient ----
@@ -173,6 +199,23 @@ test("the victim's answer is checked: wrong shapes are refused, the log is cappe
   assert.ok(result.log.every((l) => l.length <= 1000));
   const huge = (async () => Response.json({ ok: true, log: ["x".repeat(300_000)] })) as unknown as typeof fetch;
   await assert.rejects(createVictimClient("http://v", huge)(sample), /too large/);
+});
+
+test("an oversized answer is refused before it is read: by its Content-Length, or while it streams", async () => {
+  let pulled = 0;
+  const endless = () =>
+    new ReadableStream<Uint8Array>({
+      pull(c) {
+        pulled += 64 * 1024;
+        if (pulled > 64 * 1024 * 1024) return c.close(); // a safety stop, far past the cap
+        c.enqueue(new Uint8Array(64 * 1024).fill(0x78));
+      },
+    });
+  const declared = (async () => new Response("{}", { headers: { "content-length": String(10 * 1024 * 1024) } })) as unknown as typeof fetch;
+  await assert.rejects(createVictimClient("http://v", declared)(sample), /too large/);
+  const streamed = (async () => new Response(endless())) as unknown as typeof fetch;
+  await assert.rejects(createVictimClient("http://v", streamed)(sample), /too large/);
+  assert.ok(pulled < 1024 * 1024, `read ${pulled} bytes before giving up`);
 });
 
 // ---- the client's pure parts ----

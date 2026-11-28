@@ -63,7 +63,13 @@ Only the latest version on the `main` branch receives security fixes.
   `10.68.0.10:8079/api/trace`. The presenter validates each event (schema, size, kind), accepts it
   only for a known variant and only when the event's service owns that variant, and renders it as
   text. It cannot tell who on the `nordvik` network sent it, so a forged event can put misleading
-  text in the trace strip. It can't run script or reach anything else.
+  text in the trace strip. It can't run script or reach anything else. Events that claim the
+  service `victim` are taken only from the victim bot's fixed address `10.68.0.14`, and only for a
+  variant whose Demo has a `victim-bot` fence.
+- **The victim bot runs attacker-written JavaScript.** It is headless Chromium on `nordvik` that
+  opens the shop's pages (and so the payloads a demo planted) signed in as a seeded user. Its
+  answers to the presenter are untrusted: capped (by Content-Length and while streaming), checked
+  for shape and shown as text.
 - Requests from the presenter's browser, which also has the targets' pages open on other
   `127.0.0.1` ports (same site, different origin).
 - **Cookies of other local apps.** Every port on `127.0.0.1` shares the browser's cookie jar, so
@@ -81,7 +87,7 @@ Four Docker networks, all but `edge` `internal: true` (no internet, no route to 
 | --- | --- | --- |
 | `edge` | Docker default | `gateway` only. Its ports are published on `127.0.0.1`. |
 | `front` | `10.67.0.0/24` | `gateway`, `presenter` (public app, `10.67.0.10:8080`), `attacker` (ttyd `:7681` and the keys service `:7001`, both on `10.67.0.20` only) |
-| `nordvik` | `10.68.0.0/24` | the targets and their databases, `attacker`, `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
+| `nordvik` | `10.68.0.0/24` | the targets and their databases, `victim` (`10.68.0.14:7002`), `attacker` (collector `10.68.0.20:8000`), `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
 | `control` | `10.66.0.0/24` | `presenter` and `resetter` (`10.66.0.20:7000`) only |
 
 The three internal networks are created with `com.docker.network.bridge.inhibit_ipv4`: the Docker
@@ -135,6 +141,15 @@ checks both a listener on the test machine and one in the Docker host's network 
   `nordvik.resettable=true` **and** belonging to its own Compose project, checked in the Engine
   query and again on each result, and runs as a non-root user with the socket's group. It checks at
   startup and in its healthcheck that it can use the socket, so a wrong group fails visibly.
+- **Presenter → victim bot.** The bot's API (`10.68.0.14:7002`, no published port) answers `POST /run`
+  only when the connection comes from the presenter's `nordvik` address `10.68.0.10`, and
+  `GET /healthz` from there or from itself; everything else is a 403. A run is a JSON body of at
+  most 4 KB naming one known action (the contract in `packages/trace/src/victim.ts`), a variant id
+  and a mode; the presenter takes only a fence *index* from its page, never a URL or an action. One
+  run at a time (409 while busy), 20 s per run, each in a fresh browser context that is closed
+  afterwards. Inside the container, loopback forwarders map `127.0.0.1:<SHOP_PORT>` to the shop and
+  `127.0.0.1:<COLLECTOR_PORT>` to the collector, so the bot uses the same URLs as the presenter's
+  browser; nothing else is forwarded.
 - **Presenter → attacker keys service.** Send to terminal only types validated text into the
   terminal (no control characters, so no Enter); the presenter runs it by pressing Enter.
 
@@ -145,6 +160,19 @@ checks both a listener on the test machine and one in the Docker host's network 
   capabilities dropped (only the attacker box gets `NET_RAW`/`NET_ADMIN`, for sniffing on the lab
   network), and non-root users. `test/containment` checks the Compose file on every push and
   `test/stack/containment-runtime.test.ts` checks the running stack.
+- **A payload escapes the victim bot's Chromium.** Chromium's own sandbox is off in the `victim`
+  container (`--no-sandbox`, Playwright's default). It needs either unprivileged user namespaces
+  (`clone(CLONE_NEWUSER)`, which Docker's default seccomp profile denies without `CAP_SYS_ADMIN`)
+  or its setuid `chrome-sandbox` helper (which `no-new-privileges` disables). Turning it on would
+  mean `seccomp=unconfined`, a custom seccomp profile or `SYS_ADMIN`, and each of those weakens the
+  container, which is the real boundary. So a renderer exploit would land in a container locked down
+  like a target: read-only root, `tmpfs` `/tmp` and `/home/node`, user `node`, every capability
+  dropped, `no-new-privileges`, the default seccomp profile, a 1 GB memory and 512-process limit,
+  no published port, and `nordvik` only. From there it reaches what any target reaches (the shop,
+  the collector, the trace intake), never `front`, `control`, the host or the internet; the runtime
+  containment test checks each of these from inside the container. Chromium writes its shared
+  memory to `/tmp` (`--disable-dev-shm-usage`), so no `shm_size` or `ipc` setting is needed. The
+  bot holds only the shop's fake seeded passwords.
 - **A compromised target reaches the Docker socket.** Only the resetter mounts it, it sits on
   `control` (which targets can't reach) and it does nothing but restart this project's labelled
   containers.

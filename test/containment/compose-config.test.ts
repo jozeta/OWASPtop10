@@ -27,6 +27,9 @@ interface Service {
   user?: string;
   environment?: Record<string, string | null>;
   healthcheck?: { test?: string[] };
+  shm_size?: unknown;
+  mem_limit?: unknown;
+  pids_limit?: unknown;
 }
 interface Net { internal?: boolean; driver_opts?: Record<string, string>; ipam?: { config?: { subnet?: string; ip_range?: string }[] } }
 interface Compose { name: string; services: Record<string, Service>; networks: Record<string, Net> }
@@ -47,6 +50,7 @@ const ALLOWED_CAP_ADD: Record<string, string[]> = {
   portal: [],
   postgres: [],
   intranet: [],
+  victim: [],
 };
 
 // Exact network membership per service.
@@ -61,6 +65,7 @@ const MEMBERSHIP: Record<string, string[]> = {
   portal: ["nordvik"],
   postgres: ["nordvik"],
   intranet: ["nordvik"],
+  victim: ["nordvik"],
 };
 const FIXED_IPS: Record<string, Record<string, string>> = {
   gateway: { front: "10.67.0.2" },
@@ -70,6 +75,7 @@ const FIXED_IPS: Record<string, Record<string, string>> = {
   shop: { nordvik: "10.68.0.11" },
   portal: { nordvik: "10.68.0.12" },
   intranet: { nordvik: "10.68.0.13" },
+  victim: { nordvik: "10.68.0.14" },
 };
 // What each gateway port proxies to: the service, its network and its port there (S1).
 const UPSTREAMS: Record<string, [service: string, net: string, port: number]> = {
@@ -195,7 +201,7 @@ test("every base image is pinned by digest (S4)", () => {
   const pinned = /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/;
   for (const [name, s] of entries) if (s.image) assert.match(s.image, pinned, `${name} image ${s.image}`);
   const root = new URL("../../", import.meta.url);
-  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet"]) {
+  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "victim"]) {
     const file = readFileSync(new URL(`${dir}/Dockerfile`, root), "utf8");
     const froms = [...file.matchAll(/^FROM\s+(\S+)/gm)].map((m) => m[1]!).filter((f) => f !== "manifests");
     assert.ok(froms.length > 0, `${dir} has a FROM`);
@@ -306,4 +312,24 @@ test("the attacker is non-root and binds the terminal and keys to its front addr
   const check = (a.healthcheck?.test ?? []).join(" ");
   assert.match(check, /curl -s -m 3 -o \/dev\/null http:\/\/10\.68\.0\.20:8000\/log\.txt/, "the healthcheck asks the collector");
   assert.ok(a.user && !ROOTISH.test(a.user), `attacker user ${a.user}`);
+});
+
+test("the victim browser is contained like a target: no ports, the default seccomp profile, no shared memory, bounded", () => {
+  const v = svc("victim");
+  assert.ok(!v.ports?.length, "victim publishes nothing");
+  // Chromium's own sandbox is off (SECURITY.md); the container is the boundary, so nothing may weaken it.
+  assert.deepEqual(v.security_opt, ["no-new-privileges:true"], "no seccomp=unconfined, no apparmor override");
+  assert.ok(!v.cap_add?.length, "no capabilities");
+  assert.equal(v.shm_size, undefined, "no shm_size (Chromium runs with --disable-dev-shm-usage)");
+  assert.equal(v.ipc, undefined, "no ipc");
+  assert.ok(v.mem_limit, "a memory limit");
+  assert.ok(v.pids_limit, "a process limit");
+  assert.equal(v.environment?.["VICTIM_LISTEN"], "10.68.0.14:7002");
+  assert.equal(v.environment?.["PRESENTER_SOURCE"], FIXED_IPS["presenter"]!["nordvik"], "only the presenter's nordvik address may drive it");
+  const tmpfs = (v as Service & { tmpfs?: string[] }).tmpfs ?? [];
+  for (const dir of ["/tmp", "/home/node"]) assert.ok(tmpfs.some((t) => t.split(":")[0] === dir), `${dir} on tmpfs`);
+  const dependsOn = (v as Service & { depends_on?: Record<string, { condition?: string }> }).depends_on ?? {};
+  assert.equal(dependsOn["shop"]?.condition, "service_healthy", "the victim waits for the shop (and Reset all restarts it after)");
+  const presenter = svc("presenter").environment ?? {};
+  assert.equal(presenter["VICTIM_URL"], "http://10.68.0.14:7002");
 });

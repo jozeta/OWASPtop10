@@ -52,6 +52,20 @@ test("service and all scopes send their services in database-first order", async
   );
 });
 
+test("Reset everything also restarts the victim bot, after the shop it visits; no lesson reset does", async () => {
+  const config = loadConfig({}, ROOT_PACKAGE_JSON);
+  assert.deepEqual(config.resetAllAlso, ["victim"]);
+  assert.ok(!config.services.some((s) => s.name === "victim" || s.resetWith.includes("victim")), "the victim is no lesson's reset target");
+  const f = fakeFetch();
+  const reset = createResetClient(RESETTER, config.services, catalog, f.impl, { ...FAST, alsoOnAll: config.resetAllAlso });
+  await reset({ kind: "variant", id: "sqli-auth-bypass" });
+  assert.deepEqual(await reset({ kind: "all" }), { restarted: ["mysql", "mongo", "shop", "postgres", "portal", "intranet", "victim"] });
+  assert.deepEqual(
+    f.resetCalls().map((c) => JSON.parse(String(c.init?.body))),
+    [{ services: ["mysql", "mongo", "shop"] }, { services: ["mysql", "mongo", "shop", "postgres", "portal", "intranet", "victim"] }],
+  );
+});
+
 test("two overlapping calls: the second rejects with status 409", async () => {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));

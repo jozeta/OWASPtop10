@@ -3,7 +3,7 @@
 #  - `front` (gateway, presenter, attacker), `nordvik` (targets, attacker, gateway, presenter) and `control`
 #    (presenter, resetter only) are internal: no internet, no host access. Targets cannot reach the
 #    presenter's public listener, the attacker's shell or the resetter;
-#  - targets and databases are read-only, drop all capabilities and are resettable;
+#  - targets, databases and the victim bot are read-only, drop all capabilities and are resettable;
 #  - only `resetter` mounts the Docker socket; only `attacker` has NET_RAW / NET_ADMIN.
 # attacker (Kali, ttyd + tmux) binds ttyd (:7681) and the keys service (:7001) to its `front` address
 # only, so nothing on `nordvik` can reach them. Its collector (:8000) binds to its fixed `nordvik`
@@ -248,6 +248,46 @@ services:
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/healthz.php')==='ok'?0:1);"]
       <<: *health
 
+  # The victim bot: headless Chromium that signs in as a seeded Nordvik user (the admin, Erik) and
+  # does only what a lesson's victim-bot fence asks, relayed by the presenter (POST /run, accepted
+  # from 10.68.0.10 only, one run at a time). It runs attacker-written JavaScript with Chromium's own
+  # sandbox off: that sandbox needs user namespaces (denied by Docker's default seccomp profile without
+  # SYS_ADMIN) or its setuid helper (disabled by no-new-privileges), and turning it on would mean
+  # seccomp=unconfined, a custom profile or SYS_ADMIN, each weakening this container, which is the
+  # real boundary (SECURITY.md). So it is locked down like a target, on nordvik only, with no ports
+  # and bounded memory and processes. Loopback forwarders inside it give its Chromium the same
+  # 127.0.0.1:<port> URLs as the presenter's browser: the shop and the collector.
+  victim:
+    build:
+      context: .
+      dockerfile: victim/Dockerfile
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    tmpfs:
+      - /tmp:mode=1777
+      - /home/node:uid=1000,gid=1000,mode=0700
+    mem_limit: 1g
+    pids_limit: 512
+    environment:
+      VICTIM_LISTEN: 10.68.0.14:7002
+      PRESENTER_SOURCE: 10.68.0.10
+      SHOP_PORT: ${SHOP_PORT:-8081}
+      COLLECTOR_PORT: ${COLLECTOR_PORT:-8091}
+      TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace
+    networks:
+      nordvik:
+        # Fixed: the presenter calls this literal address, and its trace intake takes the victim's
+        # events from it only.
+        ipv4_address: 10.68.0.14
+    depends_on:
+      shop:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://10.68.0.14:7002/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
   attacker:
     build:
       context: attacker
@@ -320,7 +360,8 @@ networks:
       config:
         - subnet: 10.68.0.0/24
           # Dynamic addresses (databases, gateway) come from the top half only, so they
-          # never take a fixed one (presenter .10, shop .11, portal .12, intranet .13, attacker .20).
+          # never take a fixed one (presenter .10, shop .11, portal .12, intranet .13, victim .14,
+          # attacker .20).
           ip_range: 10.68.0.128/25
   control:
     internal: true

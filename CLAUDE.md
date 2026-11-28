@@ -105,6 +105,13 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   (MongoDB 8.0, the shop's Nordvik Club) is one of those: `nordvik` only, no published port, uid
   999, read-only, data on `tmpfs`, resettable; Reset restarts it with the shop (`resetWith` in
   `presenter/src/config.ts`: `mysql` and `mongo` for the shop, `postgres` for the portal).
+- `victim` (`victim/`, `10.68.0.14:7002`, `nordvik` only, no port): headless Chromium (Playwright)
+  that signs in as a seeded shop user for a lesson's `victim-bot` fence. `POST /run` only from
+  `10.68.0.10`, one run at a time (409), a fresh context per run. Loopback forwarders inside it map
+  `127.0.0.1:<SHOP_PORT>` to the shop and `127.0.0.1:<COLLECTOR_PORT>` to the collector, so its
+  URLs match the presenter's browser. Chromium's sandbox is off (`--no-sandbox`); the container is
+  locked like a target instead (SECURITY.md). Only "Reset everything" restarts it (`resetAllAlso`).
+  The trace intake takes `victim` events only from `10.68.0.14`.
 - `control` (internal, `10.66.0.0/24`): presenter `10.66.0.10` and resetter `10.66.0.20:7000` only.
 - The internal networks have `com.docker.network.bridge.inhibit_ipv4: "true"`: no host address on
   their bridges, so no container can connect to the host. Keep it (containment test checks it).

@@ -53,6 +53,13 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   and marked "secret-scan:allow".
 # - The trace intake (10.68.0.10:8079) accepts unauthenticated events from the nordvik network by
 #   design: it validates them and only shows text (see SECURITY.md).
+# - victim/ (the victim bot): Chromium runs without its own sandbox (--no-sandbox, Playwright's
+#   default), because that sandbox needs user namespaces (denied by Docker's default seccomp profile
+#   without SYS_ADMIN) or a setuid helper (disabled by no-new-privileges); enabling it would mean
+#   seccomp=unconfined, a custom seccomp profile or SYS_ADMIN, each weakening the container, which is
+#   the boundary. The container is locked down like a target (read-only, tmpfs, node, cap_drop ALL,
+#   no-new-privileges, default seccomp, mem_limit/pids_limit, nordvik only, no ports); see SECURITY.md.
+#   victim/src is ordinary, non-vulnerable code held to every rule.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

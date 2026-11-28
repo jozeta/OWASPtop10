@@ -4,6 +4,11 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A victim browser on the lab network:** the `victim` service (headless Chromium, `10.68.0.14`,
+  no published port) signs in as the shop's seeded admin or Erik and does what a lesson's Run
+  button asks, taking orders from the presenter only, one run at a time. It is locked down like a
+  target (Chromium's own sandbox is off; SECURITY.md says why), is restarted by "Reset everything",
+  and its trace events are accepted only from its own address.
 - **The second-order lesson is repeatable and honest:** every Demo step (Vulnerable, the attacker
   box, Naive, Fixed) uses its own hostile name and new password, so no step passes because of the
   one before it, and the lesson says to press Reset before repeating it. The terminal step registers

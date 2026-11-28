@@ -16,7 +16,9 @@ export function traceIngest(deps: Deps) {
       // Targets are untrusted: only known variants, and only from the service that owns the variant,
       // or from the victim bot when the variant's Demo step has it act (a victim-bot fence).
       const owner = deps.catalog.flatMap((c) => c.variants).find((v) => v.meta.id === event.variant);
-      const allowed = owner !== undefined && (owner.meta.target === event.service || (event.service === "victim" && hasVictimBot(owner)));
+      // The victim's events must also come from the bot's own fixed address: a target can't speak for it.
+      const fromVictim = (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "") === deps.config.victimSource;
+      const allowed = owner !== undefined && (owner.meta.target === event.service || (event.service === "victim" && fromVictim && hasVictimBot(owner)));
       if (!allowed) {
         res.status(400).json({ error: "unknown variant or service mismatch" });
         return;

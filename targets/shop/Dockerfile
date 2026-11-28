@@ -7,6 +7,7 @@ COPY packages/trace/package.json packages/trace/
 COPY targets/shop/package.json targets/shop/
 COPY targets/portal/package.json targets/portal/
 COPY resetter/package.json resetter/
+COPY victim/package.json victim/
 RUN npm ci --omit=dev --ignore-scripts
 
 FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530

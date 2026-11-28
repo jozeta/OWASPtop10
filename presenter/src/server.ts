@@ -29,7 +29,7 @@ const deps: Deps = {
   catalog,
   traces: new TraceStore(),
   health: (names) => checkServices(presenterProbes(config, names)),
-  reset: createResetClient(config.resetterUrl, config.services, catalog),
+  reset: createResetClient(config.resetterUrl, config.services, catalog, fetch, { alsoOnAll: config.resetAllAlso }),
   sendKeys: createKeysClient(config.keysUrl),
   runVictim: createVictimClient(config.victimUrl),
 };

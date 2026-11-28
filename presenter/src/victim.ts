@@ -20,6 +20,32 @@ export class VictimError extends Error {
   }
 }
 
+class TooLarge extends Error {}
+
+/** The body as text, refused (TooLarge) once it passes `max` bytes: by Content-Length, or while it streams. */
+async function readCapped(res: Response, max: number): Promise<string> {
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > max) {
+    await res.body?.cancel().catch(() => {});
+    throw new TooLarge();
+  }
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => {});
+      throw new TooLarge();
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 function checkResult(body: unknown): VictimResult {
   if (typeof body !== "object" || body === null) throw new VictimError("the victim answered something that isn't a result");
   const { ok, log } = body as { ok?: unknown; log?: unknown };
@@ -47,13 +73,13 @@ export function createVictimClient(
         redirect: "error",
         signal: AbortSignal.timeout(timeoutMs),
       });
-      text = await res.text();
-    } catch {
+      text = await readCapped(res, MAX_BODY);
+    } catch (err) {
+      if (err instanceof TooLarge) throw new VictimError("the victim's answer is too large");
       throw new VictimError(UNREACHABLE);
     }
     if (res.status === 409) throw new VictimError("the victim is busy", 409);
     if (!res.ok) throw new VictimError(`the victim answered ${res.status}`);
-    if (text.length > MAX_BODY) throw new VictimError("the victim's answer is too large");
     let body: unknown;
     try {
       body = JSON.parse(text);

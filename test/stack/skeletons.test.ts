@@ -24,9 +24,9 @@ test("both health endpoints answer ok", async () => {
   }
 });
 
-test("the presenter reports three systems and the attacker box as running", async () => {
+test("the presenter reports three systems, the attacker box and the victim browser as running", async () => {
   const res = await fetch(`${ORIGINS.presenter}/api/status`);
-  assert.deepEqual(await res.json(), { shop: true, portal: true, intranet: true, attacker: true });
+  assert.deepEqual(await res.json(), { shop: true, portal: true, intranet: true, attacker: true, victim: true });
 });
 
 test("portal and intranet may only be framed by the presenter, and do not advertise their stack", async () => {

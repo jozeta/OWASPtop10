@@ -35,6 +35,8 @@ export interface VariantMeta {
   cwe: string;
   cheatsheet: string;
   source: string;
+  /** Position among a category's lessons; lessons without one come last, by file name. */
+  order?: number;
 }
 
 export interface Variant {
@@ -85,7 +87,9 @@ function buildMeta(data: Record<string, string>, file: string): VariantMeta {
   if (!modes.includes("vulnerable") || !modes.includes("fixed")) {
     throw new ContentError(file, `modes must include "vulnerable" and "fixed", got "${d.modes}"`);
   }
+  if (data.order !== undefined && !/^\d+$/.test(data.order)) throw new ContentError(file, `order must be an integer, got "${data.order}"`);
   return {
+    ...(data.order !== undefined ? { order: Number(data.order) } : {}),
     id: d.id,
     category: d.category as CategoryId,
     vulnerability: d.vulnerability,

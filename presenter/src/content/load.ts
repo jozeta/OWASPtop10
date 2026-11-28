@@ -39,6 +39,8 @@ export async function loadCatalog(contentDir: string): Promise<CatalogEntry[]> {
         variants.push(variant);
       }
     }
+    // Array.prototype.sort is stable, and the loop above read the files in path order.
+    variants.sort((a, b) => (a.meta.order ?? Infinity) - (b.meta.order ?? Infinity) || 0);
     entries.push({ ...category, variants, live: variants.length > 0 });
   }
   return entries;

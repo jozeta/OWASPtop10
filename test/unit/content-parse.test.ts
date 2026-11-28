@@ -77,6 +77,13 @@ test("modes must include vulnerable and fixed", () => {
   assert.deepEqual(parseVariant(lesson("vulnerable, fixed", FIVE), "m.md").meta.modes, ["vulnerable", "fixed"]);
 });
 
+test("order is an optional integer", () => {
+  const withOrder = (v: string) => lesson("vulnerable, fixed", FIVE).replace("cwe: CWE-89", `order: ${v}\ncwe: CWE-89`);
+  assert.equal(parseVariant(withOrder("20"), "o.md").meta.order, 20);
+  assert.equal(parseVariant(lesson("vulnerable, fixed", FIVE), "o.md").meta.order, undefined);
+  assert.throws(() => parseVariant(withOrder("x"), "o.md"), (e: unknown) => e instanceof ContentError && /order must be an integer/.test(e.message));
+});
+
 // CR9: CommonMark fences may be indented by up to three spaces; the info string's first word is the
 // command target, as in render.ts.
 test("fences indented by up to three spaces hide ## lines and carry commands", () => {

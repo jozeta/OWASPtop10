@@ -1,9 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
-import { parseVariant } from "../../presenter/src/content/parse.ts";
-import { ORIGINS, compose, imageOf } from "./helpers.ts";
+import { ORIGINS, compose, demoFences, imageOf, inAttacker } from "./helpers.ts";
 
 const send = (text: string, origin = ORIGINS.presenter) =>
   fetch(`${ORIGINS.presenter}/api/terminal/send`, {
@@ -180,13 +178,10 @@ test("the attacker box runs as a non-root user", async () => {
 
 test("the attacker can reach the shop and perform the SQL injection login bypass", async () => {
   // The lesson's own two commands, run in the attacker box's shell.
-  // The content parser itself (it refuses multi-line terminal commands), so no fence form is missed.
-  const file = new URL("../../content/A03/sql-injection/auth-bypass.md", import.meta.url);
-  const demo = parseVariant(await readFile(file, "utf8"), file.pathname).steps.find((s) => s.name === "Demo")!;
-  const fences = demo.commands.filter((c) => c.where === "attacker-terminal").map((c) => c.text);
+  // The content parser reads the fences (it refuses multi-line terminal commands), so no fence form is missed.
+  const fences = await demoFences("A03/sql-injection/auth-bypass.md");
   assert.ok(fences.length >= 2, "the Demo step signs in, then opens the back office with the cookie");
-  // Run from / (read-only here): the jar lives in the home directory, so a `cd` mid-demo doesn't break it.
-  const r = await compose("exec", "-T", "-w", "/", "attacker", "bash", "-c", fences.join("\n"));
+  const r = await inAttacker(fences);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /^303 /m, "the injected login redirects");
   assert.match(r.stdout, /\/v\/sqli-auth-bypass\/vulnerable\/admin/);

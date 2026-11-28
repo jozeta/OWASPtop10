@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
+import { parseVariant } from "../../presenter/src/content/parse.ts";
 
 const run = promisify(execFile);
 const port = (name: string, fallback: number) => process.env[name] ?? String(fallback);
@@ -47,6 +49,30 @@ export async function getPage(url: string, cookie?: string): Promise<PageResult>
   return toResult(res);
 }
 
+/** POSTs a JSON body without following redirects. */
+export async function postJson(url: string, body: unknown, cookie?: string): Promise<PageResult> {
+  const res = await fetch(url, {
+    method: "POST",
+    redirect: "manual",
+    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10_000),
+  });
+  return toResult(res);
+}
+
+/** GETs a page with a query string (encoded with URLSearchParams), without following redirects. */
+export async function getQuery(url: string, params: Record<string, string>, cookie?: string): Promise<PageResult> {
+  return getPage(`${url}?${new URLSearchParams(params).toString()}`, cookie);
+}
+
+/** Runs `fn` and returns its value with the milliseconds it took (for time-based blind injection). */
+export async function timed<T>(fn: () => Promise<T>): Promise<{ ms: number; value: T }> {
+  const start = performance.now();
+  const value = await fn();
+  return { ms: performance.now() - start, value };
+}
+
 /** The `name=value` pair of the first Set-Cookie header, ready for a Cookie header. */
 export const cookiePair = (r: PageResult): string => r.setCookies[0]?.split(";")[0] ?? "";
 
@@ -58,6 +84,35 @@ export async function compose(...args: string[]): Promise<{ code: number; stdout
     const err = e as { code?: number; stdout?: string; stderr?: string };
     return { code: typeof err.code === "number" ? err.code : 1, stdout: err.stdout ?? "", stderr: err.stderr ?? "" };
   }
+}
+
+/** Runs a statement in the shop's MySQL (root, tab-separated rows without a header). Fake demo secret. */
+export async function shopSql(sql: string): Promise<string> {
+  const r = await compose("exec", "-T", "mysql", "mysql", "-uroot", "-pnordvik-demo-not-secret", "-N", "-B", "nordvik", "-e", sql); // secret-scan:allow
+  if (r.code !== 0) throw new Error(`shopSql failed: ${r.stderr}`);
+  return r.stdout;
+}
+
+/** Runs a statement in the portal's Postgres over its local socket (unaligned, tuples only). */
+export async function portalSql(sql: string): Promise<string> {
+  const r = await compose("exec", "-T", "postgres", "psql", "-h", "/var/run/postgresql", "-U", "postgres", "-d", "nordvik", "-At", "-c", sql);
+  if (r.code !== 0) throw new Error(`portalSql failed: ${r.stderr}`);
+  return r.stdout;
+}
+
+/** The Demo step's fences of one kind from `content/<lesson>`, in order, as the content parser reads them. */
+export async function demoFences(lesson: string, where = "attacker-terminal"): Promise<string[]> {
+  const file = new URL(`../../content/${lesson}`, import.meta.url);
+  const demo = parseVariant(await readFile(file, "utf8"), file.pathname).steps.find((s) => s.name === "Demo")!;
+  return demo.commands.filter((c) => c.where === where).map((c) => c.text);
+}
+
+/** Runs the lines in the attacker box's shell, from / (read-only; the jar lives in the home directory). */
+export function inAttacker(lines: string[], timeoutMs = 60_000): Promise<{ code: number; stdout: string; stderr: string }> {
+  return Promise.race([
+    compose("exec", "-T", "-w", "/", "attacker", "bash", "-c", lines.join("\n")),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`attacker command timed out after ${timeoutMs} ms`)), timeoutMs).unref()),
+  ]);
 }
 
 /** The image ID of a running service's container, from the Compose project (so `-p` and renames are followed). */

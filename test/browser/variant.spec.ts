@@ -89,6 +89,31 @@ test.describe("variant page", () => {
     expect(await overflow(), "account").toBeLessThanOrEqual(0);
   });
 
+  test("either pane can be hidden; the other takes the room, and the choice is remembered", async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 950 });
+    await page.goto(`${PAGE}?step=2`);
+    await page.evaluate(() => window.scrollTo(0, document.querySelector(".victim-panel")!.getBoundingClientRect().top + window.scrollY - 16));
+    const height = (sel: string) => page.locator(sel).evaluate((el) => el.getBoundingClientRect().height);
+    const victimBoth = await height(".victim-frame");
+    const terminalBoth = await height(".terminal-frame");
+
+    await page.getByRole("button", { name: "Attacker only" }).click();
+    await expect(page.locator(".pane-victim")).toBeHidden();
+    await expect(page.getByRole("button", { name: "Attacker only" })).toHaveAttribute("aria-pressed", "true");
+    expect(await height(".terminal-frame")).toBeGreaterThan(terminalBoth + 100);
+
+    await page.getByRole("button", { name: "Victim only" }).click();
+    await expect(page.locator(".pane-attacker")).toBeHidden();
+    await expect(page.locator(".pane-victim")).toBeVisible();
+    expect(await height(".victim-frame")).toBeGreaterThan(victimBoth + 100);
+
+    await page.reload();
+    await expect(page.locator(".pane-attacker")).toBeHidden();
+    await page.getByRole("button", { name: "Both" }).click();
+    await expect(page.locator(".pane-attacker")).toBeVisible();
+    await expect(page.locator(".pane-victim")).toBeVisible();
+  });
+
   test("the shop's password field shows dots, though it is not type=password", async ({ page }) => {
     await page.goto(`${PAGE}?step=2`);
     const field = page.frameLocator("iframe[data-victim]").locator("input[name=secret]");

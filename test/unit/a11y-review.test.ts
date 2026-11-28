@@ -193,7 +193,7 @@ test("the page has no warning banner above the header, and the header keeps the 
 test("A10: Victim, Attacker and Trace are sibling regions with h2 headings", async () => {
   const body = await page("/v/sqli-auth-bypass?step=2");
   assert.doesNotMatch(body, /<aside/);
-  const panel = tag(body, /<div class="victim-panel"[\s\S]*?<\/section>\s*<div class="reset">/);
+  const panel = tag(body, /<div class="victim-panel"[\s\S]*?<\/section>\s*<div class="panel-tools"><div class="reset">/);
   const regions = [...panel.matchAll(/<section class="([^"]+)"(?: data-theme="light")? aria-labelledby="([^"]+)">/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(regions, [["pane pane-victim", "victim-title"], ["pane pane-attacker", "attacker-title"], ["trace", "trace-title"]]);
   // The Victim pane is a light browser window in both themes, with the frame's address on top.

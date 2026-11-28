@@ -67,6 +67,11 @@ function cweLink(cwe: string): SafeHtml {
   return n ? html`<a href="https://cwe.mitre.org/data/definitions/${n}.html" rel="noopener noreferrer">${cwe}</a>` : html`<span>${cwe}</span>`;
 }
 
+/** Both panes, or one of them with the whole height (client/pane-layout.ts keeps the choice). */
+function layoutControl(): SafeHtml {
+  return html`<div class="pane-layout" data-pane-layout role="group" aria-label="Panes to show"><button type="button" class="btn btn-quiet" data-layout="both" aria-pressed="true">Both</button><button type="button" class="btn btn-quiet" data-layout="victim" aria-pressed="false">Victim only</button><button type="button" class="btn btn-quiet" data-layout="attacker" aria-pressed="false">Attacker only</button></div>`;
+}
+
 function resetControl(variantId: string, label: string): SafeHtml {
   return html`<div class="reset">
 <button type="button" class="btn btn-quiet btn-reset" data-reset data-variant="${variantId}" aria-expanded="false" aria-controls="reset-confirm"${keyShortcut("R")} title="Reset (R)">Reset the lab</button>
@@ -145,7 +150,7 @@ ${d.running ? html`<p class="victim-address"><span class="lg-sr-only">Address: <
 ${terminalHint}
 </section>
 <section class="trace" aria-labelledby="trace-title"><h2 class="trace-title" id="trace-title">What the ${label} did</h2><ol class="trace-rows" data-trace data-variant="${meta.id}" role="log" tabindex="0" aria-label="What the ${label} did"></ol><p class="trace-empty" data-trace-empty>Nothing yet. Run the attack and the ${label}'s queries show up here.</p></section>
-${resetControl(meta.id, label)}
+<div class="panel-tools">${resetControl(meta.id, label)}${layoutControl()}</div>
 </div>`
     : ""}
 </div>

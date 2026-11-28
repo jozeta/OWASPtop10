@@ -11,6 +11,7 @@ import { initSwitch, setMode } from "./switch.ts";
 import { initTerminalFrame } from "./terminal-frame.ts";
 import { initTrace } from "./trace-panel.ts";
 import { initVictimAddress } from "./victim-address.ts";
+import { initPaneLayout } from "./pane-layout.ts";
 
 const PROJECTOR_KEY = "owasptop10.projector";
 
@@ -106,6 +107,7 @@ initProjector();
 initShortcutsToggle();
 initSwitch();
 initVictimAddress();
+initPaneLayout(viewerStorage());
 initCopy();
 initTrace();
 initTerminalFrame();

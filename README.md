@@ -222,6 +222,12 @@ If you end the shell (`exit` or Ctrl-D), the terminal reconnects to a new one (p
 asks); Send also starts a new shell when there is none. If the terminal still doesn't come back,
 run `docker compose restart attacker` and reload the page.
 
+### Show one pane
+
+Next to **Reset the lab**, choose **Both**, **Victim only** or **Attacker only**. The pane you keep
+takes the whole height; the hidden one keeps running (the terminal stays connected). The choice is
+remembered in this browser.
+
 ### Reset the lab
 
 Click **Reset the lab** under the panes, or press `R`, and confirm. The confirmation opens with

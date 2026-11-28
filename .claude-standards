@@ -242,6 +242,16 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   request's address is not used. It awaits the post (1 s timeout) and never throws.
 # - targets/portal/db/init.sql: mfa_codes, reset_tokens (SELECT, INSERT, UPDATE: used up, never
 #   deleted) and remember_tokens (SELECT, INSERT, DELETE) for the `portal` role; empty in the seed.
+# - targets/intranet/src/sso.php is the intranet A07 lessons' staff single sign-on and ordinary, safe
+#   code: bcrypt (cost 10) with a dummy hash for unknown staff IDs, PHP sessions with strict mode and
+#   a new id at sign-in (nordvik_sso_begin/complete), the cookie HttpOnly, SameSite=Lax, on the mode's
+#   path, stored per variant and mode under /tmp/nordvik-sso-sessions. A lesson's flaw is what its mode
+#   file passes to nordvik_sso_handler (the throttle and the failure hook) or how it starts the
+#   session. Failure counters are /tmp/nordvik-sso/<variant>-<mode>.json under flock, pruned to the
+#   window, at most 500 keys and 500 failures per key (the intranet's /tmp is a 16 MB tmpfs).
+# - Waiver (Semgrep generic.secrets.security.detected-bcrypt-hash): targets/intranet/data/
+#   staff-accounts.php holds the twelve staff's bcrypt hashes of published demo passwords, and sso.php
+#   the dummy hash of a random value; each line carries the rule's nosemgrep and secret-scan:allow.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

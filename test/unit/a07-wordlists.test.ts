@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { A07_MAILBOXES } from "../stack/helpers.ts";
+import { A07_MAILBOXES, A07_STAFF } from "../stack/helpers.ts";
 
 // The A07 wordlists (attacker/wordlists, copied to /opt/wordlists): small, self-authored and fake.
 // Each lesson finds exactly one seeded secret at a known line, so a list may hold no other one.
@@ -24,23 +24,10 @@ const LISTS = {
 } as const;
 
 // The staff directory (targets/intranet/data/employees.php) in its order, as ASCII usernames.
-const STAFF = [
-  "ingrid.sandberg",
-  "gustav.eklund",
-  "maja.lindqvist",
-  "oskar.persson",
-  "elin.bergstrom",
-  "henrik.dahl",
-  "linnea.forsberg",
-  "anders.wallin",
-  "saga.nilsson",
-  "mattias.holmgren",
-  "freja.ostberg",
-  "viktor.strand",
-];
+const STAFF = A07_STAFF.map((s) => s.username);
 const PORTAL_CUSTOMERS = ["admin", "erik.lund", "anna.berg", "sofia.nyman", "lars.holm"];
 
-/** Every seeded secret: the shop's and portal's seeds, the mailboxes (A07_MAILBOXES), the staff SSO (Task 4). */
+/** Every seeded secret: the shop's and portal's seeds, the mailboxes (A07_MAILBOXES), the staff SSO (A07_STAFF). */
 function seededSecrets(): Set<string> {
   const secrets = new Set<string>();
   for (const seed of ["../../targets/portal/db/init.sql", "../../targets/shop/db/init.sql"]) {
@@ -48,10 +35,7 @@ function seededSecrets(): Set<string> {
     for (const m of sql.matchAll(/(?:crypt|MD5)\('([^']+)'/g)) secrets.add(m[1]!);
   }
   for (const secret of Object.values(A07_MAILBOXES)) secrets.add(secret);
-  secrets.add("fjord-sysadmin-demo-only");
-  secrets.add("Kanelbulle1");
-  secrets.add("Vinter2021!");
-  for (const user of STAFF) secrets.add(`${user.split(".")[0]}-sso-demo-only`);
+  for (const { secret } of A07_STAFF) secrets.add(secret);
   return secrets;
 }
 

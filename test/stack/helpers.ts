@@ -134,9 +134,41 @@ export async function intranetExec(code: string): Promise<{ code: number; stdout
   return compose("exec", "-T", "intranet", "php", "-r", code);
 }
 
-/** Removes the files the intranet lessons' demos leave under /tmp/archives. */
+/** Removes what the intranet lessons leave under /tmp: archives, the sign-in failure counters and the staff sessions. */
 export async function clearIntranetTmp(): Promise<void> {
-  await compose("exec", "-T", "intranet", "sh", "-c", "rm -rf /tmp/archives");
+  await compose("exec", "-T", "intranet", "sh", "-c", "rm -rf /tmp/archives /tmp/nordvik-sso /tmp/nordvik-sso-sessions");
+}
+
+/**
+ * The intranet's twelve staff accounts in directory order, as targets/intranet/data/staff-accounts.php
+ * holds them (sso.test.ts compares the two). Demo passwords, published in the lessons.
+ */
+export const A07_STAFF: readonly { username: string; name: string; secret: string }[] = [
+  { username: "ingrid.sandberg", name: "Ingrid Sandberg", secret: "ingrid-sso-demo-only" }, // secret-scan:allow
+  { username: "gustav.eklund", name: "Gustav Eklund", secret: "gustav-sso-demo-only" }, // secret-scan:allow
+  { username: "maja.lindqvist", name: "Maja Lindqvist", secret: "maja-sso-demo-only" }, // secret-scan:allow
+  { username: "oskar.persson", name: "Oskar Persson", secret: "oskar-sso-demo-only" }, // secret-scan:allow
+  { username: "elin.bergstrom", name: "Elin Bergström", secret: "elin-sso-demo-only" }, // secret-scan:allow
+  { username: "henrik.dahl", name: "Henrik Dahl", secret: "fjord-sysadmin-demo-only" }, // secret-scan:allow
+  { username: "linnea.forsberg", name: "Linnea Forsberg", secret: "Kanelbulle1" }, // secret-scan:allow
+  { username: "anders.wallin", name: "Anders Wallin", secret: "anders-sso-demo-only" }, // secret-scan:allow
+  { username: "saga.nilsson", name: "Saga Nilsson", secret: "saga-sso-demo-only" }, // secret-scan:allow
+  { username: "mattias.holmgren", name: "Mattias Holmgren", secret: "Vinter2021!" }, // secret-scan:allow
+  { username: "freja.ostberg", name: "Freja Östberg", secret: "freja-sso-demo-only" }, // secret-scan:allow
+  { username: "viktor.strand", name: "Viktor Strand", secret: "viktor-sso-demo-only" }, // secret-scan:allow
+];
+
+/** A lesson mode's intranet base URL, with its trailing slash: `http://127.0.0.1:8083/v/<id>/<mode>/`. */
+export const intranetBase = (id: string, mode: string): string => `${ORIGINS.intranet}/v/${id}/${mode}/`;
+
+/** Signs in on an intranet mode's staff sign-on (a base as `intranetBase` gives it) and returns the `NORDVIK_SSO` cookie pair; the sign-in must answer 303. */
+export async function intranetSignIn(base: string, staff: string, secret: string): Promise<string> {
+  const url = `${base.endsWith("/") ? base : `${base}/`}sso/login`;
+  const r = await postForm(url, { staff, secret });
+  if (r.status !== 303) throw new Error(`intranet sign-in as ${staff} at ${base} answered ${r.status}: ${r.text.slice(0, 200)}`);
+  const pair = r.setCookies.map((c) => c.split(";")[0]!).find((c) => c.startsWith("NORDVIK_SSO="));
+  if (!pair) throw new Error(`intranet sign-in as ${staff} at ${base} set no NORDVIK_SSO cookie`);
+  return pair;
 }
 
 /** Runs a statement in the portal's Postgres over its local socket (unaligned, tuples only). */
@@ -416,10 +448,17 @@ export async function traceCursor(variant: string, service = "portal", mode = "f
   openCursors.add(cursor);
   try {
     const event = JSON.stringify({ service, variant, mode, kind: "note", detail: id, at: Date.now() });
-    const r = await compose(
-      "exec", "-T", service, "node", "-e",
-      `fetch(process.env.TRACE_ENDPOINT,{method:"POST",headers:{"content-type":"application/json"},body:${JSON.stringify(event)}}).then(r=>{if(r.status!==204)process.exit(1)},()=>process.exit(1))`,
-    );
+    // The intranet has no Node: it posts with PHP's HTTP stream, as its trace.php does.
+    const body = Buffer.from(event).toString("base64");
+    const post = service === "intranet"
+      ? [
+        "php", "-r",
+        `$c = stream_context_create(['http' => ['method' => 'POST', 'header' => "Content-Type: application/json\\r\\n", 'content' => base64_decode('${body}'), 'timeout' => 5, 'ignore_errors' => true]]);`
+          + " $a = @file_get_contents(getenv('TRACE_ENDPOINT'), false, $c);"
+          + " exit($a !== false && preg_match('#^HTTP/\\S+ 204#', $http_response_header[0] ?? '') === 1 ? 0 : 1);",
+      ]
+      : ["node", "-e", `fetch(process.env.TRACE_ENDPOINT,{method:"POST",headers:{"content-type":"application/json"},body:${JSON.stringify(event)}}).then(r=>{if(r.status!==204)process.exit(1)},()=>process.exit(1))`];
+    const r = await compose("exec", "-T", service, ...post);
     if (r.code !== 0) throw new Error(`the sentinel trace event was refused: ${r.stdout}${r.stderr}`);
     await waitFor(() => (seen ? true : undefined), 5000, `the sentinel never reached the ${variant} stream`);
   } catch (err) {

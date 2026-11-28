@@ -52,10 +52,27 @@ function nordvik_sidebar(string $active, string $base): string
 /**
  * A whole page. `$active` is the open page's path under `$base` ('' for the directory); `$base` is
  * `/` for the plain intranet or `/v/<variant>/<mode>/` inside a lesson. `$mainHtml` is already escaped.
+ * With `$staff` (the signed-in account of an SSO lesson) the top bar shows that account and Sign out;
+ * without it, the plain intranet's implicit staff (staff-session.php).
  */
-function nordvik_page(string $title, string $active, string $mainHtml, string $base): string
+function nordvik_page(string $title, string $active, string $mainHtml, string $base, ?array $staff = null): string
 {
-    $staff = nordvik_staff();
+    $who = $staff ?? nordvik_staff();
+    $top = '<span class="who">Signed in as <strong>' . nordvik_e($who['username']) . '</strong> · ' . nordvik_e($who['title']) . '</span>';
+    if ($staff !== null) {
+        $top .= '<form class="signout" method="post" action="' . nordvik_e($base . 'sso/logout') . '" autocomplete="off"><button type="submit">Sign out</button></form>';
+    }
+    return nordvik_shell($title, $base, $top, '<div class="layout">
+' . nordvik_sidebar($active, $base) . '
+<main>
+' . $mainHtml . '
+</main>
+</div>');
+}
+
+/** The document around a page: the head, the top bar (the brand, then `$topHtml`), then `$bodyHtml`. Both are already escaped. */
+function nordvik_shell(string $title, string $base, string $topHtml, string $bodyHtml): string
+{
     return '<!doctype html>
 <html lang="en" data-presenter-origin="' . nordvik_e(nordvik_presenter_origin()) . '">
 <head>
@@ -66,14 +83,8 @@ function nordvik_page(string $title, string $active, string $mainHtml, string $b
 <script src="/static/frame.js" defer></script>
 </head>
 <body>
-<header class="top"><a class="brand" href="' . nordvik_e($base) . '">Nordvik intranet</a>'
-        . '<span class="who">Signed in as <strong>' . nordvik_e($staff['username']) . '</strong> · ' . nordvik_e($staff['title']) . '</span></header>
-<div class="layout">
-' . nordvik_sidebar($active, $base) . '
-<main>
-' . $mainHtml . '
-</main>
-</div>
+<header class="top"><a class="brand" href="' . nordvik_e($base) . '">Nordvik intranet</a>' . $topHtml . '</header>
+' . $bodyHtml . '
 </body>
 </html>
 ';

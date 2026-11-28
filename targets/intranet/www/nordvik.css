@@ -16,6 +16,10 @@ h1 { font-size: 1.2rem; margin: 0 0 .35rem; }
 .top { display: flex; align-items: center; gap: .8rem; min-height: var(--top-h); padding: 0 max(1rem, env(safe-area-inset-left)); background: var(--accent); color: var(--on-accent); }
 .brand { font-weight: 700; letter-spacing: .04em; color: var(--on-accent); text-decoration: none; }
 .who { margin-left: auto; font-size: .8rem; }
+/* Sign out in the top bar of an SSO lesson: an outlined button on the green bar. */
+.signout { margin: 0; }
+.signout button { min-height: 1.8rem; padding: .15rem .7rem; border: 1px solid rgb(255 255 255 / .7); background: transparent; color: var(--on-accent); font-size: .8rem; }
+.signout button:hover { background: rgb(255 255 255 / .15); }
 /* The fixed grid: the sidebar, then the content. */
 .layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); }
 .sidebar { padding: .6rem .6rem .6rem max(.6rem, env(safe-area-inset-left)); border-right: 1px solid var(--line); background: var(--soft); }
@@ -41,6 +45,12 @@ label { display: grid; gap: .15rem; font-size: .8rem; font-weight: 600; }
 input, select, textarea { min-height: 2.2rem; padding: .3rem .6rem; border: 1px solid #c4cbc7; border-radius: .35rem; background: var(--card); color: var(--ink); font: inherit; font-size: 1rem; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 button { display: inline-flex; align-items: center; min-height: 2.2rem; padding: .3rem 1rem; border: 0; border-radius: .35rem; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
+/* A password is plain text, drawn as dots: browsers offer to save a type="password" field whatever autocomplete says. */
+.masked { -webkit-text-security: disc; }
+/* The staff sign-in (an SSO lesson, signed out): one narrow column under the top bar, no sidebar. */
+.signin { max-width: 24rem; margin: 0 auto; padding: 1.4rem 1rem; }
+.signin-form { display: grid; gap: .6rem; margin: 0 0 .6rem; }
+.signin-form button { justify-self: start; }
 .alert { margin: 0 0 .6rem; padding: .35rem .7rem; border-radius: .35rem; background: #fbeeec; color: #8a2a1c; }
 /* A tool's real output: at most 14 lines are kept by the server, and the pane never grows past them.
    It is a flex column packed at the end, so when the frame is too short for all of them the oldest
@@ -73,6 +83,8 @@ button { display: inline-flex; align-items: center; min-height: 2.2rem; padding:
   .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
   .people { grid-template-columns: minmax(0, 1fr); }
   .who { display: none; }
+  .signout { margin-left: auto; }
+  .signout button { min-height: 44px; }
   /* A finger, not a pointer: the document links get a full touch target. */
   .documents a { min-height: 44px; }
 }

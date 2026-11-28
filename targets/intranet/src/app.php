@@ -6,6 +6,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/layout.php';
 require_once __DIR__ . '/quiet.php';
 require_once __DIR__ . '/trace.php';
+require_once __DIR__ . '/sso.php';
 
 const NORDVIK_MODES = ['vulnerable', 'naive', 'fixed'];
 
@@ -42,8 +43,8 @@ final class Response
     }
 }
 
-/** The staff directory, under `$base`. */
-function nordvik_directory(string $base): Response
+/** The staff directory, under `$base` (with `$staff`, signed in to an SSO lesson as that account). */
+function nordvik_directory(string $base, ?array $staff = null): Response
 {
     $people = '';
     foreach (require '/var/www/data/employees.php' as $p) {
@@ -53,15 +54,15 @@ function nordvik_directory(string $base): Response
     $main = '<h1>Staff directory</h1>
 <p class="muted">Dial an extension from any office phone.</p>
 <ul class="people">' . $people . '</ul>';
-    return new Response(200, nordvik_page('Directory', '', $main, $base));
+    return new Response(200, nordvik_page('Directory', '', $main, $base, $staff));
 }
 
-function nordvik_not_found(string $base): Response
+function nordvik_not_found(string $base, ?array $staff = null): Response
 {
     $main = '<h1>Page not found</h1>
 <p>This page doesn\'t exist on the intranet.</p>
 <p><a href="' . nordvik_e($base) . '">Back to the directory</a></p>';
-    return new Response(404, nordvik_page('Page not found', '', $main, $base));
+    return new Response(404, nordvik_page('Page not found', '', $main, $base, $staff));
 }
 
 /** @return array<string, array<string, string>> variant => mode => mode file */
@@ -107,8 +108,9 @@ function nordvik_route(string $uri, string $method, ?array $variants = null): Re
     }
     $base = '/v/' . $variant . '/' . $mode . '/';
     $rest = rawurldecode($m[3] ?? '');
-    // The directory is the same safe page in every mode, so the sidebar's first link always works.
-    if ($rest === '') {
+    // The directory is the same safe page in every mode, so the sidebar's first link always works;
+    // in an SSO lesson it is behind the sign-in, so the mode answers there too.
+    if ($rest === '' && !in_array($variant, NORDVIK_SSO_VARIANTS, true)) {
         return nordvik_directory($base);
     }
     $query = [];

@@ -175,3 +175,13 @@ test("{{collector}} is replaced in prose and commands, and any other placeholder
   assert.throws(() => parseDemo("```victim\n{{nope}}\n```", vars), contentError(/unknown placeholder \{\{nope\}\}/));
   assert.throws(() => parseDemo("Hello {{collector}}"), contentError(/unknown placeholder \{\{collector\}\}/));
 });
+
+test("\\{{ is a literal {{, in prose and in code fences, so a lesson can show a template payload", () => {
+  const vars = { collector: "127.0.0.1:8091" };
+  const v = parseDemo("Try \\{{7*7}} or \\{{collector}}.\n\n```victim\n\\{{7*7}}\n```\n\n```attacker-terminal\ncurl -d 'q=\\{{7*7}}' http://{{collector}}/\n```", vars);
+  assert.equal(v.steps[1]!.commands[0]!.text, "{{7*7}}");
+  assert.equal(v.steps[1]!.commands[1]!.text, "curl -d 'q={{7*7}}' http://127.0.0.1:8091/");
+  assert.ok(v.steps[1]!.markdown.includes("Try {{7*7}} or {{collector}}."));
+  // Without vars too: an escaped placeholder is never a missing one.
+  assert.equal(parseDemo("```victim\n\\{{x}}\n```").steps[1]!.commands[0]!.text, "{{x}}");
+});

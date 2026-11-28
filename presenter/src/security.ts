@@ -1,7 +1,10 @@
 import type { NextFunction, Request, Response } from "express";
 import type { Config } from "./config.ts";
 
-/** Security headers for every public response. frame-src lists exactly the four target origins. */
+/**
+ * Security headers for every public response. frame-src lists exactly the framed origins: the three
+ * targets and the attacker terminal. Never the collector: it serves attacker-written pages.
+ */
 export function securityHeaders(config: Config) {
   const csp = [
     "default-src 'self'",
@@ -9,7 +12,7 @@ export function securityHeaders(config: Config) {
     "style-src 'self'",
     "img-src 'self' data:",
     "connect-src 'self'",
-    `frame-src ${Object.values(config.origins).join(" ")}`,
+    `frame-src ${[config.origins.shop, config.origins.portal, config.origins.intranet, config.origins.terminal].join(" ")}`,
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'none'",

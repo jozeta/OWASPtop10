@@ -79,7 +79,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   five steps `## What`, `## Demo`, `## Why`, `## Fix`, `## Recap`. `modes` must include
   `vulnerable` and `fixed`. Commands go in fences (indented up to three spaces; the info string's
   first word counts) tagged `victim`, `attacker-terminal` (gets Send) or `attacker-web`. The presenter refuses to start on
-  invalid content. The Fix step appends the diff of `targets/<source>/vulnerable.*` → `fixed.*`.
+  invalid content. `{{collector}}` is replaced with the collector's host and port; any other
+  `{{…}}` is an error, and `\{{` writes a literal `{{` (prose and fences alike), e.g. `\{{7*7}}`. The Fix step appends the diff of `targets/<source>/vulnerable.*` → `fixed.*`.
 - `content/A03/{sql-injection,nosql-injection}/`: the A03 lessons. `test/unit/lesson-quotes.test.ts`
   checks that every line of a `ts` fence in an A03 lesson appears byte for byte in that variant's
   source files, so a lesson can't quote code that no longer exists.

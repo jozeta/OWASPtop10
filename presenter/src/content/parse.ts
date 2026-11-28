@@ -192,9 +192,13 @@ function extractCommands(lines: string[]): Command[] {
   return commands;
 }
 
-/** Replaces every `{{name}}` with its value from `vars`; a placeholder not in `vars` is a ContentError. */
+/**
+ * Replaces every `{{name}}` with its value from `vars`; a placeholder not in `vars` is a ContentError.
+ * `\{{` is a literal `{{` (in prose and in fences), so a lesson can show a template payload.
+ */
 export function substitutePlaceholders(source: string, vars: Partial<LessonVars>, file: string): string {
-  return source.replace(/\{\{\s*([^{}\n]*?)\s*\}\}/g, (whole, name: string) => {
+  return source.replace(/\\\{\{|\{\{\s*([^{}\n]*?)\s*\}\}/g, (whole, name: string | undefined) => {
+    if (name === undefined) return "{{";
     if (Object.hasOwn(vars, name)) return vars[name as keyof LessonVars]!;
     throw new ContentError(file, `unknown placeholder ${whole}`);
   });

@@ -2,9 +2,9 @@
 // lets its holder choose a new password. Ordinary, safe plumbing every mode shares: the form gives one
 // answer for a customer and a stranger (one statement either way, the mail after the answer, to the
 // stored address only), a link is live for 15 minutes and used up in the same statement that checks
-// it, every answer to a dead or made-up token is the same page, and the link page sends no Referer.
+// it, a change through it ends the customer's other links, every answer to a dead or made-up token is the same page, and the link page sends no Referer.
 // How the token is made, and what the database keeps of it, are the mode's `t`, so the diff shows them.
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { Request, Response, Router } from "express";
 import { createPortal, field } from "../../account.ts";
 import { sendMail } from "../../mailer.ts";
@@ -45,10 +45,15 @@ const USE_SQL = `UPDATE reset_tokens SET used_at = now()
  WHERE id = (SELECT id FROM reset_tokens WHERE ${LIVE} ORDER BY id DESC LIMIT 1) AND used_at IS NULL
 RETURNING customer_id, token`;
 const PASSWORD_SQL = "UPDATE customers SET password_hash = crypt($2, gen_salt('bf', 8)) WHERE id = $1";
+// A change through one link ends every other link of the customer in this mode.
+const REVOKE_SQL = "UPDATE reset_tokens SET used_at = now() WHERE scope = $1 AND customer_id = $2 AND used_at IS NULL";
 const USERNAME_SQL = "SELECT username FROM customers WHERE id = $1";
 
-/** The first 8 characters of a stored value, for the trace: never a whole token. */
-const short = (stored: string) => `${stored.slice(0, 8)}…`;
+/**
+ * A tag for a stored value in the trace: 8 hex digits of its SHA-256, never a piece of the value
+ * itself (in Vulnerable and Naive that is the token, and 8 of its digits would check a guess offline).
+ */
+const short = (stored: string) => `#${createHash("sha256").update(stored, "utf8").digest("hex").slice(0, 8)}`;
 
 const same = (a: string, b: string): boolean => {
   const x = Buffer.from(a);
@@ -178,6 +183,7 @@ export function resetLinkRouter(deps: PortalDeps, t: ResetTokens): Router {
         const used = rows[0];
         if (used && same(used.token, key)) {
           await db.query(PASSWORD_SQL, [used.customer_id, secret]);
+          await db.query(REVOKE_SQL, [scope, used.customer_id]);
           // A new password ends every session signed in with the old one.
           sessions.destroyUser(used.customer_id);
           const who = (await db.query<{ username: string }>(USERNAME_SQL, [used.customer_id])).rows[0]?.username ?? "a customer";

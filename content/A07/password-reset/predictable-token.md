@@ -218,14 +218,17 @@ find: sha256,
   counter predicts. `Math.random()`, a UUIDv1 (a timestamp and a MAC address) or a hash of the time
   make the same mistake as the code above; only the search gets bigger.
 - **Store a hash.** The link carries the token, the database only its SHA-256, so a leaked table
-  holds no usable links. The lookup goes by that hash, and the match is compared again with
-  `timingSafeEqual`.
+  holds no usable links. The lookup goes by that hash, so how long a lookup takes tells an attacker
+  nothing about the token itself.
 - **Single use, short life.** A link works once (`used_at` is set in the same statement that checks
   it) and for 15 minutes. A used, expired or made-up token gets the same "This link is not valid or
   has expired." page, and the reset form gives the same answer whether or not the customer exists.
-- **After the change,** every session of the customer is ended, and the link page sends no
-  `Referer` (`Referrer-Policy: no-referrer`), so the token in its address doesn't leak to anything it
-  loads.
+- **After the change,** every other link of the customer is used up too, every session of the
+  customer is ended, and the link page sends no `Referer` (`Referrer-Policy: no-referrer`), so the
+  token in its address doesn't leak to anything it loads.
+- **Limit the requests.** A real app also limits reset requests per account (and per source), so
+  nobody can fill a mailbox or ask for links in bulk. This lab leaves that out on purpose: the
+  sandwich needs three requests in a row.
 
 The diff below is the real change between the vulnerable and the fixed code:
 
@@ -234,7 +237,8 @@ The diff below is the real change between the vulnerable and the fixed code:
 - A reset token is a password for the account: it has to be as unguessable as a strong one.
 - Anything built from the time, the username or a counter can be searched, however it is hashed;
   the attacker's own tokens and the server's `Date` header narrow the search.
-- Use 32 random bytes from a secure generator, store only a hash, use it once and let it expire.
+- Use 32 random bytes from a secure generator, store only a hash, use it once (and end the customer's other links with it), let it expire, and
+  limit how often an account can ask.
 - Weakness: [CWE-640: Weak Password Recovery Mechanism for Forgotten Password](https://cwe.mitre.org/data/definitions/640.html),
   with [CWE-330: Use of Insufficiently Random Values](https://cwe.mitre.org/data/definitions/330.html).
 - Further reading: the [OWASP Forgot Password Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html),

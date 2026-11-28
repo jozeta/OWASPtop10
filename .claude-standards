@@ -387,10 +387,12 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   (p/default, --disable-nosem) reports none on these lines, so the nosemgrep comments are bare.
 #   reset-link.ts is safe plumbing: one INSERT … SELECT for a customer and a stranger (the same
 #   answer, the mail after it, to the stored address only), a link lives 15 minutes and is used up
-#   in the statement that checks it, a dead, used or made-up token gets the same page, the link page
-#   sends Referrer-Policy: no-referrer, and the trace shows only 8 characters of the stored value.
-#   There is no per-customer cap on reset links (the lessons' sandwich needs three requests in a
-#   row); each request sends one mail to the customer's own mailbox. fixed.ts sends 32 random bytes
+#   in the statement that checks it, a change through one link uses up the customer's other links
+#   in the mode, a dead, used or made-up token gets the same page, the link page sends
+#   Referrer-Policy: no-referrer, and the trace tags a stored value only by 8 hex digits of its
+#   SHA-256 (never a piece of the token). There is no per-customer cap on reset links (the lessons'
+#   sandwich needs three requests in a row; the lesson says a real app limits them); each request
+#   sends one mail to the customer's own mailbox. fixed.ts sends 32 random bytes
 #   and stores only their SHA-256.
 #
 # Supply chain:

@@ -154,9 +154,10 @@ const resetChoose = (mode: "vulnerable" | "naive" | "fixed", token: string): Ter
 /** A live link's token for Anna in `mode`: the stored token itself, or (Fixed, which keeps a hash) one planted for the test. */
 async function liveToken(mode: "vulnerable" | "naive" | "fixed"): Promise<string> {
   const scope = `'predictable-reset-token/${mode}'`;
-  if (mode !== "fixed") return (await portalSql(`SELECT token FROM reset_tokens WHERE scope = ${scope} AND customer_id = 3 ORDER BY id DESC LIMIT 1`)).trim();
+  const anna = `(SELECT id FROM customers WHERE username = '${RESET_USER}')`;
+  if (mode !== "fixed") return (await portalSql(`SELECT token FROM reset_tokens WHERE scope = ${scope} AND customer_id = ${anna} ORDER BY id DESC LIMIT 1`)).trim();
   const token = randomBytes(32).toString("hex");
-  await portalSql(`INSERT INTO reset_tokens (scope, customer_id, token) VALUES (${scope}, 3, '${createHash("sha256").update(token).digest("hex")}')`);
+  await portalSql(`INSERT INTO reset_tokens (scope, customer_id, token) VALUES (${scope}, ${anna}, '${createHash("sha256").update(token).digest("hex")}')`);
   return token;
 }
 

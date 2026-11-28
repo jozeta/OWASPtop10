@@ -79,6 +79,9 @@ async function shell(run: string[], timeoutMs = 60_000): Promise<string[]> {
   return r.stdout.split("\n").slice(0, -1);
 }
 
+/** Anna's customer id, from the database. */
+const annaId = async (): Promise<number> => Number((await portalSql(`SELECT id FROM customers WHERE username = '${ANNA.customer}'`)).trim());
+
 /** Erik's password: the seed's, or the attacker's. */
 async function erikHas(secret: string): Promise<boolean> {
   const r = await postForm(at("vulnerable", "login"), { customer: ERIK.customer, secret });
@@ -123,6 +126,7 @@ test("every mode: a made-up token gets the invalid-link page, with no form and n
 
 test("vulnerable: Anna's token is md5 of her name and the second", async () => {
   const f = (await fences()).vulnerable;
+  const trace = await traceCursor(ID, "portal", "vulnerable");
   const out = await shell([f.mail, f.own, "sleep 1", f.read, f.pattern]);
   assert.equal(out.length, 3, out.join("\n"));
   const [date, token, found] = out as [string, string, string];
@@ -134,6 +138,10 @@ test("vulnerable: Anna's token is md5 of her name and the second", async () => {
   assert.ok(Math.abs(Number(seconds) - Date.parse(date) / 1000) <= 2);
   // Stored as it is, so the link's token is the row.
   assert.equal((await portalSql(`SELECT token FROM reset_tokens WHERE scope = ${scope("vulnerable")}`)).trim(), token);
+  // The trace shows no piece of the stored token: 8 of its hex digits would be an offline check for a guess.
+  const sql = await trace.next((e) => e["kind"] === "sql" && String(e["detail"]).includes("INSERT INTO reset_tokens"));
+  const issued = await trace.next((e) => String(e["detail"]).startsWith("reset link issued for anna.berg"));
+  for (const e of [sql, issued]) assert.ok(!String(e["detail"]).includes(token.slice(0, 8)), String(e["detail"]));
 });
 
 test("vulnerable: Erik's token is one of five candidates, and the reset takes his account", async () => {
@@ -190,6 +198,7 @@ test("fixed: tokens are 64 hex, stored hashed, single use and expire after 15 mi
   assert.deepEqual(stored, [sha256(token)], "only the hash is stored");
   const issued = await trace.next((e) => e["mode"] === "fixed" && String(e["detail"]).startsWith("reset link issued for anna.berg"));
   assert.doesNotMatch(JSON.stringify(issued), new RegExp(token), "the trace never shows the token");
+  assert.ok(!String(issued["detail"]).includes(stored[0]!.slice(0, 8)), "nor a piece of what is stored");
 
   const page = await getPage(at("fixed", `reset/choose?token=${token}`));
   assert.ok(page.text.includes(CHOOSE), page.text);
@@ -210,12 +219,27 @@ test("fixed: tokens are 64 hex, stored hashed, single use and expire after 15 mi
 
   // A link older than 15 minutes is dead.
   const fresh = randomBytes(32).toString("hex");
-  await portalSql(`INSERT INTO reset_tokens (scope, customer_id, token, created_at) VALUES (${scope("fixed")}, 3, '${sha256(fresh)}', now() - interval '16 minutes')`);
+  await portalSql(`INSERT INTO reset_tokens (scope, customer_id, token, created_at) VALUES (${scope("fixed")}, ${await annaId()}, '${sha256(fresh)}', now() - interval '16 minutes')`);
   assert.equal((await getPage(at("fixed", `reset/choose?token=${fresh}`))).text, unknown.text);
   await portalSql(`UPDATE reset_tokens SET created_at = now() - interval '14 minutes' WHERE token = '${sha256(fresh)}'`);
   assert.ok((await getPage(at("fixed", `reset/choose?token=${fresh}`))).text.includes(CHOOSE), "within 15 minutes it works");
   // The plain token, as a lookup key, opens nothing: the table holds only hashes.
   assert.ok((await getPage(at("fixed", `reset/choose?token=${sha256(fresh)}`))).text.includes(INVALID));
+});
+
+test("every mode: a password change through one link kills the customer's other live links", async () => {
+  const anna = await annaId();
+  for (const mode of MODES) {
+    const first = randomBytes(16).toString("hex");
+    const second = randomBytes(16).toString("hex");
+    // Vulnerable and Naive look a token up as it is, Fixed by its SHA-256.
+    const kept = (token: string) => (mode === "fixed" ? sha256(token) : token);
+    await portalSql(`INSERT INTO reset_tokens (scope, customer_id, token) VALUES (${scope(mode)}, ${anna}, '${kept(first)}'), (${scope(mode)}, ${anna}, '${kept(second)}')`);
+    assert.ok((await getPage(at(mode, `reset/choose?token=${second}`))).text.includes(CHOOSE), `${mode}: the second link is live`);
+    assert.ok((await postForm(at(mode, "reset/choose"), { token: first, secret: "anna-new-pass-1" })).text.includes(CHANGED), mode);
+    assert.ok((await getPage(at(mode, `reset/choose?token=${second}`))).text.includes(INVALID), `${mode}: the second link died with the change`);
+    assert.ok((await postForm(at(mode, "reset/choose"), { token: second, secret: TAKEN })).text.includes(INVALID), mode);
+  }
 });
 
 test("fixed: both attacks leave Erik's password unchanged", { timeout: 120_000 }, async () => {

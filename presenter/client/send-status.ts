@@ -3,7 +3,7 @@
 export function sendResultText(status: number): string {
   switch (status) {
     case 204:
-      return "Sent — press Enter in the terminal";
+      return "Sent — go to the terminal and press Enter";
     case 400:
       return "Not sent: that text can't be sent to the terminal";
     case 403:

@@ -9,7 +9,7 @@ function card(c: CatalogEntry): SafeHtml {
 ${icon}<span class="cat-id">${c.id}</span>
 <h2 class="cat-name">${c.name}</h2>
 <p class="cat-summary">${c.summary}</p>
-<p class="cat-meta"><span class="badge">Coming soon</span> <a href="${c.owaspUrl}" rel="noopener noreferrer">Read about it on owasp.org</a></p>
+<p class="cat-meta"><span class="badge">Coming soon</span> <a href="${c.owaspUrl}" rel="noopener noreferrer" aria-label="Read about it on owasp.org: ${c.id} ${c.name}">Read about it on owasp.org</a></p>
 </li>`;
   }
   const n = c.variants.length;

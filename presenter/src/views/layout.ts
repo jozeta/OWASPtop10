@@ -16,13 +16,14 @@ export function layout(title: string, body: SafeHtml, version: string): SafeHtml
 </head>
 <body class="lg">
 <a class="skip-link" href="#main">Skip to content</a>
-<div class="banner" role="note"><span class="banner-dot" aria-hidden="true"></span>Intentionally vulnerable · runs in local containers only</div>
+<section class="banner" aria-label="Warning"><span class="banner-dot" aria-hidden="true"></span>Intentionally vulnerable · runs in local containers only</section>
 <header class="site-header">
 <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">OWASP Top 10 lab</span><span class="brand-sub">2021 edition</span></a>
-<nav class="site-nav" aria-label="Main"><a href="/">Categories</a><a href="/about">About</a><button type="button" class="nav-button" data-projector-toggle aria-pressed="false" title="Projector mode (P)">Projector</button></nav>
+<nav class="site-nav" aria-label="Main"><a href="/">Categories</a><a href="/about">About</a><button type="button" class="nav-button toggle-button" data-projector-toggle aria-pressed="false" aria-keyshortcuts="P" data-keyshortcuts="P" title="Projector mode (P)">Projector</button></nav>
 </header>
 <main id="main" tabindex="-1">${body}</main>
 <footer class="site-footer"><span>OWASP Top 10 (2021) lab · v${version}</span><span>Nordvik is a made-up company. Its systems run only on this computer.</span></footer>
+<p class="lg-sr-only" role="status" data-announce></p>
 </body>
 </html>
 `;

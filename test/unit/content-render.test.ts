@@ -11,7 +11,7 @@ test("raw HTML in prose is escaped", () => {
 
 test("victim fence becomes a copyable command figure", () => {
   const out = renderMarkdown("```victim\nadmin' <b> --\n```").__html;
-  assert.match(out, /<figure class="cmd" data-where="victim">/);
+  assert.match(out, /<figure class="cmd" data-where="victim"[ >]/);
   assert.ok(out.includes("admin&#39; &lt;b&gt; --"));
   assert.ok(out.includes("data-copy"));
   assert.ok(!out.includes("data-send"));

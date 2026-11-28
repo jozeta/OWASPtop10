@@ -31,13 +31,15 @@ test("R then Enter does not reset the lab: the confirmation opens on Cancel", as
   expect(resets).toEqual([]);
 });
 
-test("after a successful Send, focus moves into the attacker terminal", async ({ page }) => {
+// Superseded by the review's ruling (A2): focus goes to "Go to the terminal", never into the
+// terminal by itself and never left on Send. The full keyboard flow is in a11y-review.spec.ts.
+test("after a successful Send, focus moves to Go to the terminal", async ({ page }) => {
   await page.goto(`${PAGE}?step=2`);
   await expect(page.locator("iframe[data-terminal]")).toHaveAttribute("src", /\/$/);
   const send = page.locator("article[data-deck] figure.cmd button[data-send]").first();
   await send.click();
   await expect(send).toHaveText(/^Sent/);
-  expect(await page.evaluate(() => document.activeElement?.matches("iframe[data-terminal]") ?? false)).toBe(true);
+  expect(await page.evaluate(() => document.activeElement?.matches("button[data-terminal-focus]") ?? false)).toBe(true);
   await compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "=attack:", "C-u");
 });
 

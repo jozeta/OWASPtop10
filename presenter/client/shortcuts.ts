@@ -25,9 +25,18 @@ const ACTIONS = new Map<string, ShortcutAction>([
   ["c", "copy"],
 ]);
 
-/** False while typing in a field or editable content, and for any key held with ⌘, Ctrl or Alt (so ⌘R and ⌘C keep their browser meaning). */
-export function shouldHandleShortcut(e: KeyLike): boolean {
+export interface ShortcutOptions {
+  /** The single-character shortcuts (R P H C 1 2 3), which the viewer can turn off; the arrows always work. */
+  singleKeys: boolean;
+}
+
+/**
+ * False while typing in a field or editable content, for any key held with ⌘, Ctrl or Alt (so ⌘R
+ * and ⌘C keep their browser meaning), and for single-character keys while those are turned off.
+ */
+export function shouldHandleShortcut(e: KeyLike, options: ShortcutOptions = { singleKeys: true }): boolean {
   if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (!options.singleKeys && e.key.length === 1) return false;
   const t = e.target;
   if (t === null) return true;
   if (t.isContentEditable === true) return false;

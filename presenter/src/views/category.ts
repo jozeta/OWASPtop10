@@ -22,7 +22,7 @@ export function categoryView(c: CatalogEntry): SafeHtml {
 </div>
 </header>
 <p class="lead">${c.summary}</p>
-<p><a class="owasp-link" href="${c.owaspUrl}" rel="noopener noreferrer">Read about it on owasp.org</a></p>
+<p><a class="owasp-link" href="${c.owaspUrl}" rel="noopener noreferrer" aria-label="Read about it on owasp.org: ${c.id} ${c.name}">Read about it on owasp.org</a></p>
 ${body}
 </section>`;
 }

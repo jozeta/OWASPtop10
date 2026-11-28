@@ -4,6 +4,7 @@ import { announce } from "./announce.ts";
 import { copyCurrent, initCopy, toggleHint } from "./copy.ts";
 import { goStep } from "./deck.ts";
 import { initReset, requestReset } from "./reset.ts";
+import { readShortcutsOn, viewerStorage, writeShortcutsOn } from "./shortcut-setting.ts";
 import { actionFor, shouldHandleShortcut } from "./shortcuts.ts";
 import type { ShortcutAction } from "./shortcuts.ts";
 import { initSwitch, setMode } from "./switch.ts";
@@ -42,6 +43,30 @@ function toggleProjector(): boolean {
   return true;
 }
 
+let singleKeys = true;
+
+/** Turns the single-key shortcuts on or off: every switch follows, and aria-keyshortcuts only names live keys. */
+function setSingleKeys(on: boolean, remember: boolean): void {
+  singleKeys = on;
+  for (const b of document.querySelectorAll("[data-shortcuts-toggle]")) b.setAttribute("aria-pressed", String(on));
+  for (const el of document.querySelectorAll<HTMLElement>("[data-keyshortcuts]")) {
+    const k = el.dataset["keyshortcuts"] ?? "";
+    if (on) el.setAttribute("aria-keyshortcuts", k);
+    else el.removeAttribute("aria-keyshortcuts");
+  }
+  if (remember) writeShortcutsOn(viewerStorage(), on);
+}
+
+function initShortcutsToggle(): void {
+  setSingleKeys(readShortcutsOn(viewerStorage()), false);
+  for (const b of document.querySelectorAll("[data-shortcuts-toggle]")) {
+    b.addEventListener("click", () => {
+      setSingleKeys(!singleKeys, true);
+      announce(singleKeys ? "Single-key shortcuts on" : "Single-key shortcuts off");
+    });
+  }
+}
+
 function run(action: ShortcutAction): boolean {
   switch (action) {
     case "prev":
@@ -68,7 +93,7 @@ function run(action: ShortcutAction): boolean {
 function onKey(e: KeyboardEvent): void {
   if (e.defaultPrevented || e.isComposing) return;
   const target = e.target instanceof HTMLElement ? e.target : null;
-  if (!shouldHandleShortcut({ key: e.key, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, target })) return;
+  if (!shouldHandleShortcut({ key: e.key, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, target }, { singleKeys })) return;
   // Arrow keys on a focused control (a link in the switch, a button) still move the deck; but
   // Shift+arrow belongs to text selection.
   if (e.shiftKey && e.key.startsWith("Arrow")) return;
@@ -77,6 +102,7 @@ function onKey(e: KeyboardEvent): void {
 }
 
 initProjector();
+initShortcutsToggle();
 initSwitch();
 initCopy();
 initTrace();

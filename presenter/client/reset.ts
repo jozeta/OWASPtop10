@@ -1,6 +1,7 @@
 // Reset the lab: an in-page confirmation (no browser dialogs), then POST /api/reset for this
-// variant's target. While a reset runs the button stays live: pressing it again asks the server,
-// which answers 409 and the page says "Already resetting".
+// variant's target. While a reset runs the button stays live, but pressing it again (or R) only
+// says "Already resetting": it never sends a second, unconfirmed reset. The button is a disclosure
+// for the confirmation (aria-expanded, aria-controls); Escape closes it wherever focus is.
 import { announce } from "./announce.ts";
 import { clearTrace } from "./trace-panel.ts";
 
@@ -48,13 +49,10 @@ async function errorText(r: Response): Promise<string> {
 }
 
 async function post(): Promise<void> {
-  if (!parts) return;
-  const first = !running;
+  if (!parts || running) return;
   running = true;
-  if (first) {
-    parts.button.setAttribute("aria-busy", "true");
-    setStatus("running", "Resetting… the containers are restarting.");
-  }
+  parts.button.setAttribute("aria-busy", "true");
+  setStatus("running", "Resetting… the containers are restarting.");
   try {
     const r = await fetch("/api/reset", {
       method: "POST",
@@ -74,7 +72,6 @@ async function post(): Promise<void> {
       setStatus("error", `Reset failed: ${await errorText(r)}.`);
       return;
     }
-    if (!first) return;
     setStatus("done", "Reset done. The lab is back to its starting state.");
     clearTrace();
     const frame = document.querySelector<HTMLIFrameElement>("iframe[data-victim]");
@@ -83,18 +80,22 @@ async function post(): Promise<void> {
   } catch {
     setStatus("error", "Reset failed: the presenter didn't answer.");
   } finally {
-    if (first) {
-      running = false;
-      parts.button.removeAttribute("aria-busy");
-    }
+    running = false;
+    parts.button.removeAttribute("aria-busy");
   }
 }
 
-/** R, or the Reset button: asks first; during a reset it goes straight to the server. */
+/** A press while a reset runs: said here, never sent (it would be a second reset nobody confirmed). */
+function alreadyResetting(): void {
+  setStatus("busy", "Already resetting. It finishes in a moment.");
+  announce("Already resetting");
+}
+
+/** R, or the Reset button: asks first; during a reset it only says so. */
 export function requestReset(): boolean {
   if (!parts) return false;
   if (running) {
-    void post();
+    alreadyResetting();
     return true;
   }
   if (parts.confirm.hidden) openConfirm();
@@ -120,10 +121,12 @@ export function initReset(): void {
     closeConfirm(true);
     void post();
   });
-  confirm.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      closeConfirm(true);
-    }
+  // Escape closes the confirmation wherever focus is on the page; focus returns to Reset when it
+  // was in the confirmation (or nowhere), and stays put when the presenter had moved on.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || confirm.hidden) return;
+    e.preventDefault();
+    const active = document.activeElement;
+    closeConfirm(active === null || active === document.body || confirm.contains(active));
   });
 }

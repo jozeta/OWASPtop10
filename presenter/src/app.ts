@@ -19,7 +19,7 @@ import { aboutView } from "./views/about.ts";
 import { categoryView } from "./views/category.ts";
 import { homeView } from "./views/home.ts";
 import { layout, notFoundView } from "./views/layout.ts";
-import { variantView } from "./views/variant.ts";
+import { stepTitle, variantView } from "./views/variant.ts";
 
 export interface Deps {
   config: Config;
@@ -118,7 +118,7 @@ export function createPublicApp(deps: Deps): express.Express {
         diff = null;
       }
     }
-    page(res, 200, variant.meta.title, variantView({ config, category, variant, step, mode, running, attackerRunning, diff }), config.version);
+    page(res, 200, stepTitle(step, STEP_NAMES[step - 1]!, variant.meta.title), variantView({ config, category, variant, step, mode, running, attackerRunning, diff }), config.version);
   });
 
   app.get("/about", (_req, res) => page(res, 200, "About", aboutView(config.version), config.version));

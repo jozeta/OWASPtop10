@@ -37,16 +37,21 @@ async function copyFigure(fig: HTMLElement): Promise<void> {
   }
 }
 
-/** Moves focus into the attacker terminal's frame; without one, at least off the Send button. */
-function focusTerminal(button: HTMLButtonElement): void {
-  const frame = document.querySelector<HTMLIFrameElement>("iframe[data-terminal]");
-  if (frame) frame.focus();
-  if (document.activeElement === button) button.blur();
+/**
+ * After a successful Send: focus goes to "Go to the terminal". Enter there focuses the terminal, and
+ * the next Enter runs the command. Left on Send, Enter would only send the text a second time; moved
+ * into the terminal by itself, the presenter would lose the page's keys without asking.
+ */
+function focusTerminalButton(): void {
+  document.querySelector<HTMLButtonElement>("button[data-terminal-focus]")?.focus();
 }
 
 async function sendFigure(fig: HTMLElement, button: HTMLButtonElement): Promise<void> {
+  // aria-disabled, not disabled: a disabled button drops its focus to <body>, and a keyboard user
+  // would start again from the top of the page when the Send fails.
+  if (button.getAttribute("aria-disabled") === "true") return;
   current = fig;
-  button.disabled = true;
+  button.setAttribute("aria-disabled", "true");
   let sent = false;
   try {
     const r = await fetch("/api/terminal/send", {
@@ -55,15 +60,13 @@ async function sendFigure(fig: HTMLElement, button: HTMLButtonElement): Promise<
       body: JSON.stringify({ text: commandText(fig) }),
     });
     flashLabel(button, sendResultText(r.status), 4000);
-    // Sent: the presenter's next key is Enter in the terminal, so focus goes there. Left on this
-    // button, Enter would only send the text a second time.
     if (r.status === 204) sent = true;
   } catch {
     flashLabel(button, "Not sent: the presenter didn't answer", 4000);
   } finally {
-    button.disabled = false;
+    button.removeAttribute("aria-disabled");
   }
-  if (sent) focusTerminal(button);
+  if (sent) focusTerminalButton();
 }
 
 function figures(): HTMLElement[] {

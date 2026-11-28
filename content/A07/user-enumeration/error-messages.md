@@ -96,11 +96,26 @@ ffuf -s -w /opt/wordlists/a07-customers.txt -u http://portal:3000/v/user-enum-me
 ffuf -s -w /opt/wordlists/a07-emails.txt -u http://portal:3000/v/user-enum-messages/fixed/reset -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'address=FUZZ' -mr 'We have sent a 6-digit code'
 ```
 
-Neither prints a name. The sign-in says "Invalid username or password." to everyone. Ask for a code
-in the Victim pane with the two addresses above: both answers read "If … is registered, we have sent
-a 6-digit code to it.", with the code form under it. Erik still gets his code; Nils, who has no
+Neither prints a name. That alone proves little: a matcher for text the page never shows finds
+nothing anywhere. So match what Fixed does say, and count the hits:
+
+```attacker-terminal
+ffuf -s -w /opt/wordlists/a07-customers.txt -u http://portal:3000/v/user-enum-messages/fixed/login -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'customer=FUZZ&secret=x' -mr 'Invalid username or password' | wc -l
+```
+
+```attacker-terminal
+ffuf -s -w /opt/wordlists/a07-emails.txt -u http://portal:3000/v/user-enum-messages/fixed/reset -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'address=FUZZ' -mr 'sent a 6-digit code' | wc -l
+```
+
+`30` and `30`: every name and every address, customer or stranger, gets the same answer. Ask for a
+code in the Victim pane with the two addresses above: both answers read "If … is registered, we have
+sent a 6-digit code to it.", with the code form under it. Erik still gets his code; Nils, who has no
 account, gets nothing, and the page cannot tell them apart. No other pattern helps the attacker
 either: apart from the address the form typed, the two answers are the same bytes.
+
+Each reset run asks for a code for all five customers, and the portal sends a customer at most 3
+codes in 15 minutes, counted across all modes and lessons. Reset the customer portal after this lesson,
+so the next reset-code lesson starts with codes to spare.
 
 ## Why
 
@@ -141,8 +156,9 @@ export const fixed: ModeFactory = (deps) => enumerationRouter(deps, {}).router;
 - **One answer for every path.** The sign-in says "Invalid username or password." for an unknown
   username and a wrong password, with the same status and no cookie. The reset answers every address
   with "If … is registered, we have sent a 6-digit code to it." and the code form, and mails the code
-  only to an address the portal holds. A sign-up form does the same: "We have sent a link to finish
-  your sign-up", and the mail to an existing address says that it already has an account.
+  only to an address the portal holds. If you add a sign-up form, it does the same: "We have sent a
+  link to finish your sign-up", and the mail to an existing address says that it already has an
+  account.
 - **The same page, not only the same words.** Status, headers, cookies and length must match too;
   the stack test compares the whole answer, byte for byte, for `erik.lund` and `nils.ek`.
 - **Then mind the clock.** Fixed still answers a stranger faster: the default sign-in runs bcrypt

@@ -22,16 +22,47 @@ const CODE_MAIL = "Your Nordvik reset code";
 
 const at = (mode: string, path: string) => `${portalBase(ID, mode)}/${path}`;
 const words = (out: string) => out.split("\n").map((l) => l.trim()).filter(Boolean).sort();
-const signIn = (mode: string, customer: string) => postForm(at(mode, "login"), { customer, secret: "x" });
-const askCode = (mode: string, address: string) => postForm(at(mode, "reset"), { address });
 
-type Fences = Record<"loginVulnerable" | "loginNaive" | "resetNaive" | "loginFixed" | "resetFixed", string>;
+/** An answer with the headers the comparison needs besides Set-Cookie and Location. */
+type Answer = PageResult & { contentType: string; cacheControl: string };
+
+/** POSTs a form without following redirects, keeping Content-Type and Cache-Control. */
+async function post(url: string, fields: Record<string, string>): Promise<Answer> {
+  const res = await fetch(url, {
+    method: "POST",
+    redirect: "manual",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(fields).toString(),
+    signal: AbortSignal.timeout(10_000),
+  });
+  return {
+    status: res.status,
+    text: await res.text(),
+    location: res.headers.get("location") ?? "",
+    setCookies: res.headers.getSetCookie(),
+    contentType: res.headers.get("content-type") ?? "",
+    cacheControl: res.headers.get("cache-control") ?? "",
+  };
+}
+const signIn = (mode: string, customer: string) => post(at(mode, "login"), { customer, secret: "x" });
+const askCode = (mode: string, address: string) => post(at(mode, "reset"), { address });
+const occurrences = (text: string, s: string) => text.split(s).length - 1;
+
+type Fences = Record<"loginVulnerable" | "loginNaive" | "resetNaive" | "loginFixed" | "resetFixed" | "loginFixedAll" | "resetFixedAll", string>;
 
 /** The lesson's attacker fences, in order, each checked to aim at its own mode and form. */
 async function fences(): Promise<Fences> {
   const f = await demoFences(LESSON);
-  assert.equal(f.length, 5, f.join("\n"));
-  const [loginVulnerable, loginNaive, resetNaive, loginFixed, resetFixed] = f as [string, string, string, string, string];
+  assert.equal(f.length, 7, f.join("\n"));
+  const [loginVulnerable, loginNaive, resetNaive, loginFixed, resetFixed, loginFixedAll, resetFixedAll] = f as [string, string, string, string, string, string, string];
+  assert.equal(
+    loginFixedAll,
+    `ffuf -s -w /opt/wordlists/a07-customers.txt -u http://portal:3000/v/${ID}/fixed/login -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'customer=FUZZ&secret=x' -mr 'Invalid username or password' | wc -l`,
+  );
+  assert.equal(
+    resetFixedAll,
+    `ffuf -s -w /opt/wordlists/a07-emails.txt -u http://portal:3000/v/${ID}/fixed/reset -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'address=FUZZ' -mr 'sent a 6-digit code' | wc -l`,
+  );
   for (const [fence, mode] of [[loginVulnerable, "vulnerable"], [loginNaive, "naive"], [loginFixed, "fixed"]] as const) {
     assert.equal(
       fence,
@@ -44,15 +75,17 @@ async function fences(): Promise<Fences> {
       `ffuf -s -w /opt/wordlists/a07-emails.txt -u http://portal:3000/v/${ID}/${mode}/reset -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'address=FUZZ' -mr 'We have sent a 6-digit code'`,
     );
   }
-  return { loginVulnerable, loginNaive, resetNaive, loginFixed, resetFixed };
+  return { loginVulnerable, loginNaive, resetNaive, loginFixed, resetFixed, loginFixedAll, resetFixedAll };
 }
 
-/** Asserts two answers are the same, byte for byte: status, body, Set-Cookie and Location. */
-function sameAnswer(a: PageResult, b: PageResult, what: string): void {
+/** Asserts two answers are the same, byte for byte: status, body, Set-Cookie, Location, Content-Type and Cache-Control. */
+function sameAnswer(a: Answer, b: Answer, what: string): void {
   assert.equal(a.status, b.status, `${what}: status`);
   assert.equal(a.text, b.text, `${what}: body`);
   assert.deepEqual(a.setCookies, b.setCookies, `${what}: Set-Cookie`);
   assert.equal(a.location, b.location, `${what}: Location`);
+  assert.equal(a.contentType, b.contentType, `${what}: Content-Type`);
+  assert.equal(a.cacheControl, b.cacheControl, `${what}: Cache-Control`);
 }
 
 beforeEach(resetA07Portal);
@@ -114,15 +147,23 @@ test("fixed: sign-in and reset bodies are byte-identical for erik.lund and nils.
   // The reset echoes the address the form typed (in its notice and its field), so only that is set aside.
   const erikCode = await askCode("fixed", ERIK);
   const nilsCode = await askCode("fixed", NILS);
-  const blank = (r: PageResult, address: string): PageResult => ({ ...r, text: r.text.split(address).join("ADDRESS") });
-  assert.ok(erikCode.text.includes(ERIK) && nilsCode.text.includes(NILS));
+  // The same number of mentions in both, so a mention only a customer gets can't hide behind the mask.
+  const blank = (r: Answer, address: string): Answer => ({ ...r, text: r.text.split(address).join("ADDRESS") });
+  assert.ok(occurrences(erikCode.text, ERIK) > 0);
+  assert.equal(occurrences(erikCode.text, ERIK), occurrences(nilsCode.text, NILS), "the address is echoed as often for both");
   sameAnswer(blank(erikCode, ERIK), blank(nilsCode, NILS), "fixed reset");
   assert.ok(!nilsCode.text.includes(NO_CUSTOMER) && !erikCode.text.includes(SENT));
-  const { loginFixed, resetFixed } = await fences();
+  const { loginFixed, resetFixed, loginFixedAll, resetFixedAll } = await fences();
   for (const fence of [loginFixed, resetFixed]) {
     const r = await inAttacker([fence], 120_000);
     assert.equal(r.code, 0, r.stdout + r.stderr);
     assert.deepEqual(words(r.stdout), [], r.stdout);
+  }
+  // A matcher for the answer Fixed does give hits all 30 names and all 30 addresses: they look alike.
+  for (const fence of [loginFixedAll, resetFixedAll]) {
+    const r = await inAttacker([fence], 120_000);
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    assert.equal(r.stdout.trim(), "30", fence);
   }
 });
 

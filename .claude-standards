@@ -327,7 +327,9 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   lines, so the nosemgrep comments are bare. fixed.ts uses the default sign-in and the neutral
 #   reset: byte-identical answers for a known and an unknown name or address (the reset echoes the
 #   typed address only). The response-time difference (bcrypt runs only for a known username) is
-#   left in on purpose for the timing lesson.
+#   left in on purpose for the timing lesson. The lesson's reset ffuf runs use up the per-customer
+#   cap (3 codes in 15 minutes, across modes), so later reset-code lessons start with "Reset the
+#   customer portal".
 # - Waiver (Semgrep generic.secrets.security.detected-bcrypt-hash): targets/intranet/data/
 #   staff-accounts.php holds the twelve staff's bcrypt hashes of published demo passwords, and sso.php
 #   the dummy hash of a random value; each line carries the rule's nosemgrep and secret-scan:allow.

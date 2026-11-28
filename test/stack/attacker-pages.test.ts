@@ -148,26 +148,35 @@ test("unknown pages and modes stay 404", async () => {
   assert.doesNotMatch(await collectorLog(), /fixation:/, "nothing logged as a fixation");
 });
 
-test("the issued pages log the id the target issued", { todo: "Tasks 11 and 13 add the targets' login pages" }, async () => {
+test("the portal's issued page logs the sid the portal issued", { todo: "Task 13 adds the portal's session-id-in-url login" }, async () => {
   const sid = await get("/phish/portal-sid-issued/vulnerable");
   assert.equal(sid.status, 303);
   const issued = /[?&]sid=([0-9a-f]{64})$/.exec(sid.headers.get("location") ?? "")?.[1];
   assert.ok(issued && issued !== PORTAL_SID, "a sid the portal issued");
   assert.equal(sid.headers.get("location"), `${ORIGINS.portal}/v/session-id-in-url/vulnerable/login?sid=${issued}`);
   assert.match(await collectorLog(), new RegExp(`fixation: sid=${issued}$`, "m"));
+});
 
+test("the intranet's issued page tosses and logs an id the intranet issued", async () => {
   const sso = await get("/phish/sso-issued/vulnerable");
   assert.equal(sso.status, 303);
   const cookie = /^NORDVIK_SSO=([A-Za-z0-9,-]{22,128}); Path=\/v\/session-fixation\/vulnerable\/; SameSite=Lax$/.exec(sso.headers.get("set-cookie") ?? "")?.[1];
   assert.ok(cookie && cookie !== SSO_SID, "an id the intranet issued");
   assert.equal(sso.headers.get("location"), `${ORIGINS.intranet}/v/session-fixation/vulnerable/sso/login`);
   assert.match(await collectorLog(), new RegExp(`fixation: NORDVIK_SSO=${cookie}$`, "m"));
+  // A real session of that mode: the intranet takes it back even in strict mode.
+  const naive = await get("/phish/sso-issued/naive");
+  const id = /^NORDVIK_SSO=([A-Za-z0-9,-]{22,128});/.exec(naive.headers.get("set-cookie") ?? "")?.[1];
+  assert.ok(id, naive.headers.get("set-cookie") ?? "no cookie");
+  const login = await fetch(`${ORIGINS.intranet}/v/session-fixation/naive/sso/login`, { headers: { cookie: `NORDVIK_SSO=${id}` }, redirect: "manual" });
+  assert.equal(login.status, 200);
+  assert.deepEqual(login.headers.getSetCookie(), [], "strict mode keeps an id it issued");
 });
 
 test("an issued page without a target id is a plain 502 and logs no fixation", async () => {
   // Until Task 13 the portal has no session-id-in-url login, so it issues no sid.
   const res = await get("/phish/portal-sid-issued/naive");
-  if (res.status === 303) return; // Task 13 is in: the todo test above covers it.
+  if (res.status === 303) return; // Task 13 is in: the portal test above covers it.
   assert.equal(res.status, 502);
   assert.equal(await res.text(), "The page could not be loaded.");
   assert.doesNotMatch(await collectorLog(), /fixation:/);

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { collectorLog, compose, inAttacker, portalSql, resetA01Portal, shopSql, traceCursor } from "./helpers.ts";
+import { clearIntranetTmp, collectorLog, compose, inAttacker, portalSql, resetA01Portal, shopSql, traceCursor } from "./helpers.ts";
 
 /**
  * POSTs a run to the victim from inside the presenter's container, so the source is the presenter's
@@ -165,13 +165,29 @@ test("erik-follows-portal-link fails when the sign-in lands on the portal's logi
   assert.deepEqual(result.log, ["failed: Erik's sign-in failed — reset the portal"], r.stdout);
 });
 
-test("Henrik follows the attacker's link and signs in", { todo: "the intranet's session-fixation variant comes with Task 11", timeout: 60_000 }, async () => {
+test("Henrik follows the attacker's link and signs in", { timeout: 60_000 }, async () => {
+  // A session file left by an earlier sign-in with the same chosen id would make the link land signed in.
+  await clearIntranetTmp();
   const r = await runFromPresenter({ action: "henrik-follows-attacker-link", path: "phish/sso", variant: "session-fixation", mode: "vulnerable" });
   assert.match(r.stdout, /^STATUS 200$/m, r.stdout + r.stderr);
   const result = parseResult(r.stdout);
   assert.equal(result.ok, true, r.stdout);
   // The link led to the intranet's sign-on, and his sign-in landed on the directory.
   assert.deepEqual(result.log, ["signed in → /v/session-fixation/vulnerable/"], r.stdout);
+});
+
+test("Henrik follows the attacker's issued-id link on Naive and signs in with that id", { timeout: 60_000 }, async () => {
+  await clearIntranetTmp();
+  const r = await runFromPresenter({ action: "henrik-follows-attacker-link", path: "phish/sso-issued", variant: "session-fixation", mode: "naive" });
+  assert.match(r.stdout, /^STATUS 200$/m, r.stdout + r.stderr);
+  const result = parseResult(r.stdout);
+  assert.equal(result.ok, true, r.stdout);
+  assert.deepEqual(result.log, ["signed in → /v/session-fixation/naive/"], r.stdout);
+  // The id the collector logged is now Henrik's session.
+  const id = [...(await collectorLog()).matchAll(/fixation: NORDVIK_SSO=([A-Za-z0-9,-]+)$/gm)].at(-1)?.[1];
+  assert.ok(id, "the collector logged the issued id");
+  const home = await inAttacker([`curl -s -b 'NORDVIK_SSO=${id}' http://intranet:8080/v/session-fixation/naive/`]);
+  assert.match(home.stdout, /Signed in as <strong>henrik\.dahl<\/strong>/);
 });
 
 test("an attacker link that leads anywhere but the mode's sign-in page fails the run before any sign-in", { timeout: 60_000 }, async () => {

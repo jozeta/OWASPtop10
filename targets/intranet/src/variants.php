@@ -39,4 +39,9 @@ return [
         'naive' => __DIR__ . '/variants/password-spraying/naive.php',
         'fixed' => __DIR__ . '/variants/password-spraying/fixed.php',
     ],
+    'session-fixation' => [
+        'vulnerable' => __DIR__ . '/variants/session-fixation/vulnerable.php',
+        'naive' => __DIR__ . '/variants/session-fixation/naive.php',
+        'fixed' => __DIR__ . '/variants/session-fixation/fixed.php',
+    ],
 ];

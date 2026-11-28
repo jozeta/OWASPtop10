@@ -306,6 +306,17 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   15 minutes. Behind a proxy every client is one source; a real deployment keys on the client
 #   address the proxy sets (trusted only from the proxy) and pairs it with per-account limits. The
 #   lesson says so. Refusing front/nordvik sources on 8081-8083 is the owner's decision (docs/backlog.md).
+# - targets/intranet/src/variants/session-fixation/{vulnerable,naive}.php: the staff sign-in
+#   (signin.php) starts its PHP session with strict mode off (`ini_set('session.use_strict_mode', '0')`,
+#   PHP's default), so any NORDVIK_SSO id a browser brings becomes a session, and the sign-in keeps the
+#   id (`$_SESSION['staff'] = $staff['username']` with no regenerate): the collector's phish/sso tosses
+#   `fixatedbyattacker…` from port 8091 (cookies ignore ports) and the attacker replays it after
+#   Henrik signs in. naive turns strict mode on but still keeps the id, so phish/sso-issued (an id
+#   the intranet issued to the collector) works (A07 session-fixation, CWE-384). Semgrep reports none
+#   on these lines, so the nosemgrep comments are bare. fixed.php keeps strict mode and calls
+#   `session_regenerate_id(true)` at the sign-in. Vulnerable mode makes a session file for any
+#   planted well-formed id: bounded by PHP's gc (an hour) on the mode's own folder in the 16 MB tmpfs,
+#   like any session store, and reset clears it. The cookie stays HttpOnly, SameSite=Lax, on the mode's path.
 # - targets/portal/src/variants/credential-stuffing/{vulnerable,naive}.ts: the portal's default
 #   sign-in with no defence against a replayed list of leaked pairs, so hydra -C with the Fjallgear
 #   leak signs in as sofia.nyman and lars.holm; naive refuses a post without a fresh one-time form

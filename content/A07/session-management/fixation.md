@@ -1,0 +1,197 @@
+---
+id: session-fixation
+category: A07
+vulnerability: Session fixation
+title: The attacker picks Henrik's session id
+target: intranet
+entry: sso/login
+modes: vulnerable, naive, fixed
+order: 60
+cwe: CWE-384
+cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+source: intranet/src/variants/session-fixation
+---
+
+## What
+
+A session id is the key to a signed-in session: whoever sends it is that user. Normally the server
+picks it, and nobody else learns it. **Session fixation** turns that around: the attacker picks the
+id first, gets it into the victim's browser, and waits for the victim to sign in with it. If the
+sign-in keeps the id, the attacker's copy of it is now signed in too. No password is stolen, and the
+victim sees nothing unusual: a link, then the real sign-in page.
+
+Nordvik's staff intranet keeps its sessions with PHP's defaults. `session.use_strict_mode` is off,
+so PHP accepts any session id a browser brings and makes a session of it, and the sign-in never
+changes the id. The attacker needs a way to set the `NORDVIK_SSO` cookie in Henrik's browser. Here
+it is the attacker's own web server on another port of `127.0.0.1`: cookies don't care about
+ports, so a cookie that one port sets is sent to every port. In the real world it is a sibling
+subdomain (`blog.example.com` setting a cookie for `.example.com`), an XSS anywhere on the site, or
+a session id in a URL.
+
+## Demo
+
+**1. Vulnerable.** The attacker's link. Open it in the Victim pane: it sets
+`NORDVIK_SSO=fixatedbyattacker7a7a7a7a7a7a7a7` for the intranet's path and sends you on to the real
+Nordvik sign-in:
+
+```attacker-web
+phish/sso
+```
+
+The address bar shows the intranet's sign-in page, nothing else. Play Henrik and sign in. His staff ID:
+
+```victim
+henrik.dahl
+```
+
+and his password:
+
+```victim
+fjord-sysadmin-demo-only
+```
+
+"Signed in as henrik.dahl" in the top bar. The trace strip shows
+`session fixatedb (the id the browser brought)` and `signed in: henrik.dahl, session fixatedb`: his
+session has the attacker's id. Or reset the intranet and let Henrik do it himself: the victim bot
+opens the same link in its own browser and signs in.
+
+```victim-bot
+henrik-follows-attacker-link phish/sso
+```
+
+The attacker never saw a password. From the attacker box, the id it chose is all it needs:
+
+```attacker-terminal
+curl -s -b 'NORDVIK_SSO=fixatedbyattacker7a7a7a7a7a7a7a7' http://intranet:8080/v/session-fixation/vulnerable/ | grep -o 'Signed in as <strong>[^<]*'
+```
+
+`Signed in as <strong>henrik.dahl`: the attacker is in Henrik's session, the systems administrator's.
+
+**2. Naive fix.** Switch to *Naive fix* (press `2`). The developer turns strict mode on: PHP now
+refuses an id it never issued and starts a new session instead. Have Henrik follow the same link:
+
+```victim-bot
+henrik-follows-attacker-link phish/sso
+```
+
+The trace shows `session … (a new id)`: the planted id was replaced on the sign-in page. The
+attacker's replay finds nothing; grep prints nothing, because the intranet answers with a redirect
+to its sign-in:
+
+```attacker-terminal
+curl -s -b 'NORDVIK_SSO=fixatedbyattacker7a7a7a7a7a7a7a7' http://intranet:8080/v/session-fixation/naive/ | grep -o 'Signed in as <strong>[^<]*'
+```
+
+But strict mode only asks "did I issue this id?". So the attacker's second link first opens the
+intranet's sign-in page itself, keeps the real id it is given, logs it, and tosses that one:
+
+```attacker-web
+phish/sso-issued
+```
+
+Open it in the Victim pane and sign in as Henrik with the two fences above, or have Henrik follow it:
+
+```victim-bot
+henrik-follows-attacker-link phish/sso-issued
+```
+
+The attacker reads the id from its log and replays it:
+
+```attacker-terminal
+sid=$(grep -o 'fixation: NORDVIK_SSO=[A-Za-z0-9,-]*' ~/collector.log | tail -1 | cut -d= -f2); curl -s -b "NORDVIK_SSO=$sid" http://intranet:8080/v/session-fixation/naive/ | grep -o 'Signed in as <strong>[^<]*'
+```
+
+`Signed in as <strong>henrik.dahl` again. The id was real, so strict mode took it, and the sign-in
+kept it.
+
+**3. Fixed.** Switch to *Fixed* (press `3`). Henrik follows the first link:
+
+```victim-bot
+henrik-follows-attacker-link phish/sso
+```
+
+```attacker-terminal
+curl -s -b 'NORDVIK_SSO=fixatedbyattacker7a7a7a7a7a7a7a7' http://intranet:8080/v/session-fixation/fixed/ | grep -o 'Signed in as <strong>[^<]*'
+```
+
+Nothing. Then the second link, with an id the intranet really issued:
+
+```victim-bot
+henrik-follows-attacker-link phish/sso-issued
+```
+
+```attacker-terminal
+sid=$(grep -o 'fixation: NORDVIK_SSO=[A-Za-z0-9,-]*' ~/collector.log | tail -1 | cut -d= -f2); curl -s -b "NORDVIK_SSO=$sid" http://intranet:8080/v/session-fixation/fixed/ | grep -o 'Signed in as <strong>[^<]*'
+```
+
+Nothing either. The trace shows `session … (the id the browser brought)` on the sign-in page, then
+`signed in: henrik.dahl, session …` with different first characters: the sign-in gave Henrik a new
+id and deleted the old session. The id the attacker holds belongs to no one.
+
+## Why
+
+`vulnerable.php` starts the session with strict mode off, which is also PHP's default:
+
+```php
+ini_set('session.use_strict_mode', '0');
+```
+
+- `session_start()` takes the id from the `NORDVIK_SSO` cookie, whatever it is, and creates a
+  session of that name. An id the server never issued becomes a real session.
+
+And the sign-in only writes who signed in, into the session it already has:
+
+```php
+$_SESSION['staff'] = $staff['username'];
+```
+
+- The id from before the sign-in is the id after it. Anyone who knew it before (because they chose
+  it) is signed in now.
+
+The naive fix turns strict mode on:
+
+```php
+ini_set('session.use_strict_mode', '1');
+```
+
+- That stops made-up ids, and is worth keeping. But the attacker can get a real id just by opening
+  the sign-in page, and the sign-in still keeps whatever real id the browser brings.
+
+## Fix
+
+`fixed.php` gives the session a new id the moment the password is right, and deletes the old one
+(`true`):
+
+```php
+session_regenerate_id(true);
+$_SESSION['staff'] = $staff['username'];
+```
+
+- **A new id at every change of privilege.** At the sign-in, and again when a user steps up (an
+  admin mode, a second factor). Every framework has this: `session_regenerate_id(true)` in PHP,
+  `req.session.regenerate()` in Express, `changeSessionId()` in Java servlets. An id known before the
+  sign-in is then worth nothing after it.
+- **Delete the old session.** Without `true`, the old id stays a valid, empty session for a while;
+  with it, the old session file goes.
+- **Strict mode too.** It is not the fix, but it means an id the server never issued is never a session:
+
+```php
+ini_set('session.use_strict_mode', '1');
+```
+
+- **Make tossing harder.** A cookie named with the `__Host-` prefix must be `Secure`, have
+  `Path=/` and no `Domain`, so a sibling subdomain can't set or overwrite it. It needs HTTPS, and it
+  does not stop another port of the same host, which is why the new id at the sign-in is the real fix.
+
+The diff below is the real change between the vulnerable and the fixed code:
+
+## Recap
+
+- Session fixation: the attacker chooses or obtains a session id, plants it in the victim's browser,
+  and waits for the victim to sign in with it.
+- Strict mode alone is a naive fix: the attacker asks the server for a real id first.
+- Give the session a new id at the sign-in, and delete the old one: `session_regenerate_id(true)`.
+  Keep strict mode on, and use `__Host-` cookies on HTTPS.
+- Weakness: [CWE-384: Session Fixation](https://cwe.mitre.org/data/definitions/384.html).
+- Further reading: the [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html),
+  "Renew the Session ID After Any Privilege Level Change".

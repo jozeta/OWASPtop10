@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { clearIntranetTmp, demoFences, inAttacker, resetA07Portal } from "../stack/helpers.ts";
+import { ORIGINS, clearIntranetTmp, demoFences, inAttacker, resetA07Portal } from "../stack/helpers.ts";
 import { play } from "./victim-cases.ts";
 import type { Shows, Step, TerminalCase } from "./victim-cases.ts";
 
@@ -50,6 +50,27 @@ const [TIMING_STRANGER, TIMING_SECRET, TIMING_CUSTOMER] = await demoFences("A07/
 const timingSignIn = (customer: string): Step => ({ fill: { customer, secret: TIMING_SECRET! }, submit: "button[type=submit]", shows: ONE_MESSAGE });
 const timingCase = (mode: "vulnerable" | "naive" | "fixed"): TerminalCase => ({ variant: "user-enum-timing", target: "portal", mode, steps: [timingSignIn(TIMING_STRANGER!), timingSignIn(TIMING_CUSTOMER!)], landing: ONE_MESSAGE });
 
+// session-fixation: the attacker's link (an attacker-web fence) in the Victim pane tosses the cookie and
+// lands on the intranet's sign-in; the presenter signs in as Henrik; then the lesson's replay from the
+// attacker box. Where the replay is refused, grep finds nothing and exits 1.
+const FIXATION = await demoFences("A07/session-management/fixation.md");
+const [HENRIK_STAFF, HENRIK_SECRET] = await demoFences("A07/session-management/fixation.md", "victim");
+const HENRIK_IN = { selector: ".who", text: /henrik\.dahl/ };
+const REPLAYED = /^Signed in as <strong>henrik\.dahl$/m;
+const REFUSED = /^grep exit 1$/m;
+const fixationCase = (mode: "vulnerable" | "naive" | "fixed", link: 0 | 1, replay: number, works: boolean): TerminalCase => ({
+  variant: "session-fixation",
+  target: "intranet",
+  mode,
+  name: link === 0 ? "chosen id" : "issued id",
+  steps: [
+    { openAttacker: link, address: `${ORIGINS.intranet}/v/session-fixation/${mode}/sso/login`, shows: { selector: "h1", text: /Nordvik sign-in/ } },
+    { fill: { staff: HENRIK_STAFF!, secret: HENRIK_SECRET! }, submit: "button[type=submit]", shows: HENRIK_IN },
+  ],
+  landing: HENRIK_IN,
+  afterwards: works ? { run: [FIXATION[replay]!], prints: REPLAYED } : { run: [FIXATION[replay]!, 'echo "grep exit $?"'], prints: REFUSED },
+});
+
 /**
  * The A07 lessons, one row per case: the attacker box's commands (`attacker`), the steps in the
  * Victim frame, then the lesson's follow-up fences (`afterwards`). Each lesson adds its rows.
@@ -76,6 +97,11 @@ const CASES: TerminalCase[] = [
   timingCase("vulnerable"),
   timingCase("naive"),
   timingCase("fixed"),
+  fixationCase("vulnerable", 0, 0, true),
+  fixationCase("naive", 0, 1, false),
+  fixationCase("naive", 1, 2, true),
+  fixationCase("fixed", 0, 3, false),
+  fixationCase("fixed", 1, 4, false),
 ];
 
 // The lessons change portal rows, add codes and tokens, and fill the intranet's failure counters:

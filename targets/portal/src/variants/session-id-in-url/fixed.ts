@@ -8,7 +8,5 @@ import { linkSessionRouter } from "./links.ts";
 export const fixed: ModeFactory = (deps) =>
   linkSessionRouter(deps, {
     url: false,
-    // Never asked: with the cookie, no sid is read.
-    accept: () => false,
     signIn: passwordSignIn,
   });

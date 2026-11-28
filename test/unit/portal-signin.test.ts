@@ -101,7 +101,7 @@ test("with nav.carry, every href and action of the invoices page carries it", ()
   assert.equal(withCarry("http://127.0.0.1:8091/x", carry), "http://127.0.0.1:8091/x");
   assert.equal(withCarry("//elsewhere.example/x", carry), "//elsewhere.example/x");
   // Browsers read a backslash as a slash and drop leading whitespace: these name another origin too.
-  for (const other of ["\\\\elsewhere.example/x", "/\\elsewhere.example/x", "\\/elsewhere.example/x", " //elsewhere.example/x", "\t/\\elsewhere.example", " https://elsewhere.example/"]) {
+  for (const other of ["\\\\elsewhere.example/x", "/\\elsewhere.example/x", "\\/elsewhere.example/x", " //elsewhere.example/x", "\t/\\elsewhere.example", " https://elsewhere.example/", "/\t/evil.example/x", "/\n/evil.example", "\\\t\\evil.example", "ht\ttps://evil.example/"]) {
     assert.equal(withCarry(other, carry), other, JSON.stringify(other));
   }
   assert.equal(withCarry("/v/x/fixed/invoices", carry), `/v/x/fixed/invoices?${carry}`);

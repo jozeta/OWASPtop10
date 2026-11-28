@@ -93,6 +93,12 @@ test("every link on Erik's invoices page carries the sid", async () => {
   const sid = sidIn(entry.location);
   assert.ok(sid, entry.location);
   assert.equal(entry.location, `/v/${ID}/vulnerable/login?sid=${sid}`);
+  // Only a session token's shape counts as a sid (64 hex characters): anything else gets a new one.
+  for (const bad of ["ABCDEFGHabcdefgh1234", "a7".repeat(31), `${"a7".repeat(32)}0`]) {
+    const r = await getPage(at("vulnerable", `login?sid=${bad}`));
+    assert.equal(r.status, 303, bad);
+    assert.notEqual(sidIn(r.location), undefined, bad);
+  }
   const login = await getPage(at("vulnerable", `login?sid=${sid}`));
   assert.equal(login.status, 200);
   assert.ok(linksOf(login).includes(`login?sid=${sid}`), "the sign-in form posts with the sid");

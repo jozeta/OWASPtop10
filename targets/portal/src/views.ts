@@ -70,6 +70,16 @@ export interface PortalNav {
  */
 export function withCarry(href: string, carry: string | undefined): string {
   if (!carry || /^\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i.test(href)) return href;
+  // Browsers also drop tabs and line breaks anywhere in a URL (`/\t/evil.example` is `//evil.example`):
+  // resolve the link as a browser does and carry the token only when it stays on this origin.
+  const here = "http://portal.invalid";
+  let resolved: URL;
+  try {
+    resolved = new URL(href.replace(/[\t\n\r]/g, ""), `${here}/`);
+  } catch {
+    return href;
+  }
+  if (resolved.origin !== here) return href;
   const hash = href.indexOf("#");
   const [path, fragment] = hash < 0 ? [href, ""] : [href.slice(0, hash), href.slice(hash)];
   return `${path}${path.includes("?") ? "&" : "?"}${carry}${fragment}`;

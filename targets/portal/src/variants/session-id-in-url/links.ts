@@ -12,8 +12,8 @@ import { cookieTransport } from "../../session.ts";
 import type { SessionTransport, Sessions } from "../../session.ts";
 import type { PortalDeps } from "../index.ts";
 
-/** A sid a link may carry: letters and digits only, so it needs no escaping in a link or a log. */
-const SID = /^[A-Za-z0-9]{16,128}$/;
+/** A sid a link may carry: a session token's shape (64 hex characters), so it needs no escaping in a link or a log. */
+const SID = /^[0-9a-f]{64}$/;
 
 /** The request's `sid` query parameter, when it has a sid's shape (never the body, never a cookie). */
 export function urlSid(req: Request): string | undefined {
@@ -29,14 +29,14 @@ const urlTransport: SessionTransport = {
   carry: (token) => `sid=${token}`,
 };
 
-export interface LinkOptions {
-  /** true: the session travels in the URL; false: the HttpOnly cookie, and no sid is read at all. */
-  url: boolean;
-  /** Whether a sid from a link may be used (with `url: true`); a refused one is replaced with a new one. */
-  accept: (sid: string, sessions: Sessions) => boolean;
-  /** The mode's sign-in (POST login). */
-  signIn: SignIn;
-}
+/**
+ * `url: true`: the session travels in the URL, and `accept` says whether a sid from a link may be used
+ * (a refused one is replaced with a new one). `url: false`: the HttpOnly cookie, and no sid is read at all.
+ * `signIn` is the mode's sign-in (POST login).
+ */
+export type LinkOptions =
+  | { url: true; accept: (sid: string, sessions: Sessions) => boolean; signIn: SignIn }
+  | { url: false; signIn: SignIn };
 
 const short = (token: string) => `${token.slice(0, 8)}…`;
 
@@ -58,12 +58,13 @@ export function linkSessionRouter(deps: PortalDeps, opts: LinkOptions): Router {
   });
   if (!opts.url) return portal.router;
 
+  const { accept } = opts;
   const { base, sessions } = portal;
   const router = express.Router();
   // The sign-in page always has a sid: without one, or with one the mode refuses, it hands out a new one.
   router.use((req, res, next) => {
     const sid = urlSid(req);
-    if (sid === undefined ? req.method !== "GET" || req.path !== "/login" : opts.accept(sid, sessions)) return next();
+    if (sid === undefined ? req.method !== "GET" || req.path !== "/login" : accept(sid, sessions)) return next();
     const fresh = sessions.createAnonymous();
     note(sid === undefined ? `new sid ${short(fresh)} for the sign-in page` : `sid ${short(sid)} refused (not issued here): new sid ${short(fresh)}`);
     res.setHeader("cache-control", "no-store");

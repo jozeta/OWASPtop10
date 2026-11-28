@@ -203,10 +203,11 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
   // erik-follows-portal-link: he goes wherever the sign-in sends him (the open-redirect lessons' `next`).
   await openLogin(page, url, who, target);
   await signIn(page, who, true);
-  log.push(`signed in → ${page.url()}`);
-  if (landedOn(base, page.url(), "login") && (await page.locator("[role=alert]").count()) > 0) {
+  // Back on the portal's own sign-in (a wrong password, or a `next` that leads there) is never a sign-in.
+  if (!offPortal(base, page.url()) && landedOn(base, page.url(), "login")) {
     throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — reset the portal`);
   }
+  log.push(`signed in → ${page.url()}`);
   // The look-alike: off the portal's origin and asking for the same two fields.
   const lookAlike = offPortal(base, page.url()) && (await page.locator("[name=customer]").count()) > 0 && (await page.locator("[name=secret]").count()) > 0;
   if (lookAlike) {

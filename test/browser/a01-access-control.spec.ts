@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { demoFences, inAttacker, portalSql, resetA01Portal } from "../stack/helpers.ts";
+import { ORIGINS, demoFences, inAttacker, portalSql, resetA01Portal } from "../stack/helpers.ts";
 import { play } from "./victim-cases.ts";
 import type { Case, Step } from "./victim-cases.ts";
 
@@ -116,6 +116,22 @@ const WITH_NOBODY = /^People who can see your invoices: nobody\.$/;
 const ANNA_SHARED: Step[] = [{ goto: "login", shows: { selector: "h1", text: /Sign in/ } }, ANNA, { goto: "shared", shows: { selector: "h1", text: /^Shared with you$/ } }];
 const ERIKS_SHARED = /^Erik Lund shares 3 invoices with you$/;
 const ERIKS_NUMBERS = /^NV-2021-0187\nNV-2021-0144\nNV-2021-0101$/m;
+
+/**
+ * open-redirect: the Demo step's victim links, in page order: [0] the email link (Vulnerable), [1] it
+ * and [2] the backslash link (Naive), [3] and [4] the two under Fixed. Erik signs in on the portal's
+ * real sign-in; where `next` lets the redirect out, he lands on the look-alike (its address in the bar)
+ * and signs in again, and the look-alike sends him on to his invoices.
+ */
+const SIGN_IN_PAGE: Step["shows"] & object = { selector: "h1", text: /^Sign in to the customer portal$/ };
+const OPEN_EMAIL_LINK = (n: number): Step => ({ openLink: n, shows: SIGN_IN_PAGE });
+const PHISHED = (mode: string): Step => ({
+  fill: { customer: "erik.lund", secret: "lingonberry-2021" },
+  submit: "button[type=submit]",
+  address: `${ORIGINS.collector}/phish/portal/${mode}`,
+  shows: { selector: "p.alert", text: /Your session timed out for security reasons/ },
+});
+const ERIKS_CREDENTIALS = (mode: string) => new RegExp(`POST /phish/portal/${mode} customer=erik\\.lund&secret=lingonberry-2021$`, "m");
 
 /** One table for the A01 lessons: each variant task adds its rows. Every case starts from the seed. */
 const CASES: A01Case[] = [
@@ -505,6 +521,35 @@ const CASES: A01Case[] = [
     ],
     landing: { selector: "h2.owner", text: ERIKS_SHARED },
   },
+  {
+    variant: "open-redirect",
+    target: "portal",
+    mode: "vulnerable",
+    steps: [OPEN_EMAIL_LINK(0), PHISHED("vulnerable"), { ...ERIK, address: `${ORIGINS.portal}/v/open-redirect/vulnerable/invoices` }],
+    landing: ERIK_IN,
+    collector: { matches: [ERIKS_CREDENTIALS("vulnerable")] },
+  },
+  {
+    variant: "open-redirect",
+    target: "portal",
+    mode: "naive",
+    steps: [OPEN_EMAIL_LINK(1), { ...ERIK, address: `${ORIGINS.portal}/v/open-redirect/naive/invoices` }, OPEN_EMAIL_LINK(2), PHISHED("naive"), ERIK],
+    landing: ERIK_IN,
+    collector: { matches: [ERIKS_CREDENTIALS("naive")] },
+  },
+  {
+    variant: "open-redirect",
+    target: "portal",
+    mode: "fixed",
+    steps: [
+      OPEN_EMAIL_LINK(3),
+      { ...ERIK, address: `${ORIGINS.portal}/v/open-redirect/fixed/invoices` },
+      OPEN_EMAIL_LINK(4),
+      { ...ERIK, address: `${ORIGINS.portal}/v/open-redirect/fixed/invoices` },
+    ],
+    landing: ERIK_IN,
+    collector: { none: /\/phish\// },
+  },
 ];
 
 // The lessons change portal rows (passwords, roles, statuses, settings, delegates): never rely on test order.
@@ -530,6 +575,33 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     });
   }
 }
+
+// The one redirect the gateway alone stops: Vulnerable's sign-in may send the frame to any collector
+// page, but only /csrf/ and /phish/ may be framed by the presenter. Its loot page at / sends
+// frame-ancestors 'none', so the frame loads nothing of it.
+test("open-redirect: a redirect from the portal to the collector's / loads nothing in the Victim frame", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/v/open-redirect?step=2");
+  const iframe = page.locator("iframe[data-victim]");
+  const frame = page.frameLocator("iframe[data-victim]");
+  const login = `${ORIGINS.portal}/v/open-redirect/vulnerable/login?next=${ORIGINS.collector}/`;
+  await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), login);
+  await expect(page.locator("[data-victim-address]")).toHaveText(login);
+  await frame.locator("[name=customer]").fill("erik.lund");
+  await frame.locator("[name=secret]").fill("lingonberry-2021");
+  const loot = page.waitForResponse((r) => r.url() === `${ORIGINS.collector}/`);
+  await frame.locator("button[type=submit]").click();
+  // The redirect really went there, and the gateway answered with its frame-ancestors.
+  const res = await loot;
+  expect(res.status()).toBe(200);
+  expect(res.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+  await page.waitForTimeout(1_000);
+  const content = await (await iframe.elementHandle())?.contentFrame();
+  expect(content?.url()).not.toBe(`${ORIGINS.collector}/`);
+  // Neither the loot page (its <title> is "Loot", its lines a <pre>) nor any other page is in the frame.
+  await expect(frame.locator("title", { hasText: "Loot" })).toHaveCount(0);
+  await expect(frame.locator("pre, h1, main")).toHaveCount(0);
+});
 
 test("the A01 case table is valid", () => {
   expect(new Set(CASES.map((c) => `${c.variant}/${c.mode}/${c.name ?? ""}`)).size).toBe(CASES.length);

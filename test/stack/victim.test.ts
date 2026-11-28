@@ -154,3 +154,13 @@ test("a bad portal run from the presenter is a 400", async () => {
     assert.match(r.stdout, /^STATUS 400$/m, `${JSON.stringify(body)}: ${r.stdout}`);
   }
 });
+
+test("erik-follows-portal-link fails when the sign-in lands on the portal's login page, even without an error", { timeout: 60_000 }, async () => {
+  await resetA01Portal();
+  // Vulnerable takes any `next`: `login` sends a good sign-in back to the sign-in form, with no alert on it.
+  const r = await runFromPresenter({ action: "erik-follows-portal-link", path: "login?next=login", variant: "open-redirect", mode: "vulnerable" });
+  assert.match(r.stdout, /^STATUS 200$/m, r.stdout + r.stderr);
+  const result = parseResult(r.stdout);
+  assert.equal(result.ok, false, r.stdout);
+  assert.deepEqual(result.log, ["failed: Erik's sign-in failed — reset the portal"], r.stdout);
+});

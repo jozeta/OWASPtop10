@@ -41,6 +41,11 @@ interface Actions {
    * step can open the attacker's page and fill its form.
    */
   openAttacker?: number;
+  /**
+   * The Victim address bar must show this URL once the step's page has loaded (a sign-in that
+   * redirects to another origin, so the step lands somewhere its own action doesn't name).
+   */
+  address?: string;
 }
 
 /**
@@ -127,6 +132,7 @@ export async function play(page: Page, c: Case): Promise<void> {
       await button.click();
       await expect(status).toHaveText(/^Done/, { timeout: 60_000 });
     }
+    if (step.address !== undefined) await expect(page.locator("[data-victim-address]")).toHaveText(step.address);
     // Every page a step reaches is checked, not only the last one.
     if (step.shows) await expect(frame.locator(step.plain ? "body" : step.shows.selector).first()).toContainText(step.shows.text);
     if (c.across) seen += (await frame.locator(c.across.selector).first().innerText()) + "\n";

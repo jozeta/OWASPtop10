@@ -29,6 +29,9 @@ import { vulnerable as massVulnerable } from "./mass-assignment/vulnerable.ts";
 import { fixed as missingFunctionFixed } from "./missing-function-check/fixed.ts";
 import { naive as missingFunctionNaive } from "./missing-function-check/naive.ts";
 import { vulnerable as missingFunctionVulnerable } from "./missing-function-check/vulnerable.ts";
+import { fixed as openRedirectFixed } from "./open-redirect/fixed.ts";
+import { naive as openRedirectNaive } from "./open-redirect/naive.ts";
+import { vulnerable as openRedirectVulnerable } from "./open-redirect/vulnerable.ts";
 import { fixed as verticalFixed } from "./vertical-admin-api/fixed.ts";
 import { naive as verticalNaive } from "./vertical-admin-api/naive.ts";
 import { vulnerable as verticalVulnerable } from "./vertical-admin-api/vulnerable.ts";
@@ -57,4 +60,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "csrf-get": { vulnerable: csrfGetVulnerable, naive: csrfGetNaive, fixed: csrfGetFixed },
   "csrf-auto-post": { vulnerable: csrfAutoPostVulnerable, naive: csrfAutoPostNaive, fixed: csrfAutoPostFixed },
   "csrf-token-unchecked": { vulnerable: csrfTokenVulnerable, naive: csrfTokenNaive, fixed: csrfTokenFixed },
+  "open-redirect": { vulnerable: openRedirectVulnerable, naive: openRedirectNaive, fixed: openRedirectFixed },
 };

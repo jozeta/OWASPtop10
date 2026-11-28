@@ -212,6 +212,13 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   --disable-nosem) reports none, so the nosemgrep comments are bare. sharing.ts holds the Sharing
 #   and "Shared with you" pages, the bound lookup and INSERT; error pages carry no token. fixed.ts
 #   needs the exact Origin (`checkOrigin`) and the session's own token (`sameToken`, 403).
+# - targets/portal/src/variants/open-redirect/{vulnerable,naive}.ts: the sign-in redirects to the form's
+#   `next` field (from `login?next=`). Vulnerable takes any value, so the portal's real sign-in sends
+#   Erik to the attacker's look-alike on the collector; naive allows a value that starts with `/` and
+#   not `//`, so `/\host` (written `/%5C` in the link) passes and the browser reads it as `//host`
+#   (A01 open-redirect, CWE-601). Semgrep (p/default, --disable-nosem) reports none, so the nosemgrep
+#   comments are bare. redirect.ts holds the trace note and the invoices fallback. fixed.ts allows
+#   only `^[a-z][a-z0-9/-]{0,63}$` that still resolves under the mode's base.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

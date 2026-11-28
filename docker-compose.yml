@@ -67,10 +67,12 @@ services:
       PORTAL_PORT: ${PORTAL_PORT:-8082}
       INTRANET_PORT: ${INTRANET_PORT:-8083}
       TERMINAL_PORT: ${TERMINAL_PORT:-8090}
+      COLLECTOR_PORT: ${COLLECTOR_PORT:-8091}
       CONTENT_DIR: content
       TARGETS_DIR: targets
       RESETTER_URL: http://10.66.0.20:7000
       KEYS_URL: http://10.67.0.20:7001
+      VICTIM_URL: http://10.68.0.14:7002
     networks:
       front:
         ipv4_address: 10.67.0.10

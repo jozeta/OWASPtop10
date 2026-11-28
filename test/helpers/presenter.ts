@@ -8,6 +8,8 @@ import { TraceStore } from "../../presenter/src/trace/store.ts";
 import type { Deps } from "../../presenter/src/app.ts";
 
 export const ROOT_PACKAGE_JSON = new URL("../../package.json", import.meta.url).pathname;
+/** The lesson placeholders the unit tests load content with. */
+export const VARS = { collector: "127.0.0.1:8091" };
 export const FIXTURE_CONTENT = new URL("../fixtures/content", import.meta.url).pathname;
 
 export async function makeDeps(over: Partial<Deps> & { env?: Record<string, string>; targetsDir?: string } = {}): Promise<Deps> {
@@ -16,7 +18,7 @@ export async function makeDeps(over: Partial<Deps> & { env?: Record<string, stri
   if (targetsDir) config.targetsDir = targetsDir;
   return {
     config,
-    catalog: await loadCatalog(FIXTURE_CONTENT),
+    catalog: await loadCatalog(FIXTURE_CONTENT, VARS),
     traces: new TraceStore(),
     health: async () => ({ shop: true, portal: true, intranet: true }),
     reset: async () => ({ restarted: [] }),

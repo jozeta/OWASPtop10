@@ -14,11 +14,13 @@ export interface Config {
   internalHost: string;
   internalPort: number;
   presenterOrigin: string;
-  origins: Record<"shop" | "portal" | "intranet" | "terminal", string>;
+  origins: Record<"shop" | "portal" | "intranet" | "terminal" | "collector", string>;
   contentDir: string;
   targetsDir: string;
   resetterUrl: string;
   keysUrl: string;
+  /** The victim bot's API on `nordvik`. */
+  victimUrl: string;
   /** The attacker's terminal (ttyd) on `front`, probed as the `attacker` entry of /api/status. */
   attackerHealthUrl: string;
   version: string;
@@ -49,11 +51,13 @@ export function loadConfig(env: Record<string, string | undefined>, rootPackageJ
       portal: origin("PORTAL_PORT", 8082),
       intranet: origin("INTRANET_PORT", 8083),
       terminal: origin("TERMINAL_PORT", 8090),
+      collector: origin("COLLECTOR_PORT", 8091),
     },
     contentDir: resolve(root, env["CONTENT_DIR"] || "content"),
     targetsDir: resolve(root, env["TARGETS_DIR"] || "targets"),
     resetterUrl: env["RESETTER_URL"] || "http://10.66.0.20:7000",
     keysUrl: env["KEYS_URL"] || "http://10.67.0.20:7001",
+    victimUrl: env["VICTIM_URL"] || "http://10.68.0.14:7002",
     attackerHealthUrl: env["ATTACKER_HEALTH_URL"] || "http://10.67.0.20:7681/",
     version,
     services: [

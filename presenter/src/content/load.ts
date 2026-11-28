@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { CATEGORIES } from "../catalog/categories.ts";
 import type { Category } from "../catalog/categories.ts";
 import { ContentError, parseVariant } from "./parse.ts";
-import type { Variant } from "./parse.ts";
+import type { LessonVars, Variant } from "./parse.ts";
 
 export interface CatalogEntry extends Category {
   variants: Variant[];
@@ -20,7 +20,7 @@ async function listDir(dir: string): Promise<string[]> {
 }
 
 /** Loads every lesson under `<contentDir>/<category>/<vulnerability>/<variant>.md`. */
-export async function loadCatalog(contentDir: string): Promise<CatalogEntry[]> {
+export async function loadCatalog(contentDir: string, vars: LessonVars): Promise<CatalogEntry[]> {
   const seen = new Map<string, string>();
   const entries: CatalogEntry[] = [];
   for (const category of CATEGORIES) {
@@ -29,7 +29,7 @@ export async function loadCatalog(contentDir: string): Promise<CatalogEntry[]> {
       for (const name of await listDir(join(contentDir, category.id, group))) {
         if (!name.endsWith(".md")) continue;
         const file = join(contentDir, category.id, group, name);
-        const variant = parseVariant(await readFile(file, "utf8"), file);
+        const variant = parseVariant(await readFile(file, "utf8"), file, vars);
         if (variant.meta.category !== category.id) {
           throw new ContentError(file, `category ${variant.meta.category} does not match folder ${category.id}`);
         }

@@ -3,11 +3,26 @@ import type { Mode } from "../../../packages/trace/src/types.ts";
 import { CATEGORIES } from "../catalog/categories.ts";
 import type { CategoryId } from "../catalog/categories.ts";
 import { TerminalTextError, validateTerminalText } from "../terminal.ts";
+import { VictimCommandError, parseVictimCommand } from "../../../packages/trace/src/victim.ts";
+
+/** Values lessons may use as `{{name}}`. Any other placeholder is a ContentError. */
+export interface LessonVars {
+  collector: string;
+}
+
+const VICTIM_LINK_MAX = 2048;
+
+/** A victim-link is one relative line: not "/" or "//…", no scheme (a ":" before the first "?"). */
+function checkVictimLink(text: string): boolean {
+  if (text === "" || text.length > VICTIM_LINK_MAX) return false;
+  if (/[\s\\]/.test(text) || text.startsWith("/")) return false;
+  return !text.split("?")[0]!.includes(":");
+}
 
 export const STEP_NAMES = ["What", "Demo", "Why", "Fix", "Recap"] as const;
 export type StepName = (typeof STEP_NAMES)[number];
 
-export const COMMAND_TARGETS = ["victim", "attacker-terminal", "attacker-web"] as const;
+export const COMMAND_TARGETS = ["victim", "victim-link", "victim-bot", "attacker-terminal", "attacker-web"] as const;
 export type CommandTarget = (typeof COMMAND_TARGETS)[number];
 
 export interface Command {
@@ -177,9 +192,17 @@ function extractCommands(lines: string[]): Command[] {
   return commands;
 }
 
-export function parseVariant(source: string, file: string): Variant {
+/** Replaces every `{{name}}` with its value from `vars`; a placeholder not in `vars` is a ContentError. */
+export function substitutePlaceholders(source: string, vars: Partial<LessonVars>, file: string): string {
+  return source.replace(/\{\{\s*([^{}\n]*?)\s*\}\}/g, (whole, name: string) => {
+    if (Object.hasOwn(vars, name)) return vars[name as keyof LessonVars]!;
+    throw new ContentError(file, `unknown placeholder ${whole}`);
+  });
+}
+
+export function parseVariant(source: string, file: string, vars: Partial<LessonVars> = {}): Variant {
   // Editors on Windows may save a UTF-8 byte order mark; it is not part of the front matter.
-  source = source.replace(/^\uFEFF/, "");
+  source = substitutePlaceholders(source.replace(/^\uFEFF/, ""), vars, file);
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const { data, bodyStart } = parseFrontMatter(lines, file);
   const meta = buildMeta(data, file);
@@ -194,6 +217,17 @@ export function parseVariant(source: string, file: string): Variant {
     const commands = extractCommands(r.lines);
     // Every attacker-terminal command must pass Send's own check, or Send would refuse it on stage.
     for (const c of commands) {
+      if (c.where === "victim-bot") {
+        try {
+          parseVictimCommand(c.text);
+        } catch (e) {
+          if (e instanceof VictimCommandError) throw new ContentError(file, `${e.message} (step "${r.heading}")`);
+          throw e;
+        }
+      }
+      if (c.where === "victim-link" && !checkVictimLink(c.text)) {
+        throw new ContentError(file, `victim-link must be a relative path on one line, at most ${VICTIM_LINK_MAX} characters (step "${r.heading}")`);
+      }
       if (c.where !== "attacker-terminal") continue;
       if (c.text.includes("\n")) {
         throw new ContentError(file, `an attacker-terminal command must be a single line (step "${r.heading}"); split a multi-step attack into several fences`);

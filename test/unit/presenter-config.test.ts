@@ -61,6 +61,16 @@ test("content and targets dirs come from env or default to the repo root", () =>
   assert.equal(e.targetsDir, "/x/t");
 });
 
+test("the collector origin and the victim service have defaults and can be changed", () => {
+  const c = loadConfig({}, ROOT_PACKAGE_JSON);
+  assert.equal(c.origins.collector, "http://127.0.0.1:8091");
+  assert.equal(c.victimUrl, "http://10.68.0.14:7002");
+  const d = loadConfig({ COLLECTOR_PORT: "9191", VICTIM_URL: "http://10.68.0.99:7002" }, ROOT_PACKAGE_JSON);
+  assert.equal(d.origins.collector, "http://127.0.0.1:9191");
+  assert.equal(d.victimUrl, "http://10.68.0.99:7002");
+  assert.throws(() => loadConfig({ COLLECTOR_PORT: "x" }, ROOT_PACKAGE_JSON), /COLLECTOR_PORT/);
+});
+
 test("victimUrl builds the proxied path", () => {
   assert.equal(victimUrl("http://127.0.0.1:8081", "sqli-auth-bypass", "fixed", "/login"), "http://127.0.0.1:8081/v/sqli-auth-bypass/fixed/login");
 });

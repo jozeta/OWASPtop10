@@ -32,3 +32,37 @@ test("ordinary fences are plain escaped code, and info strings cannot inject att
   assert.ok(!evil.includes("onload="));
   assert.ok(!evil.includes("data-where"));
 });
+
+test("victim-link renders Copy and Open in Victim", () => {
+  const out = renderMarkdown("```victim-link\nlogin?msg=<b>\n```").__html;
+  assert.match(out, /<figure class="cmd" data-where="victim-link"/);
+  assert.ok(out.includes("data-copy"));
+  assert.ok(out.includes("data-open-victim"));
+  assert.ok(out.includes("login?msg=&lt;b&gt;"));
+  assert.ok(!out.includes("<b>"));
+  assert.ok(out.includes('aria-label="Open link in the Victim pane"'));
+});
+
+test("several victim-links say which one", () => {
+  const out = renderMarkdown("```victim-link\na\n```\n\n```victim-link\nb\n```").__html;
+  assert.ok(out.includes('aria-label="Open link 1 of 2 in the Victim pane"'));
+  assert.ok(out.includes('aria-label="Open link 2 of 2 in the Victim pane"'));
+});
+
+test("victim-bot renders its label, the path as code, and a Run button indexed per step", () => {
+  const out = renderMarkdown("```victim-bot\nadmin-reads-support\n```\n\n```victim-bot\nerik-follows-link login?msg=<i>\n```").__html;
+  assert.match(out, /data-where="victim-bot"/);
+  assert.ok(out.includes('data-run-victim data-index="0"'));
+  assert.ok(out.includes('data-run-victim data-index="1"'));
+  assert.ok(out.includes("The shop&#39;s admin opens the support inbox"));
+  assert.ok(out.includes("<code>login?msg=&lt;i&gt;</code>"));
+  assert.ok(!out.includes("<i>"));
+  assert.ok(out.includes('<p data-run-status role="status" aria-live="polite">'));
+  assert.ok(out.includes('aria-label="Have the victim do this: Erik opens the link and signs in"'));
+});
+
+test("a victim-bot fence that is not a valid command renders as plain escaped code", () => {
+  const out = renderMarkdown("```victim-bot\n<b>\n```").__html;
+  assert.ok(!out.includes("data-run-victim"));
+  assert.ok(out.includes("&lt;b&gt;"));
+});

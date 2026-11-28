@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseVariant, ContentError } from "../../presenter/src/content/parse.ts";
 import { CATEGORIES } from "../../presenter/src/catalog/categories.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
+import { VARS } from "../helpers/presenter.ts";
 
 const fx = (p: string) => fileURLToPath(new URL(`../fixtures/${p}`, import.meta.url));
 const good = fx("content/A03/sql-injection/auth-bypass.md");
@@ -57,7 +58,7 @@ test("each bad fixture throws ContentError naming the file and reason", () => {
 });
 
 test("loadCatalog returns all ten categories; only A03 is live", async () => {
-  const cat = await loadCatalog(fx("content"));
+  const cat = await loadCatalog(fx("content"), VARS);
   assert.equal(cat.length, 10);
   const a03 = cat.find((c) => c.id === "A03")!;
   assert.equal(a03.live, true);
@@ -143,4 +144,34 @@ test("a fence closes only with the same character, at least as long, and nothing
   const body = ["## What", "## Demo", "```victim", "a", "~~~", "``", "b", "``` x", "```", "## Why", "## Fix", "## Recap"].join("\n");
   const v = parseVariant(lesson("vulnerable, fixed", body), "g.md");
   assert.deepEqual(v.steps[1]!.commands, [{ where: "victim", text: "a\n~~~\n``\nb\n``` x" }]);
+});
+
+const demoWith = (fence: string) => ["## What", "## Demo", fence, "## Why", "## Fix", "## Recap"].join("\n");
+const parseDemo = (fence: string, vars?: { collector: string }) => parseVariant(lesson("vulnerable, fixed", demoWith(fence)), "x.md", vars);
+const contentError = (re: RegExp) => (e: unknown) => e instanceof ContentError && re.test(e.message) && e.message.includes("x.md");
+
+test("victim-bot and victim-link fences are commands, checked when the lesson is parsed", () => {
+  const v = parseDemo("```victim-bot\nerik-follows-link login?msg=hi\n```\n\n```victim-link\nlogin?msg=hi\n```");
+  assert.deepEqual(v.steps[1]!.commands, [
+    { where: "victim-bot", text: "erik-follows-link login?msg=hi" },
+    { where: "victim-link", text: "login?msg=hi" },
+  ]);
+  assert.throws(() => parseDemo("```victim-bot\nbogus\n```"), contentError(/unknown victim action "bogus"/));
+  assert.throws(() => parseDemo("```victim-bot\nadmin-reads-support login\n```"), contentError(/takes no path/));
+});
+
+test("a victim-link must be one relative line", () => {
+  for (const text of ["//evil.example/x", "/login", "", "https://evil.example/", "javascript:alert", "login\nmore", "a".repeat(2049)]) {
+    assert.throws(() => parseDemo("```victim-link\n" + text + "\n```"), contentError(/victim-link must be a relative path/), JSON.stringify(text.slice(0, 20)));
+  }
+  assert.equal(parseDemo("```victim-link\nlogin?next=http://x\n```").steps[1]!.commands[0]!.text, "login?next=http://x");
+});
+
+test("{{collector}} is replaced in prose and commands, and any other placeholder is an error", () => {
+  const vars = { collector: "127.0.0.1:8091" };
+  const v = parseDemo("Send it to {{collector}}.\n\n```attacker-terminal\ncurl http://{{collector}}/log.txt\n```", vars);
+  assert.equal(v.steps[1]!.commands[0]!.text, "curl http://127.0.0.1:8091/log.txt");
+  assert.ok(v.steps[1]!.markdown.includes("Send it to 127.0.0.1:8091."));
+  assert.throws(() => parseDemo("```victim\n{{nope}}\n```", vars), contentError(/unknown placeholder \{\{nope\}\}/));
+  assert.throws(() => parseDemo("Hello {{collector}}"), contentError(/unknown placeholder \{\{collector\}\}/));
 });

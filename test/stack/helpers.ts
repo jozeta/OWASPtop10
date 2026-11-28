@@ -13,6 +13,7 @@ export const ORIGINS = {
   portal: `http://127.0.0.1:${port("PORTAL_PORT", 8082)}`,
   intranet: `http://127.0.0.1:${port("INTRANET_PORT", 8083)}`,
   terminal: `http://127.0.0.1:${port("TERMINAL_PORT", 8090)}`,
+  collector: `http://127.0.0.1:${port("COLLECTOR_PORT", 8091)}`,
 };
 
 export interface PageResult {
@@ -99,6 +100,34 @@ export async function shopSql(sql: string): Promise<string> {
   return r.stdout;
 }
 
+/** Deletes the rows the XSS variants' demos add to the shop (ids from 1001 up). Needs the Task 5 tables. */
+export async function resetXssRows(): Promise<void> {
+  await shopSql("DELETE FROM reviews WHERE id >= 1001; DELETE FROM support_messages WHERE id >= 1001");
+}
+
+/** POSTs JSON to a presenter API with the presenter's exact Origin, as its own pages do. */
+export async function presenterApi(path: string, body: unknown): Promise<PageResult> {
+  const res = await fetch(`${ORIGINS.presenter}${path}`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { "content-type": "application/json", origin: ORIGINS.presenter },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30_000),
+  });
+  return toResult(res);
+}
+
+/** The attacker's collector log, as the lab serves it at /log.txt. */
+export async function collectorLog(): Promise<string> {
+  const res = await fetch(`${ORIGINS.collector}/log.txt`, { signal: AbortSignal.timeout(10_000) });
+  return res.text();
+}
+
+/** Empties the collector's log file in the attacker box. */
+export async function clearCollector(): Promise<void> {
+  await inAttacker([": > ~/collector.log"]);
+}
+
 /** Runs a statement in the portal's Postgres over its local socket (unaligned, tuples only). */
 export async function portalSql(sql: string): Promise<string> {
   const r = await compose("exec", "-T", "postgres", "psql", "-h", "/var/run/postgresql", "-U", "postgres", "-d", "nordvik", "-At", "-c", sql);
@@ -109,7 +138,8 @@ export async function portalSql(sql: string): Promise<string> {
 /** The Demo step's fences of one kind from `content/<lesson>`, in order, as the content parser reads them. */
 export async function demoFences(lesson: string, where = "attacker-terminal"): Promise<string[]> {
   const file = new URL(`../../content/${lesson}`, import.meta.url);
-  const demo = parseVariant(await readFile(file, "utf8"), file.pathname).steps.find((s) => s.name === "Demo")!;
+  const vars = { collector: new URL(ORIGINS.collector).host };
+  const demo = parseVariant(await readFile(file, "utf8"), file.pathname, vars).steps.find((s) => s.name === "Demo")!;
   return demo.commands.filter((c) => c.where === where).map((c) => c.text);
 }
 

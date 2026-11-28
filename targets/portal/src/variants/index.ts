@@ -2,6 +2,9 @@ import type { Router } from "express";
 import type pg from "pg";
 import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
+import { fixed as forcedFixed } from "./forced-browsing/fixed.ts";
+import { naive as forcedNaive } from "./forced-browsing/naive.ts";
+import { vulnerable as forcedVulnerable } from "./forced-browsing/vulnerable.ts";
 import { fixed as horizontalFixed } from "./horizontal-password/fixed.ts";
 import { naive as horizontalNaive } from "./horizontal-password/naive.ts";
 import { vulnerable as horizontalVulnerable } from "./horizontal-password/vulnerable.ts";
@@ -37,4 +40,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "horizontal-password": { vulnerable: horizontalVulnerable, naive: horizontalNaive, fixed: horizontalFixed },
   "vertical-admin-api": { vulnerable: verticalVulnerable, naive: verticalNaive, fixed: verticalFixed },
   "missing-function-check": { vulnerable: missingFunctionVulnerable, naive: missingFunctionNaive, fixed: missingFunctionFixed },
+  "forced-browsing": { vulnerable: forcedVulnerable, naive: forcedNaive, fixed: forcedFixed },
 };

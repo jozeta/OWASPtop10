@@ -48,6 +48,11 @@ const EXPORT_TABLE: Step["shows"] & object = { selector: "table.export tbody", t
 const NO_ACCESS: Step["shows"] & object = { selector: "p.alert", text: /don't have access/ };
 const EXPORT_KEY = "nv-export-2021"; // secret-scan:allow
 
+/** forced-browsing: November's report (plain text), and the portal's 404 page. */
+const REPORT = "reports/2021-11-customers.txt";
+const ERIK_IN_REPORT: Step["shows"] & object = { selector: "body", text: /erik\.lund@nordvik\.example/ };
+const NOT_FOUND: Step["shows"] & object = { selector: "h1", text: /Page not found/ };
+
 /** One table for the A01 lessons: each variant task adds its rows. Every case starts from the seed. */
 const CASES: A01Case[] = [
   {
@@ -203,6 +208,28 @@ const CASES: A01Case[] = [
       { goto: "invoices", shows: { selector: 'nav[aria-label="Portal"]', text: /Export customers/ } },
     ],
     landing: { selector: 'nav[aria-label="Portal"]', text: /Export customers/ },
+  },
+  {
+    variant: "forced-browsing",
+    target: "portal",
+    mode: "vulnerable",
+    steps: [{ goto: "reports/", shows: { selector: "h1", text: /Index of \/reports\// } }, { goto: REPORT, plain: true, shows: ERIK_IN_REPORT }],
+    landing: ERIK_IN_REPORT,
+  },
+  {
+    variant: "forced-browsing",
+    target: "portal",
+    mode: "naive",
+    steps: [{ goto: "reports/", shows: NOT_FOUND }, { goto: REPORT, plain: true, shows: ERIK_IN_REPORT }],
+    landing: ERIK_IN_REPORT,
+  },
+  {
+    variant: "forced-browsing",
+    target: "portal",
+    mode: "fixed",
+    steps: [ANNA, { goto: "reports/", shows: NOT_FOUND }, { goto: REPORT, shows: NOT_FOUND }],
+    landing: NOT_FOUND,
+    absent: ["text=erik.lund@nordvik.example"],
   },
 ];
 

@@ -12,6 +12,13 @@ const LOCKED = { selector: "p.alert", text: /locked for 15 minutes/ };
 /** A wrong guess first, so the page with its message is checked to fit too. */
 const WRONG: Step = { fill: { staff: HYDRA_STAFF!, secret: "not-her-password" }, submit: "button[type=submit]", shows: { selector: "p.alert", text: /Wrong staff ID or password/ } };
 
+// credential-stuffing: the leaked list replayed from the attacker box, then Sofia's sign-in in the Victim pane.
+const STUFFING = await demoFences("A07/credential-stuffing/leaked-list.md");
+const [STUFFING_USER, STUFFING_SECRET] = await demoFences("A07/credential-stuffing/leaked-list.md", "victim");
+const sofiaSignsIn = (shows: Shows): Step[] => [{ fill: { customer: STUFFING_USER!, secret: STUFFING_SECRET! }, submit: "button[type=submit]", shows }];
+const SOFIA_IN = { selector: "h1", text: /Welcome back, sofia\.nyman/ };
+const SOFIA_BREACHED = { selector: "p.alert", text: /data breach/ };
+
 /**
  * The A07 lessons, one row per case: the attacker box's commands (`attacker`), the steps in the
  * Victim frame, then the lesson's follow-up fences (`afterwards`). Each lesson adds its rows.
@@ -20,6 +27,9 @@ const CASES: TerminalCase[] = [
   { variant: "brute-force-hydra", target: "intranet", mode: "vulnerable", attacker: { run: [HYDRA[0]!], prints: /password: Kanelbulle1/ }, steps: [WRONG, ...linneaSignsIn(SIGNED_IN)], landing: SIGNED_IN },
   { variant: "brute-force-hydra", target: "intranet", mode: "naive", attacker: { run: [HYDRA[2]!], prints: /Kanelbulle1/ }, steps: linneaSignsIn(SIGNED_IN), landing: SIGNED_IN },
   { variant: "brute-force-hydra", target: "intranet", mode: "fixed", attacker: { run: [HYDRA[3]!], prints: /0 valid password/ }, steps: linneaSignsIn(LOCKED), landing: LOCKED, absent: ["form.signin-form"] },
+  { variant: "credential-stuffing", target: "portal", mode: "vulnerable", attacker: { run: [STUFFING[1]!], prints: /login: sofia\.nyman\s+password: cloudberry-jam-3/ }, steps: sofiaSignsIn(SOFIA_IN), landing: SOFIA_IN },
+  { variant: "credential-stuffing", target: "portal", mode: "naive", attacker: { run: [STUFFING[4]!], prints: /303 sofia\.nyman/ }, steps: sofiaSignsIn(SOFIA_IN), landing: SOFIA_IN },
+  { variant: "credential-stuffing", target: "portal", mode: "fixed", attacker: { run: [STUFFING[5]!], prints: /0 valid password/ }, steps: sofiaSignsIn(SOFIA_BREACHED), landing: SOFIA_BREACHED, absent: ["form.stack-form"] },
 ];
 
 // The lessons change portal rows, add codes and tokens, and fill the intranet's failure counters:

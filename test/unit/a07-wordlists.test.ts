@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { A07_MAILBOXES, A07_STAFF } from "../stack/helpers.ts";
+import { breached } from "../../targets/portal/src/variants/credential-stuffing/stuffing.ts";
 
 // The A07 wordlists (attacker/wordlists, copied to /opt/wordlists): small, self-authored and fake.
 // Each lesson finds exactly one seeded secret at a known line, so a list may hold no other one.
@@ -102,4 +103,19 @@ test("no list holds a seeded secret beyond the ones its lesson finds", () => {
       for (const line of lines(name)) assert.ok(!line.includes(secret), `${name} contains ${secret}`);
     }
   }
+});
+
+test("every leaked password is in the breach corpus", () => {
+  const corpus = readFileSync(new URL("../../targets/portal/src/variants/credential-stuffing/breached-sha1.txt", import.meta.url), "utf8");
+  assert.ok(corpus.endsWith("\n"));
+  const hashes = corpus.slice(0, -1).split("\n");
+  for (const h of hashes) assert.match(h, /^[0-9a-f]{40}$/, h);
+  assert.equal(new Set(hashes).size, 60, "the 40 leaked passwords and 20 common ones, once each");
+  for (const line of lines("fjallgear-leak.txt")) assert.ok(breached(line.split(":")[1]!), line);
+  for (const common of ["123456", "password", "qwerty"]) assert.ok(breached(common), common);
+  // Of the seeded secrets, only Sofia's and Lars's (reused at Fjallgear) are in it: Erik still signs in.
+  for (const secret of seededSecrets()) {
+    assert.equal(breached(secret), ["cloudberry-jam-3", "northern-lights-9"].includes(secret), secret);
+  }
+  assert.equal(breached("Cloudberry-jam-3"), false, "a hash of the exact password, not a lowercased one");
 });

@@ -8,6 +8,7 @@ import { createPortal } from "../../targets/portal/src/account.ts";
 import type { PortalOptions } from "../../targets/portal/src/account.ts";
 import { issueCode } from "../../targets/portal/src/mfa.ts";
 import { createSessions } from "../../targets/portal/src/session.ts";
+import { createFormTokens } from "../../targets/portal/src/variants/credential-stuffing/stuffing.ts";
 import type { PortalDeps } from "../../targets/portal/src/variants/index.ts";
 import { invoicesPage, withCarry } from "../../targets/portal/src/views.ts";
 
@@ -221,4 +222,20 @@ test("the built-in reset mails the code to the stored address, never to the one 
   } finally {
     delete process.env["MAIL_URL"];
   }
+});
+
+test("credential-stuffing form tokens: single use, expire, and a flood only pushes out the oldest", async () => {
+  const tokens = createFormTokens(3, 50);
+  const a = tokens.issue();
+  assert.match(a, /^[0-9a-f]{32}$/);
+  assert.equal(tokens.take(a), true);
+  assert.equal(tokens.take(a), false, "used up");
+  assert.equal(tokens.take(""), false);
+  const old = tokens.issue();
+  const kept = [tokens.issue(), tokens.issue(), tokens.issue()];
+  assert.equal(tokens.take(old), false, "the oldest went when a fourth was issued");
+  for (const t of kept) assert.equal(tokens.take(t), true);
+  const late = tokens.issue();
+  await new Promise((r) => setTimeout(r, 70));
+  assert.equal(tokens.take(late), false, "expired");
 });

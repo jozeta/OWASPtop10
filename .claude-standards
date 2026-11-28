@@ -278,6 +278,16 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   5 failures in 900 s, checked before the password, with the same page for an unknown ID. The
 #   lesson's lists are 40 lines, well under the counter's 500 keys, and the stack test runs the whole
 #   forged-address list through Naive. hydra and ffuf run with `-t 4` (R6).
+# - targets/portal/src/variants/credential-stuffing/{vulnerable,naive}.ts: the portal's default
+#   sign-in with no defence against a replayed list of leaked pairs, so hydra -C with the Fjallgear
+#   leak signs in as sofia.nyman and lars.holm; naive refuses a post without a fresh one-time form
+#   token, which the form hands to anyone who loads it, so a curl loop that loads the form first
+#   passes (A07 credential-stuffing, CWE-307). Semgrep reports none on these lines, so the nosemgrep
+#   comments are bare. stuffing.ts is safe plumbing: bounded single-use tokens (1000, 10 minutes,
+#   the oldest goes first, so a flood only expires open forms and locks no account) and the breach
+#   corpus breached-sha1.txt (SHA-1 of the 40 leaked passwords and 20 common ones, no other seeded
+#   secret). fixed.ts refuses a right but breached password with no session and mails the stored
+#   address after the answer.
 # - Waiver (Semgrep generic.secrets.security.detected-bcrypt-hash): targets/intranet/data/
 #   staff-accounts.php holds the twelve staff's bcrypt hashes of published demo passwords, and sso.php
 #   the dummy hash of a random value; each line carries the rule's nosemgrep and secret-scan:allow.

@@ -162,7 +162,7 @@ const sameCode = (a: string, b: string): boolean => {
 };
 
 /** The default sign-in: the right username and password start a full session. */
-const passwordSignIn: SignIn = async (_req, _res, kit) => {
+export const passwordSignIn: SignIn = async (_req, _res, kit) => {
   const user = await kit.check();
   if (!user) return kit.refuse(MESSAGES.invalid);
   kit.start(user);

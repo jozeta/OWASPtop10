@@ -2,6 +2,9 @@ import type { Router } from "express";
 import type pg from "pg";
 import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
+import { fixed as stuffingFixed } from "./credential-stuffing/fixed.ts";
+import { naive as stuffingNaive } from "./credential-stuffing/naive.ts";
+import { vulnerable as stuffingVulnerable } from "./credential-stuffing/vulnerable.ts";
 import { fixed as csrfAutoPostFixed } from "./csrf-auto-post/fixed.ts";
 import { naive as csrfAutoPostNaive } from "./csrf-auto-post/naive.ts";
 import { vulnerable as csrfAutoPostVulnerable } from "./csrf-auto-post/vulnerable.ts";
@@ -46,7 +49,7 @@ export interface PortalDeps {
 export type ModeFactory = (deps: PortalDeps) => Router;
 
 /**
- * The portal's lesson variants (the A01 lessons). sqli-time-blind and sqli-stacked-rce are paused
+ * The portal's lesson variants (the A01 lessons, then A07's). sqli-time-blind and sqli-stacked-rce are paused
  * (docs/backlog.md) and come back here with their lessons. The plain portal is mounted at /app.
  */
 export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
@@ -61,4 +64,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "csrf-auto-post": { vulnerable: csrfAutoPostVulnerable, naive: csrfAutoPostNaive, fixed: csrfAutoPostFixed },
   "csrf-token-unchecked": { vulnerable: csrfTokenVulnerable, naive: csrfTokenNaive, fixed: csrfTokenFixed },
   "open-redirect": { vulnerable: openRedirectVulnerable, naive: openRedirectNaive, fixed: openRedirectFixed },
+  "credential-stuffing": { vulnerable: stuffingVulnerable, naive: stuffingNaive, fixed: stuffingFixed },
 };

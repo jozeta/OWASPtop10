@@ -26,10 +26,11 @@ async function registerAndChange(mode: string, name: string) {
 }
 
 test("vulnerable: a stored username rewrites the admin's password, and the admin back office opens", async () => {
-  const { cookie, changed } = await registerAndChange("vulnerable", HOSTILE);
+  const { changed } = await registerAndChange("vulnerable", HOSTILE);
   assert.equal(changed.status, 303);
   assert.equal(changed.location, `${new URL(base("vulnerable")).pathname}/account?changed=1`);
-  const account = await getPage(`${base("vulnerable")}/account?changed=1`, cookie);
+  // The change renews the session (CR5): the account page opens with the new cookie.
+  const account = await getPage(`${base("vulnerable")}/account?changed=1`, cookiePair(changed));
   assert.match(account.text, /Your password has been changed\./);
   const r = await signIn("vulnerable", "admin", NEW_PASSWORD);
   assert.equal(r.status, 303, r.text);
@@ -95,6 +96,27 @@ test("fixed: the hostile name is stored, and only its own password changes", asy
   assert.equal(old.location, "admin");
 });
 
+test("fixed: changing the password ends the user's other sessions and renews this one (CR5)", async () => {
+  const reg = await register("fixed", "erik.second");
+  const first = cookiePair(reg);
+  const other = await signIn("fixed", "erik.second", "x");
+  assert.equal(other.status, 303, other.text);
+  const second = cookiePair(other);
+  assert.equal((await getPage(`${base("fixed")}/account`, second)).status, 200);
+  const changed = await changePassword("fixed", first, NEW_PASSWORD);
+  assert.equal(changed.status, 303);
+  const renewed = cookiePair(changed);
+  assert.match(renewed, /^nordvik_session=[0-9a-f]{64}$/, "the change hands this browser a new session");
+  assert.notEqual(renewed, first);
+  for (const old of [first, second]) {
+    const r = await getPage(`${base("fixed")}/account`, old);
+    assert.equal(r.status, 303, "an old session is gone");
+  }
+  const page = await getPage(`${base("fixed")}/account?changed=1`, renewed);
+  assert.equal(page.status, 200);
+  assert.match(page.text, /Your password has been changed\./);
+});
+
 test("the lesson's commands take over the admin", async () => {
   const fences = await demoFences("A03/sql-injection/second-order.md");
   assert.equal(fences.length, 4);
@@ -102,7 +124,20 @@ test("the lesson's commands take over the admin", async () => {
   assert.match(fences[0]!, /-c ~\/shop\.jar/);
   assert.match(fences[1]!, /-b ~\/shop\.jar/);
   assert.match(fences[2]!, /-c ~\/shop\.jar/);
+  // The state the lesson creates before step 2: step 1 has registered `admin' -- -` and set the
+  // admin's password to taken-over-2026 in the browser.
+  const step1 = await registerAndChange("vulnerable", HOSTILE);
+  assert.equal(step1.changed.status, 303);
+  assert.equal((await signIn("vulnerable", "admin", NEW_PASSWORD)).location, "admin");
+  // Step 2's own name and password: the first command prints 303 (a new account, signed in), not a
+  // 200 "That username is taken"; the admin then signs in with the terminal's own password.
   const r = await inAttacker(fences, 60_000);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /Welcome back, admin/);
+  const lines = r.stdout.trim().split("\n");
+  assert.equal(lines[0], "303", `registers a new account: ${r.stdout}`);
+  assert.equal(lines[1], "303", `the password change goes through: ${r.stdout}`);
+  assert.match(lines[2] ?? "", /^303 -> http:\/\/shop:3000\/v\/sqli-second-order\/vulnerable\/admin$/);
+  assert.equal(lines[3], "Welcome back, admin");
+  assert.equal((await shopSql("SELECT COUNT(*) FROM users WHERE username = 'admin'' -- -2'")).trim(), "1");
+  assert.match((await signIn("vulnerable", "admin", NEW_PASSWORD)).text, /Invalid username or password\./, "step 2 really changed the admin's password");
 });

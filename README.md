@@ -69,7 +69,8 @@ Six new lessons (2 to 7 in [The lessons](#the-lessons)), each with its stack and
 
 - **The Nordvik Club in MongoDB:** a new `mongo` service (MongoDB 8.0), contained like the other
   databases and restarted with the shop by Reset.
-- **The customer portal is a real app:** sign-in, invoices, a back office and password reset.
+- **The customer portal is a real app** at `/app`: sign-in, invoices, a back office and password
+  reset (capped code requests; a reset signs the customer out everywhere).
 - **Lessons are ordered** with an `order:` number in their front matter.
 - **The trace stream** no longer stalls behind the gateway's buffer (`X-Accel-Buffering: no`).
 

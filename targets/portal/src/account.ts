@@ -22,6 +22,8 @@ export interface Portal {
 }
 
 export interface PortalOptions {
+  /** The mount path, when it is not a lesson mode's `/v/<variant>/<mode>` (the plain portal's `/app`). */
+  base?: string;
   /** Extra header links after Home; `href` is relative to the mode's base (`/search`). */
   links?: Array<{ href: string; label: string }>;
 }
@@ -38,6 +40,16 @@ const CHECK_CODE_SQL = `UPDATE password_resets r SET attempts = r.attempts + 1
    AND r.attempts < ${CODE_ATTEMPTS} AND r.created_at > now() - interval '${CODE_MINUTES} minutes'
    AND r.id = (SELECT max(id) FROM password_resets WHERE customer_id = c.id)
 RETURNING r.id, r.code, r.customer_id`;
+/** At most this many unused codes per customer in CODE_MINUTES; past it, the same reply and no new code. */
+const CODE_REQUESTS = 3;
+// The cap is part of the INSERT, so there is no separate check to race. (Parallel requests can still
+// slip a few past it, but only the latest code is ever checked, so they buy no extra guesses.)
+const NEW_CODE_SQL = `INSERT INTO password_resets (customer_id, code)
+SELECT c.id, $2 FROM customers c
+ WHERE c.email = $1
+   AND (SELECT count(*) FROM password_resets r
+         WHERE r.customer_id = c.id AND r.used_at IS NULL
+           AND r.created_at > now() - interval '${CODE_MINUTES} minutes') < ${CODE_REQUESTS}`;
 
 export const MESSAGES = {
   invalid: "Invalid username or password.",
@@ -65,7 +77,7 @@ const sameCode = (a: string, b: string): boolean => {
 export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal {
   const { db } = deps;
   const router = express.Router();
-  const base = `/v/${deps.variant}/${deps.mode}`;
+  const base = opts.base ?? `/v/${deps.variant}/${deps.mode}`;
   const sessions = createSessions();
   const nav = (req: Request): PortalNav => {
     const user = sessions.get(tokenOf(req));
@@ -157,12 +169,9 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
     const address = field(req, FIELD_ADDRESS).trim();
     const body = req.body as Record<string, unknown> | undefined;
     if (!body || !(FIELD_CODE in body)) {
-      // Asking for a code: the answer is the same whether or not the address is registered.
-      const { rows } = await db.query<{ id: number }>("SELECT id FROM customers WHERE email = $1", [address]);
-      if (rows[0]) {
-        const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-        await db.query("INSERT INTO password_resets (customer_id, code) VALUES ($1, $2)", [rows[0].id, code]);
-      }
+      // Asking for a code: the answer is the same whether or not the address is registered, and
+      // whether or not the cap allowed a new code.
+      await db.query(NEW_CODE_SQL, [address, String(randomInt(0, 1_000_000)).padStart(6, "0")]);
       send(res, resetPage(nav(req), { stage: "code", address }));
       return;
     }
@@ -188,6 +197,8 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
       return;
     }
     await db.query("UPDATE customers SET password_hash = crypt($2, gen_salt('bf', 8)) WHERE id = $1", [reset.customer_id, secret]);
+    // A new password ends every session signed in with the old one (this request's, if it had one).
+    sessions.destroyUser(reset.customer_id);
     send(res, resetPage(nav(req), { stage: "done" }));
   });
 

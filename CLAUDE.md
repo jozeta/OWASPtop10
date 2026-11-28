@@ -20,7 +20,7 @@ Status: 0.2.0 released, with the A03 SQL and NoSQL work under "Unreleased" (A03 
 minor release only after XSS, command injection and SSTI). Live variants, all on the shop:
 `sqli-auth-bypass`, `sqli-error-based`, `sqli-union-enumeration`, `sqli-boolean-blind`,
 `sqli-second-order`, `sqli-sqlmap` and `nosqli-login-bypass` (MongoDB). The portal is a real app
-(sign-in, invoices, back office, password reset) with no lesson yet; `sqli-time-blind` and
+(sign-in, invoices, back office, password reset) at `/app`, with no lesson yet; `sqli-time-blind` and
 `sqli-stacked-rce` are paused for the owner's decision (docs/backlog.md). The intranet is a skeleton.
 Next: the rest of A03, then one plan per category in the spec's order.
 
@@ -57,8 +57,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `portal` (Express + Postgres; shared plumbing in `account.ts`, `session.ts`, `views.ts`, `trace.ts`),
   `intranet` (PHP + Apache). Variants live in
   `targets/<system>/src/variants/<variant>/{vulnerable,naive,fixed}.ts` and are registered in
-  `variants/index.ts` (`VARIANTS`, `ModeFactory`; the portal's registry lists `sqli-time-blind` and
-  `sqli-stacked-rce` with plain routes until their lessons exist); each mode is mounted at
+  `variants/index.ts` (`VARIANTS`, `ModeFactory`; the portal's registry is empty until its paused
+  lessons come back, and its plain app is mounted once at `/app`); each mode is mounted at
   `/v/<variant>/<mode>/`. The shop's lesson pages share `storefront.ts` and `account.ts`; the Club
   (`mongo.ts`) uses the MongoDB driver with the credentials as options.
 - `attacker/`: Kali image (ttyd + tmux, `keys.py` for Send to terminal, `entrypoint.sh`). ttyd runs

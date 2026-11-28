@@ -4,9 +4,28 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **The second-order lesson is repeatable and honest:** every Demo step (Vulnerable, the attacker
+  box, Naive, Fixed) uses its own hostile name and new password, so no step passes because of the
+  one before it, and the lesson says to press Reset before repeating it. The terminal step registers
+  `admin' -- -2` and the lesson says what each command prints (`303`). The shop's sign-up form puts
+  two fields per row, so a refusal still fits the Victim pane.
+- **Password changes end old sessions:** a portal password reset signs out every session of that
+  customer (and says so), and the shop's Change password ends the user's other sessions and gives
+  the current browser a new one.
+- **Portal reset codes are capped:** at most three unused codes per customer in 15 minutes; past
+  that the portal gives the same reply and creates no code.
+- **The portal has no superuser connection any more:** the unused Postgres superuser pool and its
+  `REPORTS_DB_*` settings are gone, as are the placeholder `sqli-time-blind` and `sqli-stacked-rce`
+  entries (they come back with their lessons). The plain portal is mounted at `/app`, and the
+  portal home links to `/app/login`.
+- **Track your order** no longer fails with a 500 when an injected UNION puts NULL or text in the
+  status or total.
+- **`mongo` is healthy only once seeded:** its healthcheck signs in as the shop's user and counts
+  the club's members.
+- **Tests:** the lesson-quote check reads Why against `vulnerable.ts` and Fix against `fixed.ts`;
+  `inAttacker` kills its `docker compose exec` on timeout; the sqlmap trace marker is unique per run.
 - **Documentation for the A03 SQL and NoSQL lessons:** README (the lesson list, the `mongo` service,
-  new screenshots), CLAUDE.md, SECURITY.md (MongoDB, and the portal's Postgres superuser pool) and
-  the backlog. The paused lessons `sqli-time-blind` and `sqli-stacked-rce` are listed there as
+  new screenshots), CLAUDE.md, SECURITY.md (MongoDB) and the backlog. The paused lessons `sqli-time-blind` and `sqli-stacked-rce` are listed there as
   waiting for the owner's decision.
 - **Tests:** the "operators in both fields" check now pins the sign-in to Anna Berg, the first name in
   the member index (the lesson says so), and the browser table checks Anna's member page, the

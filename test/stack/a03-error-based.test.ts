@@ -42,6 +42,16 @@ test("vulnerable: ExtractValue leaks the version, then the admin hash in two hal
   assert.match((await track("vulnerable", HASH_FIRST)).text, /<p class="banner-error" role="alert">/);
 });
 
+test("vulnerable: a UNION with NULL in the status and a text total still renders the order card (CR3)", async () => {
+  const nul = await track("vulnerable", "0 UNION SELECT 1,2,NULL,4,5");
+  assert.equal(nul.status, 200, nul.text);
+  assert.match(nul.text, /class="order-card"/);
+  assert.match(decode(nul.text), /Order #10001/);
+  const text = await track("vulnerable", "0 UNION SELECT 1,2,'Shipped',4,'lots'");
+  assert.equal(text.status, 200, text.text);
+  assert.match(decode(text.text), /4 items · lots/);
+});
+
 test("vulnerable: a lookup emits the exact SQL", async () => {
   const marker = `10014 AND extractvalue(1, concat(0x7e, '${randomUUID()}'))`;
   await track("vulnerable", marker);

@@ -161,7 +161,9 @@ services:
     volumes:
       - ./targets/shop/db/club-init.js:/docker-entrypoint-initdb.d/club-init.js:ro
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--norc", "--eval", "quit(db.runCommand({ ping: 1 }).ok ? 0 : 1)"]
+      # Healthy means seeded: sign in as the shop's user and find the five members club-init.js wrote
+      # (at least five, so a row a demo or test adds doesn't flip it to unhealthy until the next Reset).
+      test: ["CMD", "mongosh", "--quiet", "--norc", "-u", "shop", "-p", "nordvik-demo-not-secret", "--authenticationDatabase", "club", "club", "--eval", "quit(db.members.countDocuments() >= 5 ? 0 : 1)"] # secret-scan:allow
       interval: 3s
       timeout: 5s
       retries: 40
@@ -186,9 +188,6 @@ services:
       DB_NAME: nordvik
       DB_USER: portal
       DB_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
-      # The reports feature runs as the Postgres superuser (the stacked-queries lesson needs it).
-      REPORTS_DB_USER: postgres
-      REPORTS_DB_PASSWORD: nordvik-demo-postgres-not-secret # secret-scan:allow
     depends_on:
       postgres:
         condition: service_healthy

@@ -106,7 +106,8 @@ test("fixed: sqlmap finds nothing, and the page still works", { timeout: SQLMAP_
     assert.equal(bad.status, 400, c);
     assert.match(bad.text, /Unknown category\./, c);
   }
-  const marker = "9".repeat(3) + "x";
+  // Unique per run, so an event from an earlier run in the trace history can't satisfy the check.
+  const marker = `${Date.now()}x`;
   await products("fixed", marker);
   const note = await readTrace("sqli-sqlmap", (e) => e["kind"] === "note" && String(e["detail"]).includes(marker));
   assert.match(String(note["detail"]), /invalid category/);

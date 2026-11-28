@@ -25,8 +25,12 @@ injection). The input was handled correctly at the door, and the flaw is where t
 
 ## Demo
 
+All three modes share the shop's users, so every step below uses its own hostile name and its own
+new password: each step proves itself, whatever the steps before it did. Repeating the demo? Press
+**Reset** (`R`) first: the names from the last run are still taken.
+
 **1. Vulnerable.** Open *Sign up* and register with this username, any email address and any
-password. (Already registered? Reset the shop, or add any text after `-- -`.)
+password:
 
 ```victim
 admin' -- -
@@ -37,22 +41,24 @@ password*, type `taken-over-2026` and submit: "Your password has been changed." 
 as `admin` with `taken-over-2026`. You are in the **back office**: the password you changed was the
 admin's, not yours.
 
-**2. The same attack from the attacker box.** Register the hostile username and keep the session:
+**2. The same attack from the attacker box.** Register a second hostile name, `admin' -- -2` (the
+`2` is inside the comment, so it changes nothing), and keep the session. It prints `303`: the shop
+signed the new account in and sent it to its account page.
 
 ```attacker-terminal
-curl -s -c ~/shop.jar -o /dev/null -w '%{http_code}\n' -X POST http://shop:3000/v/sqli-second-order/vulnerable/register --data-urlencode "customer=admin' -- -" -d address=mallory@example.com -d secret=x
+curl -s -c ~/shop.jar -o /dev/null -w '%{http_code}\n' -X POST http://shop:3000/v/sqli-second-order/vulnerable/register --data-urlencode "customer=admin' -- -2" -d address=mallory@example.com -d secret=x
 ```
 
-Change "your" password with that session:
+Change "your" password to one only this step uses. `303` again: the change went through.
 
 ```attacker-terminal
-curl -s -b ~/shop.jar -o /dev/null -w '%{http_code}\n' -X POST http://shop:3000/v/sqli-second-order/vulnerable/account/password -d secret=taken-over-2026
+curl -s -b ~/shop.jar -o /dev/null -w '%{http_code}\n' -X POST http://shop:3000/v/sqli-second-order/vulnerable/account/password -d secret=taken-over-terminal
 ```
 
-Sign in as admin with the new password and keep the admin's session:
+Sign in as admin with that password and keep the admin's session:
 
 ```attacker-terminal
-curl -s -c ~/shop.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://shop:3000/v/sqli-second-order/vulnerable/login -d customer=admin -d secret=taken-over-2026
+curl -s -c ~/shop.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://shop:3000/v/sqli-second-order/vulnerable/login -d customer=admin -d secret=taken-over-terminal
 ```
 
 `303 -> …/admin`. Open the back office with it:
@@ -61,7 +67,7 @@ curl -s -c ~/shop.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POS
 curl -s -b ~/shop.jar http://shop:3000/v/sqli-second-order/vulnerable/admin | grep -o 'Welcome back, [^<]*'
 ```
 
-**3. Naive fix.** Switch to *Naive fix* (press `2`) and register the same name: the shop now says
+**3. Naive fix.** Switch to *Naive fix* (press `2`) and register `admin' -- -3`: the shop now says
 usernames can't contain `--`, `#` or `/*`. Someone blocked the comment characters at sign-up.
 But a comment is not needed: make the stored name finish the query itself, with a condition that
 is false, so the `WHERE` still matches only the admin:
@@ -70,12 +76,19 @@ is false, so the `WHERE` still matches only the admin:
 admin' OR 'a'='b
 ```
 
-Register with it, change the password to `taken-over-2026`, and the admin's password is changed
-again.
+Register with it, change the password to `taken-over-naive`, sign out and sign in as `admin` with
+`taken-over-naive`: the back office again.
 
-**4. Fixed.** Switch to *Fixed* (press `3`) and repeat the first steps. The hostile name is stored,
-the password changes, and signing in as `admin` with `taken-over-2026` fails: only the account you
-registered (sign in as `admin' -- -`) has the new password.
+**4. Fixed.** Switch to *Fixed* (press `3`) and run the first steps once more, with the name
+`admin' -- -4` and the password `taken-over-fixed`:
+
+```victim
+admin' -- -4
+```
+
+The hostile name is stored and "Your password has been changed", but signing in as `admin` with
+`taken-over-fixed` fails: only the account you registered (sign in as `admin' -- -4`) has the new
+password.
 
 ## Why
 

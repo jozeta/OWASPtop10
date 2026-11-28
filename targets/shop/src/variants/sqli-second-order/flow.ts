@@ -69,6 +69,9 @@ export function secondOrderRouter(deps: ShopDeps, impl: SecondOrder) {
     if (!secret) return show("Enter a new password.");
     try {
       await impl.changePassword(deps.db, user, secret, deps);
+      // A new password ends every session of this user, and this browser gets a fresh one.
+      sf.sessions.destroyUser(user.id);
+      setSessionCookie(res, `${sf.base}/`, sf.sessions.create(user));
       res.redirect(303, `${sf.base}/account?changed=1`);
     } catch (err) {
       note(`database error: ${(err as Error).message}`);

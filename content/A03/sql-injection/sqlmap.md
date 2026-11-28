@@ -95,8 +95,8 @@ const sql = `SELECT name, price_sek, description FROM products WHERE category_id
 - The page prints no database error (a broken query just says "Something went wrong"), so sqlmap's
   error-based technique gets nowhere here: it works from what the page shows and hides.
 - sqlmap tried boolean payloads (`AND 1=1` against `AND 1=2`), error payloads (a query that makes
-  MySQL print part of the answer, which gets nowhere here) and UNION payloads (it found that the query has three columns, as you
-  did with `ORDER BY`), then read `information_schema` and the `users` table through the UNION.
+  MySQL print part of the answer) and UNION payloads (it found that the query has three columns,
+  as you did with `ORDER BY`), then read `information_schema` and the `users` table through the UNION.
   Nothing it did is new: it is the earlier lessons, automated.
 - The page's own "Something went wrong" for a broken query is already the first hint. A tool
   does not need to read it; it only needs the page to differ.

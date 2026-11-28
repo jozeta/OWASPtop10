@@ -52,7 +52,7 @@ ${body}
 
 /** Where the portal's links point: a lesson mode's own prefix, or the plain portal. */
 export interface PortalNav {
-  /** `/v/<variant>/<mode>` inside a lesson, "" for the plain portal at `/`. */
+  /** `/v/<variant>/<mode>` inside a lesson, `/app` for the plain portal. */
   base: string;
   /** The signed-in customer, if any. */
   user?: { username: string; role: string };
@@ -125,7 +125,7 @@ export const resetPage = (nav: PortalNav, state: ResetState): string =>
     "Reset your password",
     nav,
     state.stage === "done"
-      ? html`<h1>Reset your password</h1><p class="notice" role="status">Your password has been changed.</p><p><a class="button" href="login">Sign in</a></p>`
+      ? html`<h1>Reset your password</h1><p class="notice" role="status">Your password has been changed. Anyone signed in with the old one has been signed out.</p><p><a class="button" href="login">Sign in</a></p>`
       : state.stage === "ask"
         ? html`<h1>Reset your password</h1>
 <p class="muted">We send a 6-digit code to the address on your account.</p>

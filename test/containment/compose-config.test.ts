@@ -241,6 +241,12 @@ test("mongo is a database like mysql and postgres: no fixed address, its data on
   assert.equal(netEntry(m, "nordvik")?.ipv4_address, undefined, "mongo takes a dynamic address (not proxied)");
   assert.ok(!m.ports?.length, "mongo publishes nothing");
   assert.ok(m.healthcheck?.test?.length, "mongo has a healthcheck");
+  // Healthy means seeded: the check signs in as the shop's own user and counts the members.
+  const check = (m.healthcheck?.test ?? []).join(" ");
+  assert.match(check, /-u shop\b/, "the healthcheck authenticates as the shop user");
+  assert.match(check, /--authenticationDatabase club\b/);
+  assert.match(check, /members\.countDocuments\(\) >= 5/, "and proves the five seeded members are there");
+  assert.equal((m.healthcheck as { timeout?: string } | undefined)?.timeout, "5s");
   const tmpfs = (m as Service & { tmpfs?: string[] }).tmpfs ?? [];
   for (const dir of ["/tmp", "/data/db", "/data/configdb"]) assert.ok(tmpfs.some((t) => t.split(":")[0] === dir), `${dir} on tmpfs`);
   const dependsOn = (svc("shop") as Service & { depends_on?: Record<string, { condition?: string }> }).depends_on ?? {};

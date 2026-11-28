@@ -1,12 +1,13 @@
 // The customer portal as an app: sign-in, invoices, back office, password reset, trace and address
-// reporting. It runs on sqli-time-blind's Fixed mode, whose router is the plain portal for now.
+// reporting. It runs on the plain portal at /app, which belongs to no lesson (the portal has no
+// lesson variants until sqli-time-blind and sqli-stacked-rce come back).
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { ORIGINS, cookiePair, getPage, portalSql, postForm, readTrace } from "./helpers.ts";
 import type { PageResult } from "./helpers.ts";
 
-const base = `${ORIGINS.portal}/v/sqli-time-blind/fixed`;
+const base = `${ORIGINS.portal}/app`;
 
 after(async () => {
   await portalSql("DELETE FROM password_resets");
@@ -18,7 +19,7 @@ function assertSignedIn(r: PageResult, where: "admin" | "invoices"): string {
   assert.equal(r.location, where);
   const raw = r.setCookies.find((c) => c.startsWith("nordvik_portal_session="));
   assert.ok(raw, `a portal session cookie: ${JSON.stringify(r.setCookies)}`);
-  assert.match(raw, /;\s*Path=\/v\/sqli-time-blind\/fixed\/(;|$)/i);
+  assert.match(raw, /;\s*Path=\/app\/(;|$)/i);
   assert.match(raw, /;\s*HttpOnly/i);
   assert.match(raw, /;\s*SameSite=Lax/i);
   assert.match(cookiePair(r), /^nordvik_portal_session=[0-9a-f]{64}$/);
@@ -57,10 +58,10 @@ test("a customer on the back office goes to their invoices, and a visitor to sig
   const cookie = assertSignedIn(await signIn("anna.berg", "midsommar-pole-7"), "invoices");
   const office = await getPage(`${base}/admin`, cookie);
   assert.equal(office.status, 303);
-  assert.equal(office.location, `/v/sqli-time-blind/fixed/invoices`);
+  assert.equal(office.location, `/app/invoices`);
   const visitor = await getPage(`${base}/invoices`);
   assert.equal(visitor.status, 303);
-  assert.equal(visitor.location, `/v/sqli-time-blind/fixed/login`);
+  assert.equal(visitor.location, `/app/login`);
 });
 
 test("signing out ends the session", async () => {
@@ -143,22 +144,62 @@ test("every portal page reports its address to the presenter and has no inline s
   assert.match(frame.text, /nordvik:location/);
 });
 
-test("the portal home in a mode links to sign in", async () => {
-  const r = await getPage(`${base}/`);
-  assert.match(r.text, /Customer portal/);
-  assert.match(r.text, /href="\/v\/sqli-time-blind\/fixed\/login"/);
+test("the portal home, at / and at /app, links to sign in at /app", async () => {
+  for (const url of [`${ORIGINS.portal}/`, `${base}/`]) {
+    const r = await getPage(url);
+    assert.match(r.text, /Customer portal/, url);
+    assert.match(r.text, /href="\/app\/login"/, url);
+  }
+});
+
+test("asking for codes is capped at three unused ones per customer in 15 minutes, with the same reply (S1)", async () => {
+  await portalSql("DELETE FROM password_resets");
+  const ask = () => postForm(`${base}/reset`, { address: "erik.lund@nordvik.example" });
+  const first = await ask();
+  for (let i = 2; i <= 5; i++) {
+    const r = await ask();
+    assert.equal(r.status, 200, `request ${i}`);
+    assert.equal(r.text, first.text, `request ${i} gets the same neutral reply`);
+  }
+  const count = (await portalSql("SELECT count(*) FROM password_resets r JOIN customers c ON c.id = r.customer_id WHERE c.username = 'erik.lund'")).trim();
+  assert.equal(count, "3", "no new code past the third");
+  // Codes older than 15 minutes, or used ones, don't count against the cap.
+  await portalSql("UPDATE password_resets SET created_at = now() - interval '16 minutes'");
+  await ask();
+  assert.equal((await portalSql("SELECT count(*) FROM password_resets WHERE created_at > now() - interval '15 minutes'")).trim(), "1");
+});
+
+test("a password reset ends the customer's existing sessions and says so (CR5)", async () => {
+  await portalSql("DELETE FROM password_resets");
+  await portalSql("INSERT INTO password_resets (customer_id, code) SELECT id, '864209' FROM customers WHERE username = 'sofia.nyman'");
+  const old = assertSignedIn(await signIn("sofia.nyman", "cloudberry-jam-3"), "invoices");
+  const other = assertSignedIn(await signIn("anna.berg", "midsommar-pole-7"), "invoices");
+  assert.equal((await getPage(`${base}/invoices`, old)).status, 200);
+  try {
+    const r = await postForm(`${base}/reset`, { address: "sofia.nyman@nordvik.example", code: "864209", secret: "a-new-cloudberry" });
+    assert.match(r.text, /Your password has been changed\./);
+    assert.match(r.text, /signed out/);
+    const after = await getPage(`${base}/invoices`, old);
+    assert.equal(after.status, 303, "the old session is gone");
+    assert.equal(after.location, "/app/login");
+    assert.equal((await getPage(`${base}/invoices`, other)).status, 200, "another customer's session stays");
+  } finally {
+    await portalSql("UPDATE customers SET password_hash = crypt('cloudberry-jam-3', gen_salt('bf', 8)) WHERE username = 'sofia.nyman'");
+  }
 });
 
 test("a sign-in emits a sql trace event", async (t) => {
-  // The presenter accepts and streams events only for variants in its catalogue; the time-blind
-  // lesson (content/A03/sql-injection/time-blind.md) arrives with its own task.
-  // (The lesson page, not the trace stream: the stream sends its headers only with the first event.)
+  // The presenter accepts and streams events only for variants in its catalogue, and the plain
+  // portal at /app traces nothing. This test waits for the time-blind lesson
+  // (content/A03/sql-injection/time-blind.md): it signs in on that lesson's own mount, and skips until
+  // the lesson is back. (The lesson page, not the trace stream: the stream sends its headers only
+  // with the first event.)
   if ((await getPage(`${ORIGINS.presenter}/v/sqli-time-blind`)).status === 404) {
     t.skip("the presenter has no sqli-time-blind lesson yet");
     return;
   }
   const marker = `x-${randomUUID()}`;
-  await signIn(marker, "whatever");
+  await postForm(`${ORIGINS.portal}/v/sqli-time-blind/fixed/login`, { customer: marker, secret: "whatever" });
   const event = await readTrace("sqli-time-blind", (e) => e["kind"] === "sql" && String(e["detail"]).includes(marker));
   assert.equal(event["service"], "portal");
   assert.match(String(event["detail"]), /SELECT id, username, role FROM customers WHERE username = \$1 AND password_hash = crypt\(\$2, password_hash\)/);

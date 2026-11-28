@@ -5,25 +5,20 @@ lesson. Remove an item when it is done; add new ones under the matching heading.
 
 ## A03 lessons paused for the owner's decision
 
-- **`sqli-time-blind`** (the portal): paused, waiting for the owner's decision. The portal's variant
-  registry already lists it with plain routes; there is no lesson yet.
-- **`sqli-stacked-rce`** (the portal): paused, waiting for the owner's decision. Same registry
-  entry, no lesson yet.
+- **`sqli-time-blind`** (the portal): paused, waiting for the owner's decision. No lesson and no
+  registry entry yet (it comes back to `targets/portal/src/variants/index.ts` with its lesson; the
+  skipped trace test in `test/stack/portal-app.test.ts` waits for it).
+- **`sqli-stacked-rce`** (the portal): paused, waiting for the owner's decision. No lesson and no
+  registry entry; it would need a Postgres superuser connection, which the portal no longer has
+  (re-check containment with `test/stack/containment-runtime.test.ts` if it ships).
 
 ## Portal (from the Task 3 review)
 
 These are about the portal's password-reset feature.
 
-- **No per-address cap on code requests.** Add one before a lesson relies on it.
-- **Sessions are not purged when a password is reset.** Sessions opened before the reset stay valid.
 - **Uncaught database errors in the reset flow.** A failing query there is not caught and reaches
   the generic error handler.
 - **The password update is two statements.** Make it one statement (or a transaction).
-
-## Mongo
-
-- **Health check.** `mongo` is healthy once `ping` answers, which doesn't need authentication. If a
-  test ever waits on mongo alone, switch the check to an authenticated count on `club.members`.
 
 ## Decide before the XSS lessons
 

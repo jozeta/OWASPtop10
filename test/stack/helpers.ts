@@ -76,11 +76,17 @@ export async function timed<T>(fn: () => Promise<T>): Promise<{ ms: number; valu
 /** The `name=value` pair of the first Set-Cookie header, ready for a Cookie header. */
 export const cookiePair = (r: PageResult): string => r.setCookies[0]?.split(";")[0] ?? "";
 
-export async function compose(...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+export function compose(...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+  return composeWith({}, ...args);
+}
+
+/** `compose`, with a signal that kills the `docker compose` child when it aborts (the promise then rejects). */
+async function composeWith(opts: { signal?: AbortSignal }, ...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
   try {
-    const { stdout, stderr } = await run("docker", ["compose", ...args], { maxBuffer: 10_000_000 });
+    const { stdout, stderr } = await run("docker", ["compose", ...args], { maxBuffer: 10_000_000, ...opts });
     return { code: 0, stdout, stderr };
   } catch (e) {
+    if (opts.signal?.aborted) throw opts.signal.reason;
     const err = e as { code?: number; stdout?: string; stderr?: string };
     return { code: typeof err.code === "number" ? err.code : 1, stdout: err.stdout ?? "", stderr: err.stderr ?? "" };
   }
@@ -108,11 +114,15 @@ export async function demoFences(lesson: string, where = "attacker-terminal"): P
 }
 
 /** Runs the lines in the attacker box's shell, from / (read-only; the jar lives in the home directory). */
-export function inAttacker(lines: string[], timeoutMs = 60_000): Promise<{ code: number; stdout: string; stderr: string }> {
-  return Promise.race([
-    compose("exec", "-T", "-w", "/", "attacker", "bash", "-c", lines.join("\n")),
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`attacker command timed out after ${timeoutMs} ms`)), timeoutMs).unref()),
-  ]);
+export async function inAttacker(lines: string[], timeoutMs = 60_000): Promise<{ code: number; stdout: string; stderr: string }> {
+  // On timeout the abort kills the `docker compose exec` child; the timer is cleared either way.
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(new Error(`attacker command timed out after ${timeoutMs} ms`)), timeoutMs);
+  try {
+    return await composeWith({ signal: stop.signal }, "exec", "-T", "-w", "/", "attacker", "bash", "-c", lines.join("\n"));
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The image ID of a running service's container, from the Compose project (so `-p` and renames are followed). */

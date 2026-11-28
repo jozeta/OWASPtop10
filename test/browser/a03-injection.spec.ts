@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { ORIGINS, shopSql } from "../stack/helpers.ts";
+import type { Page } from "@playwright/test";
+import { ORIGINS, demoFences, inAttacker, shopSql } from "../stack/helpers.ts";
 
 /**
  * One table for every A03 lesson after the first: each variant task adds its rows. A case plays its
@@ -77,30 +78,6 @@ const CASES: Case[] = [
     landing: { selector: ".check-result", text: /available/ },
   },
   {
-    variant: "sqli-second-order",
-    target: "shop",
-    mode: "vulnerable",
-    steps: [
-      { fill: { customer: "admin' -- -", address: "mallory@example.com", secret: "x" }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, admin' -- -/ } },
-      { goto: "account/password", shows: { selector: "h1", text: /Change your password/ } },
-      { fill: { secret: "taken-over-2026" }, submit: "main form button", shows: { selector: ".check-result", text: /Your password has been changed/ } },
-      { submit: "button.secondary", shows: { selector: "h1", text: /Sign in/ } },
-      { fill: { customer: "admin", secret: "taken-over-2026" }, submit: "button[type=submit]", shows: { selector: ".greeting", text: /Welcome back, admin/ } },
-    ],
-    landing: { selector: ".greeting", text: /Welcome back, admin/ },
-  },
-  {
-    variant: "sqli-second-order",
-    target: "shop",
-    mode: "fixed",
-    steps: [
-      { fill: { customer: "admin' -- -", address: "mallory@example.com", secret: "x" }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, admin' -- -/ } },
-      { goto: "account/password", shows: { selector: "h1", text: /Change your password/ } },
-      { fill: { secret: "taken-over-2026" }, submit: "main form button", shows: { selector: ".check-result", text: /Your password has been changed/ } },
-    ],
-    landing: { selector: ".check-result", text: /Your password has been changed/ },
-  },
-  {
     variant: "sqli-sqlmap",
     target: "shop",
     mode: "vulnerable",
@@ -127,54 +104,129 @@ const CASES: Case[] = [
   },
 ];
 
-/** Sign-up leaves real rows (and a changed admin password) behind: put the seed back after each case. */
-test.afterEach(() =>
+const signUp = (customer: string) => ({ customer, address: "mallory@example.com", secret: "x" });
+const changed = { selector: ".check-result", text: /Your password has been changed/ };
+const signedOut = { selector: "h1", text: /Sign in/ };
+const adminOffice = { selector: ".greeting", text: /Welcome back, admin/ };
+
+/**
+ * The second-order lesson, played as a presenter plays it: one mode after the other on the shared
+ * users table, with the lesson's own name and password for each step and the attacker-terminal step
+ * between Vulnerable and Naive. Only the start is a fresh shop (the lesson's "Reset first").
+ */
+const SECOND_ORDER: Case[] = [
+  {
+    variant: "sqli-second-order",
+    target: "shop",
+    mode: "vulnerable",
+    steps: [
+      { fill: signUp("admin' -- -"), submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, admin' -- -/ } },
+      { goto: "account/password", shows: { selector: "h1", text: /Change your password/ } },
+      { fill: { secret: "taken-over-2026" }, submit: "main form button", shows: changed },
+      { submit: "button.secondary", shows: signedOut },
+      { fill: { customer: "admin", secret: "taken-over-2026" }, submit: "button[type=submit]", shows: adminOffice },
+    ],
+    landing: adminOffice,
+  },
+  {
+    variant: "sqli-second-order",
+    target: "shop",
+    mode: "naive",
+    steps: [
+      { fill: signUp("admin' -- -3"), submit: "button[type=submit]", shows: { selector: ".alert", text: /Usernames can't contain --, # or \/\*/ } },
+      { fill: signUp("admin' OR 'a'='b"), submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, admin' OR 'a'='b/ } },
+      { goto: "account/password", shows: { selector: "h1", text: /Change your password/ } },
+      { fill: { secret: "taken-over-naive" }, submit: "main form button", shows: changed },
+      { submit: "button.secondary", shows: signedOut },
+      { fill: { customer: "admin", secret: "taken-over-naive" }, submit: "button[type=submit]", shows: adminOffice },
+    ],
+    landing: adminOffice,
+  },
+  {
+    variant: "sqli-second-order",
+    target: "shop",
+    mode: "fixed",
+    steps: [
+      { fill: signUp("admin' -- -4"), submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, admin' -- -4/ } },
+      { goto: "account/password", shows: { selector: "h1", text: /Change your password/ } },
+      { fill: { secret: "taken-over-fixed" }, submit: "main form button", shows: changed },
+      { submit: "button.secondary", shows: signedOut },
+      { fill: { customer: "admin", secret: "taken-over-fixed" }, submit: "button[type=submit]", shows: { selector: ".alert", text: /Invalid username or password/ } },
+      { fill: { customer: "admin' -- -4", secret: "taken-over-fixed" }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, admin' -- -4/ } },
+    ],
+    landing: { selector: "h1", text: /Welcome back, admin' -- -4/ },
+  },
+];
+
+const restoreShopUsers = () =>
   shopSql(
     "DELETE FROM users WHERE username NOT IN ('admin','erik.lund','anna.berg','sofia.nyman','lars.holm','maja.ek','nils.strand','ida.sund'); UPDATE users SET password_hash = MD5('nordvik-admin-demo-only') WHERE username = 'admin'",
-  ),
-);
+  );
+
+/** Sign-up leaves real rows (and a changed admin password) behind: put the seed back after each test. */
+test.afterEach(restoreShopUsers);
+
+/** Plays one case in the Victim frame: its mode's entry page, then every step, checking each page fits. */
+async function play(page: Page, c: Case): Promise<void> {
+  await page.goto(`/v/${c.variant}?step=2`);
+  // The panel is sticky: scroll it fully into view, as the presenter does on the Demo step.
+  await page.evaluate(() => window.scrollTo(0, document.querySelector(".victim-panel")!.getBoundingClientRect().top + window.scrollY - 16));
+  const iframe = page.locator("iframe[data-victim]");
+  const frame = page.frameLocator("iframe[data-victim]");
+  const overflow = () => frame.locator("html").evaluate((el) => el.scrollHeight - el.clientHeight);
+  const origin = ORIGINS[c.target];
+
+  // The page opens on Vulnerable's entry; switch the frame to this case's mode, same entry page.
+  const opened = (await iframe.getAttribute("src")) ?? "";
+  const entry = opened.split("/vulnerable/")[1] ?? "";
+  await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), `${origin}/v/${c.variant}/${c.mode}/${entry}`);
+  // The frame is on this mode's entry page: it must say so, and fit, before the first step.
+  await expect(page.locator("[data-victim-address]")).toHaveText(`${origin}/v/${c.variant}/${c.mode}/${entry}`);
+  await expect(frame.locator("main")).toBeVisible();
+  expect(await overflow(), "the entry page fits the pane").toBeLessThanOrEqual(0);
+  let seen = "";
+  for (const [i, step] of c.steps.entries()) {
+    if (step.goto !== undefined) {
+      await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), `${origin}/v/${c.variant}/${c.mode}/${step.goto}`);
+      await expect(page.locator("[data-victim-address]")).toHaveText(`${origin}/v/${c.variant}/${c.mode}/${step.goto}`);
+    }
+    for (const [name, value] of Object.entries(step.fill ?? {})) await frame.locator(`[name=${name}]`).fill(value);
+    if (step.submit !== undefined) await frame.locator(step.submit).first().click();
+    // Every page a step reaches is checked, not only the last one.
+    if (step.shows) await expect(frame.locator(step.shows.selector).first()).toContainText(step.shows.text);
+    if (c.across) seen += (await frame.locator(c.across.selector).first().innerText()) + "\n";
+    expect(await overflow(), `step ${i + 1} fits the pane`).toBeLessThanOrEqual(0);
+  }
+  for (const t of c.across?.texts ?? []) expect(seen, `${t} shows up across the pages`).toMatch(t);
+  await expect(frame.locator(c.landing.selector).first()).toContainText(c.landing.text);
+  expect(await overflow(), "the landing page fits the pane").toBeLessThanOrEqual(0);
+}
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
   for (const c of CASES) {
     test(`${c.variant} (${c.mode}) lands where the lesson says and fits the Victim pane at ${width}×${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      await page.goto(`/v/${c.variant}?step=2`);
-      // The panel is sticky: scroll it fully into view, as the presenter does on the Demo step.
-      await page.evaluate(() => window.scrollTo(0, document.querySelector(".victim-panel")!.getBoundingClientRect().top + window.scrollY - 16));
-      const iframe = page.locator("iframe[data-victim]");
-      const frame = page.frameLocator("iframe[data-victim]");
-      const overflow = () => frame.locator("html").evaluate((el) => el.scrollHeight - el.clientHeight);
-      const origin = ORIGINS[c.target];
-
-      // The page opens on Vulnerable's entry; switch the frame to this case's mode, same entry page.
-      const opened = (await iframe.getAttribute("src")) ?? "";
-      const entry = opened.split("/vulnerable/")[1] ?? "";
-      await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), `${origin}/v/${c.variant}/${c.mode}/${entry}`);
-      // The frame is on this mode's entry page: it must say so, and fit, before the first step.
-      await expect(page.locator("[data-victim-address]")).toHaveText(`${origin}/v/${c.variant}/${c.mode}/${entry}`);
-      await expect(frame.locator("main")).toBeVisible();
-      expect(await overflow(), "the entry page fits the pane").toBeLessThanOrEqual(0);
-      let seen = "";
-      for (const [i, step] of c.steps.entries()) {
-        if (step.goto !== undefined) {
-          await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), `${origin}/v/${c.variant}/${c.mode}/${step.goto}`);
-          await expect(page.locator("[data-victim-address]")).toHaveText(`${origin}/v/${c.variant}/${c.mode}/${step.goto}`);
-        }
-        for (const [name, value] of Object.entries(step.fill ?? {})) await frame.locator(`[name=${name}]`).fill(value);
-        if (step.submit !== undefined) await frame.locator(step.submit).first().click();
-        // Every page a step reaches is checked, not only the last one.
-        if (step.shows) await expect(frame.locator(step.shows.selector).first()).toContainText(step.shows.text);
-        if (c.across) seen += (await frame.locator(c.across.selector).first().innerText()) + "\n";
-        expect(await overflow(), `step ${i + 1} fits the pane`).toBeLessThanOrEqual(0);
-      }
-      for (const t of c.across?.texts ?? []) expect(seen, `${t} shows up across the pages`).toMatch(t);
-      await expect(frame.locator(c.landing.selector).first()).toContainText(c.landing.text);
-      expect(await overflow(), "the landing page fits the pane").toBeLessThanOrEqual(0);
+      await play(page, c);
     });
   }
+
+  test(`sqli-second-order plays in the lesson's order (Vulnerable, the attacker box, Naive, Fixed) and fits the Victim pane at ${width}×${height}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await restoreShopUsers();
+    await page.setViewportSize({ width, height });
+    const [vulnerable, naive, fixed] = SECOND_ORDER;
+    await play(page, vulnerable!);
+    // Step 2: the lesson's own terminal commands, on the state step 1 left behind.
+    const r = await inAttacker(await demoFences("A03/sql-injection/second-order.md"));
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout.trim().split("\n")).toEqual(["303", "303", "303 -> http://shop:3000/v/sqli-second-order/vulnerable/admin", "Welcome back, admin"]);
+    await play(page, naive!);
+    await play(page, fixed!);
+  });
 }
 
 test("the A03 case table is valid", () => {
   expect(new Set(CASES.map((c) => `${c.variant}/${c.mode}`)).size).toBe(CASES.length);
-  for (const c of CASES) for (const s of c.steps) if (s.submit !== undefined || s.goto !== undefined) expect(s.shows, `${c.variant}/${c.mode}: a page-loading step says what it shows`).toBeDefined();
+  expect(CASES.some((c) => c.variant === "sqli-second-order"), "second-order plays in lesson order, not as separate cases").toBe(false);
+  for (const c of [...CASES, ...SECOND_ORDER]) for (const s of c.steps) if (s.submit !== undefined || s.goto !== undefined) expect(s.shows, `${c.variant}/${c.mode}: a page-loading step says what it shows`).toBeDefined();
 });

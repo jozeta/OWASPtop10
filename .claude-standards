@@ -42,7 +42,7 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   "nosemgrep -- intentional demo vulnerability" (no rule id to name). Re-run it after adding a variant.
 # - targets/portal: the portal is ordinary, safe code today (bound parameters, sessions, password
 #   reset); it has no vulnerable files until its paused lessons (sqli-time-blind, sqli-stacked-rce)
-#   are decided. Its second pool as the Postgres superuser is recorded in SECURITY.md.
+#   are decided. It connects only as its own `portal` role (no superuser pool).
 # - targets/shop/db/init.sql: unsalted MD5 password hashes (later A02 lessons crack them).
 # - targets/shop/db/club-init.js: the Nordvik Club's member codes are stored in plaintext (the A03
 #   NoSQL injection lesson leaks them; an A02 flaw too, left for the A02 lessons). The `mongo`

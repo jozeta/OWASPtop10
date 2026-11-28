@@ -197,3 +197,12 @@ test("the entrypoint refuses to start without a specific bind address", async ()
   assert.equal(await exitCode([]), 64);
   assert.equal(await exitCode(["-e", "ATTACKER_BIND=0.0.0.0"]), 64);
 });
+
+test("inAttacker kills its docker compose exec child when it times out (CR7)", async () => {
+  const started = Date.now();
+  await assert.rejects(inAttacker(["sleep 7.31"], 500), /attacker command timed out after 500 ms/);
+  assert.ok(Date.now() - started < 3000, "it rejects at the timeout, not when the command ends");
+  await new Promise((r) => setTimeout(r, 300));
+  const left = await new Promise<string>((resolve) => execFile("pgrep", ["-f", "bash -c sleep 7.31"], (_err, stdout) => resolve(stdout.trim())));
+  assert.equal(left, "", "no docker compose exec client is left running");
+});

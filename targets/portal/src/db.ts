@@ -2,13 +2,13 @@ import pg from "pg";
 
 /**
  * Creates a pool and waits (up to a minute) for PostgreSQL to accept queries: it initialises slowly
- * on a fresh tmpfs. `overrides` picks another role than the portal's own (`DB_USER`/`DB_PASSWORD`).
+ * on a fresh tmpfs. It signs in as the portal's own role (`DB_USER`/`DB_PASSWORD`).
  */
-export async function connectWithRetry(env: NodeJS.ProcessEnv, overrides: { user?: string; password?: string } = {}): Promise<pg.Pool> {
+export async function connectWithRetry(env: NodeJS.ProcessEnv): Promise<pg.Pool> {
   const pool = new pg.Pool({
     host: env["DB_HOST"] ?? "postgres",
-    user: overrides.user ?? env["DB_USER"] ?? "portal",
-    password: overrides.password ?? env["DB_PASSWORD"],
+    user: env["DB_USER"] ?? "portal",
+    password: env["DB_PASSWORD"],
     database: env["DB_NAME"] ?? "nordvik",
     max: 5,
   });

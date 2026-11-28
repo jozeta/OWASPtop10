@@ -272,6 +272,12 @@ export const customersPage = (nav: ShopNav, user: { username: string; role: stri
 
 export type TrackResult = { kind: "found"; order: Order } | { kind: "none" } | { kind: "error"; shown: string; generic?: true };
 
+/** The found order; a UNION result can put NULL or text in any column, so nothing assumes the type. */
+const trackCard = (o: Order) => {
+  const status = String(o.status ?? "");
+  return html`<p class="order-card"><strong>Order #${typeof o.id === "number" ? 10000 + o.id : String(o.id ?? "")}</strong> · <span class="badge badge-${status.toLowerCase()}">${status}</span> · ${String(o.items ?? "")} items · ${sekOrText(o.total_sek)}</p>`;
+};
+
 /** "Track your order": a one-field form and, below it, the order, "not found" or the error the shop prints. */
 export const trackPage = (nav: ShopNav, order: string, result?: TrackResult): string =>
   storefront(
@@ -283,7 +289,7 @@ export const trackPage = (nav: ShopNav, order: string, result?: TrackResult): st
 <button type="submit">Track</button>
 </form>
 ${result?.kind === "found"
-  ? html`<p class="order-card"><strong>Order #${10000 + result.order.id}</strong> · <span class="badge badge-${result.order.status.toLowerCase()}">${result.order.status}</span> · ${result.order.items} items · ${sek(result.order.total_sek)}</p>`
+  ? trackCard(result.order)
   : result?.kind === "none"
     ? html`<p class="muted">We couldn't find that order.</p>`
     : result?.kind === "error"

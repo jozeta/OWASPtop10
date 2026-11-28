@@ -14,6 +14,8 @@ export interface Sessions {
   create(user: SessionUser): string;
   get(token: string | undefined): SessionUser | undefined;
   destroy(token: string | undefined): void;
+  /** Ends every session of the user with this id (after a password change). */
+  destroyUser(id: number): void;
 }
 
 export const SESSION_COOKIE = "nordvik_session";
@@ -32,6 +34,9 @@ export function createSessions(max = 1000): Sessions {
     get: (token) => (token && TOKEN.test(token) ? open.get(token) : undefined),
     destroy(token) {
       if (token) open.delete(token);
+    },
+    destroyUser(id) {
+      for (const [token, user] of open) if (user.id === id) open.delete(token);
     },
   };
 }

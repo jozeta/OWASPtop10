@@ -87,6 +87,17 @@ test("A2: after Send, focus is on Go to the terminal; Enter focuses the terminal
   await compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "=attack:", "clear", "Enter");
 });
 
+test("A2: Go to the terminal works right after typing in the Victim pane", async ({ page }) => {
+  // Focus was last in the Victim frame, so the page's window gets its focus event late: that must
+  // not undo the presenter's choice of the terminal.
+  await page.goto(`${PAGE}?step=2`);
+  await terminalLoaded(page);
+  await page.frameLocator("iframe[data-victim]").locator("input[name=username]").fill("someone");
+  await page.getByRole("button", { name: "Go to the terminal" }).press("Enter");
+  await terminalLoaded(page);
+  expect(await terminalHasKeys(page)).toBe(true);
+});
+
 test("A3: a failed Send keeps focus on the Send button", async ({ page }) => {
   await page.route("**/api/terminal/send", (route) => route.fulfill({ status: 502, contentType: "application/json", body: '{"error":"x"}' }));
   await page.goto(`${PAGE}?step=2`);

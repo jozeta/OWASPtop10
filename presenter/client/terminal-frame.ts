@@ -76,9 +76,10 @@ export function initTerminalFrame(): void {
       else keepFocusOnPage();
     }, 0);
   });
-  // Back on the page: the next self-focus of the terminal is taken back again.
+  // Back on the page: the next self-focus of the terminal is taken back again. The focus event can
+  // arrive after "Go to the terminal" has already moved focus on into the frame; that keeps the choice.
   window.addEventListener("focus", () => {
-    chosen = false;
+    if (document.activeElement !== frame) chosen = false;
   });
   document.querySelector<HTMLButtonElement>("button[data-terminal-focus]")?.addEventListener("click", () => focusTerminal());
   f.src = src;

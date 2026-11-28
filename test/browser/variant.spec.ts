@@ -83,6 +83,13 @@ test.describe("variant page", () => {
     expect(await overflow(), "account").toBeLessThanOrEqual(0);
   });
 
+  test("the shop's password field shows dots, though it is not type=password", async ({ page }) => {
+    await page.goto(`${PAGE}?step=2`);
+    const field = page.frameLocator("iframe[data-victim]").locator("input[name=password]");
+    await expect(field).toHaveAttribute("type", "text");
+    expect(await field.evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-text-security"))).toBe("disc");
+  });
+
   test("a forged location message from the page itself does not change the address bar", async ({ page }) => {
     await page.goto(`${PAGE}?step=2`);
     const bar = page.locator("[data-victim-address]");

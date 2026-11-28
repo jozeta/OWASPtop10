@@ -16,6 +16,13 @@ test("Send reaches the attacker terminal from Firefox", async ({ page }) => {
   await compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "=attack:", "C-u");
 });
 
+test("the shop's password field shows dots in Firefox too, though it is not type=password", async ({ page }) => {
+  await page.goto(PAGE);
+  const field = page.frameLocator("iframe[data-victim]").locator("input[name=password]");
+  await expect(field).toHaveAttribute("type", "text");
+  expect(await field.evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-text-security"))).toBe("disc");
+});
+
 test("Reset works from Firefox", async ({ page }) => {
   test.setTimeout(90_000);
   await page.goto(PAGE);

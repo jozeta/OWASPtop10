@@ -19,6 +19,8 @@ All notable changes to OWASPtop10 are listed here, newest first.
 - **The attacker terminal no longer flickers or jumps** when a second tab, a test or a screenshot
   attaches to it: the smallest open terminal sets the size. Escape and Alt keys are no longer
   delayed.
+- **No autofill dropdowns** on Nordvik's inputs: the browser and password managers (1Password,
+  Bitwarden, LastPass, Dashlane) no longer suggest or offer to save values while you type a payload.
 - **Lesson checks:** a terminal command in a lesson must be one line (Send refuses line breaks); the
   presenter refuses to start otherwise.
 - **The attacker side is two real steps:** `curl` keeps the session cookie from the injected login

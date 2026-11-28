@@ -145,6 +145,11 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `<html data-presenter-origin>` so the address bar can follow them. Shop sessions are a
   `nordvik_session` cookie scoped to the mode's path (`targets/shop/src/session.ts`); the pages
   an exploit lands on live in `targets/shop/src/account.ts` and are ordinary, safe code.
+  No input in a target offers saved or suggested values: forms get `autocomplete="off"`, inputs
+  the shop's `QUIET` attributes (`autocomplete="off"`, `data-1p-ignore`, `data-bwignore`,
+  `data-lpignore="true"`, `data-form-type="other"`, no spellcheck or autocapitalize), and a password
+  is `type="text" class="masked"` (CSS `-webkit-text-security: disc`), never `type="password"`,
+  which browsers would offer to save and fill whatever `autocomplete` says.
   Commands in an `attacker-terminal` fence are one line each (Send refuses line breaks); split a
   multi-step attack into several fences.
 - **Fake secrets** in compose and seeds use obviously fake values (`nordvik-demo-not-secret`,

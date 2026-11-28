@@ -93,15 +93,23 @@ export const homePage = (products: Product[], nav: ShopNav = { base: "" }): stri
     )}</div>`,
   );
 
+/**
+ * No saved or suggested values on a lesson's inputs: a presenter types payloads, and the browser's
+ * and password managers' dropdowns cover the form. autocomplete=off covers the browser; each manager
+ * has its own opt-out (1Password, Bitwarden, LastPass, Dashlane). Browsers ignore autocomplete=off on
+ * type=password, so the password is a text field masked with CSS (.masked) instead.
+ */
+const QUIET = new Safe('autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other"');
+
 export const loginPage = (nav: ShopNav, message?: string): string =>
   storefront(
     "Sign in",
     nav,
     html`<h1>Sign in to your account</h1>
 ${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="muted">Track your orders and check out faster.</p>`}
-<form method="post" action="login" class="inline-form">
-<label>Username<input name="username" autocomplete="username" required></label>
-<label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+<form method="post" action="login" class="inline-form" autocomplete="off">
+<label>Username<input name="username" ${QUIET} required></label>
+<label>Password<input name="password" type="text" class="masked" ${QUIET} required></label>
 <button type="submit">Sign in</button>
 </form>`,
   );

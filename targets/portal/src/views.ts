@@ -40,9 +40,9 @@ export const homePage = (customerCount: number): string =>
     "Customer portal",
     html`<h1>Nordvik · Customer portal</h1>
 <p>View your invoices and order history. ${customerCount} customers use this portal.</p>
-<form method="post" action="/login">
-<label>Username<input name="username" autocomplete="username" disabled></label>
-<label>Password<input name="password" type="password" autocomplete="current-password" disabled></label>
+<form method="post" action="/login" autocomplete="off">
+<label>Username<input name="username" autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other" disabled></label>
+<label>Password<input name="password" type="text" class="masked" autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other" disabled></label>
 <button type="submit" disabled>Sign in</button>
 </form>
 <p class="msg" role="status">Sign-in opens soon. Invoices are not available yet.</p>`,

@@ -110,6 +110,23 @@ test("the login form is served, and an unknown mode is a 404", async () => {
   assert.equal(missing.status, 404);
 });
 
+test("no input offers saved or suggested values: browsers and password managers stay quiet", async () => {
+  const body = await (await fetch(login("vulnerable"))).text();
+  // No type=password: Chrome ignores autocomplete=off there and would offer to save and fill.
+  assert.doesNotMatch(body, /type="password"/);
+  assert.match(body, /<form method="post" action="login" class="inline-form" autocomplete="off">/);
+  const inputs = [...body.matchAll(/<input [^>]*>/g)].map((m) => m[0]);
+  assert.equal(inputs.length, 2);
+  for (const input of inputs) {
+    for (const attr of ['autocomplete="off"', "data-1p-ignore", "data-bwignore", 'data-lpignore="true"', 'data-form-type="other"', 'spellcheck="false"', 'autocapitalize="none"']) {
+      assert.ok(input.includes(attr), `${input} has ${attr}`);
+    }
+  }
+  assert.match(inputs[1]!, /name="password" type="text" class="masked"/, "the password is masked by CSS, not type=password");
+  const css = await (await fetch(`${ORIGINS.shop}/static/nordvik.css`)).text();
+  assert.match(css, /\.masked \{[^}]*-webkit-text-security: disc/);
+});
+
 test("every shop page reports its address to the presenter with a static script", async () => {
   const body = await (await fetch(login("vulnerable"))).text();
   assert.match(body, /<html lang="en" data-presenter-origin="http:\/\/127\.0\.0\.1:\d+">/);

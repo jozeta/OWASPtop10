@@ -1,6 +1,8 @@
 /* Nordvik's apps are light only, like most company sites: in the presenter they must never look like the terminal. */
 :root { --bg: #ffffff; --ink: #1c2321; --muted: #5a6662; --accent: #2f5d4e; --on-accent: #ffffff; --card: #ffffff; --line: #e3e6e3; }
 * { box-sizing: border-box; }
+/* The password shows dots without being type=password, so no browser or manager offers to save it. */
+.masked { -webkit-text-security: disc; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 header { padding: 16px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
 header a { color: var(--ink); text-decoration: none; }

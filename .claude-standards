@@ -8,7 +8,7 @@ pwa=no                        # needs its local Docker stack and must stay on lo
 # Nordvik (targets/**) is vulnerable on purpose; the presenter app (presenter/**), the resetter and
 # the gateway are held to every rule. Waivers below are for the targets only, and their reasons say so.
 waive=SEC-CSP-2: only the Nordvik targets (targets/**) have weak or missing script policies, on purpose: later XSS and clickjacking lessons need them; the presenter's policy (presenter/src/security.ts) is strict: script-src 'self', object-src 'none', base-uri 'none'
-waive=DES-RESP-1: only the Nordvik shop (targets/shop/src/public/nordvik.css) uses 36 px controls and hides its scrollbars: it is shown inside the presenter's Victim pane, a frame of about 700 × 200–300 px, and every page must fit it without scrolling; the presenter itself keeps 44 px targets
+waive=DES-RESP-1: only the Nordvik targets' stylesheets (targets/shop/src/public/nordvik.css, targets/portal/src/public/nordvik.css, targets/intranet/www/nordvik.css) use compact controls (36 to 38 px, and smaller ones such as the portal's .small buttons in tables) and hide their scrollbars: it is shown inside the presenter's Victim pane, a frame of about 700 × 200–300 px, and every page must fit it without scrolling; the presenter itself keeps 44 px targets
 waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" masked with -webkit-text-security (Chromium and Firefox both mask, browser-tested), so browsers and password managers don't pop up over a live demo; a screen reader announces them as text fields. The presenter's own controls follow the rule fully
 
 # Intentional vulnerabilities (recorded so reviews and scans don't "fix" them; no rule waiver is
@@ -219,6 +219,13 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   (A01 open-redirect, CWE-601). Semgrep (p/default, --disable-nosem) reports none, so the nosemgrep
 #   comments are bare. redirect.ts holds the trace note and the invoices fallback. fixed.ts allows
 #   only `^[a-z][a-z0-9/-]{0,63}$` that still resolves under the mode's base.
+#
+# - The A01 portal variants share one shape: each mode file exports a ModeFactory for the registry
+#   (variants/index.ts). missing-function-check's mode interface (export.ts, ExportMode) is
+#   `{ allow, menu, served }`: allow(req, user) says whether a request may open the export, `menu` is
+#   the list menu.js is built from, and served(menu, user) says what of it a user's menu.js lists.
+#   The vulnerable `allow` is `!!user` and the vulnerable `served` returns the whole menu; both are
+#   marked in the mode files, not in export.ts (safe plumbing).
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

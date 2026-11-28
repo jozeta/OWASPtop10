@@ -4,6 +4,38 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A01 Broken Access Control: 13 lessons**, each with Vulnerable, Naive fix and Fixed modes and its
+  stack and browser tests. On the customer portal: `idor-invoice-id` (the invoice page and its print
+  view; the naive owner check is on the page only), `idor-uuid-leak` (the invoice API lists every UUID),
+  `horizontal-password` (a hidden `customer` field), `vertical-admin-api` (Mark paid checks only the
+  sign-in; the naive path guard is case-sensitive), `missing-function-check` (the Customer export is
+  hidden by `menu.js` only), `forced-browsing` (unlinked monthly reports, found with `ffuf`),
+  `mass-assignment` (`role` in the profile update; naive's filter falls to `ROLE`), `csrf-get`,
+  `csrf-auto-post`, `csrf-token-unchecked` and `open-redirect` (the sign-in's `next`, to a phishing
+  look-alike). On the intranet: `path-traversal` (HR's Policies) and `path-traversal-filter` (IT's
+  Runbooks; `....//` and a double-encoded `../`).
+- **Attacker pages:** the collector serves CSRF decoys at `/csrf/<page>/<mode>` and a look-alike of
+  the portal's sign-in at `/phish/portal/<mode>`. The gateway's 8091 sends `frame-ancestors 'none'`
+  except on those two paths, where only the presenter may frame them.
+- **Presenter:** the `attacker-web` lesson fence (Open in Victim loads a collector page in the Victim
+  pane; Copy copies its URL). `frame-src` lists the collector's `/csrf/` and `/phish/` paths only, and
+  the address bar follows an attacker page back to the target, but only under the lesson's own
+  `/v/<variant>/<mode>/`.
+- **Victim bot:** a forwarder for `127.0.0.1:<PORTAL_PORT>` and two actions, `erik-opens-attacker-page`
+  and `erik-follows-portal-link`.
+- **Attacker box:** `ffuf` and two self-authored wordlists in `/opt/wordlists` (`common-paths.txt`,
+  `months-2021.txt`).
+- **The portal's registry holds the A01 variants** (the plain app stays at `/app`); the `portal` database
+  role may also update a customer's role and password hash, an invoice's status, the account settings
+  and the sharing rows (lab data only).
+- **CSRF and SameSite:** ports don't make sites, so `127.0.0.1:8091` and `:8082` are the same site and
+  `SameSite=Lax` gives no protection; the Fixed modes use a session-bound token and an exact `Origin`
+  check.
+- **Test helpers:** the order-based `traceCursor` for stack tests posts a "test cursor" note, so those
+  notes show in the presenter's trace strip while the tests run. The A01 lessons' quoted code is
+  checked against the sources like A03's.
+- **Not released yet:** no version bump; the release waits for the owner (four A03 lessons are paused).
+
 - **A03 command injection on the intranet (`cmdi-append`, `cmdi-blind`, `cmdi-eval`):** IT's Network
   check pastes the host into `ping` (the naive blocklist for `; & |` misses a line break and `$( )`;
   the fix runs `ping` from an argument list); Finance's Invoice archive pastes the label into `tar`

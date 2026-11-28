@@ -40,7 +40,8 @@ These are about the portal's password-reset feature.
 - **The collector's threads are unbounded** (a thread per connection; no cap). It is reachable from
   `nordvik` only and from `127.0.0.1`, so it is accepted for a lab.
 - **A `mail` service.** The keylogger link would arrive by mail in a real attack; today Open in
-  Victim stands in for it.
+  Victim stands in for it. The same goes for the A01 phishing link (`open-redirect`) and the CSRF
+  decoy pages (the victim bot's `erik-follows-portal-link` and `erik-opens-attacker-page` stand in).
 - **Gift card: unbalanced `<b>`/`<i>`.** The fixed mode allows back `<b>`, `</b>`, `<i>` and `</i>`
   one by one, so `<b>` without `</b>` bolds the rest of the card preview.
 - **Refusals answer 200 with a status text** in some XSS variants instead of 4xx. Harmless for the
@@ -70,6 +71,19 @@ These are about the portal's password-reset feature.
   gateway. They need a remote to run.
 - **`/security-review`.** It needs a GitHub remote, so a substitute review ran instead. Run the real
   one once the remote exists.
+
+## A01 leftovers (accepted, not fixed)
+
+- **`loginNext` replaces the role-based landing.** When a portal mode sets `loginNext` (`open-redirect`,
+  and `idor-uuid-leak`'s Overview), the sign-in redirects there for everyone, so an admin signing in
+  through those modes lands on the `next` page or the Overview, not the back office.
+- **A session keeps the role it signed in with** (by design): a role changed by `mass-assignment` takes
+  effect at the next sign-in, and the lesson says so. A real app would re-read it on each request.
+- **Firefox is not run for the A01 lessons.** `test/browser/firefox.spec.ts` still covers Reset and
+  Send only; the A01 browser cases run in Chromium.
+- **Owner check (R3):** present the CSRF and phishing lessons once in your own Edge or Chrome and
+  confirm that no Local Network Access prompt appears when the Victim pane loads the collector's pages
+  (R2), and that the framing exception on 8091 behaves there as it does in the tests.
 
 ## Presenter
 

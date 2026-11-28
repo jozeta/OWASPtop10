@@ -16,7 +16,8 @@ for explaining attacks in front of an audience, not for working through alone.
 > only. Never change that, and never run the stack on a shared or exposed machine. See
 > [SECURITY.md](SECURITY.md) for the threat model.
 
-**Version:** 0.2.0 (released) · **Status:** the foundation is built, and A03 Injection has sixteen
+**Version:** 0.2.0 (released) · **Status:** the foundation is built, A01 Broken Access Control has
+thirteen live lessons (customer portal and staff intranet; listed under [The lessons](#the-lessons)), and A03 Injection has sixteen
 live variants so far (six SQL injection lessons, one NoSQL injection lesson, six XSS lessons and three command
 injection lessons, listed under [The lessons](#the-lessons) and in "Unreleased" in the changelog); four
 more A03 lessons wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The other categories follow, one minor version each; 1.0 is all
@@ -26,7 +27,15 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page with the ten OWASP 2021 categories as cards; A03 Injection is live"><br>The home page: the ten 2021 categories, with A03 Injection live.</td>
+    <td width="50%"><img src="docs/screenshots/a01-idor-invoice.png" alt="IDOR lesson: the portal's invoice page in the Victim pane shows invoice NV-2021-0101, billed to Erik Lund, opened with Anna's session by changing the number in the address"><br>A01, a leaked invoice: Anna changed the number in the address and reads Erik's invoice; the trace strip shows a query that filters on the id and nothing else.</td>
+    <td width="50%"><img src="docs/screenshots/a01-csrf-decoy.png" alt="CSRF lesson: the attacker's Nordvik Outlet sale page, served on port 8091, open in the Victim pane; the trace strip shows the portal's UPDATE of Erik's e-invoice address"><br>A01, a CSRF decoy: the attacker's sale page (address bar <code>127.0.0.1:8091/csrf/einvoice/vulnerable</code>) loads a hidden image, and the portal changes Erik's e-invoice address.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a01-phishing.png" alt="Open-redirect lesson: after the portal's real sign-in, the Victim pane shows a look-alike sign-in page with a session-timed-out message, and its address bar reads the attacker's address on port 8091"><br>A01, the phishing look-alike: the real sign-in sent Erik on to the attacker's page; only the address bar (<code>127.0.0.1:8091/phish/portal/vulnerable</code>) gives it away.</td>
+    <td width="50%"><img src="docs/screenshots/a01-path-traversal.png" alt="Path traversal lesson: the intranet's policy viewer in the Victim pane prints the server's /etc/passwd"><br>A01, path traversal: the intranet's policy viewer opens <code>/etc/passwd</code> of the server through <code>?doc=</code>.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page with the ten OWASP 2021 categories as cards; A01 Broken Access Control (13 variants) and A03 Injection (16 variants) are live"><br>The home page: the ten 2021 categories, with A01 Broken Access Control and A03 Injection live.</td>
     <td width="50%"><img src="docs/screenshots/demo.png" alt="Demo step: lesson text with copyable payloads, and the Victim pane as a white browser window showing the Nordvik back office with Welcome back, admin, above the black attacker terminal"><br>The Demo step: the payload took the Victim pane into Nordvik's back office as admin; the address bar shows <code>…/admin</code>.</td>
   </tr>
   <tr>
@@ -61,8 +70,40 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
 
 ## The lessons
 
-All in A03 Injection, in teaching order. Each has the five steps and the Vulnerable, Naive fix and
-Fixed modes.
+Each lesson has the five steps and the Vulnerable, Naive fix and Fixed modes.
+
+### A01 Broken Access Control
+
+On the customer portal (Anna, Erik and the admin are seeded customers) and the staff intranet, in
+teaching order. Every lesson's Naive fix is a plausible check that a second payload walks around.
+
+| # | Lesson | Where | What it shows |
+| --- | --- | --- | --- |
+| 1 | Reading someone else's invoice by its number (`idor-invoice-id`) | portal, Invoices | The invoice page and its print view take any id; the naive fix checks the owner on the page only, so the print view still leaks. |
+| 2 | Unguessable invoice ids, leaked by the portal's own API (`idor-uuid-leak`) | portal, Overview | The API lists every invoice by UUID and the page filters in the browser; the UUID is no secret. |
+| 3 | Changing another customer's password through a hidden field (`horizontal-password`) | portal, Account | Change password trusts a hidden `customer` field. |
+| 4 | A customer calling the back office's admin API (`vertical-admin-api`) | portal, Back office | Mark paid checks only that you are signed in; the naive path guard is case-sensitive and Express routes are not (`api/Admin/…`). |
+| 5 | A customer opening the back office's hidden export (`missing-function-check`) | portal, Back office | `menu.js` hides the Customer export from customers, the route doesn't; the naive `?key=` is in the same public script. |
+| 6 | Monthly customer reports nobody links to (`forced-browsing`) | portal, Finance reports | `ffuf` with a wordlist finds `reports/`; the naive fix hides the listing, a months wordlist still finds the files. |
+| 7 | A role in a profile update (`mass-assignment`) | portal, Account | `PATCH api/profile` writes every key as a column, `"role":"admin"` included; the naive fix refuses `role`, Postgres folds `ROLE` to it. |
+| 8 | A policy viewer that opens any file on the server (`path-traversal`) | intranet, HR, Policies | `?doc=` is joined onto the policies folder; the naive `.txt` check still lets `../hr-restricted/salaries-2026.txt` through. |
+| 9 | A runbook viewer whose `../` filter can be walked around (`path-traversal-filter`) | intranet, IT, Runbooks | The filter strips `../` once, so `....//` survives; the naive loop decodes after it, so `%252e%252e%252f` wins. |
+| 10 | A GET link that changes where your invoices go (`csrf-get`) | portal, Account, e-invoice address | An `<img>` on the attacker's page changes it with Erik's cookie; the naive Referer check lets a missing Referer through. |
+| 11 | A hidden form that changes where your refunds go (`csrf-auto-post`) | portal, Account, refund account | The attacker's page auto-submits a form; the naive "JSON only" check is passed by an `enctype="text/plain"` form. |
+| 12 | A CSRF token that nobody checks (`csrf-token-unchecked`) | portal, Account, Sharing | The form carries a token the server never compares; the naive fix compares it only when the field is sent. |
+| 13 | A sign-in link that sends you to a phishing page (`open-redirect`) | portal, Sign in | `login?next=` sends Erik to the attacker's look-alike after the real sign-in; the naive check falls to `/\host`. |
+
+The CSRF and phishing lessons use the attacker's **pages**, served by the collector on
+`http://127.0.0.1:8091/csrf/<page>/<mode>` and `/phish/portal/<mode>`. A lesson's `attacker-web` fence
+has an **Open in Victim** button that loads such a page in the Victim pane (the victim bot's
+`erik-opens-attacker-page` does the same as Erik, signed in), and the Victim pane's address bar follows
+the page back to the portal. Only the presenter may frame these two paths; every other path on 8091
+still refuses framing. The forced-browsing lesson uses the attacker box's `ffuf` and the wordlists in
+`/opt/wordlists` (`common-paths.txt`, `months-2021.txt`).
+
+### A03 Injection
+
+In teaching order.
 
 | # | Lesson | Where | What it shows |
 | --- | --- | --- | --- |
@@ -83,15 +124,32 @@ Fixed modes.
 | 15 | A blind command injection in the invoice archive (`cmdi-blind`) | intranet, Finance, Invoice archive | The label goes into a `tar` command line and the page only says ready or failed; timing and a call to the attacker's collector prove it. The naive double quotes still expand `$( )`. |
 | 16 | A calculator that runs PHP code (`cmdi-eval`) | intranet, Finance, Quick calculator | The expression goes into `eval`; the naive blocklist of function names is bypassed by assembling the name from a string. The fix is a small arithmetic parser. |
 
-Four more A03 lessons are paused until the owner decides on them: two on the customer portal (a
+Four more A03 lessons (not in the table) are paused until the owner decides on them: two on the customer portal (a
 time-based blind injection and stacked queries), and two on the intranet (a template injection and a
 reverse shell); see [docs/backlog.md](docs/backlog.md).
 
 ## What's new
 
-### Unreleased (the A03 SQL, NoSQL, XSS and command injection lessons)
+### Unreleased (A01 access control, and the A03 SQL, NoSQL, XSS and command injection lessons)
 
-Fifteen new lessons (2 to 16 in [The lessons](#the-lessons)), each with its stack and browser tests, and:
+**A01 Broken Access Control: thirteen lessons** on the portal and the intranet (see
+[The lessons](#the-lessons)), each with stack and browser tests, and:
+
+- **Attacker pages:** the collector serves CSRF decoys and a phishing look-alike of the portal's sign-in
+  (`/csrf/<page>/<mode>`, `/phish/portal/<mode>` on 8091). The `attacker-web` lesson fence opens one in
+  the Victim pane; the presenter's `frame-src` lists only those two paths and the gateway lets only
+  the presenter frame them.
+- **The victim bot signs in to the portal too:** two new actions, `erik-opens-attacker-page` and
+  `erik-follows-portal-link`, and a loopback forwarder so its URLs match your browser's.
+- **`ffuf` and two wordlists** on the attacker box for the forced-browsing lesson.
+- **SameSite is no defence here:** ports don't make sites, so `127.0.0.1:8091` and `:8082` are the
+  same site and a `Lax` cookie goes along. The Fixed modes use a token bound to the session and an
+  exact `Origin` check.
+- **The portal's registry holds the A01 variants**; the plain app stays at `/app`.
+- **Stack tests need `traceCursor`:** the order-based cursor posts a "test cursor" note, so you will
+  see those notes in the trace strip while stack tests run.
+
+A03: fifteen new lessons (2 to 16 under A03 Injection in [The lessons](#the-lessons)), each with its stack and browser tests, and:
 
 - **The staff intranet is a real app** (PHP on Apache): IT's Network check, Finance's Invoice archive
   and Quick calculator, each page mounted per mode, with the same address bar and trace strip as the
@@ -113,7 +171,7 @@ Fifteen new lessons (2 to 16 in [The lessons](#the-lessons)), each with its stac
 - **Lessons are ordered** with an `order:` number in their front matter.
 - **The trace stream** no longer stalls behind the gateway's buffer (`X-Accel-Buffering: no`).
 
-The version number stays 0.2.0 until A03 is finished (the four paused lessons are still to come); the details are under "Unreleased" in [CHANGELOG.md](CHANGELOG.md).
+The version number stays 0.2.0 until the owner numbers the release (four A03 lessons are still paused); the details are under "Unreleased" in [CHANGELOG.md](CHANGELOG.md).
 
 ### 0.2.0
 
@@ -192,6 +250,11 @@ profile used only for the lab keeps them apart. Whether the targets get their ow
 the answer. The XSS lessons steal the Victim bot's cookie, not yours, but a payload you open in your own
 browser runs next to your other `127.0.0.1` cookies, so use the profile.
 
+**Ports don't make sites.** A site is the host without its port, so `127.0.0.1:8091` (the attacker's
+pages) and `127.0.0.1:8082` (the portal) are the same site: `SameSite=Lax` cookies are sent on the
+attacker's cross-origin requests and give no protection in the CSRF lessons. That is why their Fixed
+modes use a token and an exact `Origin` check, and why the lessons never call `SameSite` a defence.
+
 **Upgrading from an earlier build of 0.2.0?** The network options and the targets' addresses
 changed, so run `docker compose down` once before `docker compose up` (Compose doesn't change an
 existing network in place).
@@ -213,7 +276,7 @@ Settings are environment variables, read by `docker compose`. Set them in your s
 | --- | --- | --- |
 | `PRESENTER_PORT` | `8080` | Host port of the presenter app (`http://127.0.0.1:8080`). |
 | `SHOP_PORT` | `8081` | Host port of the Nordvik shop (shown in the Victim pane). |
-| `PORTAL_PORT` | `8082` | Host port of the Nordvik customer portal. |
+| `PORTAL_PORT` | `8082` | Host port of the Nordvik customer portal. The victim bot and the attacker's pages use it too (they send Erik back to the portal on this port), so change it only through this setting. |
 | `INTRANET_PORT` | `8083` | Host port of the Nordvik intranet. |
 | `TERMINAL_PORT` | `8090` | Host port of the attacker's web terminal (shown in the Attacker pane). |
 | `COLLECTOR_PORT` | `8091` | Host port of the attacker's collector (its Loot page: `http://127.0.0.1:8091`), where the XSS lessons' payloads send what they steal. Add `COLLECTOR_PORT=8091` to `.env.example` by hand. |
@@ -397,7 +460,7 @@ One Docker Compose stack:
 | `portal` + `postgres` | Nordvik customer portal, Express and PostgreSQL 17 | `nordvik` |
 | `intranet` | Nordvik staff intranet, PHP 8.3 on Apache; the command injection lessons | `nordvik` |
 | `victim` | The victim bot: headless Chromium (Playwright) driven only by the presenter's Run button; no published port | `nordvik` |
-| `attacker` | Kali with ttyd, tmux, sqlmap, curl and netcat, and the collector (`collector.py`, Loot page on `127.0.0.1:8091`) | `nordvik`, `front` |
+| `attacker` | Kali with ttyd, tmux, sqlmap, ffuf, curl and netcat, and the collector (`collector.py`: Loot page and the CSRF and phishing pages on `127.0.0.1:8091`) | `nordvik`, `front` |
 | `resetter` | Node; the only container with the Docker socket | `control` |
 
 - **Networks.** `edge` is the gateway's only connection to the host. `front` (`10.67.0.0/24`)
@@ -414,7 +477,7 @@ One Docker Compose stack:
   top-level navigation from a link is let through. The presenter (8080) and terminal (8090) ports
   also refuse clients from `nordvik` and `control`; the terminal refuses any WebSocket `Origin` but
   its own and sends `frame-ancestors http://127.0.0.1:<PRESENTER_PORT>`, so only the presenter can
-  frame it. The gateway proxies to fixed addresses only (shop `10.68.0.11`, portal `10.68.0.12`,
+  frame it. The collector's port (8091) has `frame-ancestors 'none'` except for its `/csrf/` and `/phish/` pages, which only the presenter may frame (A01's attacker pages). The gateway proxies to fixed addresses only (shop `10.68.0.11`, portal `10.68.0.12`,
   intranet `10.68.0.13`) and has no DNS resolver; the databases, the gateway and the attacker take
   `nordvik` addresses from `10.68.0.128/25`, so they never collide with a fixed one. The Victim
   frame is sandboxed without top navigation.

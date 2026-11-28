@@ -16,8 +16,12 @@ Reference only: the old ASP.NET site at
 reuse its structure: ten category cards, a table of contents, an About page). The sibling
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
-Status: 0.2.0 released, with the A03 SQL and NoSQL work under "Unreleased" (A03 is a finished
-minor release only after the four paused lessons below). Live variants on the shop:
+Status: 0.2.0 released, with the A01 and A03 work under "Unreleased" (no version bump until the
+owner numbers the release: four A03 lessons are paused, see below). **A01 is live: 13 lessons** (the
+portal's `idor-invoice-id`, `idor-uuid-leak`, `horizontal-password`, `vertical-admin-api`,
+`missing-function-check`, `forced-browsing`, `mass-assignment`, `csrf-get`, `csrf-auto-post`,
+`csrf-token-unchecked` and `open-redirect`, and the intranet's `path-traversal` and
+`path-traversal-filter`); the notes below say how each one works. Live variants on the shop:
 `sqli-auth-bypass`, `sqli-error-based`, `sqli-union-enumeration`, `sqli-boolean-blind`,
 `sqli-second-order`, `sqli-sqlmap` and `nosqli-login-bypass` (MongoDB), plus the six XSS variants
 `xss-reflected`, `xss-stored`, `xss-dom`, `xss-cookie-theft`, `xss-keylogger` and `xss-filter-bypass`.
@@ -56,10 +60,10 @@ token; the `CheckToken` is in the mode files), then `open-redirect` (`open-redir
 sign-in's `next` sends Erik from the real portal to the collector's look-alike, where he signs in
 again; naive's `/`-but-not-`//` check falls to `/%5C` (`/\host`); fixed allows only a short portal
 path under the mode's base; the victim bot's `erik-follows-portal-link` fails on any landing on the
-portal's login), the rest of A01 follows its plan; `sqli-time-blind` and
+portal's login); `sqli-time-blind` and
 `sqli-stacked-rce` are paused for the owner's decision, and so are the SSTI lesson (`ssti-twig`) and the
 reverse shell (`cmdi-reverse-shell`): A03 has four lessons paused for the owner (docs/backlog.md).
-Next: the owner's decision on those four, then one plan per category in the spec's order.
+Next: the owner's decision on those four, then one plan per category in the spec's order (A02 onwards).
 
 ## Commands
 
@@ -73,7 +77,7 @@ npm run lint                  # ESLint, including no-unsanitized
 npm run typecheck             # tsc for the server and the client
 
 docker compose up -d --build --wait   # the whole stack (npm start = docker compose up --build)
-npm run test:stack            # stack tests against the running stack (one at a time)
+npm run test:stack            # stack tests against the running stack (one at a time: the victim bot does one run at a time)
 npm run test:browser          # Playwright against the running stack: Chromium, plus Firefox for Reset and Send
 docker compose down
 ```
@@ -126,13 +130,24 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   collector's `/<text>/<mode>` in the Victim frame, and Copy copies that URL; the presenter's
   `frame-src` lists only the collector's `/csrf/` and `/phish/` paths). The presenter refuses to start on invalid content. `{{collector}}` is replaced with the collector's host and port; any other
   `{{…}}` is an error, and `\{{` writes a literal `{{` (prose and fences alike), e.g. `\{{7*7}}`. The Fix step appends the diff of `targets/<source>/vulnerable.*` → `fixed.*`.
+- `attacker/pages/` and `attacker/wordlists/`: the collector serves `pages/` at `/csrf/<page>/<mode>` and
+  `/phish/portal/<mode>` (the CSRF decoys and the phishing look-alike, with `frame.js` and
+  `autosubmit.js`; a mode is `vulnerable`, `naive` or `fixed`), and the image copies `wordlists/`
+  (`common-paths.txt`, `months-2021.txt`, self-authored) to `/opt/wordlists` for `ffuf`.
+- `content/A01/<vulnerability>/<variant>.md`: the A01 lessons (portal and intranet). The portal's
+  variants are registered in `variants/index.ts`; a shared module in a variant's folder (`export.ts`,
+  `einvoice.ts`, `refund.ts`, `sharing.ts`, `redirect.ts`) holds its safe plumbing.
+  `missing-function-check`'s `ExportMode` is `{ allow, menu, served }` (may this request open the
+  export, the menu `menu.js` lists, and what of it a user's `menu.js` gets).
 - `victim/` is the victim bot (Chromium, Playwright); `attacker/collector.py` is the attacker's
   collector (loot page, `10.68.0.20:8000`, published on 8091).
 - `content/A03/{sql-injection,nosql-injection,xss,command-injection}/`: the A03 lessons. Payloads that
   run on a server (the intranet's command injection) use the collector's address `10.68.0.20:8000`
   directly, not `{{collector}}`, which names the presenter's browser-side port. `test/unit/lesson-quotes.test.ts`
-  checks that every line of a `ts` or `php` fence in an A03 lesson appears byte for byte in that variant's
-  source files, so a lesson can't quote code that no longer exists.
+  checks that every line of a `ts` or `php` fence in an A03 or A01 lesson appears byte for byte in that
+  variant's source files (A01's directories: `idor`, `privilege-escalation`, `function-level`,
+  `forced-browsing`, `mass-assignment`, `path-traversal`, `csrf`, `open-redirect`), so a lesson can't
+  quote code that no longer exists.
 - `test/unit`, `test/containment`, `test/stack`, `test/browser` (the four tiers), `test/fixtures`.
   `test/browser/a03-injection.spec.ts` is one case table for the A03 lessons after the first: each
   case plays its steps in the Victim frame, checks the landing page, and that no page needs
@@ -175,7 +190,12 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   8090 refuses any WebSocket `Origin` but its own and sends
   `frame-ancestors http://127.0.0.1:<PRESENTER_PORT>`. 8091 (`COLLECTOR_PORT`) publishes the
   attacker's collector (`10.68.0.20:8000`): the same Host and `Sec-Fetch-Site` rules, `nordvik` and
-  `control` sources denied, and `frame-ancestors 'none'`.
+  `control` sources denied, and `frame-ancestors 'none'`, **except** `/csrf/` and `/phish/` (the A01
+  attacker pages), which send `frame-ancestors $presenter_origin` so the presenter, and only the
+  presenter, can show them in the Victim pane. The presenter's `frame-src` lists those two collector
+  paths only; CSP path matching doesn't survive a redirect, so the gateway's `frame-ancestors` is the
+  second lock. Don't widen either. The Victim pane's address bar follows an attacker page back to the
+  target only under the lesson's own `/v/<variant>/<mode>/`.
 - nginx `proxy_pass`es only to literal fixed IPs and has no `resolver` (the containment test
   checks each against the Compose address). A new target gets a fixed `ipv4_address` on `nordvik`
   below `.128`. Base images are pinned `image:tag@sha256:<multi-arch digest>` (containment test).
@@ -221,6 +241,15 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
     startup and in its healthcheck.
   - The trace intake accepts unauthenticated events from `nordvik` by design: it validates them,
     accepts only known variants from the owning service, and renders them as text.
+- **SameSite is never a lab defence: every 127.0.0.1 port is the same site.** Ports don't make sites,
+  so the attacker's `127.0.0.1:8091` and the portal's `127.0.0.1:8082` share a site and a `Lax` cookie
+  goes along. A Fixed CSRF mode needs a session-bound token plus an exact `Origin` check, never
+  `SameSite` alone.
+- **Stack tests run one at a time** (`npm run test:stack` does): the victim bot does one run at a time
+  (409 otherwise) and the tests share one tmux pane. The order-based `traceCursor` helper posts a
+  "test cursor" note, so those notes show in the presenter's trace strip while the tests run. The
+  reconnect test ("after the shell is ended, a reconnect gets a new shell") fails while a presenter
+  tab is open.
 - **No fake demos.** Every variant has stack tests: the attack succeeds on Vulnerable, the bypass
   succeeds on Naive (the plain attack fails there), and both fail on Fixed. Write the failing test
   first.

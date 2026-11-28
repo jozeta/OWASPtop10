@@ -109,6 +109,14 @@ checks both a listener on the test machine and one in the Docker host's network 
   `Content-Security-Policy: frame-ancestors http://127.0.0.1:<PRESENTER_PORT>` on every answer:
   inside a frame the terminal's WebSocket carries the terminal's own Origin, so only
   frame-ancestors stops another page from framing the live shell (clickjacking).
+- **The collector's framing exception (A01).** The collector's port (8091) sends `frame-ancestors 'none'`
+  everywhere except two paths, `/csrf/` and `/phish/` (the attacker's CSRF decoys and the phishing
+  look-alike), which send `frame-ancestors http://127.0.0.1:<PRESENTER_PORT>`: the presenter, and only
+  the presenter, shows them in the Victim pane. The presenter's own `frame-src` lists the collector's
+  `/csrf/` and `/phish/` paths only, not the whole origin. CSP path matching does not survive a
+  redirect, so the gateway's `frame-ancestors` is the second lock: a redirect from one of those paths
+  to the Loot page still can't be framed. The victim bot visits these pages as Erik (a seeded portal
+  customer) and opens only the pages a lesson names (`csrf/<page>`, a fixed name pattern).
 - **Command injection on the intranet.** The intranet's command injection lessons run shell commands
   and PHP code as `www-data` in a read-only container with `cap_drop: [ALL]`, `no-new-privileges` and
   `tmpfs` scratch, on `nordvik` only (no internet, no host route). `ping` has no setuid bit or file
@@ -134,6 +142,9 @@ checks both a listener on the test machine and one in the Docker host's network 
   portal (sign-in, invoices, back office, password reset) is ordinary, safe code at `/app`. A
   password reset ends every session of that customer, and code requests are capped at three unused
   codes per customer in 15 minutes (each code allows five attempts), with the same reply either way.
+  For the A01 lessons the `portal` role may also update a customer's role and password hash, an
+  invoice's status, the account settings and the sharing rows. That widening is lab data only (fake
+  customers, fake IBANs); the role still can't rename a customer, change an amount or delete settings.
 - **Targets → presenter.** Targets reach only the trace intake. The presenter's public app listens on
   `front`, which no target joins.
 - **Presenter page → presenter API.** Reset and Send to terminal require the presenter's exact
@@ -156,7 +167,7 @@ checks both a listener on the test machine and one in the Docker host's network 
   and a mode; the presenter takes only a fence *index* from its page, never a URL or an action. One
   run at a time (409 while busy), 20 s per run, each in a fresh browser context that is closed
   afterwards. Inside the container, loopback forwarders map `127.0.0.1:<SHOP_PORT>` to the shop and
-  `127.0.0.1:<COLLECTOR_PORT>` to the collector, so the bot uses the same URLs as the presenter's
+  `127.0.0.1:<PORTAL_PORT>` to the portal and `127.0.0.1:<COLLECTOR_PORT>` to the collector, so the bot uses the same URLs as the presenter's
   browser; nothing else is forwarded.
 - **Presenter → attacker keys service.** Send to terminal only types validated text into the
   terminal (no control characters, so no Enter); the presenter runs it by pressing Enter.

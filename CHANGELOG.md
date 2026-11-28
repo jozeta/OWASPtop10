@@ -4,6 +4,11 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A03 second-order SQL injection** (`sqli-second-order`): the shop's sign-up stores the username
+  with a bound INSERT, but Change password later pastes that stored name into an UPDATE, so
+  registering as `admin' -- -` changes the admin's password. The naive fix blocks comment
+  characters at sign-up and falls to `admin' OR 'a'='b`; the fixed version binds every value and
+  updates by id. The shop's account page now shows "Your password has been changed."
 - **A03 boolean-based blind SQL injection** (`sqli-boolean-blind`): the shop's sign-up page says only
   "taken" or "available" for a username, and that one bit, asked repeatedly, reads the admin's
   password hash. The naive fix escapes quotes by hand and falls to a backslash and a numeric

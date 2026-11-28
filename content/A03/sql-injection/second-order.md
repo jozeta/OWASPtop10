@@ -1,0 +1,129 @@
+---
+id: sqli-second-order
+category: A03
+vulnerability: SQL injection
+title: Sign up as admin, change the admin's password
+target: shop
+entry: register
+modes: vulnerable, naive, fixed
+order: 60
+cwe: CWE-89
+cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+source: shop/src/variants/sqli-second-order
+---
+
+## What
+
+The Nordvik shop lets you **sign up** and, once signed in, **change your password**. Sign-up is done
+right: the username goes into the database through a bound `INSERT`, so nothing you type there can
+change that query. A name like `admin' -- -` is just stored, as text, and nothing happens.
+
+Later, Change password builds its `UPDATE` from that stored username, because "it comes from our
+own database, so it is safe". It is not: the payload has been sitting in the database, harmless,
+until a second query trusted it. This is **second-order SQL injection** (also called stored
+injection). The input was handled correctly at the door, and the flaw is where the data is used.
+
+## Demo
+
+**1. Vulnerable.** Open *Sign up* and register with this username, any email address and any
+password. (Already registered? Reset the shop, or add any text after `-- -`.)
+
+```victim
+admin' -- -
+```
+
+The shop signs you in and shows your account: nothing odd has happened yet. Now open *Change
+password*, type `taken-over-2026` and submit: "Your password has been changed." Sign out and sign in
+as `admin` with `taken-over-2026`. You are in the **back office**: the password you changed was the
+admin's, not yours.
+
+**2. The same attack from the attacker box.** Register the hostile username and keep the session:
+
+```attacker-terminal
+curl -s -c ~/shop.jar -o /dev/null -w '%{http_code}\n' -X POST http://shop:3000/v/sqli-second-order/vulnerable/register --data-urlencode "customer=admin' -- -" -d address=mallory@example.com -d secret=x
+```
+
+Change "your" password with that session:
+
+```attacker-terminal
+curl -s -b ~/shop.jar -o /dev/null -w '%{http_code}\n' -X POST http://shop:3000/v/sqli-second-order/vulnerable/account/password -d secret=taken-over-2026
+```
+
+Sign in as admin with the new password and keep the admin's session:
+
+```attacker-terminal
+curl -s -c ~/shop.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://shop:3000/v/sqli-second-order/vulnerable/login -d customer=admin -d secret=taken-over-2026
+```
+
+`303 -> …/admin`. Open the back office with it:
+
+```attacker-terminal
+curl -s -b ~/shop.jar http://shop:3000/v/sqli-second-order/vulnerable/admin | grep -o 'Welcome back, [^<]*'
+```
+
+**3. Naive fix.** Switch to *Naive fix* (press `2`) and register the same name: the shop now says
+usernames can't contain `--`, `#` or `/*`. Someone blocked the comment characters at sign-up.
+But a comment is not needed: make the stored name finish the query itself, with a condition that
+is false, so the `WHERE` still matches only the admin:
+
+```victim
+admin' OR 'a'='b
+```
+
+Register with it, change the password to `taken-over-2026`, and the admin's password is changed
+again.
+
+**4. Fixed.** Switch to *Fixed* (press `3`) and repeat the first steps. The hostile name is stored,
+the password changes, and signing in as `admin` with `taken-over-2026` fails: only the account you
+registered (sign in as `admin' -- -`) has the new password.
+
+## Why
+
+This is the line in `vulnerable.ts` that builds the query:
+
+```ts
+const sql = `UPDATE users SET password_hash = MD5(?) WHERE username = '${row.username}'`;
+```
+
+`row.username` was read from the database a moment earlier, with a safe, bound `SELECT`. With the
+stored name `admin' -- -`, the database receives:
+
+```sql
+UPDATE users SET password_hash = MD5(?) WHERE username = 'admin' -- -'
+```
+
+- The bound `INSERT` at sign-up did its job: it stored the exact text. Escaping or bounds at the
+  door cannot know where the data will be used later.
+- "It comes from our own database" is not a security property. The database holds whatever users
+  once typed, and a value is only as trustworthy as its origin: here, an attacker.
+- The password hash is bound, but the *name* is concatenated, so the condition now reads `WHERE
+  username = 'admin'` and the rest is a comment. The admin's row is rewritten.
+- Validating at input time (the naive fix) is not the fix: the set of dangerous strings depends on
+  the query that uses them, which sign-up does not know.
+
+## Fix
+
+Two changes in `fixed.ts`, one idea:
+
+```ts
+await db.execute("UPDATE users SET password_hash = MD5(?) WHERE id = ?", [secret, user.id]);
+```
+
+- **Bind every value, whatever its origin.** Data read from the database, a queue, a file or a
+  header is input like any other.
+- **Use the key, not the name.** The session knows the user's `id`, so there is no need to read
+  a name back and paste it into SQL.
+- **Don't reject the name at sign-up.** `admin' -- -` is accepted on purpose and stays harmless
+  once every query binds.
+
+The diff below is the real change between the vulnerable and the fixed code:
+
+## Recap
+
+- Second-order injection: input is stored safely, then used unsafely by another query later. Safe
+  at the door is not safe everywhere.
+- Data from your own database is untrusted data. Bind it like anything else.
+- Input validation and blocklists at sign-up don't fix it. Bind every value, and prefer ids to
+  names for lookups.
+- Weakness: [CWE-89: Improper Neutralization of Special Elements used in an SQL Command](https://cwe.mitre.org/data/definitions/89.html).
+- Further reading: the [OWASP SQL Injection Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html).

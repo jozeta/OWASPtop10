@@ -11,6 +11,9 @@ import { vulnerable as errorVulnerable } from "./sqli-error-based/vulnerable.ts"
 import { fixed as unionFixed } from "./sqli-union-enumeration/fixed.ts";
 import { naive as unionNaive } from "./sqli-union-enumeration/naive.ts";
 import { vulnerable as unionVulnerable } from "./sqli-union-enumeration/vulnerable.ts";
+import { fixed as secondFixed } from "./sqli-second-order/fixed.ts";
+import { naive as secondNaive } from "./sqli-second-order/naive.ts";
+import { vulnerable as secondVulnerable } from "./sqli-second-order/vulnerable.ts";
 import { fixed as sqliFixed } from "./sqli-auth-bypass/fixed.ts";
 import { naive as sqliNaive } from "./sqli-auth-bypass/naive.ts";
 import { vulnerable as sqliVulnerable } from "./sqli-auth-bypass/vulnerable.ts";
@@ -27,5 +30,6 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "sqli-auth-bypass": { vulnerable: sqliVulnerable, naive: sqliNaive, fixed: sqliFixed },
   "sqli-error-based": { vulnerable: errorVulnerable, naive: errorNaive, fixed: errorFixed },
   "sqli-boolean-blind": { vulnerable: blindVulnerable, naive: blindNaive, fixed: blindFixed },
+  "sqli-second-order": { vulnerable: secondVulnerable, naive: secondNaive, fixed: secondFixed },
   "sqli-union-enumeration": { vulnerable: unionVulnerable, naive: unionNaive, fixed: unionFixed },
 };

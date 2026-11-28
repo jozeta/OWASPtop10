@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ORIGINS } from "../stack/helpers.ts";
+import { ORIGINS, shopSql } from "../stack/helpers.ts";
 
 /**
  * One table for every A03 lesson after the first: each variant task adds its rows. A case plays its
@@ -71,7 +71,38 @@ const CASES: Case[] = [
     steps: [{ fill: { customer: "erik.lund' AND '1'='1" }, submit: "button[type=submit]", shows: { selector: ".check-result", text: /available/ } }],
     landing: { selector: ".check-result", text: /available/ },
   },
+  {
+    variant: "sqli-second-order",
+    target: "shop",
+    mode: "vulnerable",
+    steps: [
+      { fill: { customer: "admin' -- -", address: "mallory@example.com", secret: "x" }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, admin' -- -/ } },
+      { goto: "account/password", shows: { selector: "h1", text: /Change your password/ } },
+      { fill: { secret: "taken-over-2026" }, submit: "main form button", shows: { selector: ".check-result", text: /Your password has been changed/ } },
+      { submit: "button.secondary", shows: { selector: "h1", text: /Sign in/ } },
+      { fill: { customer: "admin", secret: "taken-over-2026" }, submit: "button[type=submit]", shows: { selector: ".greeting", text: /Welcome back, admin/ } },
+    ],
+    landing: { selector: ".greeting", text: /Welcome back, admin/ },
+  },
+  {
+    variant: "sqli-second-order",
+    target: "shop",
+    mode: "fixed",
+    steps: [
+      { fill: { customer: "admin' -- -", address: "mallory@example.com", secret: "x" }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, admin' -- -/ } },
+      { goto: "account/password", shows: { selector: "h1", text: /Change your password/ } },
+      { fill: { secret: "taken-over-2026" }, submit: "main form button", shows: { selector: ".check-result", text: /Your password has been changed/ } },
+    ],
+    landing: { selector: ".check-result", text: /Your password has been changed/ },
+  },
 ];
+
+/** Sign-up leaves real rows (and a changed admin password) behind: put the seed back after each case. */
+test.afterEach(() =>
+  shopSql(
+    "DELETE FROM users WHERE username NOT IN ('admin','erik.lund','anna.berg','sofia.nyman','lars.holm','maja.ek','nils.strand','ida.sund'); UPDATE users SET password_hash = MD5('nordvik-admin-demo-only') WHERE username = 'admin'",
+  ),
+);
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
   for (const c of CASES) {

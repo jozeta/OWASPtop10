@@ -50,7 +50,7 @@ export function mountAccount(router: Router, ctx: AccountContext): void {
     const user = signedIn(ctx, req, res);
     if (!user) return;
     const [rows] = await db.execute(`SELECT ${ORDER_COLUMNS} FROM orders o JOIN users u ON u.id = o.user_id WHERE o.user_id = ? ORDER BY o.placed_at DESC`, [user.id]);
-    send(res, accountPage({ ...navOf(req), user: user.username }, rows as Order[]));
+    send(res, accountPage({ ...navOf(req), user: user.username }, rows as Order[], req.query["changed"] === "1" ? "Your password has been changed." : undefined));
   });
 
   router.get("/admin", async (req, res) => {

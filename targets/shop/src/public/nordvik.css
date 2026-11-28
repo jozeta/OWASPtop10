@@ -33,6 +33,10 @@ main { max-width: 64rem; margin: 0 auto; padding: .7rem 1rem; }
 /* One field per row, the button under them: compact enough to fit the frame. */
 .stack-form { display: grid; gap: .45rem; max-width: 22rem; }
 .stack-form button { justify-self: start; }
+/* The sign-up form has three fields: tighter rows so it still fits the frame. */
+.compact-form { gap: .3rem; }
+.compact-form input { min-height: 2rem; padding: .2rem .6rem; }
+.compact-form button { min-height: 2.1rem; }
 /* The search field and its button share a row, so six result rows still fit the frame. */
 .search-form { grid-template-columns: 1fr auto; align-items: end; max-width: 30rem; margin-bottom: .3rem; }
 label { display: grid; gap: .15rem; font-size: .8rem; font-weight: 600; }

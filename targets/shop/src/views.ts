@@ -182,12 +182,13 @@ const latest = (shown: number, total: number) => (total > shown ? html`<p class=
 /** My account and the dashboard list the latest three: as many as fit the frame. */
 export const RECENT_SHOWN = 3;
 
-export const accountPage = (nav: ShopNav & { user: string }, orders: Order[]): string =>
+export const accountPage = (nav: ShopNav & { user: string }, orders: Order[], notice?: string): string =>
   storefront(
     "My account",
     nav,
     html`<div class="head-row"><h1>Welcome back, ${nav.user}</h1>
 <form method="post" action="${nav.base}/logout"><button type="submit" class="secondary">Sign out</button></form></div>
+${notice ? html`<p class="check-result check-free" role="status">${notice}</p>` : ""}
 ${orders.length ? html`${ordersTable(orders.slice(0, RECENT_SHOWN), false)}${latest(RECENT_SHOWN, orders.length)}` : html`<p class="muted">No orders yet.</p>`}`,
   );
 
@@ -308,4 +309,36 @@ ${taken === undefined
     ? html`<p class="check-result check-taken" role="status">That username is already taken.</p>`
     : html`<p class="check-result check-free" role="status">That username is available.</p>
 <p class="muted small">Accounts are created in store this season. <a href="login">Create account</a></p>`}`,
+  );
+
+// ---- sign-up and change password ----------------------------------------------------------------
+
+export const FIELD_ADDRESS = "address";
+
+/** "Create your account": username, email address and password; a refusal shows above the form. */
+export const signupPage = (nav: ShopNav, message?: string, values: { customer?: string; address?: string } = {}): string =>
+  storefront(
+    "Sign up",
+    nav,
+    html`<h1>Create your account</h1>
+${message ? html`<p class="alert" role="alert">${message}</p>` : ""}
+<form method="post" action="register" class="stack-form compact-form" autocomplete="off">
+<label>Choose a username<input name="${FIELD_USER}" value="${values.customer ?? ""}" ${QUIET} required maxlength="64"></label>
+<label>Email address<input name="${FIELD_ADDRESS}" value="${values.address ?? ""}" ${QUIET} required maxlength="128"></label>
+<label>Choose a password<input name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>
+<button type="submit">Sign up</button>
+</form>`,
+  );
+
+/** "Change password": one field for the new password. */
+export const passwordPage = (nav: ShopNav, message?: string): string =>
+  storefront(
+    "Change password",
+    nav,
+    html`<h1>Change your password</h1>
+${message ? html`<p class="alert" role="alert">${message}</p>` : ""}
+<form method="post" action="password" class="stack-form" autocomplete="off">
+<label>New password<input name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>
+<button type="submit">Change password</button>
+</form>`,
   );

@@ -4,6 +4,10 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A03 automated SQL injection with sqlmap** (`sqli-sqlmap`): the shop's Products page pastes the
+  category id from the URL into its query; sqlmap, run from the attacker box, finds the parameter,
+  reads the banner, lists the tables and dumps the users. The naive fix blocks sqlmap's
+  `User-Agent` and falls to `--random-agent`; the fixed version validates the number and binds it.
 - **A03 second-order SQL injection** (`sqli-second-order`): the shop's sign-up stores the username
   with a bound INSERT, but Change password later pastes that stored name into an UPDATE, so
   registering as `admin' -- -` changes the admin's password. The naive fix blocks comment

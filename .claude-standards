@@ -43,3 +43,6 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   and amd64); Dependabot bumps it monthly. Its apt packages (ttyd, tmux, sqlmap, curl, netcat)
 #   come from the rolling Kali repo and can't be pinned to stable versions, so a rebuild may bring
 #   newer tools. The attacker box has no secrets and sits only on internal networks.
+# - targets/shop/src/variants/sqli-sqlmap/{vulnerable,naive}.ts: the category id from the URL is
+#   pasted into the SQL text (A03 sqli-sqlmap, CWE-89). Same marking: bare "nosemgrep -- intentional
+#   demo vulnerability" on the vulnerable lines; fixed.ts is clean.

@@ -342,3 +342,26 @@ ${message ? html`<p class="alert" role="alert">${message}</p>` : ""}
 <button type="submit">Change password</button>
 </form>`,
   );
+
+// ---- products by category -----------------------------------------------------------------------
+
+/** "Products": one tab per category and, below them, the category's products as cards (or a message). */
+export const productsPage = (
+  nav: ShopNav,
+  categories: Array<{ id: number; name: string }>,
+  selected: string,
+  content: Safe | string,
+): string =>
+  storefront(
+    "Products",
+    nav,
+    html`<nav class="tabs cat-tabs" aria-label="Categories">${categories.map(
+      (c) => html`<a href="products?category=${c.id}"${String(c.id) === selected ? new Safe(' aria-current="page"') : ""}>${c.name}</a>`,
+    )}</nav>
+${content}`,
+  );
+
+export const productCards = (products: Array<{ name: unknown; price_sek: unknown }>): Safe =>
+  html`<div class="grid">${products.slice(0, FEATURED).map(
+    (p) => html`<article class="card"><h2>${String(p.name ?? "")}</h2><span class="price">${sekOrText(p.price_sek)}</span></article>`,
+  )}</div>`;

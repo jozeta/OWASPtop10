@@ -95,6 +95,13 @@ const CASES: Case[] = [
     ],
     landing: { selector: ".check-result", text: /Your password has been changed/ },
   },
+  {
+    variant: "sqli-sqlmap",
+    target: "shop",
+    mode: "vulnerable",
+    steps: [{ submit: ".cat-tabs a:has-text('Textiles')", shows: { selector: ".grid", text: /Wool blanket/ } }],
+    landing: { selector: ".grid", text: /Wool blanket/ },
+  },
 ];
 
 /** Sign-up leaves real rows (and a changed admin password) behind: put the seed back after each case. */

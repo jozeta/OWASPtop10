@@ -1,0 +1,133 @@
+---
+id: sqli-sqlmap
+category: A03
+vulnerability: SQL injection
+title: The same flaw, found by a tool in a minute
+target: shop
+entry: products
+modes: vulnerable, naive, fixed
+order: 70
+cwe: CWE-89
+cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+source: shop/src/variants/sqli-sqlmap
+---
+
+## What
+
+The Nordvik shop has a **Products** page with one tab per category. Clicking **Textiles** loads
+`products?category=2`, and the shop pastes that `2` straight into its SQL. It is a bare number, so
+there is no quote to break out of, but the query is built from the URL all the same.
+
+You have already walked this kind of hole by hand: error messages, UNION, one bit at a time. An
+attacker does not have to. **sqlmap** is a free tool that takes a URL, works out by itself which
+parameter is injectable and how, and then reads the database. This lesson runs it from the attacker
+box and shows what a "fix" aimed at the tool does, and does not do.
+
+## Demo
+
+**1. Vulnerable.** The Victim pane shows the shop's category page. Click **Textiles**: four products,
+and the address is now `products?category=2`. That URL is everything sqlmap needs. Run it from the
+attacker box:
+
+```attacker-terminal
+sqlmap -u 'http://shop:3000/v/sqli-sqlmap/vulnerable/products?category=2' --batch --flush-session --technique=BEU --banner
+```
+
+`--batch` answers sqlmap's questions with the defaults, `--flush-session` forgets earlier runs and
+`--technique=BEU` limits it to boolean, error and UNION payloads (the slow time-based tests are
+what the time-blind lesson does by hand). Within a minute it reports `Parameter: category (GET)`,
+the injection types it found, `back-end DBMS: MySQL` and the exact version as the banner.
+Now what does the database hold?
+
+```attacker-terminal
+sqlmap -u 'http://shop:3000/v/sqli-sqlmap/vulnerable/products?category=2' --batch --technique=BEU -D nordvik --tables
+```
+
+sqlmap remembers what it found, so this goes straight to work: it reads `information_schema`,
+the same catalogue the UNION lesson queried by hand, and prints `categories`, `orders`,
+`products` and `users`. And the users:
+
+```attacker-terminal
+sqlmap -u 'http://shop:3000/v/sqli-sqlmap/vulnerable/products?category=2' --batch --technique=BEU -D nordvik -T users -C username,email,password_hash --dump --disable-hashing
+```
+
+The rows come back as a table, `admin` with `fa19d0b2cf866d5eb316667e61745a6e` among them.
+(`--disable-hashing` stops sqlmap offering to crack the hashes: the A02 lessons do that.)
+
+**2. Naive fix.** Switch to *Naive fix* (press `2`). The shop now refuses requests whose
+`User-Agent` says `sqlmap`. Run the same command against it:
+
+```attacker-terminal
+sqlmap -u 'http://shop:3000/v/sqli-sqlmap/naive/products?category=2' --batch --flush-session --technique=BEU --banner
+```
+
+`403 (Forbidden)`, and no injection point: the tool gives up. Now let it present itself as a
+browser instead:
+
+```attacker-terminal
+sqlmap -u 'http://shop:3000/v/sqli-sqlmap/naive/products?category=2' --batch --flush-session --technique=BEU --banner --random-agent
+```
+
+The injection and the banner are back. The block stopped the tool's name, not the attack.
+
+**3. Fixed.** Switch to *Fixed* (press `3`), where Textiles still lists the same four products,
+and run sqlmap against it:
+
+```attacker-terminal
+sqlmap -u 'http://shop:3000/v/sqli-sqlmap/fixed/products?category=2' --batch --flush-session --technique=BEU
+```
+
+It tries its payloads and ends with `all tested parameters do not appear to be injectable`.
+
+## Why
+
+The vulnerable code, in `vulnerable.ts`:
+
+```ts
+const sql = `SELECT name, price_sek, description FROM products WHERE category_id = ${category} ORDER BY name`;
+```
+
+- `category` is the raw URL value. For `2` the database receives `… WHERE category_id = 2 ORDER BY name`;
+  for `2 AND 1=1` it receives a different question, for `2 AND 1=2` yet another. That is all
+  sqlmap needs to see: the page changes when the SQL changes.
+- A number in SQL has no quotes, so there is nothing for the attacker to close. Escaping quotes
+  would not have helped here, which is one more reason escaping is not the answer.
+- sqlmap tried boolean payloads (`AND 1=1` against `AND 1=2`), error payloads (a query that makes
+  MySQL print part of the answer) and UNION payloads (it found that the query has three columns, as you
+  did with `ORDER BY`), then read `information_schema` and the `users` table through the UNION.
+  Nothing it did is new: it is the earlier lessons, automated.
+- The page's own "Something went wrong" for a broken query is already the first hint. A tool
+  does not need to read it; it only needs the page to differ.
+
+## Fix
+
+The change, in `fixed.ts`:
+
+```ts
+if (!/^\d{1,3}$/.test(category)) return "invalid";
+const [rows] = await db.execute("SELECT name, price_sek, description FROM products WHERE category_id = ? ORDER BY name", [Number(category)]);
+```
+
+- **Validate the type.** A category is a small whole number. Anything else gets a `400`
+  "Unknown category." and never reaches the database.
+- **Bind the value.** `db.execute` sends the query and the number separately, so even a number-shaped
+  string can only be a value.
+
+**Why the naive fix failed.** The `User-Agent` header is the client's to choose:
+
+- `--random-agent` (or `curl -A`) replaces it with a browser's. The check looked at who was asking, not
+  at what was being asked;
+- the query is still built from the URL, so the hole is exactly where it was. A person with a browser, a
+  proxy or one line of `curl` gets through with no tool at all;
+- blocking tools by name, address or speed is useful against noise. It is never a fix for a flaw.
+
+The diff below is the real change between the vulnerable and the fixed code:
+
+## Recap
+
+- Tools like sqlmap find an injectable parameter from a URL and read the database in minutes: assume
+  every injectable parameter is found.
+- Never build SQL by concatenation, numbers included. Validate the type and bind the value.
+- Don't defend against a tool by its name or `User-Agent`: the attacker chooses both.
+- Weakness: [CWE-89: Improper Neutralization of Special Elements used in an SQL Command](https://cwe.mitre.org/data/definitions/89.html).
+- Further reading: the [OWASP SQL Injection Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html).

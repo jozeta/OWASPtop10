@@ -8,6 +8,9 @@ import { vulnerable as blindVulnerable } from "./sqli-boolean-blind/vulnerable.t
 import { fixed as errorFixed } from "./sqli-error-based/fixed.ts";
 import { naive as errorNaive } from "./sqli-error-based/naive.ts";
 import { vulnerable as errorVulnerable } from "./sqli-error-based/vulnerable.ts";
+import { fixed as sqlmapFixed } from "./sqli-sqlmap/fixed.ts";
+import { naive as sqlmapNaive } from "./sqli-sqlmap/naive.ts";
+import { vulnerable as sqlmapVulnerable } from "./sqli-sqlmap/vulnerable.ts";
 import { fixed as unionFixed } from "./sqli-union-enumeration/fixed.ts";
 import { naive as unionNaive } from "./sqli-union-enumeration/naive.ts";
 import { vulnerable as unionVulnerable } from "./sqli-union-enumeration/vulnerable.ts";
@@ -31,5 +34,6 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "sqli-error-based": { vulnerable: errorVulnerable, naive: errorNaive, fixed: errorFixed },
   "sqli-boolean-blind": { vulnerable: blindVulnerable, naive: blindNaive, fixed: blindFixed },
   "sqli-second-order": { vulnerable: secondVulnerable, naive: secondNaive, fixed: secondFixed },
+  "sqli-sqlmap": { vulnerable: sqlmapVulnerable, naive: sqlmapNaive, fixed: sqlmapFixed },
   "sqli-union-enumeration": { vulnerable: unionVulnerable, naive: unionNaive, fixed: unionFixed },
 };

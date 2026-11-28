@@ -394,6 +394,22 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   sandwich needs three requests in a row; the lesson says a real app limits them); each request
 #   sends one mail to the customer's own mailbox. fixed.ts sends 32 random bytes
 #   and stores only their SHA-256.
+# - targets/portal/src/variants/mfa-code-brute-force/{vulnerable,naive}.ts: the emailed sign-in code
+#   has three digits (plan R6: the lab's brute force stays at a thousand requests); vulnerable
+#   compares it with no count, so ffuf on one pending sign-in finds it, and naive counts five wrong
+#   codes per pending session but mails the same live code on every sign-in, so signing in again
+#   every five guesses covers all thousand (A07 mfa-code-brute-force, CWE-307). Semgrep (p/default,
+#   --disable-nosem) reports none on these lines, so the nosemgrep comments are bare. Naive's
+#   per-session counts are in memory, capped at 1000. code.ts is safe plumbing: the code page needs a
+#   pending session (the default gate keeps it out of every signed-in page), it reads only `code`, a
+#   request without a pending sign-in never answers 303, and the code goes to the stored address
+#   only. fixed.ts sends a new six-digit code per sign-in, counts guesses in the UPDATE that reads
+#   the code (five per code, so parallel guesses can't share a check), compares with
+#   timingSafeEqual, uses a right code up at once, and issues at most three codes per customer in 15
+#   minutes under a transaction-level advisory lock. Only the right password issues a code, so no
+#   stranger can use up a customer's codes or guesses; whoever has the password can (accepted: it is
+#   the second factor's purpose to stop them, and fifteen guesses per quarter hour against a million
+#   codes does).
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

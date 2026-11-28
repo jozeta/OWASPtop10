@@ -30,6 +30,11 @@ export async function issueCode(deps: PortalDeps, user: PortalUser, code: string
   // second factor handed out.
   traceSql(deps, ISSUE_SQL, [scopeOf(deps), user.id, "•••"]);
   await deps.db.query(ISSUE_SQL, [scopeOf(deps), user.id, code]);
+  await mailCode(deps, user, code);
+}
+
+/** Mails a sign-in code to the customer's stored address (never one from a request). */
+export async function mailCode(deps: PortalDeps, user: PortalUser, code: string): Promise<void> {
   await sendMail(deps, { to: user.email, subject: "Your Nordvik sign-in code", text: `Your sign-in code is ${code}. It is valid for ${MFA_MINUTES} minutes.` });
 }
 

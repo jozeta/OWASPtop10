@@ -161,6 +161,35 @@ async function liveToken(mode: "vulnerable" | "naive" | "fixed"): Promise<string
   return token;
 }
 
+// mfa-code-brute-force: Erik's password in the Victim pane gets the code page (3 digits, Fixed 6), a
+// wrong code "That code is wrong." with the form back, and Naive's fifth wrong code ends the sign-in
+// with no form. "99" is never a code (they have 3 or 6 digits), so it is always wrong.
+const [MFA_USER, MFA_SECRET] = await demoFences("A07/mfa/code-brute-force.md", "victim");
+const CODE_PAGE = (digits: number) => ({ selector: "p.muted", text: new RegExp(`Enter the ${digits}-digit code we emailed to e•••@nordvik\\.example\\.`) });
+const CODE_WRONG = { selector: "p.alert", text: /That code is wrong\./ };
+const CODE_ENDED = { selector: "p.alert", text: /Too many wrong codes\. Sign in again\./ };
+const wrongCode = (shows: Shows): Step => ({ fill: { code: "99" }, submit: "button[type=submit]", shows });
+/**
+ * Back to the code page by way of the sign-in page (the pending session stays), so the next wrong
+ * code is typed into a fresh page: two wrong-code pages in a row look alike, and the next fill could
+ * reach the old one.
+ */
+const backToCode = (digits: number): Step[] => [
+  { goto: "login", shows: { selector: "h1", text: /Sign in to the customer portal/ } },
+  { goto: "login/code", shows: CODE_PAGE(digits) },
+];
+const mfaCase = (mode: "vulnerable" | "naive" | "fixed"): TerminalCase => ({
+  variant: "mfa-code-brute-force",
+  target: "portal",
+  mode,
+  steps: [
+    { fill: { customer: MFA_USER!, secret: MFA_SECRET! }, submit: "button[type=submit]", address: `${ORIGINS.portal}/v/mfa-code-brute-force/${mode}/login/code`, shows: CODE_PAGE(mode === "fixed" ? 6 : 3) },
+    ...(mode === "naive" ? [1, 2, 3, 4].flatMap(() => [wrongCode(CODE_WRONG), ...backToCode(3)]).concat(wrongCode(CODE_ENDED)) : [wrongCode(CODE_WRONG)]),
+  ],
+  landing: mode === "naive" ? CODE_ENDED : CODE_WRONG,
+  ...(mode === "naive" ? { absent: ["form"] } : {}),
+});
+
 /**
  * The A07 lessons, one row per case: the attacker box's commands (`attacker`), the steps in the
  * Victim frame, then the lesson's follow-up fences (`afterwards`). Each lesson adds its rows.
@@ -200,6 +229,9 @@ const CASES: TerminalCase[] = [
   sidCase("naive", 1, issuedAt("naive", "login"), issuedAt("naive", "invoices"), 2, true),
   // Fixed ignores the sid: the sign-in page keeps the link's address, and Erik lands with none.
   sidCase("fixed", 0, `${SID_LESSON}/fixed/login?sid=${CHOSEN_SID}`, `${SID_LESSON}/fixed/invoices`, 3, false),
+  mfaCase("vulnerable"),
+  mfaCase("naive"),
+  mfaCase("fixed"),
 ];
 
 // The lessons change portal rows, add codes and tokens, and fill the intranet's failure counters:

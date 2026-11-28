@@ -379,6 +379,19 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   comments are bare. links.ts is safe plumbing (a sid must match ^[0-9a-f]{64}$, the session token's
 #   shape, so it needs no escaping in a link or a trace). fixed.ts uses the HttpOnly cookie with a new token at the
 #   sign-in and reads no sid from the URL.
+# - targets/portal/src/variants/predictable-reset-token/{vulnerable,naive}.ts: the emailed reset
+#   link's token is md5("<username>:<unix seconds>") in vulnerable, so the five seconds around the
+#   server's Date header find Erik's link and "Welcome back, erik.lund" after the change; naive uses
+#   milliseconds, which two requests of Anna's own around Erik's narrow to the few dozen in between
+#   (A07 predictable-reset-token, CWE-640 and CWE-330). Both store the token as it is. Semgrep
+#   (p/default, --disable-nosem) reports none on these lines, so the nosemgrep comments are bare.
+#   reset-link.ts is safe plumbing: one INSERT … SELECT for a customer and a stranger (the same
+#   answer, the mail after it, to the stored address only), a link lives 15 minutes and is used up
+#   in the statement that checks it, a dead, used or made-up token gets the same page, the link page
+#   sends Referrer-Policy: no-referrer, and the trace shows only 8 characters of the stored value.
+#   There is no per-customer cap on reset links (the lessons' sandwich needs three requests in a
+#   row); each request sends one mail to the customer's own mailbox. fixed.ts sends 32 random bytes
+#   and stores only their SHA-256.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

@@ -1,5 +1,6 @@
+import { createHash, randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { ORIGINS, clearIntranetTmp, demoFences, inAttacker, postForm, resetA07Portal } from "../stack/helpers.ts";
+import { ORIGINS, clearIntranetTmp, demoFences, inAttacker, portalSql, postForm, resetA07Portal } from "../stack/helpers.ts";
 import { play } from "./victim-cases.ts";
 import type { Shows, Step, TerminalCase } from "./victim-cases.ts";
 
@@ -121,6 +122,44 @@ const sidCase = (mode: "vulnerable" | "naive" | "fixed", link: 0 | 1, signInAt: 
   afterwards: works ? { run: [SID_URL[replay]!], prints: ERIK_REPLAYED } : { run: [SID_URL[replay]!, 'echo "grep exit $?"'], prints: REFUSED },
 });
 
+// predictable-reset-token: Anna asks for a reset link in the Victim pane (the neutral answer). Then a
+// live link (Vulnerable and Naive store the token itself, read from Postgres; Fixed stores only the
+// hash, so the test plants a row for a token it made) opens "Choose a new password", the change goes
+// through, and the same link is dead afterwards.
+const [RESET_USER] = await demoFences("A07/password-reset/predictable-token.md", "victim");
+const LINK_SENT = { selector: "p.notice", text: /If that customer exists, we have emailed a link\./ };
+const CHOOSE_PAGE = { selector: "h1", text: /Choose a new password/ };
+const PASSWORD_CHANGED = { selector: "p.notice", text: /Your password has been changed\./ };
+const LINK_DEAD = { selector: "p.alert", text: /This link is not valid or has expired\./ };
+const resetAsk = (mode: "vulnerable" | "naive" | "fixed"): TerminalCase => ({
+  variant: "predictable-reset-token",
+  target: "portal",
+  mode,
+  steps: [{ fill: { customer: RESET_USER! }, submit: "button[type=submit]", shows: LINK_SENT }],
+  landing: LINK_SENT,
+  absent: ["input[name=token]"],
+});
+const resetChoose = (mode: "vulnerable" | "naive" | "fixed", token: string): TerminalCase => ({
+  variant: "predictable-reset-token",
+  target: "portal",
+  mode,
+  steps: [
+    { goto: `reset/choose?token=${token}`, shows: CHOOSE_PAGE },
+    { fill: { secret: "anna-new-pass-1" }, submit: "button[type=submit]", shows: PASSWORD_CHANGED },
+    { goto: `reset/choose?token=${token}`, shows: LINK_DEAD },
+  ],
+  landing: LINK_DEAD,
+  absent: ["form"],
+});
+/** A live link's token for Anna in `mode`: the stored token itself, or (Fixed, which keeps a hash) one planted for the test. */
+async function liveToken(mode: "vulnerable" | "naive" | "fixed"): Promise<string> {
+  const scope = `'predictable-reset-token/${mode}'`;
+  if (mode !== "fixed") return (await portalSql(`SELECT token FROM reset_tokens WHERE scope = ${scope} AND customer_id = 3 ORDER BY id DESC LIMIT 1`)).trim();
+  const token = randomBytes(32).toString("hex");
+  await portalSql(`INSERT INTO reset_tokens (scope, customer_id, token) VALUES (${scope}, 3, '${createHash("sha256").update(token).digest("hex")}')`);
+  return token;
+}
+
 /**
  * The A07 lessons, one row per case: the attacker box's commands (`attacker`), the steps in the
  * Victim frame, then the lesson's follow-up fences (`afterwards`). Each lesson adds its rows.
@@ -188,6 +227,18 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
         expect(r.code, r.stderr).toBe(0);
         expect(r.stdout).toMatch(c.afterwards.prints);
       }
+    });
+  }
+}
+
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
+  for (const mode of ["vulnerable", "naive", "fixed"] as const) {
+    test(`predictable-reset-token (${mode}): the reset form, a live link and a dead one land where the lesson says and fit the Victim pane at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await play(page, resetAsk(mode));
+      const token = await liveToken(mode);
+      expect(token).toMatch(/^[0-9a-f]{32,64}$/);
+      await play(page, resetChoose(mode, token));
     });
   }
 }

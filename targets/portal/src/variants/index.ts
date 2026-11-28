@@ -47,6 +47,9 @@ import { vulnerable as logoutVulnerable } from "./session-logout/vulnerable.ts";
 import { fixed as sidUrlFixed } from "./session-id-in-url/fixed.ts";
 import { naive as sidUrlNaive } from "./session-id-in-url/naive.ts";
 import { vulnerable as sidUrlVulnerable } from "./session-id-in-url/vulnerable.ts";
+import { fixed as resetTokenFixed } from "./predictable-reset-token/fixed.ts";
+import { naive as resetTokenNaive } from "./predictable-reset-token/naive.ts";
+import { vulnerable as resetTokenVulnerable } from "./predictable-reset-token/vulnerable.ts";
 import { fixed as verticalFixed } from "./vertical-admin-api/fixed.ts";
 import { naive as verticalNaive } from "./vertical-admin-api/naive.ts";
 import { vulnerable as verticalVulnerable } from "./vertical-admin-api/vulnerable.ts";
@@ -81,4 +84,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "user-enum-timing": { vulnerable: enumTimingVulnerable, naive: enumTimingNaive, fixed: enumTimingFixed },
   "session-logout": { vulnerable: logoutVulnerable, naive: logoutNaive, fixed: logoutFixed },
   "session-id-in-url": { vulnerable: sidUrlVulnerable, naive: sidUrlNaive, fixed: sidUrlFixed },
+  "predictable-reset-token": { vulnerable: resetTokenVulnerable, naive: resetTokenNaive, fixed: resetTokenFixed },
 };

@@ -15,6 +15,21 @@ import type { PortalDeps } from "./variants/index.ts";
 import { CUSTOMERS_SHOWN, FIELD_ADDRESS, FIELD_CODE, FIELD_SECRET, FIELD_USER, INVOICES_SHOWN, adminPage, homePage, invoicesPage, loginPage, resetPage, withCarry } from "./views.ts";
 import type { Invoice, PortalCustomer, PortalNav, Safe } from "./views.ts";
 
+/**
+ * Runs `fn` once the answer has left: on `finish`, or on `close` when the client went away before
+ * it finished (a reset code asked for is still sent). Never twice.
+ */
+export function afterResponse(res: Response, fn: () => void): void {
+  let done = false;
+  const once = () => {
+    if (done) return;
+    done = true;
+    fn();
+  };
+  res.once("finish", once);
+  res.once("close", once);
+}
+
 export interface Portal {
   router: Router;
   sessions: Sessions;
@@ -343,7 +358,7 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
         const { rows } = await db.query<{ email: string; code: string }>(NEW_CODE_SQL, [address, String(randomInt(0, 1_000_000)).padStart(6, "0")]);
         const added = rows[0];
         if (added) {
-          res.once("finish", () => {
+          afterResponse(res, () => {
             void sendMail(deps, { to: added.email, subject: "Your Nordvik reset code", text: `Your code is ${added.code}. It is valid for ${CODE_MINUTES} minutes.` });
           });
         }

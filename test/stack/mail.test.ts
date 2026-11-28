@@ -5,6 +5,7 @@ import { compose, inAttacker } from "./helpers.ts";
 
 const MAIL = "http://10.68.0.15:8025";
 const ANNA = "anna.berg@nordvik.example";
+const ERIK = "erik.lund@nordvik.example";
 const ANNA_SECRET = "anna-mail-demo-only"; // secret-scan:allow
 const ERIK_SECRET = "erik-mail-demo-only"; // secret-scan:allow
 
@@ -27,6 +28,9 @@ test("only the portal may post mail", async () => {
   assert.equal(r.stdout.trim(), "403", r.stdout + r.stderr);
   const shop = await compose("exec", "-T", "shop", "node", "-e", `fetch("${MAIL}/api/messages",{method:"POST",headers:{"content-type":"application/json"},body:${JSON.stringify(body)}}).then(r=>console.log(r.status))`);
   assert.equal(shop.stdout.trim(), "403");
+  // The sender is the connection's address: a forwarded-for header naming the portal changes nothing.
+  const forged = await inAttacker([`curl -s -m 5 -o /dev/null -w '%{http_code}' -H 'X-Forwarded-For: 10.68.0.12' -H 'content-type: application/json' --data-binary '${body}' ${MAIL}/api/messages`]);
+  assert.equal(forged.stdout.trim(), "403", forged.stdout + forged.stderr);
 });
 
 test("the portal's mail reaches the mailbox, and only its owner reads it", { timeout: 60_000 }, async () => {
@@ -62,11 +66,20 @@ test("the portal's mail reaches the mailbox, and only its owner reads it", { tim
   assert.ok(inbox.includes('<a href="http://127.0.0.1:8082/app/reset">http://127.0.0.1:8082/app/reset</a>'), "the portal link is a link");
   assert.ok(inbox.includes("&lt;b&gt;not bold&lt;/b&gt;"), "the text is escaped");
 
+  // Erik, signed in with his own secret, sees his mailbox and not Anna's message.
+  const erikJar = `${jar}-erik`;
+  const erik = await curl(`-c ${erikJar} -D - -o /dev/null --data-urlencode address=${ERIK} --data-urlencode secret=${ERIK_SECRET} ${MAIL}/login`);
+  assert.match(erik, /^HTTP\/1\.1 303/m, erik);
+  const erikInbox = await curl(`-b ${erikJar} -D - ${MAIL}/`);
+  assert.match(erikInbox, /^HTTP\/1\.1 200/m, erikInbox);
+  assert.ok(erikInbox.includes(ERIK), "his own address");
+  assert.ok(!erikInbox.includes(subject), "not Anna's message");
+
   // Signing out ends the session.
   await curl(`-b ${jar} -X POST -o /dev/null ${MAIL}/logout`);
   const after = await curl(`-b ${jar} -o /dev/null -w '%{http_code} %{redirect_url}' ${MAIL}/`);
   assert.match(after, /^303 .*\/login$/, after);
-  await inAttacker([`rm -f ${jar} ${jar}-wrong`]);
+  await inAttacker([`rm -f ${jar} ${jar}-wrong ${jar}-erik`]);
 });
 
 test("a mailbox without a session is a sign-in page", async () => {

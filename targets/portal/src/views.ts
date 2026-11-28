@@ -63,10 +63,10 @@ export interface PortalNav {
 
 /**
  * A page in the portal's layout: the header bar with the nav, and `body` as its main content.
- * `main.customer` puts the signed-in customer's id on `<main data-customer>`, and `main.role` their role
- * on `<main data-role>`, for a page's own script.
+ * `main.customer` puts the signed-in customer's id on `<main data-customer>`, `main.role` their role
+ * on `<main data-role>`, and `main.csrf` the session's CSRF token on `<main data-csrf>`, for a page's own script.
  */
-export function portal(title: string, nav: PortalNav, body: Safe, main: { customer?: number; role?: string } = {}): string {
+export function portal(title: string, nav: PortalNav, body: Safe, main: { customer?: number; role?: string; csrf?: string } = {}): string {
   const account = nav.base
     ? nav.user
       ? html`<a href="${nav.base}/${nav.user.role === "admin" ? "admin" : "invoices"}">${nav.user.role === "admin" ? "Back office" : "My invoices"}</a>`
@@ -78,7 +78,7 @@ export function portal(title: string, nav: PortalNav, body: Safe, main: { custom
 <a class="brand" href="${nav.base}/">Nordvik</a><span class="tagline">Customer portal</span>
 <nav aria-label="Portal"><a href="${nav.base}/">Home</a>${(nav.links ?? []).map((l) => html`<a href="${l.href}">${l.label}</a>`)}${account}</nav>
 </header>
-<main${main.customer === undefined ? "" : html` data-customer="${main.customer}"`}${main.role === undefined ? "" : html` data-role="${main.role}"`}>${body}</main>`,
+<main${main.customer === undefined ? "" : html` data-customer="${main.customer}"`}${main.role === undefined ? "" : html` data-role="${main.role}"`}${main.csrf === undefined ? "" : html` data-csrf="${main.csrf}"`}>${body}</main>`,
   );
 }
 

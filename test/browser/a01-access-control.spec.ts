@@ -92,6 +92,16 @@ const EINVOICES_TO = (email: RegExp): Step => ({ goto: "account", shows: { selec
 const ATTACKERS = /^E-invoices go to billing@nordvik-outlet\.example\.$/;
 const ERIKS = /^E-invoices go to erik\.lund@nordvik\.example\.$/;
 
+/**
+ * csrf-auto-post: the Demo step's attacker pages, in page order: [0] the urlencoded decoy (Vulnerable),
+ * [1] it and [2] the text/plain decoy (Naive), [3] and [4] the two under Fixed. The decoy's note shows
+ * once its hidden frame has loaded the portal's answer, so the forged POST has been handled.
+ */
+const REFUNDS = 'section[aria-label="Refunds"] p';
+const REFUNDS_TO = (iban: RegExp): Step => ({ goto: "account", shows: { selector: REFUNDS, text: iban } });
+const ATTACKERS_IBAN = /^Refunds go to SE00 9999 8888 7777 6666 5555\.$/;
+const ERIKS_IBAN = /^Refunds go to SE00 1111 2222 3333 4444 5555\.$/;
+
 /** One table for the A01 lessons: each variant task adds its rows. Every case starts from the seed. */
 const CASES: A01Case[] = [
   {
@@ -410,6 +420,41 @@ const CASES: A01Case[] = [
       { fill: { email: "erik.invoices@nordvik.example" }, submit: 'section[aria-label="E-invoices"] button[type=submit]', shows: { selector: 'section[aria-label="E-invoices"] p', text: /^E-invoices go to erik\.invoices@nordvik\.example\.$/ } },
     ],
     landing: { selector: 'section[aria-label="E-invoices"] p', text: /erik\.invoices@nordvik\.example/ },
+    trace: [/^origin: http:\/\/127\.0\.0\.1:8082 → allowed$/],
+  },
+  {
+    variant: "csrf-auto-post",
+    target: "portal",
+    mode: "vulnerable",
+    steps: [ERIK, DECOY(0), REFUNDS_TO(ATTACKERS_IBAN)],
+    landing: { selector: REFUNDS, text: ATTACKERS_IBAN },
+  },
+  {
+    variant: "csrf-auto-post",
+    target: "portal",
+    mode: "naive",
+    steps: [ERIK, DECOY(1), REFUNDS_TO(ERIKS_IBAN), DECOY(2), REFUNDS_TO(ATTACKERS_IBAN)],
+    landing: { selector: REFUNDS, text: ATTACKERS_IBAN },
+    trace: [/^body: not text \(application\/x-www-form-urlencoded\) → Send JSON\.$/, /^body: \{"iban":"SE00 9999 8888 7777 6666 5555","pad":"="\}$/],
+  },
+  {
+    variant: "csrf-auto-post",
+    target: "portal",
+    mode: "fixed",
+    steps: [ERIK, DECOY(3), DECOY(4), REFUNDS_TO(ERIKS_IBAN)],
+    landing: { selector: REFUNDS, text: ERIKS_IBAN },
+  },
+  {
+    variant: "csrf-auto-post",
+    target: "portal",
+    mode: "fixed",
+    name: "Erik saves a new refund account with the Account page's own form",
+    steps: [
+      ERIK,
+      { submit: 'nav a:has-text("Account")', shows: { selector: REFUNDS, text: ERIKS_IBAN } },
+      { fill: { iban: "SE00 1111 2222 3333 4444 0000" }, submit: 'section[aria-label="Refunds"] button[type=submit]', shows: { selector: REFUNDS, text: /^Refunds go to SE00 1111 2222 3333 4444 0000\.$/ } },
+    ],
+    landing: { selector: REFUNDS, text: /SE00 1111 2222 3333 4444 0000/ },
     trace: [/^origin: http:\/\/127\.0\.0\.1:8082 → allowed$/],
   },
 ];

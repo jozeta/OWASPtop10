@@ -44,7 +44,11 @@ strips in a loop but rawurldecodes after it, so `%252e%252e%252f` becomes `../` 
 first CSRF lesson, `csrf-get` (`csrf/get-action.md`: Account's e-invoice address changes on a GET, so the
 attacker's `<img>` on 8091 changes it with Erik's `Lax` cookie, the same site; naive refuses a foreign
 `Referer` but not a missing one, `referrerpolicy="no-referrer"`; fixed's GET only asks, the POST needs the
-session's token, `sameToken` in `settings.ts`, and the exact `Origin`), the rest of A01 follows its plan; `sqli-time-blind` and
+session's token, `sameToken` in `settings.ts`, and the exact `Origin`), then `csrf-auto-post`
+(`csrf/auto-submit.md`: the attacker's page auto-submits a hidden POST form to Account → refund account
+into a hidden frame; naive is "JSON only" but parses any body as text, so an `enctype="text/plain"` form
+spells the JSON; fixed needs `application/json`, the exact `Origin` and `X-CSRF-Token` from
+`<main data-csrf>`; the parsers and the checks are in the mode files), the rest of A01 follows its plan; `sqli-time-blind` and
 `sqli-stacked-rce` are paused for the owner's decision, and so are the SSTI lesson (`ssti-twig`) and the
 reverse shell (`cmdi-reverse-shell`): A03 has four lessons paused for the owner (docs/backlog.md).
 Next: the owner's decision on those four, then one plan per category in the spec's order.

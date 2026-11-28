@@ -2,6 +2,9 @@ import type { Router } from "express";
 import type pg from "pg";
 import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
+import { fixed as csrfAutoPostFixed } from "./csrf-auto-post/fixed.ts";
+import { naive as csrfAutoPostNaive } from "./csrf-auto-post/naive.ts";
+import { vulnerable as csrfAutoPostVulnerable } from "./csrf-auto-post/vulnerable.ts";
 import { fixed as csrfGetFixed } from "./csrf-get/fixed.ts";
 import { naive as csrfGetNaive } from "./csrf-get/naive.ts";
 import { vulnerable as csrfGetVulnerable } from "./csrf-get/vulnerable.ts";
@@ -49,4 +52,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "forced-browsing": { vulnerable: forcedVulnerable, naive: forcedNaive, fixed: forcedFixed },
   "mass-assignment": { vulnerable: massVulnerable, naive: massNaive, fixed: massFixed },
   "csrf-get": { vulnerable: csrfGetVulnerable, naive: csrfGetNaive, fixed: csrfGetFixed },
+  "csrf-auto-post": { vulnerable: csrfAutoPostVulnerable, naive: csrfAutoPostNaive, fixed: csrfAutoPostFixed },
 };

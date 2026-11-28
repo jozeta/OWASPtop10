@@ -46,12 +46,13 @@ export async function loadSettings(ctx: PortalDeps, customerId: number): Promise
 
 /**
  * The Account page: one line per section, each followed by that section's form when the mode gives
- * one. `message` is shown on top: an error when `status` is 400 or more, otherwise a notice.
+ * one. `message` is shown on top: an error when `status` is 400 or more, otherwise a notice. `csrf` puts
+ * the session's token on `<main data-csrf>`, for a script that sends it in a header.
  */
 export function accountPage(
   nav: PortalNav,
   s: Settings,
-  parts: { einvoice?: Safe; refund?: Safe; sharing?: Safe; message?: string; status?: number },
+  parts: { einvoice?: Safe; refund?: Safe; sharing?: Safe; message?: string; status?: number; csrf?: string },
 ): string {
   const error = (parts.status ?? 200) >= 400;
   const shared = s.sharedWithMe.map((o) => `${o.fullName} (${o.invoices} ${o.invoices === 1 ? "invoice" : "invoices"})`).join(", ");
@@ -65,6 +66,7 @@ ${parts.message ? (error ? html`<p class="alert" role="alert">${parts.message}</
 <section class="setting" aria-label="Refunds"><p>Refunds go to ${s.refundIban}.</p>${parts.refund ?? ""}</section>
 <section class="setting" aria-label="Sharing"><p>People who can see your invoices: ${s.delegates.length ? s.delegates.join(", ") : "nobody"}.</p>${parts.sharing ?? ""}</section>
 ${shared ? html`<p class="muted small shared">Shared with you: ${shared}</p>` : ""}`,
+    parts.csrf === undefined ? {} : { csrf: parts.csrf },
   );
 }
 

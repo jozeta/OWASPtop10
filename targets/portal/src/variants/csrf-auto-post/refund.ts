@@ -97,12 +97,13 @@ const wantsJson = (req: Request): boolean => Boolean(req.is("application/json"))
 export function refundRouter(deps: PortalDeps, opts: RefundOptions): Router {
   const p = createPortal(deps, { links: [{ href: "/account", label: "Account" }] });
 
+  /** The Account page; a refusal's copy (`message`) never carries the session's token. */
   const account = async (req: Request, user: SessionUser, message?: string, status = 200): Promise<string> => {
     const s = await loadSettings(deps, user.id);
     return accountPage(p.nav(req), s, {
       refund: refundForm(p.base, s.refundIban, opts.script),
       ...(message ? { message, status } : {}),
-      ...(opts.token ? { csrf: user.csrf } : {}),
+      ...(opts.token && !message ? { csrf: user.csrf } : {}),
     });
   };
 

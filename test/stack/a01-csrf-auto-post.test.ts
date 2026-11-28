@@ -148,10 +148,18 @@ test("fixed: the wrong type is 415, a missing token or a foreign origin is 403, 
     [jsonBody(ATTACKER_IBAN), { cookie, "content-type": "application/json", "x-csrf-token": token }, 403, /This request came from another site\./, "no Origin"],
   ];
   for (const [body, headers, status, message, label] of refusals) {
-    const r = await post(url, body, headers);
-    assert.equal(r.status, status, `${label}: ${r.text}`);
-    assert.match(r.text, message, label);
-    assert.equal(await eriks(), ERIKS_IBAN, label);
+    const cur = await cursor();
+    try {
+      const r = await post(url, body, headers);
+      assert.equal(r.status, status, `${label}: ${r.text}`);
+      assert.match(r.text, message, label);
+      // A refused form gets the Account page back, but never the session's token.
+      assert.doesNotMatch(r.text, /data-csrf=|[0-9a-f]{64}/, `${label}: no token in the refusal`);
+      assert.equal(await eriks(), ERIKS_IBAN, label);
+      if (status === 415) await eventAfter(cur, "fixed", "note", (d) => d === `content-type: ${headers["content-type"]} → 415`);
+    } finally {
+      cur.close();
+    }
   }
   // Another session's token is not Erik's.
   const anna = await portalSignIn(base("fixed"), "anna.berg", "midsommar-pole-7");
@@ -217,8 +225,13 @@ test("every mode: the Account page's own refund form; a bad IBAN is a 400; no se
     }
     await assertAccountShows(mode, cookie, "SE00 1111 2222 3333 4444 0000");
 
-    const none = await post(url, body(ATTACKER_IBAN), { ...own, cookie: "" });
-    assert.ok(none.status === 303 || none.status === 401, `${mode}: ${none.status}`);
+    // No session: a form goes to the sign-in page, a JSON request gets a 401 it can read.
+    const noForm = await post(url, formBody(ATTACKER_IBAN), { origin: ORIGINS.portal, "content-type": FORM });
+    assert.equal(noForm.status, 303, `${mode} form: ${noForm.text}`);
+    assert.equal(noForm.location, `/v/${ID}/${mode}/login`, mode);
+    const noJson = await post(url, jsonBody(ATTACKER_IBAN), { origin: ORIGINS.portal, "content-type": "application/json", accept: "application/json" });
+    assert.equal(noJson.status, 401, `${mode} JSON: ${noJson.text}`);
+    assert.deepEqual(JSON.parse(noJson.text), { error: "Sign in first." }, mode);
     const script = await fetch(`${base(mode)}/refund.js`);
     assert.equal(script.status, mode === "vulnerable" ? 404 : 200, mode);
   }

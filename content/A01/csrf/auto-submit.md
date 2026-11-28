@@ -180,16 +180,17 @@ the request came from and that it carries the session's token:
 
 ```ts
 parsers: [express.json({ limit: "2kb" })],
-if (!req.is("application/json")) return { status: 415, error: REFUND_MESSAGES.sendJson };
+if (!isJson(req, d)) return { status: 415, error: REFUND_MESSAGES.sendJson };
 if (!checkOrigin(req, d)) return { status: 403, error: REFUND_MESSAGES.foreign };
 if (!sameToken(req.get("x-csrf-token") ?? "", user.csrf)) return { status: 403, error: REFUND_MESSAGES.expired };
 ```
 
-- **A strict content type.** A form can only send urlencoded, multipart or `text/plain`. Another
-  origin can send `Content-Type: application/json` (or a custom header such as `X-CSRF-Token`) only
-  with `fetch`, and the browser then sends a CORS *preflight* first. The portal never answers one with
-  permission, so the real request is never sent. CORS works per origin, so this holds for a same-site
-  page on another port too.
+- **A strict content type.** `isJson` accepts only `application/json` (and writes the refused type to
+  the trace). A form can only send urlencoded, multipart or `text/plain`. Another origin can send
+  `Content-Type: application/json` (or a custom header such as `X-CSRF-Token`) only with `fetch`,
+  and the browser then sends a CORS *preflight* first. The portal never answers one with permission,
+  so the real request is never sent. CORS works per origin, so this holds for a same-site page on
+  another port too.
 - **The exact Origin.** `checkOrigin` requires `Origin: http://127.0.0.1:8082`; browsers send `Origin`
   on every POST, and a missing one is refused.
 - **A token.** `refund.js` reads the session's token from `<main data-csrf>` and sends it as

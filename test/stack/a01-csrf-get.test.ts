@@ -158,14 +158,19 @@ test("fixed: GET changes nothing, a POST without the token or from another origi
     [{ email: ATTACKER_EMAIL, csrf: token }, { cookie }, /This request did not come from the portal\./, "no Origin"],
   ];
   for (const [fields, headers, message, label] of refusals) {
+    // One stream per refusal: closed as soon as it is checked, not only by afterEach.
     const cur = await cursor();
-    const r = await post(url, fields, headers);
-    assert.equal(r.status, 403, `${label}: ${r.text}`);
-    assert.match(r.text, message, label);
-    assert.match(r.text, /<h1>Account<\/h1>/, label);
-    assert.equal(await eriks(), ERIKS_EMAIL, label);
-    const origin = headers["origin"] ?? "none";
-    await eventAfter(cur, "fixed", "note", (d) => d === `origin: ${origin} → ${origin === ORIGINS.portal ? "allowed" : "refused"}`);
+    try {
+      const r = await post(url, fields, headers);
+      assert.equal(r.status, 403, `${label}: ${r.text}`);
+      assert.match(r.text, message, label);
+      assert.match(r.text, /<h1>Account<\/h1>/, label);
+      assert.equal(await eriks(), ERIKS_EMAIL, label);
+      const origin = headers["origin"] ?? "none";
+      await eventAfter(cur, "fixed", "note", (d) => d === `origin: ${origin} → ${origin === ORIGINS.portal ? "allowed" : "refused"}`);
+    } finally {
+      cur.close();
+    }
   }
   // Another session's token is not Erik's.
   const other = await portalSignIn(base("fixed"), "anna.berg", "midsommar-pole-7");

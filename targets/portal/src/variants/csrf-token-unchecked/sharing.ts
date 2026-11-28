@@ -133,7 +133,7 @@ export function sharingRouter(deps: PortalDeps, check: CheckToken): Router {
 ${
   owners.length
     ? owners.map((o, i) => html`<h2 class="owner">${o.full_name} shares ${plural(Number(o.invoices))} with you</h2>
-${invoicesTable(lists[i]!.rows, {})}`)
+${invoicesTable(lists[i]!.rows, {})}${Number(o.invoices) > INVOICES_SHOWN ? html`<p class="muted small">Latest ${INVOICES_SHOWN} of ${plural(Number(o.invoices))}</p>` : ""}`)
     : html`<p class="muted">Nobody shares their invoices with you yet.</p>`
 }`,
       ),

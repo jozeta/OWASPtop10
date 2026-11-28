@@ -121,6 +121,40 @@ test("naive: a wrong token is refused", { timeout: 90_000 }, async () => {
   await assertAnnaSees("naive", false);
 });
 
+test("naive: an empty token field is a sent token, and refused", async () => {
+  const cookie = await erik("naive");
+  const cur = await cursor();
+  const r = await post(`${base("naive")}/account/sharing`, { username: "anna.berg", csrf: "" }, { cookie, origin: ORIGINS.collector });
+  assert.equal(r.status, 403, r.text);
+  assert.match(r.text, EXPIRED);
+  assertNoToken(r.text, "naive empty token");
+  assert.equal(await allDelegates(), 0);
+  await eventAfter(cur, "naive", "note", (d) => d === "csrf field: sent → refused");
+});
+
+test("Shared with you: an owner with more invoices than the list shows says how many it leaves out", async () => {
+  // Five more invoices for Erik (eight in all), removed again whatever happens.
+  const extra = [1, 2, 3, 4, 5].map((i) => `NV-TEST-000${i}`);
+  await portalSql(`INSERT INTO invoices (customer_id, number, description, amount_sek, status, issued, due) VALUES ${extra.map((n) => `(2, '${n}', 'Test item', 100, 'paid', '2021-08-01', '2021-09-01')`).join(", ")}`);
+  try {
+    await portalSql("INSERT INTO delegates (owner_id, delegate_id) VALUES (2, 3)");
+    const page = await getPage(`${base("fixed")}/shared`, await anna("fixed"));
+    assert.equal(page.status, 200, page.location);
+    assert.ok(page.text.includes('<h2 class="owner">Erik Lund shares 8 invoices with you</h2>'), page.text);
+    assert.equal(page.text.match(/<tr>/g)?.length ?? 0, 7, "a header row and the latest six");
+    assert.match(page.text, /<p class="muted small">Latest 6 of 8 invoices<\/p>/);
+  } finally {
+    await portalSql(`DELETE FROM invoices WHERE number IN (${extra.map((n) => `'${n}'`).join(", ")})`);
+  }
+});
+
+test("Shared with you: an owner with no more invoices than the list shows has no count line", async () => {
+  await portalSql("INSERT INTO delegates (owner_id, delegate_id) VALUES (2, 3)");
+  const page = await getPage(`${base("fixed")}/shared`, await anna("fixed"));
+  assert.ok(page.text.includes(SHARED_HEADING), page.text);
+  assert.doesNotMatch(page.text, /Latest \d+ of/);
+});
+
 test("naive: no token field is accepted", { timeout: 90_000 }, async () => {
   const cookie = await erik("naive");
   const cur = await cursor();

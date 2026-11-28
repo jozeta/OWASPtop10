@@ -69,6 +69,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
 - `test/unit`, `test/containment`, `test/stack`, `test/browser` (the four tiers), `test/fixtures`.
 - `vendor/`: Låda Glass and the self-hosted Source Serif 4 font.
 - `docs/screenshots/`: README images (1280 px, light theme), retaken from a running stack.
+- `docs/backlog.md`: known open items and decisions due before later lessons. Check it before
+  planning a category; remove items when they're done.
 
 ## Network layout (docker-compose.yml)
 

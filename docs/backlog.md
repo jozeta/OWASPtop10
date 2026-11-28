@@ -1,0 +1,93 @@
+# Backlog
+
+Known open items left after the 0.2.0 foundation. None of them blocks presenting the current
+lesson. Remove an item when it is done; add new ones under the matching heading.
+
+## Decide before the XSS lessons
+
+- **Per-host names for the targets.** Every `127.0.0.1` port shares one cookie jar, so the cookies
+  of other local apps reach the targets. Decide whether targets get their own names
+  (`*.nordvik.localhost`) before the cookie-theft variants. Until then the README says to present
+  from a dedicated browser profile.
+- **`allow-modals` on the Victim frame.** The sandbox currently blocks `alert()`, which classic XSS
+  proofs use. Decide whether to allow modals or have the payloads show proof differently.
+
+## Owner checks
+
+- **Leaving the attacker terminal by keyboard.** The pane's hint says F6 works, but that hasn't
+  been tested. Try ⌘L and F6 by hand. If neither works, change the hint to "click outside it", and
+  later add an exit chord sent from the terminal page with `postMessage` (WCAG 2.1.2).
+- **First nightly `stack.yml` run on GitHub.** Its Linux-only parts have never run on a GitHub x86
+  runner: the Docker socket group (`DOCKER_SOCKET_GID`) and blocking host access through the bridge
+  gateway. They need a remote to run.
+- **`/security-review`.** It needs a GitHub remote, so a substitute review ran instead. Run the real
+  one once the remote exists.
+
+## Presenter
+
+- **The trace stream (SSE):**
+  - It sends its headers only with the first event. Call `flushHeaders()` or send a comment at
+    once, and add a heartbeat.
+  - It doesn't apply backpressure.
+- **Trace rows after a Reset.** Other open tabs keep their old trace rows until they reload.
+- **Health check.** The variant page waits for a full health check on every click. Probe only the
+  variant's target, or cache the result.
+- **Error text.** The bodies of 502 responses and the resetter's engine error text can reach the
+  browser. Send a generic message to the browser and log the details on the server.
+- **Trace intake.** It looks up the catalogue on every request. Build a `Map` once.
+- **The `/js` mount** serves the whole client import graph. Add a guard comment or a lint rule so
+  nothing server-only gets imported there.
+- **Accessibility semantics:**
+  - `role="log"` on the trace `<ol>` overrides the list semantics. Wrap the list in a `div` that
+    carries the role.
+  - The Reset confirmation keeps `role="alertdialog"` on a non-modal disclosure. Use a plain
+    region, or make it a real modal.
+- **Code comments.** The comments about `Origin: null` overstate the risk. Reword them.
+- **Layout:**
+  - The tablet breakpoint between 520 and 899 px.
+  - The hero lines as block spans, to match the mockup's rhythm.
+  - The last row of the category grid comes out ragged.
+  - The "where it runs" labels are CSS `content`. Move them into the markup.
+
+## Content parsing and rendering
+
+- **`SAFE_HREF` allows protocol-relative `//host` links.** Lesson content is trusted, but tighten it
+  anyway.
+- **Silent losses:**
+  - An unclosed fence drops its command without an error.
+  - Text before the first `##` heading is thrown away.
+- **Front matter:** duplicate and unknown keys are accepted, and so are duplicate or empty `modes`
+  entries.
+- **Test gaps:** links, images, `~~~` fences and CRLF line endings.
+- **`diff.ts`:** it matches file names by prefix and doesn't handle CRLF.
+
+## Stack and images
+
+- **The presenter and portal images install every workspace's dependencies.** Install only their
+  own (`-w presenter`, `-w portal`).
+- **The portal image is missing trace support.** It drops `TRACE_ENDPOINT` and doesn't copy
+  `packages/trace`. The first portal variant needs both.
+- **Target CSS** is copied into all three targets and carries unused rules.
+- **`keys.py`:**
+  - It is single-threaded and has no socket timeout.
+  - A lone surrogate or a `RecursionError` produces a traceback.
+  - Its bind check is a denylist (`0`, `0.0`, `localhost`). Make it an allowlist.
+  - If it dies, the container keeps running instead of failing fast.
+  - `HEAD` requests get a body.
+- **The resetter's `{all: true}`** also starts containers that were stopped on purpose.
+
+## Tests
+
+- **Shared tmux pane.** Stack tests on it wait with fixed sleeps, which risks flakiness. Poll for
+  the expected output instead.
+- **Reset browser test.** It doesn't prove the victim is healthy afterwards.
+- **R9 (the resetter's project filter)** has no live regression test.
+- **Missing assertions:**
+  - The static nginx assertions also accept commented-out lines.
+  - The socket check misses binds of `/` and `/var/lib/docker`.
+  - `tmpfs` isn't asserted.
+- **CI:** `stack.yml` doesn't upload `playwright-report` as an artifact.
+- **Smaller test gaps:**
+  - the home page test doesn't assert the products;
+  - the origin tests lack trailing-slash and case variants;
+  - `readTrace` doesn't check `res.ok`.

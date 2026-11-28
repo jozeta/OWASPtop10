@@ -11,5 +11,10 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: process.env["CI"] ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL: ORIGINS.presenter, trace: "retain-on-failure" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // Chromium runs everything but the Firefox file; Firefox runs only Reset and Send (CR1: Firefox
+  // sends `Origin: null` on same-origin POSTs under a no-referrer policy).
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: /firefox\.spec\.ts$/ },
+    { name: "firefox", use: { ...devices["Desktop Firefox"] }, testMatch: /firefox\.spec\.ts$/ },
+  ],
 });

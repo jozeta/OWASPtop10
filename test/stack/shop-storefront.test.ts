@@ -23,3 +23,10 @@ test("the Customers page lists the first 8 and says how many there are", async (
   assert.match(page.text, /Showing 8 of 10 customers/);
   assert.doesNotMatch(page.text, /zz\.extra1/);
 });
+
+test("the XSS seeds: six reviews, three support messages, ids from 1001 up", async () => {
+  assert.equal((await shopSql("SELECT COUNT(*) FROM reviews WHERE id < 1001")).trim(), "6");
+  assert.equal((await shopSql("SELECT COUNT(*) FROM support_messages WHERE id < 1001")).trim(), "3");
+  assert.ok(Number((await shopSql("SELECT AUTO_INCREMENT FROM information_schema.tables WHERE table_schema = database() AND table_name = 'reviews'")).trim()) >= 1001);
+  assert.match(await shopSql("SELECT nickname FROM reviews WHERE product_id = 2 ORDER BY id"), /Sofia N\.\nLars/);
+});

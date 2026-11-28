@@ -1,0 +1,104 @@
+import { expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { ORIGINS, collectorLog } from "../stack/helpers.ts";
+
+/**
+ * A case plays its steps in the Victim frame (type into fields, press a button, open an address,
+ * open a crafted link or have the victim bot act), then checks the landing page, the attacker's
+ * collector, and that no page along the way needs scrolling at the two stage sizes.
+ */
+export interface Case {
+  variant: string;
+  target: "shop" | "portal";
+  mode: "vulnerable" | "naive" | "fixed";
+  /** Each step runs in the Victim frame: fill fields (by name), click a submit control, or go to a path. */
+  steps: Step[];
+  landing: { selector: string; text: RegExp };
+  /** Selectors that must not exist in the frame once the steps are done. */
+  absent?: string[];
+  /** What the attacker's collector must (`matches`, each within 5 s) or must not (`none`) have logged. */
+  collector?: { matches?: RegExp[]; none?: RegExp };
+  /** Rows a paged result may put on any page: each text must show up somewhere across the steps' `selector` text. */
+  across?: { selector: string; texts: RegExp[] };
+}
+
+export type Shows = { selector: string; text: RegExp };
+
+/** The ways a step acts besides filling fields. */
+interface Actions {
+  /** Fields typed key by key (`pressSequentially`, then Tab), for pages that listen to keydown. */
+  type?: Record<string, string>;
+  /** Click the n-th `[data-open-victim]` on the presenter page (a crafted link in the lesson text). */
+  openLink?: number;
+  /** Click the n-th `[data-run-victim]`, then wait for its status to read "Done". */
+  runVictim?: number;
+}
+
+/** A step that loads a page (`submit`, `goto` or `openLink`) must say what the page shows, so the fit check never runs on the old page. */
+export type Step = { fill?: Record<string, string> } & Actions &
+  (
+    | { submit?: undefined; goto?: undefined; shows?: Shows }
+    | { submit: string; goto?: string; shows: Shows }
+    | { submit?: string; goto: string; shows: Shows }
+  );
+
+/** Plays one case in the Victim frame: its mode's entry page, then every step, checking each page fits. */
+export async function play(page: Page, c: Case): Promise<void> {
+  await page.goto(`/v/${c.variant}?step=2`);
+  // The panel is sticky: scroll it fully into view, as the presenter does on the Demo step.
+  await page.evaluate(() => window.scrollTo(0, document.querySelector(".victim-panel")!.getBoundingClientRect().top + window.scrollY - 16));
+  const iframe = page.locator("iframe[data-victim]");
+  const frame = page.frameLocator("iframe[data-victim]");
+  const overflow = () => frame.locator("html").evaluate((el) => el.scrollHeight - el.clientHeight);
+  const origin = ORIGINS[c.target];
+  const modeBase = `${origin}/v/${c.variant}/${c.mode}/`;
+  const logBefore = c.collector ? (await collectorLog()).length : 0;
+
+  // The page opens on Vulnerable's entry; switch the frame to this case's mode, same entry page.
+  const opened = (await iframe.getAttribute("src")) ?? "";
+  const entry = opened.split("/vulnerable/")[1] ?? "";
+  await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), `${modeBase}${entry}`);
+  // The frame is on this mode's entry page: it must say so, and fit, before the first step.
+  await expect(page.locator("[data-victim-address]")).toHaveText(`${modeBase}${entry}`);
+  await expect(frame.locator("main")).toBeVisible();
+  expect(await overflow(), "the entry page fits the pane").toBeLessThanOrEqual(0);
+  let seen = "";
+  for (const [i, step] of c.steps.entries()) {
+    if (step.goto !== undefined) {
+      await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), new URL(step.goto, modeBase).href);
+      await expect(page.locator("[data-victim-address]")).toHaveText(new URL(step.goto, modeBase).href);
+    }
+    for (const [name, value] of Object.entries(step.fill ?? {})) await frame.locator(`[name=${name}]`).fill(value);
+    for (const [name, value] of Object.entries(step.type ?? {})) {
+      const field = frame.locator(`[name=${name}]`);
+      await field.pressSequentially(value);
+      await field.press("Tab");
+    }
+    if (step.submit !== undefined) await frame.locator(step.submit).first().click();
+    if (step.openLink !== undefined) await page.locator("[data-open-victim]").nth(step.openLink).click();
+    if (step.runVictim !== undefined) {
+      await page.locator("[data-run-victim]").nth(step.runVictim).click();
+      await expect(page.locator("[data-run-status]").nth(step.runVictim)).toHaveText(/^Done/, { timeout: 60_000 });
+    }
+    // Every page a step reaches is checked, not only the last one.
+    if (step.shows) await expect(frame.locator(step.shows.selector).first()).toContainText(step.shows.text);
+    if (c.across) seen += (await frame.locator(c.across.selector).first().innerText()) + "\n";
+    expect(await overflow(), `step ${i + 1} fits the pane`).toBeLessThanOrEqual(0);
+  }
+  for (const t of c.across?.texts ?? []) expect(seen, `${t} shows up across the pages`).toMatch(t);
+  await expect(frame.locator(c.landing.selector).first()).toContainText(c.landing.text);
+  for (const selector of c.absent ?? []) await expect(frame.locator(selector), `${selector} is absent`).toHaveCount(0);
+  expect(await overflow(), "the landing page fits the pane").toBeLessThanOrEqual(0);
+
+  if (c.collector) {
+    const newLines = async () => {
+      const log = await collectorLog();
+      return log.length >= logBefore ? log.slice(logBefore) : log;
+    };
+    for (const m of c.collector.matches ?? []) await expect.poll(newLines, { timeout: 5_000, message: `the collector logged ${m}` }).toMatch(m);
+    if (c.collector.none) {
+      await page.waitForTimeout(2_000);
+      expect(await newLines(), "the collector logged nothing it should not").not.toMatch(c.collector.none);
+    }
+  }
+}

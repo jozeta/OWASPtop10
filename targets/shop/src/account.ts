@@ -17,6 +17,8 @@ export interface AccountContext {
   base: string;
   /** The header's navigation for a request (adds a lesson's links); defaults to base and user. */
   nav?: (req: Request) => ShopNav;
+  /** The session cookie's attributes, so signing out clears the cookie that was set. */
+  cookie?: { httpOnly: boolean };
 }
 
 /** The current user, or a redirect to sign in. */
@@ -88,7 +90,7 @@ export function mountAccount(router: Router, ctx: AccountContext): void {
 
   router.post("/logout", (req, res) => {
     ctx.sessions.destroy(tokenOf(req));
-    clearSessionCookie(res, `${base}/`);
+    clearSessionCookie(res, `${base}/`, ctx.cookie);
     res.redirect(303, "login");
   });
 }

@@ -51,12 +51,17 @@ export function tokenOf(req: Request): string | undefined {
 }
 
 /** Cookie attributes shared by setting and clearing it: scoped to one mode's path, so modes never share a login. */
-const attributes = (path: string) => ({ path, httpOnly: true, sameSite: "lax" as const });
+const attributes = (path: string, httpOnly: boolean) => ({ path, httpOnly, sameSite: "lax" as const });
 
-export function setSessionCookie(res: Response, path: string, token: string): void {
-  res.cookie(SESSION_COOKIE, token, attributes(path));
+export interface CookieOptions {
+  /** Default `true`. Only a lesson about cookie theft turns it off. */
+  httpOnly: boolean;
 }
 
-export function clearSessionCookie(res: Response, path: string): void {
-  res.clearCookie(SESSION_COOKIE, attributes(path));
+export function setSessionCookie(res: Response, path: string, token: string, opts: CookieOptions = { httpOnly: true }): void {
+  res.cookie(SESSION_COOKIE, token, attributes(path, opts.httpOnly));
+}
+
+export function clearSessionCookie(res: Response, path: string, opts: CookieOptions = { httpOnly: true }): void {
+  res.clearCookie(SESSION_COOKIE, attributes(path, opts.httpOnly));
 }

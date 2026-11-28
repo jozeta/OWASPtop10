@@ -82,3 +82,35 @@ INSERT INTO orders (user_id, placed_at, status, items, total_sek) VALUES
   (7, '2026-11-25 12:12:00', 'Paid',      2, 828),
   (2, '2026-11-26 20:31:00', 'Paid',      1, 449),
   (8, '2026-11-27 09:09:00', 'Paid',      3, 2016);
+
+-- Product reviews and support messages: the XSS lessons post here. Seed rows are ids below 1001;
+-- anything a demo adds gets 1001 and up, so a demo's rows can be told apart and removed.
+CREATE TABLE IF NOT EXISTS reviews (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  product_id INT NOT NULL,
+  nickname VARCHAR(255) NOT NULL,
+  body TEXT NOT NULL,
+  stars TINYINT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) AUTO_INCREMENT = 1001;
+
+INSERT INTO reviews (id, product_id, nickname, body, stars, created_at) VALUES
+  (1, 1, 'Maja E.',  'Sturdy, and it smells of linseed oil in a good way.', 5, '2026-10-12 18:20:00'),
+  (2, 1, 'Nils',     'Good size for bread and cheese.',                      4, '2026-11-02 09:05:00'),
+  (3, 2, 'Sofia N.', 'Warm enough for the cabin in January.',                5, '2026-10-28 20:14:00'),
+  (4, 2, 'Lars',     'Lovely colour, a little itchy at first.',             4, '2026-11-09 11:47:00'),
+  (5, 3, 'Ida',      'Smaller than I thought, but very cute.',              4, '2026-10-30 15:33:00'),
+  (6, 3, 'Anna B.',  'A perfect gift for my grandmother.',                  5, '2026-11-14 08:58:00');
+
+CREATE TABLE IF NOT EXISTS support_messages (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  topic VARCHAR(16) NOT NULL,
+  order_no VARCHAR(16) NULL,
+  body TEXT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) AUTO_INCREMENT = 1001;
+
+INSERT INTO support_messages (id, topic, order_no, body, created_at) VALUES
+  (1, 'Order',    '10014', 'Where is my order? It says shipped since Monday.', '2026-11-26 09:12:00'),
+  (2, 'Delivery', NULL,    'Can I change the delivery address?',               '2026-11-26 14:40:00'),
+  (3, 'Other',    NULL,    'Do you ship to Åland?',                            '2026-11-27 10:03:00');

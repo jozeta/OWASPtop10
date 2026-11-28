@@ -84,6 +84,31 @@ button.secondary { background: transparent; color: var(--ink); border: 1px solid
 .muted-cell { color: var(--muted); }
 .pager { display: flex; align-items: center; gap: .8rem; }
 
+/* ---- pages the XSS lessons build on: compact, 36 px controls, fit the Victim pane ---------------- */
+select { min-height: 2.25rem; padding: .2rem .5rem; border: 1px solid #c9cfcb; border-radius: .4rem; background: var(--card); color: var(--ink); font: inherit; }
+.notice { margin: 0 0 .5rem; padding: .35rem .7rem; border-radius: .4rem; background: #e8eef8; color: #2c4f86; }
+.stock { margin: 0 0 .3rem; color: #1d6b3a; font-size: .85rem; font-weight: 600; }
+.reviews { list-style: none; margin: 0 0 .5rem; padding: 0; }
+.reviews li { padding: .15rem 0; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .88rem; }
+.review-form { display: flex; flex-wrap: wrap; align-items: end; gap: .35rem .6rem; }
+.review-form label { display: grid; gap: .1rem; font-size: .8rem; color: var(--muted); }
+.review-form input, .review-form select, .review-form button { min-height: 2.25rem; }
+.review-form input[name=nickname] { width: 8rem; }
+.review-form input[name=review] { width: 14rem; }
+.stores-near { margin: .4rem 0 .2rem; min-height: 1.2rem; }
+.store-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(3, auto); gap: 0 1rem; }
+.store-list li { padding: .2rem 0; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox { table-layout: fixed; }
+.inbox th:nth-child(1), .inbox td:nth-child(1) { width: 5.5rem; }
+.inbox th:nth-child(2), .inbox td:nth-child(2) { width: 5rem; }
+.inbox th:nth-child(3), .inbox td:nth-child(3) { width: 6.5rem; }
+.inbox td { padding: .18rem .55rem; }
+.gift-card { display: grid; gap: .1rem; max-width: 22rem; padding: .6rem .9rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--soft); }
+.gift-card p { margin: 0; }
+.gift-to { font-weight: 650; }
+.gift-note { color: var(--muted); }
+.gift-amount { color: var(--accent); font-weight: 650; }
+
 /* ---- tables ---------------------------------------------------------------------------------- */
 table { width: 100%; border-collapse: collapse; font-size: .85rem; }
 th, td { text-align: left; padding: .2rem .55rem; border-bottom: 1px solid var(--line); line-height: 1.35; }

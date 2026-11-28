@@ -9,7 +9,7 @@ import { createSessions, setSessionCookie, tokenOf } from "./session.ts";
 import type { Sessions } from "./session.ts";
 import type { ShopDeps } from "./variants/index.ts";
 import { FIELD_SECRET, FIELD_USER, loginPage } from "./views.ts";
-import type { ShopNav } from "./views.ts";
+import type { Safe, ShopNav } from "./views.ts";
 
 export interface LoginAttempt {
   username: string;
@@ -32,6 +32,14 @@ export interface StorefrontOptions {
   authenticate?: Authenticate;
   /** Extra header links between Shop and Sign in. */
   links?: Array<{ href: string; label: string }>;
+  /** A Content-Security-Policy for every page of this mode (the first middleware); default: the shop-wide one. */
+  csp?: string;
+  /** The session cookie's attributes; `httpOnly` defaults to `true`, and clearing uses the same ones. */
+  cookie?: { httpOnly: boolean };
+  /** A notice shown above the sign-in form (the view must already be escaped markup). */
+  loginNotice?: (req: Request) => Safe | undefined;
+  /** Extra back-office entries (a lesson's Support inbox), after the standard ones. */
+  officeLinks?: Array<{ href: string; label: string }>;
 }
 
 type Row = { id: number; username: string; role: string };
@@ -58,13 +66,28 @@ export function createStorefront(deps: ShopDeps, opts: StorefrontOptions = {}): 
   const base = `/v/${deps.variant}/${deps.mode}`;
   const sessions = createSessions();
   const authenticate = opts.authenticate ?? safeAuthenticate;
+  const cookie = opts.cookie ?? { httpOnly: true };
+  const prefixed = (links: Array<{ href: string; label: string }>) => links.map((l) => ({ href: `${base}${l.href}`, label: l.label }));
   const nav = (req: Request): ShopNav => {
     const user = sessions.get(tokenOf(req))?.username;
-    return { base, ...(user ? { user } : {}), ...(opts.links ? { links: opts.links.map((l) => ({ href: `${base}${l.href}`, label: l.label })) } : {}) };
+    return {
+      base,
+      ...(user ? { user } : {}),
+      ...(opts.links ? { links: prefixed(opts.links) } : {}),
+      ...(opts.officeLinks ? { officeLinks: prefixed(opts.officeLinks) } : {}),
+    };
   };
 
+  if (opts.csp !== undefined) {
+    const csp = opts.csp;
+    router.use((_req, res, next) => {
+      res.setHeader("Content-Security-Policy", csp);
+      next();
+    });
+  }
+
   router.get("/login", (req, res) => {
-    res.type("html").send(loginPage(nav(req)));
+    res.type("html").send(loginPage(nav(req), undefined, opts.loginNotice?.(req)));
   });
   router.post("/login", async (req, res) => {
     // The form fields are named `customer` and `secret`, not username/password: password managers
@@ -74,7 +97,7 @@ export function createStorefront(deps: ShopDeps, opts: StorefrontOptions = {}): 
     try {
       const result = await authenticate(deps.db, attempt, deps);
       if (result.kind === "user") {
-        setSessionCookie(res, `${base}/`, sessions.create({ id: result.id, username: result.username, role: result.role }));
+        setSessionCookie(res, `${base}/`, sessions.create({ id: result.id, username: result.username, role: result.role }), cookie);
         res.redirect(303, result.role === "admin" ? "admin" : "account");
         return;
       }
@@ -83,8 +106,8 @@ export function createStorefront(deps: ShopDeps, opts: StorefrontOptions = {}): 
       deps.trace({ variant: deps.variant, mode: deps.mode, kind: "note", detail: `database error: ${(err as Error).message}` });
       message = "Something went wrong. Please try again.";
     }
-    res.type("html").send(loginPage(nav(req), message));
+    res.type("html").send(loginPage(nav(req), message, opts.loginNotice?.(req)));
   });
-  mountAccount(router, { db: deps.db, sessions, base, nav });
+  mountAccount(router, { db: deps.db, sessions, base, nav, cookie });
   return { router, sessions, base, nav };
 }

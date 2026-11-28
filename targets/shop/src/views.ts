@@ -60,6 +60,8 @@ export interface ShopNav {
   user?: string;
   /** Extra header links (a lesson's own pages), shown between Shop and Sign in. */
   links?: Array<{ href: string; label: string }>;
+  /** Extra back-office entries (hrefs include the base), after Customers. */
+  officeLinks?: Array<{ href: string; label: string }>;
 }
 
 function storefront(title: string, nav: ShopNav, body: Safe): string {
@@ -108,11 +110,12 @@ export const FIELD_USER = "customer";
 export const FIELD_SECRET = "secret";
 const QUIET = new Safe('autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other"');
 
-export const loginPage = (nav: ShopNav, message?: string): string =>
+export const loginPage = (nav: ShopNav, message?: string, notice?: Safe): string =>
   storefront(
     "Sign in",
     nav,
     html`<h1>Sign in to your account</h1>
+${notice ? html`<p class="notice" role="status">${notice}</p>` : ""}
 ${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="muted">Track your orders and check out faster.</p>`}
 <form method="post" action="login" class="stack-form" autocomplete="off">
 <label>Username<input name="${FIELD_USER}" ${QUIET} required></label>
@@ -139,8 +142,13 @@ export function resultsList(rows: Array<{ name: unknown; price_sek: unknown; des
 <p class="pager muted small"><span>Showing ${range} of ${total}</span>${nextHref ? html` <a href="${nextHref}">Next</a>` : ""}</p>`;
 }
 
-/** "Search": a one-field form and, below it, the results list or a message (plain text, escaped). */
-export const searchPage = (nav: ShopNav, q: string, content: Safe | string): string =>
+/**
+ * "Search": a one-field form and, below it, the results list or a message (plain text, escaped).
+ * An XSS lesson's mode passes `term`: the heading that repeats the search term and the script that
+ * follows it, both rendered by the mode itself (escaped or not). The input's `value` is escaped in
+ * every mode.
+ */
+export const searchPage = (nav: ShopNav, q: string, content: Safe | string, term?: { heading: Safe; script: Safe }): string =>
   storefront(
     "Search",
     nav,
@@ -148,7 +156,7 @@ export const searchPage = (nav: ShopNav, q: string, content: Safe | string): str
 <label>Search products<input name="q" value="${q}" ${QUIET}></label>
 <button type="submit">Search</button>
 </form>
-${content}`,
+${term?.heading ?? ""}${content}${term?.script ?? ""}`,
   );
 
 /** A plain page with a heading and one message (a refused or empty request, a confirmation). */
@@ -194,7 +202,7 @@ ${orders.length ? html`${ordersTable(orders.slice(0, RECENT_SHOWN), false)}${lat
 
 // ---- back office -------------------------------------------------------------------------------
 
-export type OfficeSection = "dashboard" | "orders" | "customers";
+export type OfficeSection = "dashboard" | "orders" | "customers" | "support";
 
 function office(title: string, section: OfficeSection, nav: ShopNav, user: { username: string; role: string }, body: Safe): string {
   const base = nav.base;
@@ -207,7 +215,9 @@ function office(title: string, section: OfficeSection, nav: ShopNav, user: { use
 <div class="who"><span class="greeting">Welcome back, ${user.username}</span><span class="role">${user.role}</span>
 <form method="post" action="${base}/logout"><button type="submit" class="secondary">Sign out</button></form></div>
 </header>
-<nav class="tabs" aria-label="Back office">${tab("dashboard", "/admin", "Dashboard")}${tab("orders", "/admin/orders", "Orders")}${tab("customers", "/admin/customers", "Customers")}${(nav.links ?? []).map((l) => html`<a href="${l.href}">${l.label}</a>`)}<a href="${base}/">View shop</a></nav>
+<nav class="tabs" aria-label="Back office">${tab("dashboard", "/admin", "Dashboard")}${tab("orders", "/admin/orders", "Orders")}${tab("customers", "/admin/customers", "Customers")}${(nav.links ?? []).map((l) => html`<a href="${l.href}">${l.label}</a>`)}${(nav.officeLinks ?? []).map(
+      (l) => html`<a href="${l.href}"${l.href === `${base}/admin/${section}` ? new Safe(' aria-current="page"') : ""}>${l.label}</a>`,
+    )}<a href="${base}/">View shop</a></nav>
 <main><h1 class="sr-only">${title}</h1>${body}</main>`,
   );
 }
@@ -414,3 +424,94 @@ export const productCards = (products: Array<{ name: unknown; price_sek: unknown
   html`<div class="grid">${products.slice(0, FEATURED).map(
     (p) => html`<article class="card"><h2 title="${String(p.name ?? "")}">${String(p.name ?? "")}</h2><span class="price">${sekOrText(p.price_sek)}</span></article>`,
   )}</div>${products.length > FEATURED ? html`<p class="muted small">Showing ${FEATURED} of ${products.length}</p>` : ""}`;
+
+// ---- pages the XSS lessons build on -------------------------------------------------------------
+// A lesson's mode renders the user-controlled parts (a review, a search heading, a gift card note)
+// itself, escaped or not, and passes them in as `Safe`. Everything else here is escaped as usual.
+
+export interface ProductDetail extends Product {
+  id?: number;
+}
+
+/** One product: name, price, "In stock", the reviews (rendered by the mode) and a review form. */
+export const productPage = (nav: ShopNav, product: ProductDetail, reviews: Safe[], formMessage?: string): string =>
+  storefront(
+    product.name,
+    nav,
+    html`<div class="head-row"><h1>${product.name}</h1><span class="price">${sek(product.price_sek)}</span></div>
+<p class="stock">In stock, ships in 2–3 days</p>
+<ul class="reviews">${reviews.map((r) => html`<li>${r}</li>`)}</ul>
+${formMessage ? html`<p class="muted small" role="status">${formMessage}</p>` : ""}
+<form method="post" action="${nav.base}/review" class="review-form" autocomplete="off">
+<input type="hidden" name="product" value="${product.id ?? ""}">
+<label>Nickname<input name="nickname" maxlength="24" ${QUIET} required></label>
+<label>Review<input name="review" ${QUIET} required></label>
+<label>Stars<select name="stars"><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
+<button type="submit">Post</button>
+</form>`,
+  );
+
+/** "Find a store": a city form (GET), a line for the result and an empty list the page's script fills. */
+export const storesPage = (nav: ShopNav, scriptSrc: string): string =>
+  storefront(
+    "Find a store",
+    nav,
+    html`<h1>Find a store</h1>
+<form method="get" action="stores" class="stack-form search-form" autocomplete="off">
+<label>City<input name="city" ${QUIET}></label>
+<button type="submit">Find</button>
+</form>
+<p class="stores-near muted small"></p>
+<ul class="store-list"></ul>
+<script src="${scriptSrc}" defer></script>`,
+  );
+
+/** "Contact support": topic, optional order number and message. */
+export const supportPage = (nav: ShopNav, message?: string): string =>
+  storefront(
+    "Contact support",
+    nav,
+    html`<h1>Contact support</h1>
+${message ? html`<p class="check-result check-free" role="status">${message}</p>` : ""}
+<form method="post" action="${nav.base}/support" class="stack-form compact-form" autocomplete="off">
+<label>Topic<select name="topic"><option>Order</option><option>Delivery</option><option>Other</option></select></label>
+<label>Order number (optional)<input name="order" maxlength="16" ${QUIET}></label>
+<label>Message<input name="message" ${QUIET} required></label>
+<button type="submit">Send</button>
+</form>`,
+  );
+
+export interface SupportRow {
+  topic: string;
+  order: string;
+  when: string;
+  /** Rendered by the mode: escaped or not. */
+  body: Safe;
+}
+
+/** The back office's Support inbox: the latest five messages as one-line rows. */
+export const SUPPORT_SHOWN = 5;
+
+export const supportInboxPage = (nav: ShopNav, user: { username: string; role: string }, rows: SupportRow[]): string =>
+  office(
+    "Support",
+    "support",
+    nav,
+    user,
+    html`<table class="inbox"><thead><tr><th scope="col">Topic</th><th scope="col">Order</th><th scope="col">Received</th><th scope="col">Message</th></tr></thead>
+<tbody>${rows.slice(0, SUPPORT_SHOWN).map(
+      (r) => html`<tr><td class="nowrap">${r.topic}</td><td class="nowrap">${r.order}</td><td class="nowrap">${r.when}</td><td class="cell-clip">${r.body}</td></tr>`,
+    )}</tbody></table>`,
+  );
+
+/** A gift card: who it is for, the note and the amount; `to` and `note` are rendered by the mode. */
+export const giftcardPage = (nav: ShopNav, card?: { to: Safe; note: Safe; amount: string }, message?: string): string =>
+  storefront(
+    "Gift card",
+    nav,
+    html`<h1>Nordvik gift card</h1>
+${message ? html`<p class="muted" role="status">${message}</p>` : ""}
+${card
+  ? html`<div class="gift-card"><p class="gift-to">${card.to}</p><p class="gift-note">${card.note}</p><p class="gift-amount">${card.amount}</p></div>`
+  : ""}`,
+  );

@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FEATURED, customersPage, dashboardPage, ordersPage, productCards, trackPage } from "../../targets/shop/src/views.ts";
+import type { Response } from "express";
+import { strictCsp } from "../../targets/shop/src/csp.ts";
+import { setSessionCookie } from "../../targets/shop/src/session.ts";
+import { FEATURED, Safe, customersPage, dashboardPage, giftcardPage, loginPage, ordersPage, productCards, productPage, searchPage, storesPage, supportInboxPage, supportPage, trackPage } from "../../targets/shop/src/views.ts";
 
 const nav = { base: "/v/x/vulnerable", links: [{ href: "/v/x/vulnerable/track", label: "Track order" }] };
 const admin = { username: "admin", role: "admin" };
@@ -36,4 +39,50 @@ test("productCards truncates a long name with its full value in title, and says 
 test("productCards escapes the title attribute", () => {
   const out = productCards([{ name: `"><script>alert(1)</script>`, price_sek: 1 }]).toString();
   assert.doesNotMatch(out, /<script>/);
+});
+
+test("loginPage renders a notice above the form", () => {
+  const out = loginPage({ base: "/v/x/vulnerable" }, undefined, new Safe("<b>x</b>"));
+  assert.ok(out.includes('<p class="notice" role="status"><b>x</b>'));
+  assert.ok(out.indexOf('class="notice"') < out.indexOf("<form"));
+  assert.doesNotMatch(loginPage({ base: "" }), /class="notice"/);
+});
+
+test("giftcardPage puts the recipient before the note", () => {
+  const out = giftcardPage({ base: "/v/x/vulnerable" }, { to: new Safe("Ann"), note: new Safe("Hi"), amount: "500 SEK" });
+  assert.ok(out.indexOf('class="gift-to"') > -1);
+  assert.ok(out.indexOf('class="gift-to"') < out.indexOf('class="gift-note"'));
+  assert.match(out, /class="gift-amount"/);
+});
+
+test("the XSS pages render their parts and escape the rest", () => {
+  const nav = { base: "/v/x/vulnerable" };
+  const product = { name: "Wool", price_sek: 1, description: "d" };
+  const p = productPage(nav, product, [new Safe('<p class="review">ok</p>')]);
+  assert.ok(p.indexOf('class="stock"') < p.indexOf('class="review"'));
+  assert.match(p, /In stock, ships in 2–3 days/);
+  assert.match(p, /name="nickname"[^>]*maxlength="24"/);
+  assert.match(storesPage(nav, "/static/stores.js"), /<script src="\/static\/stores\.js" defer><\/script>/);
+  assert.match(supportPage(nav, "Thanks, we'll get back to you within a day."), /Thanks, we&#39;ll get back/);
+  const inbox = supportInboxPage(nav, { username: "admin", role: "admin" }, [{ topic: "Order", order: "10014", when: "2026-11-27", body: new Safe("hello") }]);
+  assert.match(inbox, /hello/);
+  const s = searchPage(nav, `"><b>`, new Safe(""), { heading: new Safe("<h1>H</h1>"), script: new Safe("<i>S</i>") });
+  assert.match(s, /value="&quot;&gt;&lt;b&gt;"/);
+  assert.match(s, /<h1>H<\/h1>/);
+});
+
+test("strictCsp allows only the shop's own scripts and the presenter as frame parent", () => {
+  const csp = strictCsp("http://127.0.0.1:8080");
+  assert.match(csp, /script-src 'self'/);
+  assert.match(csp, /connect-src 'self'/);
+  assert.match(csp, /frame-ancestors http:\/\/127\.0\.0\.1:8080/);
+});
+
+test("setSessionCookie is HttpOnly unless a lesson turns it off", () => {
+  const seen: string[] = [];
+  const res = { cookie: (_n: string, _v: string, o: Record<string, unknown>) => seen.push(JSON.stringify(o)) } as unknown as Response;
+  setSessionCookie(res, "/v/x/", "t");
+  setSessionCookie(res, "/v/x/", "t", { httpOnly: false });
+  assert.match(seen[0]!, /"httpOnly":true/);
+  assert.match(seen[1]!, /"httpOnly":false/);
 });

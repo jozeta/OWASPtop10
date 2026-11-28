@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { IDENTITIES, linkUrl, modeBase, parseRun, RunError } from "../../victim/src/actions.ts";
+import { IDENTITIES, LANDING, landedOn, linkUrl, modeBase, parseRun, RunError } from "../../victim/src/actions.ts";
 
 const base = modeBase(8081, "xss-keylogger", "naive");
 
@@ -53,5 +53,15 @@ test("parseRun takes a valid run and refuses everything else", () => {
     { action: "erik-follows-link admin", variant: "x", mode: "fixed" },
   ]) {
     assert.throws(() => parseRun(body), RunError, JSON.stringify(body));
+  }
+});
+
+test("CR1: a sign-in counts only when it lands on the user's own page, never back on login", () => {
+  assert.equal(LANDING["admin"], "admin");
+  assert.equal(LANDING["erik.lund"], "account");
+  assert.equal(landedOn(base, `${base}admin`, "admin"), true);
+  assert.equal(landedOn(base, `${base}account?x=1`, "account"), true);
+  for (const url of [`${base}login`, `${base}login?msg=x`, `${base}account`, "http://127.0.0.1:8081/v/other/naive/admin", "not a url"]) {
+    assert.equal(landedOn(base, url, "admin"), false, url);
   }
 });

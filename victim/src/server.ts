@@ -46,28 +46,54 @@ try {
 
 const source = (req: IncomingMessage) => (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
 
-function send(res: ServerResponse, status: number, body: unknown): void {
+function send(res: ServerResponse, status: number, body: unknown, extra: Record<string, string> = {}): void {
   const text = typeof body === "string" ? body : JSON.stringify(body);
-  res.writeHead(status, { "content-type": typeof body === "string" ? "text/plain; charset=utf-8" : "application/json", "cache-control": "no-store" });
+  res.writeHead(status, { "content-type": typeof body === "string" ? "text/plain; charset=utf-8" : "application/json", "cache-control": "no-store", ...extra });
   res.end(text);
 }
 
-/** The request body, or null once it passes MAX_BODY bytes. */
+/** 413, then the connection closes (CR7). */
+function tooLarge(res: ServerResponse): void {
+  send(res, 413, { error: "too large" }, { connection: "close" });
+}
+
+/**
+ * How much of an oversized body is read and thrown away, and for how long, before the 413: a client
+ * still writing when the socket closes gets EPIPE instead of the answer. Past either cap the 413 goes
+ * out anyway and nothing more is read.
+ */
+const DRAIN_MAX = 64 * 1024;
+const DRAIN_MS = 2000;
+
+/** The request body, or null once it passes MAX_BODY bytes (the rest is drained, within the caps). */
 function readBody(req: IncomingMessage): Promise<string | null> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
+    let timer: NodeJS.Timeout | undefined;
+    const giveUp = () => {
+      clearTimeout(timer);
+      req.pause();
+      resolve(null);
+    };
     req.on("data", (c: Buffer) => {
       size += c.length;
+      if (size > MAX_BODY + DRAIN_MAX) return giveUp();
       if (size > MAX_BODY) {
-        resolve(null);
-        req.destroy();
+        chunks.length = 0;
+        timer ??= setTimeout(giveUp, DRAIN_MS);
         return;
       }
       chunks.push(c);
     });
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-    req.on("error", reject);
+    req.on("end", () => {
+      clearTimeout(timer);
+      resolve(size > MAX_BODY ? null : Buffer.concat(chunks).toString("utf8"));
+    });
+    req.on("error", (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
   });
 }
 
@@ -82,14 +108,15 @@ const server = createServer(async (req, res) => {
   }
   if (path !== "/run" || req.method !== "POST") return send(res, 404, { error: "not found" });
   if (from !== presenter) return send(res, 403, { error: "forbidden" });
-  if (Number(req.headers["content-length"] ?? 0) > MAX_BODY) return send(res, 413, { error: "too large" });
+  // Too large to drain: answer at once. A smaller oversized body is drained by readBody first.
+  if (Number(req.headers["content-length"] ?? 0) > MAX_BODY + DRAIN_MAX) return tooLarge(res);
   let text: string | null;
   try {
     text = await readBody(req);
   } catch {
     return;
   }
-  if (text === null) return send(res, 413, { error: "too large" });
+  if (text === null) return tooLarge(res);
   let run;
   try {
     run = parseRun(JSON.parse(text));

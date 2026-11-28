@@ -52,6 +52,21 @@ export function linkUrl(base: string, path: string): string | null {
   return url.href === login || url.href.startsWith(`${login}?`) ? url.href : null;
 }
 
+/** Where the shop sends each identity after a good sign-in (storefront.ts): a failed one stays on login. */
+export const LANDING: Record<string, string> = { admin: "admin", "erik.lund": "account" };
+
+/** Whether `url` is the page `path` names under `base` (any query). */
+export function landedOn(base: string, url: string, path: string): boolean {
+  try {
+    return new URL(url).pathname === new URL(path, base).pathname;
+  } catch {
+    return false;
+  }
+}
+
+/** Who signs in, as the bot's failure messages name them. */
+const WHO_NAMES: Record<string, string> = { admin: "the admin", "erik.lund": "Erik" };
+
 const VARIANT = /^[a-z0-9-]{1,64}$/;
 
 /** Checks a POST /run body: a known action (with the path its pattern allows), a variant id and a mode. */
@@ -95,14 +110,21 @@ async function signIn(page: Page, who: string, typed: boolean): Promise<void> {
   await loaded;
 }
 
+/** Logs where the sign-in landed, and fails the run unless that is `who`'s own page (CR1). */
+function checkSignedIn(page: Page, who: string, base: string, log: string[]): void {
+  log.push(`signed in → ${finalPath(page)}`);
+  if (!landedOn(base, page.url(), LANDING[who]!)) throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — reset the shop`);
+}
+
 async function steps(page: Page, run: VictimRun, base: string, log: string[]): Promise<void> {
   const who = VICTIM_ACTIONS[run.action].who;
   if (run.action === "admin-reads-support") {
     await page.goto(new URL("login", base).href);
     await signIn(page, who, false);
-    log.push(`signed in → ${finalPath(page)}`);
+    checkSignedIn(page, who, base, log);
     const res = await page.goto(new URL("admin/support", base).href);
     log.push(`opened admin/support → ${res?.status() ?? "no answer"}`);
+    if (landedOn(base, page.url(), "login")) throw new RunError("the admin's session didn't reach the support inbox — reset the shop");
     // Only the timeout is swallowed (Playwright's TimeoutError): a closed page still fails the run.
     await page.waitForLoadState("networkidle", { timeout: IDLE_CAP_MS }).catch((err: unknown) => {
       if (!(err instanceof Error && err.name === "TimeoutError")) throw err;
@@ -115,7 +137,7 @@ async function steps(page: Page, run: VictimRun, base: string, log: string[]): P
   if (url === null) throw new RunError("the link leaves the mode's login page");
   await page.goto(url);
   await signIn(page, who, true);
-  log.push(`signed in → ${finalPath(page)}`);
+  checkSignedIn(page, who, base, log);
   await page.waitForTimeout(SETTLE_MS);
 }
 

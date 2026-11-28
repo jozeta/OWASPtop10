@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { collectorLog, compose, inAttacker } from "./helpers.ts";
+import { collectorLog, compose, inAttacker, shopSql } from "./helpers.ts";
 
 /**
  * POSTs a run to the victim from inside the presenter's container, so the source is the presenter's
@@ -25,6 +25,21 @@ test("the presenter has the admin sign in for real through the loopback forwarde
   assert.ok(result.log.includes("opened admin/support → 404"), r.stdout);
 });
 
+test("CR1: a failed sign-in fails the run instead of reporting success", { timeout: 60_000 }, async () => {
+  // As the second-order lesson does: the admin's password is no longer the seeded one.
+  await shopSql("UPDATE users SET password_hash = MD5('taken-over-cr1') WHERE username = 'admin'");
+  try {
+    const r = await runFromPresenter(adminRun);
+    assert.match(r.stdout, /^STATUS 200$/m, r.stdout + r.stderr);
+    const result = JSON.parse(r.stdout.split("\n").slice(1).join("\n")) as { ok: boolean; log: string[] };
+    assert.equal(result.ok, false, r.stdout);
+    assert.equal(result.log.at(-1), "failed: the admin's sign-in failed — reset the shop", r.stdout);
+    assert.ok(!result.log.some((l) => l.startsWith("opened admin/support")), "it never opens the inbox");
+  } finally {
+    await shopSql("UPDATE users SET password_hash = MD5('nordvik-admin-demo-only') WHERE username = 'admin'");
+  }
+});
+
 test("a run from anywhere but the presenter is refused", async () => {
   const r = await inAttacker(["curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST http://10.68.0.14:7002/run -d '{}'"]);
   assert.equal(r.stdout.trim(), "403");
@@ -39,6 +54,20 @@ test("a bad run from the presenter is a 400", async () => {
     const r = await runFromPresenter(body);
     assert.match(r.stdout, /^STATUS 400$/m, `${JSON.stringify(body)}: ${r.stdout}`);
   }
+});
+
+const CHUNKED_RUNS = 40;
+
+test("CR7: an oversized run body gets its 413, with or without a Content-Length", { timeout: 60_000 }, async () => {
+  // One body with a Content-Length, one streamed in chunks (no length, so the cap trips mid-read).
+  const script = `const big = JSON.stringify({ action: "admin-reads-support", pad: "x".repeat(8000) });
+const post = (body, extra) => fetch("http://10.68.0.14:7002/run", { method: "POST", headers: { "content-type": "application/json" }, body, ...extra, signal: AbortSignal.timeout(10000) })
+  .then((r) => r.status + " " + r.headers.get("connection"), (e) => "FAILED " + (e.cause?.code ?? e.name));
+const chunks = () => new ReadableStream({ start(c) { for (let i = 0; i < 8; i++) c.enqueue(new TextEncoder().encode(big.slice(i * 1001, (i + 1) * 1001))); c.close(); } });
+// Several times: a server that closes while the client is still writing loses the 413 only now and then.
+(async () => { console.log(await post(big, {})); for (let n = 0; n < ${CHUNKED_RUNS}; n++) console.log(await post(chunks(), { duplex: "half" })); })();`;
+  const r = await compose("exec", "-T", "presenter", "node", "-e", script);
+  assert.deepEqual(r.stdout.trim().split("\n"), Array(CHUNKED_RUNS + 1).fill("413 close"), r.stdout + r.stderr);
 });
 
 test("one run at a time: a second concurrent run is a 409", { timeout: 60_000 }, async () => {

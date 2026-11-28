@@ -170,6 +170,14 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   --disable-nosem) reports none, so the nosemgrep comments are bare. fixed.ts allows exactly
 #   full_name, email and city and runs one constant UPDATE; profile.ts (the page, profile.js, the
 #   route) is safe in every mode.
+# - targets/intranet/src/variants/path-traversal/{vulnerable,naive}.php: HR's Policies joins `?doc=`
+#   onto /var/www/data/policies, so `../../../../etc/passwd` reads the system's account list; naive
+#   allows only names ending in `.txt`, and `../hr-restricted/salaries-2026.txt` (fictional salaries
+#   of the staff directory's people) is one (A01 path-traversal, CWE-22). Same marking: Semgrep
+#   (p/default, --disable-nosem) reports none, so the nosemgrep comments are bare. fixed.php keeps
+#   `basename`, requires a file the policies folder lists, and refuses a symlink or a `realpath`
+#   outside `NORDVIK_POLICIES . '/'`; policies.php (the page, the read, the 14-line cap) is safe in
+#   every mode. The traversal reads only what www-data may read in the read-only image: no real secret.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

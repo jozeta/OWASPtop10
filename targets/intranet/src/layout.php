@@ -17,6 +17,7 @@ const NORDVIK_PAGES = [
     'IT' => ['it/network' => 'Network check', 'it/logs' => 'Log viewer'],
     'Finance' => ['finance/archive' => 'Invoice archive', 'finance/calculator' => 'Quick calculator'],
     'Marketing' => ['marketing/letters' => 'Letter templates'],
+    'HR' => ['hr/policies' => 'Policies'],
 ];
 
 /** The presenter's origin: pages tell it their address (frame.js) so its address bar shows the real URL. */

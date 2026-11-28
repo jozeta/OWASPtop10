@@ -64,6 +64,15 @@ const ANNA_IN_OFFICE: Step = { ...ANNA, shows: { selector: ".greeting", text: /W
 /** Anna's row in the back office's customer list, with the admin badge. */
 const ANNA_ADMIN: Step["shows"] & object = { selector: 'ul.people li:has-text("anna.berg") .role', text: /admin/ };
 
+/**
+ * path-traversal: the Demo step's victim links, in page order: [0] the travel policy, [1] /etc/passwd,
+ * [2] the salaries (Naive), [3] and [4] the same two under Fixed.
+ */
+const TRAVEL: Step["shows"] & object = { selector: "pre.document", text: /Travel policy/ };
+const PASSWD: Step["shows"] & object = { selector: "pre.document", text: /^root:x:0:0:root:\/root:\/bin\/bash$/m };
+const SALARIES: Step["shows"] & object = { selector: "pre.document", text: /Viktor Strand\s+People and culture partner/ };
+const NO_DOCUMENT: Step["shows"] & object = { selector: "p.alert", text: /We couldn't find that document\./ };
+
 /** One table for the A01 lessons: each variant task adds its rows. Every case starts from the seed. */
 const CASES: A01Case[] = [
   {
@@ -278,6 +287,41 @@ const CASES: A01Case[] = [
       { fill: { city: "Lund" }, submit: "button[type=submit]", shows: { selector: "[data-profile-status]", text: /Your profile has been saved\./ } },
     ],
     landing: { selector: "[data-profile-status]", text: /Your profile has been saved\./ },
+  },
+  {
+    variant: "path-traversal",
+    target: "intranet",
+    mode: "vulnerable",
+    steps: [{ openLink: 0, shows: TRAVEL }, { openLink: 1, shows: PASSWD }],
+    landing: PASSWD,
+  },
+  {
+    variant: "path-traversal",
+    target: "intranet",
+    mode: "naive",
+    steps: [{ openLink: 1, shows: { selector: "p.alert", text: /Only policy documents \(\.txt\) can be opened\./ } }, { openLink: 2, shows: SALARIES }],
+    landing: SALARIES,
+  },
+  {
+    variant: "path-traversal",
+    target: "intranet",
+    mode: "fixed",
+    // A document between the two refusals: two pages in a row with the same alert would let the
+    // second step's check pass on the first page.
+    steps: [{ openLink: 3, shows: NO_DOCUMENT }, { openLink: 0, shows: TRAVEL }, { openLink: 4, shows: NO_DOCUMENT }],
+    landing: NO_DOCUMENT,
+    absent: ["pre.document", "text=Viktor Strand"],
+  },
+  {
+    variant: "path-traversal",
+    target: "intranet",
+    mode: "fixed",
+    name: "staff open a policy from the list",
+    steps: [
+      { goto: "hr/policies", shows: { selector: "h1", text: /Policies/ } },
+      { submit: 'ul.documents a:has-text("Holiday calendar 2026")', shows: { selector: "pre.document", text: /Midsummer Eve/ } },
+    ],
+    landing: { selector: 'ul.documents a[aria-current="page"]', text: /Holiday calendar 2026/ },
   },
 ];
 

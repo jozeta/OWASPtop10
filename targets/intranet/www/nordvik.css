@@ -49,6 +49,15 @@ button { display: inline-flex; align-items: center; min-height: 2.2rem; padding:
 /* Shortcuts under a tool's form (IT's known hosts): one muted line. */
 .known-hosts { display: flex; flex-wrap: wrap; gap: 0 1rem; list-style: none; margin: -.2rem 0 .5rem; padding: 0; font-size: .8rem; color: var(--muted); }
 .known-hosts code { color: var(--ink); }
+/* A document (HR's Policies): the heading and the list of documents on one line, then the open one,
+   kept from its top (a short frame cuts its last lines, not its first). */
+.documents { display: flex; flex-wrap: wrap; gap: 0 1.2rem; list-style: none; margin: 0; padding: 0; }
+.documents-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1.4rem; margin: 0 0 .3rem; }
+.documents-head h1 { margin: 0; }
+.documents a { display: inline-flex; align-items: center; min-height: 2rem; }
+.documents a[aria-current="page"] { font-weight: 600; color: var(--ink); text-decoration: none; }
+/* The server keeps 14 lines; the frame's height (main's flex column) is the only other limit. */
+.output.document { justify-content: flex-start; max-height: none; }
 /* A task that ran without output (Finance's archive): one green line, with the download link. */
 .ready { margin: 0 0 .6rem; padding: .35rem .7rem; border-radius: .35rem; background: var(--accent-soft); color: var(--accent); }
 /* A page with tool output fills the frame below the top bar, and the output takes what is left. */

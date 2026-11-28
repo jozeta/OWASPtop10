@@ -1,0 +1,157 @@
+---
+id: path-traversal
+category: A01
+vulnerability: Path traversal
+title: A policy viewer that opens any file on the server
+target: intranet
+entry: hr/policies
+modes: vulnerable, naive, fixed
+order: 80
+cwe: CWE-22
+cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html
+source: intranet/src/variants/path-traversal
+---
+
+## What
+
+Nordvik's staff intranet has an HR page, **Policies**: the employee handbook, the travel policy and
+the holiday calendar. Click one and the address becomes `hr/policies?doc=travel-policy.txt`. Behind
+it the PHP code joins that name onto the policies folder, `/var/www/data/policies/`, and shows the
+file.
+
+A file name is a path, and a path can climb: `..` is the folder above. If `doc` is
+`../../../../etc/passwd`, the joined path walks out of the policies folder, up to `/`, and down into
+`/etc`. The viewer reads whatever file the web server's user can read: the system's files, the app's
+own code, and HR's restricted folder, which sits right next to the policies. This is **path
+traversal** (or directory traversal), and it is broken access control: the page decides what you may
+read by what it links to, not by what it opens.
+
+## Demo
+
+**1. Vulnerable.** First the page as staff use it. Open the travel policy:
+
+```victim-link
+hr/policies?doc=travel-policy.txt
+```
+
+The document appears under the list. Now replace the name with a path that climbs four folders up
+(`policies`, `data`, `www`, `var`) and into `/etc`:
+
+```victim-link
+hr/policies?doc=../../../../etc/passwd
+```
+
+The viewer shows `/etc/passwd`, the server's list of system accounts, starting with
+`root:x:0:0:root:/root:/bin/bash`. It is a harmless file that every Linux system has and every user
+may read, which is exactly why it is the classic proof: if it appears, any readable file can. The
+trace strip shows the path the code opened: `file: /var/www/data/policies/../../../../etc/passwd`.
+
+**2. The same from the attacker box.** The page is an ordinary link with a `doc` parameter:
+
+```attacker-terminal
+curl -s 'http://intranet:8080/v/path-traversal/vulnerable/hr/policies?doc=../../../../etc/passwd' | grep -o 'root:x:[^<]*'
+```
+
+**3. Naive fix.** Switch to *Naive fix* (press `2`) and open the `/etc/passwd` link above again.
+The page says "Only policy documents (.txt) can be opened." The developer saw `/etc/passwd` in the
+incident report and allowed only names that end in `.txt`. But `../` still works, and the folder
+next to the policies is HR's restricted one, full of `.txt` files:
+
+```victim-link
+hr/policies?doc=../hr-restricted/salaries-2026.txt
+```
+
+Every employee's monthly salary, from the CEO down. The name ends in `.txt`, so it passes. The
+trace shows `file: /var/www/data/policies/../hr-restricted/salaries-2026.txt`.
+
+**4. Fixed.** Switch to *Fixed* (press `3`) and try both payloads:
+
+```victim-link
+hr/policies?doc=../../../../etc/passwd
+```
+
+```victim-link
+hr/policies?doc=../hr-restricted/salaries-2026.txt
+```
+
+Each one is "We couldn't find that document.", the same answer as a name that doesn't exist, and the
+three policies still open from the list. From the attacker box, both answer `404`:
+
+```attacker-terminal
+for d in ../../../../etc/passwd ../hr-restricted/salaries-2026.txt; do curl -s -o /dev/null -w "%{http_code} $d\n" "http://intranet:8080/v/path-traversal/fixed/hr/policies?doc=$d"; done
+```
+
+The trace shows only paths inside the policies folder, and `refused: …` for the rest.
+
+## Why
+
+`vulnerable.php` joins the name onto the folder as it is:
+
+```php
+static fn (string $doc): array => [NORDVIK_POLICIES . '/' . $doc, null],
+```
+
+- The developer meant `$doc` to be a file name. To the file system it is a path: `/` separates
+  folders, `..` goes up one, and a path that starts in the policies folder can end anywhere.
+- The folder in front is no boundary. `/var/www/data/policies/../../../../etc/passwd` is simply
+  `/etc/passwd`, written the long way.
+- The code reads the file as the web server's user, so the only limit is what that user may read.
+
+The naive fix checks how the name ends:
+
+```php
+static fn (string $doc): array => str_ends_with($doc, '.txt')
+    ? [NORDVIK_POLICIES . '/' . $doc, null]
+```
+
+- An extension says nothing about where a file is. `../hr-restricted/salaries-2026.txt` ends in
+  `.txt` and is outside the folder.
+- It is a blocklist in disguise: it stops the one file in the report, `/etc/passwd`, and every other
+  `.txt` on the server, a backup, an export, another department's folder, still opens.
+
+## Fix
+
+`fixed.php` keeps only the file name, and accepts it only if the policies folder has that file:
+
+```php
+$name = basename($doc);
+$known = array_diff(scandir(NORDVIK_POLICIES) ?: [], ['.', '..']);
+if (!in_array($name, $known, true)) {
+```
+
+Then it checks where the path really leads before reading it:
+
+```php
+$real = realpath($path);
+if (is_link($path) || $real === false || !str_starts_with($real, NORDVIK_POLICIES . '/')) {
+```
+
+- **Map a name to a known file.** The best fix is an allowlist: the request names a document, and
+  the server looks it up among the files it means to serve. `basename` drops every folder, so `../`
+  is gone, and a name that isn't one of the policies is simply not found. If you can, use ids
+  (`?doc=3`) and keep the paths on the server entirely.
+- **If a path must be built, resolve it and check the prefix.** `realpath` resolves `..` and
+  symlinks to the real path (and returns `false` for a file that doesn't exist, which is the 404
+  page here, never a PHP warning). Check that the result starts with the folder **and its trailing
+  slash**: without the `/`, `/var/www/data/policies-old/x.txt` would pass a check for
+  `/var/www/data/policies`.
+- **Refuse symlinks.** A link inside the folder can point anywhere, and `realpath` follows it to
+  wherever that is. `is_link` refuses the link itself, wherever it points.
+- **The same answer for every refusal.** "We couldn't find that document." is the 404 a missing
+  file gets, so the answer doesn't tell an attacker which paths exist.
+- **And least privilege.** The web server's user should not be able to read HR's restricted
+  folder at all. That limits the damage of the next bug, but it is not the fix for this one.
+
+The diff below is the real change between the vulnerable and the fixed code:
+
+## Recap
+
+- Never join a request value onto a folder and open the result. Map names or ids to the files you
+  mean to serve.
+- If you must build a path, `realpath` it and check the folder prefix with its trailing slash, and
+  refuse symlinks.
+- An extension check is not a location check: `../` works with any extension.
+- Refuse with the same 404 as a missing file, and keep the web server's file permissions minimal.
+- Weakness: [CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')](https://cwe.mitre.org/data/definitions/22.html).
+- Further reading: the [OWASP Input Validation Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html)
+  and OWASP's [Path Traversal](https://owasp.org/www-community/attacks/Path_Traversal) attack page.

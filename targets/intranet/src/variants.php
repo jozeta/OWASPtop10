@@ -19,4 +19,9 @@ return [
         'naive' => __DIR__ . '/variants/cmdi-eval/naive.php',
         'fixed' => __DIR__ . '/variants/cmdi-eval/fixed.php',
     ],
+    'path-traversal' => [
+        'vulnerable' => __DIR__ . '/variants/path-traversal/vulnerable.php',
+        'naive' => __DIR__ . '/variants/path-traversal/naive.php',
+        'fixed' => __DIR__ . '/variants/path-traversal/fixed.php',
+    ],
 ];

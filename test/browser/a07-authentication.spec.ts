@@ -28,6 +28,22 @@ const [SPRAY_STAFF, SPRAY_SECRET] = await demoFences("A07/password-spraying/one-
 const mattiasSignsIn = (shows: Shows): Step[] => [{ fill: { staff: SPRAY_STAFF!, secret: SPRAY_SECRET! }, submit: "button[type=submit]", shows }];
 const MATTIAS_IN = { selector: ".who", text: /mattias\.holmgren/ };
 
+// user-enum-messages: ffuf from the attacker box, then the lesson's names and addresses in the Victim
+// pane: the sign-in's two messages (Vulnerable), the reset's "No customer uses" (Naive), and the
+// neutral answer for a stranger and a customer alike (Fixed).
+const ENUM = await demoFences("A07/user-enumeration/error-messages.md");
+const [ENUM_STRANGER, ENUM_SECRET, ENUM_CUSTOMER, ENUM_STRANGER_ADDRESS, ENUM_CUSTOMER_ADDRESS] = await demoFences("A07/user-enumeration/error-messages.md", "victim");
+const enumSignIn = (customer: string, shows: Shows): Step => ({ fill: { customer, secret: ENUM_SECRET! }, submit: "button[type=submit]", shows });
+const enumAskCode = (address: string, shows: Shows): Step[] => [
+  { goto: "reset", shows: { selector: "h1", text: /Reset your password/ } },
+  { fill: { address }, submit: "button[type=submit]", shows },
+];
+const NO_SUCH_CUSTOMER = { selector: "p.alert", text: /No customer with that username\./ };
+const WRONG_FOR_CUSTOMER = { selector: "p.alert", text: /Wrong password for that customer\./ };
+const ONE_MESSAGE = { selector: "p.alert", text: /Invalid username or password\./ };
+const NO_CUSTOMER_USES = { selector: "p.notice", text: /No customer uses nils\.ek@nordvik\.example\./ };
+const neutral = (address: string) => ({ selector: "p.notice", text: new RegExp(`If ${address.replace(/\./g, "\\.")} is registered, we have sent a 6-digit code to it\\.`) });
+
 /**
  * The A07 lessons, one row per case: the attacker box's commands (`attacker`), the steps in the
  * Victim frame, then the lesson's follow-up fences (`afterwards`). Each lesson adds its rows.
@@ -42,6 +58,15 @@ const CASES: TerminalCase[] = [
   { variant: "credential-stuffing", target: "portal", mode: "vulnerable", attacker: { run: [STUFFING[1]!], prints: /login: sofia\.nyman\s+password: cloudberry-jam-3/ }, steps: sofiaSignsIn(SOFIA_IN), landing: SOFIA_IN },
   { variant: "credential-stuffing", target: "portal", mode: "naive", attacker: { run: [STUFFING[4]!], prints: /303 sofia\.nyman/ }, steps: sofiaSignsIn(SOFIA_IN), landing: SOFIA_IN },
   { variant: "credential-stuffing", target: "portal", mode: "fixed", attacker: { run: [STUFFING[5]!], prints: /0 valid password/ }, steps: sofiaSignsIn(SOFIA_BREACHED), landing: SOFIA_BREACHED },
+  { variant: "user-enum-messages", target: "portal", mode: "vulnerable", attacker: { run: [ENUM[0]!], prints: /^sofia\.nyman$/m }, steps: [enumSignIn(ENUM_STRANGER!, NO_SUCH_CUSTOMER), enumSignIn(ENUM_CUSTOMER!, WRONG_FOR_CUSTOMER)], landing: WRONG_FOR_CUSTOMER },
+  { variant: "user-enum-messages", target: "portal", mode: "naive", attacker: { run: [ENUM[2]!], prints: /^erik\.lund@nordvik\.example$/m }, steps: [enumSignIn(ENUM_STRANGER!, ONE_MESSAGE), ...enumAskCode(ENUM_STRANGER_ADDRESS!, NO_CUSTOMER_USES)], landing: NO_CUSTOMER_USES },
+  {
+    variant: "user-enum-messages",
+    target: "portal",
+    mode: "fixed",
+    steps: [enumSignIn(ENUM_STRANGER!, ONE_MESSAGE), ...enumAskCode(ENUM_STRANGER_ADDRESS!, neutral(ENUM_STRANGER_ADDRESS!)), ...enumAskCode(ENUM_CUSTOMER_ADDRESS!, neutral(ENUM_CUSTOMER_ADDRESS!))],
+    landing: neutral(ENUM_CUSTOMER_ADDRESS!),
+  },
 ];
 
 // The lessons change portal rows, add codes and tokens, and fill the intranet's failure counters:

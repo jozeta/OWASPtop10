@@ -318,6 +318,16 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   with no session, and mails the stored address after the answer, at most once per customer per
 #   15 minutes (createNoticeCap: keyed by customer id, which only a right password reaches; bounded
 #   at 1000). It is the breach-screen layer only, with no MFA or per-source limit: the lesson says so.
+# - targets/portal/src/variants/user-enum-messages/{vulnerable,naive}.ts: vulnerable's sign-in answers
+#   an unknown username with "No customer with that username." and a wrong password with "Wrong
+#   password for that customer.", and its reset answers a stranger's address with "No customer uses
+#   …" (the account.ts `resetNotice` seam), so ffuf with -mr sorts the 30-name list into the five
+#   customers; naive gives the sign-in one message but keeps the reset's two answers, so ffuf on the
+#   reset finds the five addresses (A07 user-enum-messages, CWE-204). Semgrep reports none on these
+#   lines, so the nosemgrep comments are bare. fixed.ts uses the default sign-in and the neutral
+#   reset: byte-identical answers for a known and an unknown name or address (the reset echoes the
+#   typed address only). The response-time difference (bcrypt runs only for a known username) is
+#   left in on purpose for the timing lesson.
 # - Waiver (Semgrep generic.secrets.security.detected-bcrypt-hash): targets/intranet/data/
 #   staff-accounts.php holds the twelve staff's bcrypt hashes of published demo passwords, and sso.php
 #   the dummy hash of a random value; each line carries the rule's nosemgrep and secret-scan:allow.

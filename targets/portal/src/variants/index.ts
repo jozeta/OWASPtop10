@@ -35,6 +35,9 @@ import { vulnerable as missingFunctionVulnerable } from "./missing-function-chec
 import { fixed as openRedirectFixed } from "./open-redirect/fixed.ts";
 import { naive as openRedirectNaive } from "./open-redirect/naive.ts";
 import { vulnerable as openRedirectVulnerable } from "./open-redirect/vulnerable.ts";
+import { fixed as enumMessagesFixed } from "./user-enum-messages/fixed.ts";
+import { naive as enumMessagesNaive } from "./user-enum-messages/naive.ts";
+import { vulnerable as enumMessagesVulnerable } from "./user-enum-messages/vulnerable.ts";
 import { fixed as verticalFixed } from "./vertical-admin-api/fixed.ts";
 import { naive as verticalNaive } from "./vertical-admin-api/naive.ts";
 import { vulnerable as verticalVulnerable } from "./vertical-admin-api/vulnerable.ts";
@@ -65,4 +68,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "csrf-token-unchecked": { vulnerable: csrfTokenVulnerable, naive: csrfTokenNaive, fixed: csrfTokenFixed },
   "open-redirect": { vulnerable: openRedirectVulnerable, naive: openRedirectNaive, fixed: openRedirectFixed },
   "credential-stuffing": { vulnerable: stuffingVulnerable, naive: stuffingNaive, fixed: stuffingFixed },
+  "user-enum-messages": { vulnerable: enumMessagesVulnerable, naive: enumMessagesNaive, fixed: enumMessagesFixed },
 };

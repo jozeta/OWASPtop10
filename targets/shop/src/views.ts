@@ -26,7 +26,9 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): Safe 
 /** The presenter's origin: Nordvik pages tell it their address (frame.js) so its address bar shows the real URL. */
 const presenterOrigin = process.env["PRESENTER_ORIGIN"] ?? "http://127.0.0.1:8080";
 
-const sek = (n: number) => `${new Intl.NumberFormat("en-GB").format(Math.round(n)).replace(/,/g, " ")} SEK`;
+export const sek = (n: number) => `${new Intl.NumberFormat("en-GB").format(Math.round(n)).replace(/,/g, " ")} SEK`;
+/** `sek(v)` for numbers, plain text for anything else (a UNION result puts any value in a price cell). */
+export const sekOrText = (v: unknown): string => (typeof v === "number" ? sek(v) : String(v ?? ""));
 const pad = (n: number) => String(n).padStart(2, "0");
 /** The calendar day as stored: mysql2 reads DATETIME in the process's zone, so use the local fields. */
 const day = (d: Date | string) => {
@@ -56,6 +58,8 @@ export interface ShopNav {
   base: string;
   /** The signed-in user's name, if any. */
   user?: string;
+  /** Extra header links (a lesson's own pages), shown between Shop and Sign in. */
+  links?: Array<{ href: string; label: string }>;
 }
 
 function storefront(title: string, nav: ShopNav, body: Safe): string {
@@ -68,7 +72,7 @@ function storefront(title: string, nav: ShopNav, body: Safe): string {
     title,
     html`<header class="bar">
 <a class="brand" href="${nav.base}/">Nordvik</a><span class="tagline">Nordic home goods</span>
-<nav aria-label="Shop"><a href="${nav.base}/">Shop</a>${account}</nav>
+<nav aria-label="Shop"><a href="${nav.base}/">Shop</a>${(nav.links ?? []).map((l) => html`<a href="${l.href}">${l.label}</a>`)}${account}</nav>
 </header>
 <main>${body}</main>`,
   );
@@ -116,6 +120,28 @@ ${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="
 <button type="submit">Sign in</button>
 </form>`,
   );
+
+/** Rows per page of a results list: as many one-line rows as fit the frame. */
+export const RESULTS_PER_PAGE = 6;
+
+/**
+ * Search or filter results as one-line rows (name, description cut with an ellipsis, price) with
+ * "Showing a-b of N" and a next link. The cells may hold anything an injected query returns, so
+ * they are escaped like every other value.
+ */
+export function resultsList(rows: Array<{ name: unknown; price_sek: unknown; description: unknown }>, page: number, total: number, nextHref?: string): Safe {
+  const first = (page - 1) * RESULTS_PER_PAGE;
+  const shown = rows.slice(0, RESULTS_PER_PAGE);
+  const range = shown.length ? `${first + 1}\u2013${first + shown.length}` : "0";
+  return html`<table class="results"><tbody>${shown.map(
+    (r) => html`<tr><td class="cell-clip">${String(r.name ?? "")}</td><td class="cell-clip muted-cell">${String(r.description ?? "")}</td><td class="num">${sekOrText(r.price_sek)}</td></tr>`,
+  )}</tbody></table>
+<p class="pager muted small"><span>Showing ${range} of ${total}</span>${nextHref ? html` <a href="${nextHref}">Next</a>` : ""}</p>`;
+}
+
+/** A plain page with a heading and one message (a refused or empty request, a confirmation). */
+export const noticePage = (nav: ShopNav, title: string, message: string): string =>
+  storefront(title, nav, html`<h1>${title}</h1><p class="muted">${message}</p>`);
 
 export interface Order {
   id: number;
@@ -214,7 +240,10 @@ export interface Customer {
   spent: number;
 }
 
-export const customersPage = (base: string, user: { username: string; role: string }, customers: Customer[]): string =>
+/** The Customers page lists the first eight: as many as fit the frame. */
+export const CUSTOMERS_SHOWN = 8;
+
+export const customersPage = (base: string, user: { username: string; role: string }, customers: Customer[], total: number = customers.length): string =>
   office(
     "Customers",
     "customers",
@@ -222,5 +251,5 @@ export const customersPage = (base: string, user: { username: string; role: stri
     user,
     html`<ul class="people">${customers.map(
       (c) => html`<li><span class="person">${c.username}${c.role === "admin" ? html` <span class="role">admin</span>` : ""}</span><span class="email">${c.email}</span></li>`,
-    )}</ul>`,
+    )}</ul>${total > customers.length ? html`<p class="muted small">Showing ${customers.length} of ${total} customers</p>` : ""}`,
   );

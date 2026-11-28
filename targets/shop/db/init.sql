@@ -19,26 +19,34 @@ INSERT INTO users (username, email, password_hash, role) VALUES
   ('nils.strand', 'nils.strand@nordvik.example', MD5('archipelago-ferry-2'),     'customer'),
   ('ida.sund',    'ida.sund@nordvik.example',    MD5('reindeer-moss-8'),         'customer');
 
+CREATE TABLE IF NOT EXISTS categories (
+  id INT PRIMARY KEY,
+  name VARCHAR(32) NOT NULL
+);
+
+INSERT INTO categories (id, name) VALUES (1, 'Kitchen'), (2, 'Textiles'), (3, 'Decor'), (4, 'Pantry');
+
 CREATE TABLE IF NOT EXISTS products (
   id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(96) NOT NULL,
   price_sek INT NOT NULL,
-  description VARCHAR(255) NOT NULL
+  description VARCHAR(255) NOT NULL,
+  category_id INT NOT NULL
 );
 
-INSERT INTO products (name, price_sek, description) VALUES
-  ('Birch wood cutting board', 349, 'Hand-finished Swedish birch, oiled with linseed.'),
-  ('Wool blanket, fjord blue', 1290, 'Heavy merino wool, woven in Dalarna.'),
-  ('Dala horse, red', 199, 'Hand-painted wooden horse, 12 cm.'),
-  ('Cardamom bun baking kit', 129, 'Flour, pearl sugar and cardamom for twelve buns.'),
-  ('Lingonberry jam', 69, 'Wild lingonberries, 320 g jar.'),
-  ('Ceramic coffee mug', 159, 'Matte glaze, 3 dl, dishwasher safe.'),
-  ('Linen tea towel, set of two', 189, 'Stonewashed linen in natural grey.'),
-  ('Reindeer hide seat pad', 595, 'Warm seat cover for the cabin bench.'),
-  ('Pine candle holder', 249, 'Turned from Norrland pine, fits standard candles.'),
-  ('Knitted mittens, grey', 449, 'Lambswool mittens with a traditional star pattern.'),
-  ('Enamel coffee pot', 379, 'For the stove or the campfire, 1.5 litres.'),
-  ('Cloudberry preserve', 119, 'Hand-picked cloudberries from Lapland, 250 g jar.');
+INSERT INTO products (name, price_sek, description, category_id) VALUES
+  ('Birch wood cutting board', 349, 'Hand-finished Swedish birch, oiled with linseed.', 1),
+  ('Wool blanket, fjord blue', 1290, 'Heavy merino wool, woven in Dalarna.', 2),
+  ('Dala horse, red', 199, 'Hand-painted wooden horse, 12 cm.', 3),
+  ('Cardamom bun baking kit', 129, 'Flour, pearl sugar and cardamom for twelve buns.', 4),
+  ('Lingonberry jam', 69, 'Wild lingonberries, 320 g jar.', 4),
+  ('Ceramic coffee mug', 159, 'Matte glaze, 3 dl, dishwasher safe.', 1),
+  ('Linen tea towel, set of two', 189, 'Stonewashed linen in natural grey.', 2),
+  ('Reindeer hide seat pad', 595, 'Warm seat cover for the cabin bench.', 2),
+  ('Pine candle holder', 249, 'Turned from Norrland pine, fits standard candles.', 3),
+  ('Knitted mittens, grey', 449, 'Lambswool mittens with a traditional star pattern.', 2),
+  ('Enamel coffee pot', 379, 'For the stove or the campfire, 1.5 litres.', 1),
+  ('Cloudberry preserve', 119, 'Hand-picked cloudberries from Lapland, 250 g jar.', 4);
 
 -- What the back office shows once someone is signed in as admin.
 CREATE TABLE IF NOT EXISTS orders (

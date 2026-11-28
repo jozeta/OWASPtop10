@@ -5,8 +5,8 @@ import type { Request, Response, Router } from "express";
 import type { Pool } from "mysql2/promise";
 import { clearSessionCookie, tokenOf } from "./session.ts";
 import type { SessionUser, Sessions } from "./session.ts";
-import { accountPage, customersPage, dashboardPage, homePage, ordersPage } from "./views.ts";
-import type { Customer, Order, Product, Stats } from "./views.ts";
+import { CUSTOMERS_SHOWN, accountPage, customersPage, dashboardPage, homePage, ordersPage } from "./views.ts";
+import type { Customer, Order, Product, ShopNav, Stats } from "./views.ts";
 
 const ORDER_COLUMNS = "o.id, o.placed_at, o.status, o.items, o.total_sek, u.username, u.email";
 
@@ -15,6 +15,8 @@ export interface AccountContext {
   sessions: Sessions;
   /** The mode's URL prefix, `/v/<variant>/<mode>`; also the session cookie's path (with a trailing slash). */
   base: string;
+  /** The header's navigation for a request (adds a lesson's links); defaults to base and user. */
+  nav?: (req: Request) => ShopNav;
 }
 
 /** The current user, or a redirect to sign in. */
@@ -40,7 +42,7 @@ export function mountAccount(router: Router, ctx: AccountContext): void {
 
   router.get("/", async (req, res) => {
     const [rows] = await db.query("SELECT name, price_sek, description FROM products ORDER BY id");
-    send(res, homePage(rows as Product[], { base, user: ctx.sessions.get(tokenOf(req))?.username }));
+    send(res, homePage(rows as Product[], ctx.nav?.(req) ?? { base, user: ctx.sessions.get(tokenOf(req))?.username }));
   });
 
   router.get("/account", async (req, res) => {
@@ -77,9 +79,10 @@ export function mountAccount(router: Router, ctx: AccountContext): void {
     const [rows] = await db.query(
       `SELECT u.username, u.email, u.role, COUNT(o.id) AS orders, COALESCE(SUM(o.total_sek), 0) AS spent
          FROM users u LEFT JOIN orders o ON o.user_id = u.id
-        GROUP BY u.id ORDER BY u.id`,
+        GROUP BY u.id ORDER BY u.id LIMIT ${CUSTOMERS_SHOWN}`,
     );
-    send(res, customersPage(base, user, (rows as Customer[]).map((c) => ({ ...c, orders: Number(c.orders), spent: Number(c.spent) }))));
+    const [[count]] = (await db.query("SELECT COUNT(*) AS n FROM users")) as unknown as [Array<{ n: number }>];
+    send(res, customersPage(base, user, (rows as Customer[]).map((c) => ({ ...c, orders: Number(c.orders), spent: Number(c.spent) })), Number(count!.n)));
   });
 
   router.post("/logout", (req, res) => {

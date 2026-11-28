@@ -14,7 +14,7 @@ function nordvik_e(string $s): string
  * Directory, and of these only the page that is open (a lesson's mode mounts one feature page).
  */
 const NORDVIK_PAGES = [
-    'IT' => ['it/network' => 'Network check', 'it/logs' => 'Log viewer'],
+    'IT' => ['it/network' => 'Network check', 'it/logs' => 'Log viewer', 'it/runbooks' => 'Runbooks'],
     'Finance' => ['finance/archive' => 'Invoice archive', 'finance/calculator' => 'Quick calculator'],
     'Marketing' => ['marketing/letters' => 'Letter templates'],
     'HR' => ['hr/policies' => 'Policies'],

@@ -178,6 +178,15 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   `basename`, requires a file the policies folder lists, and refuses a symlink or a `realpath`
 #   outside `NORDVIK_POLICIES . '/'`; policies.php (the page, the read, the 14-line cap) is safe in
 #   every mode. The traversal reads only what www-data may read in the read-only image: no real secret.
+# - targets/intranet/src/variants/path-traversal-filter/{vulnerable,naive}.php: IT's Runbooks strips
+#   `../` from `?page=` and then rawurldecodes it (the links are double-encoded). Vulnerable strips
+#   once, so `....//` becomes `../`; naive strips in a loop, but `%252e%252e%252f` reaches the filter
+#   as `%2e%2e%2f` (PHP's query parsing decodes once) and becomes `../` only in the rawurldecode after
+#   it (A01 path-traversal-filter, CWE-22/CWE-174). Same marking: Semgrep (p/default, --disable-nosem)
+#   reports none, so the nosemgrep comments are bare. fixed.php decodes first, keeps `basename`,
+#   requires a file the runbooks folder lists, and refuses a symlink or a `realpath` outside
+#   `NORDVIK_RUNBOOKS . '/'`; runbooks.php (the page, the read, the 14-line cap) is safe in every mode.
+#   The proof is /etc/passwd of the read-only image: no real secret.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

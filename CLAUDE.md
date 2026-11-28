@@ -38,7 +38,9 @@ the listing, a months wordlist still finds the files), then `mass-assignment`
 included; naive refuses `role`, Postgres folds `ROLE` to it; sessions keep their role, so it takes
 effect at the next sign-in), then on the intranet `path-traversal` (`path-traversal/file-read.md`: HR →
 Policies joins `?doc=` onto the policies folder; naive's `.txt` check still lets
-`../hr-restricted/salaries-2026.txt` through), the rest of A01 follows its plan; `sqli-time-blind` and
+`../hr-restricted/salaries-2026.txt` through), then `path-traversal-filter`
+(`path-traversal/filter-bypass.md`: IT → Runbooks strips `../` once, so `....//` survives; naive
+strips in a loop but rawurldecodes after it, so `%252e%252e%252f` becomes `../` too late), the rest of A01 follows its plan; `sqli-time-blind` and
 `sqli-stacked-rce` are paused for the owner's decision, and so are the SSTI lesson (`ssti-twig`) and the
 reverse shell (`cmdi-reverse-shell`): A03 has four lessons paused for the owner (docs/backlog.md).
 Next: the owner's decision on those four, then one plan per category in the spec's order.

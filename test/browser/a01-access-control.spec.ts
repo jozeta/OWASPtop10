@@ -73,6 +73,13 @@ const PASSWD: Step["shows"] & object = { selector: "pre.document", text: /^root:
 const SALARIES: Step["shows"] & object = { selector: "pre.document", text: /Viktor Strand\s+People and culture partner/ };
 const NO_DOCUMENT: Step["shows"] & object = { selector: "p.alert", text: /We couldn't find that document\./ };
 
+/**
+ * path-traversal-filter: the Demo step's victim links, in page order: [0] the VPN runbook, [1] the
+ * plain ../, [2] the four dots, [3] the double encoding (Naive), [4] and [5] the two bypasses under Fixed.
+ */
+const VPN: Step["shows"] & object = { selector: "pre.document", text: /VPN setup/ };
+const NO_RUNBOOK: Step["shows"] & object = { selector: "p.alert", text: /We couldn't find that runbook\./ };
+
 /** One table for the A01 lessons: each variant task adds its rows. Every case starts from the seed. */
 const CASES: A01Case[] = [
   {
@@ -322,6 +329,40 @@ const CASES: A01Case[] = [
       { submit: 'ul.documents a:has-text("Holiday calendar 2026")', shows: { selector: "pre.document", text: /Midsummer Eve/ } },
     ],
     landing: { selector: 'ul.documents a[aria-current="page"]', text: /Holiday calendar 2026/ },
+  },
+  {
+    variant: "path-traversal-filter",
+    target: "intranet",
+    mode: "vulnerable",
+    steps: [{ openLink: 0, shows: VPN }, { openLink: 1, shows: NO_RUNBOOK }, { openLink: 2, shows: PASSWD }],
+    landing: PASSWD,
+  },
+  {
+    variant: "path-traversal-filter",
+    target: "intranet",
+    mode: "naive",
+    steps: [{ openLink: 2, shows: NO_RUNBOOK }, { openLink: 3, shows: PASSWD }],
+    landing: PASSWD,
+  },
+  {
+    variant: "path-traversal-filter",
+    target: "intranet",
+    mode: "fixed",
+    // A runbook between the two refusals, as in path-traversal's Fixed case.
+    steps: [{ openLink: 4, shows: NO_RUNBOOK }, { openLink: 0, shows: VPN }, { openLink: 5, shows: NO_RUNBOOK }],
+    landing: NO_RUNBOOK,
+    absent: ["pre.document", "text=root:x:"],
+  },
+  {
+    variant: "path-traversal-filter",
+    target: "intranet",
+    mode: "fixed",
+    name: "staff open a runbook from the list",
+    steps: [
+      { goto: "it/runbooks", shows: { selector: "h1", text: /Runbooks/ } },
+      { submit: 'ul.documents a:has-text("Printer reset")', shows: { selector: "pre.document", text: /Clear print queue/ } },
+    ],
+    landing: { selector: 'ul.documents a[aria-current="page"]', text: /Printer reset/ },
   },
 ];
 

@@ -24,4 +24,9 @@ return [
         'naive' => __DIR__ . '/variants/path-traversal/naive.php',
         'fixed' => __DIR__ . '/variants/path-traversal/fixed.php',
     ],
+    'path-traversal-filter' => [
+        'vulnerable' => __DIR__ . '/variants/path-traversal-filter/vulnerable.php',
+        'naive' => __DIR__ . '/variants/path-traversal-filter/naive.php',
+        'fixed' => __DIR__ . '/variants/path-traversal-filter/fixed.php',
+    ],
 ];

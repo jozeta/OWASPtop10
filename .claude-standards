@@ -291,6 +291,15 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   ID (up to the counter's cap, see above); naive reserves the same way per address. The
 #   lesson's lists are 40 lines, well under the counter's 500 keys, and the stack test runs the whole
 #   forged-address list through Naive. hydra and ffuf run with `-t 4` (R6).
+# - targets/intranet/src/variants/password-spraying/{vulnerable,naive}.php: the staff sign-on with no
+#   limit (`$throttle = fn () => null`), so hydra sprays `Vinter2021!` over the 14-name staff list and
+#   finds mattias.holmgren; naive locks an account after 5 failures in 900 s (reserved atomically)
+#   but counts per account only, so a spray (one failure per account) passes
+#   (A07 password-spraying, CWE-307). Semgrep reports none on these lines, so the nosemgrep comments
+#   are bare. fixed.php keeps the per-account lock and adds a per-source limit across accounts (5 in
+#   900 s, REMOTE_ADDR only via `nordvik_client_key($req, false)`, a scope of its own, bounded and
+#   reserved atomically like the account). The source is reserved first; a refused guess counts against no account, and a guess at a locked
+#   account gives the source its attempt back, so a cut-off source can't lock out real staff.
 # - targets/portal/src/variants/credential-stuffing/{vulnerable,naive}.ts: the portal's default
 #   sign-in with no defence against a replayed list of leaked pairs, so hydra -C with the Fjallgear
 #   leak signs in as sofia.nyman and lars.holm; naive refuses a post without a fresh one-time form

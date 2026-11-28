@@ -20,6 +20,14 @@ const SOFIA_IN = { selector: "h1", text: /Welcome back, sofia\.nyman/ };
 /** Fixed answers a breached password exactly like a wrong one. */
 const SOFIA_BREACHED = { selector: "p.alert", text: /Invalid username or password/ };
 
+// password-spraying: the spray from the attacker box, then Mattias's sign-in in the Victim pane. In
+// Fixed the attacker box is cut off (its own fence shows the refusal), but Mattias, from another
+// source, still signs in.
+const SPRAY = await demoFences("A07/password-spraying/one-password.md");
+const [SPRAY_STAFF, SPRAY_SECRET] = await demoFences("A07/password-spraying/one-password.md", "victim");
+const mattiasSignsIn = (shows: Shows): Step[] => [{ fill: { staff: SPRAY_STAFF!, secret: SPRAY_SECRET! }, submit: "button[type=submit]", shows }];
+const MATTIAS_IN = { selector: ".who", text: /mattias\.holmgren/ };
+
 /**
  * The A07 lessons, one row per case: the attacker box's commands (`attacker`), the steps in the
  * Victim frame, then the lesson's follow-up fences (`afterwards`). Each lesson adds its rows.
@@ -28,6 +36,9 @@ const CASES: TerminalCase[] = [
   { variant: "brute-force-hydra", target: "intranet", mode: "vulnerable", attacker: { run: [HYDRA[0]!], prints: /password: Kanelbulle1/ }, steps: [WRONG, ...linneaSignsIn(SIGNED_IN)], landing: SIGNED_IN },
   { variant: "brute-force-hydra", target: "intranet", mode: "naive", attacker: { run: [HYDRA[2]!], prints: /Kanelbulle1/ }, steps: linneaSignsIn(SIGNED_IN), landing: SIGNED_IN },
   { variant: "brute-force-hydra", target: "intranet", mode: "fixed", attacker: { run: [HYDRA[3]!], prints: /0 valid password/ }, steps: linneaSignsIn(LOCKED), landing: LOCKED, absent: ["form.signin-form"] },
+  { variant: "password-spraying", target: "intranet", mode: "vulnerable", attacker: { run: [SPRAY[1]!], prints: /login: mattias\.holmgren\s+password: Vinter2021!/ }, steps: mattiasSignsIn(MATTIAS_IN), landing: MATTIAS_IN },
+  { variant: "password-spraying", target: "intranet", mode: "naive", attacker: { run: [SPRAY[3]!], prints: /login: mattias\.holmgren/ }, steps: mattiasSignsIn(MATTIAS_IN), landing: MATTIAS_IN },
+  { variant: "password-spraying", target: "intranet", mode: "fixed", attacker: { run: [SPRAY[5]!], prints: /0 valid password/ }, steps: mattiasSignsIn(MATTIAS_IN), landing: MATTIAS_IN, afterwards: { run: [SPRAY[6]!], prints: /Too many failed sign-ins from your address/ } },
   { variant: "credential-stuffing", target: "portal", mode: "vulnerable", attacker: { run: [STUFFING[1]!], prints: /login: sofia\.nyman\s+password: cloudberry-jam-3/ }, steps: sofiaSignsIn(SOFIA_IN), landing: SOFIA_IN },
   { variant: "credential-stuffing", target: "portal", mode: "naive", attacker: { run: [STUFFING[4]!], prints: /303 sofia\.nyman/ }, steps: sofiaSignsIn(SOFIA_IN), landing: SOFIA_IN },
   { variant: "credential-stuffing", target: "portal", mode: "fixed", attacker: { run: [STUFFING[5]!], prints: /0 valid password/ }, steps: sofiaSignsIn(SOFIA_BREACHED), landing: SOFIA_BREACHED },

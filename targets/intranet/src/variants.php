@@ -34,4 +34,9 @@ return [
         'naive' => __DIR__ . '/variants/brute-force-hydra/naive.php',
         'fixed' => __DIR__ . '/variants/brute-force-hydra/fixed.php',
     ],
+    'password-spraying' => [
+        'vulnerable' => __DIR__ . '/variants/password-spraying/vulnerable.php',
+        'naive' => __DIR__ . '/variants/password-spraying/naive.php',
+        'fixed' => __DIR__ . '/variants/password-spraying/fixed.php',
+    ],
 ];

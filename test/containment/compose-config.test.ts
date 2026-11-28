@@ -9,6 +9,7 @@ const run = promisify(execFile);
 interface Port { host_ip?: string; target?: number; published?: string }
 interface Volume { type?: string; source?: string }
 interface Service {
+  image?: string;
   ports?: Port[];
   read_only?: boolean;
   privileged?: boolean;
@@ -27,7 +28,7 @@ interface Service {
   environment?: Record<string, string | null>;
   healthcheck?: { test?: string[] };
 }
-interface Net { internal?: boolean; driver_opts?: Record<string, string>; ipam?: { config?: { subnet?: string }[] } }
+interface Net { internal?: boolean; driver_opts?: Record<string, string>; ipam?: { config?: { subnet?: string; ip_range?: string }[] } }
 interface Compose { name: string; services: Record<string, Service>; networks: Record<string, Net> }
 
 // Capabilities a contained target may add back after `cap_drop: [ALL]`. Empty by default.
@@ -57,7 +58,19 @@ const FIXED_IPS: Record<string, Record<string, string>> = {
   presenter: { front: "10.67.0.10", nordvik: "10.68.0.10", control: "10.66.0.10" },
   attacker: { front: "10.67.0.20" },
   resetter: { control: "10.66.0.20" },
+  shop: { nordvik: "10.68.0.11" },
+  portal: { nordvik: "10.68.0.12" },
+  intranet: { nordvik: "10.68.0.13" },
 };
+// What each gateway port proxies to: the service, its network and its port there (S1).
+const UPSTREAMS: Record<string, [service: string, net: string, port: number]> = {
+  "8080": ["presenter", "front", 8080],
+  "8081": ["shop", "nordvik", 3000],
+  "8082": ["portal", "nordvik", 3000],
+  "8083": ["intranet", "nordvik", 8080],
+  "8090": ["attacker", "front", 7681],
+};
+const TARGET_PORTS = ["8081", "8082", "8083"];
 const SUBNETS: Record<string, string> = { control: "10.66.0.0/24", front: "10.67.0.0/24", nordvik: "10.68.0.0/24" };
 
 // Minimal environment so `compose config` never depends on the developer's shell.
@@ -109,9 +122,17 @@ test("internal networks give the host no address on their bridge, so containers 
 });
 
 test("nginx refuses cross-site requests on 8080 and 8090, and only the presenter may frame the terminal", () => {
-  for (const port of ["8080", "8090"]) {
+  // 8090 and the target ports refuse every cross-site request; 8080 refuses all but a top-level
+  // navigation to a document (CR8), through the $presenter_cross_site map.
+  for (const port of ["8090", ...TARGET_PORTS]) {
     assert.match(serverBlock(port) ?? "", /if \(\$http_sec_fetch_site = "cross-site"\) \{ return 403; \}/, `${port} Sec-Fetch-Site`);
   }
+  assert.match(serverBlock("8080") ?? "", /if \(\$presenter_cross_site\) \{ return 403; \}/, "8080 Sec-Fetch-Site");
+  assert.match(
+    nginx,
+    /map "\$http_sec_fetch_site:\$http_sec_fetch_mode:\$http_sec_fetch_dest" \$presenter_cross_site \{\s*default 0;\s*"~\^cross-site:" 1;\s*"cross-site:navigate:document" 0;\s*\}/,
+    "the 8080 exception is exactly a cross-site navigate to a document",
+  );
   assert.match(serverBlock("8090") ?? "", /add_header Content-Security-Policy "frame-ancestors \$presenter_origin" always;/);
   assert.match(nginx, /include \/tmp\/presenter-origin\.conf;/);
   const template = readFileSync(new URL("../../gateway/templates/presenter-origin.conf.template", import.meta.url), "utf8");
@@ -139,9 +160,36 @@ test("fixed addresses", () => {
   }
 });
 
-test("nginx proxies to the presenter and attacker front addresses", () => {
-  assert.match(nginx, new RegExp(`set \\$up ${esc(FIXED_IPS["presenter"]!["front"]!)}:8080;`));
-  assert.match(nginx, new RegExp(`set \\$up ${esc(FIXED_IPS["attacker"]!["front"]!)}:7681;`));
+test("nginx proxies only to literal lab addresses, each the upstream's fixed compose IP, and resolves no names (S1)", () => {
+  const targets = [...nginx.matchAll(/^\s*proxy_pass\s+([^;]+);/gm)].map((m) => m[1]!);
+  assert.equal(targets.length, Object.keys(UPSTREAMS).length, "one proxy_pass per server block");
+  for (const t of targets) assert.match(t, /^http:\/\/10\.6[678]\.0\.\d{1,3}:\d+$/, `proxy_pass ${t} is a literal 10.6x address`);
+  for (const [port, [service, net, upPort]] of Object.entries(UPSTREAMS)) {
+    const ip = netEntry(svc(service), net)?.ipv4_address;
+    assert.equal(ip, FIXED_IPS[service]?.[net], `${service} has its fixed ${net} address`);
+    assert.match(serverBlock(port) ?? "", new RegExp(`proxy_pass http://${esc(ip!)}:${upPort};`), `${port} proxies to ${service}`);
+  }
+  assert.doesNotMatch(nginx, /^\s*resolver\b/m, "no resolver: nothing is looked up");
+  // Dynamic addresses on nordvik (the databases, gateway, attacker) never take a fixed one.
+  assert.equal(compose.networks["nordvik"]?.ipam?.config?.[0]?.ip_range, "10.68.0.128/25", "nordvik ip_range");
+});
+
+test("every base image is pinned by digest (S4)", () => {
+  const pinned = /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/;
+  for (const [name, s] of entries) if (s.image) assert.match(s.image, pinned, `${name} image ${s.image}`);
+  const root = new URL("../../", import.meta.url);
+  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet"]) {
+    const file = readFileSync(new URL(`${dir}/Dockerfile`, root), "utf8");
+    const froms = [...file.matchAll(/^FROM\s+(\S+)/gm)].map((m) => m[1]!).filter((f) => f !== "manifests");
+    assert.ok(froms.length > 0, `${dir} has a FROM`);
+    for (const f of froms) assert.match(f, pinned, `${dir}/Dockerfile FROM ${f}`);
+  }
+});
+
+test("the target ports check the Host header, like 8080 and 8090 (CR2)", () => {
+  for (const port of TARGET_PORTS) {
+    assert.match(serverBlock(port) ?? "", /\$http_host !~ \^127\\\.0\\\.0\\\.1:\[0-9\]\+\$/, `${port} checks Host`);
+  }
 });
 
 test("nginx 8080 and 8090 blocks deny target/control sources and check the Host header", () => {

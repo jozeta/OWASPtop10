@@ -73,3 +73,35 @@ test("only the presenter may frame the terminal", async () => {
   const refused = await raw(terminal, { host: terminal.host, "sec-fetch-site": "cross-site" });
   assert.equal(refused.headers["content-security-policy"], `frame-ancestors ${ORIGINS.presenter}`);
 });
+
+// CR2: the target ports have the same Host allowlist and cross-site refusal, so a DNS-rebinding
+// page or another site can't drive the vulnerable targets. The presenter frames them same-site.
+const targets = [ORIGINS.shop, ORIGINS.portal, ORIGINS.intranet].map((o) => new URL(o));
+
+test("the target ports refuse any Host but 127.0.0.1:<port>, and cross-site requests", async () => {
+  for (const url of targets) {
+    const own = (await raw(url, { host: url.host })).status;
+    assert.ok(own > 0 && own !== 403, `${url.host} itself answers (${own})`);
+    assert.equal((await raw(url, { host: `localhost:${url.port}` })).status, 403, `localhost:${url.port}`);
+    assert.equal((await raw(url, { host: `rebind.example:${url.port}` })).status, 403, `rebind.example:${url.port}`);
+    assert.equal((await raw(url, { host: url.host, "sec-fetch-site": "cross-site" })).status, 403, `${url.host} cross-site`);
+    const nav = { host: url.host, "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
+    assert.equal((await raw(url, nav)).status, 403, `${url.host} cross-site link`);
+    for (const site of ["same-origin", "same-site", "none"]) {
+      assert.notEqual((await raw(url, { host: url.host, "sec-fetch-site": site })).status, 403, `${url.host} ${site}`);
+    }
+  }
+});
+
+// CR8: on 8080 only, a link from another site (a top-level navigation to a document) opens the
+// presenter; everything else cross-site is still refused, and 8090 refuses even links.
+test("the presenter port lets a cross-site link through, and nothing else cross-site", async () => {
+  const xs = (mode: string, dest: string) => ({ host: presenter.host, "sec-fetch-site": "cross-site", "sec-fetch-mode": mode, "sec-fetch-dest": dest });
+  assert.equal((await raw(presenter, xs("navigate", "document"))).status, 200, "a link from another site");
+  assert.equal((await raw(presenter, xs("navigate", "iframe"))).status, 403, "framed by another site");
+  assert.equal((await raw(presenter, xs("no-cors", "script"))).status, 403, "a script include");
+  assert.equal((await raw(presenter, xs("cors", "empty"))).status, 403, "a fetch");
+  assert.equal((await raw(presenter, { host: presenter.host, "sec-fetch-site": "cross-site" })).status, 403, "no mode or dest");
+  const t = { host: terminal.host, "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
+  assert.equal((await raw(terminal, t)).status, 403, "8090 refuses a cross-site link too");
+});

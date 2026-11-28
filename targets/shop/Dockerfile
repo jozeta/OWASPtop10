@@ -1,5 +1,5 @@
 # Build context: the repository root (see docker-compose.yml).
-FROM node:24-slim AS deps
+FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY presenter/package.json presenter/
@@ -9,7 +9,7 @@ COPY targets/portal/package.json targets/portal/
 COPY resetter/package.json resetter/
 RUN npm ci --omit=dev --ignore-scripts
 
-FROM node:24-slim
+FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules

@@ -24,7 +24,7 @@ x-health: &health
 
 services:
   gateway:
-    image: nginx:1.27-alpine
+    image: nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
     <<: *locked
     user: "101:101"
     environment:
@@ -90,7 +90,10 @@ services:
     user: "node"
     labels:
       nordvik.resettable: "true"
-    networks: [nordvik]
+    networks:
+      nordvik:
+        # Fixed: the gateway proxies to this literal address (no DNS, see gateway/nginx.conf).
+        ipv4_address: 10.68.0.11
     environment:
       TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace
       PRESENTER_ORIGIN: http://127.0.0.1:${PRESENTER_PORT:-8080}
@@ -106,7 +109,7 @@ services:
       <<: *health
 
   mysql:
-    image: mysql:8.4
+    image: mysql:8.4@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00
     <<: *locked
     # Run as the image's mysql user (uid 999) so the entrypoint never needs chown/setuid, hence no capabilities.
     user: "999:999"
@@ -139,7 +142,10 @@ services:
     user: "node"
     labels:
       nordvik.resettable: "true"
-    networks: [nordvik]
+    networks:
+      nordvik:
+        # Fixed: the gateway proxies to this literal address (no DNS, see gateway/nginx.conf).
+        ipv4_address: 10.68.0.12
     environment:
       PRESENTER_ORIGIN: http://127.0.0.1:${PRESENTER_PORT:-8080}
       DB_HOST: postgres
@@ -154,7 +160,7 @@ services:
       <<: *health
 
   postgres:
-    image: postgres:17
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     <<: *locked
     # Run as the image's postgres user (uid 999) so the entrypoint never needs chown/setuid, hence no capabilities.
     user: "999:999"
@@ -187,7 +193,10 @@ services:
     user: "33:33"
     labels:
       nordvik.resettable: "true"
-    networks: [nordvik]
+    networks:
+      nordvik:
+        # Fixed: the gateway proxies to this literal address (no DNS, see gateway/nginx.conf).
+        ipv4_address: 10.68.0.13
     tmpfs:
       - /tmp:mode=1777
       - /var/run/apache2:uid=33,gid=33,mode=0755
@@ -264,6 +273,9 @@ networks:
     ipam:
       config:
         - subnet: 10.68.0.0/24
+          # Dynamic addresses (databases, gateway, attacker) come from the top half only, so they
+          # never take a fixed one (presenter .10, shop .11, portal .12, intranet .13).
+          ip_range: 10.68.0.128/25
   control:
     internal: true
     driver_opts: *no-host

@@ -29,7 +29,7 @@ design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/super
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/fix.png" alt="Fix step: the explanation of bound parameters above the real diff between the vulnerable and the fixed code"><br>The Fix step: why the naive fix failed, and the real diff from vulnerable to fixed code.</td>
-    <td width="50%"><img src="docs/screenshots/terminal.png" alt="Attacker pane: a Kali terminal that ran the lesson's curl command and printed Signed in as admin"><br>The Attacker pane: the lesson's <code>curl</code>, sent to the Kali terminal with one click.</td>
+    <td width="50%"><img src="docs/screenshots/terminal.png" alt="Attacker pane: a Kali terminal that ran the lesson's curl command and printed Signed in as admin, with a Go to the terminal button and a hint on how to leave it"><br>The Attacker pane: the lesson's <code>curl</code>, typed in with Send and run after <b>Go to the terminal</b>; the hint says how to leave it.</td>
   </tr>
 </table>
 
@@ -54,6 +54,11 @@ The foundation, with the first live variant:
 - **Robust demos:** Reset also clears the trace strip; the attacker shell comes back after `exit`;
   the Reset confirmation opens on Cancel; the Attacker pane says when the attacker box is down; the
   Demo step keeps the trace strip and Reset in view.
+- **Reviewed before release:** the target ports have the same Host and cross-site guards as the
+  presenter, the gateway proxies to fixed addresses only, every base image is pinned by digest, and
+  the Victim frame is sandboxed. The terminal no longer takes the page's keys (**Go to the
+  terminal** is the way in), the single-key shortcuts can be turned off, and the lesson page is
+  named and structured for screen readers.
 
 Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
@@ -94,9 +99,20 @@ docker compose up --build          # or: npm start (the same command)
 
 The first build takes a few minutes (the Kali image is the largest). When every service is
 healthy, open **<http://127.0.0.1:8080>** in Edge or Chrome. Use exactly `127.0.0.1`: the gateway
-refuses other host names (including `localhost`) to stop DNS rebinding. Type the address or use a
-bookmark: the gateway refuses requests that another website starts (`Sec-Fetch-Site: cross-site`),
-so a link to the presenter on another site answers 403.
+refuses other host names (including `localhost`) to stop DNS rebinding. A link from another site
+opens the presenter, but the gateway refuses everything else another website starts
+(`Sec-Fetch-Site: cross-site`): framing it, fetching from it, and any request to the targets or the
+terminal.
+
+**Present from a dedicated browser profile.** Every port on `127.0.0.1` shares one cookie jar, so
+cookies that other local apps (a dev server on `127.0.0.1:3000`, say) set for `127.0.0.1` are also
+sent to the Nordvik targets, and a target's demo payload could read them. A separate Edge or Chrome
+profile used only for the lab keeps them apart. Whether the targets get their own host names
+(`*.nordvik.localhost`) is decided before the lessons that steal cookies with XSS.
+
+**Upgrading from an earlier build of 0.2.0?** The network options and the targets' addresses
+changed, so run `docker compose down` once before `docker compose up` (Compose doesn't change an
+existing network in place).
 
 To run it in the background and wait until it is ready:
 
@@ -183,8 +199,15 @@ Naive fix, and both fail on Fixed.
 ### Run a command in the attacker terminal
 
 On a command marked *Run in the attacker terminal*, click **Send**. It types the command into the
-terminal without running it, so you can talk the room through it first; focus moves into the
-terminal, so pressing Enter runs it. **Copy** works too, if you prefer to paste. The terminal is a
+terminal without running it, so you can talk the room through it first. Focus then moves to **Go
+to the terminal** above the terminal: press Enter there to put the keyboard in the terminal (it
+reconnects for a moment, to the same shell), and Enter again to run the command. **Copy** works
+too, if you prefer to paste.
+
+The terminal keeps every key it gets, Tab and Escape included, so it is out of the page's tab
+order and never takes the keyboard by itself. **Go to the terminal** or a click in it are the ways
+in. To leave it, click outside it, or press F6 (⌘L on a Mac) to move to the address bar and then
+Tab back into the page; the hint under the terminal says so. The terminal is a
 real shell (user `kali`) on the Nordvik network, so it reaches the targets by name
 (`http://shop:3000`), but not the internet or the host. It can reach the presenter's own public
 app on the `front` network: it is the presenter's tool, and [SECURITY.md](SECURITY.md) says what
@@ -200,8 +223,9 @@ Click **Reset the lab** under the panes, or press `R`, and confirm. The confirma
 **Cancel** focused, so a stray `R` and Enter never reset anything. Reset restarts the variant's
 system from its image, database first, so it reloads its seed data, and waits until it answers
 again. That takes 10 to 30 seconds for the shop, because MySQL initialises its data again; if it
-takes longer than expected the page says so (it may still finish). Pressing Reset again while one
-runs is refused. When the reset is done, the trace strip is empty again, also after a reload.
+takes longer than expected the page says so (it may still finish). Pressing Reset (or `R`) again
+while one runs only says "Already resetting": it never sends a second reset. Escape closes the
+confirmation wherever focus is. When the reset is done, the trace strip is empty again, also after a reload.
 
 From the host, `docker compose restart` restarts every container in place: the targets and
 databases come back with their seed data (their data lives in `tmpfs`), but it also restarts the
@@ -234,13 +258,21 @@ failed. If the presenter page itself doesn't load, check that you opened `http:/
 
 ### Projector mode
 
-Press `P` (or click **Projector** in the header) for larger type. The setting is remembered in the
-browser.
+Press `P` (or click **Projector** in the header) for larger type. The button shows a check mark
+while it is on. The setting is remembered in the browser.
 
 ## Keyboard shortcuts
 
 Shortcuts work anywhere on the presenter page except inside a text field. Keys typed into the
-Victim or Attacker pane stay there: click the lesson text first to use the shortcuts again.
+Victim or Attacker pane stay there: click the lesson text first to use the shortcuts again (the
+terminal never takes the keys by itself, see
+[Run a command in the attacker terminal](#run-a-command-in-the-attacker-terminal)).
+
+The single-key shortcuts (`R`, `P`, `H`, `C`, `1`, `2`, `3`) can be turned off, for example for
+speech input or to avoid stray key presses: click **Single-key shortcuts** next to the shortcut
+legend under a lesson, or on the About page. It is on by default and remembered per browser
+(`localStorage`); the arrow keys always work. Reset, Projector and the mode switch announce their
+keys to screen readers (`aria-keyshortcuts`) while the shortcuts are on.
 
 | Key | Action |
 | --- | --- |
@@ -274,11 +306,15 @@ One Docker Compose stack:
   created with `com.docker.network.bridge.inhibit_ipv4`, so the host has no address on them and no
   container can connect to a service listening on the host.
 - **Gateway.** Each target and the terminal is its own origin on `127.0.0.1`, so a payload on the
-  shop can't read the presenter. The presenter (8080) and terminal (8090) ports refuse clients
-  from `nordvik` and `control`, require `Host: 127.0.0.1:<port>` and refuse cross-site requests
-  (`Sec-Fetch-Site`); the terminal also refuses any WebSocket `Origin` but its own and sends
-  `frame-ancestors http://127.0.0.1:<PRESENTER_PORT>`, so only the presenter can frame it. The
-  resolver re-resolves every 2 s, so the Victim pane finds a restarted target right after Reset.
+  shop can't read the presenter. Every port requires `Host: 127.0.0.1:<port>` (against DNS
+  rebinding) and refuses cross-site requests (`Sec-Fetch-Site`); on the presenter port only, a
+  top-level navigation from a link is let through. The presenter (8080) and terminal (8090) ports
+  also refuse clients from `nordvik` and `control`; the terminal refuses any WebSocket `Origin` but
+  its own and sends `frame-ancestors http://127.0.0.1:<PRESENTER_PORT>`, so only the presenter can
+  frame it. The gateway proxies to fixed addresses only (shop `10.68.0.11`, portal `10.68.0.12`,
+  intranet `10.68.0.13`) and has no DNS resolver; the databases, the gateway and the attacker take
+  `nordvik` addresses from `10.68.0.128/25`, so they never collide with a fixed one. The Victim
+  frame is sandboxed without top navigation.
 - **Targets and databases** run read-only with `tmpfs` scratch space, `no-new-privileges`, every
   capability dropped, non-root users and the label `nordvik.resettable=true`. Only the attacker
   gets `NET_RAW`/`NET_ADMIN`.
@@ -289,9 +325,11 @@ One Docker Compose stack:
   connections) to the presenter's intake. The presenter accepts only valid events for known
   variants from the owning service, and shows them as text only.
 - **Content.** Lessons are Markdown files in `content/<category>/<vulnerability>/<variant>.md`
-  with front matter and exactly five `##` steps. Commands sit in fenced blocks tagged `victim`,
-  `attacker-terminal` or `attacker-web`, which drive the Copy and Send buttons. The presenter
-  refuses to start if a lesson is invalid.
+  with front matter and exactly five `##` steps. `modes` must include `vulnerable` and `fixed`.
+  Commands sit in fenced blocks (indented by up to three spaces, as in Markdown) whose info string
+  starts with `victim`, `attacker-terminal` or `attacker-web`, which drive the Copy and Send
+  buttons. The presenter refuses to start if a lesson is invalid.
+- **Base images** are pinned by multi-arch digest (`image:tag@sha256:…`), and Dependabot bumps them.
 
 ## Development and tests
 
@@ -308,7 +346,7 @@ The tests come in four tiers:
 | Unit | `npm test` | Node only | Content parsing and rendering, escaping, trace validation, pages, security headers, Reset and Send-to-terminal logic, the resetter's filters |
 | Static containment | `npm run test:containment` | Docker (for `docker compose config`) | The Compose file keeps every containment rule: loopback ports, internal networks, read-only targets, capabilities, socket mounts |
 | Stack | `npm run test:stack` | the running stack | Each variant's attack succeeds on Vulnerable, the bypass on Naive fix, both fail on Fixed; Reset; the attacker box (including a new shell after `exit`); the gateway's Host, Origin, Sec-Fetch-Site and frame-ancestors guards; runtime containment (no internet, no host, no reaching the control surfaces from a target) |
-| Browser | `npm run test:browser` | the running stack and Chromium (`npx playwright install chromium`) | The panes and their not-running states, the switch, copy and Send, the trace strip, Reset and its confirmation, the shortcuts, and the layout at phone, tablet and laptop widths in a real browser |
+| Browser | `npm run test:browser` | the running stack, Chromium and Firefox (`npx playwright install chromium firefox`) | The panes and their not-running states, the switch, copy and Send, the trace strip, Reset and its confirmation, the shortcuts and their switch, keyboard focus around the terminal, contrast of the controls, and the layout at phone, tablet and laptop widths in a real browser; Reset and Send in Firefox too |
 
 Run the stack and browser tiers like this (on Linux, prefix the first command with
 `DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock)`):

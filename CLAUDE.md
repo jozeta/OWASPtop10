@@ -33,7 +33,7 @@ npm run typecheck             # tsc for the server and the client
 
 docker compose up -d --build --wait   # the whole stack (npm start = docker compose up --build)
 npm run test:stack            # stack tests against the running stack (one at a time)
-npm run test:browser          # Playwright, Chromium, against the running stack
+npm run test:browser          # Playwright against the running stack: Chromium, plus Firefox for Reset and Send
 docker compose down
 ```
 
@@ -62,8 +62,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   included by `nginx.conf` (`$presenter_origin`, for the terminal's frame-ancestors).
 - `content/<category>/<vulnerability>/<variant>.md`: the lessons. Front matter (`id`, `category`,
   `vulnerability`, `title`, `target`, `entry`, `modes`, `cwe`, `cheatsheet`, `source`) and exactly
-  five steps `## What`, `## Demo`, `## Why`, `## Fix`, `## Recap`. Commands go in fences tagged
-  `victim`, `attacker-terminal` (gets Send) or `attacker-web`. The presenter refuses to start on
+  five steps `## What`, `## Demo`, `## Why`, `## Fix`, `## Recap`. `modes` must include
+  `vulnerable` and `fixed`. Commands go in fences (indented up to three spaces; the info string's
+  first word counts) tagged `victim`, `attacker-terminal` (gets Send) or `attacker-web`. The presenter refuses to start on
   invalid content. The Fix step appends the diff of `targets/<source>/vulnerable.*` → `fixed.*`.
 - `test/unit`, `test/containment`, `test/stack`, `test/browser` (the four tiers), `test/fixtures`.
 - `vendor/`: Låda Glass and the self-hosted Source Serif 4 font.
@@ -76,13 +77,20 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
 - `front` (internal, `10.67.0.0/24`): gateway `10.67.0.2`, presenter public app `10.67.0.10:8080`,
   attacker `10.67.0.20` (ttyd `:7681`, keys `:7001`, bound to that address only).
 - `nordvik` (internal, `10.68.0.0/24`): targets, databases, attacker, gateway, and the presenter's
-  trace intake `10.68.0.10:8079`.
+  trace intake `10.68.0.10:8079`. Fixed: shop `10.68.0.11`, portal `10.68.0.12`, intranet
+  `10.68.0.13`; everything else takes a dynamic address from `ip_range` `10.68.0.128/25`.
 - `control` (internal, `10.66.0.0/24`): presenter `10.66.0.10` and resetter `10.66.0.20:7000` only.
 - The internal networks have `com.docker.network.bridge.inhibit_ipv4: "true"`: no host address on
   their bridges, so no container can connect to the host. Keep it (containment test checks it).
-- Gateway ports 8080 and 8090 deny `nordvik` and `control` sources, require
-  `Host: 127.0.0.1:<port>` and refuse `Sec-Fetch-Site: cross-site`; 8090 also refuses any WebSocket
-  `Origin` but its own and sends `frame-ancestors http://127.0.0.1:<PRESENTER_PORT>`.
+- Every gateway port requires `Host: 127.0.0.1:<port>` and refuses `Sec-Fetch-Site: cross-site`;
+  8080 alone lets a cross-site top-level navigation (`navigate` + `document`, the
+  `$presenter_cross_site` map) through. 8080 and 8090 also deny `nordvik` and `control` sources;
+  8090 refuses any WebSocket `Origin` but its own and sends
+  `frame-ancestors http://127.0.0.1:<PRESENTER_PORT>`.
+- nginx `proxy_pass`es only to literal fixed IPs and has no `resolver` (the containment test
+  checks each against the Compose address). A new target gets a fixed `ipv4_address` on `nordvik`
+  below `.128`. Base images are pinned `image:tag@sha256:<multi-arch digest>` (containment test).
+- After changing network options or addresses, an existing stack needs `docker compose down` first.
 - The attacker box can reach the presenter's public app on `front` (accepted: it is
   operator-controlled, see SECURITY.md). Running untrusted payloads on it needs a `front` split first.
 
@@ -99,7 +107,13 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   coming from targets (trace events, terminal output, framed pages) is untrusted: server pages use
   the `html` tag, the client uses `textContent`, never `innerHTML`; no inline scripts; no
   third-party requests. State-changing APIs (`/api/reset`, `/api/terminal/send`) require the
-  presenter's exact `Origin`.
+  presenter's exact `Origin` (hence `Referrer-Policy: same-origin`, never `no-referrer`). The Victim
+  frame is sandboxed without top navigation.
+- **Keyboard around the terminal.** The terminal frame is `tabindex="-1"` and the client takes back
+  any focus it grabs by itself (terminal-frame.ts); "Go to the terminal" reconnects the frame,
+  because `iframe.focus()` from the page only reaches the frame's `<body>`. Single-key shortcuts
+  respect the viewer's switch (`owasptop10.shortcuts` in localStorage); keep new single-key
+  shortcuts behind it and add `data-keyshortcuts`.
 - **Containment is a hard invariant. Never weaken it without asking.** `test/containment` and
   `test/stack/containment-runtime.test.ts` enforce it.
   - Only `gateway` publishes ports, and only on `127.0.0.1`.

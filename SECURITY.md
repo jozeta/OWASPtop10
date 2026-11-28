@@ -66,6 +66,11 @@ Only the latest version on the `main` branch receives security fixes.
   text in the trace strip. It can't run script or reach anything else.
 - Requests from the presenter's browser, which also has the targets' pages open on other
   `127.0.0.1` ports (same site, different origin).
+- **Cookies of other local apps.** Every port on `127.0.0.1` shares the browser's cookie jar, so
+  cookies another local app sets for `127.0.0.1` are sent to the Nordvik targets too, where a demo
+  payload could read them. Present from a dedicated browser profile used only for the lab. Giving
+  the targets their own host names (`*.nordvik.localhost`) is decided before the lessons that steal
+  cookies with XSS.
 - Lesson content (`content/**`) is trusted: it comes from this repository only.
 
 ### Trust boundaries
@@ -85,17 +90,34 @@ but not the bridge's own gateway address, so without it a container could still 
 service listening on the host (on Linux, or the Docker Desktop VM). The runtime containment test
 checks both a listener on the test machine and one in the Docker host's network namespace.
 
-- **Browser → gateway.** The gateway is the only container with published ports. On the presenter
-  (8080) and terminal (8090) ports it refuses clients from `nordvik` and `control`, and requires
-  `Host: 127.0.0.1:<port>` against DNS rebinding, and refuses requests another site starts
-  (`Sec-Fetch-Site: cross-site`). The terminal port also refuses any WebSocket `Origin` other than its
-  own, and sends `Content-Security-Policy: frame-ancestors http://127.0.0.1:<PRESENTER_PORT>` on
-  every answer: inside a frame the terminal's WebSocket carries the terminal's own Origin, so only
+- **Browser → gateway.** The gateway is the only container with published ports. On **every** port
+  (the presenter 8080, the targets 8081 to 8083 and the terminal 8090) it requires
+  `Host: 127.0.0.1:<port>` against DNS rebinding and refuses requests another site starts
+  (`Sec-Fetch-Site: cross-site`). DNS rebinding of the target ports is not accepted: a rebinding
+  page or any other site can't drive the vulnerable targets. The one exception is on the presenter
+  port: a top-level navigation to a document (`Sec-Fetch-Mode: navigate` with
+  `Sec-Fetch-Dest: document`, a followed link) is let through, because framing is still stopped by
+  `frame-ancestors 'none'` and state-changing POSTs by the Origin check. The target and terminal
+  ports refuse even links. The presenter and terminal ports also refuse clients from `nordvik` and
+  `control`. The terminal port refuses any WebSocket `Origin` other than its own, and sends
+  `Content-Security-Policy: frame-ancestors http://127.0.0.1:<PRESENTER_PORT>` on every answer:
+  inside a frame the terminal's WebSocket carries the terminal's own Origin, so only
   frame-ancestors stops another page from framing the live shell (clickjacking).
+- **Gateway → upstreams.** nginx proxies only to literal fixed addresses (presenter `10.67.0.10`,
+  shop `10.68.0.11`, portal `10.68.0.12`, intranet `10.68.0.13`, attacker `10.67.0.20`) and has no
+  resolver, so it never looks a name up: the gateway is the one container on the non-internal
+  `edge` network, and a target name looked up while that target restarts could otherwise go to
+  outside DNS. The containment test checks every `proxy_pass` against the Compose addresses.
 - **Targets → presenter.** Targets reach only the trace intake. The presenter's public app listens on
   `front`, which no target joins.
 - **Presenter page → presenter API.** Reset and Send to terminal require the presenter's exact
-  `Origin` and a JSON body, so a target page in another tab or frame can't trigger them.
+  `Origin` and a JSON body, so a target page in another tab or frame can't trigger them. The
+  presenter's pages send `Referrer-Policy: same-origin`: under `no-referrer`, browsers that follow
+  the Fetch spec send `Origin: null` on POSTs, which the check would refuse.
+- **Victim frame → presenter window.** The Victim frame is sandboxed with
+  `allow-scripts allow-forms allow-same-origin allow-popups` and no top-navigation token, so a
+  target page can't navigate the presenter away. `allow-same-origin` keeps the target's own origin
+  (its cookies work); it is another origin than the presenter's, so it gives no access to it.
 - **Presenter → resetter → Docker socket.** The resetter has the only Docker socket mount and one
   endpoint (`POST /reset`, on `control`). It restarts only containers labelled
   `nordvik.resettable=true` **and** belonging to its own Compose project, checked in the Engine
@@ -118,10 +140,12 @@ checks both a listener on the test machine and one in the Docker host's network 
   default, the client writes trace rows with `textContent`, lesson Markdown escapes raw HTML, and a
   strict CSP (`script-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`)
   backs that up. Targets are framed on their own origins.
-- **A target page drives the presenter (CSRF, clickjacking, rebinding).** Origin checks on every
-  state-changing API, `frame-ancestors 'none'` on the presenter and `frame-ancestors` limited to the
-  presenter on the terminal, and the gateway's Host, Origin and Sec-Fetch-Site checks.
+- **A target page drives the presenter, or another site drives a target (CSRF, clickjacking,
+  rebinding).** Origin checks on every state-changing API, `frame-ancestors 'none'` on the presenter
+  and `frame-ancestors` limited to the presenter on the terminal, the sandboxed Victim frame, and
+  the gateway's Host, Origin and Sec-Fetch-Site checks on every port.
 - **A redirect turns the presenter's health check into a request elsewhere.** Health probes use
   `redirect: "error"`: a target that answers with a redirect counts as not running.
 - **The gateway is the one container with a non-internal network.** It runs nginx as an unprivileged
-  user, read-only, with every capability dropped, and proxies only to fixed upstreams.
+  user, read-only, with every capability dropped, and proxies only to fixed upstream addresses
+  without resolving any name. Every base image is pinned by digest.

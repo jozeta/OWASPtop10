@@ -43,7 +43,8 @@ The foundation: the contained stack, the presenter app and the first live varian
   only valid events for known variants.
 - The Fix step's diff no longer shows a blank line between every line of code.
 - Tests in four tiers: unit tests, the static containment test (both on every push), stack tests
-  and Chromium browser tests against the running stack (nightly or on demand in CI).
+  and browser tests (Chromium, plus Firefox for Reset and Send) against the running stack (nightly
+  or on demand in CI).
 - Dependabot also keeps the Docker base images and the Compose images up to date.
 - No container can connect to a service on the host: the internal networks give the host no address
   on their bridges (`inhibit_ipv4`). `internal: true` alone still let a target reach a listener on
@@ -61,8 +62,9 @@ The foundation: the contained stack, the presenter app and the first live varian
   the lab; a successful reset clears the trace strip (also after a reload); a reset that outlasts the
   presenter's wait says it may still finish, and the wait now covers the resetter's worst case; a
   page whose target was down reloads after the reset.
-- After Send, focus moves into the attacker terminal, so Enter runs the command instead of sending it
-  again. Send's errors say what went wrong (text not allowed, refused, terminal unreachable), and the
+- After Send, focus moves to **Go to the terminal**: Enter there puts the keyboard in the terminal,
+  and the next Enter runs the command (Enter on Send would only send it again). Send's errors say
+  what went wrong (text not allowed, refused, terminal unreachable), keep focus on Send, and the
   presenter and the attacker share one 4096-character limit.
 - The Attacker pane says when the attacker box isn't running, with the command to start it, and shows
   "Connecting to the attacker terminal…" until the terminal loads.
@@ -72,9 +74,41 @@ The foundation: the contained stack, the presenter app and the first live varian
   and text links have 44 px touch targets.
 - The trace strip reconnects after the browser's back/forward cache and ignores events with an
   impossible time. Lesson files saved with a byte order mark load. Health probes never follow
-  redirects. The Nordvik targets' buttons are readable in dark mode (contrast above 4.5:1). The
-  gateway re-resolves restarted targets every 2 s. `.gitattributes` keeps LF line endings for the
-  files the containers use.
+  redirects. The Nordvik targets' buttons are readable in dark mode (contrast above 4.5:1).
+  `.gitattributes` keeps LF line endings for the files the containers use.
+- The gateway proxies to fixed addresses only (the shop, portal and intranet now have fixed IPs on
+  `nordvik`), so it never resolves a name: while a target restarts, its name can't go to outside DNS.
+- The target ports (8081 to 8083) now require `Host: 127.0.0.1:<port>` and refuse cross-site
+  requests too, so a DNS-rebinding page or another website can't drive the vulnerable targets.
+- A link to the presenter from another site opens it (a top-level navigation is allowed on port 8080
+  only); framing and every other cross-site request are still refused, and the terminal port refuses
+  even links.
+- Every base image is pinned by digest (multi-arch, amd64 and arm64), as the Kali image already was.
+- The Victim frame is sandboxed (`allow-scripts allow-forms allow-same-origin allow-popups`): a
+  target page can no longer navigate the presenter's window.
+- The presenter sends `Referrer-Policy: same-origin` instead of `no-referrer`, which Fetch-spec
+  browsers answer with `Origin: null` on POSTs. Reset and Send are also tested in Firefox.
+- A trace event or Send text of the full 4096 characters is no longer dropped when it is full of
+  quotes, control characters or non-ASCII text: both request bodies may be up to 32 KB.
+- A reset of every system can't be cut off by Node's own 300 s response timeout: the presenter's
+  wait stays under it, and such a timeout is reported as "may still finish". The resetter restarts
+  every database before the apps that use it also for a full reset.
+- Lessons must offer the Vulnerable and Fixed modes, and command fences may be indented by up to three
+  spaces, as in Markdown.
+- A second Reset press while one runs says "Already resetting" and sends nothing, so it can never
+  start an unconfirmed reset.
+- Keyboard and screen readers: the attacker terminal no longer takes the page's keys when a step
+  loads; it is out of the tab order, with **Go to the terminal** as the way in and a hint for the way
+  out (click outside it, or F6, ⌘L on a Mac, then Tab). The single-key shortcuts (R, P, H, C, 1, 2,
+  3) can be turned off next to the shortcut legend or on the About page. Each step has its own page
+  title. Copy and Send say which command they act on; the trace strip is a focusable, polite log;
+  Victim, Attacker and the trace are their own regions; Reset, Projector and the mode switch expose
+  their keys; the Reset confirmation closes with Escape from anywhere; the warning banner is a named
+  region; the owasp.org links name their category; the diff is a named group; announcements use a
+  status region that exists from page load; and the Projector and shortcut switches show their
+  pressed state with a fill and a check mark, with 3:1 borders on the quiet controls.
+- Upgrading from an earlier build of 0.2.0: the network options and addresses changed, so run
+  `docker compose down` once before `docker compose up`.
 
 ## 0.1.0 (2026-11-27)
 

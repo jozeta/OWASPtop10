@@ -128,13 +128,13 @@ export interface Order {
 const statusBadge = (s: string) => html`<span class="badge badge-${s.toLowerCase()}">${s}</span>`;
 
 function ordersTable(orders: Order[], withCustomer: boolean): Safe {
-  return html`<table>
+  return html`<div class="table-wrap"><table>
 <thead><tr><th scope="col">Order</th><th scope="col">Date</th>${withCustomer ? html`<th scope="col">Customer</th>` : ""}<th scope="col">Items</th><th scope="col">Status</th><th scope="col" class="num">Total</th></tr></thead>
 <tbody>${orders.map(
     (o) =>
-      html`<tr><td>#${10000 + o.id}</td><td>${day(o.placed_at)}</td>${withCustomer ? html`<td>${o.username}<span class="sub">${o.email}</span></td>` : ""}<td>${o.items}</td><td>${statusBadge(o.status)}</td><td class="num">${sek(o.total_sek)}</td></tr>`,
+      html`<tr><td>#${10000 + o.id}</td><td class="date">${day(o.placed_at)}</td>${withCustomer ? html`<td>${o.username}<span class="sub">${o.email}</span></td>` : ""}<td>${o.items}</td><td>${statusBadge(o.status)}</td><td class="num">${sek(o.total_sek)}</td></tr>`,
   )}</tbody>
-</table>`;
+</table></div>`;
 }
 
 export const accountPage = (nav: ShopNav & { user: string }, orders: Order[]): string =>
@@ -213,10 +213,10 @@ export const customersPage = (base: string, user: { username: string; role: stri
     base,
     user,
     html`<h1>Customers</h1>
-<table>
+<div class="table-wrap"><table>
 <thead><tr><th scope="col">Username</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Spent</th></tr></thead>
 <tbody>${customers.map(
       (c) => html`<tr><td>${c.username}</td><td>${c.email}</td><td>${c.role}</td><td class="num">${c.orders}</td><td class="num">${sek(c.spent)}</td></tr>`,
     )}</tbody>
-</table>`,
+</table></div>`,
   );

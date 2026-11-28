@@ -151,16 +151,19 @@ const contrast = (a: string, b: string) => {
 };
 const vars = (block: string) => Object.fromEntries([...block.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1]!, m[2]!.toLowerCase()]));
 
-test("every target stylesheet gives buttons at least 4.5:1 contrast in light and dark", () => {
+test("every target stylesheet is always light, has its own brand colour, and buttons keep 4.5:1 contrast", () => {
   for (const path of ["targets/shop/src/public/nordvik.css", "targets/portal/src/public/nordvik.css", "targets/intranet/www/nordvik.css"]) {
     const css = readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
-    const light = vars(/^:root\s*\{([^}]*)\}/m.exec(css)![1]!);
-    const dark = { ...light, ...vars(/prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([^}]*)\}/.exec(css)![1]!) };
-    for (const [scheme, v] of [["light", light], ["dark", dark]] as const) {
-      assert.ok(v["accent"] && v["on-accent"], `${path} ${scheme}: --accent and --on-accent are set`);
-      const ratio = contrast(v["accent"]!, v["on-accent"]!);
-      assert.ok(ratio >= 4.5, `${path} ${scheme}: button contrast ${ratio.toFixed(2)}:1`);
-    }
+    // Nordvik's apps look like ordinary company sites: light only, so the Victim pane never looks like the terminal.
+    assert.doesNotMatch(css, /prefers-color-scheme/, `${path}: no dark mode`);
+    const v = vars(/^:root\s*\{([^}]*)\}/m.exec(css)![1]!);
+    assert.ok(v["accent"] && v["on-accent"] && v["bg"], `${path}: --bg, --accent and --on-accent are set`);
+    assert.ok(luminance(v["bg"]!) > 0.9, `${path}: the page is white or nearly so (${v["bg"]})`);
+    assert.notEqual(v["accent"], "#1f5f7a", `${path}: the accent is Nordvik's, not the lab's fjord blue`);
+    const ratio = contrast(v["accent"]!, v["on-accent"]!);
+    assert.ok(ratio >= 4.5, `${path}: button contrast ${ratio.toFixed(2)}:1`);
+    assert.ok(contrast(v["ink"]!, v["bg"]!) >= 7, `${path}: body text contrast`);
+    assert.ok(contrast(v["muted"]!, v["bg"]!) >= 4.5, `${path}: muted text contrast`);
     const button = /^button\s*\{([^}]*)\}/m.exec(css)?.[1];
     if (button) assert.match(button, /color:\s*var\(--on-accent\)/, `${path}: buttons use --on-accent`);
   }

@@ -1,7 +1,5 @@
-:root { --bg: #f6f1e7; --ink: #23303b; --muted: #5d6b76; --accent: #1f5f7a; --on-accent: #ffffff; --card: #fffdf8; --line: #ddd3bf; }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #1b2229; --ink: #ece6d8; --muted: #a3b0b9; --accent: #7fc1dc; --on-accent: #10202a; --card: #232c34; --line: #35424c; }
-}
+/* Nordvik's apps are light only, like most company sites: in the presenter they must never look like the terminal. */
+:root { --bg: #ffffff; --ink: #1c2321; --muted: #5a6662; --accent: #2f5d4e; --on-accent: #ffffff; --card: #ffffff; --line: #e3e6e3; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 header { padding: 16px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }

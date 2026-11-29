@@ -106,3 +106,15 @@ GRANT SELECT, INSERT, UPDATE (attempts, used_at) ON mfa_codes TO portal;
 GRANT SELECT, INSERT, UPDATE (used_at) ON reset_tokens TO portal;
 GRANT SELECT, INSERT, DELETE ON remember_tokens TO portal;
 GRANT USAGE ON SEQUENCE mfa_codes_id_seq, reset_tokens_id_seq, remember_tokens_id_seq TO portal;
+
+-- A02 share links ("Share with your accountant"): anyone with a link sees the invoice. `scope` is the lesson
+-- mode (`<variant>/<mode>`), `token_key` what the mode keeps of the token (the token, or a hash of it).
+-- Empty in the seed; the portal only adds links (the tests' reset deletes them as postgres).
+CREATE TABLE share_links (
+  scope VARCHAR(64),
+  token_key TEXT,
+  invoice_id INT NOT NULL REFERENCES invoices (id),
+  created TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (scope, token_key)
+);
+GRANT SELECT, INSERT ON share_links TO portal;

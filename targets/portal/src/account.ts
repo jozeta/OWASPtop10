@@ -30,6 +30,20 @@ export function afterResponse(res: Response, fn: () => void): void {
   res.once("close", once);
 }
 
+/** A customer's role, as the back office guard decides on it. */
+export type Role = "customer" | "admin";
+
+// The signed-in customer of a request, as the portal's router saw it first (the session store's answer,
+// before any gate). The A02 pages (preferences, share links) read it: they are mounted on this router
+// and are not given the Portal. It never decides who may do what by itself.
+const seenUsers = new WeakMap<Request, SessionUser>();
+
+/** The customer this request's session belongs to (nothing when there is none, or a sign-in code is still pending). */
+export function sessionUserOf(req: Request): SessionUser | undefined {
+  const user = seenUsers.get(req);
+  return user && user.stage === undefined ? user : undefined;
+}
+
 export interface Portal {
   router: Router;
   sessions: Sessions;
@@ -122,6 +136,14 @@ export interface PortalOptions {
   resetNotice?: (address: string, known: boolean) => { notice: string; stage: "ask" | "code" };
   /** The service notice (A10): read once per request, shown as a banner on every page the portal sends. */
   notice?: () => Promise<string | undefined>;
+  /**
+   * The role the back office guard (GET admin) decides on, given the session's own. Default: the session's
+   * role, so every other variant is unchanged. The A02 preferences-cookie lesson passes one that trusts
+   * a cookie (a02/prefs.ts), which is its flaw.
+   */
+  roleOf?: (req: Request, sessionRole: Role) => Role;
+  /** A button or link in its own cell at the end of each row of "My invoices" (A02: Share with your accountant). */
+  invoiceAction?: (i: Invoice, nav: PortalNav) => Safe;
 }
 
 // A customer's password is one for every mode, so a new one revokes their remember-me tokens in every
@@ -150,7 +172,7 @@ export const DUMMY_HASH = "$2a$08$3xVfE6VYcTPXVnEuKgqf8eU6qG.f5oCiJnr1knVnwxUUyh
 // check()'s statement: bcrypt runs exactly once (the CTE is materialised), against the customer's
 // hash or, for a name nobody has, against DUMMY_HASH, so a stranger costs what a wrong password
 // costs. The customer's columns come back only when the password matched.
-const CHECK_SQL = `WITH attempt AS MATERIALIZED (
+export const CHECK_SQL = `WITH attempt AS MATERIALIZED (
   SELECT c.id, crypt($2, COALESCE(c.password_hash, $3)) = COALESCE(c.password_hash, $3) AS matches
     FROM (SELECT $1::text AS name) typed LEFT JOIN customers c ON c.username = typed.name)
 SELECT m.id, m.username, m.role, m.email FROM attempt a JOIN customers m ON a.matches AND m.id = a.id`;
@@ -256,6 +278,12 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
   const send = (res: Response, body: string, status = 200) => {
     res.status(status).type("html").setHeader("cache-control", "no-store").send(body);
   };
+  // The session, for the pages mounted on this router that need to know who is signed in (sessionUserOf).
+  router.use((req, _res, next) => {
+    const user = sessions.get(token(req));
+    if (user) seenUsers.set(req, user);
+    next();
+  });
   const extraFields = (req: Request) => opts.loginFields?.(req) ?? "";
 
   const signedIn = (req: Request, res: Response): SessionUser | undefined => {
@@ -362,6 +390,7 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
       invoicesPage({ ...nav(req), user: { username: user.username, role: user.role } }, rows, Number(count[0]?.n ?? 0), {
         ...(opts.invoiceLink ? { linkTo: opts.invoiceLink } : {}),
         ...(opts.invoicesScript ? { script: opts.invoicesScript } : {}),
+        ...(opts.invoiceAction ? { action: (i: Invoice) => opts.invoiceAction!(i, nav(req)) } : {}),
       }),
     );
   });
@@ -369,7 +398,9 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
   router.get("/admin", async (req, res) => {
     const user = signedIn(req, res);
     if (!user) return;
-    if (user.role !== "admin") {
+    // The guard decides on the session's role unless the mode says otherwise (roleOf).
+    const role = opts.roleOf ? opts.roleOf(req, user.role === "admin" ? "admin" : "customer") : user.role;
+    if (role !== "admin") {
       res.redirect(303, withCarry(`${base}/invoices`, carryOf(token(req))));
       return;
     }
@@ -385,7 +416,7 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
     send(
       res,
       adminPage(
-        { ...nav(req), user: { username: user.username, role: user.role } },
+        { ...nav(req), user: { username: user.username, role } },
         { openCount: Number(s.open_count), openTotal: Number(s.open_total), customers: Number(s.customers) },
         customers,
         Number(count[0]?.n ?? 0),

@@ -231,8 +231,8 @@ async function openLogin(page: Page, url: string, who: string, target: VictimTar
 const STEP_MS = 3000;
 const SHARE_INVOICE = "NV-2021-0187";
 const SHARE_BUTTON = "Share with your accountant";
-/** What the share link carries: the token, lower-case hex. */
-const SHARE_TOKEN = /[0-9a-f]{8,}/;
+/** What `[data-share-link]` holds: the token alone, lower-case hex (Naive's is 4 digits, so the minimum is 4). */
+const SHARE_TOKEN = /^[0-9a-f]{4,}$/;
 
 /** Runs one wait for an element, and names it in the failure instead of Playwright's own text. */
 async function need<T>(what: string, wait: () => Promise<T>): Promise<T> {

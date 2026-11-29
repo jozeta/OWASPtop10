@@ -2,6 +2,7 @@ import type { Router } from "express";
 import type pg from "pg";
 import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
+import { A02_VARIANTS } from "../a02/index.ts";
 import { A10_VARIANTS } from "../ssrf/index.ts";
 import { fixed as stuffingFixed } from "./credential-stuffing/fixed.ts";
 import { naive as stuffingNaive } from "./credential-stuffing/naive.ts";
@@ -95,4 +96,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "mfa-code-brute-force": { vulnerable: mfaBruteVulnerable, naive: mfaBruteNaive, fixed: mfaBruteFixed },
   "mfa-step-skipped": { vulnerable: mfaSkipVulnerable, naive: mfaSkipNaive, fixed: mfaSkipFixed },
   ...A10_VARIANTS,
+  ...A02_VARIANTS,
 };

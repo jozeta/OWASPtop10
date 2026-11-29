@@ -567,3 +567,39 @@ export async function shopDump(id: string, mode: string): Promise<string> {
   }
   return SEED_PASSWORDS.filter((s) => found.has(s.username)).map((s) => `${s.username}:${found.get(s.username)}`).join("\n");
 }
+
+// --- A02 (portal) ---
+
+/** The mode's base URL on the portal's published port, with a trailing slash (a lesson's own pages hang under it). */
+export const a02Base = (id: string, mode: string): string => `${portalBase(id, mode)}/`;
+
+/**
+ * Puts back what the A02 portal lessons leave behind: every share link, the Wi-Fi capture the hotel proxy
+ * wrote and the collector's log. (The portal's Math state and sessions live in its process: a test that
+ * needs draw 1 restarts the portal.)
+ */
+export async function resetA02Portal(): Promise<void> {
+  await portalSql("DELETE FROM share_links;");
+  const wifi = await compose("exec", "-T", "attacker", "sh", "-c", ": > /tmp/wifi/capture.log");
+  if (wifi.code !== 0) throw new Error(`resetA02Portal: the Wi-Fi capture was not emptied: ${wifi.stderr}`);
+  await clearCollector();
+}
+
+/**
+ * A token as a lesson's helper builds it: base64url(header) . base64url(payload) . signature. `sign` gets
+ * the signing input (`header.payload`) and returns the signature bytes; without it the signature is empty
+ * (what `alg: none` sends).
+ */
+export function forgeJwt(header: object, payload: object, sign?: (data: string) => Buffer): string {
+  const part = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const data = `${part(header)}.${part(payload)}`;
+  return `${data}.${sign ? sign(data).toString("base64url") : ""}`;
+}
+
+/** Runs `/opt/tools/<name>` in the attacker box, as the fences do (args as an argv array), and returns its stdout. */
+export async function attackerTool(name: string, ...args: string[]): Promise<string> {
+  if (!/^[a-z0-9][a-z0-9.-]*$/.test(name)) throw new Error(`attackerTool: bad tool name ${JSON.stringify(name)}`);
+  const r = await compose("exec", "-T", "attacker", `/opt/tools/${name}`, ...args);
+  if (r.code !== 0) throw new Error(`attackerTool ${name} exited ${r.code}: ${r.stderr}${r.stdout}`);
+  return r.stdout;
+}

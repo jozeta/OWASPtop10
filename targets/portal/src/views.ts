@@ -106,7 +106,7 @@ const at = (nav: PortalNav, href: string): string => withCarry(href, nav.carry);
  * `main.customer` puts the signed-in customer's id on `<main data-customer>`, `main.role` their role
  * on `<main data-role>`, and `main.csrf` the session's CSRF token on `<main data-csrf>`, for a page's own script.
  */
-export function portal(title: string, nav: PortalNav, body: Safe, main: { customer?: number; role?: string; csrf?: string } = {}): string {
+export function portal(title: string, nav: PortalNav, body: Safe, main: { customer?: number; role?: string; csrf?: string; data?: Record<string, string> } = {}): string {
   const account = nav.base
     ? nav.user
       ? html`<a href="${at(nav, `${nav.base}/${nav.user.role === "admin" ? "admin" : "invoices"}`)}">${nav.user.role === "admin" ? "Back office" : "My invoices"}</a>`
@@ -119,7 +119,7 @@ export function portal(title: string, nav: PortalNav, body: Safe, main: { custom
 <nav aria-label="Portal"><a href="${at(nav, `${nav.base}/`)}">Home</a>${(nav.links ?? []).map((l) => html`<a href="${at(nav, l.href)}">${l.label}</a>`)}${account}</nav>
 </header>
 ${nav.notice ? html`<aside class="service-notice" role="status"><strong>Service notice</strong> ${oneLine(nav.notice)}</aside>` : ""}
-<main${main.customer === undefined ? "" : html` data-customer="${main.customer}"`}${main.role === undefined ? "" : html` data-role="${main.role}"`}${main.csrf === undefined ? "" : html` data-csrf="${main.csrf}"`}>${body}</main>`,
+<main${main.customer === undefined ? "" : html` data-customer="${main.customer}"`}${main.role === undefined ? "" : html` data-role="${main.role}"`}${main.csrf === undefined ? "" : html` data-csrf="${main.csrf}"`}${Object.entries(main.data ?? {}).map(([k, v]) => html` data-${k}="${v}"`)}>${body}</main>`,
   );
 }
 
@@ -232,14 +232,16 @@ export interface InvoiceListOptions {
    * then also carries the customer's role on `<main data-role>` for it.
    */
   script?: string;
+  /** A cell at the end of each row (a lesson's button); the header gets a hidden "Actions" column. */
+  action?: (i: Invoice) => Safe;
 }
 
 export function invoicesTable(invoices: Invoice[], opts: InvoiceListOptions): Safe {
   return html`<table class="results">
-<thead><tr><th scope="col">Invoice</th><th scope="col">Issued</th><th scope="col">Item</th><th scope="col">Status</th><th scope="col" class="num">Amount</th></tr></thead>
+<thead><tr><th scope="col">Invoice</th><th scope="col">Issued</th><th scope="col">Item</th><th scope="col">Status</th><th scope="col" class="num">Amount</th>${opts.action ? html`<th scope="col"><span class="sr-only">Actions</span></th>` : ""}</tr></thead>
 <tbody>${invoices.slice(0, INVOICES_SHOWN).map(
     (i) =>
-      html`<tr><td class="nowrap">${opts.linkTo ? html`<a href="${opts.linkTo(i)}">${String(i.number ?? "")}</a>` : String(i.number ?? "")}</td><td class="nowrap">${day(i.issued)}</td><td class="cell-clip muted-cell" title="${String(i.description ?? "")}">${String(i.description ?? "")}</td><td>${badge(i.status)}</td><td class="num">${sekOrText(i.amount_sek)}</td></tr>`,
+      html`<tr><td class="nowrap">${opts.linkTo ? html`<a href="${opts.linkTo(i)}">${String(i.number ?? "")}</a>` : String(i.number ?? "")}</td><td class="nowrap">${day(i.issued)}</td><td class="cell-clip muted-cell" title="${String(i.description ?? "")}">${String(i.description ?? "")}</td><td>${badge(i.status)}</td><td class="num">${sekOrText(i.amount_sek)}</td>${opts.action ? html`<td class="act">${opts.action(i)}</td>` : ""}</tr>`,
   )}</tbody>
 </table>`;
 }

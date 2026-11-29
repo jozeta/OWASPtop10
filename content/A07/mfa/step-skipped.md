@@ -155,8 +155,10 @@ pending: false,
 - **The pending record is short-lived and scoped.** It lives as long as the code (ten minutes), the
   current pending record is gone after five wrong codes (older ones simply expire: only the newest
   code counts), and the right code uses it up.
-- **The code still needs its limits.** This lesson has no per-customer cap on new codes; the
-  brute-force lesson (Guessing the emailed sign-in code) adds one.
+- **The code still needs its limits.** Fixed also caps new codes (`capCodes: true`): at most three
+  per customer in 15 minutes, counted under a lock, and a fourth sign-in gets "Too many sign-in
+  attempts. Try again in 15 minutes." The brute-force lesson (Guessing the emailed sign-in code)
+  shows why that cap matters.
 
 The diff below is the real change between the vulnerable and the fixed code; the rest of the
 mechanism lives in the shared `two-step.ts`:

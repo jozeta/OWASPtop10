@@ -160,8 +160,8 @@ if (same(row.code, ctx.code) && (await useCode(deps, row.id))) return ctx.done()
 - **A limit per code.** Five guesses, counted in the same `UPDATE … RETURNING` that reads the code,
   so ten parallel guesses get five checks, not ten. The sixth guess, right or wrong, gets "Too many
   wrong codes. Sign in again."; a right code is used up at once. The compare uses `timingSafeEqual`.
-- **A limit per account.** At most three codes per customer in 15 minutes (counted under a
-  transaction lock, so parallel sign-ins can't slip past it). Only the right password issues a code,
+- **A limit per account.** At most three codes per customer in 15 minutes (`issueCappedCode` in the
+  shared `mfa.ts` counts them under a transaction lock, so parallel sign-ins can't slip past it). Only the right password issues a code,
   so strangers can't lock Erik out; whoever has his password gets fifteen guesses per quarter hour.
 - **Then six digits.** The lab's Vulnerable and Naive codes have three digits so the demo stays at a
   thousand requests; six digits alone would only make the same attack a thousand times slower, and the

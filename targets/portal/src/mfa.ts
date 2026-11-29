@@ -33,6 +33,40 @@ export async function issueCode(deps: PortalDeps, user: PortalUser, code: string
   await mailCode(deps, user, code);
 }
 
+/** At most CODE_CAP codes per customer and mode in CAP_MINUTES, for a mode that caps them. */
+const CODE_CAP = 3;
+const CAP_MINUTES = 15;
+/** The sign-in's answer once a customer's codes are used up. */
+export const CAPPED = `Too many sign-in attempts. Try again in ${CAP_MINUTES} minutes.`;
+// One customer's sign-ins wait for each other (a transaction-level lock on scope and customer), so
+// the count and the INSERT can't be raced.
+const LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext($1), $2)";
+const CAPPED_ISSUE_SQL = `INSERT INTO mfa_codes (scope, customer_id, code)
+SELECT $1::varchar, $2::int, $3::varchar
+ WHERE (SELECT count(*) FROM mfa_codes WHERE scope = $1::varchar AND customer_id = $2::int AND created_at > now() - interval '${CAP_MINUTES} minutes') < ${CODE_CAP}
+RETURNING id`;
+
+/**
+ * Stores a new sign-in code unless the customer already has CODE_CAP in this mode's last 15 minutes
+ * (counted under a lock); true when it stored one. It mails nothing: the caller mails the code.
+ */
+export async function issueCappedCode(deps: PortalDeps, user: PortalUser, code: string): Promise<boolean> {
+  const client = await deps.db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(LOCK_SQL, [scopeOf(deps), user.id]);
+    traceSql(deps, CAPPED_ISSUE_SQL, [scopeOf(deps), user.id, "••••••"]);
+    const issued = ((await client.query(CAPPED_ISSUE_SQL, [scopeOf(deps), user.id, code])).rowCount ?? 0) === 1;
+    await client.query("COMMIT");
+    return issued;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 /** Mails a sign-in code to the customer's stored address (never one from a request). */
 export async function mailCode(deps: PortalDeps, user: PortalUser, code: string): Promise<void> {
   await sendMail(deps, { to: user.email, subject: "Your Nordvik sign-in code", text: `Your sign-in code is ${code}. It is valid for ${MFA_MINUTES} minutes.` });

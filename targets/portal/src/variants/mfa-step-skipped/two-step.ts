@@ -4,13 +4,14 @@
 // compare, the code read from the form's `code` field only, a request without a pending sign-in never
 // answering 303, and the right code used up at once. What a mode decides is the `m` it passes: where a
 // pending sign-in lives (`pending`: a session marked "code pending", or a separate record and no
-// session at all) and which pages admit it (`gate`), so the diff shows them.
+// session at all), which pages admit it (`gate`) and whether new codes per customer are capped
+// (`capCodes`), so the diff shows them.
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import express from "express";
 import type { NextFunction, Request, Response, Router } from "express";
 import { MESSAGES, createPortal, field, scopeOf } from "../../account.ts";
 import type { Gate } from "../../account.ts";
-import { MFA_MINUTES, codePage, issueCode, maskEmail } from "../../mfa.ts";
+import { CAPPED, MFA_MINUTES, codePage, issueCappedCode, issueCode, mailCode, maskEmail } from "../../mfa.ts";
 import { accountPage, loadSettings } from "../../settings.ts";
 import type { SessionUser } from "../../session.ts";
 import { traceDbError, traceSql } from "../../trace.ts";
@@ -57,9 +58,10 @@ interface Pending {
 /**
  * One mode's portal with the two-step sign-in. `pending: true` starts a session marked "code pending"
  * at the password and lets `gate` decide which pages take it; `pending: false` keeps a separate
- * pending record (its own cookie) and starts the session only after the code.
+ * pending record (its own cookie) and starts the session only after the code. `capCodes` allows at
+ * most three codes per customer in 15 minutes (issueCappedCode); past it, the sign-in is refused.
  */
-export function twoStepRouter(deps: PortalDeps, m: { gate: Gate | undefined; pending: boolean }): Router {
+export function twoStepRouter(deps: PortalDeps, m: { gate: Gate | undefined; pending: boolean; capCodes?: boolean }): Router {
   const records = new Map<string, { user: Pending["user"]; until: number }>();
   const readPending = (req: Request): string | undefined => {
     for (const part of (req.headers.cookie ?? "").split(";")) {
@@ -78,7 +80,10 @@ export function twoStepRouter(deps: PortalDeps, m: { gate: Gate | undefined; pen
     signIn: async (_req, res, kit) => {
       const user = await kit.check();
       if (!user) return kit.refuse(MESSAGES.invalid);
-      await issueCode(deps, user, String(randomInt(0, 10 ** DIGITS)).padStart(DIGITS, "0"));
+      const code = String(randomInt(0, 10 ** DIGITS)).padStart(DIGITS, "0");
+      if (!m.capCodes) await issueCode(deps, user, code);
+      else if (await issueCappedCode(deps, user, code)) await mailCode(deps, user, code);
+      else return kit.refuse(CAPPED);
       if (m.pending) {
         kit.start(user, { stage: "code" });
       } else {

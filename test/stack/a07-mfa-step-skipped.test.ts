@@ -206,3 +206,21 @@ test("every mode: after five wrong codes even the right one is refused, and a ne
     assert.ok((await getPage(at(mode, "invoices"), session)).text.includes(WELCOME), mode);
   }
 });
+
+test("fixed: at most three codes per customer in 15 minutes; the fourth sign-in gets no code and no pending record (SEC1)", async () => {
+  const CAPPED = "Too many sign-in attempts. Try again in 15 minutes.";
+  const codes = async () => Number((await portalSql(`SELECT count(*) FROM mfa_codes WHERE scope = ${scope("fixed")} AND customer_id = ${ERIK.id}`)).trim());
+  for (let i = 0; i < 3; i++) await signIn("fixed");
+  const fourth = await postForm(at("fixed", "login"), { customer: ERIK.customer, secret: ERIK.secret });
+  assert.equal(fourth.status, 200);
+  assert.ok(fourth.text.includes(CAPPED), fourth.text);
+  assert.equal(cookie(fourth, PENDING), undefined, "no pending record");
+  assert.equal(cookie(fourth, SESSION), undefined, "no session");
+  assert.equal(await codes(), 3);
+  // Parallel sign-ins can't slip past the three either.
+  await resetA07Portal();
+  const answers = await Promise.all(Array.from({ length: 6 }, () => postForm(at("fixed", "login"), { customer: ERIK.customer, secret: ERIK.secret })));
+  assert.equal(answers.filter((r) => r.status === 303).length, 3);
+  assert.equal(answers.filter((r) => r.text.includes(CAPPED)).length, 3);
+  assert.equal(await codes(), 3);
+});

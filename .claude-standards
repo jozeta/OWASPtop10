@@ -431,9 +431,16 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   right code, and the default gate admits only a session with no step pending. There is no
 #   per-customer cap on codes here (the code-brute-force lesson has it); whoever has the password
 #   can ask for new codes, each with five guesses.
+# - mail/ (Fjordpost Mail, A07) is ordinary, safe code with no intentional flaw: it takes mail from
+#   MAIL_SENDERS only (the portal), caps sessions, messages and field sizes, and compares mailbox
+#   passwords in constant time. Its five mailbox passwords (mail/src/mailboxes.ts) are published demo
+#   values with secret-scan:allow. It is hardened and resettable like a target (containment tests cover
+#   it). Accepted: the source address is the only sender check (SECURITY.md).
+# - attacker/wordlists/a07-*.txt, fjallgear-leak.txt and codes-3.txt are self-authored with fake names
+#   and passwords (no real leak data); each is small enough for the lessons to finish in seconds.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64
-#   and amd64); Dependabot bumps it monthly. Its apt packages (ttyd, tmux, sqlmap, curl, netcat)
-#   come from the rolling Kali repo and can't be pinned to stable versions, so a rebuild may bring
+#   and amd64); Dependabot bumps it monthly. Its apt packages (ttyd, tmux, sqlmap, hydra, curl, netcat)
+#   come from the rolling Kali repo (hydra and ffuf among them) and can't be pinned to stable versions, so a rebuild may bring
 #   newer tools. The attacker box has no secrets and sits only on internal networks.

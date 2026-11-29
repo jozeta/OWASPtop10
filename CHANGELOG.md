@@ -4,6 +4,38 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A07 Identification and Authentication Failures: 11 lessons**, each with Vulnerable, Naive fix and
+  Fixed modes and its stack and browser tests. On the intranet's staff single sign-on: `brute-force-hydra`
+  (`hydra` guesses a staff password; the naive limit trusts `X-Forwarded-For`), `password-spraying` (one
+  common password against every staff account; the naive limit counts per account only, so a spray never
+  trips it) and `session-fixation` (the attacker tosses a session id into Henrik's browser; naive's strict
+  mode still accepts an id the intranet issued to the attacker). On the customer portal:
+  `credential-stuffing` (a list leaked by another site, replayed with `hydra`; the naive form token is handed
+  to anyone who loads the form), `user-enum-messages` (the sign-in and the reset form say who has an
+  account; the naive fix fixes only the sign-in), `user-enum-timing` (a wrong password is slower for a real
+  customer; the naive random delay averages out), `session-logout` (sign-out leaves the session and the
+  remember-me token alive), `session-id-in-url` (the session id in the address; naive still keeps an id the
+  portal issued to the attacker), `predictable-reset-token` (a reset link built from the clock; naive's
+  milliseconds are pinned by two requests around the victim's), `mfa-code-brute-force` (a three-digit
+  emailed code with no guess limit; naive counts per sign-in and keeps the code) and `mfa-step-skipped`
+  (the pages work after the password alone).
+- **A new `mail` service** (Fjordpost Mail, `10.68.0.15:8025` on `nordvik`, no published port): the customers'
+  mail provider, with one mailbox per customer and its own sign-in. It takes mail only from the portal,
+  which mails only a customer's stored address, and Reset empties it (`resetWith` `postgres` and `mail`).
+  It is fully hardened and covered by the containment tests.
+- **Intranet staff single sign-on** (`targets/intranet/src/sso.php`): PHP sessions, started lazily and per
+  mode, and bounded failure counters (hashed keys, 50 per key, 500 tracked non-staff keys, the twelve staff
+  always tracked, atomic reserve and release).
+- **Attacker box:** `hydra` (lessons always decide success with `S=Location`), self-authored wordlists
+  (staff names, customers, a leaked list, passwords, codes, forwarded-for values) and four session-fixation
+  pages on the collector.
+- **Victim bot:** Henrik (intranet staff), `erik-follows-attacker-link` and `henrik-follows-attacker-link`,
+  and a forwarder for `127.0.0.1:<INTRANET_PORT>`.
+- **Portal plumbing:** sign-in and gate seams, `Portal.admitted`, session transport in the URL, the reset mail
+  sent after the answer (a client that leaves early still gets it) and sign-in codes masked in the trace.
+- **Tests:** `resetA07Portal` for the A07 stack tests, and the stack lock convention (run stack tests one
+  at a time, one agent or session at a time).
+
 - **A01 Broken Access Control: 13 lessons**, each with Vulnerable, Naive fix and Fixed modes and its
   stack and browser tests. On the customer portal: `idor-invoice-id` (the invoice page and its print
   view; the naive owner check is on the page only), `idor-uuid-leak` (the invoice API lists every UUID),

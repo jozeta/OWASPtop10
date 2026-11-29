@@ -39,9 +39,11 @@ These are about the portal's password-reset feature.
   attacker container. Add a supervisor or a healthcheck.
 - **The collector's threads are unbounded** (a thread per connection; no cap). It is reachable from
   `nordvik` only and from `127.0.0.1`, so it is accepted for a lab.
-- **A `mail` service.** The keylogger link would arrive by mail in a real attack; today Open in
-  Victim stands in for it. The same goes for the A01 phishing link (`open-redirect`) and the CSRF
-  decoy pages (the victim bot's `erik-follows-portal-link` and `erik-opens-attacker-page` stand in).
+- **Mail in the Victim pane.** The `mail` service now exists (A07: `10.68.0.15:8025`, internal only), but
+  a mailbox in the Victim pane would need a published `MAIL_PORT`, a gateway server block with the usual
+  Host and `Sec-Fetch-Site` rules and a frame-src entry. Today the lessons read mail with `curl` from the
+  attacker box. Owner decision. The keylogger link and the A01 phishing and CSRF links still stand in as
+  Open in Victim and the bot's actions.
 - **Gift card: unbalanced `<b>`/`<i>`.** The fixed mode allows back `<b>`, `</b>`, `<i>` and `</i>`
   one by one, so `<b>` without `</b>` bolds the rest of the card preview.
 - **Refusals answer 200 with a status text** in some XSS variants instead of 4xx. Harmless for the
@@ -60,6 +62,29 @@ These are about the portal's password-reset feature.
 - **Untested:** the bot's "sent back to login after `admin/support`" branch.
 - **Content parser:** a closing fence indented three spaces under a numbered list item swallows the
   following headings (found in the XSS fix wave, older than it).
+
+## Owner decisions (A07)
+
+- **Should ports 8081 to 8083 refuse `front` and `nordvik` sources?** 8080 and 8090 do. The attacker box
+  (on `front`) and any target can reach the gateway's target ports, so a spray from the box can lock out
+  every browser behind the gateway's shared address in `password-spraying`. Refusing them is a gateway
+  change; the lessons use `nordvik` addresses for server-side requests, so check them first.
+- **Mail in the Victim pane** (see the `mail` item under the XSS leftovers): needs a published port.
+- **A01/A04 and A02 overlaps (R10).** Reset-token randomness and rate limits touch A04 (insecure design);
+  weak password hashing in the shop and portal seeds is A02. A07's lessons only point at them.
+
+## A07 leftovers (accepted, not fixed)
+
+- **No per-customer cap on reset links.** The Fixed `predictable-reset-token` mails a fresh single-use
+  link (15 minutes) for every request, with no per-customer limit on how many; a real app caps them.
+- **The failure counters are bounded, so they can be outrun.** The intranet's counters keep hashed keys,
+  50 per key and 500 non-staff keys (the 12 staff always tracked); a flood of junk names past the cap
+  goes uncounted, and the lesson says so. A real app would use a shared store with expiry.
+- **Remember-me token family revocation is not built.** Fixed `session-logout` revokes only the
+  remember-me token the signing-out browser carries; a stolen older token on another device stays valid
+  until it expires. A real app revokes the whole family when a token is replayed.
+- **Firefox is not run for the A07 lessons.** `test/browser/firefox.spec.ts` still covers Reset and Send
+  only; the A07 browser cases run in Chromium.
 
 ## Owner checks
 

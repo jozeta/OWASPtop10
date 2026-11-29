@@ -16,8 +16,13 @@ Reference only: the old ASP.NET site at
 reuse its structure: ten category cards, a table of contents, an About page). The sibling
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
-Status: 0.2.0 released, with the A01 and A03 work under "Unreleased" (no version bump until the
-owner numbers the release: four A03 lessons are paused, see below). **A01 is live: 13 lessons** (the
+Status: 0.2.0 released, with the A01, A03 and A07 work under "Unreleased" (no version bump until the
+owner numbers the release: four A03 lessons are paused, see below). **A07 is live: 11 lessons**, on the
+intranet `brute-force-hydra`, `password-spraying` and `session-fixation` (staff single sign-on at
+`sso/login`), and on the portal `credential-stuffing`, `user-enum-messages`, `user-enum-timing`,
+`session-logout`, `session-id-in-url`, `predictable-reset-token`, `mfa-code-brute-force` and
+`mfa-step-skipped` (`content/A07/…`, orders 10 to 110). The portal's customers get a mailbox at the new
+`mail` service. Stack tests for A07 reset with `resetA07Portal` (`test/stack/helpers.ts`). **A01 is live: 13 lessons** (the
 portal's `idor-invoice-id`, `idor-uuid-leak`, `horizontal-password`, `vertical-admin-api`,
 `missing-function-check`, `forced-browsing`, `mass-assignment`, `csrf-get`, `csrf-auto-post`,
 `csrf-token-unchecked` and `open-redirect`, and the intranet's `path-traversal` and
@@ -111,6 +116,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `window-size smallest`, a blank `fill-character` and `escape-time 0`. Every terminal page shares
   one window, so anything that attaches a small client (a hidden frame, a phone tab) shrinks it for
   all: pane-layout.ts disconnects the terminal frame under "Victim only" for that reason.
+- `mail/`: Fjordpost Mail, the customers' mail provider (Node, `src/server.ts`, `mailboxes.ts`, `store.ts`,
+  `views.ts`): a mail catcher with one mailbox per customer and its own sign-in (fake demo passwords).
 - `resetter/`: the only service with the Docker socket.
 - `gateway/nginx.conf`: the only service with published ports. `gateway/templates/*.template` are
   rendered by the nginx image's envsubst step into `/tmp` at start (only `PRESENTER_PORT`) and
@@ -139,15 +146,29 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `einvoice.ts`, `refund.ts`, `sharing.ts`, `redirect.ts`) holds its safe plumbing.
   `missing-function-check`'s `ExportMode` is `{ allow, menu, served }` (may this request open the
   export, the menu `menu.js` lists, and what of it a user's `menu.js` gets).
+- `targets/intranet/src/sso.php`: the intranet A07 lessons' staff single sign-on, ordinary safe code.
+  PHP sessions, started lazily and kept per variant and mode (cookie `HttpOnly`, `SameSite=Lax`, on the mode's
+  path); a lesson's flaw is what its mode file passes in (throttle, id handling). Failure counters are
+  bounded on purpose: hashed keys, 50 failures per key, 500 tracked non-staff keys, the 12 staff
+  accounts always tracked, anything past the cap uncounted; reserve and release are atomic under `flock`.
+- `attacker/wordlists/` also holds the A07 lists (`a07-*.txt`, `fjallgear-leak.txt`, `codes-3.txt`), all
+  self-authored with fake data, and `attacker/pages/` the four session-fixation pages (`phish/sso…`).
+  The attacker box has `hydra`: every lesson fence uses `hydra -I` and always decides success with
+  `S=Location` (the 302 to the landing page), never with a failure string, so a changed message can't
+  turn every guess into a hit.
 - `victim/` is the victim bot (Chromium, Playwright); `attacker/collector.py` is the attacker's
   collector (loot page, `10.68.0.20:8000`, published on 8091).
 - `content/A03/{sql-injection,nosql-injection,xss,command-injection}/`: the A03 lessons. Payloads that
   run on a server (the intranet's command injection) use the collector's address `10.68.0.20:8000`
-  directly, not `{{collector}}`, which names the presenter's browser-side port. `test/unit/lesson-quotes.test.ts`
+  directly, not `{{collector}}`, which names the presenter's browser-side port. The same holds for
+  A07's server-side payloads: a fence run from the attacker box uses the target's `nordvik` address
+  (`10.68.0.12:8082` portal, `10.68.0.13:8083` intranet, `10.68.0.15:8025` mail), while one the browser
+  or the victim bot opens uses `127.0.0.1:<port>`. `test/unit/lesson-quotes.test.ts`
   checks that every line of a `ts` or `php` fence in an A03 or A01 lesson appears byte for byte in that
   variant's source files (A01's directories: `idor`, `privilege-escalation`, `function-level`,
-  `forced-browsing`, `mass-assignment`, `path-traversal`, `csrf`, `open-redirect`), so a lesson can't
-  quote code that no longer exists.
+  `forced-browsing`, `mass-assignment`, `path-traversal`, `csrf`, `open-redirect`; A07's: `brute-force`,
+  `credential-stuffing`, `password-spraying`, `user-enumeration`, `session-management`, `password-reset`,
+  `mfa`), so a lesson can't quote code that no longer exists.
 - `test/unit`, `test/containment`, `test/stack`, `test/browser` (the four tiers), `test/fixtures`.
   `test/browser/a03-injection.spec.ts` is one case table for the A03 lessons after the first: each
   case plays its steps in the Victim frame, checks the landing page, and that no page needs
@@ -165,21 +186,32 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   attacker `10.67.0.20` (ttyd `:7681`, keys `:7001`, bound to that address only).
 - `nordvik` (internal, `10.68.0.0/24`): targets, databases, attacker, gateway, and the presenter's
   trace intake `10.68.0.10:8079`. Fixed: shop `10.68.0.11`, portal `10.68.0.12`, intranet
-  `10.68.0.13`, victim `10.68.0.14` and attacker `10.68.0.20` (the collector, `:8000`, bound to that
-  address); everything else takes a dynamic address from `ip_range` `10.68.0.128/25`. `mongo`
+  `10.68.0.13`, victim `10.68.0.14`, mail `10.68.0.15` and attacker `10.68.0.20` (the collector, `:8000`,
+  bound to that address); everything else takes a dynamic address from `ip_range` `10.68.0.128/25`
+  (the Compose comment on the network lists `.11` to `.15` and `.20` as the fixed ones). `mongo`
   (MongoDB 8.0, the shop's Nordvik Club) is one of those: `nordvik` only, no published port, uid
   999, read-only, data on `tmpfs`, resettable; Reset restarts it with the shop (`resetWith` in
   `presenter/src/config.ts`: `mysql` and `mongo` for the shop, `postgres` for the portal).
+- `mail` (`mail/`, `10.68.0.15:8025`, `nordvik` only, no published port): Fjordpost Mail, hardened like a
+  target (read-only, `cap_drop: [ALL]`, `no-new-privileges`, user `node`, 128 MB, 64 pids, label
+  `nordvik.resettable`). `POST /api/messages` is accepted only from `MAIL_SENDERS` (`10.68.0.12`, the portal)
+  and the portal mails only a customer's stored address; each customer reads their own mailbox after a
+  sign-in with its own demo password. Messages live in memory, and Reset restarts it with the portal
+  (`resetWith`: `postgres` and `mail`). The attacker box reads it at `10.68.0.15:8025` (an
+  `attacker-terminal` fence), because the presenter shows no mailbox: a Victim-pane mailbox would need a
+  published port (docs/backlog.md).
 - `victim` (`victim/`, `10.68.0.14:7002`, `nordvik` only, no port): headless Chromium (Playwright)
   that signs in as a seeded shop or portal user for a lesson's `victim-bot` fence (each action's
   `target`). `POST /run` only from
   `10.68.0.10`, one run at a time (409), a fresh context per run. Loopback forwarders inside it map
-  `127.0.0.1:<SHOP_PORT>` to the shop, `127.0.0.1:<PORTAL_PORT>` to the portal and
-  `127.0.0.1:<COLLECTOR_PORT>` to the collector, so its
+  `127.0.0.1:<SHOP_PORT>` to the shop, `127.0.0.1:<PORTAL_PORT>` to the portal,
+  `127.0.0.1:<INTRANET_PORT>` to the intranet and `127.0.0.1:<COLLECTOR_PORT>` to the collector, so its
   URLs match the presenter's browser. Chromium's sandbox is off (`--no-sandbox`); the container is
   locked like a target instead (SECURITY.md). Only "Reset everything" restarts it (`resetAllAlso`),
   after the targets and best effort: skipped when it isn't running, any failure a `note`. A run
-  fails (`ok: false`) when the sign-in doesn't land on the user's own page (`admin`, `account`).
+  fails (`ok: false`) when the sign-in doesn't land on the user's own page (`admin`, `account`). A07 adds
+  Henrik Dahl (intranet staff, `sso/login`) and the actions `erik-follows-attacker-link` and
+  `henrik-follows-attacker-link` (a collector page that sets or fetches a session id).
   The trace intake takes `victim` events only from `10.68.0.14`.
 - `control` (internal, `10.66.0.0/24`): presenter `10.66.0.10` and resetter `10.66.0.20:7000` only.
 - The internal networks have `com.docker.network.bridge.inhibit_ipv4: "true"`: no host address on
@@ -245,6 +277,12 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   so the attacker's `127.0.0.1:8091` and the portal's `127.0.0.1:8082` share a site and a `Lax` cookie
   goes along. A Fixed CSRF mode needs a session-bound token plus an exact `Origin` check, never
   `SameSite` alone.
+- **The stack lock.** Several agents or sessions can share one checkout's stack, and stack tests reset
+  and reseed it. Take `mkdir <worktree>/.superpowers/sdd/<plan>/stack.lock` (atomic), write your name
+  into `owner`, and `rm -rf` the folder when done; never run stack tests while it exists.
+- **Cookies ignore ports (A07).** A cookie another port of `127.0.0.1` sets (the collector's fixation pages
+  toss `NORDVIK_SSO`) is sent to every target port, as A01's same-site rule says for `SameSite`. Lessons
+  keep one cookie jar per mode and say so; a cookie's `Path` is the only separation between modes.
 - **Stack tests run one at a time** (`npm run test:stack` does): the victim bot does one run at a time
   (409 otherwise) and the tests share one tmux pane. The order-based `traceCursor` helper posts a
   "test cursor" note, so those notes show in the presenter's trace strip while the tests run. The

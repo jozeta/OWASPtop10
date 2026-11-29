@@ -87,7 +87,7 @@ Four Docker networks, all but `edge` `internal: true` (no internet, no route to 
 | --- | --- | --- |
 | `edge` | Docker default | `gateway` only. Its ports are published on `127.0.0.1`. |
 | `front` | `10.67.0.0/24` | `gateway`, `presenter` (public app, `10.67.0.10:8080`), `attacker` (ttyd `:7681` and the keys service `:7001`, both on `10.67.0.20` only) |
-| `nordvik` | `10.68.0.0/24` | the targets and their databases, `victim` (`10.68.0.14:7002`), `attacker` (collector `10.68.0.20:8000`), `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
+| `nordvik` | `10.68.0.0/24` | the targets and their databases, `victim` (`10.68.0.14:7002`), `mail` (`10.68.0.15:8025`), `attacker` (collector `10.68.0.20:8000`), `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
 | `control` | `10.66.0.0/24` | `presenter` and `resetter` (`10.66.0.20:7000`) only |
 
 The three internal networks are created with `com.docker.network.bridge.inhibit_ipv4`: the Docker
@@ -125,6 +125,19 @@ checks both a listener on the test machine and one in the Docker host's network 
   16 MB on each `tmpfs` mount, so a fork bomb, a memory hog or a filled `/tmp` stays inside it. A
   payload can reach the other `nordvik` containers and the attacker's collector, as the lessons intend,
   and nothing else.
+- **The `mail` service (A07).** Fjordpost Mail is a mail catcher on `nordvik` only, with no published
+  port, hardened like a target (read-only, every capability dropped, `no-new-privileges`, user `node`, 128 MB,
+  64 processes, resettable). It accepts mail by source address: `POST /api/messages` only from
+  `MAIL_SENDERS` (the portal, `10.68.0.12`), so any other `nordvik` container gets a 403. The portal mails
+  only a customer's stored address, never one a request names, so it is not a relay. Each customer reads
+  their own mailbox after a sign-in with its own demo password (fake values, known to the lessons); sessions
+  and messages are capped and live in memory, and Reset empties them. The source address is the only
+  check, as for the trace intake. The attacker box has `NET_RAW`, so it could in principle forge the
+  portal's address; accepted, because the box is operator-controlled and mail here only feeds the lessons.
+- **Attacker pages that set cookies and fetch sessions (A07).** The collector's fixation pages set a
+  session cookie for a target path in the victim's browser (ports don't isolate cookies) and a page can
+  fetch a session id from a target for the attacker. Both serve the lessons only: the pages are the
+  collector's own files, framed only by the presenter, and the victim bot opens only a page a lesson names.
 - **Gateway → upstreams.** nginx proxies only to literal fixed addresses (presenter `10.67.0.10`,
   shop `10.68.0.11`, portal `10.68.0.12`, intranet `10.68.0.13`, attacker `10.67.0.20`) and has no
   resolver, so it never looks a name up: the gateway is the one container on the non-internal
@@ -171,6 +184,15 @@ checks both a listener on the test machine and one in the Docker host's network 
   browser; nothing else is forwarded.
 - **Presenter → attacker keys service.** Send to terminal only types validated text into the
   terminal (no control characters, so no Enter); the presenter runs it by pressing Enter.
+
+### Known costs
+
+- **The attacker box can lock out every browser at the shared address (A07 password spraying).** The box
+  reaches the gateway on `front` (`10.67.0.2`), and the gateway makes every browser request look like one
+  source to the intranet's per-source limit. A spray from the box can therefore trip that limit and refuse
+  sign-ins from the presenter's own browser until the window ends or Reset. Accepted: the box is
+  operator-controlled, and Reset clears it. Whether ports 8081 to 8083 should refuse `front` and `nordvik`
+  sources, like 8080 and 8090 do, is the owner's decision (docs/backlog.md).
 
 ### Top risks
 

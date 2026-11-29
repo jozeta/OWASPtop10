@@ -17,7 +17,7 @@ for explaining attacks in front of an audience, not for working through alone.
 > [SECURITY.md](SECURITY.md) for the threat model.
 
 **Version:** 0.2.0 (released) · **Status:** the foundation is built, A01 Broken Access Control has
-thirteen live lessons (customer portal and staff intranet; listed under [The lessons](#the-lessons)), and A03 Injection has sixteen
+thirteen live lessons (customer portal and staff intranet; listed under [The lessons](#the-lessons)), A07 Identification and Authentication Failures has eleven (portal and intranet sign-ins, sessions, reset and sign-in codes), and A03 Injection has sixteen
 live variants so far (six SQL injection lessons, one NoSQL injection lesson, six XSS lessons and three command
 injection lessons, listed under [The lessons](#the-lessons) and in "Unreleased" in the changelog); four
 more A03 lessons wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The other categories follow, one minor version each; 1.0 is all
@@ -33,6 +33,10 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
   <tr>
     <td width="50%"><img src="docs/screenshots/a01-phishing.png" alt="Open-redirect lesson: after the portal's real sign-in, the Victim pane shows a look-alike sign-in page with a session-timed-out message, and its address bar reads the attacker's address on port 8091"><br>A01, the phishing look-alike: the real sign-in sent Erik on to the attacker's page; only the address bar (<code>127.0.0.1:8091/phish/portal/vulnerable</code>) gives it away.</td>
     <td width="50%"><img src="docs/screenshots/a01-path-traversal.png" alt="Path traversal lesson: the intranet's policy viewer in the Victim pane prints the server's /etc/passwd"><br>A01, path traversal: the intranet's policy viewer opens <code>/etc/passwd</code> of the server through <code>?doc=</code>.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a07-locked.png" alt="Brute-force lesson, Fixed mode: the intranet's sign-in page says This account is locked for 15 minutes after too many failed sign-ins"><br>A07, a locked account: in Fixed mode the sixth wrong guess for <code>linnea.forsberg</code> gets the lock-out page, so <code>hydra</code> finds nothing.</td>
+    <td width="50%"><img src="docs/screenshots/a07-code-page.png" alt="MFA lesson: the customer portal's Check your email page asks for the 3-digit code emailed to e•••@nordvik.example"><br>A07, the sign-in code: Erik's password opens the code page, and in Vulnerable mode nothing limits the guesses at its three digits.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/home.png" alt="Home page with the ten OWASP 2021 categories as cards; A01 Broken Access Control (13 variants) and A03 Injection (16 variants) are live"><br>The home page: the ten 2021 categories, with A01 Broken Access Control and A03 Injection live.</td>
@@ -130,7 +134,18 @@ reverse shell); see [docs/backlog.md](docs/backlog.md).
 
 ## What's new
 
-### Unreleased (A01 access control, and the A03 SQL, NoSQL, XSS and command injection lessons)
+### Unreleased (A07 authentication, A01 access control, and the A03 SQL, NoSQL, XSS and command injection lessons)
+
+**A07 Identification and Authentication Failures: eleven lessons** (see [The lessons](#the-lessons)), each
+with stack and browser tests, and:
+
+- **A `mail` service** (Fjordpost Mail, internal only, no published port): each portal customer has a
+  mailbox with its own sign-in; the portal mails only a customer's stored address, and Reset clears it.
+- **The intranet's staff sign-on** (`sso.php`) with bounded failure counters, and Henrik in the victim bot.
+- **`hydra`**, new wordlists and four session-fixation pages on the attacker box.
+- **Known costs** (SECURITY.md, docs/backlog.md): from the attacker box a spray can lock out every browser
+  that reaches the intranet through the gateway until Reset, and Firefox runs Reset and Send only.
+
 
 **A01 Broken Access Control: thirteen lessons** on the portal and the intranet (see
 [The lessons](#the-lessons)), each with stack and browser tests, and:
@@ -215,9 +230,9 @@ Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
 - **Reset** restarts the variant's system from its image, reloads its data and clears its trace.
 - **The Fix step shows the real diff**, generated from the vulnerable and fixed source files.
 
-Planned (see the design): all ten categories at full depth (about 90 variants), automated victims
-(a headless browser) for attacks that need a second person, a local mailbox, and per-category
-Compose profiles for heavy services.
+Planned (see the design): all ten categories at full depth (about 90 variants) and per-category
+Compose profiles for heavy services. Automated victims (a headless browser) and a local mail service
+exist already.
 
 ## Requirements
 
@@ -277,7 +292,7 @@ Settings are environment variables, read by `docker compose`. Set them in your s
 | `PRESENTER_PORT` | `8080` | Host port of the presenter app (`http://127.0.0.1:8080`). |
 | `SHOP_PORT` | `8081` | Host port of the Nordvik shop (shown in the Victim pane). |
 | `PORTAL_PORT` | `8082` | Host port of the Nordvik customer portal. The victim bot and the attacker's pages use it too (they send Erik back to the portal on this port), so change it only through this setting. |
-| `INTRANET_PORT` | `8083` | Host port of the Nordvik intranet. |
+| `INTRANET_PORT` | `8083` | Host port of the Nordvik intranet. The victim bot and the attacker's session-fixation pages use it too (they send Henrik back to the intranet on this port), so change it only through this setting. |
 | `TERMINAL_PORT` | `8090` | Host port of the attacker's web terminal (shown in the Attacker pane). |
 | `COLLECTOR_PORT` | `8091` | Host port of the attacker's collector (its Loot page: `http://127.0.0.1:8091`), where the XSS lessons' payloads send what they steal. Add `COLLECTOR_PORT=8091` to `.env.example` by hand. |
 | `COMPOSE_PROJECT_NAME` | `owasptop10` | The Compose project name (also set by `docker compose -p`). The resetter only restarts resettable containers of this project. |
@@ -313,6 +328,9 @@ export them before running the tests against a stack with changed ports.
 | `PRESENTER_ORIGIN` | shop, portal, intranet | `http://127.0.0.1:8080` | The only origin allowed to frame the target (`frame-ancestors`). |
 | `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | shop, portal | `mysql` / `postgres`, `nordvik`, `shop` / `portal`, demo value | The target's database connection. The demo passwords are deliberately fake. |
 | `MONGO_HOST`, `MONGO_DB`, `MONGO_USER`, `MONGO_PASSWORD` | shop | `mongo`, `club`, `shop`, demo value | The Nordvik Club's MongoDB connection (the credentials go in as driver options, not in the URL). The demo password is deliberately fake. |
+| `MAIL_URL` | portal | `http://10.68.0.15:8025/api/messages` | Where the portal posts customers' emails (the `mail` service). |
+| `MAIL_LISTEN` | mail | `10.68.0.15:8025` | The mail service's address on `nordvik` (a specific IPv4 address and port; `0.0.0.0` is refused). |
+| `MAIL_SENDERS` | mail | `10.68.0.12` | Comma-separated addresses that may post mail (the portal). Everything else gets a 403. |
 | `RESETTER_LISTEN` | resetter | `10.66.0.20:7000` | The resetter's address on `control`. |
 | `DOCKER_SOCKET` | resetter | `/var/run/docker.sock` | The Docker socket path inside the resetter. |
 | `ATTACKER_BIND` | attacker | none: required | The attacker's `front` address. ttyd and the keys service bind to it only; the container refuses to start without it. |
@@ -380,6 +398,38 @@ pane you keep takes the whole height:
 
 The choice is remembered in this browser (`localStorage`, key `owasptop10.layout`).
 
+### A07 Identification and Authentication Failures
+
+On the customer portal and the staff intranet's single sign-on (`sso/login`), in teaching order. Every
+lesson's Naive fix is a plausible control that a second payload walks around.
+
+| # | Lesson | Where | What it shows |
+| --- | --- | --- | --- |
+| 1 | Guessing a staff password with hydra (`brute-force-hydra`) | intranet, Sign in | Nothing limits wrong guesses, so `hydra` walks a list; the naive limit takes the client address from `X-Forwarded-For`, which the client writes. |
+| 2 | Replaying a leaked password list against the portal (`credential-stuffing`) | portal, Sign in | A list of pairs leaked by another site signs in every customer who reused a password; the naive form token is handed to anyone who loads the form. |
+| 3 | One common password against every staff account (`password-spraying`) | intranet, Sign in | One guess per account never trips a per-account lock; the fix limits per source too. |
+| 4 | Error messages that tell who has an account (`user-enum-messages`) | portal, Sign in and Forgot password | Different messages sort names into customers and strangers; the naive fix fixes the sign-in and leaves the reset form. |
+| 5 | Response times that tell who has an account (`user-enum-timing`) | portal, Sign in | A real customer's wrong password is slower; a random delay averages out over ten requests. |
+| 6 | The attacker picks Henrik's session id (`session-fixation`) | intranet, Sign in | The sign-in keeps the id it was given; naive's strict mode still takes an id the intranet issued to the attacker. |
+| 7 | Sign out that leaves Anna's session alive (`session-logout`) | portal, Sign out | A copy of the session cookie or the remember-me token still works after Sign out. |
+| 8 | Erik's session in the address bar (`session-id-in-url`) | portal, Sign in | The `sid` in a link is accepted and kept; naive accepts an id the portal issued to the attacker. |
+| 9 | A reset link built from the clock (`predictable-reset-token`) | portal, Forgot password | The token is the MD5 of the name and the second; naive's milliseconds are pinned by two requests around the victim's. The reset mail is read in the customer's Fjordpost mailbox. |
+| 10 | Guessing the emailed sign-in code (`mfa-code-brute-force`) | portal, Sign in | A three-digit code with no guess limit falls to `ffuf`; naive counts per sign-in and keeps the code. |
+| 11 | Skipping the sign-in code step (`mfa-step-skipped`) | portal, Sign in | The password alone opens the pages; the code page is only a redirect. |
+
+The brute-force, stuffing and spraying lessons use `hydra` on the attacker box and the self-authored
+wordlists in `/opt/wordlists` (`a07-*.txt`, `fjallgear-leak.txt`, `codes-3.txt`). Every hydra fence decides
+success with `S=Location` (the redirect after a good sign-in). The session-fixation lesson uses four pages on the
+collector that set a cookie in, or fetch a session for, the victim's browser. The reset and sign-in code
+lessons send mail: read it in the customer's mailbox on the `mail` service, `http://10.68.0.15:8025` from the
+attacker terminal, with the customer's Fjordpost address and mailbox password (for example
+`anna.berg@nordvik.example` and `anna-mail-demo-only`; each lesson prints the one it needs). The intranet's
+staff sign in at `http://127.0.0.1:8083/v/<variant>/<mode>/sso/login`.
+
+The victim bot also signs in as Henrik (intranet staff) and has two new actions,
+`erik-follows-attacker-link` and `henrik-follows-attacker-link`; its forwarder for `127.0.0.1:<INTRANET_PORT>`
+gives it the same intranet URLs as your browser.
+
 ### Reset the lab
 
 Click **Reset the lab** under the panes, or press `R`, and confirm. The confirmation opens with
@@ -388,7 +438,7 @@ system from its image, database first, so it reloads its seed data, and waits un
 again. That takes 10 to 30 seconds for the shop (about 20 on a laptop), because MySQL and MongoDB initialise their data again; if it
 takes longer than expected the page says so (it may still finish). Pressing Reset (or `R`) again
 while one runs only says "Already resetting": it never sends a second reset. Escape closes the
-confirmation wherever focus is. When the reset is done, the trace strip is empty again, also after a reload.
+confirmation wherever focus is. When the reset is done, the trace strip is empty again, also after a reload. Resetting the portal also restarts the `mail` service, so every mailbox is empty again; the intranet's sign-in failure counters are cleared by its own Reset.
 
 From the host, `docker compose restart` restarts every container in place: the targets and
 databases come back with their seed data (their data lives in `tmpfs`), but it also restarts the
@@ -458,15 +508,16 @@ One Docker Compose stack:
 | `presenter` | Node 24, TypeScript run natively, Express 5, server-rendered pages and a small TypeScript client | `front` (public app), `nordvik` (trace intake only), `control` |
 | `shop` + `mysql` + `mongo` | Nordvik web shop, Express and MySQL 8.4, with the Nordvik Club's members in MongoDB 8.0 | `nordvik` |
 | `portal` + `postgres` | Nordvik customer portal, Express and PostgreSQL 17 | `nordvik` |
-| `intranet` | Nordvik staff intranet, PHP 8.3 on Apache; the command injection lessons | `nordvik` |
+| `intranet` | Nordvik staff intranet, PHP 8.3 on Apache; the command injection lessons and the staff sign-on of the A07 lessons | `nordvik` |
+| `mail` | Fjordpost Mail: the customers' mail provider (a mail catcher, one mailbox per customer, in memory); no published port, resets with the portal | `nordvik` |
 | `victim` | The victim bot: headless Chromium (Playwright) driven only by the presenter's Run button; no published port | `nordvik` |
-| `attacker` | Kali with ttyd, tmux, sqlmap, ffuf, curl and netcat, and the collector (`collector.py`: Loot page and the CSRF and phishing pages on `127.0.0.1:8091`) | `nordvik`, `front` |
+| `attacker` | Kali with ttyd, tmux, sqlmap, ffuf, hydra, curl and netcat, and the collector (`collector.py`: Loot page and the CSRF and phishing pages on `127.0.0.1:8091`) | `nordvik`, `front` |
 | `resetter` | Node; the only container with the Docker socket | `control` |
 
 - **Networks.** `edge` is the gateway's only connection to the host. `front` (`10.67.0.0/24`)
   carries the presenter's public app (`10.67.0.10`) and the attacker's terminal and keys service
   (`10.67.0.20`); no target joins it. `nordvik` (`10.68.0.0/24`) holds the targets, their
-  databases, the attacker, the gateway and the presenter's trace intake (`10.68.0.10:8079`).
+  databases, `mail` (`10.68.0.15:8025`), the attacker, the gateway and the presenter's trace intake (`10.68.0.10:8079`).
   `control` (`10.66.0.0/24`) holds only the presenter and the resetter (`10.66.0.20:7000`).
   `front`, `nordvik` and `control` are `internal: true` (no internet, no route beyond them) and are
   created with `com.docker.network.bridge.inhibit_ipv4`, so the host has no address on them and no

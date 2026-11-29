@@ -230,7 +230,7 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 # A07 (Identification and Authentication Failures):
 # - targets/portal/src/{account,session,views,mailer,mfa}.ts are the A07 lessons' shared plumbing and
 #   ordinary, safe code in every mode. account.ts's seams (signIn, gate, transport, builtin,
-#   loginFields, resetNotice, onPasswordChange) default to today's safe behaviour; a lesson's flaw is
+#   loginFields, resetNotice) default to today's safe behaviour; a lesson's flaw is
 #   what its mode files pass in, so the diff shows it. LOGIN_SQL is unchanged (A01's password change
 #   uses it); check() runs CHECK_SQL instead, which runs bcrypt exactly once per sign-in, against the
 #   customer's hash or DUMMY_HASH for a name nobody has, and returns the email, so the default
@@ -240,9 +240,16 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   starting a session destroys that session and clears its cookie. The built-in reset's code step
 #   answers "That code is wrong or has expired." for a wrong code, an expired or used one and an
 #   address with no code alike (MESSAGES.badCode), so a Fixed mode's code step tells nothing about
-#   who is registered; its codes and the 3-per-15-minutes cap are per mount (`password_resets.scope`,
-#   `plain/fixed` for /app), so no lesson uses up another's. onPasswordChange runs after a reset
-#   changed a password (session-logout deletes the customer's remember-me tokens there). session.ts adds anonymous sessions, adopt/issued/promote and the SessionTransport
+#   who is registered. A code belongs to the mount that issued it (`password_resets.scope`,
+#   `plain/fixed` for /app; no other mount accepts it), but the cap of 3 unused codes in 15 minutes
+#   counts the customer's codes in every mount, because the password is one for all of them: 3 codes
+#   of 5 guesses is the whole budget per window, however many modes it is spread over (accepted
+#   cost: one lesson's demo requests count against another's within the window; Reset clears them).
+#   Every password change (the built-in reset, a reset link, Account → Change password) runs
+#   endCredentials: it ends the customer's sessions in that mount, deletes their remember-me tokens
+#   in every mode (DELETE … WHERE customer_id), then ends the sessions again; if the delete fails it
+#   still ends the sessions and the page reports an error (500), not success. Residual: sessions the
+#   customer has in other mounts are not ended (each mount has its own in-memory sessions). session.ts adds anonymous sessions, adopt/issued/promote and the SessionTransport
 #   (the cookie by default; a URL `carry` the views append to in-portal links only, never to another
 #   origin). mfa.ts stores sign-in codes per mode (`scope` = `<variant>/<mode>`).
 # - targets/portal/src/mailer.ts posts to the mail catcher (MAIL_URL), which trusts any mail from the
@@ -355,8 +362,9 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   lines, so the nosemgrep comments are bare. fixed.ts uses the default sign-in and the neutral
 #   reset: byte-identical answers for a known and an unknown name or address (the reset echoes the
 #   typed address only), the same code-step answer for every address, and the same response time
-#   (the shared check runs bcrypt for every name). The lesson's reset ffuf runs use up the
-#   per-customer cap of their own mode only (3 codes in 15 minutes per mount).
+#   (the shared check runs bcrypt for every name). The lesson's reset ffuf runs count against
+#   the per-customer cap (3 codes in 15 minutes, every mount together); the answers stay the same
+#   past the cap, so the lesson's output doesn't change.
 # - Waiver (Semgrep generic.secrets.security.detected-bcrypt-hash): targets/intranet/data/
 #   staff-accounts.php holds the twelve staff's bcrypt hashes of published demo passwords, and sso.php
 #   the dummy hash of a random value; each line carries the rule's nosemgrep and secret-scan:allow.
@@ -380,7 +388,7 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   an HttpOnly, SameSite=Lax cookie on the mode's path (Max-Age 30 days), stores only the SHA-256 in
 #   remember_tokens (scope per mode, at most 10 per customer, older than 30 days pruned), and a token
 #   that starts a session is deleted in the same statement and replaced (single use); a password
-#   reset deletes every token of the customer in the mode (onPasswordChange). fixed.ts
+#   change anywhere deletes every token of the customer, in every mode (account.ts endCredentials). fixed.ts
 #   destroys the session, deletes this browser's token row and expires both cookies; other devices
 #   keep theirs (no "Sign out everywhere", which the lesson names).
 # - targets/portal/src/variants/session-id-in-url/{vulnerable,naive}.ts: the session travels in the

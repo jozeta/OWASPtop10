@@ -35,9 +35,10 @@ All notable changes to OWASPtop10 are listed here, newest first.
   sent after the answer (a client that leaves early still gets it) and sign-in codes masked in the trace.
   The shared password check runs bcrypt for every name (a dummy hash for strangers), so a Fixed sign-in
   costs the same for a stranger as for a wrong password; the reset's code step gives one answer, "That
-  code is wrong or has expired.", whether the code is wrong, expired or was never asked for; reset codes
-  and their cap are kept per lesson mode; a password reset also ends session-logout's remember-me tokens;
-  a sign-in that fails half-way leaves no session behind.
+  code is wrong or has expired.", whether the code is wrong, expired or was never asked for; a reset
+  code works only in the lesson mode that issued it, while the cap on codes counts every mode; every
+  password change also deletes the customer's remember-me tokens in every mode (and fails with an error
+  if it can't); a sign-in that fails half-way leaves no session behind.
 - **Limits:** `mfa-step-skipped` Fixed caps sign-in codes at three per customer in 15 minutes, like
   `mfa-code-brute-force` Fixed; `predictable-reset-token` caps live reset links at three per customer in
   15 minutes in every mode.

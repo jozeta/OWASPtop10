@@ -185,6 +185,43 @@ checks both a listener on the test machine and one in the Docker host's network 
   stand-in for a device's trust store, trusted only by the victim bot; never import it anywhere else.
   The bot fetches it over plain HTTP straight from the portal's fixed `nordvik` address, never through the
   Wi-Fi proxy; the attacker box has no effective raw-socket capability, so it cannot spoof that address.
+  The CA key is never in the repo (`*.pem` and `*.key` are gitignored and a test asserts that `git ls-files`
+  lists none), and the leaf key is `0400`, owned by `node`.
+- **The hotel Wi-Fi proxy (A02).** `attacker/wifi.py` listens on the attacker's `nordvik` address (`WIFI_BIND`, port
+  3128; no default, never a wildcard) and is the one place Erik's Wi-Fi traffic can be read: a Docker bridge
+  delivers frames only to their addressee, ARP spoofing would need IP forwarding (off), and the attacker's shell
+  has no effective `NET_RAW`, so a real sniffer cannot run (real `tcpdump` is an owner decision that would widen
+  containment, so it is not built). The proxy accepts connections from the victim bot (`10.68.0.14`) only and
+  forwards only to `portal.nordvik.example` ports 80 and 443, after checking that the name resolves to exactly the
+  portal's `nordvik` address; anything else gets a 403 and a line on stderr. It never terminates TLS and holds no
+  certificate or key (HTTPS is an opaque tunnel, so the capture has ciphertext only). Bounds: 8 connections, a 10 s
+  idle timeout, a 64 KiB request head, one request per connection, a capture capped at 4 MiB (cut to its last
+  1 MiB). It is a lab proxy for one lesson, not a general relay: nothing outside `nordvik` is reachable
+  through it, and the capture holds only Erik's demo password and demo cookie.
+- **The victim's run-time trust in the lab CA (A02, owner decision O3).** Before each Wi-Fi run the victim bot
+  fetches the CA certificate from the portal over plain HTTP (`http://10.68.0.12:3000/__tls/ca.crt`) and trusts it
+  in a throwaway NSS database for that run only; the other runs, and the other containers, trust nothing of it.
+  Semgrep flags the plain-HTTP fetch (`react-insecure-request`); it carries a `nosemgrep` with its reason and a
+  waiver in `.claude-standards`: only the attacker box could tamper with the path, and it cannot spoof the
+  portal's address (no effective `NET_RAW` or `NET_ADMIN`, asserted by the A10 runtime test), and the CA is
+  trusted by nothing else.
+- **Intentional XSS in a Fixed mode (A02, owner decision O2).** `token-in-localstorage` keeps the help page's
+  DOM XSS (`a02/help.ts`, `public/a02/help.js`, marked VULNERABLE ON PURPOSE) in all three modes: it is the
+  vector, not the lesson. Fixed's claim is only that the token cannot leave the browser (an `HttpOnly;
+  SameSite=Strict` cookie); the Recap says an XSS can still act inside the open page. It is reachable only
+  through the lab's own pages.
+- **A03's SQL injection is mounted in the hashing lessons' Fixed modes too (A02, owner decision O4).** The
+  `md5-unsalted` and `sha1-static-salt` lessons start from a dump taken with A03's Vulnerable UNION search,
+  which is mounted at `search` in all three modes of both variants (imported, not copied), so the stolen rows
+  show in the shop's own results table. The rows are the demo accounts' hashes in the `nordvik_a02` schema,
+  scoped by `<variant>/<mode>`; Fixed's rows are argon2id over a pepper that exists only in the shop's memory.
+- **The use-cookie stash (A02).** The collector's `POST /use-cookie/<variant>/<mode>` accepts only the attacker's
+  own address (`10.68.0.20`; any other source gets a 403 and nothing is stored), a body of at most 4096
+  characters matching `^[A-Za-z0-9._~+/=%-]+$`, and a variant from a fixed list; it keeps one value per mode in
+  memory for 10 minutes and never logs it. `GET /phish/use-cookie/<mode>` is under `/phish/`, so the existing
+  framing rule (only the presenter may frame it) is unchanged, and a static test asserts that the gateway
+  and the presenter's CSP did not change. The cookie it sets is `HttpOnly; SameSite=Lax` on the lesson's own
+  path; for `random-share-link` it sets nothing and redirects to the mode's `share/<token>`.
 - **The stand-ins.** `ops` (Nordvik Ops, no sign-in on purpose: it trusts the network), `metadata` (IMDSv1
   style, fake role credentials) and `partner` (the third parties' sites, one container routing by `Host`) are
   hardened like targets, have no published port and are resettable. Partner's logs of deliveries and

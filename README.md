@@ -17,7 +17,8 @@ for explaining attacks in front of an audience, not for working through alone.
 > only. Never change that, and never run the stack on a shared or exposed machine. See
 > [SECURITY.md](SECURITY.md) for the threat model.
 
-**Version:** 0.2.0 (released) · **Status:** the foundation is built, A01 Broken Access Control has
+**Version:** 0.2.0 (released) · **Status:** the foundation is built, A02 Cryptographic Failures has
+nine live lessons (the customer portal's Wi-Fi sign-in, cookies, tokens and share links, and the shop's password table and Club key), A01 Broken Access Control has
 thirteen live lessons (customer portal and staff intranet; listed under [The lessons](#the-lessons)), A07 Identification and Authentication Failures has eleven (portal and intranet sign-ins, sessions, reset and sign-in codes), and A10 Server-Side Request Forgery has eight (the customer portal's previews, logo and invoice imports and webhook test, all fetched by a separate worker), and A03 Injection has sixteen
 live variants so far (six SQL injection lessons, one NoSQL injection lesson, six XSS lessons and three command
 injection lessons, listed under [The lessons](#the-lessons) and in "Unreleased" in the changelog); four
@@ -84,6 +85,29 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
     <td width="50%"><img src="docs/screenshots/a10-file-read.png" alt="SSRF file read: the Company logo page says That link is not an image (unknown, 878 bytes) and prints the worker's /etc/passwd"><br>A10, local files: the logo import with <code>file:///etc/passwd</code> prints the <strong>worker's own file</strong>.</td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/screenshots/a02-wifi-capture.png" alt="A02, cleartext transport: the attacker's terminal greps the hotel Wi-Fi proxy's capture and prints Erik's sign-in form with his password in clear text"><br>A02, cleartext transport: the hotel Wi-Fi proxy's capture of Erik's sign-in over plain HTTP holds his password in clear text.</td>
+    <td width="50%"><img src="docs/screenshots/a02-md5-dump.png" alt="MD5 lesson: the shop's search results table lists the customers' usernames next to their MD5 password hashes"><br>A02, password storage: A03's UNION search dumps the shop's password table into its own results table; two rows are equal.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a02-john-cracked.png" alt="John the Ripper in the attacker's terminal has cracked six of nine accounts from the dump in about a second"><br>A02, unsalted MD5: John cracks six of nine accounts from a 100-word list on one core.</td>
+    <td width="50%"><img src="docs/screenshots/a02-hash-speed.png" alt="hash-speed.py prints John's guesses per second for MD5, SHA-1, PBKDF2 with 1000 rounds and argon2id, one core each"><br>A02, why argon2id: guesses per second per core, from MD5 down to argon2id, measured by the lesson's own fence.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a02-ecb-blocks.png" alt="ecb-blocks.py split lists a cookie's 16-byte blocks, two of them identical"><br>A02, encryption mode: a 32-letter name makes two identical blocks in the preferences cookie, so the cookie is cut and pasted.</td>
+    <td width="50%"><img src="docs/screenshots/a02-backoffice-spliced.png" alt="The portal's back office, welcome back, opened from a cookie the attacker spliced to say role=admin"><br>A02, ECB: the back office opens from the spliced cookie, loaded by the attacker's use-cookie page (shown here as the page itself, without the presenter around it).</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a02-club-key.png" alt="The Nordvik Club's script opened in a browser, with the signing key in its CLUB_CONFIG"><br>A02, key management: the Club's signing key sits in the script every member downloads.</td>
+    <td width="50%"><img src="docs/screenshots/a02-club-gold.png" alt="The Nordvik Club page for Anna Berg at Gold tier with 100 000 points"><br>A02, key management: a signed request grants Anna 100 000 points and her Club page shows Gold (104 120 points).</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a02-try-it-invoices.png" alt="The portal's Try it console with a forged unsigned token and Erik's invoices in a table"><br>A02, JSON Web Tokens: the Try it console shows Erik's invoices for a token that says its algorithm is none.</td>
+    <td width="50%"><img src="docs/screenshots/a02-prediction.png" alt="The terminal prints the next share links predicted from five of Anna's, and the trace strip shows Erik's real link with the same token"><br>A02, insecure randomness: the predicted link, printed before Erik shares, next to his real link in the trace strip.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a02-collector-token.png" alt="The attacker's collector Loot page with Erik's API token sent by the help page's script"><br>A02, client-side storage: the collector's loot after the XSS sent Erik's token from localStorage.</td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/projector.png" alt="Projector mode on the IDOR lesson: the lesson title, category, CWE and cheat sheet links in the thin top bar beside the brand; the Victim pane, Attacker terminal, trace strip and Reset fixed on the right from the bar down; the Demo step's text on the left"><br>Projector mode: the lesson's header sits in the top bar, the Victim and Attacker column is fixed on the right, and only the lesson text scrolls.</td>
     <td width="50%"><img src="docs/screenshots/guided.png" alt="The guided presentation on the SQL injection login lesson: step 2 of 6, Vulnerable, the caption then x (any password) as the password, and sign in, the real command figure, Done, and Back, Next and Reset and replay to here; on the right the Victim pane shows the shop's back office, Welcome back, admin, with the pointer and its Submit bubble over it"><br>The guided presentation: Next typed the password into the Victim pane and signed in; the pointer shows the control it used, and the trace strip has the query.</td>
   </tr>
@@ -127,6 +151,53 @@ has an **Open in Victim** button that loads such a page in the Victim pane (the 
 the page back to the portal. Only the presenter may frame these two paths; every other path on 8091
 still refuses framing. The forced-browsing lesson uses the attacker box's `ffuf` and the wordlists in
 `/opt/wordlists` (`common-paths.txt`, `months-2021.txt`).
+
+### A02 Cryptographic Failures
+
+On the customer portal and the shop, in teaching order. Every lesson's Naive fix is a plausible improvement that a
+second payload walks around, and Fixed uses current, standard primitives. Where the attacker "sniffs" or
+"steals", the result lands on a real page in the Victim pane, which stands in for the attacker's own browser.
+
+| # | Lesson | Where | What it shows |
+| --- | --- | --- | --- |
+| 1 | Erik signs in from the hotel Wi-Fi (`cleartext-login`) | portal, Sign in | Over plain HTTP the hotel proxy's capture holds his password; the naive fix posts only the form to HTTPS, so the session cookie (no `Secure`) is still in the capture and opens his Overview; Fixed redirects to HTTPS, sends HSTS and sets a `Secure` cookie. |
+| 2 | The password table is cracked in a second (`md5-unsalted`) | shop, Sign in | A03's UNION search dumps `md5(password)`; John cracks six of nine accounts; the naive per-row salt stops `raw-md5` but not `dynamic_4`; Fixed is argon2id over a pepper. |
+| 3 | One salt for everyone, then too few rounds (`sha1-static-salt`) | shop, Sign in | `sha1("nordvik" + password)`: Anna's known row gives the salt away; the naive PBKDF2 with 1000 rounds still cracks; `hash-speed.py` measures why argon2id is different. |
+| 4 | Cookie blocks cut and pasted into the back office (`ecb-prefs-cookie`) | portal, Account, Preferences | AES-128-ECB shows identical blocks and two saved names splice into `role=admin`; the naive CBC with a random IV falls to a bit flip; Fixed is AES-256-GCM. |
+| 5 | The signing key is in the script everyone downloads (`key-in-bundle`) | shop, Nordvik Club | The Club's HMAC key is in `club/app.js`; the naive fix serves it from `api/club/config` to any member; Fixed has no client key and only staff change points. |
+| 6 | A token that says it needs no signature (`jwt-alg-none`) | portal, Try it | `alg: none` is accepted; the naive check refuses `none` but not `None`; Fixed verifies with `jose` and an explicit `algorithms` list. |
+| 7 | A signing secret from a wordlist (`jwt-weak-secret`) | portal, Try it | John finds `nordvik2021` from Anna's own token; the naive tutorial secret is in the same list; Fixed signs ES256 and publishes only the public key. |
+| 8 | Share links from a predictable generator (`random-share-link`) | portal, Invoices, Share | `Math.random()` links are predicted from five of Anna's; the naive 2-byte token is found by `ffuf` over 65 536 links; Fixed uses 16 random bytes. |
+| 9 | An API token any script can read (`token-in-localstorage`) | portal, the app (beta) | The help page's XSS (the vector, in all three modes) posts the `localStorage` token to the collector; the naive `sessionStorage` is read too; Fixed keeps it in an `HttpOnly; SameSite=Strict` cookie, which the script cannot see. |
+
+How the lessons work, and what is new for them:
+
+- **The hotel Wi-Fi is the attacker's proxy, not `tcpdump`.** Erik "works from the Fjällstuga hotel", whose Wi-Fi
+  the attacker runs. The victim bot's Chromium uses the attacker's proxy (`10.68.0.20:3128`), so all of Erik's
+  traffic to `portal.nordvik.example` passes the attacker's own network interface and is logged. A real evil-twin
+  hotspot routes packets instead, and `tcpdump` on that interface would show the same bytes; the attacker's shell
+  cannot run a sniffer (no raw-socket capability, by design), so the proxy is the stand-in. The proxy relays plain HTTP,
+  and HTTPS as an opaque tunnel (it has no certificate or key), so the capture of HTTPS holds only ciphertext.
+- **The portal's second face.** `portal.nordvik.example` (port 80 and 443 on the portal's `nordvik` address) serves the same
+  app over HTTP and over HTTPS, with a certificate from a lab CA ("Nordvik Demo Root CA (NOT REAL)") made when the
+  portal image is built. The CA's key is discarded with the build stage; the victim bot trusts the CA for a Wi-Fi run
+  only, fetched from the portal before the run (a stand-in for a device's trust store). Never import that CA anywhere.
+- **The hashing lessons start from A03's breach.** Their dump is A03's Vulnerable UNION search, mounted in all three
+  modes, so it shows in the shop's results table; the A02 lesson is about what the stolen table is worth. The
+  rows live in the schema `nordvik_a02`, filled at every shop start by each mode's own hash code.
+- **John only.** The attacker box has Kali's `john` and no `hashcat`. Every John fence runs on one core
+  (`OMP_NUM_THREADS=1`) and the lesson quotes the rate its own fence prints.
+- **Landing in the Victim pane.** A stolen or forged cookie reaches the Victim pane (the attacker's own browser) in two
+  fences: `use-cookie.py <variant>/<mode> <value>` hands it to the collector, and the `attacker-web` fence
+  `phish/use-cookie` opens the collector's page, which sets the cookie on the lesson's path and lands on the
+  portal's page. The JWT lessons land on the portal's **Try it** console (`api`): a token field with its header
+  and claims decoded, and buttons that call `api/v2/invoices` and `api/v2/admin/customers` and show the answer as
+  the portal's table.
+- **Helpers in `/opt/tools`** take plain words and print what the room should read; no fence builds bytes by hand:
+  `john-dump.py` (the shop's results page to a John-ready file), `hash-speed.py` (guesses per second per hash),
+  `ecb-blocks.py` (split, join and flip a cookie's blocks), `jwt.py` (decode, forge, sign, John's line),
+  `v8-random.py` (predicts `Math.random()`), `club-sign.py` and `use-cookie.py`. Wordlists:
+  `a02-passwords.txt`, `a02-salts.txt`, `a02-jwt-secrets.txt` and `hex4.txt` in `/opt/wordlists`.
 
 ### A03 Injection
 
@@ -203,7 +274,31 @@ finds `10.69.0.10:4000`, `10.69.0.20:80` and `10.69.0.21:6379`, not the portal.
 
 ## What's new
 
-### Unreleased (A10 server-side request forgery, A07 authentication, A01 access control, and the A03 SQL, NoSQL, XSS and command injection lessons)
+### Unreleased (A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 SQL, NoSQL, XSS and command injection lessons, and a new presenter)
+
+**A02 Cryptographic Failures: nine lessons** (see [The lessons](#the-lessons)), each with stack and browser tests
+and a matrix that crosses every lesson's forgery with every Fixed, and:
+
+- **The hotel Wi-Fi proxy** (`attacker/wifi.py`, the attacker's `nordvik` address, port 3128) and the portal's
+  `portal.nordvik.example` face on ports 80 and 443 with a lab CA. No new published port and no new network.
+- **Attacker helpers** in `/opt/tools`, John and z3, three self-authored wordlists and `hex4.txt`; the collector's
+  `phish/use-cookie/<mode>` page puts a stolen or forged value into the Victim pane.
+- **The shop's password rows** in the schema `nordvik_a02`, the portal's token API and Try it console.
+- **New settings** for the proxy and the TLS face (see Configuration, internal settings).
+
+**The presenter** (the lessons of every category use it):
+
+- **The Broken Lab.** The app has a new name; the OWASP Top 10 lab is its first lab, from a small registry on the
+  home page, with a note where more labs will appear.
+- **Severity stars.** Every lesson has a `severity` from 1 to 5 and a one-line reason, shown under its CWE on the
+  category page and in the lesson's header.
+- **Projector layout.** In projector mode on a lesson, the header is in a fixed top bar, the Victim and Attacker
+  column is fixed on the right and only the left column scrolls (see [Projector mode](#projector-mode)).
+- **Guided presentation.** Next, Back, a pointer, typing into the Victim pane and *Reset and replay to here* play a
+  Demo step by step (see [Guided presentation](#guided-presentation)).
+- **Micro-animations**, short and decorative, all off under reduced motion.
+
+### Unreleased, earlier (A10 server-side request forgery, A07 authentication, A01 access control, and the A03 SQL, NoSQL, XSS and command injection lessons)
 
 **A10 Server-Side Request Forgery: eight lessons** (see [The lessons](#the-lessons)), each with stack and
 browser tests and a matrix that runs 100 URLs against every Fixed, and:
@@ -424,6 +519,11 @@ export them before running the tests against a stack with changed ports.
 | `CACHE_URL` | fetcher | `redis://cache.nordvik.internal:6379` (Compose) | The cache's name as the worker knows it; its status page shows the host and port. |
 | `PORTAL_BIND` | portal | `10.68.0.12,127.0.0.1` (Compose; code default `0.0.0.0`) | The addresses the portal listens on: not its `backend` address, so nothing the worker reaches opens its pages. |
 | `COLLECTOR_PUBLIC_BIND` | attacker | `198.51.100.20` (Compose; empty means no second listener) | The collector's second listener on `internet`, for the blind lesson's callbacks. It answers `/oob/` only. |
+| `PORTAL_TLS_BIND` | portal | `10.68.0.12` (Compose; no code default, never a wildcard) | The address the portal's `portal.nordvik.example` face listens on, ports 80 (HTTP) and 443 (HTTPS), serving the same app as `:3000`. The portal refuses to start without it. |
+| `WIFI_BIND` | attacker | `10.68.0.20` (Compose; no code default, never a wildcard) | The address the hotel Wi-Fi proxy (`wifi.py`) listens on, port 3128. |
+| `WIFI_CLIENTS` | attacker | `10.68.0.14` (Compose) | Comma-separated addresses the proxy accepts (the victim bot). Everything else is refused. |
+| `WIFI_UPSTREAM` | attacker | `portal.nordvik.example` (Compose) | The only name the proxy forwards to (ports 80 and 443). |
+| `WIFI_UPSTREAM_IP` | attacker | `10.68.0.12` (Compose) | The address that name must resolve to, or the proxy refuses to forward. |
 | `RESETTER_LISTEN` | resetter | `10.66.0.20:7000` | The resetter's address on `control`. |
 | `DOCKER_SOCKET` | resetter | `/var/run/docker.sock` | The Docker socket path inside the resetter. |
 | `ATTACKER_BIND` | attacker | none: required | The attacker's `front` address. ttyd and the keys service bind to it only; the container refuses to start without it. |
@@ -490,6 +590,26 @@ pane you keep takes the whole height:
 - **Attacker only** keeps the Victim pane's top row, so the mode switch stays in view.
 
 The choice is remembered in this browser (`localStorage`, key `owasptop10.layout`).
+
+### A02 Cryptographic Failures
+
+Each part has its own ready-made fences, one cookie jar per mode (`~/vulnerable.jar`, `~/naive.jar`,
+`~/fixed.jar`) and one John pot file per mode, so there is no "repeat with Fixed" to type. A Demo has about ten
+to fifteen fences.
+
+- **The Wi-Fi lesson:** press **Run** on `erik-signs-in-on-wifi` (Erik signs in through the attacker's proxy), then
+  read the capture in the terminal (`/tmp/wifi/capture.log`). Each part's first fence empties the capture, so there
+  is no wait. Plain HTTP shows the password; HTTPS shows ciphertext only.
+- **The hashing lessons:** open the `victim-link` (the shop's search with A03's UNION query) to see the dump in
+  the results table, run `john-dump.py <variant>/<mode>` to write John's file, then `john` with that mode's pot.
+  `hash-speed.py` takes about ten seconds.
+- **Landing a stolen value:** `use-cookie.py <variant>/<mode> <value>` stashes it at the collector (accepted only from the
+  attacker's shell, kept ten minutes), then **Open in Victim** on the `phish/use-cookie` fence sets the cookie in
+  the Victim pane and lands on the target's page.
+- **The share-link lesson:** `v8-random.py` needs five of Anna's links and prints Erik's next one; the trace
+  strip shows Erik's real link when the victim bot shares. The `ffuf` sweep of the naive part tries 65 536 links.
+- **Reset** the lesson's system (the shop, or the portal with its Postgres) between parts when the data changed;
+  the attacker box's jars and pot files stay.
 
 ### A07 Identification and Authentication Failures
 

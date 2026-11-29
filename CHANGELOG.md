@@ -4,6 +4,42 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A02 Cryptographic Failures: 9 lessons** (see the README's lessons table), each with Vulnerable, Naive fix and
+  Fixed modes, stack and browser tests, and a matrix that crosses every lesson's forgery with every Fixed
+  (about 2 350 forged tokens, cookies, links and hashes, none accepted). On the portal: `cleartext-login`,
+  `ecb-prefs-cookie`, `jwt-alg-none`, `jwt-weak-secret`, `random-share-link` and `token-in-localstorage`; on the
+  shop: `md5-unsalted`, `sha1-static-salt` and `key-in-bundle`. It also adds:
+  - **The hotel Wi-Fi proxy.** `attacker/wifi.py` is the attacker's logging proxy on its `nordvik` address (`:3128`).
+    Erik's victim action `erik-signs-in-on-wifi` points a Chromium at it, so his traffic to
+    `portal.nordvik.example` arrives on the attacker's own interface and is written to the capture. It is a proxy
+    and not `tcpdump` because the attacker's shell has no effective `NET_RAW` (real `tcpdump` is an owner decision).
+    It accepts only the victim, forwards only to the portal's ports 80 and 443 after checking the name resolves to
+    the portal's address, tunnels HTTPS as ciphertext (no certificate, no key), and is bounded (8 connections,
+    a 10 s idle timeout, a 64 KiB request head, a capture capped at 4 MiB).
+  - **The portal's TLS face.** The portal answers as `portal.nordvik.example` on :80 and :443 (`PORTAL_TLS_BIND`),
+    with a certificate from a lab CA made in a discarded image build stage (its key is in no shipped layer);
+    the victim trusts that CA only for a Wi-Fi run, fetched from the portal.
+  - **Victim bot.** Chromium with a proxy and an NSS database that trusts the lab CA for one run (`erik-signs-in-on-wifi`),
+    plus `erik-shares-invoice` and `erik-opens-help-link`; loopback stays proxied, certutil calls are bounded,
+    and a hung browser close is abandoned.
+  - **The shop's password rows.** A new MySQL schema `nordvik_a02` holds `password_store` (a row per account and per
+    `<variant>/<mode>`), filled at every shop start by each mode's own hash code from nine demo accounts (the eight
+    shop users and a stock-room account sharing Maja's password); A03's UNION lesson's table list is unchanged.
+    Seeding is transactional and failure-tolerant.
+  - **Portal plumbing.** The token API (`api/v2/token`, `invoices`, `admin/customers`), the Try it console, the
+    preferences page, share links (token of 4 or more hex digits, capped per customer under a database lock), the
+    app page and the help page; the sign-in and Overview seams that let a lesson choose its own session
+    handling; preference and share POSTs accept a missing `Origin` and refuse a foreign one.
+  - **Attacker box.** Kali's `john` (jumbo; no `hashcat`) and `z3`, the helpers in `/opt/tools` (`john-dump.py`,
+    `hash-speed.py`, `ecb-blocks.py`, `jwt.py`, `v8-random.py`, `club-sign.py`, `use-cookie.py`), the wordlists
+    `a02-passwords.txt`, `a02-salts.txt`, `a02-jwt-secrets.txt` and `/opt/wordlists/hex4.txt` (made in the image build).
+    Lessons never build bytes by hand: the helpers take plain words.
+  - **Settings:** `WIFI_BIND`, `WIFI_CLIENTS`, `WIFI_UPSTREAM`, `WIFI_UPSTREAM_IP` (the proxy) and `PORTAL_TLS_BIND`,
+    set by Compose; there is no new published port and no new network.
+  - **Docs and standards:** SECURITY.md covers the proxy, the lab CA and its build cache, the victim's run-time trust and
+    the CA-fetch waiver; `.claude-standards` lists every vulnerable file and the `key-in-bundle` shared sign-in
+    exception; `docs/backlog.md` lists owner decisions O1 to O6 and the A02 leftovers.
+
 - **A02 lesson `token-in-localstorage` (Cryptographic Failures): an API token any script can read.** The Nordvik
   app (beta) keeps its API token in `localStorage`. The help page's DOM XSS (the vector in all three parts, not the
   lesson) lets a help link sent to Erik post his token to the collector; the attacker stashes it and the Try it

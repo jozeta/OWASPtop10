@@ -689,3 +689,31 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   the token cannot leave the browser, and its Recap says an XSS can still act inside the open page.
 # - The lesson's payload is the victim-bot fence's help link; it reads the mode's own key from the page's address and
 #   reports to the collector (a fetch to the collector's /c on the nordvik side). No gateway, CSP or collector change.
+#
+# A02 infrastructure and decisions (Task 16; Semgrep p/default --severity ERROR on the whole repo: 0 findings; with
+# --disable-nosem no A02 variant, help or wifi file reports, and the only A02 report is the waived fetchCa line):
+# - attacker/wifi.py (R1): the hotel Wi-Fi, a logging proxy on the attacker's nordvik address (WIFI_BIND, no
+#   default, never a wildcard). Not vulnerable code; it is a lab proxy with containment bounds: clients WIFI_CLIENTS
+#   (10.68.0.14) only, upstream only portal.nordvik.example :80 and CONNECT :443 after a resolve that must equal
+#   WIFI_UPSTREAM_IP, 8 connections, 10 s idle, 64 KiB head, capture capped at 4 MiB. It never terminates TLS and has
+#   no certificate or key. Real tcpdump is owner decision O1 (it needs an effective NET_RAW in the shell and would
+#   widen containment), so it is not built; the lessons say so plainly.
+# - targets/portal/Dockerfile tls stage (R3): the lab CA "Nordvik Demo Root CA (NOT REAL)" and its leaf are made at
+#   image build; the CA key stays in the discarded stage (in no shipped layer; it persists in the host's build
+#   cache, SECURITY.md) and nothing of it is in the repo (*.pem and *.key stay gitignored; a static test asserts
+#   git ls-files lists none). The victim trusts the CA at run time, fetched from the portal (owner decision O3).
+# - R6: Fixed password storage keeps its pepper in the shop's process memory only (made at start). A real pepper
+#   lives in a secrets manager or HSM; here it is regenerated with the rows. Accepted trade-off, named in the lesson.
+# - R11 (owner decision O2): the XSS in a Fixed mode of token-in-localstorage is the lesson's vector, kept on purpose.
+# - R5 (owner decision O4): A03's Vulnerable UNION search is mounted in the hashing lessons' three modes, including
+#   Fixed, as the breach vector.
+# - Secrets: every key, salt and password in A02 is the plan's fake value or random at start; the fixed fake values
+#   (nordvik2021, your-256-bit-secret, DEMO-CLUB-SIGNING-KEY-NOT-REAL, the salt nordvik) carry secret-scan:allow.
+# - Exception to the per-mode cookie rule (key-in-bundle): the variant's three modes share one shop sign-in (cookie
+#   path /v/key-in-bundle/, one session store) to save six fences in the Demo. The session carries no lesson state
+#   and the points ledger stays per mode (scope), tested; recorded here so it is not "fixed" later.
+# - attacker/collector.py use-cookie stash (R15): POST /use-cookie/<variant>/<mode> only from 10.68.0.20, a regex-bounded
+#   value, one entry per mode, 10 minutes, never logged; GET /phish/use-cookie/<mode> is under the existing /phish/
+#   framing rule (gateway and presenter CSP unchanged, asserted by a static test).
+# - Owner decisions still open (docs/backlog.md): O1 real tcpdump, O2 the XSS in Fixed, O3 the victim's run-time trust,
+#   O4 the A03 leak, O5 no hashcat, O6 the portal's seed bcrypt cost 8 (A07's user-enum-timing is tuned to it).

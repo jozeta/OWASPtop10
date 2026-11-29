@@ -20,8 +20,17 @@ Reference only: the old ASP.NET site at
 reuse its structure: ten category cards, a table of contents, an About page). The sibling
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
-Status: 0.2.0 released, with the A01, A03, A07 and A10 work under "Unreleased" (no version bump until the
-owner numbers the release: four A03 lessons are paused, see below). **A10 is live: 8 lessons** (SSRF, all
+Status: 0.2.0 released, with the A01, A02, A03, A07 and A10 work under "Unreleased" (no version bump until the
+owner numbers the release: four A03 lessons are paused, see below). **A02 is live: 9 lessons**
+(`content/A02/…`, orders 10 to 90): on the portal `cleartext-login` (the hotel Wi-Fi: Erik's sign-in crosses the
+attacker's proxy), `ecb-prefs-cookie` (AES-ECB, then CBC, in the preferences cookie), `jwt-alg-none`,
+`jwt-weak-secret` (both end in the Try it console at `api`), `random-share-link` (`Math.random()`, then a 2-byte
+token) and `token-in-localstorage` (an XSS steals the API token); on the shop `md5-unsalted`,
+`sha1-static-salt` (the dump comes from A03's UNION search, John cracks it) and `key-in-bundle` (the Club's
+signing key). A lesson's `source` is `<system>/src/variants/<id>`; the hashing lessons' Fixed is argon2id over
+an HMAC pepper (`targets/shop/src/a02/argon2-store.ts`). Stack tests reset with `resetA02Shop` and
+`resetA02Portal` (`test/stack/helpers.ts`); `test/stack/a02-fixed-matrix.test.ts` crosses every lesson's forgery
+with every Fixed. **A10 is live: 8 lessons** (SSRF, all
 on the portal, `content/A10/…`, orders 10 to 80): `ssrf-link-preview` (Messages: the preview reads Nordvik Ops),
 `ssrf-cloud-metadata` (Company logo: the metadata service's role keys), `ssrf-port-scan` (Webhook: the
 network's live hosts), `ssrf-blind-callback` (Import invoice: the Ledgerly key reaches the attacker's
@@ -228,7 +237,41 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `forced-browsing`, `mass-assignment`, `path-traversal`, `csrf`, `open-redirect`; A07's: `brute-force`,
   `credential-stuffing`, `password-spraying`, `user-enumeration`, `session-management`, `password-reset`,
   `mfa`; A10's: `internal-services`, `cloud-metadata`, `port-scanning`, `blind-ssrf`, `filter-bypass`,
-  `local-files`, `protocol-smuggling`), so a lesson can't quote code that no longer exists.
+  `local-files`, `protocol-smuggling`; A02's: `cleartext-transport`, `password-storage`, `encryption-mode`,
+  `key-management`, `jwt`, `randomness`, `client-storage`), so a lesson can't quote code that no longer exists.
+- **A02 (Cryptographic Failures) code.** Shop: `targets/shop/src/a02/` (`seed-passwords.ts` the nine demo accounts,
+  `password-store.ts` and `argon2-store.ts` the per-mode rows and Fixed's shared argon2id/pepper plumbing,
+  `club-ledger.ts` the Club's per-mode grants); the rows live in the separate MySQL schema `nordvik_a02`
+  (`password_store`, so A03's UNION lesson's table list is unchanged; the A02 fences prefix it) and are
+  re-filled at every shop start. The hashing variants mount A03's `sqli-union-enumeration` Vulnerable search at
+  `search` in all three modes (the breach vector, imported not copied, so the dump shows in the shop's own
+  results table). Portal: `targets/portal/src/a02/` (`token-api.ts` and `jwt-portal.ts` the token API at
+  `api/v2/…`, `try-it.ts` the Try it console at `api`, `prefs.ts`, `share.ts` (share links, capped per
+  customer, advisory lock per scope), `app-page.ts`, `help.ts` (the intentional DOM XSS, marked VULNERABLE ON
+  PURPOSE, in all three modes of `token-in-localstorage`), `tls.ts`, `views.ts`) and `public/a02/`. The deciding
+  code is always in a variant's mode files; `random-share-link` Vulnerable draws its tokens in a `node:vm`
+  context of its own (V8 keeps one `Math.random` state per context, so no other draw spoils the room's
+  prediction; a unit test asserts no other portal file uses `Math.random`).
+  Attacker: `attacker/wifi.py` (the hotel Wi-Fi proxy), `attacker/tools/` (copied to `/opt/tools`, run with
+  `python3 -I`; they take plain words and hide byte formats, so no lesson fence builds bytes): `john-dump.py`
+  (the shop's results page to a John-ready file), `hash-speed.py` (John's measured guesses per second per
+  hash), `ecb-blocks.py` (split, cut, join and flip the cookie's 16-byte blocks), `jwt.py` (decode, forge
+  `none`, sign HS256, print John's line), `v8-random.py` (z3 solves V8's `Math.random` state from five
+  tokens), `club-sign.py` (HMAC-sign a Club points request) and `use-cookie.py`; wordlists
+  `a02-passwords.txt`, `a02-salts.txt`, `a02-jwt-secrets.txt`, and `/opt/wordlists/hex4.txt` (65 536 hex
+  strings, made in the image build, not in the repo). John only, no `hashcat`; every John fence sets
+  `OMP_NUM_THREADS=1` and a per-mode `--pot`, and the lesson quotes the rate its own fence prints.
+  **`phish/use-cookie/<mode>`**: the collector's landing page for a stolen or forged value. `use-cookie.py
+  <variant>/<mode> <value>` posts it to `POST /use-cookie/<variant>/<mode>` (accepted only from `10.68.0.20`,
+  the attacker's own shell; regex-checked; a `<cookie name>=` prefix is dropped; one entry per mode, the last
+  wins, kept 10 minutes, never logged); the `attacker-web` fence `phish/use-cookie` then opens the page, which
+  sets the cookie on the mode's path (`HttpOnly; SameSite=Lax`) and 303s to the lesson's landing page in the
+  Victim pane (the stand-in for the attacker's own browser). For `random-share-link` the stash holds a share
+  token and the page opens `share/<token>` (no cookie). It is under `/phish/`, so nothing in `gateway/` or the
+  presenter's CSP changed (a static test asserts that). **The Try it console** (`api`): a token field with its
+  header and claims decoded, buttons for `api/v2/invoices` and `api/v2/admin/customers`, answers as the portal's
+  tables; a `nordvik_try_token` cookie (from use-cookie) pre-fills the field and is cleared in the same
+  response; the API itself never reads it. A guided step cannot press its non-submit buttons (docs/backlog.md).
 - `test/unit`, `test/containment`, `test/stack`, `test/browser` (the four tiers), `test/fixtures`.
   `test/browser/a03-injection.spec.ts` is one case table for the A03 lessons after the first: each
   case plays its steps in the Victim frame, checks the landing page, and that no page needs
@@ -272,7 +315,33 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   fails (`ok: false`) when the sign-in doesn't land on the user's own page (`admin`, `account`). A07 adds
   Henrik Dahl (intranet staff, `sso/login`) and the actions `erik-follows-attacker-link` and
   `henrik-follows-attacker-link` (a collector page that sets or fetches a session id).
-  The trace intake takes `victim` events only from `10.68.0.14`.
+  The trace intake takes `victim` events only from `10.68.0.14`. A02 adds the action `erik-signs-in-on-wifi`
+  (a Chromium whose proxy is `http://10.68.0.20:3128`, with the lab CA trusted in an NSS db; loopback is
+  proxied too, so the victim's own forwarders still work) and the share and help actions; it fetches the CA
+  certificate from `http://10.68.0.12:3000/__tls/ca.crt` before each Wi-Fi run, never through the proxy. A
+  browser close that hangs is abandoned, not killed.
+- **The hotel Wi-Fi (A02): `attacker/wifi.py` on the attacker's `nordvik` address, `:3128`.** It is a logging
+  proxy, not `tcpdump` (a Docker bridge only delivers frames addressed to a container, ARP spoofing needs IP
+  forwarding which is off, and the attacker's shell has `CapEff` 0 under `no-new-privileges`, so a sniffer cannot
+  run; real `tcpdump` is owner decision O1). The victim's Chromium opens its connections to it, so Erik's
+  traffic to `portal.nordvik.example` arrives on the attacker's own interface and is appended to
+  `/tmp/wifi/capture.log`. Rules: it accepts connections from `WIFI_CLIENTS` (`10.68.0.14`) only; forwards only to
+  `WIFI_UPSTREAM` (`portal.nordvik.example`) ports 80 and 443, after resolving it and checking the answer is
+  exactly `WIFI_UPSTREAM_IP` (`10.68.0.12`); plain HTTP is relayed (absolute-form requests, one per
+  connection), HTTPS arrives as `CONNECT` and is an opaque tunnel (it never terminates TLS and has no
+  certificate or key, so the capture of HTTPS is ciphertext); at most 8 connections, a 10 s idle timeout, a 64 KiB
+  request head, a capture capped at 4 MiB (cut to its last 1 MiB), and the capture restarts after 30 s of
+  quiet (tests and each lesson part empty it with a fence). `WIFI_BIND` has no default and is never a wildcard.
+- **The portal's TLS face (A02).** The portal's `nordvik` attachment has the alias `portal.nordvik.example`
+  and two more listeners on `PORTAL_TLS_BIND` (`10.68.0.12`; no default, no wildcard, `parseBind`): HTTP `:80`
+  and HTTPS `:443`, the same Express app as `:3000`. They need `ip_unprivileged_port_start=0` (A10 confirmed
+  it). The gateway still proxies 8082 to `10.68.0.12:3000`, no port is published, `backend` serves nothing.
+  The certificate is from a lab CA ("Nordvik Demo Root CA (NOT REAL)", ECDSA P-256) made in a discarded
+  build stage of `targets/portal/Dockerfile`: the shipped image has only the leaf key (`0400`, owner `node`), the
+  leaf and the CA certificate in `/opt/portal-tls/`; `GET /__tls/ca.crt` serves the public CA certificate. The stage
+  is layer-cached, so a new CA needs `docker compose build --no-cache portal`. `*.pem` and `*.key` stay
+  gitignored and a static test asserts `git ls-files` lists none. Requests through the gateway are never
+  redirected to HTTPS: the Victim pane is the lab's own channel, not the hotel's network.
 - `control` (internal, `10.66.0.0/24`): presenter `10.66.0.10` and resetter `10.66.0.20:7000` only.
 - **A10 networks** (R1, R2; all `internal: true`, `inhibit_ipv4`, fixed addresses, no `ip_range`):
 
@@ -389,10 +458,23 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `SameSite` alone.
 - **The stack lock.** Several agents or sessions can share one checkout's stack, and stack tests reset
   and reseed it. Take `mkdir <worktree>/.superpowers/sdd/<plan>/stack.lock` (atomic), write your name
-  into `owner`, and `rm -rf` the folder when done; never run stack tests while it exists.
+  into `owner`, and `rm -rf` the folder when done, also when the run fails; never run stack or browser tests
+  while it exists (retry every 30 s). Close presenter tabs first. Rebuild or recreate the stack only while holding it.
 - **Cookies ignore ports (A07).** A cookie another port of `127.0.0.1` sets (the collector's fixation pages
   toss `NORDVIK_SSO`) is sent to every target port, as A01's same-site rule says for `SameSite`. Lessons
   keep one cookie jar per mode and say so; a cookie's `Path` is the only separation between modes.
+- **A02 rules.** Per-mode state: rows carry `scope = '<variant>/<mode>'` (`password_store`, `share_links`, the
+  Club's grants), cookies sit on the mode's path, John's dump and pot files are per mode (`~/<variant>-<mode>.txt`
+  and `.pot`), and the collector's use-cookie stash is one entry per mode. **One exception:** `key-in-bundle`'s three
+  modes share one shop sign-in (cookie path `/v/key-in-bundle/`, one session store) to save six fences; the
+  session carries no lesson state and the grants stay per mode (recorded in `.claude-standards`). Fixed
+  password storage is argon2id (19456 KiB, 2 passes, 1 lane, 16-byte salt per row, PHC string) over
+  `HMAC-SHA-256(pepper, password)`; the 32-byte pepper is made at shop start and lives only in the process
+  (the lesson says what each layer does, and that a real pepper lives in a secrets manager). Every runtime key
+  in a Fixed mode is random at start; the deliberately weak values (`nordvik2021`, `your-256-bit-secret`,
+  `DEMO-CLUB-SIGNING-KEY-NOT-REAL`, the static salt `nordvik`) are fake, on their own line, with
+  `secret-scan:allow`. Fixed JWT modes verify with `jose` and an explicit `algorithms` list; any refused token is
+  a `401 {"error":"invalid token"}`. No version bump for A02 (the owner numbers releases).
 - **Stack tests run one at a time** (`npm run test:stack` does): the victim bot does one run at a time
   (409 otherwise) and the tests share one tmux pane. The order-based `traceCursor` helper posts a
   "test cursor" note, so those notes show in the presenter's trace strip while the tests run. The

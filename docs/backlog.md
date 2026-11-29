@@ -71,8 +71,48 @@ These are about the portal's password-reset feature.
   behind the gateway's shared address in `password-spraying` (SECURITY.md, Known costs). Refusing them is a gateway
   change; the lessons use `nordvik` addresses for server-side requests, so check them first.
 - **Mail in the Victim pane** (see the `mail` item under the XSS leftovers): needs a published port.
-- **A01/A04 and A02 overlaps (R10).** Reset-token randomness and rate limits touch A04 (insecure design);
-  weak password hashing in the shop and portal seeds is A02. A07's lessons only point at them.
+- **A04 planning note (from the A01/A04/A02 overlaps, resolved by R10).** Reset-token randomness and rate
+  limits touch A04 (insecure design). A07 owns the clock-based reset token and the code limits, A02 owns
+  `random-share-link` (a different generator) and the shop's password storage; the portal's seed bcrypt cost
+  stays at 8 (O6 below). Plan A04's lessons so they do not repeat those.
+
+## Owner decisions (A02)
+
+Each one took the plan's default, the choice that loosens nothing. The owner can still choose otherwise; the
+cost of each is one lesson part reworked.
+
+- **O1. Real `tcpdump`.** It needs an effective `NET_RAW` in the attacker's shell (run it as root, or drop
+  `no-new-privileges` for it), which widens containment. Built instead: the hotel Wi-Fi proxy (`attacker/wifi.py`),
+  which captures the same bytes on the attacker's own interface. If approved, `cleartext-login` gains one
+  `tcpdump -A -i <nordvik interface> port 3128` fence.
+- **O2. An intentional XSS in a Fixed mode** (`token-in-localstorage`: the help page's DOM XSS stays in all three
+  modes), or a different vector.
+- **O3. The victim's trust in the lab CA**, fetched from the portal at run time, or one CA built into both images.
+- **O4. The hashing lessons' leak comes from A03's UNION injection** (mounted at `search` in all three modes), or a
+  dedicated A02 leak.
+- **O5. No `hashcat`.** John only (CPU OpenCL on arm64 is heavy).
+- **O6. The portal's seed bcrypt cost 8 stays**; raising it to 10 means retuning A07's `user-enum-timing`.
+
+## A02 leftovers (accepted, not fixed)
+
+- **Share and help selectors are confirmed** by the stack and browser tests of `random-share-link` and
+  `token-in-localstorage` (the victim bot's `erik-shares-invoice` and `erik-opens-help-link`); a page that no
+  longer shows what the action expects makes the run fail (`ok: false`).
+- **A hung browser close is abandoned, not killed.** The victim bot gives up on a Chromium that will not close
+  (after a bounded wait) and removes its home folder; a leftover process is possible, and
+  `docker compose restart victim` clears it.
+- **The `Secure` cookie on `127.0.0.1`.** `cleartext-login`'s Fixed cookie is `Secure`, but the presenter reaches the
+  portal over plain HTTP on `127.0.0.1`: the cookie should be set `Secure` only on an encrypted request (or the
+  lesson should note that Chromium treats `127.0.0.1` as a secure context). The lesson's proof of `Secure` is the
+  Wi-Fi capture, where it is absent from the second visit.
+- **A positive capture assertion.** The second-visit test in `a02-wifi.test.ts` proves the cookie is
+  absent from the second capture but does not first assert that a first visit was captured at all.
+- **A guided step cannot press a non-submit button** (the Try it console's *Get invoices* and *Get customers*): the
+  presenter presses them. A click action, or a `frame.js` "settled" message, would let the guide do it.
+- **1024×768 projector cut-off.** The Victim frame is too short for the portal's sign-in form (see the
+  presenter leftovers); A02's lessons are checked at 1280×800 and 1920×950 only.
+- **Still paused:** the four A03 lessons above (`sqli-time-blind`, `sqli-stacked-rce`, `ssti-twig`,
+  `cmdi-reverse-shell`) wait for the owner. A02 added nothing to them.
 
 ## A07 leftovers (accepted, not fixed)
 

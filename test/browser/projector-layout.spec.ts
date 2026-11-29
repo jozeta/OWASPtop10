@@ -103,6 +103,28 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
   }
 }
 
+test("projector mode at 1280×800 with a long trace history: the frames keep their height and the column still fits", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await projector(page, true);
+  await page.goto("/v/sqli-auth-bypass?step=2");
+  const frame = page.frameLocator("iframe[data-victim]");
+  for (let i = 0; i < 5; i++) {
+    const marker = `history-${Date.now()}-${i}`;
+    await frame.locator("input[name=customer]").fill(marker);
+    await frame.locator("input[name=secret]").fill("x");
+    await frame.locator("form button, form input[type=submit]").first().click();
+    await expect(page.locator("ol[data-trace]")).toContainText(marker);
+    await page.locator("iframe[data-victim]").evaluate((f) => ((f as HTMLIFrameElement).src = (f as HTMLIFrameElement).src));
+    await frame.locator("input[name=customer]").waitFor();
+  }
+  const h = (s: string) => page.locator(s).evaluate((el) => el.getBoundingClientRect().height);
+  expect(await h(".victim-frame")).toBeGreaterThanOrEqual(200);
+  expect(await h(".terminal-frame")).toBeGreaterThanOrEqual(140);
+  const g = await geometry(page);
+  expect(g.panelOverflow).toBeLessThanOrEqual(0);
+  expect(Math.abs(g.panel!.bottom - g.vh)).toBeLessThanOrEqual(0.5);
+});
+
 test("projector mode on a step without the Victim pane: the bar holds the header and the lesson scrolls under it", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await projector(page, true);

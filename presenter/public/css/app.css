@@ -603,6 +603,8 @@ html[data-lesson-bar="split"] .lesson-body.with-victim > .victim-panel { gap: 0.
 html[data-lesson-bar="split"] .victim-panel .pane-head { padding-block: 0.25rem; }
 html[data-lesson-bar="split"] .victim-panel .trace-title { padding-block: 0.375rem 0.3125rem; }
 html[data-lesson-bar="split"] .victim-panel .trace-empty { padding-block: 0.375rem 0.5rem; }
+/* About two rows at projector size (the log scrolls), so a long history never takes the frames' height. */
+html[data-lesson-bar="split"] .victim-panel .trace-rows { max-height: 3.5rem; }
 
 /* ---- severity: how dangerous the exploitation is, five stars ------------------------------------ */
 /* One image for assistive tech (role="img" with the rating and its reason); the stars are drawn.

@@ -18,7 +18,8 @@ const STRONG = ["admin", "nils.strand", "ida.sund"];
 const md5 = (s: string) => createHash("md5").update(s).digest("hex");
 
 const ATTACKER = await demoFences(LESSON);
-const LINKS = await demoFences(LESSON, "victim-link");
+const ALL_LINKS = await demoFences(LESSON, "victim-link");
+const LINKS = ALL_LINKS.filter((l) => l.startsWith("search?"));
 /** The lesson's attacker-terminal fences by what they do. */
 const fence = (re: RegExp, nth = 0): string => {
   const found = ATTACKER.filter((l) => re.test(l));
@@ -43,6 +44,7 @@ test("the lesson's fences are the ones these tests replay", async () => {
   assert.equal(ATTACKER.filter((l) => l.startsWith("OMP_NUM_THREADS=1 john ")).length, 4);
   for (const l of ATTACKER.filter((x) => x.includes(" john "))) assert.match(l, new RegExp(`--pot=~/${ID}-(vulnerable|naive|fixed)\\.pot ~/${ID}-(vulnerable|naive|fixed)\\.txt$`), l);
   assert.deepEqual(LINKS, (["vulnerable", "naive", "fixed"] as const).map((m) => `search?q=x' UNION SELECT username, 0, password_hash FROM nordvik_a02.password_store WHERE scope = '${ID}/${m}' -- -`));
+  assert.deepEqual(ALL_LINKS.filter((l) => !l.startsWith("search?")), ["login"]);
   assert.deepEqual(await demoFences(LESSON, "victim"), ["erik.lund", pw("erik.lund")]);
 });
 

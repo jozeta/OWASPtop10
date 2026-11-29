@@ -10,10 +10,10 @@ order: 20
 cwe: CWE-916
 severity: 4
 severity_reason: A stolen table gives most customers' plaintext passwords within seconds
-guide-4-field: customer
-guide-5-field: secret
-guide-5-submit: default
-copy: 5
+guide-5-field: customer
+guide-6-field: secret
+guide-6-submit: default
+copy: 6
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
 source: shop/src/variants/md5-unsalted
 ---
@@ -65,7 +65,13 @@ OMP_NUM_THREADS=1 john --format=raw-md5 --wordlist=/opt/wordlists/a02-passwords.
 John loads eight hashes, not nine (two rows are equal), and prints `5g`: five hashes, but six
 accounts, `maja.ek` and `lager.1` with one guess between them (`john --show` lists all six). `nils.strand`,
 `ida.sund` and `admin` have passwords that are on no list, and stay safe against this one. The attacker
-signs in to the shop as Erik, in the Victim pane, with his cracked password. The username:
+signs in to the shop as Erik, in the Victim pane, with his cracked password. The sign-in page:
+
+```victim-link
+login
+```
+
+The username:
 
 ```victim
 erik.lund

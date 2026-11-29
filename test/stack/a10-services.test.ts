@@ -39,6 +39,13 @@ test("redis: EVAL, FUNCTION and the rest of Lua scripting are refused with NOPER
   }
 });
 
+test("redis: SLAVEOF, BGSAVE, CONFIG GET and REWRITE, SCRIPT FLUSH and the rest of the dangerous set are refused with NOPERM", async () => {
+  for (const cmd of [["SLAVEOF", "198.51.100.20", "6379"], ["SLAVEOF", "NO", "ONE"], ["REPLICAOF", "NO", "ONE"], ["BGSAVE"], ["BGREWRITEAOF"], ["CONFIG", "GET", "dir"], ["CONFIG", "GET", "*"], ["CONFIG", "REWRITE"], ["CONFIG", "RESETSTAT"], ["SCRIPT", "FLUSH"], ["FUNCTION", "FLUSH"], ["FUNCTION", "DELETE", "x"], ["FUNCTION", "RESTORE", "x"], ["FLUSHDB"], ["SWAPDB", "0", "1"], ["MONITOR"], ["SYNC"], ["PSYNC", "?", "-1"], ["ACL", "SETUSER", "default", "on"], ["ACL", "LIST"], ["FAILOVER"], ["CLIENT", "LIST"]]) {
+    assert.match(await redis(...cmd), /^NOPERM\b/, cmd.join(" "));
+  }
+  assert.equal(await redis("PING"), "PONG", "and redis is still up");
+});
+
 test("redis: SCAN, GET and SET work", async () => {
   const key = `a10:probe:${process.pid}`;
   try {
@@ -212,6 +219,30 @@ test("partner's delivery and import logs are not on the network: the Authorizati
   const reset = await ask("partner", "http://hooks.ledgerly.example/__log/reset", { method: "POST" });
   assert.equal(reset.status, 404);
   assert.equal((await partnerLog("deliveries")).length, before, "and it emptied nothing");
+});
+
+/** A raw request from inside partner to its own address: `path` goes out as written (fetch would normalise it), with `host` as the Host header. */
+async function askRaw(host: string, path: string): Promise<{ status: number; text: string }> {
+  const script = `const http=require("node:http");`
+    + `const r=http.request({host:"198.51.100.80",port:80,path:${JSON.stringify(path)},method:"GET",headers:{host:${JSON.stringify(host)}},timeout:5000},(res)=>{const c=[];res.on("data",(d)=>c.push(d));res.on("end",()=>console.log(JSON.stringify({status:res.statusCode,text:Buffer.concat(c).toString("utf8")})))});`
+    + `r.on("error",(e)=>{console.log("FAILED "+e.code);process.exit(1)});r.on("timeout",()=>{console.log("FAILED timeout");process.exit(1)});r.end();`;
+  const r = await compose("exec", "-T", "partner", "node", "-e", script);
+  assert.equal(r.code, 0, `${host} ${path}: ${r.stdout}${r.stderr}`);
+  return JSON.parse(r.stdout) as { status: number; text: string };
+}
+
+test("partner's logs stay off the network under path tricks, on every host, the bare address and a trailing-dot Host", async () => {
+  await ask("partner", "http://hooks.ledgerly.example/nordvik", { method: "POST", headers: { "content-type": "application/json" }, body: '{"keep":true}' });
+  const hosts = ["hooks.ledgerly.example", "hooks.ledgerly.example.", "invoices.ledgerly.example", "www.ledgerly.example", "www.fjallgear.example", "198.51.100.80"];
+  const paths = ["/__log/deliveries", "/__log/imports", "/__log/../deliveries", "/__log/%2e%2e/deliveries", "/DELIVERIES", "/IMPORTS", "/deliveries/", "/imports/", "/%5f_log/deliveries", "/%5F%5Flog/imports", "//__log/deliveries", "/./__log/deliveries", "/__LOG/deliveries", "/__count"];
+  for (const host of hosts) {
+    for (const path of paths) {
+      const r = await askRaw(host, path);
+      assert.equal(r.status, 404, `${host} ${path}: ${r.text.slice(0, 200)}`);
+      assert.doesNotMatch(r.text, /Bearer|authorization/i, `${host} ${path}`);
+    }
+  }
+  assert.equal((await partnerLog("deliveries")).length > 0, true, "the loopback listener still serves the log");
 });
 
 test("partner keeps the last 20 deliveries only", async () => {

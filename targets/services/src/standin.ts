@@ -4,6 +4,8 @@
 //  - on 127.0.0.1 at the same port, reachable only from inside its own container, for the healthcheck
 //    and `GET /__count` (requests seen on the network address since start), which lets a Fixed stack
 //    test prove that no request arrived.
+// The loopback listener also serves partner's `/__log/*` (the last deliveries and imports, with their
+// Authorization headers) and `POST /__log/reset`, so none of them is reachable from the network.
 import express from "express";
 import type { Express, NextFunction, Request, Response } from "express";
 

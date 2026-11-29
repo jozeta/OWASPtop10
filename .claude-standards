@@ -480,7 +480,9 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   in targets/services is ordinary, safe code (escaped views, bounded bodies and logs).
 # - All three are hardened and resettable like targets, each on its own A10 network only, with no
 #   published port; the containment tests (static and runtime) cover them. `/__count` answers only on
-#   127.0.0.1 inside each container (a second listener), for the Fixed stack tests.
+#   127.0.0.1 inside each container (a second listener), for the Fixed stack tests; so do partner's
+#   `/__log/*` (the last deliveries and imports, with their Authorization headers) and `POST
+#   /__log/reset`: loopback-only, and a 404 on the network address.
 #
 # A10, the fetch worker (targets/fetcher):
 # - guard.ts's blocked ranges are R7's plus, accepted by the controller as stricter: 192.0.2.0/24 and
@@ -489,10 +491,13 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   because the lab's stand-in internet is there. A production list follows the IANA special-purpose
 #   registry and blocks every documentation range.
 # - getPinned takes only a frozen pin that resolveChecked issued (a WeakSet); unsafePinForTests mints one
-#   for the unit tests' loopback servers and a unit test keeps it out of every other file.
+#   for the unit tests' loopback servers; it throws unless the node test runner set NODE_TEST_CONTEXT,
+#   and a unit test keeps it out of every other file under targets/fetcher/src (that folder only).
 # - curl.ts's bounds (-q, --url, --globoff, 5 s, 1 s connect, 5 redirects, 1 MiB, 4 at once and 32
-#   queued) are the lab's safety, placed after a mode's own arguments so no mode can lift them; they are
-#   not part of any lesson's Fix.
+#   queued) are the lab's safety. They come after a mode's own arguments (curl takes the last of each
+#   option), and curlArgs refuses the mode arguments that could add a URL or another transfer (-K,
+#   --config, -:, --next, --url, --proto*); mode arguments are author-written, so that is a tripwire,
+#   not a sandbox. They are not part of any lesson's Fix.
 # - LEDGERLY_API_KEY (DEMO-LEDGERLY-API-KEY-NOT-REAL, secret-scan:allow) is a fake key, shown on the
 #   worker's loopback-only status page on purpose.
 # - variants/ssrf-link-preview/{vulnerable,naive}.ts (A10, CWE-918) are vulnerable on purpose: Vulnerable

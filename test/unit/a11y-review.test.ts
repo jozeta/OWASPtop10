@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { createPublicApp } from "../../presenter/src/app.ts";
 import type { Deps } from "../../presenter/src/app.ts";
 import { renderMarkdown } from "../../presenter/src/content/render.ts";
-import { CATEGORIES } from "../../presenter/src/catalog/categories.ts";
+import { ALL_CATEGORIES as CATEGORIES } from "../../presenter/src/catalog/labs.ts";
 import { shouldHandleShortcut } from "../../presenter/client/shortcuts.ts";
 import type { KeyLike } from "../../presenter/client/shortcuts.ts";
 import { SHORTCUTS_KEY, readShortcutsOn, writeShortcutsOn } from "../../presenter/client/shortcut-setting.ts";

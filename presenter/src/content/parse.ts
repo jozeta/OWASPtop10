@@ -2,8 +2,7 @@ import { Marked } from "marked";
 import type { Token, Tokens } from "marked";
 import { MODES } from "../../../packages/trace/src/types.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
-import { CATEGORIES } from "../catalog/categories.ts";
-import type { CategoryId } from "../catalog/categories.ts";
+import { ALL_CATEGORIES } from "../catalog/labs.ts";
 import { TerminalTextError, validateTerminalText } from "../terminal.ts";
 import { VICTIM_ACTIONS, VictimCommandError, parseVictimCommand } from "../../../packages/trace/src/victim.ts";
 import { ATTACKER_PAGES } from "../../../packages/trace/src/attacker-pages.ts";
@@ -87,7 +86,8 @@ const TARGET_SERVICES: readonly string[] = ["shop", "portal", "intranet"];
 
 export interface VariantMeta {
   id: string;
-  category: CategoryId;
+  /** A category of one of the labs (presenter/src/catalog/labs.ts). */
+  category: string;
   vulnerability: string;
   title: string;
   target: TargetService;
@@ -136,13 +136,13 @@ function parseFrontMatter(lines: string[], file: string): { data: Record<string,
   return { data, bodyStart: end + 1 };
 }
 
-function buildMeta(data: Record<string, string>, file: string): VariantMeta {
+function buildMeta(data: Record<string, string>, file: string, categories: readonly string[]): VariantMeta {
   for (const key of REQUIRED_KEYS) {
     if (!data[key]) throw new ContentError(file, `missing front matter key "${key}"`);
   }
   const d = data as Record<(typeof REQUIRED_KEYS)[number], string>;
   if (!/^[a-z0-9-]+$/.test(d.id)) throw new ContentError(file, `id "${d.id}" must match /^[a-z0-9-]+$/`);
-  if (!CATEGORIES.some((c) => c.id === d.category)) throw new ContentError(file, `unknown category "${d.category}"`);
+  if (!categories.includes(d.category)) throw new ContentError(file, `unknown category "${d.category}": no lab lists it`);
   if (!TARGET_SERVICES.includes(d.target)) throw new ContentError(file, `unknown target "${d.target}"`);
   const modes = d.modes.split(",").map((m) => m.trim());
   for (const m of modes) {
@@ -157,7 +157,7 @@ function buildMeta(data: Record<string, string>, file: string): VariantMeta {
   return {
     ...(data.order !== undefined ? { order: Number(data.order) } : {}),
     id: d.id,
-    category: d.category as CategoryId,
+    category: d.category,
     vulnerability: d.vulnerability,
     title: d.title,
     target: d.target as TargetService,
@@ -257,12 +257,15 @@ export function substitutePlaceholders(source: string, vars: Partial<LessonVars>
   });
 }
 
-export function parseVariant(source: string, file: string, vars: Partial<LessonVars> = {}): Variant {
+const KNOWN_CATEGORIES = ALL_CATEGORIES.map((c) => c.id);
+
+/** `categories` are the category ids the labs list (every lab's by default). */
+export function parseVariant(source: string, file: string, vars: Partial<LessonVars> = {}, categories: readonly string[] = KNOWN_CATEGORIES): Variant {
   // Editors on Windows may save a UTF-8 byte order mark; it is not part of the front matter.
   source = substitutePlaceholders(source.replace(/^\uFEFF/, ""), vars, file);
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const { data, bodyStart } = parseFrontMatter(lines, file);
-  const meta = buildMeta(data, file);
+  const meta = buildMeta(data, file, categories);
   const raw = splitSteps(lines.slice(bodyStart));
   if (raw.length !== STEP_NAMES.length) {
     throw new ContentError(file, `expected five steps (${STEP_NAMES.join(", ")}), found ${raw.length}`);

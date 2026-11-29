@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseVariant, ContentError } from "../../presenter/src/content/parse.ts";
-import { CATEGORIES } from "../../presenter/src/catalog/categories.ts";
+import { ALL_CATEGORIES as CATEGORIES } from "../../presenter/src/catalog/labs.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { VARS } from "../helpers/presenter.ts";
 import { ATTACKER_PAGES } from "../../packages/trace/src/attacker-pages.ts";
@@ -20,12 +20,12 @@ test("CATEGORIES lists the ten 2021 categories in order", () => {
     "Security Logging and Monitoring Failures", "Server-Side Request Forgery",
   ]);
   for (const c of CATEGORIES) {
-    assert.ok(c.owaspUrl.startsWith("https://owasp.org/Top10/"));
+    assert.ok(c.infoUrl.startsWith("https://owasp.org/Top10/"));
     assert.ok(c.summary.length > 10);
     assert.equal(c.icon, c.id.toLowerCase());
   }
-  assert.equal(CATEGORIES[9]!.owaspUrl, "https://owasp.org/Top10/A10_2021-Server-Side_Request_Forgery_%28SSRF%29/");
-  assert.equal(CATEGORIES[0]!.owaspUrl, "https://owasp.org/Top10/A01_2021-Broken_Access_Control/");
+  assert.equal(CATEGORIES[9]!.infoUrl, "https://owasp.org/Top10/A10_2021-Server-Side_Request_Forgery_%28SSRF%29/");
+  assert.equal(CATEGORIES[0]!.infoUrl, "https://owasp.org/Top10/A01_2021-Broken_Access_Control/");
 });
 
 test("parseVariant reads the fixture", () => {

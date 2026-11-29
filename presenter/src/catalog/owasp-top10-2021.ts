@@ -1,24 +1,17 @@
-export type CategoryId = "A01" | "A02" | "A03" | "A04" | "A05" | "A06" | "A07" | "A08" | "A09" | "A10";
+// The OWASP Top 10 lab's own categories (2021 edition): the lab in labs.ts lists these.
+import type { Category } from "./labs.ts";
 
-export interface Category {
-  id: CategoryId;
-  name: string;
-  summary: string;
-  owaspUrl: string;
-  icon: string;
-}
-
-function category(id: CategoryId, name: string, summary: string, slug = name.replace(/ /g, "_")): Category {
+function category(id: string, name: string, summary: string, slug = name.replace(/ /g, "_")): Category {
   return {
     id,
     name,
     summary,
-    owaspUrl: `https://owasp.org/Top10/${id}_2021-${slug}/`,
+    infoUrl: `https://owasp.org/Top10/${id}_2021-${slug}/`,
     icon: id.toLowerCase(),
   };
 }
 
-export const CATEGORIES: readonly Category[] = [
+export const OWASP_TOP10_2021_CATEGORIES: readonly Category[] = [
   category("A01", "Broken Access Control", "Users can act outside their intended permissions, such as reading or changing other people's data."),
   category("A02", "Cryptographic Failures", "Sensitive data is exposed because encryption is missing, weak or misused."),
   category("A03", "Injection", "Untrusted input is interpreted as part of a query or command instead of as plain data."),

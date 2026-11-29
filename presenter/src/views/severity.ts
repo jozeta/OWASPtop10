@@ -6,9 +6,13 @@ const STAR = html`<svg class="star-glyph" viewBox="0 0 16 16" aria-hidden="true"
 
 export const SEVERITY_MAX = 5;
 
-/** How dangerous a lesson's exploitation is: five star slots, `severity` of them filled. One image for assistive tech. */
-export function severityStars(severity: number, reason: string): SafeHtml {
-  const label = `Severity ${severity} of ${SEVERITY_MAX}: ${reason}`;
+/**
+ * How dangerous a lesson's exploitation is: five star slots, `severity` of them filled, one image for
+ * assistive tech. `reasonShown` when the page prints the reason as text beside it: the label then
+ * names only the rating, so a screen reader doesn't read the reason twice. The tooltip has both.
+ */
+export function severityStars(severity: number, reason: string, reasonShown = false): SafeHtml {
+  const rating = `Severity ${severity} of ${SEVERITY_MAX}`;
   const slots = Array.from({ length: SEVERITY_MAX }, (_, i) => html`<span class="star${i < severity ? " star-on" : ""}">${STAR}</span>`);
-  return html`<span class="severity" role="img" aria-label="${label}" title="${label}" data-severity="${severity}">${slots}</span>`;
+  return html`<span class="severity" role="img" aria-label="${reasonShown ? rating : `${rating}: ${reason}`}" title="${rating}: ${reason}" data-severity="${severity}">${slots}</span>`;
 }

@@ -95,8 +95,9 @@ Each lesson has the five steps and the Vulnerable, Naive fix and Fixed modes, an
 to five stars, shown under its CWE on the category page and beside it in the lesson's header: what a
 real attacker gets from the flaw. 5 is code execution or a full takeover of other accounts or the admin,
 4 mass data theft or admin actions, 3 one other user's data or account, 2 limited data, an attack that
-needs the victim to act, or a noisy one, and 1 information disclosure only. Hover the stars (or listen
-to them with a screen reader) for the one-line reason.
+needs the victim to act, or a noisy one, and 1 information disclosure only. The lesson's header
+prints the one-line reason beside the stars; on the category page, hover the stars (or listen to them
+with a screen reader) for it.
 
 ### A01 Broken Access Control
 
@@ -591,9 +592,10 @@ On a lesson page in a window at least 900 px wide, projector mode also lays the 
 room:
 
 - **The lesson's header moves into the top bar**, beside the brand: the title on the first line, and
-  the category, the vulnerability, the CWE link and the OWASP cheat sheet link on the second. A title
-  too long for the bar ends in an ellipsis; hover it for the whole title, or tab to one of the bar's
-  links and the bar shows it in full. The bar is fixed and about 63 px tall.
+  the category, the vulnerability, the CWE link, the OWASP cheat sheet link and the severity stars on
+  the second. A title too long for the bar ends in an ellipsis; hover it for the whole title, or tab to
+  it (or tap it, or tab to one of the bar's links) and the bar shows it in full. The bar is fixed and
+  about 63 px tall, and its links keep 44 px targets inside it.
 - **The Victim and Attacker column is fixed** on the right, from the bar's bottom edge to the bottom
   of the window, with the trace strip, Reset and the pane layout buttons (**Both**, **Victim only**,
   **Attacker only**). It never scrolls and nothing in it needs a scrollbar at 1280×800 or 1920×950.

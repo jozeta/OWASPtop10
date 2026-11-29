@@ -12,7 +12,7 @@ import { runResultText } from "../../presenter/client/victim-run.ts";
 import { listen, makeDeps, VARS } from "../helpers/presenter.ts";
 import type { Running } from "../helpers/presenter.ts";
 
-const VICTIM_CONTENT = new URL("../fixtures/content/victim", import.meta.url).pathname;
+const VICTIM_CONTENT = new URL("../fixtures/content-victim", import.meta.url).pathname;
 
 let deps: Deps;
 let pub: Running;

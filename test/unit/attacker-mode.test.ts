@@ -50,7 +50,7 @@ test("Open in Victim's link names the current mode's look-alike", () => {
 test("Run sends the bot to the current mode's look-alike", async () => {
   const runs: VictimRun[] = [];
   const deps = await makeDeps({
-    catalog: await loadCatalog(new URL("../fixtures/content/victim-portal", import.meta.url).pathname, VARS),
+    catalog: await loadCatalog(new URL("../fixtures/content-victim-portal", import.meta.url).pathname, VARS),
     runVictim: async (run) => {
       runs.push(run);
       return { ok: true, log: [] };

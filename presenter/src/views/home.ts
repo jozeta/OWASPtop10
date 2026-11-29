@@ -4,14 +4,14 @@ import { LABS } from "../catalog/labs.ts";
 import type { Lab } from "../catalog/labs.ts";
 import type { CatalogEntry } from "../content/load.ts";
 
-function card(c: CatalogEntry): SafeHtml {
+function card(c: CatalogEntry, lab: Lab): SafeHtml {
   const icon = html`<span class="cat-icon icon-${c.icon}" aria-hidden="true"></span>`;
   if (!c.live) {
     return html`<li class="cat cat-soon">
 ${icon}<span class="cat-id">${c.id}</span>
 <h3 class="cat-name">${c.name}</h3>
 <p class="cat-summary">${c.summary}</p>
-<p class="cat-meta"><span class="badge">Coming soon</span> <a href="${c.owaspUrl}" rel="noopener noreferrer" aria-label="Read about it on owasp.org: ${c.id} ${c.name}">Read about it on owasp.org</a></p>
+<p class="cat-meta"><span class="badge">Coming soon</span> <a href="${c.infoUrl}" rel="noopener noreferrer" aria-label="${lab.infoLinkLabel}: ${c.id} ${c.name}">${lab.infoLinkLabel}</a></p>
 </li>`;
   }
   const n = c.variants.length;
@@ -24,11 +24,11 @@ ${icon}<span class="cat-id">${c.id}</span>
 }
 
 function labSection(lab: Lab, catalog: CatalogEntry[]): SafeHtml {
-  const entries = lab.categories.map((id) => catalog.find((c) => c.id === id)).filter((c): c is CatalogEntry => c !== undefined);
+  const entries = catalog.filter((c) => c.labId === lab.id);
   const titleId = `lab-${lab.id}-title`;
   return html`<section class="lab" id="lab-${lab.id}" aria-labelledby="${titleId}">
 <header class="lab-head"><h2 class="lab-title" id="${titleId}">${lab.title}</h2><p class="lab-edition">${lab.edition}</p><p class="lab-summary">${lab.summary}</p></header>
-<ol class="cats" aria-label="${lab.title} categories">${entries.map(card)}</ol>
+<ol class="cats" aria-label="${lab.title} categories">${entries.map((c) => card(c, lab))}</ol>
 </section>`;
 }
 

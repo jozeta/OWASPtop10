@@ -16,7 +16,7 @@ for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     await expect(page.locator(".site-header .brand")).toHaveText("The Broken Lab");
-    await expect(page).toHaveTitle("Home · The Broken Lab");
+    await expect(page).toHaveTitle("Labs · The Broken Lab");
     const lab = page.locator("section.lab#lab-owasp-top10-2021");
     await expect(lab.getByRole("heading", { level: 2, name: "OWASP Top 10 lab" })).toBeVisible();
     await expect(lab.locator(".lab-edition")).toHaveText("2021 edition");

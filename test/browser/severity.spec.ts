@@ -72,13 +72,44 @@ test("under prefers-reduced-motion the stars do not animate and are all there", 
   expect(await page.locator(".severity .star-on").first().evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
 });
 
-test("the lesson header shows the stars beside the CWE, also in projector mode's thin bar", async ({ page }) => {
+test("the lesson header shows the stars with their reason as text; projector mode's thin bar shows the stars", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/v/idor-invoice-id?step=1");
   const [n, reason] = ratings("A01").get("idor-invoice-id")!;
-  await expect(page.locator(".lesson-meta .severity")).toHaveAttribute("aria-label", `Severity ${n} of 5: ${reason}`);
+  const sev = page.locator("main .lesson-severity");
+  // The reason is visible text next to the stars, so the stars' own label is just the rating.
+  await expect(sev.locator(".severity")).toHaveAttribute("aria-label", `Severity ${n} of 5`);
+  await expect(sev.locator(".severity-reason")).toBeVisible();
+  await expect(sev.locator(".severity-reason")).toHaveText(reason);
   await page.addInitScript(() => localStorage.setItem("owasptop10.projector", "1"));
   await page.goto("/v/idor-invoice-id?step=2");
-  await expect(page.locator(".site-header .lesson-meta .severity")).toBeVisible();
+  await expect(page.locator(".site-header .lesson-severity .severity")).toBeVisible();
+  // In the bar the reason is still there for screen readers, and in the tooltip.
+  await expect(page.locator(".site-header .severity-reason")).toHaveText(reason);
+  await expect(page.locator(".site-header .lesson-severity .severity")).toHaveAttribute("title", `Severity ${n} of 5: ${reason}`);
   expect((await page.locator(".site-header").boundingBox())!.height).toBeLessThanOrEqual(64);
 });
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`in the ${scheme} theme, filled and empty stars have at least 3:1 contrast with the page`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await page.goto("/c/A07");
+    const ratio = await page.evaluate(() => {
+      const rgb = (s: string) => (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+      const lum = ([r, g, b]: number[]) => {
+        const f = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * f(r!) + 0.7152 * f(g!) + 0.0722 * f(b!);
+      };
+      const cr = (a: string, b: string) => {
+        const [x, y] = [lum(rgb(a)), lum(rgb(b))];
+        return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+      };
+      const bg = getComputedStyle(document.body).backgroundColor;
+      const on = getComputedStyle(document.querySelector(".star-on path")!).fill;
+      const off = getComputedStyle(document.querySelector(".star:not(.star-on) path")!).stroke;
+      return { on: cr(on, bg), off: cr(off, bg) };
+    });
+    expect(ratio.on, "filled").toBeGreaterThanOrEqual(3);
+    expect(ratio.off, "empty outline").toBeGreaterThanOrEqual(3);
+  });
+}

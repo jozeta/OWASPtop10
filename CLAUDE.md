@@ -7,8 +7,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **The Broken Lab** (repo and package name `OWASPtop10`): a presenter app for teaching secure coding to
 developers with **real attacks** on "Nordvik", a fictional Nordic company running as intentionally vulnerable Docker containers. Its first
 lab is the **OWASP Top 10 lab** (2021 edition); labs are a registry in `presenter/src/catalog/labs.ts`
-(`APP_NAME`, `LABS`), and the home page renders one section per lab (a "More labs are on the way." note
-while there is one). The approved design is
+(`APP_NAME`, `LABS`). Each lab owns its categories (the OWASP lab's are in `catalog/owasp-top10-2021.ts`),
+its link label and its order; category ids are unique across labs (`checkLabs`), and a `content/` folder no
+lab lists is an error at start. The home page renders one section per lab (a "More labs are on the way." note
+while there is one), and the nav's "Labs" leads there. The approved design is
 [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md)
 (variant catalogue, architecture, containment rules, build order); the foundation plan is in
 `docs/superpowers/plans/`. Read the spec before planning a new category.
@@ -109,7 +111,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `shared/` code used by both. Projector mode on a lesson (900 px and wider) is `client/lesson-bar.ts`:
   it moves the lesson's header (`[data-lesson-title]`) into the fixed top bar and sets
   `<html data-lesson-bar="split|single">`; the CSS fixes the Victim/Attacker column under the bar and makes
-  `body` the only scroller (`test/browser/projector-layout.spec.ts`).
+  `body` the only scroller (`test/browser/projector-layout.spec.ts`). The move keeps keyboard focus, and in
+  the bar the h1 takes focus (`tabindex="0"`) so its full title can be shown without hover. Trade-off: in
+  projector mode the title sits in the banner, so "Skip to content" lands on the steps (the title was just
+  read in the bar).
   Micro-animations are CSS in app.css's "motion" section (transform/opacity, 120 to 300 ms, decoration on
   an action that already happened, off under reduced motion; `test/browser/motion.spec.ts`); `flashLabel`'s
   outcome (`ok`, `fail`, `info`) picks the tick or the shake; `client/frame-progress.ts` is the Victim pane's loading bar.

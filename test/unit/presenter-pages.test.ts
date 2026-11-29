@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPublicApp } from "../../presenter/src/app.ts";
 import type { Deps } from "../../presenter/src/app.ts";
-import { CATEGORIES } from "../../presenter/src/catalog/categories.ts";
+import { ALL_CATEGORIES as CATEGORIES } from "../../presenter/src/catalog/labs.ts";
 import { victimUrl } from "../../presenter/shared/urls.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { APP_NAME, LABS } from "../../presenter/src/catalog/labs.ts";
@@ -47,7 +47,7 @@ test("home lists all ten categories, A03 live, the rest coming soon", async () =
   assert.match(body, /<a [^>]*href="\/c\/A03"/);
   assert.match(body, /1 variant\b/);
   assert.equal(body.match(/Coming soon/g)?.length, 9);
-  assert.ok(body.includes(CATEGORIES[0]!.owaspUrl));
+  assert.ok(body.includes(CATEGORIES[0]!.infoUrl));
   assert.ok(body.includes(`v${deps.config.version}`));
   assert.ok(!body.includes("Intentionally vulnerable"), "no warning banner on top");
   assert.ok(body.includes("/vendor/lada-glass/2.5.0/lada-glass.css"));
@@ -60,7 +60,7 @@ test("the app is The Broken Lab: brand, page titles and footer; the OWASP Top 10
   const { body } = await get(srv.base, "/");
   assert.match(body, /<span class="brand-name">The Broken Lab<\/span>/);
   assert.doesNotMatch(body, /brand-sub/);
-  assert.match(body, /<title>Home · The Broken Lab<\/title>/);
+  assert.match(body, /<title>Labs · The Broken Lab<\/title>/);
   assert.match(body, new RegExp(`<footer class="site-footer"><span>The Broken Lab · v${deps.config.version.replace(/\./g, "\\.")}</span>`));
   assert.doesNotMatch(body, /OWASP Top 10 \(2021\) lab|OWASP Top 10 lab ·/);
   // One section per lab: its heading and edition above its own list of categories.
@@ -82,10 +82,16 @@ test("the app is The Broken Lab: brand, page titles and footer; the OWASP Top 10
 test("the labs registry: one lab now, its categories are the ten of the OWASP Top 10 (2021), and the home page renders a section per lab", async () => {
   assert.equal(APP_NAME, "The Broken Lab");
   assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021"]);
-  assert.deepEqual(LABS[0]!.categories, CATEGORIES.map((c) => c.id));
-  const catalog = await loadCatalog(deps.config.contentDir, VARS);
-  const two = homeView(catalog, [...LABS, { id: "next-lab", title: "Next lab", edition: "2027 edition", summary: "Later.", categories: ["A01"] }]).__html;
+  assert.deepEqual(LABS[0]!.categories, CATEGORIES);
+  const next = { id: "next-lab", title: "Next lab", edition: "2027 edition", summary: "Later.", infoLinkLabel: "Read more", categories: [{ id: "N01", name: "Next one", summary: "S.", infoUrl: "https://example.org/n01", icon: "a01" }] };
+  const catalog = await loadCatalog(deps.config.contentDir, VARS, [...LABS, next]);
+  const two = homeView(catalog, [...LABS, next]).__html;
   assert.equal(two.match(/<section class="lab"/g)?.length, 2);
+  // Each lab shows its own categories, with its own link label.
+  const nextSection = /<section class="lab" id="lab-next-lab"[\s\S]*?<\/section>/.exec(two)![0];
+  assert.match(nextSection, /Next one/);
+  assert.match(nextSection, /aria-label="Read more: N01 Next one">Read more<\/a>/);
+  assert.doesNotMatch(nextSection, /Broken Access Control/);
   assert.doesNotMatch(two, /more-labs/, "no slot once a second lab exists");
 });
 
@@ -121,7 +127,7 @@ test("variant page shows the victim iframe, the mode switch and command figures"
 });
 
 test("a Demo step with victim fences renders Open in Victim and Run, with no inline script", async () => {
-  const victimDeps = await makeDeps({ catalog: await loadCatalog(new URL("../fixtures/content/victim", import.meta.url).pathname, VARS) });
+  const victimDeps = await makeDeps({ catalog: await loadCatalog(new URL("../fixtures/content-victim", import.meta.url).pathname, VARS) });
   const app = await listen(createPublicApp(victimDeps));
   try {
     const { status, body } = await get(app.base, "/v/xss-bot?step=2&mode=naive");

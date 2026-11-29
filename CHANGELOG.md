@@ -16,24 +16,29 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 - **Severity stars on every lesson.** Each lesson's front matter now carries `severity` (1 to 5, required; the
   presenter refuses to start on a missing or out-of-range value) and a one-line `severity_reason`. The category
-  page shows five yellow star slots under each row's CWE, as many filled as the rating, and the lesson header
-  shows them beside the CWE (also in projector mode's top bar). They are one image for screen readers
-  ("Severity 4 of 5: …", also the tooltip). The filled stars pop in one after another when the row comes into
-  view (`client/severity.ts`), and not at all under reduced motion. All 49 lessons are rated.
+  page shows five yellow star slots under each row's CWE, as many filled as the rating (empty ones a 3:1
+  outline), and the lesson header shows them with the reason as text (in projector mode's top bar, the stars,
+  with the reason for screen readers and in the tooltip). They are one image for screen readers ("Severity 4
+  of 5: …"). The filled stars pop in one after another when the row comes into view (`client/severity.ts`),
+  and not at all under reduced motion. All 48 lessons are rated.
 
 - **Renamed the app to The Broken Lab; the OWASP Top 10 (2021) lab is its first lab.** The top bar (also in
   projector mode), the page titles ("… · The Broken Lab"), the footer, the About page and the home page's hero
   now name the app. The home page has one section per lab from a small registry (`presenter/src/catalog/labs.ts`):
   "OWASP Top 10 lab", "2021 edition", above its ten categories, and a quiet "More labs are on the way." note
-  under it until a second lab exists. Every URL (`/c/A01`, `/v/<variant>`) is unchanged. The home page's title is
-  now "Home".
+  under it until a second lab exists. Each lab owns its categories and their "Read about it" link; a content
+  folder that no lab lists stops the presenter at start instead of being hidden. The nav's "Categories" is now
+  "Labs", like the home page's title, and a category page's crumb leads back to its lab. Every URL (`/c/A01`,
+  `/v/<variant>`) is unchanged.
 
 - **Projector mode lays a lesson out for the room.** At 900 px and wider, the lesson's header (category,
   vulnerability, title, CWE and cheat sheet links) moves into the fixed top bar beside the brand, cut with an
-  ellipsis when long (hover, or focus one of its links, for the whole title). The Victim/Attacker column is
-  fixed from the bar's bottom edge to the bottom of the window and never scrolls; only the left column (steps,
-  instructions, code, diff) scrolls, and the page itself doesn't. The panes' chrome is a little tighter there,
-  so both frames keep more height than before. Narrow windows and the normal mode keep their layout. The pane
+  ellipsis when long (hover it, or focus it or one of its links, for the whole title; focus stays put when
+  `P` moves the header). The Victim/Attacker column is fixed from the bar's bottom edge to the bottom of the
+  window and never scrolls; only the left column (steps, instructions, code, diff) scrolls, and the page itself
+  doesn't. The bar's links keep 44 px targets inside the bar, the five steps fit on one line from 1280 px, and
+  the panes' chrome is a little tighter, so both frames keep more height than before. Narrow windows and the
+  normal mode keep their layout. The pane
   layout buttons now wrap instead of running off a phone-width screen in projector mode.
 
 - **A02 groundwork: the portal's second face.** The portal also answers as `portal.nordvik.example` on the

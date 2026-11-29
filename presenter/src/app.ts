@@ -18,6 +18,7 @@ import { requirePresenterOrigin, securityHeaders } from "./security.ts";
 import { TerminalTextError, validateTerminalText } from "./terminal.ts";
 import { traceIngest, traceStream } from "./trace/routes.ts";
 import type { TraceStore } from "./trace/store.ts";
+import { LABS } from "./catalog/labs.ts";
 import { aboutView } from "./views/about.ts";
 import { categoryView } from "./views/category.ts";
 import { homeView } from "./views/home.ts";
@@ -117,12 +118,13 @@ export function createPublicApp(deps: Deps): express.Express {
   app.use("/vendor", express.static(VENDOR_DIR, STATIC_OPTIONS));
   for (const dir of ["css", "icons", "img", "js"]) app.use(`/${dir}`, express.static(join(PUBLIC_DIR, dir), STATIC_OPTIONS));
 
-  app.get("/", (_req, res) => page(res, 200, "Home", homeView(catalog), config.version));
+  app.get("/", (_req, res) => page(res, 200, "Labs", homeView(catalog), config.version));
 
   app.get("/c/:category", (req, res) => {
     const c = catalog.find((x) => x.id === req.params["category"]);
-    if (!c) return page(res, 404, "Not found", notFoundView(), config.version);
-    page(res, 200, `${c.id} ${c.name}`, categoryView(c), config.version);
+    const lab = c && LABS.find((l) => l.id === c.labId);
+    if (!c || !lab) return page(res, 404, "Not found", notFoundView(), config.version);
+    page(res, 200, `${c.id} ${c.name}`, categoryView(c, lab), config.version);
   });
 
   app.get("/v/:variant", async (req, res) => {

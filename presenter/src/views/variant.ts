@@ -124,14 +124,16 @@ export function variantView(d: VariantViewData): SafeHtml {
 
   // The crumbs and the header are one block: in projector mode the client moves it into the fixed
   // top bar (client/lesson-bar.ts), where the title is cut with an ellipsis and its title attribute
-  // gives the whole of it on hover.
+  // gives the whole of it on hover; focusing it there shows it in full. A div, not a <header>: in the
+  // bar it sits inside the site's banner.
   return html`<section class="page lesson">
 <div class="lesson-title" data-lesson-title>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/c/${meta.category}">${d.category.id} ${d.category.name}</a><span class="crumb-here">${meta.vulnerability}</span></nav>
-<header class="lesson-head">
+<div class="lesson-head">
 <h1 title="${meta.title}">${meta.title}</h1>
-<p class="lesson-meta"><span class="lesson-vuln">${meta.vulnerability}</span>${cweLink(meta.cwe)}${/^https:\/\//.test(meta.cheatsheet) ? html`<a href="${meta.cheatsheet}" rel="noopener noreferrer">OWASP cheat sheet</a>` : ""}${severityStars(meta.severity, meta.severityReason)}</p>
-</header>
+<p class="lesson-meta"><span class="lesson-vuln">${meta.vulnerability}</span>${cweLink(meta.cwe)}${/^https:\/\//.test(meta.cheatsheet) ? html`<a href="${meta.cheatsheet}" rel="noopener noreferrer">OWASP cheat sheet</a>` : ""}</p>
+<p class="lesson-severity">${severityStars(meta.severity, meta.severityReason, true)}<span class="severity-reason">${meta.severityReason}</span></p>
+</div>
 </div>
 <nav class="steps-nav" aria-label="Lesson steps"><ol class="steps">${stepLinks}</ol></nav>
 <div class="lesson-body${showVictim ? " with-victim" : ""}">

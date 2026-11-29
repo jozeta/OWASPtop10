@@ -23,6 +23,9 @@ test.describe("under prefers-reduced-motion", () => {
     await page.goto("/");
     await expect(page.locator("ol.cats > li.cat")).toHaveCount(10);
     expect(await running(page), "home").toEqual([]);
+    // Hover and focus move nothing either.
+    await page.locator("li.cat-live").first().hover();
+    expect(await page.locator("li.cat-live > .cat-icon").first().evaluate((el) => getComputedStyle(el).transform)).toBe("none");
 
     await page.goto("/c/A03");
     await expect(page.locator("li.variant-row").first()).toBeVisible();
@@ -110,6 +113,41 @@ test("a failed Send shakes its button and keeps focus on it", async ({ page }) =
   await expect(send).toHaveText(/^Not sent/);
   await expect(send).toHaveAttribute("data-flash", "fail");
   expect(await send.evaluate((el) => getComputedStyle(el).animationName)).toBe("shake");
+});
+
+test("the Victim pane's loading bar: on while the presenter loads a page into the frame, off at load", async ({ page }) => {
+  await page.goto(`${LESSON}?step=2`);
+  const pane = page.locator(".pane-victim");
+  await expect(page.frameLocator("iframe[data-victim]").locator("input[name=customer]")).toBeVisible();
+  await expect(pane).not.toHaveAttribute("data-loading", /.*/);
+  // Hold the next page so the bar can be seen, then let it through.
+  let release: () => void = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/v/sqli-auth-bypass/fixed/**", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.locator('[data-switch] a[data-mode="fixed"]').click();
+  await expect(pane).toHaveAttribute("data-loading", "");
+  expect(await pane.evaluate((el) => getComputedStyle(el.querySelector(".pane-head")!, "::after").content)).not.toBe("none");
+  release();
+  await expect(pane).not.toHaveAttribute("data-loading", /.*/);
+});
+
+test("the loading bar gives up after 15 s when the frame never loads", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto(`${LESSON}?step=2`);
+  const pane = page.locator(".pane-victim");
+  await expect(page.frameLocator("iframe[data-victim]").locator("input[name=customer]")).toBeVisible();
+  await page.route("**/v/sqli-auth-bypass/naive/**", () => {
+    // never answered: the frame's load never comes
+  });
+  await page.locator('[data-switch] a[data-mode="naive"]').click();
+  await expect(pane).toHaveAttribute("data-loading", "");
+  await page.waitForTimeout(13_000);
+  await expect(pane, "still loading before 15 s").toHaveAttribute("data-loading", "");
+  await expect(pane).not.toHaveAttribute("data-loading", /.*/, { timeout: 5_000 });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("a new trace row slides in at the top of the strip's history", async ({ page }) => {

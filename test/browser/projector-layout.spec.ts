@@ -4,6 +4,8 @@
 // page itself never scrolls. Below the breakpoint, and outside projector mode, the layout stays.
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 
 // One lesson from each live category; predictable-reset-token has the longest Demo step.
 const LESSONS = ["idor-invoice-id", "sqli-auth-bypass", "predictable-reset-token", "ssrf-port-scan"];
@@ -229,3 +231,99 @@ test("Victim only in the bar layout disconnects the terminal and gives the Victi
   // Leave the default for the next tests.
   await page.evaluate(() => localStorage.removeItem("owasptop10.layout"));
 });
+
+test("P keeps keyboard focus on a header link while the header moves into the bar and back", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await projector(page, false);
+  await page.goto("/v/idor-invoice-id?step=2");
+  const cwe = page.locator(".lesson-meta a", { hasText: /^CWE-\d+$/ });
+  await cwe.focus();
+  await page.keyboard.press("p");
+  await expect(page.locator("html")).toHaveAttribute("data-lesson-bar", "split");
+  await expect(page.locator(".site-header .lesson-meta a", { hasText: /^CWE-\d+$/ })).toBeFocused();
+  await page.keyboard.press("p");
+  await expect(page.locator("html")).not.toHaveAttribute("data-lesson-bar");
+  await expect(page.locator("main .lesson-meta a", { hasText: /^CWE-\d+$/ })).toBeFocused();
+});
+
+test("in the bar the title itself takes focus (keyboard or tap) and then shows in full; back in the page it doesn't", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await projector(page, true);
+  await page.goto("/v/csrf-token-unchecked?step=2");
+  const h1 = page.locator(".site-header h1");
+  await expect(h1).toHaveAttribute("tabindex", "0");
+  await h1.focus();
+  expect(await h1.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && getComputedStyle(el).whiteSpace !== "nowrap")).toBe(true);
+  await page.locator(".deck-title").click();
+  await page.keyboard.press("p");
+  await expect(page.locator("main h1")).not.toHaveAttribute("tabindex");
+});
+
+/** Every lesson id, from the content folder the presenter reads. */
+function allLessons(): string[] {
+  const root = new URL("../../content/", import.meta.url).pathname;
+  const ids: string[] = [];
+  for (const cat of readdirSync(root)) {
+    for (const group of readdirSync(join(root, cat))) {
+      for (const f of readdirSync(join(root, cat, group))) ids.push(/^id:\s*(\S+)/m.exec(readFileSync(join(root, cat, group, f), "utf8"))![1]!);
+    }
+  }
+  return ids;
+}
+
+for (const [width, height] of [[1024, 768], [1280, 800], [1920, 950]] as const) {
+  test(`projector mode at ${width}×${height}, every lesson: nothing scrolls sideways, the header stays clear of the site links, the bar's targets stay in the bar`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width, height });
+    await projector(page, true);
+    for (const id of allLessons()) {
+      await page.goto(`/v/${id}?step=2`);
+      await expect(page.locator("html"), id).toHaveAttribute("data-lesson-bar", "split");
+      const m = await page.evaluate(() => {
+        const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+        const over = (s: string) => {
+          const e = document.querySelector<HTMLElement>(s)!;
+          return e.scrollWidth - e.clientWidth;
+        };
+        const bar = box(".site-header");
+        const targets = [...document.querySelectorAll<HTMLElement>(".site-header a, .site-header button")]
+          .filter((e) => e.offsetParent !== null)
+          .map((e) => ({ name: e.textContent?.trim(), top: e.getBoundingClientRect().top, bottom: e.getBoundingClientRect().bottom, h: e.getBoundingClientRect().height }));
+        return {
+          bar: { top: bar.top, bottom: bar.bottom, h: bar.height },
+          body: over("body"),
+          panel: over(".victim-panel"),
+          header: over(".site-header"),
+          titleRight: box(".site-header .lesson-title").right,
+          navLeft: box(".site-header .site-nav").left,
+          brandRight: box(".site-header .brand").right,
+          titleLeft: box(".site-header .lesson-title").left,
+          targets,
+        };
+      });
+      expect(m.body, `${id}: the left column doesn't scroll sideways`).toBeLessThanOrEqual(0);
+      expect(m.panel, `${id}: the right column doesn't scroll sideways`).toBeLessThanOrEqual(0);
+      expect(m.header, `${id}: the bar doesn't overflow`).toBeLessThanOrEqual(0);
+      expect(m.titleRight, `${id}: the header ends before the site links`).toBeLessThanOrEqual(m.navLeft);
+      expect(m.titleLeft, `${id}: the header starts after the brand`).toBeGreaterThanOrEqual(m.brandRight);
+      expect(m.bar.h, `${id}: the bar stays thin`).toBeLessThanOrEqual(MAX_BAR);
+      for (const t of m.targets) {
+        expect(t.h, `${id}: ${t.name} is a 44 px target`).toBeGreaterThanOrEqual(44);
+        expect(t.bottom, `${id}: ${t.name} stays inside the bar`).toBeLessThanOrEqual(m.bar.bottom + 0.5);
+        expect(t.top, `${id}: ${t.name} stays inside the bar`).toBeGreaterThanOrEqual(m.bar.top - 0.5);
+      }
+    }
+  });
+}
+
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
+  test(`projector mode at ${width}×${height}: the five steps fit on one line`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await projector(page, true);
+    await page.goto("/v/predictable-reset-token?step=2");
+    const tops = await page.locator(".steps a").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(new Set(tops).size, `step tops ${tops.join(", ")}`).toBe(1);
+    const h = await page.locator(".steps a").first().evaluate((e) => e.getBoundingClientRect().height);
+    expect(h).toBeGreaterThanOrEqual(44);
+  });
+}

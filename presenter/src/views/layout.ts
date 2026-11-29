@@ -19,7 +19,7 @@ export function layout(title: string, body: SafeHtml, version: string): SafeHtml
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
 <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">${APP_NAME}</span></a>
-<nav class="site-nav" aria-label="Main"><a href="/">Categories</a><a href="/about">About</a><button type="button" class="nav-button toggle-button" data-projector-toggle aria-pressed="false" aria-keyshortcuts="P" data-keyshortcuts="P" title="Projector mode (P)">Projector</button></nav>
+<nav class="site-nav" aria-label="Main"><a href="/">Labs</a><a href="/about">About</a><button type="button" class="nav-button toggle-button" data-projector-toggle aria-pressed="false" aria-keyshortcuts="P" data-keyshortcuts="P" title="Projector mode (P)">Projector</button></nav>
 </header>
 <main id="main" tabindex="-1">${body}</main>
 <footer class="site-footer"><span>${APP_NAME} · v${version}</span><span>Nordvik is a made-up company. Its systems run only on this computer.</span></footer>

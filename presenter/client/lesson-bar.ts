@@ -29,14 +29,25 @@ export function syncLessonBar(): void {
     lesson: title !== null && home !== null && brand !== null,
     panel: document.querySelector(".victim-panel") !== null,
   });
+  // Moving a node drops the focus inside it to <body>: remember it and put it back.
+  const active = document.activeElement;
+  const focused = title && active instanceof HTMLElement && title.contains(active) ? active : null;
+  const heading = title?.querySelector<HTMLElement>("h1") ?? null;
   if (layout && title && brand) {
     if (title.previousElementSibling !== brand) brand.after(title);
     root.dataset["lessonBar"] = layout;
     document.body.setAttribute("data-lesson-scroll", "");
+    // In the bar the title is cut short: focusing it (Tab, or a tap) shows the whole of it.
+    heading?.setAttribute("tabindex", "0");
   } else {
     if (title && home && title.nextSibling !== home) home.before(title);
     delete root.dataset["lessonBar"];
     document.body.removeAttribute("data-lesson-scroll");
+    heading?.removeAttribute("tabindex");
+  }
+  if (focused && document.activeElement !== focused && focused.isConnected) {
+    if (focused === heading && !layout) document.querySelector<HTMLElement>("main")?.focus({ preventScroll: true });
+    else focused.focus({ preventScroll: true });
   }
 }
 

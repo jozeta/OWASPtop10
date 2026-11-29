@@ -1,11 +1,13 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CATEGORIES } from "../catalog/categories.ts";
-import type { Category } from "../catalog/categories.ts";
+import { LABS, checkLabs } from "../catalog/labs.ts";
+import type { Category, Lab } from "../catalog/labs.ts";
 import { ContentError, parseVariant } from "./parse.ts";
 import type { LessonVars, Variant } from "./parse.ts";
 
 export interface CatalogEntry extends Category {
+  /** The lab that owns the category. */
+  labId: string;
   variants: Variant[];
   live: boolean;
 }
@@ -19,29 +21,43 @@ async function listDir(dir: string): Promise<string[]> {
   }
 }
 
-/** Loads every lesson under `<contentDir>/<category>/<vulnerability>/<variant>.md`. */
-export async function loadCatalog(contentDir: string, vars: LessonVars): Promise<CatalogEntry[]> {
+/**
+ * Loads every lesson under `<contentDir>/<category>/<vulnerability>/<variant>.md`, for every
+ * category of every lab. A category folder that no lab lists is an error: its lessons would
+ * otherwise never be shown.
+ */
+export async function loadCatalog(contentDir: string, vars: LessonVars, labs: readonly Lab[] = LABS): Promise<CatalogEntry[]> {
+  checkLabs(labs);
+  const known = labs.flatMap((l) => l.categories.map((c) => c.id));
+  const folders = (await readdir(contentDir, { withFileTypes: true })).filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name);
+  for (const folder of folders) {
+    if (!known.includes(folder)) {
+      throw new ContentError(join(contentDir, folder), `category folder "${folder}" is in no lab (add it to a lab in presenter/src/catalog/labs.ts)`);
+    }
+  }
   const seen = new Map<string, string>();
   const entries: CatalogEntry[] = [];
-  for (const category of CATEGORIES) {
-    const variants: Variant[] = [];
-    for (const group of await listDir(join(contentDir, category.id))) {
-      for (const name of await listDir(join(contentDir, category.id, group))) {
-        if (!name.endsWith(".md")) continue;
-        const file = join(contentDir, category.id, group, name);
-        const variant = parseVariant(await readFile(file, "utf8"), file, vars);
-        if (variant.meta.category !== category.id) {
-          throw new ContentError(file, `category ${variant.meta.category} does not match folder ${category.id}`);
+  for (const lab of labs) {
+    for (const category of lab.categories) {
+      const variants: Variant[] = [];
+      for (const group of await listDir(join(contentDir, category.id))) {
+        for (const name of await listDir(join(contentDir, category.id, group))) {
+          if (!name.endsWith(".md")) continue;
+          const file = join(contentDir, category.id, group, name);
+          const variant = parseVariant(await readFile(file, "utf8"), file, vars, known);
+          if (variant.meta.category !== category.id) {
+            throw new ContentError(file, `category ${variant.meta.category} does not match folder ${category.id}`);
+          }
+          const other = seen.get(variant.meta.id);
+          if (other) throw new ContentError(file, `duplicate id "${variant.meta.id}" (also in ${other})`);
+          seen.set(variant.meta.id, file);
+          variants.push(variant);
         }
-        const other = seen.get(variant.meta.id);
-        if (other) throw new ContentError(file, `duplicate id "${variant.meta.id}" (also in ${other})`);
-        seen.set(variant.meta.id, file);
-        variants.push(variant);
       }
+      // Array.prototype.sort is stable, and the loop above read the files in path order.
+      variants.sort((a, b) => (a.meta.order ?? Infinity) - (b.meta.order ?? Infinity) || 0);
+      entries.push({ ...category, labId: lab.id, variants, live: variants.length > 0 });
     }
-    // Array.prototype.sort is stable, and the loop above read the files in path order.
-    variants.sort((a, b) => (a.meta.order ?? Infinity) - (b.meta.order ?? Infinity) || 0);
-    entries.push({ ...category, variants, live: variants.length > 0 });
   }
   return entries;
 }

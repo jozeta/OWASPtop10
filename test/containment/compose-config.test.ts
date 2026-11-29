@@ -56,6 +56,7 @@ const ALLOWED_CAP_ADD: Record<string, string[]> = {
   ops: [],
   metadata: [],
   partner: [],
+  fetcher: [],
 };
 
 // Exact network membership per service.
@@ -76,6 +77,7 @@ const MEMBERSHIP: Record<string, string[]> = {
   ops: ["backend"],
   metadata: ["imds"],
   partner: ["internet"],
+  fetcher: ["backend", "imds", "internet"],
 };
 const FIXED_IPS: Record<string, Record<string, string>> = {
   gateway: { front: "10.67.0.2" },
@@ -91,6 +93,7 @@ const FIXED_IPS: Record<string, Record<string, string>> = {
   ops: { backend: "10.69.0.20" },
   metadata: { imds: "169.254.169.254" },
   partner: { internet: "198.51.100.80" },
+  fetcher: { backend: "10.69.0.10", imds: "169.254.169.10", internet: "198.51.100.10" },
 };
 // What each gateway port proxies to: the service, its network and its port there (S1).
 const UPSTREAMS: Record<string, [service: string, net: string, port: number]> = {
@@ -269,7 +272,7 @@ test("every base image is pinned by digest (S4)", () => {
   const pinned = /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/;
   for (const [name, s] of entries) if (s.image) assert.match(s.image, pinned, `${name} image ${s.image}`);
   const root = new URL("../../", import.meta.url);
-  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "targets/services", "victim", "mail"]) {
+  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "targets/services", "targets/fetcher", "victim", "mail"]) {
     const file = readFileSync(new URL(`${dir}/Dockerfile`, root), "utf8");
     const froms = [...file.matchAll(/^FROM\s+(\S+)/gm)].map((m) => m[1]!).filter((f) => f !== "manifests");
     assert.ok(froms.length > 0, `${dir} has a FROM`);
@@ -335,7 +338,7 @@ test("the new internal networks give the host no address and have their subnets"
 test("only the fetcher is on imds (with the metadata service it reaches there)", () => {
   const members = membersOf("imds");
   subsetOf(members, ["fetcher", "metadata"], "imds");
-  assert.ok(members.includes("metadata"), "metadata is on imds");
+  for (const name of ["fetcher", "metadata"]) assert.ok(members.includes(name), `${name} is on imds`);
 });
 
 test("backend members are exactly fetcher, portal, ops and redis", () => {
@@ -347,7 +350,7 @@ test("backend members are exactly fetcher, portal, ops and redis", () => {
 test("internet members are at most the fetcher, the attacker and the partner sites", () => {
   const members = membersOf("internet");
   subsetOf(members, ["fetcher", "attacker", "partner"], "internet");
-  assert.ok(members.includes("partner"), "partner is on internet");
+  for (const name of ["fetcher", "partner"]) assert.ok(members.includes(name), `${name} is on internet`);
 });
 
 test("every member of backend, imds and internet has a fixed address there (no ip_range: nothing is dynamic)", () => {
@@ -468,6 +471,36 @@ test("ops, metadata and partner are locked, resettable, node, bounded, on their 
   assert.equal(ops.depends_on?.["redis"]?.condition, "service_healthy", "ops waits for redis (it seeds it)");
   assert.equal(ops.environment?.["REDIS_URL"], "redis://10.69.0.21:6379");
   assert.doesNotMatch(nginx, /10\.69\.0\.20|169\.254\.169\.254|198\.51\.100\.80/, "the gateway proxies to none of them");
+});
+
+// The fetch worker (Task 3, R1, R4): on backend, imds and internet only, never nordvik, front, control or edge.
+test("the fetcher is locked, resettable, node, bounded, on the three A10 networks at its addresses, with no ports or volumes", () => {
+  const f = svc("fetcher") as Service & { tmpfs?: string[]; build?: { dockerfile?: string }; command?: string[] };
+  assert.equal(f.read_only, true, "read_only");
+  assert.ok(f.security_opt?.includes("no-new-privileges:true"), "no-new-privileges");
+  assert.deepEqual(caps(f.cap_drop), ["ALL"], "cap_drop");
+  assert.ok(!f.cap_add?.length, "adds no capabilities");
+  assert.equal(f.labels?.["nordvik.resettable"], "true", "resettable");
+  assert.equal(f.user, "node");
+  assert.equal(String(f.mem_limit), bytes("256m"));
+  assert.equal(f.pids_limit, 64);
+  assert.ok(!f.ports?.length, "publishes nothing");
+  assert.ok(!f.volumes?.length, "mounts nothing (no Docker socket, no host path)");
+  assert.deepEqual(f.tmpfs, ["/tmp:mode=1777,size=16m"], "a bounded /tmp only");
+  assert.deepEqual(netNames(f), ["backend", "imds", "internet"]);
+  for (const n of ["nordvik", "front", "control", "edge", "default"]) assert.ok(!netNames(f).includes(n), `fetcher on ${n}`);
+  for (const [n, ip] of Object.entries(FIXED_IPS["fetcher"]!)) assert.equal(netEntry(f, n)?.ipv4_address, ip, `fetcher on ${n}`);
+  assert.ok(f.build?.dockerfile?.endsWith("targets/fetcher/Dockerfile") ?? false, `builds targets/fetcher/Dockerfile: ${f.build?.dockerfile}`);
+  assert.equal(f.environment?.["FETCHER_LISTEN"], "10.69.0.10:4000", "the API on its backend address only");
+  assert.equal(f.environment?.["FETCHER_CLIENTS"], "10.69.0.12", "only the portal's backend address may call it");
+  assert.equal(f.environment?.["LEDGERLY_API_KEY"], "DEMO-LEDGERLY-API-KEY-NOT-REAL"); // secret-scan:allow
+  assert.equal(f.environment?.["CACHE_URL"], "redis://cache.nordvik.internal:6379");
+  assert.ok(!Object.keys(f.environment ?? {}).some((k) => /TRACE|PRESENTER/.test(k)), "the worker knows no presenter or trace endpoint");
+  assert.match((f.healthcheck?.test ?? []).join(" "), /http:\/\/10\.69\.0\.10:4000\/healthz/, "healthcheck on its API address");
+  assert.doesNotMatch(nginx, /10\.69\.0\.10|169\.254\.169\.10|198\.51\.100\.10\b/, "the gateway proxies to none of its addresses");
+  const docker = readFileSync(new URL("../../targets/fetcher/Dockerfile", import.meta.url), "utf8");
+  assert.match(docker, /apt-get install -y --no-install-recommends curl/, "Debian's curl, nothing recommended");
+  assert.match(docker, /^USER node$/m, "the image runs as node");
 });
 
 test("nginx proxies to no A10 address", () => {

@@ -251,6 +251,7 @@ const RESETTABLE_NETWORKS: Record<string, string[]> = {
   ops: [backendNetwork],
   metadata: [imdsNetwork],
   partner: [internetNetwork],
+  fetcher: [backendNetwork, imdsNetwork, internetNetwork].sort(),
 };
 
 test("every running resettable container (the databases included) is read-only, non-root, capability-free and only on its own networks", async () => {
@@ -258,7 +259,7 @@ test("every running resettable container (the databases included) is read-only, 
   const all = JSON.parse((await run("docker", ["inspect", ...ids])).stdout) as Inspected[];
   const resettable = all.filter((c) => c.Config.Labels["nordvik.resettable"] === "true");
   const services = resettable.map((c) => c.Config.Labels["com.docker.compose.service"]).sort();
-  assert.deepEqual(services, ["intranet", "mail", "metadata", "mongo", "mysql", "ops", "partner", "portal", "postgres", "redis", "shop", "victim"]);
+  assert.deepEqual(services, ["fetcher", "intranet", "mail", "metadata", "mongo", "mysql", "ops", "partner", "portal", "postgres", "redis", "shop", "victim"]);
   for (const c of resettable) {
     const name = c.Config.Labels["com.docker.compose.service"];
     assert.equal(c.HostConfig.ReadonlyRootfs, true, `${name} read-only`);

@@ -11,6 +11,7 @@ COPY packages/trace/package.json packages/trace/
 COPY targets/shop/package.json targets/shop/
 COPY targets/portal/package.json targets/portal/
 COPY targets/services/package.json targets/services/
+COPY targets/fetcher/package.json targets/fetcher/
 COPY resetter/package.json resetter/
 COPY victim/package.json victim/
 COPY mail/package.json mail/

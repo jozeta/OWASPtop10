@@ -434,6 +434,39 @@ services:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:80/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
 
+  # Nordvik's fetch worker: fetches links for the portal (previews, logos, webhooks, imports); the A10
+  # lessons make it fetch what the attacker asks. So it sits on backend, imds and internet only, never
+  # on nordvik, front, control or edge (R1): it can't reach the presenter, its trace intake, the
+  # attacker's shell or the host. It posts no trace events; the portal posts the lines it returns.
+  # Its API listens on its backend address only and answers the portal (FETCHER_CLIENTS) only; its
+  # status page listens on 127.0.0.1:4001 inside the container. No volumes: no Docker socket, no host path.
+  fetcher:
+    build:
+      context: .
+      dockerfile: targets/fetcher/Dockerfile
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    tmpfs: ["/tmp:mode=1777,size=16m"]
+    mem_limit: 256m
+    pids_limit: 64
+    environment:
+      FETCHER_LISTEN: 10.69.0.10:4000
+      FETCHER_CLIENTS: 10.69.0.12
+      LEDGERLY_API_KEY: DEMO-LEDGERLY-API-KEY-NOT-REAL # secret-scan:allow
+      CACHE_URL: redis://cache.nordvik.internal:6379
+    networks:
+      backend:
+        ipv4_address: 10.69.0.10
+      imds:
+        ipv4_address: 169.254.169.10
+      internet:
+        ipv4_address: 198.51.100.10
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://10.69.0.10:4000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
   attacker:
     build:
       context: attacker

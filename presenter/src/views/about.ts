@@ -19,6 +19,8 @@ export function aboutView(version: string): SafeHtml {
 <dt><kbd class="lg-kbd">H</kbd></dt><dd>Show the payload hint for this step</dd>
 <dt><kbd class="lg-kbd">C</kbd></dt><dd>Copy the current command</dd>
 <dt><kbd class="lg-kbd">←</kbd> <kbd class="lg-kbd">→</kbd></dt><dd>Guided presentation: previous or next step (while it is open)</dd>
+<dt><kbd class="lg-kbd">Space</kbd></dt><dd>Guided presentation: next step (single-key shortcuts on)</dd>
+<dt><kbd class="lg-kbd">Shift</kbd> <kbd class="lg-kbd">R</kbd></dt><dd>Guided presentation: Reset and replay to here (single-key shortcuts on)</dd>
 <dt><kbd class="lg-kbd">Esc</kbd></dt><dd>Close the guided presentation</dd>
 </dl>
 <p>Version ${version}.</p>

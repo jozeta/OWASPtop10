@@ -4,6 +4,25 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Guided presentation stage.** The guided presentation is now a full-window dark stage that plays a Demo like a
+  simple slide deck. Each slide is one command: the narration says who acts and why (Victim, Attacker, or the
+  victim bot), and one live view shows at a time, the Victim pane or the terminal, with a short slide between
+  them. A pointer travels along a curve and clicks; text is typed key by key at a human pace (about 9 keys a
+  second, slower for the first 40 characters than for the rest of a long text; a payload the lesson calls out is
+  typed in full at the human pace) into the page's fields, the Victim pane's address bar and the terminal. The
+  bar has the section pills, `Step n / N`, a More menu (Reset and replay to here, Exit) and Back and Next; `Space`
+  is Next and `Shift+R` asks for Reset and replay while the single-key shortcuts are on. The stage never changes
+  the remembered pane layout, works at every width (the narration stacks above the view below 900 px), and under
+  reduced motion the pointer jumps and the text appears at once. A lesson with no terminal step never shows the
+  terminal. A fill the page refuses no longer gets its button clicked by the pointer.
+- **Terminal type mode.** `POST /api/terminal/send` takes `{ "type": true }`: the attacker's keys service types a
+  lesson's command key by key at the stage's pace and presses Enter, `{ "stop": true }` ends a run before Enter,
+  and a second send while one runs is a 409. The presenter allows it only for a command a lesson contains
+  (anything else is a 400); the service bounds a run on its own (one line, 4096 characters, about 10.4 s).
+  `nordvik:fill` takes bounded `delays` and `submitDelay` (at most 3000 ms for the first key and the button, 1000 ms
+  for each other key, 120 s in all).
+- **About page.** The shortcut list names `Space` and `Shift+R` on the guided stage.
+
 - **The guided stage fits every size and is easier to use with a screen reader.** Checked at 375, 768, 1024×768,
   1280×800 and 1920×1080 on every guided lesson: nothing scrolls sideways, the bar's controls and menu items are
   at least 44 px, and the card, the view and the bar keep clear of a notch and the home indicator. The narration

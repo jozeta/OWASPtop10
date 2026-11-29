@@ -425,18 +425,22 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
       const typingMs = delays.reduce((sum, n) => sum + n, 0);
       const toSubmitMs = travelMs(PACE.travelFarPx, reduced);
       const submitDelay = s.submit !== undefined ? toSubmitMs + pace.restMs : undefined;
+      // A fill the page refused (or that was replaced) never gets its button clicked by the pointer.
+      let refused = false;
       const onFilling = (at: { field: Rect; submit: Rect | null }) => {
         const started = performance.now();
         void (async () => {
           await pointTo(at.field, "click", { reducedMotion: reduced, travelMs: travelMs(distanceTo(at.field), reduced), restMs: pace.restMs });
-          if (gone() || !at.submit || submitDelay === undefined) return;
+          if (gone() || refused || !at.submit || submitDelay === undefined) return;
           const left = typingMs - (performance.now() - started);
           if (left > 0) await wait(left);
-          if (gone()) return;
-          await pointTo(at.submit, "click", { reducedMotion: reduced, travelMs: toSubmitMs, restMs: pace.restMs });
+          if (gone() || refused) return;
+          // A refusal that arrives while the pointer is on its way to the button also cancels the click.
+          await pointTo(at.submit, "click", { reducedMotion: reduced, travelMs: toSubmitMs, restMs: pace.restMs, skipClick: () => refused });
         })();
       };
       const r = await fillVictim({ field: s.field ?? "", value: s.text, submit: s.submit, delays, submitDelay, onFilling });
+      if (!r.ok) refused = true;
       if (gone()) return null;
       // Every refusal, a superseded fill included (its sentence is quiet), is a failed step with its sentence: Next is never blocked.
       if (!r.ok) return fail(fillReasonText(r.reason));

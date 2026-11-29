@@ -109,7 +109,7 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/projector.png" alt="Projector mode on the IDOR lesson: the lesson title, category, CWE and cheat sheet links in the thin top bar beside the brand; the Victim pane, Attacker terminal, trace strip and Reset fixed on the right from the bar down; the Demo step's text on the left"><br>Projector mode: the lesson's header sits in the top bar, the Victim and Attacker column is fixed on the right, and only the lesson text scrolls.</td>
-    <td width="50%"><img src="docs/screenshots/guided.png" alt="The guided presentation on the SQL injection login lesson: step 2 of 6, Vulnerable, the caption then x (any password) as the password, and sign in, the real command figure, Done, and Back, Next and Reset and replay to here; on the right the Victim pane shows the shop's back office, Welcome back, admin, with the pointer and its Submit bubble over it"><br>The guided presentation: Next typed the password into the Victim pane and signed in; the pointer shows the control it used, and the trace strip has the query.</td>
+    <td width="50%"><img src="docs/screenshots/guided.png" alt="The guided presentation stage on the SQL injection login lesson, step 2 of 6: a dark full-window slide with the label Victim, the browser, the narration then x (any password) as the password, and sign in, the command, Done; on the right the Victim pane shows the shop's back office, Welcome back, admin, with the pointer over it; the bottom bar has the Vulnerable, Naive fix and Fixed pills, Step 2 / 6, More, Back and Next"><br>The guided presentation stage (dark by design, in the light-theme page): Next typed the password into the Victim pane and signed in, one view at a time; the bar has the section, the step count and Back and Next.</td>
   </tr>
 </table>
 
@@ -296,8 +296,9 @@ and a matrix that crosses every lesson's forgery with every Fixed, and:
   category page and in the lesson's header.
 - **Projector layout.** In projector mode on a lesson, the header is in a fixed top bar, the Victim and Attacker
   column is fixed on the right and only the left column scrolls (see [Projector mode](#projector-mode)).
-- **Guided presentation.** Next, Back, a pointer, typing into the Victim pane and *Reset and replay to here* play a
-  Demo step by step (see [Guided presentation](#guided-presentation)).
+- **Guided presentation stage.** A full-window dark stage plays a Demo as slides: one view at a time (the Victim
+  pane or the terminal), a pointer that clicks, text typed key by key at a human pace (terminal commands typed and
+  run), and *Reset and replay to here* (see [Guided presentation](#guided-presentation)).
 - **Micro-animations**, short and decorative, all off under reduced motion.
 
 ### Unreleased, earlier (A10 server-side request forgery, A07 authentication, A01 access control, and the A03 SQL, NoSQL, XSS and command injection lessons)
@@ -737,33 +738,68 @@ and the panes beside or under the text.
 ### Guided presentation
 
 In projector mode, a lesson's Demo step has a **Guided presentation** button next to its title. It
-turns the Demo into a walkthrough, one step per command of the lesson, in order:
+opens the **stage**: a full-window, dark slide deck laid over the lesson, one slide per command of the
+Demo, in order. The stage is dark by design (the presenter's dark tokens), so it reads from the back of
+a room and never looks like the white Victim pane in it. It works at any window width: from 900 px up the
+narration sits on the left and the live view on the right; below that the narration is above the view.
 
-- **Next** runs the shown step through the lesson's own controls: a pointer moves to the control
-  the step uses (the mode switch, Send, Open in Victim, Run) and "clicks" it, and the real action
-  happens in the Victim pane, the attacker terminal or the victim bot. A `victim` step types its text
-  into the named field of the page in the Victim pane, and signs in or submits the form where the
-  lesson says so. If a step of another section needs another mode (Naive fix, Fixed), the guide
-  switches the mode first.
-- **Back** shows the previous step again. It undoes nothing: a step that ran stays *Done*, and Next
-  onto it shows it without running it a second time.
-- **Reset and replay to here** asks to reset the lab (the usual Reset confirmation), then replays
-  every step before the shown one and stops on it, not yet run. It resets the lesson's target only, as
-  Reset does: files the attacker box wrote (its cookie jars) and the collector's log stay, and the
-  terminal commands are sent again. Pressed while a reset is already running, it only says "Already
-  resetting" and queues nothing: press it again once that reset has finished.
-- A step that fails (a Send the presenter refuses, a busy victim bot, a page without the field, a page
-  in the Victim pane that never loads) says why, stays not done, and Next tries it again. The outcome
-  is also announced to screen readers.
-- **Exit** or `Escape` closes the guide and puts the lesson back as it was; so do turning projector
-  mode off and a window narrower than 900 px. A step or a replay still running stops there: the page
-  in the Victim pane stops typing and submits nothing, and no later step runs. `←` and `→` step
-  through the guide while it is open.
-- If the guide can't start (the page's commands don't match its steps), a line under the button says
-  why.
+What a slide shows:
 
-Under reduced motion the pointer jumps instead of travelling, and typing is instant; every action
-still happens.
+- **The narration** (left): a small caps label saying who acts (`Victim · the browser`, `Victim ·
+  automatic` for a victim-bot run, `Attacker · terminal`, `Attacker · web page`), the step's title, a
+  sentence or two of why, and the command or text as a read-only code block. There are no Copy, Send,
+  Open or Run buttons: the stage does the action.
+- **One live view** (right): the Victim pane (a white browser window with its address bar) **or** the
+  attacker terminal, never both. A change of view is a short slide (300 ms, instant under reduced
+  motion). A lesson whose Demo has no terminal step never shows the terminal at all.
+- **The bar** (bottom): three pills for the section (1 Vulnerable, 2 Naive fix, 3 Fixed; at 480 px and
+  below the bar says "Vulnerable · 1/3" instead), `Step n / N`, a **More** menu and two round buttons,
+  Back and Next. Nothing else is on screen.
+
+How to present with it:
+
+- **Next** (`→`, `Space`, a click anywhere on the narration, or the round button) performs the shown
+  step, as a person would at the keyboard:
+  - The **pointer** travels along a curve to the control (700 to 1000 ms, depending on the distance),
+    rests 300 ms, and clicks (a small ripple). It is decoration; the real action happens in the page.
+  - **Text is typed key by key** at about 9 characters a second with some variation, a little slower after
+    a space or punctuation and a pause before Enter. The first 40 characters of a long text are typed at
+    that pace and the rest at about 25 a second, so a long command still ends in about 10 s; a payload the
+    lesson calls out (its `copy:` fence) is typed at the human pace all the way.
+  - A `victim` step types into the named field of the page in the Victim pane and clicks the form's
+    button where the lesson says so. A link (`victim-link`, `attacker-web`, `victim-mail`) is typed into
+    the Victim pane's address bar and then opened.
+  - A terminal step slides to the terminal, clicks into it, types the lesson's command **and runs it**
+    (Enter), then waits for it. The command is typed once; the output is the real output.
+  - A victim-bot step has no pointer: a calm status line ("Erik signs in from the hotel Wi-Fi…" and the
+    like, from the lesson's own label) with a pulsing dot shows until the run ends.
+  - About 600 ms after the action the step says *Done* (the result stays on screen before the next slide).
+  - If a step of another section needs another mode (Naive fix, Fixed), the stage switches the mode first.
+- **Back** (`←` or the round button) shows the previous step again. It undoes nothing: a step that ran
+  stays *Done*, and Next onto it shows it without running it a second time.
+- **More → Reset and replay to here** (also `Shift+R`) asks to reset the lab (the usual Reset
+  confirmation, shown over the stage), then replays every step before the shown one and stops on it, not
+  yet run. It resets the lesson's target only, as Reset does: files the attacker box wrote (its cookie
+  jars) and the collector's log stay, and the terminal commands are typed again (instantly). Pressed while
+  a reset is already running, it only says "Already resetting" and queues nothing: press it again once
+  that reset has finished.
+- A step that fails (a command the presenter refuses, a busy terminal or victim bot, a page without the
+  field, a page in the Victim pane that never loads) says why, stays not done, and Next tries it again.
+  Each step and its outcome are announced to screen readers.
+- **More → Exit** or `Esc` closes the stage (`Esc` first closes the menu or the Reset confirmation if one
+  is open) and puts the lesson back as it was; so does `P` (projector mode off). A step or a replay still running stops there: the page in the
+  Victim pane stops typing and submits nothing, and the terminal types no further key and no Enter.
+- **The stage never changes your pane layout.** Showing one view at a time is the stage's own; the
+  remembered layout (Both, Victim only, Attacker only) is neither read back nor written, and comes back
+  when you exit. The terminal stays connected behind the stage so its size and output are always real.
+- If the stage can't start (the page's commands don't match its steps), a line under the button says why.
+
+**Settings.** There is nothing to configure for the stage itself. It follows two switches you already
+have: **projector mode** (`P`, needed to show the button) and the **single-key shortcuts** switch
+(`Space` and `Shift+R` need it on; `←`, `→` and `Esc` always work). Under **reduced motion** (the
+operating system's setting) the pointer jumps instead of travelling, text appears at once, the slide is
+an instant swap and the pauses are shorter; every action still happens. The pace (travel time, typing
+speed, pauses) is one table in `presenter/client/guide-pace.ts`, for developers.
 
 ## Keyboard shortcuts
 
@@ -786,8 +822,10 @@ keys to screen readers (`aria-keyshortcuts`) while the shortcuts are on.
 | `P` | Projector mode: larger type, and on a lesson the header in the top bar with a fixed Victim/Attacker column |
 | `H` | Highlight the payload hint for this step |
 | `C` | Copy the current command |
-| `←` `→` (guide open) | Previous or next step of the guided presentation |
-| `Esc` (guide open) | Close the guided presentation |
+| `←` `→` (stage open) | Previous or next step of the guided presentation |
+| `Space` (stage open, single-key shortcuts on) | Next step |
+| `Shift` `R` (stage open, single-key shortcuts on) | Reset and replay to here (asks first) |
+| `Esc` (stage open) | Close the menu or the Reset confirmation, else close the stage |
 
 ## Architecture and containment
 

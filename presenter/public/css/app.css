@@ -932,8 +932,7 @@ html[data-stage] .pane-attacker {
 @media (max-width: 899px) {
   html[data-stage] { --stage-narr-h: 38vh; }
   .stage-card { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--stage-narr-h) minmax(0, 1fr); }
-  .stage-narration { padding: 1rem 1.25rem; }
-  .stage-narration { justify-content: flex-start; border-right: 0; border-bottom: 1px solid var(--rule); }
+  .stage-narration { padding: 1rem 1.25rem; justify-content: flex-start; border-right: 0; border-bottom: 1px solid var(--rule); }
   html[data-stage] .lesson-body > .victim-panel {
     top: calc(var(--stage-pad) + var(--stage-narr-h) + var(--stage-inner));
     left: calc(var(--stage-pad) + var(--stage-inner));

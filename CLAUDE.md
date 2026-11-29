@@ -127,19 +127,41 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   Micro-animations are CSS in app.css's "motion" section (transform/opacity, 120 to 300 ms, decoration on
   an action that already happened, off under reduced motion; `test/browser/motion.spec.ts`); `flashLabel`'s
   outcome (`ok`, `fail`, `info`) picks the tick or the shake; `client/frame-progress.ts` is the Victim pane's loading bar.
-  The guided presentation (projector mode's split layout, the Demo step): `src/content/guide.ts` builds
-  `Variant.guide` (one step per Demo fence, in figure order, with its section's mode and a caption) at
-  load; `views/variant.ts` renders it hidden (`#guide`, `li[data-guide-step]`); `client/guide.ts` moves the
-  step's real `figure.cmd` into the card and calls the controls' own functions (`sendFigure`,
-  `openLinkFigure`, `openAttackerFigure`, `runFigure`, `setMode`), `client/guide-state.ts` and
-  `client/guide-plan.ts` are the pure state machine and pointer plan, `client/guide-pointer.ts` the
-  decorative pointer, `client/victim-fill.ts` the typing. **Back undoes nothing** (a done step is never run
-  twice); **"Reset and replay to here"** uses the existing Reset (`presenter:reset` event) and replays the
-  steps before the shown one. `test/browser/guided.spec.ts`.
+  The guided presentation is **the stage** (the Demo step in projector mode, any width): a full-window dark
+  slide deck (`data-theme="dark"`, `#guide`) over the lesson, one slide per Demo fence, one live view at a time.
+  `src/content/guide.ts` builds `Variant.guide` (one step per Demo fence, in figure order, with its section's
+  mode and a caption) at load; `views/variant.ts` (`stageView`) renders the stage hidden (`li[data-guide-step]`
+  data, the narration, the bar: section pills, `Step n / N`, a More menu with Reset and replay and Exit, Back
+  and Next); `client/guide.ts` moves the step's real `figure.cmd` into the narration (its buttons are hidden by
+  CSS: nothing to press on the stage) and calls the controls' own functions (`sendFigure`, `openLinkFigure`,
+  `openAttackerFigure`, `runFigure`, `setMode`). Modules: `guide-pace.ts` (every number of the pace, pure and
+  unit-tested: pointer travel 700 to 1000 ms, rest 300 ms, about 9 keys/s +-30 %, +120 ms after a space or
+  punctuation, 400 ms before Enter, the first 40 characters at that pace and the rest at 25/s so a long text ends
+  in about 10 s, 600 ms after the action, reduced-motion values), `guide-plan.ts` (`stagePlan`, `viewFor`,
+  `perspectiveLabel`: `Victim · the browser`, `Victim · automatic`, `Attacker · terminal`, `Attacker · web
+  page`), `guide-state.ts` (the state machine), `guide-pointer.ts` (the decorative pointer: eased curve, ripple,
+  `skipClick`), `address-typing.ts` (types a link into the Victim pane's address bar, which is display-only
+  elsewhere), `victim-fill.ts` (the typing in a page: `nordvik:fill` with the pace's `delays` and `submitDelay`),
+  `pane-layout.ts`'s `stageLayout(view)` (both panes stay laid out at the same size, stacked; the hidden one is
+  `visibility: hidden` + `inert`; it never reads or writes the remembered layout), `guide.ts`'s `changeView`
+  (the 300 ms slide between the Victim view and the terminal, an instant swap under reduced motion) and
+  `terminal-frame.ts`'s `terminalReady` (a terminal step waits for the terminal's page once the tab is shown; the
+  terminal stays connected from the stage's opening, so nothing redraws on a slide, and a lesson with no
+  terminal step never shows it). A victim-bot step shows no pointer, only the `[data-stage-bot]` status
+  ("<the fence's label>…" and a pulsing dot; unhidden before its text is set so a screen reader announces it).
+  Below 900 px the narration stacks above the view; at 480 px and below the pills give way to `Vulnerable · 1/3`.
+  `Space` (next) and `Shift+R` (replay) follow the single-key switch, `←` `→` and `Esc` (menu, then Reset
+  confirmation, then the stage) always work. **Back undoes nothing** (a done step is never run twice);
+  **"Reset and replay to here"** uses the existing Reset (`presenter:reset` event) and replays the steps before
+  the shown one at the reduced pace. A fill the page refused or replaced never gets its button clicked by the
+  pointer (`refused` in `perform`). `test/browser/guided.spec.ts`.
   `nordvik:fill` is the one message that changes a target page: `frame.js` (byte-identical in
   `targets/shop/src/public/`, `targets/portal/src/public/`, `targets/intranet/www/static/`,
   `mail/src/public/` and `attacker/pages/`; `test/unit/attacker-pages.test.ts` checks the five copies) accepts it only from the
-  parent at the page's `data-presenter-origin` and fills only the named text field (SECURITY.md).
+  parent at the page's `data-presenter-origin` and fills only the named text field (SECURITY.md). Its typing is
+  bounded: `delays` (one wait per code point: the first at most 3000 ms, the others 1000 ms, 120 000 ms in all)
+  and `submitDelay` (at most 3000 ms) are refused as `bad-message` outside those bounds, so no message keeps a
+  page typing for long.
 - `packages/trace/`: the trace event types, validation and the fire-and-forget client targets use.
 - `targets/<system>/`: Nordvik. `shop` (Express + MySQL, `db/init.sql` seed, and MongoDB `mongo` for the club, `db/club-init.js`),
   `portal` (Express + Postgres; shared plumbing in `account.ts`, `session.ts`, `views.ts`, `trace.ts`),
@@ -447,6 +469,13 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   third-party requests. State-changing APIs (`/api/reset`, `/api/terminal/send`) require the
   presenter's exact `Origin` (hence `Referrer-Policy: same-origin`, never `no-referrer`). The Victim
   frame is sandboxed without top navigation.
+  `/api/terminal/send` has two modes. Plain Send types validated text and never presses Enter. **Type mode**
+  (`{ "type": true, "instant"?: bool }`, the stage's terminal steps) types the text key by key at the pace and
+  then presses Enter; the presenter allows it only for a text equal to a lesson's own `attacker-terminal` command
+  (`lessonCommands` in `app.ts`, built from the catalog; anything else is a 400), `{ "stop": true }` ends a run
+  before its Enter (Esc on the stage), a second send or type while one runs is a 409 `busy`, and `keys.py` bounds
+  a run on its own (one line, 4096 characters, about 10.4 s, a 15 s client deadline, text never logged). The
+  stage never types a command that is not in the lesson.
 - **Keyboard around the terminal.** The terminal frame is `tabindex="-1"` and the client takes back
   any focus it grabs by itself (terminal-frame.ts); "Go to the terminal" reconnects the frame,
   because `iframe.focus()` from the page only reaches the frame's `<body>`. Single-key shortcuts

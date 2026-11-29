@@ -89,7 +89,10 @@ Only the latest version on the `main` branch receives security fixes.
   origin, checked for shape and id, and the presenter shows its own sentence, never text from the frame.
   The presenter posts with the frame's exact current origin as `targetOrigin`, never `"*"`. A
   `nordvik:fill-stop` from the same sender (the guide closed mid-step) ends a typing run: no further
-  keys and no submit.
+  keys and no submit. The stage types at a person's pace through two more fields, both bounded in
+  `frame.js`: `delays` (one wait per code point of the value, the first at most 3000 ms, each other at most
+  1000 ms, at most 120 000 ms in all) and `submitDelay` (the wait before the button, at most 3000 ms); any
+  other value is refused as `bad-message`, so no message can keep a page typing for long.
   Accepted: `frame.js` runs deferred, so a lesson's injected script (an XSS payload on the same page)
   runs first and can change `data-presenter-origin` or put an earlier input of the same name on the
   page. It gains nothing it doesn't already have: the gateway's `frame-ancestors` lets only the
@@ -328,7 +331,15 @@ checks both a listener on the test machine and one in the Docker host's network 
   `127.0.0.1:<PORTAL_PORT>` to the portal and `127.0.0.1:<COLLECTOR_PORT>` to the collector, so the bot uses the same URLs as the presenter's
   browser; nothing else is forwarded.
 - **Presenter → attacker keys service.** Send to terminal only types validated text into the
-  terminal (no control characters, so no Enter); the presenter runs it by pressing Enter.
+  terminal (no control characters, so no Enter); the presenter runs it by pressing Enter. The guided
+  stage's **type mode** (`POST /api/terminal/send` with `type: true`) types key by key and presses Enter
+  itself, so it is the one way the presenter runs a command for you: it is allowed only for a text equal to
+  the `attacker-terminal` command of a lesson in the catalog (the lessons are trusted, repository content;
+  any other text is a 400 and nothing is typed), needs the presenter's exact `Origin` like every state-changing
+  call, is refused with 409 while another send or type runs, and is bounded again by `keys.py` (one line, 4096
+  characters, no control characters, the whole run within about 10.4 s, text never logged). `{ "stop": true }`
+  ends a run before its Enter. The attacker box can already forge this request (it is operator-controlled, see
+  above), so the allowlist adds a bound for the presenter page, not a new power.
 
 ### Known costs
 

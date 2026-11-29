@@ -25,7 +25,9 @@ const stateOf = (page: Page) => page.locator("li[data-guide-step]:not([hidden]) 
 /** Next, then wait until the step has finished (Done or a failure text); a payload typed at the human pace can take up to 2 minutes. */
 async function step(page: Page): Promise<void> {
   await next(page).click();
-  await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 130_000 });
+  // Never longer than the test has left, so a slow step fails here with its own message, not as the test's generic timeout.
+  const left = test.info().timeout - test.info().duration - 3000;
+  await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: Math.max(1000, Math.min(130_000, left)) });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -325,6 +327,40 @@ test("a fill the page refuses shows the presenter's sentence and the step stays 
   await step(page);
   await expect(stateOf(page)).toHaveText("Not typed: that page has no such field.");
   await expect(next(page)).not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("a fill that is replaced mid-typing: the pointer never clicks Sign in and the step fails", async ({ page }) => {
+  test.setTimeout(120_000);
+  await resetTarget("sqli-auth-bypass");
+  await projector(page);
+  await openGuide(page, "/v/sqli-auth-bypass?step=2");
+  await step(page); // the name
+  await expect(stateOf(page)).toHaveText("Done");
+  // Count the pointer's clicks (its ripple class) from here on.
+  await page.evaluate(() => {
+    const p = document.querySelector("[data-guide-pointer]")!;
+    (window as unknown as { clicks: number }).clicks = 0;
+    let on = false;
+    new MutationObserver(() => {
+      const now = p.classList.contains("is-click");
+      if (now && !on) { (window as unknown as { clicks: number }).clicks += 1; }
+      on = now;
+    }).observe(p, { attributes: true, attributeFilter: ["class"] });
+  });
+  const li = page.locator("li[data-guide-step]:not([hidden])");
+  const fieldName = (await page.locator("li[data-guide-step]").nth(1).getAttribute("data-field"))!;
+  await next(page).click();
+  const field = page.frameLocator("iframe[data-victim]").locator(`[name="${fieldName}"]`);
+  await expect.poll(async () => (await field.inputValue()).length, { timeout: 30_000 }).toBeGreaterThan(0);
+  // Another fill reaches the page while it types: the first one is refused as superseded.
+  await page.evaluate((name) => {
+    const f = document.querySelector<HTMLIFrameElement>("iframe[data-victim]")!;
+    f.contentWindow!.postMessage({ type: "nordvik:fill", id: "intruder", field: name, value: "x", ms: 0 }, new URL(f.src).origin);
+  }, fieldName);
+  await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 60_000 });
+  await expect(li.locator("[data-guide-state]")).toHaveText("Not typed: a newer request replaced it.");
+  await page.waitForTimeout(2500);
+  expect(await page.evaluate(() => (window as unknown as { clicks: number }).clicks), "only the click on the field, none on Sign in").toBe(1);
 });
 
 test("with reduced motion the pointer jumps and the action still happens", async ({ page }) => {
@@ -1177,6 +1213,16 @@ for (const [w, h] of [[1280, 800], [1920, 950]] as const) {
           if (proof.output) await expect.poll(pane, { timeout: 20_000 }).toMatch(proof.output);
           await clearLine();
         }
+        // The pointer rests in the step's spot: the page's field or button, the address bar, or the terminal; a bot step has none.
+        if (where === "victim-bot") await expect(page.locator("[data-guide-pointer]")).toBeHidden();
+        else {
+          const spot = where === "attacker-terminal" ? ".terminal-frame" : where === "victim" ? "iframe[data-victim]" : ".victim-address";
+          const tip = (await page.locator("[data-guide-pointer]").boundingBox())!;
+          const area = (await page.locator(spot).boundingBox())!;
+          // The element's box starts 0.4rem left of and 0.25rem above the tip.
+          const pt = { x: tip.x + 6.4, y: tip.y + 4 };
+          expect(pt.x >= area.x - 2 && pt.x <= area.x + area.width + 2 && pt.y >= area.y - 2 && pt.y <= area.y + area.height + 2, `step ${i + 1}: the pointer ends in ${spot}`).toBe(true);
+        }
         // Geometry (the stage; the pointer comes with the stage's choreography): nothing scrolls, the
         // narration fits its column, the live view lies inside the card's box, Next is in view.
         const g = await page.evaluate(() => {
@@ -1208,7 +1254,25 @@ for (const [w, h] of [[1280, 800], [1920, 950]] as const) {
   }
 }
 
-test("Reset and replay to here: path-traversal replays step 1 and lands on step 2, not run", async ({ page }) => {
+/** Asks for Reset and replay through the menu's button or Shift+R, and checks the confirmation is on top of the stage. */
+async function askReplay(page: Page, via: "menu" | "Shift+R"): Promise<void> {
+  if (via === "menu") {
+    await page.locator("button[data-stage-menu]").click();
+    await page.locator("#stage-menu button[data-guide-replay]").click();
+  } else {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press("Shift+R");
+  }
+  const dialog = page.locator("[data-reset-confirm]");
+  await expect(dialog).toBeVisible();
+  const box = (await dialog.boundingBox())!;
+  const top = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("[data-reset-confirm]") !== null, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  expect(top, "the Reset confirmation is visible over the stage").toBe(true);
+  await page.locator("[data-reset-yes]").click();
+}
+
+for (const via of ["menu", "Shift+R"] as const) {
+test(`Reset and replay to here (${via}): path-traversal replays step 1 and lands on step 2, not run`, async ({ page }) => {
   test.setTimeout(300_000);
   await resetTarget("path-traversal"); // no reset still running from an earlier test
   await clearLine();
@@ -1217,15 +1281,16 @@ test("Reset and replay to here: path-traversal replays step 1 and lands on step 
   for (let i = 0; i < 3; i++) await step(page);
   await page.locator("button[data-guide-back]").click();
   await expect(page.locator("[data-guide-count]")).toHaveText("Step 2 / 7");
-  await menuItem(page, "replay");
-  await page.locator("[data-reset-yes]").click();
+  await askReplay(page, via);
   await expect(page.locator("[data-victim-address]")).toHaveText(/doc=travel-policy\.txt$/, { timeout: 90_000 });
   await expect(page.locator("[data-guide-count]")).toHaveText("Step 2 / 7", { timeout: 30_000 });
   await expect(stateOf(page)).toHaveText("");
   await clearLine();
 });
+}
 
-test("Reset and replay to here: sqli-auth-bypass types and submits the sign-in again by itself", async ({ page }) => {
+for (const via of ["menu", "Shift+R"] as const) {
+test(`Reset and replay to here (${via}): sqli-auth-bypass types and submits the sign-in again by itself`, async ({ page }) => {
   test.setTimeout(300_000);
   await resetTarget("sqli-auth-bypass");
   await clearLine();
@@ -1236,8 +1301,7 @@ test("Reset and replay to here: sqli-auth-bypass types and submits the sign-in a
   // The reset clears the trace strip (off the stage) and the replayed sign-in puts its query back,
   // so the row from before the reset goes and a new one comes.
   const before = await page.locator("ol[data-trace] li").first().elementHandle();
-  await menuItem(page, "replay");
-  await page.locator("[data-reset-yes]").click();
+  await askReplay(page, via);
   await expect.poll(() => before!.evaluate((li) => li.isConnected), { timeout: 90_000 }).toBe(false);
   // The replay ends on step 3, not run, after typing and submitting steps 1 and 2 again by itself.
   await expect.poll(async () => `${await page.locator("[data-guide-count]").textContent()}|${await stateOf(page).textContent()}`, { timeout: 90_000 }).toBe("Step 3 / 6|");
@@ -1245,6 +1309,7 @@ test("Reset and replay to here: sqli-auth-bypass types and submits the sign-in a
   await expect(page.frameLocator("iframe[data-victim]").locator("body")).toContainText("Welcome back, admin");
   await clearLine();
 });
+}
 
 // ---- every lesson's guide fits sideways at both stage sizes ----------------------------------------
 

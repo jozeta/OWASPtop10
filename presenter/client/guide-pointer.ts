@@ -55,7 +55,7 @@ const place = (p: Point) => `translate(${p.x}px, ${p.y}px)`;
  * Moves the pointer to `rect` (in `travelMs`, along an eased curve), rests `restMs`, and for a click
  * plays the ripple. Resolves when it is done. Under reduced motion it jumps and shows no ripple.
  */
-export async function pointTo(rect: Rect, gesture: "click" | "type", o: { reducedMotion: boolean; travelMs: number; restMs: number }): Promise<void> {
+export async function pointTo(rect: Rect, gesture: "click" | "type", o: { reducedMotion: boolean; travelMs: number; restMs: number; skipClick?: () => boolean }): Promise<void> {
   const p = pointer();
   if (!p) return;
   const to = aimAt(rect);
@@ -71,7 +71,7 @@ export async function pointTo(rect: Rect, gesture: "click" | "type", o: { reduce
     await move.finished.catch(() => undefined);
   }
   if (o.restMs > 0) await wait(o.restMs);
-  if (gesture === "click" && !o.reducedMotion) {
+  if (gesture === "click" && !o.reducedMotion && o.skipClick?.() !== true) {
     p.classList.add("is-click");
     await wait(PACE.rippleMs);
     p.classList.remove("is-click");

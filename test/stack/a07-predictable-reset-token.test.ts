@@ -253,3 +253,24 @@ test("fixed: both attacks leave Erik's password unchanged", { timeout: 120_000 }
   assert.equal(await erikHas(TAKEN), false);
   assert.equal(await erikHas(ERIK.secret), true);
 });
+
+test("every mode: at most three live links per customer in 15 minutes, with the same answer (CR5)", async () => {
+  const anna = await annaId();
+  const rows = async (mode: Mode, where = "") => Number((await portalSql(`SELECT count(*) FROM reset_tokens WHERE scope = ${scope(mode)} AND customer_id = ${anna}${where}`)).trim());
+  for (const mode of MODES) {
+    const first = await postForm(at(mode, "reset"), { customer: ANNA.customer });
+    for (let i = 2; i <= 5; i++) {
+      const r = await postForm(at(mode, "reset"), { customer: ANNA.customer });
+      assert.equal(r.status, 200, `${mode} ${i}`);
+      assert.equal(r.text, first.text, `${mode} ${i}: the same answer past the cap`);
+    }
+    assert.equal(await rows(mode), 3, `${mode}: no link past the third`);
+    // Expired links don't count.
+    await portalSql(`UPDATE reset_tokens SET created_at = now() - interval '16 minutes' WHERE scope = ${scope(mode)}`);
+    await postForm(at(mode, "reset"), { customer: ANNA.customer });
+    assert.equal(await rows(mode, " AND created_at > now() - interval '15 minutes'"), 1, mode);
+  }
+  // Another customer has a cap of their own.
+  assert.equal((await postForm(at("fixed", "reset"), { customer: "erik.lund" })).status, 200);
+  assert.equal(Number((await portalSql(`SELECT count(*) FROM reset_tokens r JOIN customers c ON c.id = r.customer_id WHERE r.scope = ${scope("fixed")} AND c.username = 'erik.lund'`)).trim()), 1);
+});

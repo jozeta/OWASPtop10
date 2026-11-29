@@ -226,9 +226,11 @@ find: sha256,
 - **After the change,** every other link of the customer is used up too, every session of the
   customer is ended, and the link page sends no `Referer` (`Referrer-Policy: no-referrer`), so the
   token in its address doesn't leak to anything it loads.
-- **Limit the requests.** A real app also limits reset requests per account (and per source), so
-  nobody can fill a mailbox or ask for links in bulk. This lab leaves that out on purpose: the
-  sandwich needs three requests in a row.
+- **Limit the requests.** Every mode allows at most three live links per customer in 15 minutes
+  (counted in the `INSERT` itself, with the same answer past the cap), so nobody can fill a mailbox
+  or ask for links in bulk. That doesn't stop the sandwich, which needs only two links of Anna's and
+  one of Erik's; a real app also limits requests per source. If you run a part again, reset the
+  customer portal first, or the cap swallows the new links.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

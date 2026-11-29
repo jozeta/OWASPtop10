@@ -5,7 +5,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Request, Response } from "express";
-import { createPortal } from "../../account.ts";
+import { afterResponse, createPortal } from "../../account.ts";
 import type { Portal, PortalUser, SignIn, SignInKit } from "../../account.ts";
 import { sendMail } from "../../mailer.ts";
 import type { Safe } from "../../views.ts";
@@ -80,11 +80,12 @@ export function createNoticeCap(max = 1000, windowMs = 900_000): NoticeCap {
 }
 
 /**
- * Mails the breach notice to the customer's stored address once the answer has gone out, so a breached
- * password takes no longer to answer than a wrong one. sendMail never rejects.
+ * Mails the breach notice to the customer's stored address once the answer has gone out (or the client
+ * left before it finished), so a breached password takes no longer to answer than a wrong one.
+ * sendMail never rejects.
  */
 export function mailBreachNotice(deps: PortalDeps, res: Response, user: PortalUser): void {
-  res.once("finish", () => {
+  afterResponse(res, () => {
     void sendMail(deps, {
       to: user.email,
       subject: "Your Nordvik password was found in a data breach",

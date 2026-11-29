@@ -1,12 +1,12 @@
 // The pages of the predictable-reset-token lesson: "Forgot your password?" emails a link, and the link
 // lets its holder choose a new password. Ordinary, safe plumbing every mode shares: the form gives one
 // answer for a customer and a stranger (one statement either way, the mail after the answer, to the
-// stored address only), a link is live for 15 minutes and used up in the same statement that checks
+// stored address only), at most three live links per customer in 15 minutes, a link is live for 15 minutes and used up in the same statement that checks
 // it, a change through it ends the customer's other links, every answer to a dead or made-up token is the same page, and the link page sends no Referer.
 // How the token is made, and what the database keeps of it, are the mode's `t`, so the diff shows them.
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { Request, Response, Router } from "express";
-import { createPortal, field } from "../../account.ts";
+import { afterResponse, createPortal, field } from "../../account.ts";
 import { sendMail } from "../../mailer.ts";
 import { PORTAL_ORIGIN } from "../../settings.ts";
 import { traceDbError, traceSql } from "../../trace.ts";
@@ -31,10 +31,18 @@ const TOKEN = /^[0-9a-f]{32,64}$/;
 export const SENT = "If that customer exists, we have emailed a link.";
 export const INVALID = "This link is not valid or has expired.";
 
-// One statement for a customer and a stranger alike: a stranger adds no row and returns none.
+/** At most this many live links per customer and mode in LINK_MINUTES; past it, the same answer and no link. */
+const LINK_REQUESTS = 3;
+// One statement for a customer and a stranger alike: a stranger adds no row and returns none. The
+// cap is part of the INSERT, so a full mailbox of links takes no separate check to race (parallel
+// requests can still slip one or two past it).
 const ISSUE_SQL = `WITH added AS (
 INSERT INTO reset_tokens (scope, customer_id, token)
-SELECT $1, c.id, $3 FROM customers c WHERE c.username = $2
+SELECT $1::varchar, c.id, $3 FROM customers c
+ WHERE c.username = $2
+   AND (SELECT count(*) FROM reset_tokens r
+         WHERE r.scope = $1::varchar AND r.customer_id = c.id AND r.used_at IS NULL
+           AND r.created_at > now() - interval '${LINK_MINUTES} minutes') < ${LINK_REQUESTS}
 RETURNING customer_id)
 SELECT c.username, c.email FROM added a JOIN customers c ON c.id = a.customer_id`;
 const LIVE = `scope = $1 AND token = $2 AND used_at IS NULL AND created_at > now() - interval '${LINK_MINUTES} minutes'`;
@@ -146,8 +154,9 @@ export function resetLinkRouter(deps: PortalDeps, t: ResetTokens): Router {
       const { rows } = await db.query<{ username: string; email: string }>(ISSUE_SQL, [scope, username, stored]);
       const added = rows[0];
       if (added) {
-        // The mail goes after the answer, so a customer's answer takes no longer than a stranger's.
-        res.once("finish", () => {
+        // The mail goes after the answer (or once the client left), so a customer's answer takes no
+        // longer than a stranger's.
+        afterResponse(res, () => {
           note(`reset link issued for ${added.username} (stored ${short(stored)})`);
           void sendMail(deps, {
             to: added.email,

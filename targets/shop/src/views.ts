@@ -120,7 +120,7 @@ export const loginPage = (nav: ShopNav, message?: string, notice?: Safe): string
 ${notice ? html`<p class="notice" role="status">${notice}</p>` : ""}
 ${message ? html`<p class="alert" role="alert">${message}</p>` : notice ? "" : html`<p class="muted">Track your orders and check out faster.</p>`}
 <form method="post" action="login" class="stack-form" autocomplete="off">
-<label>Username<input name="${FIELD_USER}" ${QUIET} required></label>
+<label>Customer name<input name="${FIELD_USER}" ${QUIET} required></label>
 <label>Password<input name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>
 <button type="submit">Sign in</button>
 </form>`,
@@ -318,7 +318,7 @@ export const registerPage = (nav: ShopNav, name: string, taken?: boolean): strin
     nav,
     html`<h1>Create your account</h1>
 <form method="get" action="register" class="stack-form" autocomplete="off">
-<label>Choose a username<input name="${FIELD_USER}" value="${name}" ${QUIET} required></label>
+<label>Choose a customer name<input name="${FIELD_USER}" value="${name}" ${QUIET} required></label>
 <button type="submit">Check</button>
 </form>
 ${taken === undefined
@@ -341,7 +341,7 @@ export const signupPage = (nav: ShopNav, message?: string, values: { customer?: 
     html`<h1>Create your account</h1>
 ${message ? html`<p class="alert" role="alert">${message}</p>` : ""}
 <form method="post" action="register" class="stack-form compact-form" autocomplete="off">
-<label>Choose a username<input name="${FIELD_USER}" value="${values.customer ?? ""}" ${QUIET} required maxlength="64"></label>
+<label>Choose a customer name<input name="${FIELD_USER}" value="${values.customer ?? ""}" ${QUIET} required maxlength="64"></label>
 <label>Email address<input name="${FIELD_ADDRESS}" value="${values.address ?? ""}" ${QUIET} required maxlength="128"></label>
 <label>Choose a password<input name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>
 <button type="submit">Sign up</button>

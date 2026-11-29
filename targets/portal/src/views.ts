@@ -168,7 +168,7 @@ ${
   form
     ? html`<form method="post" action="${nav.loginAction ?? at(nav, "login")}" class="stack-form" autocomplete="off">
 <input type="hidden" name="next" value="${next}">
-<label>Username<input name="${FIELD_USER}" ${QUIET} required></label>
+<label>Customer name<input name="${FIELD_USER}" ${QUIET} required></label>
 <label>Password<input name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>${extra}
 <p class="actions"><button type="submit">Sign in</button><a href="${at(nav, "reset")}">Forgot your password?</a></p>
 </form>`

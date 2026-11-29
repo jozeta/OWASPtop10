@@ -39,7 +39,7 @@ hash. This is **boolean-based blind SQL injection**.
 
 ## Demo
 
-**1. Vulnerable.** Type `erik.lund` in *Choose a username* and press Check: taken. Type `nobody.here`:
+**1. Vulnerable.** Type `erik.lund` in *Choose a customer name* and press Check: taken. Type `nobody.here`:
 available. Now make the username a *question*. The first condition is true, so the row for
 `erik.lund` is still found:
 

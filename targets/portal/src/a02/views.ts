@@ -17,7 +17,7 @@ export const tryItView = (nav: PortalNav, o: { api: string; token: string; sessi
 <label class="try-token">Token<textarea id="token" name="token" rows="2" ${QUIET}>${o.token}</textarea></label>
 <div class="try-out"><pre id="jwt-header" aria-label="Token header"></pre><pre id="jwt-claims" aria-label="Token claims"></pre></div>
 <form id="token-form" class="row-form" autocomplete="off">
-<label>Username<input id="try-user" name="${FIELD_USER}" ${QUIET}></label>
+<label>Customer name<input id="try-user" name="${FIELD_USER}" ${QUIET}></label>
 <label>Password<input id="try-secret" name="${FIELD_SECRET}" type="text" class="masked" ${QUIET}></label>
 <button type="submit">Get my token</button>
 </form>
@@ -118,7 +118,7 @@ export const appLoginView = (base: string, store: TokenStore): string =>
     html`<h1>Sign in to the Nordvik app</h1>
 <p id="login-error" class="alert" role="alert" hidden></p>
 <form id="app-login" method="post" action="${base}/app/login" class="stack-form" autocomplete="off">
-<label>Username<input id="login-user" name="${FIELD_USER}" ${QUIET} required></label>
+<label>Customer name<input id="login-user" name="${FIELD_USER}" ${QUIET} required></label>
 <label>Password<input id="login-secret" name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>
 <p class="actions"><button type="submit">Sign in</button></p>
 </form>`,

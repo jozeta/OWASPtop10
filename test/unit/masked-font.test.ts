@@ -8,9 +8,10 @@ import { join } from "node:path";
 // Safari on macOS (recorded in .claude-standards):
 //   1. a text field with `-webkit-text-security` is a password field to it, so the field before it becomes
 //      a username, whatever the label or the name;
-//   2. a lone field labelled "Username" (or named `username`) is offered the same.
-// A password is therefore drawn as dots by a font, and a field labelled "Username" must sit in a form with such
-// a password. These tests pin both, on every sign-in and password form.
+//   2. a field labelled "Username" (or named `username`) is offered it on its own, with or without a password
+//      beside it (the owner still saw the popup on the shop's Username field after the font fix).
+// A password is therefore drawn as dots by a font, and the sign-in name field says "Customer name" (the intranet's
+// is "Staff ID", Fjordpost's "Address": measured, neither triggers). These tests pin all of it.
 
 const root = new URL("../../", import.meta.url);
 const text = (path: string) => readFileSync(new URL(path, root), "utf8");
@@ -107,28 +108,28 @@ test("every masked input is a text input carrying the QUIET attributes (never ty
   assert.ok(masked >= 12, `found ${masked} masked inputs`);
 });
 
-test("a field labelled Username always sits in a form with a masked password (the label alone triggers Safari)", () => {
+test("no sign-in or password form has a field labelled or named Username (Safari offers AutoFill on that alone, even beside a font mask)", () => {
   // The one exception: the portal's Sharing page names its field `username`, which Safari also keys on. It is not
   // a sign-in, and its name is part of the A01 lesson (test/stack/a01-csrf-token-unchecked.test.ts), so it stays.
   const KNOWN = new Set(["targets/portal/src/variants/csrf-token-unchecked/sharing.ts"]);
-  let paired = 0;
-  for (const file of ALL.filter((f) => /\.(ts|php|html)$/.test(f))) {
-    const lines = text(file).split("\n");
-    lines.forEach((line, i) => {
-      if (!/<label>Username\s*<input\b/.test(line)) return;
-      if (KNOWN.has(file)) return;
-      assert.match(lines[i + 1] ?? "", /<label>(Current |New )?Password\s*<input\b[^>]*class="masked"/, `${file}:${i + 1}: "Username" without a password after it`);
-      paired += 1;
-    });
+  let names = 0;
+  for (const file of ALL.filter((f) => /\.(ts|php|html)$/.test(f) && !KNOWN.has(f))) {
+    text(file)
+      .split("\n")
+      .forEach((line, i) => {
+        assert.doesNotMatch(line, /<label>[^<]*user\s?name[^<]*<input/i, `${file}:${i + 1} labels a field with the word username`);
+        if (!/type="hidden"/.test(line)) assert.doesNotMatch(line, /<input\b[^>]*\b(name|placeholder|aria-label)="[^"$]*user(name)?\b[^"]*"/i, `${file}:${i + 1} names or hints a field user`);
+        if (/<label>Customer name\s*<input\b/.test(line)) names += 1;
+      });
   }
-  assert.ok(paired >= 4, `found ${paired} Username + Password pairs`);
+  assert.ok(names >= 6, `found ${names} "Customer name" fields`);
 });
 
 test("the sign-in forms keep their real labels, field names and QUIET inputs", () => {
   const portal = text("targets/portal/src/views.ts");
-  assert.match(portal, /<label>Username<input name="\$\{FIELD_USER\}" \$\{QUIET\} required><\/label>\n<label>Password<input name="\$\{FIELD_SECRET\}" type="text" class="masked" \$\{QUIET\} required><\/label>/);
-  assert.match(text("targets/shop/src/views.ts"), /<label>Username<input name="\$\{FIELD_USER\}" \$\{QUIET\} required><\/label>\n<label>Password<input name="\$\{FIELD_SECRET\}" type="text" class="masked" \$\{QUIET\} required>/);
-  assert.match(text("targets/portal/src/a02/views.ts"), /<label>Username<input id="login-user" name="\$\{FIELD_USER\}" \$\{QUIET\} required>/);
+  assert.match(portal, /<label>Customer name<input name="\$\{FIELD_USER\}" \$\{QUIET\} required><\/label>\n<label>Password<input name="\$\{FIELD_SECRET\}" type="text" class="masked" \$\{QUIET\} required><\/label>/);
+  assert.match(text("targets/shop/src/views.ts"), /<label>Customer name<input name="\$\{FIELD_USER\}" \$\{QUIET\} required><\/label>\n<label>Password<input name="\$\{FIELD_SECRET\}" type="text" class="masked" \$\{QUIET\} required>/);
+  assert.match(text("targets/portal/src/a02/views.ts"), /<label>Customer name<input id="login-user" name="\$\{FIELD_USER\}" \$\{QUIET\} required>/);
   const sso = text("targets/intranet/src/sso.php");
   assert.match(sso, /<label>Staff ID <input name="staff" type="text" required maxlength="64" ' \. NORDVIK_QUIET \. '><\/label>/);
   assert.match(sso, /<label>Password <input name="secret" type="text" class="masked" required maxlength="128" ' \. NORDVIK_QUIET \. '>/);

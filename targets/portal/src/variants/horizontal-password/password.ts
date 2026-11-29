@@ -3,7 +3,7 @@
 // the current password (where the mode asks for it) and the new one (`secret`). The routes and the
 // page are the same in every mode; a mode chooses only whose password a request changes (`change`).
 import type { Request, Router } from "express";
-import { LOGIN_SQL, MESSAGES, createPortal } from "../../account.ts";
+import { LOGIN_SQL, MESSAGES, createPortal, endCredentials } from "../../account.ts";
 import type { SessionUser } from "../../session.ts";
 import { traceDbError, traceSql } from "../../trace.ts";
 import { FIELD_SECRET, FIELD_USER, QUIET, html, portal } from "../../views.ts";
@@ -106,8 +106,13 @@ export function passwordRouter(deps: PortalDeps, change: Change, opts: { asksCur
       return again(MESSAGES.failed, 500);
     }
     if (!result.ok) return again(result.message, 400);
-    // A new password ends every session signed in with the old one (this request's, if it was its own).
-    p.sessions.destroyUser(result.target);
+    // A new password ends every session signed in with the old one (this request's, if it was its own),
+    // and every remember-me token of the customer.
+    try {
+      await endCredentials(deps, p.sessions, result.target);
+    } catch {
+      return again(MESSAGES.failed, 500);
+    }
     p.send(res, passwordPage(p.nav(req), p.base, user, opts.asksCurrent, { done: { signedOut: result.target === user.id } }));
   });
 

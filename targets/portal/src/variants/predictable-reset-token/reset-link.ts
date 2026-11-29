@@ -6,7 +6,7 @@
 // How the token is made, and what the database keeps of it, are the mode's `t`, so the diff shows them.
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { Request, Response, Router } from "express";
-import { afterResponse, createPortal, field } from "../../account.ts";
+import { MESSAGES, afterResponse, createPortal, endCredentials, field } from "../../account.ts";
 import { sendMail } from "../../mailer.ts";
 import { PORTAL_ORIGIN } from "../../settings.ts";
 import { traceDbError, traceSql } from "../../trace.ts";
@@ -193,8 +193,13 @@ export function resetLinkRouter(deps: PortalDeps, t: ResetTokens): Router {
         if (used && same(used.token, key)) {
           await db.query(PASSWORD_SQL, [used.customer_id, secret]);
           await db.query(REVOKE_SQL, [scope, used.customer_id]);
-          // A new password ends every session signed in with the old one.
-          sessions.destroyUser(used.customer_id);
+          // A new password ends every session signed in with the old one, and every remember-me token.
+          try {
+            await endCredentials(deps, sessions, used.customer_id);
+          } catch (err) {
+            traceDbError(deps, err);
+            return send(res, choosePage(nav(req), token, MESSAGES.failed), 500);
+          }
           const who = (await db.query<{ username: string }>(USERNAME_SQL, [used.customer_id])).rows[0]?.username ?? "a customer";
           note(`password changed for ${who} through a reset link`);
           return send(res, donePage(nav(req)));

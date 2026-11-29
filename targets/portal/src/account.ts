@@ -120,11 +120,26 @@ export interface PortalOptions {
    * user-enumeration lesson's seam); a Fixed mode never does.
    */
   resetNotice?: (address: string, known: boolean) => { notice: string; stage: "ask" | "code" };
-  /**
-   * Runs after the built-in reset changed a customer's password (and ended their sessions): a lesson
-   * that keeps other credentials (remember-me tokens) ends those here too.
-   */
-  onPasswordChange?: (customerId: number) => Promise<void>;
+}
+
+// A customer's password is one for every mode, so a new one revokes their remember-me tokens in every
+// mode (session-logout's "Keep me signed in"), not only in the mount that changed it.
+const REVOKE_REMEMBER_SQL = "DELETE FROM remember_tokens WHERE customer_id = $1";
+
+/**
+ * What every password change runs after the new hash is stored: ends the customer's sessions in this
+ * mount, revokes their remember-me tokens in every mode, then ends the sessions again, so a restore
+ * from a token that ran meanwhile leaves no session behind. Fails closed: when the revoke fails it
+ * still ends the sessions and throws, and the caller reports an error instead of success.
+ */
+export async function endCredentials(deps: PortalDeps, sessions: Sessions, customerId: number): Promise<void> {
+  sessions.destroyUser(customerId);
+  try {
+    traceSql(deps, REVOKE_REMEMBER_SQL, [customerId]);
+    await deps.db.query(REVOKE_REMEMBER_SQL, [customerId]);
+  } finally {
+    sessions.destroyUser(customerId);
+  }
 }
 
 export const LOGIN_SQL = "SELECT id, username, role FROM customers WHERE username = $1 AND password_hash = crypt($2, password_hash)";
@@ -150,18 +165,21 @@ const CHECK_CODE_SQL = `UPDATE password_resets r SET attempts = r.attempts + 1
    AND r.attempts < ${CODE_ATTEMPTS} AND r.created_at > now() - interval '${CODE_MINUTES} minutes'
    AND r.id = (SELECT max(id) FROM password_resets WHERE scope = $1 AND customer_id = c.id)
 RETURNING r.id, r.code, r.customer_id`;
-/** At most this many unused codes per customer and mode in CODE_MINUTES; past it, the same reply and no new code. */
+/** At most this many unused codes per customer in CODE_MINUTES, all modes together; past it, the same reply and no new code. */
 const CODE_REQUESTS = 3;
 // The cap is part of the INSERT, so there is no separate check to race. (Parallel requests can still
-// slip a few past it, but only the latest code is ever checked, so they buy no extra guesses.) It
-// returns the stored address of the customer it added a code for: the mail goes there, never to the
-// address the form typed. Codes, and the cap, belong to one mode (`scope`): no mode uses up another's.
+// slip a few past it, but only a mode's latest code is ever checked.) It returns the stored address
+// of the customer it added a code for: the mail goes there, never to the address the form typed. A
+// code belongs to the mode that issued it (`scope`: another mode never accepts it), but the cap
+// counts the customer's codes in every mode, because the password they reset is one for all modes:
+// CODE_REQUESTS codes of CODE_ATTEMPTS guesses each is the whole budget per window, however many
+// modes an attacker spreads it over.
 const NEW_CODE_SQL = `WITH added AS (
 INSERT INTO password_resets (scope, customer_id, code)
 SELECT $1::varchar, c.id, $3 FROM customers c
  WHERE c.email = $2
    AND (SELECT count(*) FROM password_resets r
-         WHERE r.scope = $1::varchar AND r.customer_id = c.id AND r.used_at IS NULL
+         WHERE r.customer_id = c.id AND r.used_at IS NULL
            AND r.created_at > now() - interval '${CODE_MINUTES} minutes') < ${CODE_REQUESTS}
 RETURNING customer_id, code)
 SELECT c.email, a.code FROM added a JOIN customers c ON c.id = a.customer_id`;
@@ -409,9 +427,15 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
         return;
       }
       await db.query("UPDATE customers SET password_hash = crypt($2, gen_salt('bf', 8)) WHERE id = $1", [reset.customer_id, secret]);
-      // A new password ends every session signed in with the old one (this request's, if it had one).
-      sessions.destroyUser(reset.customer_id);
-      await opts.onPasswordChange?.(reset.customer_id);
+      // A new password ends every session signed in with the old one (this request's, if it had one),
+      // and every remember-me token that could start a new one.
+      try {
+        await endCredentials(deps, sessions, reset.customer_id);
+      } catch (err) {
+        traceDbError(deps, err);
+        send(res, resetPage(nav(req), { stage: "code", address, message: MESSAGES.failed }), 500);
+        return;
+      }
       send(res, resetPage(nav(req), { stage: "done" }));
     });
   }

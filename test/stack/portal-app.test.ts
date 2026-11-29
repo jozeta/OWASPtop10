@@ -170,25 +170,47 @@ test("asking for codes is capped at three unused ones per customer in 15 minutes
   assert.equal((await portalSql("SELECT count(*) FROM password_resets WHERE created_at > now() - interval '15 minutes'")).trim(), "1");
 });
 
-test("reset codes belong to one mount: another's cap and codes don't reach it (CR3)", async () => {
+test("a reset code works only in its own mount (CR3)", async () => {
   await portalSql("DELETE FROM password_resets");
   const lesson = `${ORIGINS.portal}/v/user-enum-messages/fixed`;
   const erik = "erik.lund@nordvik.example";
-  for (let i = 0; i < 4; i++) await postForm(`${base}/reset`, { address: erik });
-  // /app's cap is used up; the lesson mode still issues its own code.
-  await postForm(`${lesson}/reset`, { address: erik });
-  const scopes = (await portalSql("SELECT scope, count(*) FROM password_resets GROUP BY scope ORDER BY scope")).trim();
-  assert.equal(scopes, "plain/fixed|3\nuser-enum-messages/fixed|1");
-  // A code from /app is no code at the lesson mode, and the other way round.
-  const appCode = (await portalSql("SELECT code FROM password_resets WHERE scope = 'plain/fixed' ORDER BY id DESC LIMIT 1")).trim();
-  const lessonCode = (await portalSql("SELECT code FROM password_resets WHERE scope = 'user-enum-messages/fixed'")).trim();
+  await postForm(`${base}/reset`, { address: erik });
+  const appCode = (await portalSql("SELECT code FROM password_resets WHERE scope = 'plain/fixed'")).trim();
   try {
-    if (appCode !== lessonCode) {
-      const r = await postForm(`${lesson}/reset`, { address: erik, code: appCode, secret: "cr3-not-this-one" });
-      assert.match(r.text, /That code is wrong or has expired\./);
-    }
-    const r = await postForm(`${base}/reset`, { address: erik, code: lessonCode === appCode ? "000000" : lessonCode, secret: "cr3-not-this-one" });
+    // The lesson mode has no code of its own: /app's code is no code there.
+    const r = await postForm(`${lesson}/reset`, { address: erik, code: appCode, secret: "cr3-not-this-one" });
     assert.match(r.text, /That code is wrong or has expired\./);
+    assertSignedIn(await signIn("erik.lund", "lingonberry-2021"), "invoices");
+  } finally {
+    await resetA01Portal();
+    await portalSql("DELETE FROM password_resets");
+  }
+});
+
+test("the cap on codes, and so the guesses, are one budget per customer across every mount (CR3b)", async () => {
+  await portalSql("DELETE FROM password_resets");
+  const lesson = `${ORIGINS.portal}/v/user-enum-messages/fixed`;
+  const erik = "erik.lund@nordvik.example";
+  const count = async () => (await portalSql("SELECT scope, count(*) FROM password_resets GROUP BY scope ORDER BY scope")).trim();
+  try {
+    // Three codes in /app block a fourth in the lesson mode.
+    for (let i = 0; i < 3; i++) await postForm(`${base}/reset`, { address: erik });
+    await postForm(`${lesson}/reset`, { address: erik });
+    assert.equal(await count(), "plain/fixed|3");
+    // Guesses spent in one mount count in the other: two codes' guesses in /app and one code's in
+    // the lesson mode use up the window's whole budget.
+    await portalSql("DELETE FROM password_resets");
+    const guess = (at: string) => postForm(`${at}/reset`, { address: erik, code: "000000", secret: "cr3b-not-this-one" });
+    for (const at of [base, base, lesson]) {
+      await postForm(`${at}/reset`, { address: erik });
+      for (let i = 0; i < 5; i++) await guess(at);
+    }
+    assert.equal(await count(), "plain/fixed|2\nuser-enum-messages/fixed|1");
+    for (const at of [lesson, base]) await postForm(`${at}/reset`, { address: erik });
+    assert.equal(await count(), "plain/fixed|2\nuser-enum-messages/fixed|1", "no new code in either mount");
+    // Even the right code of the lesson mode is refused now: its five guesses are spent.
+    const right = (await portalSql("SELECT code FROM password_resets WHERE scope = 'user-enum-messages/fixed'")).trim();
+    assert.match((await postForm(`${lesson}/reset`, { address: erik, code: right, secret: "cr3b-not-this-one" })).text, /That code is wrong or has expired\./);
     assertSignedIn(await signIn("erik.lund", "lingonberry-2021"), "invoices");
   } finally {
     await resetA01Portal();

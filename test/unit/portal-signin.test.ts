@@ -282,7 +282,7 @@ test("CR1: the built-in reset's code step gives one answer for no live code and 
   assert.equal(b, a, "a known address with a wrong code answers like an unknown one");
 });
 
-test("CR3: the built-in reset keeps its codes per mode: asking and checking both name the scope", async () => {
+test("CR3/CR3b: a reset code belongs to its mode, but the cap on asking counts every mode's codes", async () => {
   const seen: Array<{ sql: string; params: unknown[] }> = [];
   const { url } = await serve(
     deps((sql, params) => {
@@ -295,26 +295,48 @@ test("CR3: the built-in reset keeps its codes per mode: asking and checking both
   const ask = seen.find((q) => q.sql.includes("INSERT INTO password_resets"));
   const check = seen.find((q) => q.sql.includes("UPDATE password_resets r SET attempts"));
   assert.ok(ask && check, seen.map((q) => q.sql).join("\n"));
-  for (const q of [ask, check]) {
-    assert.ok(q.params.includes("test-variant/fixed"), `${q.sql}: ${JSON.stringify(q.params)}`);
-    assert.match(q.sql, /scope = \$\d/);
-  }
-  assert.match(ask.sql, /r\.scope = \$\d/, "the cap counts only this mode's codes");
+  for (const q of [ask, check]) assert.ok(q.params.includes("test-variant/fixed"), `${q.sql}: ${JSON.stringify(q.params)}`);
+  assert.match(check.sql, /r\.scope = \$1/, "only this mode's code is checked");
+  assert.match(ask.sql, /INSERT INTO password_resets \(scope, customer_id, code\)/);
+  assert.doesNotMatch(ask.sql, /r\.scope/, "the cap counts the customer's codes in every mode");
 });
 
-test("SEC3: a password change through the built-in reset calls onPasswordChange with the customer", async () => {
-  const changed: number[] = [];
-  const { url } = await serve(
-    deps((sql) => {
-      if (sql.includes("UPDATE password_resets r SET attempts")) return [{ id: 7, code: "123456", customer_id: 3 }];
-      if (sql.includes("SET used_at = now() WHERE id")) return [{}];
-      return [];
-    }),
-    { onPasswordChange: async (id) => void changed.push(id) },
-  );
+/** A stand-in database for a right reset code: the code check, the use, then whatever `extra` answers. */
+const rightCode = (log: string[], extra: (sql: string) => unknown[] = () => []) =>
+  deps((sql) => {
+    log.push(sql);
+    if (sql.includes("UPDATE password_resets r SET attempts")) return [{ id: 7, code: "123456", customer_id: 3 }];
+    if (sql.includes("SET used_at = now() WHERE id")) return [{}];
+    return extra(sql);
+  });
+
+test("SEC3b/SEC3c: a reset revokes the customer's remember-me tokens in every mode, between two session sweeps", async () => {
+  const log: string[] = [];
+  const { portal, url } = await serve(rightCode(log));
+  const before = portal.sessions.create({ id: 3, username: "anna.berg", role: "customer" });
   const res = await fetch(`${url}/reset`, { method: "POST", body: new URLSearchParams({ address: "anna.berg@nordvik.example", code: "123456", secret: "a-new-one" }) });
   assert.match(await res.text(), /Your password has been changed/);
-  assert.deepEqual(changed, [3]);
+  const revoke = log.findIndex((s) => s === "DELETE FROM remember_tokens WHERE customer_id = $1");
+  const changed = log.findIndex((s) => s.startsWith("UPDATE customers SET password_hash"));
+  assert.ok(revoke > changed && changed >= 0, log.join("\n"));
+  assert.equal(portal.sessions.get(before), undefined);
+});
+
+test("SEC3c: when the tokens can't be revoked, the reset says so and still ends the sessions", async () => {
+  const log: string[] = [];
+  const { portal, url } = await serve(
+    rightCode(log, (sql) => {
+      if (sql.startsWith("DELETE FROM remember_tokens")) throw new Error("connection lost");
+      return [];
+    }),
+  );
+  const before = portal.sessions.create({ id: 3, username: "anna.berg", role: "customer" });
+  const res = await fetch(`${url}/reset`, { method: "POST", body: new URLSearchParams({ address: "anna.berg@nordvik.example", code: "123456", secret: "a-new-one" }) });
+  const page = await res.text();
+  assert.equal(res.status, 500);
+  assert.doesNotMatch(page, /Your password has been changed/);
+  assert.match(page, /Something went wrong\. Please try again\./);
+  assert.equal(portal.sessions.get(before), undefined, "the sessions end anyway");
 });
 
 test("CR4: a sign-in that throws after starting a session ends that session and clears its cookie", async () => {

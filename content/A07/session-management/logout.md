@@ -168,8 +168,9 @@ browser to the sign-in page.
   and keep the session itself short.
 - **Sign out on one device is not sign out everywhere.** Anna's phone keeps its own session and
   token: that is what she expects. Offer *Sign out everywhere* as well, which would end every session
-  of the customer (`sessions.destroyUser`) and delete all of their tokens, and do it automatically
-  after a password change.
+  of the customer (`sessions.destroyUser`) and delete all of their tokens. This portal already does
+  that automatically after a password change, in every mode: a reset deletes all of the customer's
+  remember-me tokens and ends their sessions.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

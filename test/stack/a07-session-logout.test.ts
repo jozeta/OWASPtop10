@@ -244,3 +244,39 @@ test("every mode: a password reset ends the customer's remember-me tokens too (S
     await resetA07Portal();
   }
 });
+
+test("a password change anywhere ends the customer's remember-me cookies in every mode (SEC3b)", async () => {
+  const annaRows = async () => Number((await portalSql("SELECT count(*) FROM remember_tokens r JOIN customers c ON c.id = r.customer_id WHERE c.username = 'anna.berg'")).trim());
+  const remembered = async () => Object.fromEntries(await Promise.all(MODES.map(async (m) => [m, (await signIn(m)).remember] as const))) as Record<Mode, string>;
+  const allDead = async (tokens: Record<Mode, string>, how: string) => {
+    for (const m of MODES) assert.ok(refused(await invoices(m, tokens[m]), m), `${how}: ${m}'s remember-me cookie is dead`);
+    assert.equal(await annaRows(), 0, how);
+  };
+  const address = "anna.berg@nordvik.example";
+  try {
+    // The built-in reset of another lesson's mount.
+    let tokens = await remembered();
+    const other = portalBase("user-enum-messages", "fixed");
+    await postForm(`${other}/reset`, { address });
+    const code = (await portalSql("SELECT code FROM password_resets WHERE scope = 'user-enum-messages/fixed' ORDER BY id DESC LIMIT 1")).trim();
+    assert.match((await postForm(`${other}/reset`, { address, code, secret: "sec3b-new-secret" })).text, /Your password has been changed\./);
+    await allDead(tokens, "built-in reset");
+    await resetA07Portal();
+    // A reset link (predictable-reset-token's Fixed: a token we plant, stored as its SHA-256).
+    tokens = await remembered();
+    const link = "c".repeat(64);
+    await portalSql(`INSERT INTO reset_tokens (scope, customer_id, token) SELECT 'predictable-reset-token/fixed', id, '${sha256(link)}' FROM customers WHERE username = 'anna.berg'`);
+    assert.match((await postForm(`${portalBase("predictable-reset-token", "fixed")}/reset/choose`, { token: link, secret: "sec3b-new-secret" })).text, /Your password has been changed\./);
+    await allDead(tokens, "reset link");
+    await resetA07Portal();
+    // Account → Change password (horizontal-password's Fixed).
+    tokens = await remembered();
+    const hp = portalBase("horizontal-password", "fixed");
+    const jar = pairOf(await postForm(`${hp}/login`, ANNA), SESSION)!;
+    const changed = await postForm(`${hp}/account/password`, { customer: ANNA.customer, current: ANNA.secret, secret: "sec3b-new-secret" }, jar);
+    assert.equal(changed.status, 200, changed.text.slice(0, 300));
+    await allDead(tokens, "change password");
+  } finally {
+    await resetA07Portal();
+  }
+});

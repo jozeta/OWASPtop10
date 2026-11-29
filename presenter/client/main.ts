@@ -1,9 +1,10 @@
 // Presenter client entry: wires the deck, the mode switch, copy/send, Open in Victim (links and attacker pages) and Run, the trace strip, the terminal frame, Reset,
-// projector mode and the keyboard shortcuts. Loaded as a module (deferred), so the DOM is ready.
+// projector mode (with its top-bar lesson layout) and the keyboard shortcuts. Loaded as a module (deferred), so the DOM is ready.
 import { announce } from "./announce.ts";
 import { initAttackerPage } from "./attacker-page.ts";
 import { copyCurrent, initCopy, toggleHint } from "./copy.ts";
 import { goStep } from "./deck.ts";
+import { initLessonBar, syncLessonBar } from "./lesson-bar.ts";
 import { initReset, requestReset } from "./reset.ts";
 import { readShortcutsOn, viewerStorage, writeShortcutsOn } from "./shortcut-setting.ts";
 import { actionFor, shouldHandleShortcut } from "./shortcuts.ts";
@@ -21,6 +22,7 @@ const PROJECTOR_KEY = "owasptop10.projector";
 function setProjector(on: boolean): void {
   document.documentElement.toggleAttribute("data-projector", on);
   for (const b of document.querySelectorAll("[data-projector-toggle]")) b.setAttribute("aria-pressed", String(on));
+  syncLessonBar();
   try {
     localStorage.setItem(PROJECTOR_KEY, on ? "1" : "0");
   } catch {
@@ -106,6 +108,7 @@ function onKey(e: KeyboardEvent): void {
   if (action && run(action)) e.preventDefault();
 }
 
+initLessonBar();
 initProjector();
 initShortcutsToggle();
 initSwitch();

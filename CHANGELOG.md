@@ -4,6 +4,14 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Projector mode lays a lesson out for the room.** At 900 px and wider, the lesson's header (category,
+  vulnerability, title, CWE and cheat sheet links) moves into the fixed top bar beside the brand, cut with an
+  ellipsis when long (hover, or focus one of its links, for the whole title). The Victim/Attacker column is
+  fixed from the bar's bottom edge to the bottom of the window and never scrolls; only the left column (steps,
+  instructions, code, diff) scrolls, and the page itself doesn't. The panes' chrome is a little tighter there,
+  so both frames keep more height than before. Narrow windows and the normal mode keep their layout. The pane
+  layout buttons now wrap instead of running off a phone-width screen in projector mode.
+
 - **A02 groundwork: the portal's second face.** The portal also answers as `portal.nordvik.example` on the
   nordvik network: HTTP on :80 and HTTPS on :443 (`PORTAL_TLS_BIND`, parsed like `PORTAL_BIND`: no default, no
   wildcard). Its certificate comes from a lab CA ("Nordvik Demo Root CA (NOT REAL)") made at image build; the

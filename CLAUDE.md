@@ -104,7 +104,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   via the auto-escaping `html` tag (`src/html.ts`); `src/content/` lesson parsing and Markdown
   rendering; `src/trace/` trace store, intake and SSE stream; `client/` browser modules
   (TypeScript, built to `public/js/presenter/client/*.js`); `public/{css,icons,img}` the look;
-  `shared/` code used by both.
+  `shared/` code used by both. Projector mode on a lesson (900 px and wider) is `client/lesson-bar.ts`:
+  it moves the lesson's header (`[data-lesson-title]`) into the fixed top bar and sets
+  `<html data-lesson-bar="split|single">`; the CSS fixes the Victim/Attacker column under the bar and makes
+  `body` the only scroller (`test/browser/projector-layout.spec.ts`).
 - `packages/trace/`: the trace event types, validation and the fire-and-forget client targets use.
 - `targets/<system>/`: Nordvik. `shop` (Express + MySQL, `db/init.sql` seed, and MongoDB `mongo` for the club, `db/club-init.js`),
   `portal` (Express + Postgres; shared plumbing in `account.ts`, `session.ts`, `views.ts`, `trace.ts`),

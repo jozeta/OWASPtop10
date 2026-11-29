@@ -82,6 +82,10 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
     <td width="50%"><img src="docs/screenshots/a10-service-notice.png" alt="The customer portal's real sign-in page with a Service notice banner: Nordvik has a new bank account. Pay invoices to SE00 0000 0000 0000 0000 0000."><br>A10, protocol smuggling: after <code>gopher://</code> wrote a key into Redis, the portal's real <strong>sign-in page</strong> shows the attacker's service notice to every customer.</td>
     <td width="50%"><img src="docs/screenshots/a10-file-read.png" alt="SSRF file read: the Company logo page says That link is not an image (unknown, 878 bytes) and prints the worker's /etc/passwd"><br>A10, local files: the logo import with <code>file:///etc/passwd</code> prints the <strong>worker's own file</strong>.</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/projector.png" alt="Projector mode on the IDOR lesson: the lesson title, category, CWE and cheat sheet links in the thin top bar beside the brand; the Victim pane, Attacker terminal, trace strip and Reset fixed on the right from the bar down; the Demo step's text on the left"><br>Projector mode: the lesson's header sits in the top bar, the Victim and Attacker column is fixed on the right, and only the lesson text scrolls.</td>
+    <td width="50%"></td>
+  </tr>
 </table>
 
 ## The lessons
@@ -577,6 +581,23 @@ failed. If the presenter page itself doesn't load, check that you opened `http:/
 Press `P` (or click **Projector** in the header) for larger type. The button shows a check mark
 while it is on. The setting is remembered in the browser.
 
+On a lesson page in a window at least 900 px wide, projector mode also lays the page out for the
+room:
+
+- **The lesson's header moves into the top bar**, beside the brand: the title on the first line, and
+  the category, the vulnerability, the CWE link and the OWASP cheat sheet link on the second. A title
+  too long for the bar ends in an ellipsis; hover it for the whole title, or tab to one of the bar's
+  links and the bar shows it in full. The bar is fixed and about 63 px tall.
+- **The Victim and Attacker column is fixed** on the right, from the bar's bottom edge to the bottom
+  of the window, with the trace strip, Reset and the pane layout buttons (**Both**, **Victim only**,
+  **Attacker only**). It never scrolls and nothing in it needs a scrollbar at 1280×800 or 1920×950.
+- **Only the left column scrolls**: the steps, the instructions, the commands and the diff. The page
+  itself does not scroll.
+
+Steps without the Victim pane (What and Recap) keep the bar, and the lesson scrolls under it. Below
+900 px, and with projector mode off, the lesson keeps its usual layout: the header above the steps,
+and the panes beside or under the text.
+
 ## Keyboard shortcuts
 
 Shortcuts work anywhere on the presenter page except inside a text field. Keys typed into the
@@ -595,7 +616,7 @@ keys to screen readers (`aria-keyshortcuts`) while the shortcuts are on.
 | `←` `→` | Previous or next step |
 | `1` `2` `3` | Vulnerable, Naive fix or Fixed |
 | `R` | Reset the lab (asks first, in the page) |
-| `P` | Projector mode: larger type |
+| `P` | Projector mode: larger type, and on a lesson the header in the top bar with a fixed Victim/Attacker column |
 | `H` | Highlight the payload hint for this step |
 | `C` | Copy the current command |
 

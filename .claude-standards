@@ -601,3 +601,12 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   `search` in all three modes (the breach vector of R5, imported, not copied).
 # - targets/shop/src/server.ts: GET /__test/a02/pepper-digest answers only a loopback peer (the stack tests run
 #   inside the container) with the SHA-256 of Fixed's pepper; through the gateway or from nordvik it is a 404.
+#
+# A02 sha1-static-salt (Task 8):
+# - targets/shop/src/variants/sha1-static-salt/{vulnerable,naive}.ts: how the shop stores customers' passwords:
+#   Vulnerable sha1("nordvik" + password) with one static salt for every row, compared with ===; Naive
+#   PBKDF2-HMAC-SHA1 with 1000 rounds and the same salt, stored pbkdf2_sha1$1000$nordvik$<hex> (A02
+#   sha1-static-salt, CWE-760, CWE-916). Both start with "VULNERABLE ON PURPOSE"; the SHA-1 and PBKDF2 calls
+#   and the comparisons carry a bare "nosemgrep -- intentional demo vulnerability". The salt `nordvik` is the
+#   plan's fake value (secret-scan:allow). fixed.ts has its own argon2id call over the shared start-time pepper
+#   (a02/argon2-store.ts) and is clean; it uses ordinary, safe signin.ts.

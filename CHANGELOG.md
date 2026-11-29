@@ -56,6 +56,13 @@ All notable changes to OWASPtop10 are listed here, newest first.
   normal mode keep their layout. The pane
   layout buttons now wrap instead of running off a phone-width screen in projector mode.
 
+- **A02 lesson `sha1-static-salt` (Cryptographic Failures): one salt for everyone, then too few rounds.**
+  Vulnerable stores `sha1("nordvik" + password)`: Anna's own row (the attacker knows her password) gives the
+  salt away to John's `dynamic_24` and a 30-word list, and `dynamic_25` with that salt cracks six of nine
+  accounts. Naive moves to PBKDF2-HMAC-SHA1 with 1000 rounds and the same salt, which stops the SHA-1
+  attack but not `pbkdf2-hmac-sha1`; Fixed is argon2id over a pepper, with `hash-speed.py` measuring why
+  (MD5 and SHA-1 against PBKDF2-1000 against argon2id, per core).
+
 - **A02 lesson `md5-unsalted` (Cryptographic Failures): the shop's password table cracked with John.** The
   dump comes from A03's UNION search (mounted in every mode) and shows in the shop's own results table.
   Vulnerable stores `md5(password)`, so Maja's and the stock room's rows are equal and a 100-word list

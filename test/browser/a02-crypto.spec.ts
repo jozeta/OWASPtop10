@@ -16,24 +16,42 @@ const CLEARTEXT = "A02/cleartext-transport/hotel-wifi.md";
 const [CT_USER, CT_SECRET] = await demoFences(CLEARTEXT, "victim");
 const CT_TERMINAL = await demoFences(CLEARTEXT);
 const [MD5_USER, MD5_SECRET] = await demoFences("A02/password-storage/unsalted-md5.md", "victim");
+const [SHA1_USER, SHA1_SECRET] = await demoFences("A02/password-storage/static-salt-sha1.md", "victim");
 const ERIK_IN = { selector: "h1", text: /Welcome back, Erik/ };
 const CT_SIGN_IN = { fill: { customer: CT_USER!, secret: CT_SECRET! }, submit: "button[type=submit]", shows: ERIK_IN };
 const CASES: Case[] = [
   { variant: "cleartext-login", target: "portal", mode: "vulnerable", steps: [{ runVictim: 0 }, CT_SIGN_IN], landing: ERIK_IN },
   { variant: "cleartext-login", target: "portal", mode: "fixed", steps: [{ runVictim: 2 }, CT_SIGN_IN], landing: ERIK_IN },
-  ...(["vulnerable", "naive", "fixed"] as const).map((mode, link): Case => ({
+  ...(["vulnerable", "naive", "fixed"] as const).map((mode, i): Case => ({
     // md5-unsalted: the dump in the shop's own results table (the mode's own victim-link), then Erik's cracked
     // password in the pane (the shop's landing greets the username).
     variant: "md5-unsalted",
     target: "shop",
     mode,
     steps: [
-      { openLink: link, shows: { selector: "table", text: { vulnerable: /lager\.1\s*([0-9a-f]{32})[\s\S]*maja\.ek\s*\1/, naive: /[0-9a-f]{16}\$[0-9a-f]{32}/, fixed: /\$argon2id\$v=19\$m=19456,t=2,p=1\$/ }[mode] } },
-      { goto: "login", shows: { selector: "h1", text: /Sign in/i } },
+      { openLink: [0, 2, 3][i]!, shows: { selector: "table", text: { vulnerable: /lager\.1\s*([0-9a-f]{32})[\s\S]*maja\.ek\s*\1/, naive: /[0-9a-f]{16}\$[0-9a-f]{32}/, fixed: /\$argon2id\$v=19\$m=19456,t=2,p=1\$/ }[mode] } },
+      { openLink: 1, shows: { selector: "h1", text: /Sign in/i } },
       { fill: { customer: MD5_USER!, secret: MD5_SECRET! }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, erik\.lund/ } },
     ],
     landing: { selector: "h1", text: /Welcome back, erik\.lund/ },
   })),
+  ...(["vulnerable", "naive", "fixed"] as const).map((mode, link): Case => {
+    // sha1-static-salt: the dump in the shop's own results table (the mode's victim-link; link 0, 2, 3 of the
+    // lesson, the sign-in page being link 1). Vulnerable ends on Erik's cracked password in the pane; Naive and
+    // Fixed end on their dump, since John's result is on the attacker's terminal.
+    const dump = { selector: "table", text: { vulnerable: /lager\.1\s*([0-9a-f]{40})[\s\S]*maja\.ek\s*\1/, naive: /pbkdf2_sha1\$1000\$nordvik\$[0-9a-f]{40}/, fixed: /\$argon2id\$v=19\$m=19456,t=2,p=1\$/ }[mode] };
+    const erik = { selector: "h1", text: /Welcome back, erik\.lund/ };
+    const at = [0, 2, 3][link]!;
+    return {
+      variant: "sha1-static-salt",
+      target: "shop",
+      mode,
+      steps: mode === "vulnerable"
+        ? [{ openLink: at, shows: dump }, { openLink: 1, shows: { selector: "h1", text: /Sign in/i } }, { fill: { customer: SHA1_USER!, secret: SHA1_SECRET! }, submit: "button[type=submit]", shows: erik }]
+        : [{ openLink: at, shows: dump }],
+      landing: mode === "vulnerable" ? erik : dump,
+    };
+  }),
 ];
 test.beforeEach(resetA02Portal);
 

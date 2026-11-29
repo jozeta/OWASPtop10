@@ -8,6 +8,9 @@ import type { Member } from "../mongo.ts";
 import { fixed as md5Fixed, scheme as md5FixedScheme } from "./md5-unsalted/fixed.ts";
 import { naive as md5Naive, scheme as md5NaiveScheme } from "./md5-unsalted/naive.ts";
 import { scheme as md5VulnerableScheme, vulnerable as md5Vulnerable } from "./md5-unsalted/vulnerable.ts";
+import { fixed as sha1Fixed, scheme as sha1FixedScheme } from "./sha1-static-salt/fixed.ts";
+import { naive as sha1Naive, scheme as sha1NaiveScheme } from "./sha1-static-salt/naive.ts";
+import { scheme as sha1VulnerableScheme, vulnerable as sha1Vulnerable } from "./sha1-static-salt/vulnerable.ts";
 import { fixed as nosqlFixed } from "./nosqli-login-bypass/fixed.ts";
 import { naive as nosqlNaive } from "./nosqli-login-bypass/naive.ts";
 import { vulnerable as nosqlVulnerable } from "./nosqli-login-bypass/vulnerable.ts";
@@ -67,6 +70,7 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "sqli-sqlmap": { vulnerable: sqlmapVulnerable, naive: sqlmapNaive, fixed: sqlmapFixed },
   "sqli-union-enumeration": { vulnerable: unionVulnerable, naive: unionNaive, fixed: unionFixed },
   "md5-unsalted": { vulnerable: md5Vulnerable, naive: md5Naive, fixed: md5Fixed },
+  "sha1-static-salt": { vulnerable: sha1Vulnerable, naive: sha1Naive, fixed: sha1Fixed },
   "xss-stored": { vulnerable: storedVulnerable, naive: storedNaive, fixed: storedFixed },
   "xss-dom": { vulnerable: domVulnerable, naive: domNaive, fixed: domFixed },
   "xss-reflected": { vulnerable: reflectedVulnerable, naive: reflectedNaive, fixed: reflectedFixed },
@@ -81,4 +85,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
  */
 export const PASSWORD_SCHEMES: PasswordSchemes = {
   "md5-unsalted": { vulnerable: md5VulnerableScheme, naive: md5NaiveScheme, fixed: md5FixedScheme },
+  "sha1-static-salt": { vulnerable: sha1VulnerableScheme, naive: sha1NaiveScheme, fixed: sha1FixedScheme },
 };

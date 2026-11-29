@@ -5,6 +5,7 @@ import { initAttackerPage } from "./attacker-page.ts";
 import { copyCurrent, initCopy, toggleHint } from "./copy.ts";
 import { goStep } from "./deck.ts";
 import { initFrameProgress } from "./frame-progress.ts";
+import { guideOpen, guideStep, initGuide } from "./guide.ts";
 import { initLessonBar, syncLessonBar } from "./lesson-bar.ts";
 import { initReset, requestReset } from "./reset.ts";
 import { readShortcutsOn, viewerStorage, writeShortcutsOn } from "./shortcut-setting.ts";
@@ -79,9 +80,9 @@ function initShortcutsToggle(): void {
 function run(action: ShortcutAction): boolean {
   switch (action) {
     case "prev":
-      return goStep(-1);
+      return guideOpen() ? guideStep(-1) : goStep(-1);
     case "next":
-      return goStep(1);
+      return guideOpen() ? guideStep(1) : goStep(1);
     case "mode-vulnerable":
       return setMode("vulnerable");
     case "mode-naive":
@@ -125,4 +126,6 @@ initVictimRun();
 initTrace();
 initTerminalFrame();
 initReset();
+// After initReset: Reset's Escape handler runs first, so Escape on its confirmation doesn't also close the guide.
+initGuide();
 document.addEventListener("keydown", onKey);

@@ -52,6 +52,14 @@ All notable changes to OWASPtop10 are listed here, newest first.
   normal mode keep their layout. The pane
   layout buttons now wrap instead of running off a phone-width screen in projector mode.
 
+- **A02 lesson `md5-unsalted` (Cryptographic Failures): the shop's password table cracked with John.** The
+  dump comes from A03's UNION search (mounted in every mode) and shows in the shop's own results table.
+  Vulnerable stores `md5(password)`, so Maja's and the stock room's rows are equal and a 100-word list
+  cracks six of nine accounts in a second; Naive adds a random salt per row, which stops `raw-md5` but not
+  `dynamic_4`; Fixed is argon2id (19 MiB, 2 passes, 1 lane, a 16-byte salt per row, PHC strings) over an
+  HMAC with a pepper that exists only in the shop's memory, compared with `timingSafeEqual`. John runs on one
+  core and the lesson quotes the speed it prints.
+
 - **A02 lesson `cleartext-login` (Cryptographic Failures): Erik signs in from the hotel Wi-Fi.** The attacker
   reads the hotel proxy's capture. Vulnerable is plain HTTP, so the password crosses the Wi-Fi; Naive posts only
   the sign-in form to HTTPS, so the password is gone from the capture but the cookie (no `Secure`) is not, and

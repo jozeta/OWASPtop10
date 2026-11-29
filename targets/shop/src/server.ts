@@ -7,6 +7,7 @@ import { connectWithRetry } from "./db.ts";
 import { seedPasswordStore } from "./a02/password-store.ts";
 import { connectMongo } from "./mongo.ts";
 import { homePage } from "./views.ts";
+import { pepperDigest } from "./variants/md5-unsalted/fixed.ts";
 import type { Product } from "./views.ts";
 import { PASSWORD_SCHEMES, VARIANTS } from "./variants/index.ts";
 
@@ -34,6 +35,16 @@ app.use("/static", express.static(fileURLToPath(new URL("./public", import.meta.
 
 app.get("/healthz", (_req, res) => {
   res.type("text").send("ok");
+});
+
+// Test hook: SHA-256 of A02 md5-unsalted Fixed's pepper, answered to loopback only (the tests run inside
+// this container), so a test can prove the pepper is in no table. Through the gateway the peer is not loopback.
+app.get("/__test/a02/pepper-digest", (req, res) => {
+  if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "")) {
+    res.status(404).type("text").send("Not found");
+    return;
+  }
+  res.type("text").send(pepperDigest());
 });
 
 app.get("/", async (_req: Request, res: Response) => {

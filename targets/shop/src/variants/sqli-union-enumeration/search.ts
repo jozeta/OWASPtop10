@@ -1,5 +1,6 @@
 import type { Pool } from "mysql2/promise";
 import { createStorefront } from "../../storefront.ts";
+import type { StorefrontOptions } from "../../storefront.ts";
 import { RESULTS_PER_PAGE, resultsList, searchPage } from "../../views.ts";
 import type { ShopDeps } from "../index.ts";
 
@@ -11,9 +12,12 @@ export interface Row {
 }
 export type Search = (db: Pool, q: string, deps: ShopDeps) => Promise<Row[] | "error">;
 
-/** This variant's modes differ only in `search`; the search page is the same in all three. */
-export function searchRouter(deps: ShopDeps, search: Search) {
-  const sf = createStorefront(deps, { links: [{ href: "/search", label: "Search" }] });
+/**
+ * This variant's modes differ only in `search`; the search page is the same in all three. `extra` lets
+ * another lesson that mounts this search (A02's password lessons) pass its own sign-in to the storefront.
+ */
+export function searchRouter(deps: ShopDeps, search: Search, extra: StorefrontOptions = {}) {
+  const sf = createStorefront(deps, { links: [{ href: "/search", label: "Search" }], ...extra });
   sf.router.get("/search", async (req, res) => {
     const rawQ = req.query["q"];
     const q = typeof rawQ === "string" ? rawQ : "";

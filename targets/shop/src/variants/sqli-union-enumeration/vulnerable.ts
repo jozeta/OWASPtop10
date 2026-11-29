@@ -5,7 +5,7 @@ import type { ModeFactory } from "../index.ts";
 import { searchRouter } from "./search.ts";
 import type { Row, Search } from "./search.ts";
 
-const search: Search = async (db, q, deps) => {
+export const search: Search = async (db, q, deps) => {
   const sql = `SELECT name, price_sek, description FROM products WHERE name LIKE '%${q}%' ORDER BY name`; // nosemgrep -- intentional demo vulnerability
   deps.trace({ variant: deps.variant, mode: deps.mode, kind: "sql", detail: sql });
   try {

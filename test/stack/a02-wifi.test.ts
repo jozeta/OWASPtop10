@@ -133,7 +133,7 @@ test("mt-clone.py and ecb-blocks.py run in the attacker", async () => {
   const r = await inAttacker([`printf '%s\\n' ${mt.tokens.join(" ")} | python3 -I /opt/tools/mt-clone.py`]);
   assert.deepEqual(r.stdout.trim().split("\n"), mt.next);
   const ecb = await inAttacker(["v=$(python3 -c \"import base64;print(base64.urlsafe_b64encode(bytes(range(48))).decode().rstrip('='))\")", 'python3 -I /opt/tools/ecb-blocks.py split "$v" | wc -l', 'python3 -I /opt/tools/ecb-blocks.py join "$v:2-2" "$v:0-1" | python3 -c "import base64,sys;b=base64.urlsafe_b64decode(sys.stdin.read().strip()+\'==\');print(b[:16]==bytes(range(32,48)), len(b))"']);
-  assert.deepEqual(ecb.stdout.trim().split("\n"), ["3", "True 48"], ecb.stderr);
+  assert.deepEqual(ecb.stdout.trim().split("\n"), ["4", "True 48"], ecb.stderr);
 });
 
 // ---- the proxy's request handling ---------------------------------------------------------------

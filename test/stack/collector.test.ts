@@ -208,7 +208,7 @@ test("a use-cookie stash is accepted only from the attacker", { timeout: 180_000
   // Nor through the gateway's published port: the gateway's address is not the attacker's.
   assert.equal((await get("/use-cookie/ecb-prefs-cookie/vulnerable", { method: "POST", body: STASHED })).status, 403);
   for (const mode of MODES) assert.equal((await landing(mode)).status, 404, `nothing was stored for ${mode}`);
-  assert.doesNotMatch(await collectorLog(), /use-cookie:/);
+  assert.doesNotMatch(await collectorLog(), /use-cookie:|POST /, "the refusals leave no log line");
 });
 
 test("without a stash it is 404", { timeout: 180_000 }, async () => {
@@ -248,6 +248,12 @@ for (const { variant, cookie, landing: page } of USE_COOKIE) {
     }
   });
 }
+
+test("a trailing newline or CRLF is dropped from the stashed value", async () => {
+  assert.equal(await stashRaw("/use-cookie/ecb-prefs-cookie/vulnerable", "printf 'abc\\r\\n'"), 204);
+  assert.deepEqual((await landing("vulnerable")).headers.getSetCookie(), ["nordvik_prefs=abc; Path=/v/ecb-prefs-cookie/vulnerable/; HttpOnly; SameSite=Lax"]);
+  assert.equal(await stashRaw("/use-cookie/ecb-prefs-cookie/vulnerable", "printf 'abc\\n\\n'"), 400, "only one newline is dropped");
+});
 
 test("the last stash for a mode wins, even from another variant", async () => {
   await attackerTool("use-cookie.py", "ecb-prefs-cookie/naive", "first-value");

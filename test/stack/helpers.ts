@@ -309,13 +309,16 @@ export async function inAttacker(lines: string[], timeoutMs = 60_000): Promise<{
   }
 }
 
-/** The image ID of a running service's container, from the Compose project (so `-p` and renames are followed). */
+/** The image reference the service's running container was created from (usable with `docker run`; an image ID from `inspect` is not always, with the containerd image store). */
 export async function imageOf(service: string): Promise<string> {
-  const { stdout } = await compose("images", "--format", "json", service);
-  const rows = JSON.parse(stdout || "[]") as { ID?: string; ContainerName?: string }[];
-  const id = rows.find((r) => typeof r.ID === "string")?.ID;
-  if (!id) throw new Error(`no image for ${service} in: ${stdout}`);
-  return id;
+  const { stdout } = await compose("ps", "-q", service);
+  const container = stdout.trim().split("\n")[0];
+  if (!container) throw new Error(`no running container for ${service}`);
+  const { stdout: ref } = await run("docker", ["inspect", "--format", "{{.Config.Image}}", container]);
+  const image = ref.trim();
+  if (!image) throw new Error(`no image for ${service} in: ${ref}`);
+  await run("docker", ["image", "inspect", "--format", "{{.Id}}", image]);
+  return image;
 }
 
 export async function waitHealthy(service: string, timeoutMs = 60_000): Promise<void> {

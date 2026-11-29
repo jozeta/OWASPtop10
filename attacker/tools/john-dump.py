@@ -29,6 +29,8 @@ import urllib.request
 from html.parser import HTMLParser
 
 SHOP = "http://10.68.0.11:3000"
+# No proxy from the environment: the tools talk to the lab addresses directly.
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 TIMEOUT = 15
 MAX_PAGE = 512 * 1024
 MAX_PAGES = 20
@@ -121,7 +123,7 @@ def fetch(scope):
     for number in range(1, MAX_PAGES + 1):
         url = "%s/v/%s/search?%s" % (SHOP, scope, urllib.parse.urlencode({"q": query, "page": number}))
         try:
-            with urllib.request.urlopen(url, timeout=TIMEOUT) as res:
+            with OPENER.open(url, timeout=TIMEOUT) as res:
                 page = res.read(MAX_PAGE).decode("utf-8", errors="replace")
         except (urllib.error.URLError, OSError) as e:
             fail("could not read the results page: %s" % getattr(e, "reason", e))
@@ -145,6 +147,8 @@ def main(argv):
         fail("expected <variant>/<mode>, for example sha1-static-salt/vulnerable")
     if args.known and args.salt:
         fail("use --known or --salt, not both")
+    if args.salt and not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", args.salt):
+        fail("--salt is letters, digits, . _ - only, at most 64")
     if args.known and not re.fullmatch(r"[A-Za-z0-9._-]{1,40}:\S{1,100}", args.known):
         fail("--known is <user>:<password>")
     rows = fetch(args.scope)

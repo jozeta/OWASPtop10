@@ -632,8 +632,8 @@ test("the portal's leaf key is 0400 node and no CA key is in the image", async (
   // Nothing else of the CA is shipped: the directory holds exactly these three files.
   const ls = await compose("exec", "-T", "portal", "ls", "/opt/portal-tls");
   assert.equal(ls.stdout.trim().split("\n").sort().join(","), "ca.crt,leaf.crt,leaf.key");
-  // No private key block in any file of the image outside the leaf key.
-  const grep = await compose("exec", "-T", "portal", "sh", "-c", "grep -rIl -e 'PRIVATE KEY-----' /opt /app /home /root /etc /tmp /var 2>/dev/null | sort");
+  // No PEM private key header at the start of a line in any file of the image outside the leaf key (library code that mentions the words is not a key).
+  const grep = await compose("exec", "-T", "portal", "sh", "-c", "grep -rIlE -e '^-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----' /opt /app /home /root /etc /tmp /var 2>/dev/null | sort");
   assert.equal(grep.stdout.trim(), "/opt/portal-tls/leaf.key", grep.stdout);
 });
 

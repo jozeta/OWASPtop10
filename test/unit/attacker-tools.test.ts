@@ -351,6 +351,45 @@ test("v8-random.py says `no state found` for values that are not V8 output, and 
   assert.notEqual(py("v8-random.py", ["xyz", "2", "3", "4", "5"]).status, 0);
 });
 
+test("ecb-blocks.py refuses what is not whole blocks, bad ranges and block 0 for flip", { skip: !hasPython && "python3 missing" }, () => {
+  const v = b64u(ecb("0123456789abcdef0123456789abcdef"));
+  assert.notEqual(py("ecb-blocks.py", ["split", b64u(Buffer.from("short"))]).status, 0);
+  assert.notEqual(py("ecb-blocks.py", ["split", "not base64!"]).status, 0);
+  assert.notEqual(py("ecb-blocks.py", ["join", `${v}:0-9`]).status, 0);
+  assert.notEqual(py("ecb-blocks.py", ["join", `${v}:2-1`]).status, 0);
+  assert.notEqual(py("ecb-blocks.py", ["flip", v, "--from", "a", "--to", "b", "--block", "0"]).status, 0);
+});
+
+test("jwt.py refuses a signature that is not base64url, without a traceback", { skip: !hasPython && "python3 missing" }, () => {
+  const [h, c] = jwtFixture.token.split(".") as [string, string];
+  const r = py("jwt.py", ["decode", `${h}.${c}.!!!`]);
+  assert.equal(r.status, 1);
+  assert.doesNotMatch(r.stderr, /Traceback/);
+});
+
+test("john-dump.py and club-sign.py refuse a bad --salt and bad points", { skip: !hasPython && "python3 missing" }, () => {
+  const salt = py("john-dump.py", ["sha1-static-salt/vulnerable", "--salt", "a$b"]);
+  assert.equal(salt.status, 1);
+  assert.match(salt.stderr, /--salt/);
+  for (const points of ["1234567890", "-1", "\u0663"]) assert.equal(py("club-sign.py", ["--key", "k", "--dry-run", "http://192.0.2.1:9/", "m", points]).status, 1, points);
+});
+
+test("the collector's stash expires after ten minutes", { skip: !hasPython && "python3 missing" }, () => {
+  const code = `
+import sys, time
+src = open(${JSON.stringify(tool("../collector.py"))}).read().replace('PAGES_DIR = "/opt/pages"', 'PAGES_DIR = ${JSON.stringify(new URL("../../attacker/pages", import.meta.url).pathname)}')
+ns = {"__name__": "collector_under_test"}
+exec(compile(src, "collector.py", "exec"), ns)
+now = time.monotonic()
+ns["STASH"]["vulnerable"] = ("ecb-prefs-cookie", "abc", now - 599)
+ns["STASH"]["naive"] = ("ecb-prefs-cookie", "abc", now - 601)
+print(ns["stashed"]("vulnerable"), ns["stashed"]("naive"), "naive" in ns["STASH"])
+`;
+  const r = spawnSync("python3", ["-I", "-c", code], { encoding: "utf8", env: { COLLECTOR_BIND: "127.0.0.1" } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), "('ecb-prefs-cookie', 'abc') None False");
+});
+
 test("the helpers carry no AES: nothing imports a cipher", () => {
   for (const name of ["ecb-blocks.py", "v8-random.py", "mt-clone.py", "john-dump.py", "hash-speed.py", "use-cookie.py"]) {
     const src = readFileSync(tool(name), "utf8");

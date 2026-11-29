@@ -16,6 +16,8 @@ import urllib.error
 import urllib.request
 
 COLLECTOR = "http://10.68.0.20:8000"
+# No proxy from the environment: the tools talk to the lab addresses directly.
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 TIMEOUT = 10
 # The variants that land through the collector, and the cookie each one sets (the collector's USE_COOKIE).
 COOKIES = {
@@ -51,7 +53,7 @@ def main(argv):
         fail("Nothing to stash: the value is empty.")
     request = urllib.request.Request("%s/use-cookie/%s/%s" % (COLLECTOR, variant, mode), data=value.encode("utf-8"), headers={"Content-Type": "text/plain"}, method="POST")
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT):
+        with OPENER.open(request, timeout=TIMEOUT):
             pass
     except urllib.error.HTTPError as e:
         reasons = {400: "the value is not a cookie value (letters, digits and . _ ~ + / = % - only, at most 4096 characters)", 403: "only the attacker's own shell may stash"}

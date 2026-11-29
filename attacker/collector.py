@@ -445,7 +445,7 @@ class Handler(BaseHTTPRequestHandler):
         if variant not in USE_COOKIE or mode not in MODES:
             return self.reply(400)
         name = USE_COOKIE[variant][0]
-        value = body[:-1] if body.endswith("\n") else body
+        value = body[:-2] if body.endswith("\r\n") else body[:-1] if body.endswith("\n") else body
         if value.startswith(name + "="):
             value = value[len(name) + 1:]
         if not STASH_VALUE.fullmatch(value):

@@ -55,11 +55,12 @@ def split(token):
     try:
         header = json.loads(unb64(parts[0]))
         claims = json.loads(unb64(parts[1]))
+        signature = unb64(parts[2])
     except ValueError:
-        fail("the header and the claims must be base64url JSON")
+        fail("the header, the claims and the signature must be base64url (the first two JSON)")
     if not isinstance(header, dict) or not isinstance(claims, dict):
         fail("the header and the claims must be JSON objects")
-    return header, claims, unb64(parts[2]), parts[0], parts[1]
+    return header, claims, signature, parts[0], parts[1]
 
 
 def claims_from(source, pairs):

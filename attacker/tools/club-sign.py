@@ -13,11 +13,14 @@ import argparse
 import hashlib
 import hmac
 import json
+import re
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 
+# No proxy from the environment: the tools talk to the lab addresses directly.
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 TIMEOUT = 15
 MAX_RESPONSE = 64 * 1024
 
@@ -59,7 +62,7 @@ def main(argv):
     key = sys.stdin.readline().rstrip("\r\n") if args.key == "-" else args.key
     if not key:
         fail("the key is empty")
-    if not args.points.isdigit():
+    if not re.fullmatch(r"[0-9]{1,9}", args.points):
         fail("points must be a whole number, got %r" % args.points)
     parsed = urllib.parse.urlsplit(args.base)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -78,7 +81,7 @@ def main(argv):
             headers["Cookie"] = "; ".join(cookies)
     request = urllib.request.Request(url, data=body.encode(), headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as res:
+        with OPENER.open(request, timeout=TIMEOUT) as res:
             status, text = res.status, res.read(MAX_RESPONSE)
     except urllib.error.HTTPError as e:
         status, text = e.code, e.read(MAX_RESPONSE)

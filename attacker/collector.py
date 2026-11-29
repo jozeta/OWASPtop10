@@ -89,6 +89,7 @@ STATIC = {
     "autosubmit.js": "text/javascript; charset=utf-8",
     "frame.js": "text/javascript; charset=utf-8",
     "outlet.css": "text/css; charset=utf-8",
+    "masked.css": "text/css; charset=utf-8",
 }
 # The use-cookie stash (A02's R15, extended by the A03 and A07 lessons that replay a stolen session): the variants
 # whose stolen or forged value lands in the Victim pane as a cookie: variant -> (the cookie names it sets, the
@@ -191,7 +192,7 @@ SHOP_ORIGIN = "http://127.0.0.1:%s" % port_env("SHOP_PORT", "8081")
 INTRANET_ORIGIN = "http://127.0.0.1:%s" % port_env("INTRANET_PORT", "8083")
 PRESENTER_ORIGIN = "http://127.0.0.1:%s" % port_env("PRESENTER_PORT", "8080")
 PAGE_CSP = (
-    "default-src 'none'; script-src 'self'; style-src 'self' {p}; img-src 'self' {p}; "
+    "default-src 'none'; script-src 'self'; style-src 'self' {p}; font-src data:; img-src 'self' {p}; "
     "form-action 'self' {p}; frame-src 'self' {p}; base-uri 'none'"
 ).format(p=PORTAL_ORIGIN)
 

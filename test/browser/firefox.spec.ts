@@ -21,7 +21,8 @@ test("the shop's password field shows dots in Firefox too, though it is not type
   await page.goto(PAGE);
   const field = page.frameLocator("iframe[data-victim]").locator("input[name=secret]");
   await expect(field).toHaveAttribute("type", "text");
-  expect(await field.evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-text-security"))).toBe("disc");
+  expect(await field.evaluate((el) => getComputedStyle(el).fontFamily)).toContain("Nordvik Dots");
+    expect(await field.evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-text-security"))).toBe("none");
 });
 
 test("Reset works from Firefox", async ({ page }) => {

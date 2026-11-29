@@ -46,7 +46,9 @@ input, select, textarea { min-height: 2.2rem; padding: .3rem .6rem; border: 1px 
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 button { display: inline-flex; align-items: center; min-height: 2.2rem; padding: .3rem 1rem; border: 0; border-radius: .35rem; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
 /* A password is plain text, drawn as dots: browsers offer to save a type="password" field whatever autocomplete says. */
-.masked { -webkit-text-security: disc; }
+/* A password is a text field drawn as dots by a font, not by -webkit-text-security: Safari treats a field with that style as a password field and offers its password AutoFill. */
+@font-face { font-family: "Nordvik Dots"; src: url(static/nordvik-dots.woff) format("woff"); font-display: block; }
+.masked { font-family: "Nordvik Dots", monospace; }
 /* The staff sign-in (an SSO lesson, signed out): one narrow column under the top bar, no sidebar. */
 /* The staff sign-on: each label beside its field, so the form and a message fit the Victim pane. */
 .signin { max-width: 26rem; margin: 0 auto; padding: .5rem 1rem; }

@@ -152,11 +152,12 @@ test.describe("variant page", () => {
     await compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "=attack:", "C-u");
   });
 
-  test("the shop's password field shows dots, though it is not type=password", async ({ page }) => {
+  test("the shop's password field shows dots from a font, though it is not type=password", async ({ page }) => {
     await page.goto(`${PAGE}?step=2`);
     const field = page.frameLocator("iframe[data-victim]").locator("input[name=secret]");
     await expect(field).toHaveAttribute("type", "text");
-    expect(await field.evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-text-security"))).toBe("disc");
+    expect(await field.evaluate((el) => getComputedStyle(el).fontFamily)).toContain("Nordvik Dots");
+    expect(await field.evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-text-security"))).toBe("none");
   });
 
   test("a forged location message from the page itself does not change the address bar", async ({ page }) => {

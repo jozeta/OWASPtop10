@@ -127,7 +127,7 @@ test("no input offers saved or suggested values: browsers and password managers 
   assert.match(inputs[1]!, /name="secret" type="text" class="masked"/, "the password is masked by CSS, not type=password");
   for (const input of inputs) assert.doesNotMatch(input.replace(/autocomplete="off"/, ""), /user|login|e-?mail|account|pass|pwd|\bpin\b/i, input);
   const css = await (await fetch(`${ORIGINS.shop}/static/nordvik.css`)).text();
-  assert.match(css, /\.masked \{[^}]*-webkit-text-security: disc/);
+  assert.match(css, /\.masked \{ font-family: "Nordvik Dots", monospace; \}/);
 });
 
 test("every shop page reports its address to the presenter with a static script", async () => {

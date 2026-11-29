@@ -313,7 +313,7 @@ test("the signed-in home page shows the account and Sign out, and fits", async (
   assert.match(home.body, /<link rel="stylesheet" href="\/nordvik\.css">/);
   const css = await (await fetch(`${ORIGINS.intranet}/nordvik.css`)).text();
   assert.match(css, /\.signout button \{/, "the Sign out button is styled for the top bar");
-  assert.match(css, /\.masked \{ -webkit-text-security: disc; \}/);
+  assert.match(css, /\.masked \{ font-family: "Nordvik Dots", monospace; \}/);
 });
 
 test("the plain intranet still shows henrik.dahl without a sign-in", async () => {

@@ -44,7 +44,9 @@ label { display: grid; gap: .15rem; font-size: .8rem; font-weight: 600; }
 input { min-height: 2.4rem; padding: .35rem .7rem; border: 1px solid #c9cfcb; border-radius: .4rem; background: var(--card); color: var(--ink); font: inherit; font-size: 1rem; }
 input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* The password shows dots without being type=password, so no browser or manager offers to save it. */
-.masked { -webkit-text-security: disc; }
+/* A password is a text field drawn as dots by a font, not by -webkit-text-security: Safari treats a field with that style as a password field and offers its password AutoFill. */
+@font-face { font-family: "Nordvik Dots"; src: url(nordvik-dots.woff) format("woff"); font-display: block; }
+.masked { font-family: "Nordvik Dots", monospace; }
 button { min-height: 2.4rem; padding: .35rem 1.1rem; border: 0; border-radius: .4rem; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
 button.secondary { background: transparent; color: var(--ink); border: 1px solid #c9cfcb; }
 .alert { margin: 0 0 .7rem; padding: .4rem .7rem; border-radius: .4rem; background: #fbeeec; color: #8a2a1c; }

@@ -83,7 +83,7 @@ const askPage = (nav: PortalNav, notice?: string): string =>
     html`<h1>Reset your password</h1>
 ${notice ? html`<p class="notice" role="status">${notice}</p>` : html`<p class="muted">We email a link to the address on your account. It is valid for ${LINK_MINUTES} minutes.</p>`}
 <form method="post" action="reset" class="row-form" autocomplete="off">
-<label>Username<input name="${FIELD_USER}" ${QUIET} required></label>
+<label>Customer name<input name="${FIELD_USER}" ${QUIET} required></label>
 <button type="submit">Send link</button>
 </form>`,
   );

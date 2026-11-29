@@ -5,6 +5,7 @@ import type { Mode } from "../../../packages/trace/src/types.ts";
 import type { Config } from "../config.ts";
 import type { CatalogEntry } from "../content/load.ts";
 import { renderMarkdown } from "../content/render.ts";
+import { DEMO_STEP } from "../content/parse.ts";
 import type { Variant } from "../content/parse.ts";
 import type { DiffLine } from "../diff.ts";
 import { severityStars } from "./severity.ts";
@@ -55,6 +56,26 @@ function notRunning(label: string, service: string): SafeHtml {
 </div>`;
 }
 
+/**
+ * The guided presentation (client/guide.ts): hidden until opened, one item per Demo fence in order.
+ * Plain escaped text and data-* attributes only; the client moves the deck's own figure into a step's
+ * slot, so its real buttons are what acts.
+ */
+function guideView(variant: Variant): SafeHtml {
+  const steps = variant.guide;
+  const items = steps.map(
+    (s) =>
+      html`<li data-guide-step data-n="${s.n}" data-where="${s.where}" data-figure="${s.figure}" data-mode="${s.mode}"${s.botIndex !== undefined ? html` data-bot-index="${s.botIndex}"` : ""}${s.field !== undefined ? html` data-field="${s.field}"` : ""}${s.submit !== undefined ? html` data-submit="${s.submit}"` : ""} hidden>${s.section !== "" ? html`<p class="guide-section">${s.section}</p>` : ""}<p class="guide-caption">${s.caption}</p><div data-guide-slot></div><p class="guide-state" data-guide-state></p></li>`,
+  );
+  return html`<section class="guide" id="guide" data-guide aria-labelledby="guide-title" hidden>
+<div class="guide-head"><h2 class="guide-title" id="guide-title">Guided presentation</h2><p class="guide-count" data-guide-count>Step 0 of ${steps.length}</p><button type="button" class="btn btn-quiet" data-guide-exit>Exit</button></div>
+<p class="guide-intro" data-guide-intro>${steps.length} steps from this demo. Each Next runs one, through the same buttons the lesson has.</p>
+<ol class="guide-steps">${items}</ol>
+<div class="guide-nav"><button type="button" class="btn btn-quiet" data-guide-back>Back</button><button type="button" class="btn" data-guide-next>Next</button><button type="button" class="btn btn-quiet" data-guide-replay>Reset and replay to here</button></div>
+<p class="lg-sr-only" data-guide-live aria-live="polite"></p>
+</section>`;
+}
+
 function diffView(diff: DiffLine[] | null): SafeHtml {
   if (diff === null) return html`<p class="muted">The source isn't available to compare.</p>`;
   // No newline between the spans: they are display:block inside <pre>, so one would add a blank line.
@@ -97,6 +118,9 @@ export function variantView(d: VariantViewData): SafeHtml {
   const service = d.config.services.find((s) => s.name === meta.target);
   const label = service?.label ?? meta.target;
   const showVictim = step >= 2 && step <= 4;
+  // The guided presentation: Demo step only, with the panes, when the Demo has commands. The client
+  // shows its button only in projector mode's split layout.
+  const withGuide = step === DEMO_STEP && showVictim && variant.guide.length > 0;
 
   const stepLinks = variant.steps.map(
     (s, i) =>
@@ -138,12 +162,13 @@ export function variantView(d: VariantViewData): SafeHtml {
 <nav class="steps-nav" aria-label="Lesson steps"><ol class="steps">${stepLinks}</ol></nav>
 <div class="lesson-body${showVictim ? " with-victim" : ""}">
 <article class="deck" data-deck>
-<h2 class="deck-title"><span class="deck-n">${step}</span>${current.name}</h2>
+<div class="deck-head"><h2 class="deck-title"><span class="deck-n">${step}</span>${current.name}</h2>${withGuide ? html`<button type="button" class="btn guide-start" data-guide-start aria-controls="guide" aria-expanded="false">Guided presentation</button>` : ""}</div>
 <div class="prose">
 ${renderMarkdown(current.markdown)}
 </div>
 ${step === DIFF_STEP ? diffView(d.diff) : ""}
 </article>
+${withGuide ? guideView(variant) : ""}
 ${showVictim
     ? html`<div class="victim-panel" data-current-mode="${mode}">
 <section class="pane pane-victim" data-theme="light" aria-labelledby="victim-title">
@@ -161,6 +186,7 @@ ${terminalHint}
 <div class="panel-tools">${resetControl(meta.id, label)}${layoutControl()}</div>
 </div>`
     : ""}
+${withGuide ? html`<div class="guide-pointer" data-guide-pointer aria-hidden="true" hidden><span class="guide-pointer-bubble"></span></div>` : ""}
 </div>
 <div class="keys-bar">
 <p class="keys" aria-hidden="true"><span><kbd class="lg-kbd">←</kbd><kbd class="lg-kbd">→</kbd> step</span>${showVictim ? html`<span><kbd class="lg-kbd">1</kbd><kbd class="lg-kbd">2</kbd><kbd class="lg-kbd">3</kbd> mode</span><span><kbd class="lg-kbd">R</kbd> reset</span>` : ""}<span><kbd class="lg-kbd">P</kbd> projector</span><span><kbd class="lg-kbd">H</kbd> hint</span><span><kbd class="lg-kbd">C</kbd> copy</span></p>

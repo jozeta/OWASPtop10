@@ -146,6 +146,42 @@ test("a Demo step with victim fences renders Open in Victim and Run, with no inl
   }
 });
 
+test("the Demo step carries the guide: one hidden item per fence, in order, with kind, figure and mode", async () => {
+  const { body } = await get(srv.base, "/v/sqli-auth-bypass?step=2");
+  const items = [...body.matchAll(/<li data-guide-step data-n="(\d+)" data-where="([^"]+)" data-figure="(\d+)" data-mode="([a-z]+)"/g)].map((m) => m.slice(1));
+  assert.deepEqual(items, [
+    ["1", "victim", "0", "vulnerable"],
+    ["2", "attacker-terminal", "1", "vulnerable"],
+  ]);
+  assert.match(body, /<button type="button" class="btn guide-start" data-guide-start aria-controls="guide" aria-expanded="false">Guided presentation<\/button>/);
+  assert.match(body, /<section class="guide" id="guide" data-guide aria-labelledby="guide-title" hidden>/);
+  assert.match(body, /<h2 class="guide-title" id="guide-title">Guided presentation<\/h2>/);
+  assert.match(body, /<p class="guide-count" data-guide-count>Step 0 of 2<\/p>/);
+  assert.match(body, /<p class="guide-intro" data-guide-intro>2 steps from this demo\. Each Next runs one, through the same buttons the lesson has\.<\/p>/);
+  for (const name of ["data-guide-exit", "data-guide-back", "data-guide-next", "data-guide-replay"]) assert.match(body, new RegExp(`<button type="button" class="btn[^"]*" ${name}>`), name);
+  assert.match(body, /<p class="lg-sr-only" data-guide-live aria-live="polite"><\/p>/);
+  assert.match(body, /<div class="guide-pointer" data-guide-pointer aria-hidden="true" hidden><span class="guide-pointer-bubble"><\/span><\/div>/);
+  // The caption is escaped text; the step without a front-matter caption uses its prose or default.
+  assert.match(body, /<p class="guide-caption">&lt;b&gt;bold&lt;\/b&gt; &amp; co<\/p>/);
+  assert.match(body, /<div data-guide-slot><\/div><p class="guide-state" data-guide-state><\/p>/);
+  assert.ok(!/<script(?![^>]*\bsrc=)/.test(body), "no inline scripts");
+  // The guide sits after the deck, inside the left column's lesson body.
+  assert.ok(body.indexOf("data-deck") < body.indexOf('id="guide"'));
+});
+
+test("other steps carry no guide", async () => {
+  for (const step of [1, 3, 4, 5]) {
+    const { body } = await get(srv.base, `/v/sqli-auth-bypass?step=${step}`);
+    assert.doesNotMatch(body, /data-guide/, `step ${step}`);
+  }
+});
+
+test("About lists the guide's keys", async () => {
+  const { body } = await get(srv.base, "/about");
+  assert.match(body, /Guided presentation: previous or next step/);
+  assert.match(body, /Esc<\/kbd><\/dt><dd>Close the guided presentation/);
+});
+
 test("step 2 shows the Attacker pane: a titled terminal iframe on the terminal origin", async () => {
   const { body } = await get(srv.base, "/v/sqli-auth-bypass?step=2");
   assert.match(body, /<iframe [^>]*data-terminal[^>]*data-src="http:\/\/127\.0\.0\.1:8090\/"/);

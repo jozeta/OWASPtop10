@@ -65,7 +65,7 @@ const JWT_CASES: Array<{ name: string; mode: "vulnerable" | "naive" | "fixed"; r
 // forged one stashed), and the attacker's page lands it. Terminal fences: 0-2 Vulnerable (token, John, sign), 3-6 Naive
 // (token, old secret, John, new secret), 7-8 Fixed (token, sign); attacker-web fences 0 to 3 in the same order.
 const WS = "A02/jwt/weak-secret.md";
-const [WS_USER, WS_SECRET] = await demoFences(WS, "victim");
+const [WS_USER, WS_SECRET] = ["anna.berg", "midsommar-pole-7"]; // secret-scan:allow (the lesson has no victim fences: the pane sign-in is only checked here)
 const WS_FENCES = await demoFences(WS);
 const wsLand = (mode: string, fence: number): Step => ({ openAttacker: fence, address: `${ORIGINS.portal}/v/jwt-weak-secret/${mode}/api`, shows: { selector: "#jwt-header", text: /"alg": "(HS|ES)256"/ } });
 const GET_CUSTOMERS = { submit: "#get-customers" };
@@ -75,7 +75,7 @@ const WS_CASES: Array<{ name: string; mode: "vulnerable" | "naive" | "fixed"; ru
   { name: "vulnerable admin token lists the customers", mode: "vulnerable", run: [0, 2], steps: [wsLand("vulnerable", 0), { shows: { selector: "#jwt-claims", text: /"sub": "anna\.berg"[\s\S]*"role": "admin"/ } }, { ...GET_CUSTOMERS, shows: CUSTOMER_TABLE }], landing: CUSTOMER_TABLE },
   { name: "naive nordvik2021 token is refused", mode: "naive", run: [3, 4], steps: [wsLand("naive", 1), { ...GET_CUSTOMERS, shows: REFUSED }], landing: REFUSED },
   { name: "naive tutorial secret lists the customers", mode: "naive", run: [3, 6], steps: [wsLand("naive", 2), { ...GET_CUSTOMERS, shows: CUSTOMER_TABLE }], landing: CUSTOMER_TABLE },
-  { name: "fixed refuses the forged token, Anna's own works", mode: "fixed", run: [7, 8], steps: [wsLand("fixed", 3), { ...GET_CUSTOMERS, shows: REFUSED }, { fill: { customer: WS_USER!, secret: WS_SECRET! }, submit: "#token-form button", shows: { selector: "#jwt-header", text: /"alg": "ES256"/ } }, { ...GET_INVOICES, shows: ANNAS }, { ...GET_CUSTOMERS, shows: ADMINS_ONLY }], landing: ADMINS_ONLY },
+  { name: "fixed refuses the forged token, Anna's own works (signed in in the pane)", mode: "fixed", run: [7, 8], steps: [wsLand("fixed", 3), { ...GET_CUSTOMERS, shows: REFUSED }, { fill: { customer: WS_USER!, secret: WS_SECRET! }, submit: "#token-form button", shows: { selector: "#jwt-header", text: /"alg": "ES256"/ } }, { ...GET_INVOICES, shows: ANNAS }, { ...GET_CUSTOMERS, shows: ADMINS_ONLY }], landing: ADMINS_ONLY },
 ];
 const ERIK_IN = { selector: "h1", text: /Welcome back, Erik/ };
 const CT_SIGN_IN = { fill: { customer: CT_USER!, secret: CT_SECRET! }, submit: "button[type=submit]", shows: ERIK_IN };

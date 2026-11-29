@@ -5,7 +5,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Claims, TokenScheme } from "../../a02/token-api.ts";
 import type { ModeFactory } from "../index.ts";
-import { issueHs256, jwtPortal } from "./jwt-portal.ts";
+import { issueHs256, jwtPortal } from "../../a02/jwt-portal.ts";
 
 // Random at every start: the attack never needs the key.
 const KEY = randomBytes(32);

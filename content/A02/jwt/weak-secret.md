@@ -10,10 +10,6 @@ order: 70
 cwe: CWE-326
 severity: 4
 severity_reason: One customer's own token is enough to find the signing secret offline, and then anyone writes a token for any user or role
-guide-14-field: customer
-guide-15-field: secret
-guide-15-submit: default
-copy: 14
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
 source: portal/src/variants/jwt-weak-secret
 ---
@@ -94,7 +90,7 @@ OMP_NUM_THREADS=1 john --format=HMAC-SHA256 --wordlist=/opt/wordlists/a02-jwt-se
 ```
 
 `your-256-bit-secret`: found in the same second. It is 19 characters, and it is the sample secret on jwt.io's
-debugger page, which half the tutorials copy. Signed with it:
+debugger page, a sample that tutorials copy. Signed with it:
 
 ```attacker-terminal
 /opt/tools/jwt.py sign --secret your-256-bit-secret --from "$T" role=admin | /opt/tools/use-cookie.py jwt-weak-secret/naive
@@ -106,8 +102,8 @@ phish/use-cookie
 
 **Get customers (admins)** again, and the customer table is back.
 
-**3. Fixed.** Switch to *Fixed* (press `3`). The same first fence, for this mode, and a try at the same
-step:
+**3. Fixed.** Switch to *Fixed* (press `3`). Anna asks for her token again, as before, and
+gives John its file:
 
 ```attacker-terminal
 T=$(curl -s -d username=anna.berg -d password=midsommar-pole-7 http://10.68.0.12:3000/v/jwt-weak-secret/fixed/api/v2/token | cut -d'"' -f4) && /opt/tools/jwt.py john "$T" > ~/jwt-weak-secret-fixed.txt
@@ -126,18 +122,9 @@ phish/use-cookie
 ```
 
 Press **Get customers (admins)**: `401 Unauthorized`. The algorithm list says ES256 alone, so an HS256 token
-is refused before its signature is looked at. The legitimate flow still works. Anna signs in to the console:
-
-```victim
-anna.berg
-```
-
-```victim
-midsommar-pole-7
-```
-
-Her ES256 token fills the field, and **Get invoices** lists her own invoices. **Get customers (admins)**
-answers `403`, `admins only`: the token says customer, and nobody but the portal can write another.
+is refused before its signature is looked at. Anna's own ES256 token still works for her invoices, and
+**Get customers (admins)** answers it with `403`, `admins only`: the token says customer, and nobody but the
+portal can write another.
 
 ## Why
 

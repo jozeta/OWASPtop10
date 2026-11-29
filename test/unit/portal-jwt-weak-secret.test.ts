@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import type { Claims, TokenScheme } from "../../targets/portal/src/a02/token-api.ts";
 import { scheme as vulnerable } from "../../targets/portal/src/variants/jwt-weak-secret/vulnerable.ts";
 import { scheme as naive } from "../../targets/portal/src/variants/jwt-weak-secret/naive.ts";
@@ -71,4 +71,11 @@ test("fixed's JWKS is the public half only: one ES256 key with no private member
   assert.deepEqual(Object.keys(key).sort(), ["alg", "crv", "kid", "kty", "use", "x", "y"]);
   assert.equal(key["alg"], "ES256");
   assert.equal(key["d"], undefined);
+});
+
+test("fixed's algorithms pin: an HS256 token signed with a real random secret, or with the public key's own bytes, is refused", async () => {
+  const key = jwks.keys[0] as { x: string; y: string };
+  const publicBytes = Buffer.concat([Buffer.from(key.x, "base64url"), Buffer.from(key.y, "base64url")]);
+  assert.equal(await verdict(fixed, hs256(randomBytes(32).toString("hex"), admin)), null, "a random secret");
+  assert.equal(await verdict(fixed, hs256(publicBytes.toString("latin1"), admin)), null, "the public key's coordinates");
 });

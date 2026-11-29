@@ -3,10 +3,10 @@
 // mode file passes in, above all how `verify` treats the token's own header. Ordinary, safe code.
 import { SignJWT } from "jose";
 import type { Router } from "express";
-import { createPortal } from "../../account.ts";
-import { tokenApi } from "../../a02/token-api.ts";
-import type { Claims, TokenScheme } from "../../a02/token-api.ts";
-import type { PortalDeps } from "../index.ts";
+import { createPortal } from "../account.ts";
+import { tokenApi } from "./token-api.ts";
+import type { Claims, TokenScheme } from "./token-api.ts";
+import type { PortalDeps } from "../variants/index.ts";
 
 /** Every mode signs the tokens it hands out the same way: HS256 under the mode's own random key. */
 export function issueHs256(key: Uint8Array, claims: Claims): Promise<string> {

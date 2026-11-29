@@ -646,7 +646,7 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   "nosemgrep -- intentional demo vulnerability" (Semgrep p/default --disable-nosem reports nothing there).
 #   The HS256 key is random at every start in every mode; the verifier tables have no prototype, so only the
 #   lesson's flaw is reachable. fixed.ts is jose jwtVerify with algorithms ["HS256"], issuer, audience, the
-#   clock and requiredClaims, and is clean. jwt-portal.ts is ordinary, safe code.
+#   clock and requiredClaims, and is clean. a02/jwt-portal.ts is ordinary, safe code.
 # - The Try it console (a02/views.ts, public/a02/try-it.js, nordvik.css `.try`) was re-laid out to fit the Victim
 #   pane at 1280x800 and 1920x950 with an answer table showing (its ids are unchanged); its token field now has a
 #   name (`token`) so the guided presentation can type into it.

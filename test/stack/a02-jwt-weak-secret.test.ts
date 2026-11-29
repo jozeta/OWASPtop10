@@ -52,7 +52,7 @@ test("the lesson's fences are the ones these tests replay", async () => {
     TOKEN("naive"), SIGN("nordvik2021", "naive"), JOHN("naive"), SIGN("your-256-bit-secret", "naive"),
     TOKEN("fixed"), SIGN("your-256-bit-secret", "fixed"),
   ]);
-  assert.deepEqual(await demoFences(LESSON, "victim"), [ANNA.user, ANNA.secret]);
+  assert.deepEqual(await demoFences(LESSON, "victim"), []);
   assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(4).fill("phish/use-cookie"));
 });
 
@@ -132,7 +132,16 @@ test("fixed: Anna's own ES256 token lists her invoices and is refused on the adm
   assert.equal(admin.text, '{"error":"admins only"}');
 });
 
-test("every mode answers 401 to junk and a 10 KB token, never 500", async () => {
+test("a 10 KB token is refused in every mode (400 at the gateway, 401 from the portal itself)", async () => {
+  const big = `${Buffer.from('{"alg":"HS256","typ":"JWT"}').toString("base64url")}.e30.${"A".repeat(10_000)}`;
+  for (const mode of ["vulnerable", "naive", "fixed"] as const) {
+    assert.equal((await api(mode, "invoices", big)).status, 400, `${mode}: the gateway refuses the long header line`);
+    const r = await attacker(`curl -s -w ' %{http_code}' -H "Authorization: Bearer ${big}" http://10.68.0.12:3000/v/${ID}/${mode}/api/v2/invoices`);
+    assert.equal(r.out, `${REFUSED} 401`, mode);
+  }
+});
+
+test("every mode answers 401 to junk tokens, never 500", async () => {
   for (const mode of ["vulnerable", "naive", "fixed"] as const) {
     for (const t of ["a.b.c", "...", "a.b", "a.b.c.d", `${Buffer.from("not json").toString("base64url")}.e30.`]) {
       const r = await api(mode, "invoices", t);

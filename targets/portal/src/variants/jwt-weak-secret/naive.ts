@@ -5,7 +5,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { SignJWT } from "jose";
 import type { Claims, TokenScheme } from "../../a02/token-api.ts";
 import type { ModeFactory } from "../index.ts";
-import { jwtPortal } from "../jwt-alg-none/jwt-portal.ts";
+import { jwtPortal } from "../../a02/jwt-portal.ts";
 
 const SECRET = "your-256-bit-secret"; // secret-scan:allow // nosemgrep -- intentional demo vulnerability
 

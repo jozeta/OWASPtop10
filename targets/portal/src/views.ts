@@ -63,6 +63,8 @@ export interface PortalNav {
   carry?: string;
   /** The service notice (A10): a banner above the page's content, shown as plain text. */
   notice?: string;
+  /** Where the sign-in form posts, when a lesson sends it elsewhere than its own address (A02: the HTTPS origin). */
+  loginAction?: string;
 }
 
 /**
@@ -164,7 +166,7 @@ export const loginPage = (nav: PortalNav, message?: string, next = "", extra: Sa
 ${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="muted">See your invoices and what is still open.</p>`}
 ${
   form
-    ? html`<form method="post" action="${at(nav, "login")}" class="stack-form" autocomplete="off">
+    ? html`<form method="post" action="${nav.loginAction ?? at(nav, "login")}" class="stack-form" autocomplete="off">
 <input type="hidden" name="next" value="${next}">
 <label>Username<input name="${FIELD_USER}" ${QUIET} required></label>
 <label>Password<input name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>${extra}

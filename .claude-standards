@@ -580,3 +580,13 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   ERROR, --disable-nosem reports nothing there). The rest of a02/ (token API, Try it console, preferences
 #   page, share links, app page) is ordinary, safe code; the flaws of the A02 lessons live in the variants'
 #   mode files.
+#
+# A02 cleartext-login (Task 6):
+# - targets/portal/src/variants/cleartext-login/{vulnerable,naive}.ts: the transport policy of the portal
+#   as the hotel's guests reach it (portal.nordvik.example :80/:443): Vulnerable posts the sign-in form
+#   over plain HTTP, never redirects, sends no HSTS and sets a session cookie without Secure; Naive posts
+#   only the form to HTTPS and keeps the other three (A02 cleartext-login, CWE-319, CWE-614). Both files
+#   start with "VULNERABLE ON PURPOSE"; each flawed policy line has a bare "nosemgrep -- intentional demo
+#   vulnerability" (no Semgrep rule matches an object literal). fixed.ts is clean. transport.ts is ordinary,
+#   safe code (it only applies the policy). Requests through the gateway are never redirected: the Victim
+#   pane is the lab's own channel, not the hotel's network.

@@ -142,6 +142,8 @@ export interface PortalOptions {
    * a cookie (a02/prefs.ts), which is its flaw.
    */
   roleOf?: (req: Request, sessionRole: Role) => Role;
+  /** Where this request's sign-in form posts, when it is not the page's own address (A02 cleartext-login: the HTTPS origin). */
+  loginAction?: (req: Request) => string | undefined;
   /** A button or link in its own cell at the end of each row of "My invoices" (A02: Share with your accountant). */
   invoiceAction?: (i: Invoice, nav: PortalNav) => Safe;
 }
@@ -267,8 +269,10 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
     const user = admitted(req);
     const carry = carryOf(token(req));
     const notice = notices.get(req);
+    const loginAction = opts.loginAction?.(req);
     return {
       base,
+      ...(loginAction ? { loginAction } : {}),
       ...(notice ? { notice } : {}),
       ...(user ? { user: { username: user.username, role: user.role } } : {}),
       ...(opts.links ? { links: opts.links.map((l) => ({ href: `${base}${l.href}`, label: l.label })) } : {}),

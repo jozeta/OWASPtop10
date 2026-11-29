@@ -4,6 +4,17 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Guided presentation.** In projector mode, a lesson's Demo step has a *Guided presentation* button: Next runs
+  one Demo command at a time through the lesson's own controls while a pointer shows which control it uses, Back
+  shows the previous step without undoing anything, and *Reset and replay to here* resets the lab and replays the
+  steps before the shown one. A `victim` step types its text into the named field of the page in the Victim pane
+  (`nordvik:fill` in `frame.js`, accepted only from the presenter's exact origin and only into that field), so a
+  whole Demo runs without a manual paste. Every lesson's `victim` fences name their field
+  (`guide-<n>-field`, `guide-<n>-submit`, checked when the presenter starts); sqli-auth-bypass, sqli-second-order,
+  nosqli-login-bypass, xss-stored, xss-filter-bypass and the two user-enumeration lessons gained the fences for
+  their forms' other required fields, user-enum-messages a link to *Forgot your password?*, and every A10 lesson a
+  sign-in at the start of Naive fix and Fixed (each mode has its own sessions).
+
 - **Micro-animations**, short (120 to 300 ms) and decorative: the action always happens at once, and all of
   them are off under reduced motion. The home page's category cards and a category's lesson rows rise in once,
   one after another; a live card's icon lifts and a lesson row's title leans in on hover and keyboard focus;
@@ -40,6 +51,13 @@ All notable changes to OWASPtop10 are listed here, newest first.
   the panes' chrome is a little tighter, so both frames keep more height than before. Narrow windows and the
   normal mode keep their layout. The pane
   layout buttons now wrap instead of running off a phone-width screen in projector mode.
+
+- **A02 lesson `cleartext-login` (Cryptographic Failures): Erik signs in from the hotel Wi-Fi.** The attacker
+  reads the hotel proxy's capture. Vulnerable is plain HTTP, so the password crosses the Wi-Fi; Naive posts only
+  the sign-in form to HTTPS, so the password is gone from the capture but the cookie (no `Secure`) is not, and
+  the attacker opens Erik's Overview with it in the Victim pane; Fixed answers plain HTTP with a `308` (or a
+  `403` for a POST, before any body is read), sends HSTS and sets a `Secure; HttpOnly` cookie. New Overview
+  page on the portal for the lesson, and the sign-in form's address can now be set per request.
 
 - **A02 groundwork: the portal's second face.** The portal also answers as `portal.nordvik.example` on the
   nordvik network: HTTP on :80 and HTTPS on :443 (`PORTAL_TLS_BIND`, parsed like `PORTAL_BIND`: no default, no

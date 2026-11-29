@@ -4,6 +4,7 @@ import http from "node:http";
 import https from "node:https";
 import { listenOrExit } from "./listen.ts";
 import { fileURLToPath } from "node:url";
+import { A02_BEFORE_BODY } from "./a02/index.ts";
 import { loadTls } from "./a02/tls.ts";
 import type { TlsFiles } from "./a02/tls.ts";
 import { createTracer } from "../../../packages/trace/src/client.ts";
@@ -51,6 +52,8 @@ app.use((_req, res, next) => {
   res.setHeader("Content-Security-Policy", `frame-ancestors ${presenterOrigin}`);
   next();
 });
+// A02: a mode that turns plain HTTP away does it before any body is read.
+for (const { path, guard } of A02_BEFORE_BODY) app.use(path, guard);
 app.use(express.urlencoded({ extended: false, limit: "16kb" }));
 app.use("/static", express.static(fileURLToPath(new URL("./public", import.meta.url))));
 

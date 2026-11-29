@@ -270,3 +270,60 @@ test("A02: a CA with another subject is refused even when certutil accepts it", 
     await assert.rejects(() => launchWifiBrowser(FAKE_CA, { root, certutil }), /Nordvik Demo Root CA/);
   });
 });
+
+test("A02: a browser whose close hangs is abandoned after the bound, and every process with the run's HOME is killed", async () => {
+  await withFakeCertutil('case "$*" in *-L*) echo "Subject: CN=Nordvik Demo Root CA (NOT REAL)";; esac', async (certutil, root) => {
+    const proc = await mkdtemp(join(tmpdir(), "fake-proc-"));
+    try {
+      const killed: Array<[number, string]> = [];
+      const w = await launchWifiBrowser(FAKE_CA, {
+        root,
+        certutil,
+        closeMs: 200,
+        procRoot: proc,
+        kill: (pid, signal) => void killed.push([pid, signal]),
+        launch: async (o) => {
+          const home = (o.env as Record<string, string>)["HOME"]!;
+          // A Chromium main process and its renderer carry the run's HOME; an unrelated process and the bot itself do not.
+          for (const [pid, env] of [["4001", `A=1\0HOME=${home}\0`], ["4002", `HOME=${home}\0X=2\0`], ["4003", "HOME=/home/node\0"], [String(process.pid), `HOME=${home}\0`], ["self", `HOME=${home}\0`]] as const) {
+            await mkdir(join(proc, pid), { recursive: true });
+            await writeFile(join(proc, pid, "environ"), env);
+          }
+          return { close: () => new Promise<void>(() => {}) } as never;
+        },
+      });
+      const t0 = Date.now();
+      await w.dispose();
+      assert.ok(Date.now() - t0 < 3000, "gave up after the bound");
+      assert.deepEqual(killed.sort(), [[4001, "SIGKILL"], [4002, "SIGKILL"]]);
+    } finally {
+      await rm(proc, { recursive: true, force: true });
+    }
+  });
+});
+
+test("A02: a browser that closes in time is not killed", async () => {
+  await withFakeCertutil('case "$*" in *-L*) echo "Subject: CN=Nordvik Demo Root CA (NOT REAL)";; esac', async (certutil, root) => {
+    const killed: number[] = [];
+    const w = await launchWifiBrowser(FAKE_CA, { root, certutil, kill: (pid) => void killed.push(pid), launch: async () => ({ close: async () => {} }) as never });
+    await w.dispose();
+    assert.deepEqual(killed, []);
+  });
+});
+
+test("runAction gives the run's context the run's own budget as its default timeout", async () => {
+  const { runAction } = await import("../../victim/src/actions.ts");
+  const timeouts: number[] = [];
+  const fakeBrowser = {
+    newContext: async () => ({
+      setDefaultTimeout: (ms: number) => void timeouts.push(ms),
+      newPage: async () => {
+        throw new Error("stop here");
+      },
+      close: async () => {},
+    }),
+  } as never;
+  const result = await runAction(fakeBrowser, { action: "admin-reads-support", variant: "sqli-auth-bypass", mode: "fixed" }, () => {}, { shop: 1, portal: 2, intranet: 3, collector: 4 }, 4321);
+  assert.equal(result.ok, false);
+  assert.deepEqual(timeouts, [4321]);
+});

@@ -412,7 +412,7 @@ export async function runAction(browser: Browser, run: VictimRun, trace: Tracer,
       }
       const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
       context = ctx;
-      ctx.setDefaultTimeout(RUN_BUDGET_MS);
+      ctx.setDefaultTimeout(budgetMs);
       const page = await ctx.newPage();
       page.on("response", (res) => {
         const req = res.request();

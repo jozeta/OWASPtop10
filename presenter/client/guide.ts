@@ -245,6 +245,13 @@ function show(): void {
     if (s && pill.dataset["stagePill"] === s.mode) pill.setAttribute("aria-current", "step");
     else pill.removeAttribute("aria-current");
   }
+  // The compact "which of three" the bar shows where the pills are hidden (phones); the pills carry it elsewhere.
+  const pos = parts.root.querySelector<HTMLElement>("[data-stage-modepos]");
+  if (pos) {
+    const at = s ? parts.pills.findIndex((p) => p.dataset["stagePill"] === s.mode) : -1;
+    const name = at >= 0 ? (parts.pills[at]?.querySelector(".stage-pill-name")?.textContent ?? "") : "";
+    pos.textContent = at >= 0 ? `${name} · ${at + 1}/${parts.pills.length}` : "";
+  }
   showControls();
 }
 

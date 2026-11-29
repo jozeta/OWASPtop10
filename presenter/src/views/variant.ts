@@ -79,7 +79,7 @@ function stageView(variant: Variant): SafeHtml {
   );
   return html`<div class="stage" id="guide" data-guide data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>
 <div class="stage-card">
-<section class="stage-narration" aria-label="Narration" aria-live="off">
+<section class="stage-narration" aria-label="Narration" aria-live="off" tabindex="0">
 <div class="stage-intro" data-guide-intro><p class="stage-kicker">Guided presentation</p><h2 class="stage-title" id="stage-title">${variant.meta.title}</h2><p class="stage-lead">${steps.length} steps. Press → to start.</p></div>
 <ol class="guide-steps">${items}</ol>
 </section>
@@ -88,6 +88,7 @@ function stageView(variant: Variant): SafeHtml {
 <p class="stage-bot" data-stage-bot role="status" hidden></p>
 <nav class="stage-bar" aria-label="Guided presentation">
 <ol class="stage-pills">${pills}</ol>
+<p class="stage-modepos" data-stage-modepos aria-hidden="true"></p>
 <p class="stage-count" data-guide-count>Step 0 / ${steps.length}</p>
 <div class="stage-more"><button type="button" class="stage-menu-button" data-stage-menu aria-expanded="false" aria-controls="stage-menu">More</button>
 <div class="stage-menu" id="stage-menu" hidden><button type="button" class="stage-menu-item" data-guide-replay${keyShortcut("Shift+R")}>Reset and replay to here</button><button type="button" class="stage-menu-item" data-guide-exit>Exit</button></div></div>

@@ -1322,3 +1322,55 @@ for (const [w, h] of [[375, 812], [768, 1024], [1024, 768], [1280, 800], [1920, 
     expect(wide).toEqual([]);
   });
 }
+
+test("stage below 900 px: the scrolling narration is reachable and scrolls by keyboard", async ({ page }) => {
+  test.setTimeout(90_000);
+  await projector(page);
+  await page.goto("/v/ecb-prefs-cookie?step=2");
+  await page.getByRole("button", { name: "Guided presentation" }).click();
+  await expect(page.locator("#guide")).toBeVisible();
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(page.locator(".stage-narration")).toHaveAttribute("tabindex", "0");
+  await expect(page.locator(".stage-narration")).toHaveAttribute("aria-label", "Narration");
+  // The longest slide (step 9 overflows its 38vh box): show it as the fit test does.
+  await page.evaluate(async () => {
+    const items = [...document.querySelectorAll<HTMLElement>("li[data-guide-step]")];
+    document.querySelectorAll<HTMLElement>("[data-deck] figure.cmd").forEach((f, j) => (f.dataset["guideTest"] = String(j)));
+    items.forEach((li, j) => (li.hidden = j !== 8));
+    document.querySelector<HTMLElement>("[data-guide-intro]")!.hidden = true;
+    const fig = document.querySelector<HTMLElement>('figure.cmd[data-guide-test="8"]');
+    if (fig) items[8]!.querySelector("[data-guide-slot]")?.append(fig);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+  const over = await page.locator(".stage-narration").evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(over, "this slide overflows its box").toBeGreaterThan(0);
+  let reached = false;
+  for (let i = 0; i < 15 && !reached; i++) {
+    await page.keyboard.press("Shift+Tab");
+    reached = await page.evaluate(() => document.activeElement?.matches(".stage-narration") ?? false);
+  }
+  expect(reached, "Shift+Tab from the bar reaches the narration").toBe(true);
+  const ring = await page.locator(".stage-narration").evaluate((el) => getComputedStyle(el).outlineStyle);
+  expect(ring, "a visible focus ring").not.toBe("none");
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => page.locator(".stage-narration").evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+});
+
+test("stage at 375 px: the bar says which mode the step is in, and fits", async ({ page }) => {
+  await projector(page);
+  await page.goto("/v/path-traversal?step=2");
+  await page.getByRole("button", { name: "Guided presentation" }).click();
+  await expect(page.locator("#guide")).toBeVisible();
+  await expect(page.locator("[data-stage-modepos]")).toBeHidden(); // wide: the pills say it
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(page.locator("[data-stage-modepos]")).toHaveText("Vulnerable · 1/3");
+  const fits = await page.evaluate(() => {
+    const bar = document.querySelector(".stage-bar")!;
+    const inside = [...bar.querySelectorAll<HTMLElement>("button, p")].every((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width === 0 || (r.right <= window.innerWidth && r.left >= 0);
+    });
+    return inside && bar.scrollWidth <= bar.clientWidth;
+  });
+  expect(fits).toBe(true);
+});

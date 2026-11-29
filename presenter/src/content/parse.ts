@@ -7,6 +7,8 @@ import { TerminalTextError, validateTerminalText } from "../terminal.ts";
 import { VICTIM_ACTIONS, VictimCommandError, parseVictimCommand } from "../../../packages/trace/src/victim.ts";
 import { ATTACKER_PAGES } from "../../../packages/trace/src/attacker-pages.ts";
 import { isAttackerWeb } from "../../shared/attacker-web.ts";
+import { FIELD_NAME, guideSteps } from "./guide.ts";
+import type { GuideStep } from "./guide.ts";
 
 /** Values lessons may use as `{{name}}`. Any other placeholder is a ContentError. */
 export interface LessonVars {
@@ -102,11 +104,48 @@ export interface VariantMeta {
   severity: number;
   /** One line on why: the stars' accessible description and tooltip. */
   severityReason: string;
+  /** The guided presentation's front-matter keys, by 1-based guide step (only the steps that have keys). */
+  guide?: Record<number, GuideMeta>;
+}
+
+/** `guide-<n>: caption`, `guide-<n>-field: name`, `guide-<n>-submit: default | name`. */
+export interface GuideMeta {
+  caption?: string;
+  field?: string;
+  submit?: string;
 }
 
 export interface Variant {
   meta: VariantMeta;
   steps: Step[];
+  /** The Demo's guided-presentation steps, one per command fence (content/guide.ts). */
+  guide: GuideStep[];
+}
+
+const GUIDE_KEY = /^guide-(\d+)(?:-(field|submit))?$/;
+
+/** Collects the guide keys; a malformed key, step 0, an empty value or a bad field name is a ContentError. */
+function guideMeta(data: Record<string, string>, file: string): Record<number, GuideMeta> | undefined {
+  const out: Record<number, GuideMeta> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (!key.startsWith("guide")) continue;
+    const m = GUIDE_KEY.exec(key);
+    if (!m) throw new ContentError(file, `unknown front matter key "${key}" (guide keys are guide-<n>, guide-<n>-field and guide-<n>-submit)`);
+    const n = Number(m[1]);
+    if (!Number.isSafeInteger(n) || n < 1 || m[1]!.startsWith("0")) throw new ContentError(file, `${key}: guide steps count from 1`);
+    if (value === "") throw new ContentError(file, `${key} is empty`);
+    const entry = (out[n] ??= {});
+    if (m[2] === "field") {
+      if (!FIELD_NAME.test(value)) throw new ContentError(file, `${key}: "${value}" is not a field name (letters, digits, _ and -, starting with a letter)`);
+      entry.field = value;
+    } else if (m[2] === "submit") {
+      if (value !== "default" && !FIELD_NAME.test(value)) throw new ContentError(file, `${key}: "${value}" is not "default" or a button name`);
+      entry.submit = value;
+    } else {
+      entry.caption = value;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 export class ContentError extends Error {
@@ -154,8 +193,10 @@ function buildMeta(data: Record<string, string>, file: string, categories: reado
   }
   if (!/^[1-5]$/.test(d.severity)) throw new ContentError(file, `severity must be an integer from 1 to 5, got "${d.severity}"`);
   if (data.order !== undefined && !/^\d+$/.test(data.order)) throw new ContentError(file, `order must be an integer, got "${data.order}"`);
+  const guide = guideMeta(data, file);
   return {
     ...(data.order !== undefined ? { order: Number(data.order) } : {}),
+    ...(guide !== undefined ? { guide } : {}),
     id: d.id,
     category: d.category,
     vulnerability: d.vulnerability,
@@ -318,5 +359,7 @@ export function parseVariant(source: string, file: string, vars: Partial<LessonV
     }
     return { name: STEP_NAMES[i]!, markdown, commands };
   });
-  return { meta, steps };
+  const variant: Variant = { meta, steps, guide: [] };
+  variant.guide = guideSteps(variant, file);
+  return variant;
 }

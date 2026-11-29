@@ -29,7 +29,11 @@ async function listDir(dir: string): Promise<string[]> {
 export async function loadCatalog(contentDir: string, vars: LessonVars, labs: readonly Lab[] = LABS): Promise<CatalogEntry[]> {
   checkLabs(labs);
   const known = labs.flatMap((l) => l.categories.map((c) => c.id));
-  const folders = (await readdir(contentDir, { withFileTypes: true })).filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name);
+  const dirEntries = await readdir(contentDir, { withFileTypes: true }).catch((err: unknown) => {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") throw new ContentError(contentDir, "the content directory does not exist");
+    throw err;
+  });
+  const folders = dirEntries.filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name);
   for (const folder of folders) {
     if (!known.includes(folder)) {
       throw new ContentError(join(contentDir, folder), `category folder "${folder}" is in no lab (add it to a lab in presenter/src/catalog/labs.ts)`);

@@ -81,3 +81,11 @@ test("the OWASP lab owns the ten categories and its link label", () => {
   assert.deepEqual(owasp.categories.map((c) => c.id), ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10"]);
   assert.deepEqual(ALL_CATEGORIES.map((c) => c.id), owasp.categories.map((c) => c.id));
 });
+
+test("a missing content directory is a ContentError naming it, not a raw ENOENT and not ten empty categories", async () => {
+  const missing = join(tmpdir(), "no-such-content-dir-for-the-broken-lab");
+  await assert.rejects(
+    () => loadCatalog(missing, VARS),
+    (err: unknown) => err instanceof ContentError && err.file === missing && /does not exist/.test(err.reason),
+  );
+});

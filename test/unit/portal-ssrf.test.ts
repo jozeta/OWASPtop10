@@ -598,3 +598,36 @@ test("with the cache unreachable from the start, the first read gives up within 
     await fresh?.closeNotice();
   }
 });
+
+test("a long notice is cut without leaving half of a surrogate pair", async () => {
+  const value = `${"a".repeat(399)}😀 more`; // the emoji's two UTF-16 units straddle the 400-unit cut
+  const conns = new Set<import("node:net").Socket>();
+  const tcp = createTcp((socket) => {
+    conns.add(socket);
+    let buf = "";
+    socket.on("data", (d) => {
+      buf += d.toString("latin1");
+      for (let m = /^\*\d+\r\n((?:\$\d+\r\n[^\r]*\r\n)+)/.exec(buf); m; m = /^\*\d+\r\n((?:\$\d+\r\n[^\r]*\r\n)+)/.exec(buf)) {
+        buf = buf.slice(m[0].length);
+        const cmd = /\$\d+\r\n([^\r]*)/.exec(m[1]!)![1]!.toUpperCase();
+        socket.write(cmd === "GET" ? `$${Buffer.byteLength(value)}\r\n${value}\r\n` : "+OK\r\n");
+      }
+    });
+  });
+  await new Promise<void>((r) => tcp.listen(0, "127.0.0.1", r));
+  const saved = process.env["REDIS_URL"];
+  process.env["REDIS_URL"] = `redis://127.0.0.1:${(tcp.address() as AddressInfo).port}`;
+  let fresh: typeof import("../../targets/portal/src/ssrf/notice.ts") | undefined;
+  try {
+    const url = "../../targets/portal/src/ssrf/notice.ts?surrogate-cut"; // a fresh module: its own cache
+    // eslint-disable-next-line no-unsanitized/method -- a constant path in a test
+    fresh = (await import(url)) as typeof fresh;
+    assert.equal(await fresh!.readNotice("ssrf-link-preview", "fixed"), "a".repeat(399));
+  } finally {
+    if (saved === undefined) delete process.env["REDIS_URL"];
+    else process.env["REDIS_URL"] = saved;
+    await fresh?.closeNotice();
+    for (const s of conns) s.destroy();
+    tcp.close();
+  }
+});

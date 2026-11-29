@@ -6,10 +6,18 @@ import { MODES } from "../../../packages/trace/src/types.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
 import { createPortal } from "./account.ts";
 import { connectWithRetry } from "./db.ts";
+import { parseBind } from "./bind.ts";
 import { a10ResetHook } from "./ssrf/index.ts";
 import { homePage, notFoundPage } from "./views.ts";
 import { VARIANTS } from "./variants/index.ts";
 
+let binds: string[];
+try {
+  binds = parseBind(process.env["PORTAL_BIND"]);
+} catch (err) {
+  console.error(`portal: ${(err as Error).message}; refusing to start.`);
+  process.exit(1);
+}
 const presenterOrigin = process.env["PRESENTER_ORIGIN"] ?? "http://127.0.0.1:8080";
 const trace = createTracer({ service: "portal", endpoint: process.env["TRACE_ENDPOINT"] });
 const db = await connectWithRetry(process.env);
@@ -61,6 +69,8 @@ app.use((req: Request, res: Response) => {
 // PORTAL_BIND lists the addresses to listen on (compose: its nordvik address and loopback, for the health
 // check and the tests' hook), so the portal's backend address (A10) serves nothing: the fetch worker and
 // whatever an SSRF makes it fetch can't open the portal's pages there.
-for (const host of (process.env["PORTAL_BIND"] ?? "0.0.0.0").split(",")) {
-  app.listen(3000, host.trim(), () => console.log(`Nordvik customer portal on ${host.trim()}:3000`));
+// It has no default: an unset, empty or wildcard value would serve the backend address too, so the portal
+// refuses to start (parseBind, above).
+for (const host of binds) {
+  app.listen(3000, host, () => console.log(`Nordvik customer portal on ${host}:3000`));
 }

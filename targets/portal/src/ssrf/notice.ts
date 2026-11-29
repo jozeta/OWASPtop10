@@ -3,6 +3,7 @@
 // mode (R11): `notice:<variant>/<mode>`. The portal only ever reads it, within 200 ms, and shows
 // nothing when the cache is away: a slow or dead cache must never slow or break a page.
 import { createClient } from "redis";
+import { clip } from "./client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
 
 const READ_TIMEOUT_MS = 200;
@@ -55,7 +56,7 @@ export async function readNotice(variant: string, mode: Mode): Promise<string | 
       timer = setTimeout(() => resolve(null), READ_TIMEOUT_MS);
     });
     const value = await Promise.race([read, late]);
-    return typeof value === "string" && value !== "" ? value.slice(0, MAX_NOTICE) : undefined;
+    return typeof value === "string" && value !== "" ? clip(value, MAX_NOTICE) : undefined;
   } catch {
     return undefined;
   } finally {

@@ -19,10 +19,12 @@ function connection(): typeof cache {
   if (!url) return undefined;
   if (!cache) {
     const client = open(url);
-    client.on("error", () => {
-      // Every read already falls back to "no notice".
-    });
     const entry = { client, connected: Promise.resolve<unknown>(undefined), settled: false };
+    client.on("error", () => {
+      // Every read already falls back to "no notice". A first failed attempt also ends the waiting: with the
+      // cache down from the start, connect() keeps retrying and never settles, but reads must not keep waiting.
+      entry.settled = true;
+    });
     entry.connected = client.connect().catch(() => {}).then(() => {
       entry.settled = true;
     });
@@ -39,7 +41,7 @@ export async function readNotice(variant: string, mode: Mode): Promise<string | 
   try {
     // A read that arrives while the first connection is still being made waits for it (within this call's
     // own 200 ms: the wait is released then, so a cache that never answers leaves nothing pending); once the
-    // connection has settled, a read with the cache down answers at once.
+    // first attempt has connected or failed, a read with the cache down answers at once.
     const read = (async () => {
       if (!c.settled) {
         let wait: NodeJS.Timeout | undefined;
@@ -65,5 +67,11 @@ export async function readNotice(variant: string, mode: Mode): Promise<string | 
 export async function closeNotice(): Promise<void> {
   const c = cache;
   cache = undefined;
-  if (c?.client.isOpen) await c.client.quit().catch(() => c.client.destroy());
+  if (!c) return;
+  if (c.client.isReady) await c.client.quit().catch(() => {});
+  try {
+    c.client.destroy();
+  } catch {
+    // Already closed.
+  }
 }

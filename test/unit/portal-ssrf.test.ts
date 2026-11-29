@@ -453,3 +453,36 @@ test("reads that arrive while the first connection is still being made wait for 
     for (const socket of sockets) socket.destroy();
   }
 });
+
+test("with the cache unreachable from the start, the first read gives up within about 200 ms and later reads answer at once", async () => {
+  // A port nothing listens on: bind one, note it, close it.
+  const probe = createTcp();
+  await new Promise<void>((r) => probe.listen(0, "127.0.0.1", r));
+  const port = (probe.address() as AddressInfo).port;
+  await new Promise((r) => probe.close(r));
+  const saved = process.env["REDIS_URL"];
+  process.env["REDIS_URL"] = `redis://127.0.0.1:${port}`;
+  let fresh: typeof import("../../targets/portal/src/ssrf/notice.ts") | undefined;
+  try {
+    const url = "../../targets/portal/src/ssrf/notice.ts?dead-cache"; // a fresh module: its own cache
+    // eslint-disable-next-line no-unsanitized/method -- a constant path in a test
+    fresh = (await import(url)) as typeof fresh;
+    const timed = async () => {
+      const t = Date.now();
+      const v = await fresh!.readNotice("ssrf-link-preview", "fixed");
+      return [v, Date.now() - t] as const;
+    };
+    const [v1, t1] = await timed();
+    assert.equal(v1, undefined);
+    assert.ok(t1 < 450, `the first read took ${t1} ms`);
+    for (let i = 0; i < 3; i++) {
+      const [v, t] = await timed();
+      assert.equal(v, undefined);
+      assert.ok(t < 50, `a later read took ${t} ms`);
+    }
+  } finally {
+    if (saved === undefined) delete process.env["REDIS_URL"];
+    else process.env["REDIS_URL"] = saved;
+    await fresh?.closeNotice();
+  }
+});

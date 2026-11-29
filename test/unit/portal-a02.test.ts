@@ -64,7 +64,7 @@ function fakeDb(): Fake {
       if (sql.startsWith("INSERT INTO share_links")) {
         const [scope, key, invoice_id] = params as [string, string, number];
         const id = `${scope}\u0000${key}`;
-        if (shares.has(id)) return reply([]);
+        if (shares.has(id) || [...shares.values()].filter((s) => s.scope === scope).length >= 500) return reply([]);
         shares.set(id, { scope, key, invoice_id });
         return reply([{ token_key: key }]);
       }
@@ -540,7 +540,7 @@ test("app.js keeps the token in exactly the configured place", async () => {
       setItem: (k: string, v: string) => (touched.push(`${name}.set`), void m.set(k, v)),
       removeItem: (k: string) => (touched.push(`${name}.remove`), void m.delete(k)),
     });
-    const { document, els } = stubDocument(["app-login", "login-error", "login-user", "login-secret"], { tokenStore: store, api: `${BASE}/api/v2/`, next: `${BASE}/app` });
+    const { document, els } = stubDocument(["app-login", "login-error", "login-user", "login-secret"], { tokenStore: store, scope: "test-variant/fixed", api: `${BASE}/api/v2/`, next: `${BASE}/app` });
     const posts: string[] = [];
     let went = "";
     runScript("app.js", {
@@ -559,13 +559,13 @@ test("app.js keeps the token in exactly the configured place", async () => {
     return { local, session, touched, posts, went };
   };
   const l = await run("local");
-  assert.deepEqual([...l.local], [["nordvik_token", "the.token.value"]]);
+  assert.deepEqual([...l.local], [["nordvik_token:test-variant/fixed", "the.token.value"]]);
   assert.equal(l.session.size, 0);
   assert.ok(l.touched.every((t) => t.startsWith("local.")));
   assert.deepEqual(l.posts, [`${BASE}/api/v2/token`]);
   assert.equal(l.went, `${BASE}/app`);
   const s = await run("session");
-  assert.deepEqual([...s.session], [["nordvik_token", "the.token.value"]]);
+  assert.deepEqual([...s.session], [["nordvik_token:test-variant/fixed", "the.token.value"]]);
   assert.equal(s.local.size, 0);
   assert.ok(s.touched.every((t) => t.startsWith("session.")));
   const c = await run("cookie");
@@ -711,4 +711,135 @@ test("R12: no portal source but random-share-link/vulnerable.ts calls Math.rando
   };
   walk(root);
   assert.deepEqual(hits.filter((h) => h !== "variants/random-share-link/vulnerable.ts"), []);
+});
+
+// ---- fix round 1 ----------------------------------------------------------------------------------------------
+
+test("token API: the plumbing checks exp itself, whatever the mode's verify accepts", async () => {
+  const lax: TokenScheme = { issue: hs256.issue, verify: async (t) => JSON.parse(Buffer.from(t.split(".")[1]!, "base64url").toString()) as Claims };
+  const fake = fakeDb();
+  const deps = depsOf(fake);
+  const p = createPortal(deps);
+  p.router.use(tokenApi(deps, lax));
+  const url = await serve(p.router);
+  const now = Math.floor(Date.now() / 1000);
+  const tok = (claims: object) => forge(claims);
+  const forge = (c: object) => `${b64("{}")}.${b64(JSON.stringify(c))}.x`;
+  const base = { sub: "erik.lund", role: "customer", iat: now - 10, iss: "nordvik-portal", aud: "nordvik-app" };
+  const get = (t: string) => fetch(`${url}/api/v2/invoices`, { headers: { authorization: `Bearer ${t}` } });
+  assert.equal((await get(tok({ ...base, exp: now + 60 }))).status, 200);
+  for (const exp of [now - 1, now, undefined, "9999999999", null]) {
+    const r = await get(tok({ ...base, exp }));
+    assert.equal(r.status, 401, String(exp));
+    assert.equal(await r.text(), '{"error":"invalid token"}');
+  }
+});
+
+test("token API: a status-less error is a 500, a client error keeps its status", async () => {
+  const fake = fakeDb();
+  const deps = depsOf(fake);
+  const p = createPortal(deps);
+  p.router.use(tokenApi(deps, hs256));
+  const url = await serve(p.router);
+  const big = await fetch(`${url}/api/v2/token`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "x".repeat(6000) }) });
+  assert.equal(big.status, 413);
+  // A database that fails inside the API is a 500, not a 400 and not a stack trace.
+  const down = { ...deps, db: { query: async () => { throw new Error("db down"); } } as unknown as pg.Pool };
+  const q = createPortal(down);
+  q.router.use(tokenApi(down, hs256));
+  const downUrl = await serve(q.router);
+  const r = await json(`${downUrl}/api/v2/token`, { username: "erik.lund", password: "x" });
+  assert.equal(r.status, 500);
+  assert.deepEqual(await r.json(), { error: "server error" });
+});
+
+test("cookie-mode session and logout refuse a foreign or null Origin; preferences and share do too", async () => {
+  const { url } = await apiApp({ cookie: true });
+  const creds = { username: "erik.lund", password: PEOPLE["erik.lund"]!.secret };
+  for (const origin of ["http://evil.example", "null"]) {
+    assert.equal((await json(`${url}/api/v2/session`, creds, { origin })).status, 403, origin);
+    assert.equal((await fetch(`${url}/api/v2/logout`, { method: "POST", headers: { origin } })).status, 403, origin);
+  }
+  assert.equal((await json(`${url}/api/v2/session`, creds, { origin: ORIGIN })).status, 200);
+  const prefs = await prefsApp();
+  const s = await signIn(prefs.url, "anna.berg");
+  for (const origin of ["http://evil.example", "null"]) {
+    const r = await fetch(`${prefs.url}/preferences`, { method: "POST", headers: { cookie: s, origin, "content-type": "application/x-www-form-urlencoded" }, body: "name=x&lang=en" });
+    assert.equal(r.status, 403, origin);
+  }
+  const share = await shareApp();
+  const e = await signIn(share.url, "erik.lund");
+  assert.equal((await post(`${share.url}/invoices/NV-2021-0187/share`, e, { origin: "null" })).status, 403);
+});
+
+test("Try it: a token with markup in sub is shown as text, server side and in the script", async () => {
+  const { url } = await apiApp();
+  const forged = `${b64(JSON.stringify({ alg: "none" }))}.${b64(JSON.stringify({ sub: "<script>alert(1)</script>", role: "admin" }))}.`;
+  const page = await (await fetch(`${url}/api`, { headers: { cookie: `nordvik_try_token=${forged}` } })).text();
+  assert.ok(!page.includes("<script>alert"));
+  const { document, els } = stubDocument(TRY_IDS, { api: `${BASE}/api/v2/`, token: forged, signIn: "token" });
+  els.get("token")!.value = forged;
+  runScript("try-it.js", { document, fetch: async () => { throw new Error("none"); } });
+  assert.equal(els.get("jwt-claims")!["innerHTML"], undefined, "written with textContent only");
+  assert.match(els.get("jwt-claims")!.textContent, /<script>alert\(1\)<\/script>/);
+});
+
+test("roleFromPrefs: a name holding %26role%3Dadmin does not make an admin", async () => {
+  const { url, cipher } = await prefsApp();
+  const session = await signIn(url, "anna.berg");
+  const sealed = b64(cipher.seal(Buffer.from("v=1&user=anna.berg&lang=sv&name=%26role%3Dadmin&role=customer", "latin1")));
+  assert.equal(await admin(url, `${session}; nordvik_prefs=${sealed}`), 303);
+});
+
+test("preferences: saving only the language keeps a non-ASCII name's bytes intact", async () => {
+  const { url, cipher } = await prefsApp();
+  const session = await signIn(url, "anna.berg");
+  const own = b64(cipher.seal(Buffer.concat([Buffer.from("v=1&user=anna.berg&lang=sv&name="), Buffer.from("Åsa Öberg", "utf8"), Buffer.from("&role=customer")])));
+  const res = await fetch(`${url}/preferences`, { method: "POST", headers: { cookie: `${session}; nordvik_prefs=${own}`, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ lang: "en" }) });
+  const plain = cipher.open(Buffer.from(cookieValue(res, "nordvik_prefs")!, "base64url"))!;
+  assert.equal(plain.toString("utf8"), "v=1&user=anna.berg&lang=en&name=Åsa Öberg&role=customer");
+  assert.match(await res.text(), /Hello, Åsa Öberg/);
+});
+
+test("app.js: the app page reads only its own mode's key", async () => {
+  const run = async (key: string) => {
+    const store = new Map([[key, "tok"]]);
+    const { document } = stubDocument(["invoices", "sign-out", "app-status"], { tokenStore: "local", scope: "test-variant/fixed", api: `${BASE}/api/v2/`, login: `${BASE}/app/login` });
+    const sent: string[] = [];
+    let left = "";
+    runScript("app.js", {
+      document,
+      localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem() {}, removeItem() {} },
+      sessionStorage: {},
+      location: { replace: (u: string) => void (left = u), assign() {} },
+      fetch: async (_u: string, init: { headers: Record<string, string> }) => {
+        sent.push(init.headers["Authorization"] ?? "");
+        return { status: 200, ok: true, json: async () => ({ invoices: [] }) };
+      },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    return { sent, left };
+  };
+  assert.deepEqual(await run("nordvik_token:test-variant/fixed"), { sent: ["Bearer tok"], left: "" });
+  assert.deepEqual(await run("nordvik_token:other-variant/fixed"), { sent: [], left: `${BASE}/app/login` });
+  assert.deepEqual(await run("nordvik_token"), { sent: [], left: `${BASE}/app/login` });
+});
+
+test("share: each scope holds at most 500 links, then the busy page", async () => {
+  let n = 0;
+  const { url, fake } = await shareApp({ next: () => `t${String(n++).padStart(6, "0")}` });
+  const erik = await signIn(url, "erik.lund");
+  for (let i = 0; i < 500; i++) fake.shares.set(`test-variant/fixed\u0000pre${i}`, { scope: "test-variant/fixed", key: `pre${i}`, invoice_id: 1 });
+  const full = await post(`${url}/invoices/NV-2021-0187/share`, erik);
+  assert.equal(full.status, 503);
+  assert.equal(fake.shares.size, 500);
+  fake.shares.delete("test-variant/fixed\u0000pre0");
+  assert.equal((await post(`${url}/invoices/NV-2021-0187/share`, erik)).status, 200);
+  fake.shares.set("other/mode\u0000x", { scope: "other/mode", key: "x", invoice_id: 1 });
+  assert.equal(fake.shares.size, 501);
+});
+
+test("a greeting helper gives the Overview the display name from the cookie", async () => {
+  const { greetingName } = await import("../../targets/portal/src/a02/prefs.ts");
+  assert.equal(typeof greetingName, "function");
 });

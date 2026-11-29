@@ -6,7 +6,8 @@
   const main = document.querySelector("main");
   const store = main.dataset.tokenStore;
   const api = main.dataset.api;
-  const KEY = "nordvik_token";
+  // One key per mode, so a script of another mode on this origin finds no token here (R13).
+  const KEY = "nordvik_token:" + main.dataset.scope;
   // Only the configured storage is ever touched.
   const storage = () => (store === "local" ? localStorage : store === "session" ? sessionStorage : null);
   const saved = () => storage()?.getItem(KEY) ?? null;

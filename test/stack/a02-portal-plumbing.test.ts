@@ -4,6 +4,7 @@
 // existing variants (a01-vertical-admin-api.test.ts is the full proof).
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { ADD_SQL } from "../../targets/portal/src/a02/share.ts";
 import { ORIGINS, a02Base, forgeJwt, getPage, portalBase, portalSignIn, portalSql, resetA02Portal } from "./helpers.ts";
 
 beforeEach(resetA02Portal);
@@ -21,6 +22,18 @@ test("share_links exists, empty, and the portal's role may only read and add row
   assert.equal((await portalSql("SELECT count(*) FROM share_links")).trim(), "0");
   const grants = (await portalSql("SELECT string_agg(privilege_type, ',' ORDER BY privilege_type) FROM information_schema.role_table_grants WHERE grantee = 'portal' AND table_name = 'share_links'")).trim();
   assert.equal(grants, "INSERT,SELECT");
+});
+
+test("the share insert is valid SQL, adds a link, ignores a repeat and stops at 500 per scope", async () => {
+  // The portal's own statement with its three values filled in (invoice 3 is Erik's NV-2021-0187).
+  const run = async (scope: string, key: string) =>
+    (await portalSql(ADD_SQL.replaceAll("$1", `'${scope}'`).replaceAll("$2", `'${key}'`).replaceAll("$3", "3"))).trim();
+  assert.match(await run("t/x", "k1"), /k1/);
+  assert.doesNotMatch(await run("t/x", "k1"), /k1/, "a repeat adds nothing");
+  await portalSql("INSERT INTO share_links (scope, token_key, invoice_id) SELECT 't/full', 'p' || g, 3 FROM generate_series(1, 500) g");
+  assert.doesNotMatch(await run("t/full", "late"), /late/);
+  assert.match(await run("t/other", "late"), /late/);
+  assert.equal((await portalSql("SELECT count(*) FROM share_links WHERE scope = 't/full'")).trim(), "500");
 });
 
 test("the back office guard is unchanged for an existing variant", async () => {

@@ -97,6 +97,9 @@ export const shareBusyView = (nav: PortalNav): string =>
 
 export type TokenStore = "local" | "session" | "cookie";
 
+/** `<variant>/<mode>` from the mode base: the key of the app's stored token is per mode (R13). */
+const scopeOf = (base: string): string => base.replace(/^\/v\//, "");
+
 function appShell(title: string, base: string, body: Safe, data: Record<string, string>, script: string): string {
   const attrs = Object.entries(data).map(([k, v]) => html` data-${k}="${v}"`);
   return page(
@@ -121,7 +124,7 @@ export const appLoginView = (base: string, store: TokenStore): string =>
 <label>Password<input id="login-secret" name="${FIELD_SECRET}" type="text" class="masked" ${QUIET} required></label>
 <p class="actions"><button type="submit">Sign in</button></p>
 </form>`,
-    { "token-store": store, api: `${base}/api/v2/`, next: `${base}/app` },
+    { "token-store": store, scope: scopeOf(base), api: `${base}/api/v2/`, next: `${base}/app` },
     "app.js",
   );
 
@@ -132,7 +135,7 @@ export const appHomeView = (base: string, store: TokenStore): string =>
     html`<div class="head-row"><h1>Your invoices</h1><button type="button" id="sign-out" class="secondary">Sign out</button></div>
 <p id="app-status" class="muted small" role="status"></p>
 <div id="invoices"></div>`,
-    { "token-store": store, api: `${base}/api/v2/`, login: `${base}/app/login` },
+    { "token-store": store, scope: scopeOf(base), api: `${base}/api/v2/`, login: `${base}/app/login` },
     "app.js",
   );
 

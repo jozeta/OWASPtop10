@@ -25,7 +25,8 @@ const NAME_SQL = "SELECT id, username, full_name FROM customers WHERE username =
 interface Prefs {
   user: string;
   lang: "sv" | "en";
-  name: string;
+  /** The name's bytes as the cookie holds them (UTF-8 from the form; whatever a cookie of the user's own holds). */
+  name: Buffer;
   role: string;
 }
 
@@ -38,27 +39,42 @@ export function cleanName(raw: string): string {
   return bytes.subarray(0, end).toString("utf8");
 }
 
-const plainOf = (p: Prefs): Buffer => Buffer.from(`v=1&user=${p.user}&lang=${p.lang}&name=${p.name}&role=${p.role}`, "utf8");
+const plainOf = (p: Prefs): Buffer => Buffer.concat([Buffer.from(`v=1&user=${p.user}&lang=${p.lang}&name=`, "utf8"), p.name, Buffer.from(`&role=${p.role}`, "utf8")]);
 
-/** The cookie's fields, or null when it does not open (never throws). The bytes are read as latin1: a garbled one stays readable. */
-function openPrefs(cipher: PrefsCipher, req: Request): URLSearchParams | null {
+/** The name's bytes in an opened cookie: between `&name=` and the last `&role=`, untouched (no percent-decoding), so a re-seal keeps them. */
+function nameBytes(plain: Buffer): Buffer {
+  const text = plain.toString("latin1");
+  const start = text.indexOf("&name=");
+  const end = text.lastIndexOf("&role=");
+  return start < 0 || end < start + 6 ? Buffer.alloc(0) : plain.subarray(start + 6, end);
+}
+
+/** The cookie opened (never throws): its fields, read as latin1 so a garbled one stays readable, and its name's raw bytes. */
+function openPrefs(cipher: PrefsCipher, req: Request): { fields: URLSearchParams; name: Buffer } | null {
   try {
     const raw = readCookie(req, PREFS_COOKIE);
     if (!raw || raw.length > 2048 || !/^[A-Za-z0-9_-]+$/.test(raw)) return null;
     const plain = cipher.open(Buffer.from(raw, "base64url"));
-    return plain ? new URLSearchParams(plain.toString("latin1")) : null;
+    return plain ? { fields: new URLSearchParams(plain.toString("latin1")), name: nameBytes(plain) } : null;
   } catch {
     return null;
   }
 }
 
 /** A name as the cookie holds it, for the page: UTF-8 when the bytes are, else as latin1 characters. */
-function displayName(latin1: string): string {
+function displayName(bytes: Buffer): string {
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(latin1, "latin1"));
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    return latin1;
+    return bytes.toString("latin1");
   }
+}
+
+/** The display name for "Hello, <name>" (the Overview and Preferences): from the signed-in user's own cookie, else undefined. */
+export function greetingName(cipher: PrefsCipher, req: Request): string | undefined {
+  const user = sessionUserOf(req);
+  const opened = user ? openPrefs(cipher, req) : null;
+  return user && opened && opened.fields.get("user") === user.username ? displayName(opened.name) : undefined;
 }
 
 /**
@@ -68,10 +84,10 @@ function displayName(latin1: string): string {
 export function roleFromPrefs(cipher: PrefsCipher): (req: Request, sessionRole: Role) => Role {
   return (req, sessionRole) => {
     try {
-      const fields = openPrefs(cipher, req);
+      const opened = openPrefs(cipher, req);
       const user = sessionUserOf(req);
-      if (!fields || !user || fields.get("user") !== user.username) return sessionRole;
-      const role = (fields.get("role") ?? "").trim();
+      if (!opened || !user || opened.fields.get("user") !== user.username) return sessionRole;
+      const role = (opened.fields.get("role") ?? "").trim();
       return role === "customer" || role === "admin" ? role : sessionRole;
     } catch {
       return sessionRole;
@@ -91,12 +107,12 @@ export function prefsPage(deps: PortalDeps, cipher: PrefsCipher): Router {
     traceSql(deps, NAME_SQL, [user.username]);
     const { rows } = await deps.db.query<{ full_name: string }>(NAME_SQL, [user.username]);
     const fullName = rows[0]?.full_name ?? user.username;
-    const fields = openPrefs(cipher, req);
-    const mine = fields !== null && fields.get("user") === user.username;
+    const opened = openPrefs(cipher, req);
+    const mine = opened !== null && opened.fields.get("user") === user.username;
     const current: Prefs = {
       user: user.username,
-      lang: mine && fields.get("lang") === "en" ? "en" : "sv",
-      name: mine ? (fields.get("name") ?? "") : cleanName(fullName),
+      lang: mine && opened.fields.get("lang") === "en" ? "en" : "sv",
+      name: mine ? opened.name : Buffer.from(cleanName(fullName), "utf8"),
       role: user.role,
     };
     let saved = false;
@@ -104,7 +120,7 @@ export function prefsPage(deps: PortalDeps, cipher: PrefsCipher): Router {
       const body = req.body as Record<string, unknown> | undefined;
       const name = body?.["name"];
       const lang = body?.["lang"];
-      if (typeof name === "string") current.name = cleanName(name);
+      if (typeof name === "string") current.name = Buffer.from(cleanName(name), "utf8");
       if (lang === "sv" || lang === "en") current.lang = lang;
       saved = true;
     }

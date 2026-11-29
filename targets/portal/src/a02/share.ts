@@ -33,7 +33,11 @@ const TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
 const DRAWS = 5;
 
 const OWN_SQL = "SELECT id, number FROM invoices WHERE number = $1 AND customer_id = $2";
-const ADD_SQL = "INSERT INTO share_links (scope, token_key, invoice_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING token_key";
+/** A scope holds at most this many links: the insert adds none past it (the answer is then the busy page). */
+export const MAX_LINKS_PER_SCOPE = 500;
+export const ADD_SQL = `INSERT INTO share_links (scope, token_key, invoice_id)
+SELECT $1::varchar, $2::text, $3::int WHERE (SELECT count(*) FROM share_links WHERE scope = $1::varchar) < ${MAX_LINKS_PER_SCOPE}
+ON CONFLICT DO NOTHING RETURNING token_key`;
 const OPEN_SQL = `SELECT i.number, i.description, i.amount_sek, i.status, i.issued, c.full_name
   FROM share_links s JOIN invoices i ON i.id = s.invoice_id JOIN customers c ON c.id = i.customer_id
  WHERE s.scope = $1 AND s.token_key = $2 AND ($3::int IS NULL OR s.created > now() - make_interval(days => $3::int))`;

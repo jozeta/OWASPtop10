@@ -12,7 +12,7 @@ import { CHECK_SQL, DUMMY_HASH } from "../account.ts";
 import { traceSql } from "../trace.ts";
 import type { PortalDeps } from "../variants/index.ts";
 import { INVOICES_SHOWN, day } from "../views.ts";
-import { baseOf, readCookie } from "./http.ts";
+import { baseOf, ownOriginOrNone, readCookie } from "./http.ts";
 import { tryItPage } from "./try-it.ts";
 
 export interface Claims {
@@ -79,6 +79,8 @@ export function tokenApi(deps: PortalDeps, scheme: TokenScheme, opts: { cookie?:
       return null;
     }
     if (!claims || typeof claims.sub !== "string") return null;
+    // Expiry is the plumbing's check, whatever the mode's verify accepted: a token past its exp (or with none) is refused.
+    if (typeof claims.exp !== "number" || !(claims.exp > Date.now() / 1000)) return null;
     traceSql(deps, CUSTOMER_SQL, [claims.sub]);
     const { rows } = await db.query<{ id: number }>(CUSTOMER_SQL, [claims.sub]);
     return rows[0] ? { claims, id: rows[0].id } : null;
@@ -108,6 +110,7 @@ export function tokenApi(deps: PortalDeps, scheme: TokenScheme, opts: { cookie?:
 
   if (cookieMode) {
     router.post("/api/v2/session", async (req, res) => {
+      if (!ownOriginOrNone(req)) return send(res, 403, { error: "forbidden" });
       const claims = await signIn(req);
       if (!claims) return send(res, 401, { error: "invalid credentials" });
       const token = await scheme.issue(claims);
@@ -115,7 +118,8 @@ export function tokenApi(deps: PortalDeps, scheme: TokenScheme, opts: { cookie?:
       res.cookie(APP_COOKIE, token, { path: `${base}/`, httpOnly: true, sameSite: "strict", maxAge: TOKEN_TTL_SECONDS * 1000 });
       send(res, 200, { ok: true, sub: claims.sub });
     });
-    router.post("/api/v2/logout", (_req, res) => {
+    router.post("/api/v2/logout", (req, res) => {
+      if (!ownOriginOrNone(req)) return send(res, 403, { error: "forbidden" });
       res.clearCookie(APP_COOKIE, { path: `${base}/`, httpOnly: true, sameSite: "strict" });
       send(res, 200, { ok: true });
     });
@@ -138,11 +142,12 @@ export function tokenApi(deps: PortalDeps, scheme: TokenScheme, opts: { cookie?:
     send(res, 200, { customers: rows.map((r) => ({ username: r.username, name: r.full_name, email: r.email })) });
   });
 
-  // A body that is not valid JSON (or too large) is a 400, never a 500.
+  // A body that is not valid JSON (or too large) keeps its client-error status (400, 413); anything without one is a 500.
   router.use("/api/v2", (err: unknown, _req: Request, res: Response, next: (e?: unknown) => void) => {
     if (res.headersSent) return next(err);
-    const status = typeof (err as { status?: unknown })?.status === "number" ? (err as { status: number }).status : 400;
-    send(res, status >= 400 && status < 500 ? status : 400, { error: "bad request" });
+    const status = (err as { status?: unknown } | null)?.status;
+    if (typeof status === "number" && status >= 400 && status < 500) return send(res, status, { error: "bad request" });
+    send(res, 500, { error: "server error" });
   });
 
   router.use(tryItPage(deps, { session: cookieMode }));

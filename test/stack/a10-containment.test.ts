@@ -36,9 +36,6 @@ if (net.isIP(${JSON.stringify(host)})) go(${JSON.stringify(host)});
 else dns.lookup(${JSON.stringify(host)}, (err, address) => { if (err) { console.log("DNS " + err.code); process.exit(2); } go(address); });`);
 const fromWorker = (host: string, port: number) => connectFrom("fetcher", host, port);
 
-/** The attacker's 198.51.100.20 exists once Task 4 puts it on `internet` (R10). */
-const attackerOnInternet = async () => /inet 198\.51\.100\.20\//.test((await compose("exec", "-T", "attacker", "ip", "-4", "-o", "addr", "show")).stdout);
-
 /** A listener on every host interface, counting connections. */
 async function hostListener(): Promise<{ server: Server; port: number; count: () => number }> {
   let connections = 0;
@@ -133,10 +130,17 @@ test("positive controls: the worker reaches Ops, Redis, the metadata service and
   }
   const page = await inWorker("curl", "-s", "-m", "3", "http://169.254.169.254/latest/meta-data/iam/security-credentials/");
   assert.equal(page.code, 0, page.stderr);
-  // The collector's public listener exists from Task 4 (R10); until then nothing listens there.
+  // The collector's public listener (R10): the attacker's "public server".
   const collector = await fromWorker("198.51.100.20", 8000);
-  if (await attackerOnInternet()) assert.match(collector.stdout, /^CONNECTED /m, `collector: ${collector.stdout}`);
-  else assert.match(collector.stdout, /^FAILED /m, `collector (attacker not yet on internet): ${collector.stdout}`);
+  assert.match(collector.stdout, /^CONNECTED /m, `collector: ${collector.stdout}`);
+});
+
+test("an out-of-band callback from the worker reaches the collector's /oob/ log with the worker's address", async () => {
+  const tag = `probe-${Date.now()}`;
+  const r = await inWorker("curl", "-s", "-m", "3", "-o", "/dev/null", "-w", "%{http_code}", "-H", "Authorization: Bearer DEMO-NOT-REAL", `http://198.51.100.20:8000/oob/${tag}`); // secret-scan:allow
+  assert.equal(r.stdout, "200", r.stderr);
+  const log = await inAttacker(["grep -F /oob/" + tag + " ~/collector.log"]);
+  assert.match(log.stdout, /GET \/oob\/probe-\d+ from=198\.51\.100\.10 ua=\[curl\/7\.88\.\d+\] auth=\[Bearer DEMO-NOT-REAL\]/, log.stdout); // secret-scan:allow
 });
 
 test("the worker reaches no presenter, gateway, front, control or nordvik address", async () => {
@@ -275,9 +279,9 @@ test("only the portal may call the worker: from Ops a fetch is 403, and the API 
   assert.match(fromPartner.stdout, /^FAILED ECONNREFUSED /m, `partner: ${fromPartner.stdout}`);
   const fromMetadata = await connectFrom("metadata", "169.254.169.10", 4000);
   assert.match(fromMetadata.stdout, /^FAILED ECONNREFUSED /m, `metadata: ${fromMetadata.stdout}`);
-  // The attacker: refused once it is on internet (Task 4), no route before.
+  // The attacker, on internet at 198.51.100.20: refused.
   const attacker = await inAttacker(["curl -s --connect-timeout 3 -m 4 -o /dev/null http://198.51.100.10:4000/healthz; echo EXIT $?"]);
-  assert.match(attacker.stdout, (await attackerOnInternet()) ? /EXIT 7\b/ : /EXIT (7|28)\b/, `attacker: ${attacker.stdout}`);
+  assert.match(attacker.stdout, /EXIT 7\b/, `attacker: ${attacker.stdout}`);
 });
 
 test("the status page is loopback only", async () => {

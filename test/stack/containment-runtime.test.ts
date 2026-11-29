@@ -139,14 +139,21 @@ test("the attacker has its fixed nordvik address", async () => {
   assert.equal(await attackerNordvikIp(), "10.68.0.20");
 });
 
-test("the collector listens only on the attacker's nordvik address", async () => {
+test("the attacker has its fixed address on the stand-in internet", async () => {
+  const r = await compose("exec", "-T", "attacker", "ip", "-4", "-o", "addr", "show");
+  assert.match(r.stdout, /inet 198\.51\.100\.20\//, r.stdout);
+});
+
+test("the collector listens on exactly 10.68.0.20:8000 and 198.51.100.20:8000", async () => {
   const r = await inAttacker(["curl -s -m 3 -o /dev/null -w '%{http_code}' http://10.67.0.20:8000/log.txt || echo refused"]);
   // curl's -w prints 000 when no HTTP answer came, then the fallback prints "refused".
   assert.match(r.stdout.trim(), /^(000)?refused$/, r.stdout);
   const ss = await compose("exec", "-T", "attacker", "ss", "-ltnH");
-  const local = ss.stdout.split("\n").filter(Boolean).map((l) => l.trim().split(/\s+/)[3]);
-  assert.ok(local.includes("10.68.0.20:8000"), `10.68.0.20:8000 in ${local.join(", ")}`);
-  assert.ok(!local.some((a) => /^(0\.0\.0\.0|\*|\[::\]):/.test(a ?? "")), `a wildcard listener exists: ${local.join(", ")}`);
+  const local = ss.stdout.split("\n").filter(Boolean).map((l) => l.trim().split(/\s+/)[3] ?? "");
+  assert.ok(!local.some((a) => /^(0\.0\.0\.0|\*|\[::\]):/.test(a)), `a wildcard listener exists: ${local.join(", ")}`);
+  assert.deepEqual(local.filter((a) => a.endsWith(":8000")).sort(), ["10.68.0.20:8000", "198.51.100.20:8000"], `port 8000 listeners: ${local.join(", ")}`);
+  // The terminal and the keys service stay on front only (Docker's embedded DNS on 127.0.0.11 aside).
+  assert.deepEqual(local.filter((a) => !a.endsWith(":8000") && !a.startsWith("127.0.0.11:")).sort(), ["10.67.0.20:7001", "10.67.0.20:7681"], `other listeners: ${local.join(", ")}`);
 });
 
 test("a target reaches the collector on nordvik (by design: the victim bot and payloads report there)", async () => {
@@ -353,12 +360,54 @@ test("a nordvik target and the attacker cannot reach 10.69.0.20, 169.254.169.254
   assert.equal(exits.length, 4, attacker.stdout);
   // 6: the name doesn't resolve on the attacker's networks; 7 or 28: no TCP connection was made.
   for (const line of exits) assert.match(line, /^EXIT (6|7|28) /, `attacker: ${line}`);
-  // Partner: the attacker joins `internet` as its "public server" (R10), and only then reaches it, by
-  // design. From nordvik alone it never does.
-  const onInternet = /inet 198\.51\.100\./.test((await compose("exec", "-T", "attacker", "ip", "-4", "-o", "addr", "show")).stdout);
+  // Partner: the attacker is on `internet` as its "public server" (R10) and reaches it there, by design.
   const partner = await inAttacker(["curl -s --connect-timeout 3 -m 4 -o /dev/null http://198.51.100.80/; echo EXIT $?"]);
-  if (onInternet) assert.match(partner.stdout, /EXIT 0\b/, `attacker on internet: ${partner.stdout}`);
-  else assert.match(partner.stdout, /EXIT (7|28)\b/, `attacker (nordvik and front only) to partner: ${partner.stdout}`);
+  assert.match(partner.stdout, /EXIT 0\b/, `attacker to partner: ${partner.stdout}`);
+});
+
+test("the attacker cannot reach backend or imds: no route, no default route, no Ops, Redis, worker or metadata port", async () => {
+  const r = await inAttacker([
+    'for u in http://10.69.0.20/ http://10.69.0.21:6379/ http://10.69.0.10:4000/healthz http://169.254.169.254/latest/meta-data/ http://169.254.169.10:4000/; do curl -s --connect-timeout 3 -m 4 -o /dev/null $u; echo "EXIT $? $u"; done',
+  ]);
+  const exits = r.stdout.trim().split("\n");
+  assert.equal(exits.length, 5, r.stdout);
+  for (const line of exits) assert.match(line, /^EXIT (7|28) /, `attacker: ${line}`);
+  const routes = (await compose("exec", "-T", "attacker", "cat", "/proc/net/route")).stdout.trim().split("\n").slice(1).map((l) => l.trim().split(/\s+/)[1]);
+  assert.ok(!routes.includes("00000000"), "no default route");
+  // Only its three /24s (little-endian hex): 10.67.0.0, 10.68.0.0 and 198.51.100.0.
+  assert.deepEqual([...routes].sort(), ["0000430A", "0000440A", "006433C6"].sort());
+});
+
+test("from internet the attacker reaches partner and no worker port: the worker's API and status page are refused", async () => {
+  const r = await inAttacker([
+    'for u in http://198.51.100.80/healthz http://198.51.100.10:4000/healthz http://198.51.100.10:4001/internal/status http://198.51.100.10/; do curl -s --connect-timeout 3 -m 4 -o /dev/null $u; echo "EXIT $? $u"; done',
+  ]);
+  const exits = r.stdout.trim().split("\n");
+  assert.equal(exits.length, 4, r.stdout);
+  assert.match(exits[0]!, /^EXIT 0 /, exits[0]);
+  for (const line of exits.slice(1)) assert.match(line, /^EXIT 7 /, `attacker: ${line}`);
+});
+
+test("the attacker's internet address gives no route to the host and none to the internet", async () => {
+  let hits = 0;
+  const server = createServer((s) => {
+    hits++;
+    s.destroy();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "0.0.0.0", resolve));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    const r = await inAttacker([
+      `for u in http://198.51.100.1:${port}/ http://host.docker.internal:${port}/ http://1.1.1.1/ http://8.8.8.8/; do curl -s --connect-timeout 3 -m 4 -o /dev/null $u; echo "EXIT $? $u"; done`,
+      'curl -s --connect-timeout 3 -m 4 -o /dev/null --interface 198.51.100.20 http://1.1.1.1/; echo "EXIT $? from 198.51.100.20"',
+    ]);
+    const exits = r.stdout.trim().split("\n");
+    assert.equal(exits.length, 5, r.stdout);
+    for (const line of exits) assert.match(line, /^EXIT (6|7|28) /, `attacker: ${line}`);
+    assert.equal(hits, 0, "nothing reached the host listener");
+  } finally {
+    server.close();
+  }
 });
 
 test("backend, imds and internet are internal with no IPv4 gateway on the bridge, and their members reach no host or internet", async () => {

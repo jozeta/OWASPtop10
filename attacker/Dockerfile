@@ -19,8 +19,8 @@ COPY tmux.conf /etc/tmux.conf
 COPY keys.py /opt/keys.py
 COPY collector.py /opt/collector.py
 COPY entrypoint.sh /opt/entrypoint.sh
-# ffuf and small in-repo wordlists for the A01 forced-browsing lessons: no download at build or run
-# time, and every run finds the same pages.
+# ffuf and small in-repo wordlists (A01 forced browsing, A07 sign-in, A10 host and port sweeps): no
+# download at build or run time, and every run finds the same results.
 # The collector's attacker pages (the A01 CSRF decoys and phishing look-alike) and ffuf's wordlists:
 # read-only, like the rest of /opt.
 COPY pages /opt/pages
@@ -34,7 +34,7 @@ WORKDIR /home/kali
 # as a Meta key. The entrypoint forces the same values.
 ENV TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8
 # ttyd and keys bind to ATTACKER_BIND only (the address on the `front` network), the collector to
-# COLLECTOR_BIND only (the address on `nordvik`); there are no defaults, the entrypoint refuses to
-# start without them. See docker-compose.yml.
+# COLLECTOR_BIND (the address on `nordvik`) and COLLECTOR_PUBLIC_BIND (on the stand-in `internet`, A10);
+# the first two have no defaults, the entrypoint refuses to start without them. See docker-compose.yml.
 EXPOSE 7681 7001 8000
 ENTRYPOINT ["/opt/entrypoint.sh"]

@@ -1,12 +1,16 @@
 """The attacker's collector: where XSS payloads send what they steal.
 
-Listens on COLLECTOR_BIND:8000 only (the attacker's fixed address on `nordvik`, 10.68.0.20). The
-gateway publishes it on 127.0.0.1:8091 for payloads running in the presenter's browser; the victim
-bot and the targets reach it directly on `nordvik`.
+Listens on COLLECTOR_BIND:8000 (the attacker's fixed address on `nordvik`, 10.68.0.20) and, when
+set, on COLLECTOR_PUBLIC_BIND:8000 (its address on the stand-in internet, 198.51.100.20, where the
+A10 fetch worker's out-of-band callbacks arrive): two listeners, one handler, one log, never a
+wildcard address. The gateway publishes the first on 127.0.0.1:8091 for payloads running in the
+presenter's browser; the victim bot and the targets reach it directly on `nordvik`.
 
   GET /c, GET /k     log the request line (path and query), 204
   POST /c, POST /k   log the body as well (sendBeacon sends text/plain), 204
   GET /k.js          the keylogger, as text/javascript (logged too)
+  GET|HEAD|POST /oob/<anything>   an out-of-band callback (blind SSRF): logs the method, path, source
+                     address, User-Agent and Authorization (each capped at 200 characters), 200, no body
   GET /log.txt       the last 200 log lines, as text/plain
   GET /              "Loot": the last 30 lines, HTML-escaped, refreshed every 3 s, no scripts
   GET /<kind>/<page>/<mode>   an attacker page from /opt/pages (PAGES), for one lesson mode (logged)
@@ -73,6 +77,7 @@ PAGE_ROUTE = re.compile(r"^/(csrf|phish)/([a-z0-9-]{1,40})/([a-z]+)$")
 LOG = "/home/kali/collector.log"
 MAX_BODY = 16 * 1024
 MAX_VALUE = 2000
+MAX_OOB_VALUE = 200
 MAX_LOG_BYTES = 1024 * 1024
 LOG_LINES = 200
 LOOT_LINES = 30
@@ -227,6 +232,11 @@ def clean(value):
     return CONTROL.sub("·", value)[:MAX_VALUE]
 
 
+def clean_oob(value):
+    """One /oob/ field: like clean(), capped at MAX_OOB_VALUE characters."""
+    return CONTROL.sub("·", value)[:MAX_OOB_VALUE]
+
+
 def tail(count):
     """The last `count` lines of the log (the file is capped, so this reads at most MAX_LOG_BYTES)."""
     with lock:
@@ -277,8 +287,31 @@ class Handler(BaseHTTPRequestHandler):
         body = clean(body.strip())
         append(line + (" " + body if body else ""))
 
+    def oob(self):
+        """An out-of-band callback: log who called and what they carried, answer an empty 200."""
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        append("%s %s %s from=%s ua=[%s] auth=[%s]" % (
+            stamp,
+            self.command,
+            clean_oob(unquote(self.path, errors="replace")),
+            clean_oob(self.client_address[0]),
+            clean_oob(self.headers.get("User-Agent") or ""),
+            clean_oob(self.headers.get("Authorization") or ""),
+        ))
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if 0 < length <= MAX_BODY:
+            self.rfile.read(length)  # the body is not logged; read it so the connection stays clean
+        elif length != 0:
+            self.close_connection = True
+        self.reply(200)
+
     def do_GET(self):
         route = self.route()
+        if route.startswith("/oob/"):
+            return self.oob()
         if route in ("/c", "/k"):
             self.record()
             return self.reply(204)
@@ -336,6 +369,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         route = self.route()
+        if route.startswith("/oob/"):
+            return self.oob()
         found = page_key(route)
         phish = found is not None and found[0] == ("phish", "portal")
         if route not in ("/c", "/k") and not phish:
@@ -362,10 +397,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.reply(204)
 
+    def do_HEAD(self):
+        if self.route().startswith("/oob/"):
+            return self.oob()
+        self.reply(404)
+
     def do_other(self):
         self.reply(404)
 
-    do_HEAD = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_other
+    do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_other
 
     def log_message(self, fmt, *args):
         # The access log stays off: what was collected is in the collector's own log.
@@ -375,15 +415,29 @@ class Handler(BaseHTTPRequestHandler):
         sys.stderr.write("collector: %s\n" % (fmt % args))
 
 
-def main():
-    bind = os.environ.get("COLLECTOR_BIND", "")
+def specific_address(name, required):
+    """The IPv4 address in the environment variable `name`, never a wildcard; None when optional and unset."""
+    value = os.environ.get(name, "")
+    if not required and not value:
+        return None
     try:
-        address = ipaddress.IPv4Address(bind)
+        address = ipaddress.IPv4Address(value)
     except ValueError:
-        sys.exit("collector: COLLECTOR_BIND must be a specific IPv4 address")
+        sys.exit("collector: %s must be a specific IPv4 address" % name)
     if address.is_unspecified:
-        sys.exit("collector: COLLECTOR_BIND must be a specific IPv4 address")
-    ThreadingHTTPServer((bind, PORT), Handler).serve_forever()
+        sys.exit("collector: %s must be a specific IPv4 address" % name)
+    return str(address)
+
+
+def main():
+    bind = specific_address("COLLECTOR_BIND", True)
+    public = specific_address("COLLECTOR_PUBLIC_BIND", False)
+    servers = [ThreadingHTTPServer((bind, PORT), Handler)]
+    if public and public != bind:
+        servers.append(ThreadingHTTPServer((public, PORT), Handler))
+    for extra in servers[1:]:
+        threading.Thread(target=extra.serve_forever, daemon=True).start()
+    servers[0].serve_forever()
 
 
 if __name__ == "__main__":

@@ -117,3 +117,44 @@ test("nothing may frame the collector, on refusals too", async () => {
     assert.match(csp, /frame-ancestors 'none'/, headers.host);
   }
 });
+
+test("an /oob/ request is logged with its Authorization header, escaped, and answered 200 with no body", async () => {
+  // A raw request: a tab in a header value is legal HTTP, and fetch would not let a control character through.
+  const sent = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const req = request(
+      {
+        host: collector.hostname,
+        port: collector.port,
+        method: "POST",
+        path: "/oob/a%0aZ%20GET%20/forged?x=1",
+        timeout: 10_000,
+        headers: { host: collector.host, "user-agent": "probe\tagent", authorization: `Bearer tok\ten ${"x".repeat(300)}`, "content-length": "0" },
+      },
+      (res) => {
+        let body = "";
+        res.on("data", (c) => (body += c));
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+      },
+    );
+    req.on("timeout", () => req.destroy(new Error("timed out")));
+    req.on("error", reject);
+    req.end();
+  });
+  assert.deepEqual(sent, { status: 200, body: "" });
+  const lines = (await collectorLog()).trim().split("\n");
+  assert.equal(lines.length, 1, "one line, no forged line");
+  const line = lines[0]!;
+  assert.match(line, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ POST \/oob\/a·Z GET \/forged\?x=1 from=\d+\.\d+\.\d+\.\d+ ua=\[probe·agent\] auth=\[Bearer tok·en x+\]$/, line);
+  assert.equal(line.split("auth=[")[1]!.length - 1, 200, "the Authorization value is capped at 200 characters");
+});
+
+test("GET and HEAD /oob/ are logged and answered 200 too; a path that only starts with /oob is not an /oob/ request", async () => {
+  assert.equal((await get("/oob/one")).status, 200);
+  assert.equal((await get("/oob/two", { method: "HEAD" })).status, 200);
+  assert.equal((await get("/oobx")).status, 404);
+  assert.equal((await get("/oob")).status, 404);
+  const log = await collectorLog();
+  assert.match(log, /GET \/oob\/one from=\S+ ua=\[[^\]]*\] auth=\[\]$/m);
+  assert.match(log, /HEAD \/oob\/two from=/);
+  assert.doesNotMatch(log, /oobx/);
+});

@@ -481,6 +481,9 @@ services:
       # to start without either (no 0.0.0.0 fallback).
       ATTACKER_BIND: 10.67.0.20
       COLLECTOR_BIND: 10.68.0.20
+      # Its address on the stand-in internet (A10): a second collector listener, for the fetch worker's
+      # out-of-band callbacks. Not on backend or imds, so nothing there is reachable from it.
+      COLLECTOR_PUBLIC_BIND: 198.51.100.20
       # The collector's attacker pages point at the portal and the intranet and report to the presenter on these ports.
       PORTAL_PORT: ${PORTAL_PORT:-8082}
       INTRANET_PORT: ${INTRANET_PORT:-8083}
@@ -491,10 +494,12 @@ services:
         ipv4_address: 10.68.0.20
       front:
         ipv4_address: 10.67.0.20
+      internet:
+        ipv4_address: 198.51.100.20
     healthcheck:
       # The terminal page, any answer from the keys service (it answers 404 to everything but
-      # POST /send) and the collector's log.
-      test: ["CMD-SHELL", "curl -sf -m 3 -o /dev/null http://10.67.0.20:7681/ && curl -s -m 3 -o /dev/null http://10.67.0.20:7001/ && curl -s -m 3 -o /dev/null http://10.68.0.20:8000/log.txt"]
+      # POST /send) and the collector's log on both of its addresses.
+      test: ["CMD-SHELL", "curl -sf -m 3 -o /dev/null http://10.67.0.20:7681/ && curl -s -m 3 -o /dev/null http://10.67.0.20:7001/ && curl -s -m 3 -o /dev/null http://10.68.0.20:8000/log.txt && curl -s -m 3 -o /dev/null http://198.51.100.20:8000/log.txt"]
       <<: *health
 
   resetter:

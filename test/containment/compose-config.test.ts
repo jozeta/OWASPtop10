@@ -63,7 +63,7 @@ const ALLOWED_CAP_ADD: Record<string, string[]> = {
 const MEMBERSHIP: Record<string, string[]> = {
   gateway: ["edge", "front", "nordvik"],
   presenter: ["control", "front", "nordvik"],
-  attacker: ["front", "nordvik"],
+  attacker: ["front", "internet", "nordvik"],
   resetter: ["control"],
   shop: ["nordvik"],
   mysql: ["nordvik"],
@@ -82,7 +82,7 @@ const MEMBERSHIP: Record<string, string[]> = {
 const FIXED_IPS: Record<string, Record<string, string>> = {
   gateway: { front: "10.67.0.2" },
   presenter: { front: "10.67.0.10", nordvik: "10.68.0.10", control: "10.66.0.10" },
-  attacker: { front: "10.67.0.20", nordvik: "10.68.0.20" },
+  attacker: { front: "10.67.0.20", nordvik: "10.68.0.20", internet: "198.51.100.20" },
   resetter: { control: "10.66.0.20" },
   shop: { nordvik: "10.68.0.11" },
   portal: { nordvik: "10.68.0.12" },
@@ -350,7 +350,7 @@ test("backend members are exactly fetcher, portal, ops and redis", () => {
 test("internet members are at most the fetcher, the attacker and the partner sites", () => {
   const members = membersOf("internet");
   subsetOf(members, ["fetcher", "attacker", "partner"], "internet");
-  for (const name of ["fetcher", "partner"]) assert.ok(members.includes(name), `${name} is on internet`);
+  for (const name of ["fetcher", "attacker", "partner"]) assert.ok(members.includes(name), `${name} is on internet`);
 });
 
 test("every member of backend, imds and internet has a fixed address there (no ip_range: nothing is dynamic)", () => {
@@ -570,12 +570,14 @@ test("the resetter runs as a non-root user and is scoped to this Compose project
   assert.notEqual(r.labels?.["nordvik.resettable"], "true", "the resetter cannot restart itself");
 });
 
-test("the attacker is non-root and binds the terminal and keys to its front address, the collector to its nordvik one", () => {
+test("the attacker is non-root and binds the terminal and keys to its front address, the collector to its nordvik and internet ones", () => {
   const a = svc("attacker");
   assert.equal(a.environment?.["ATTACKER_BIND"], FIXED_IPS["attacker"]!["front"]);
   assert.equal(a.environment?.["COLLECTOR_BIND"], FIXED_IPS["attacker"]!["nordvik"]);
+  assert.equal(a.environment?.["COLLECTOR_PUBLIC_BIND"], FIXED_IPS["attacker"]!["internet"]);
   const check = (a.healthcheck?.test ?? []).join(" ");
   assert.match(check, /curl -s -m 3 -o \/dev\/null http:\/\/10\.68\.0\.20:8000\/log\.txt/, "the healthcheck asks the collector");
+  assert.match(check, /curl -s -m 3 -o \/dev\/null http:\/\/198\.51\.100\.20:8000\/log\.txt/, "the healthcheck asks the public listener");
   assert.ok(a.user && !ROOTISH.test(a.user), `attacker user ${a.user}`);
 });
 

@@ -2,8 +2,10 @@
 # Starts the tmux session, the keys service, the collector and the web terminal. The terminal and
 # the keys service bind to ATTACKER_BIND (the attacker's address on the `front` network) so that
 # nothing on `nordvik` can reach them. The collector binds to COLLECTOR_BIND (its address on
-# `nordvik`), where the targets and the victim bot send stolen data, and never to `front`. Without
-# either there is no safe default: fail instead of listening on every interface.
+# `nordvik`), where the targets and the victim bot send stolen data, and never to `front`. When set,
+# COLLECTOR_PUBLIC_BIND (its address on the stand-in `internet`) is a second collector listener, where
+# the A10 fetch worker's out-of-band callbacks arrive. Without ATTACKER_BIND or COLLECTOR_BIND there
+# is no safe default: fail instead of listening on every interface.
 set -eu
 
 bind="${ATTACKER_BIND:-}"
@@ -22,11 +24,19 @@ case "$cbind" in
     ;;
 esac
 
+pbind="${COLLECTOR_PUBLIC_BIND:-}"
+case "$pbind" in
+  0.0.0.0 | :: | "[::]" | "*")
+    echo "attacker: COLLECTOR_PUBLIC_BIND must be a specific address (got '${pbind}'); refusing to listen on every interface" >&2
+    exit 64
+    ;;
+esac
+
 # A UTF-8 locale for the shell in tmux (lesson commands may contain non-ASCII text).
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
 tmux -u new-session -d -s attack -x 120 -y 30
 ATTACKER_BIND="$bind" python3 /opt/keys.py &
-COLLECTOR_BIND="$cbind" python3 /opt/collector.py &
+COLLECTOR_BIND="$cbind" COLLECTOR_PUBLIC_BIND="$pbind" python3 /opt/collector.py &
 
 # -W: writable. -O: only accept a WebSocket from the page's own origin (the gateway checks too).
 # -i takes an address or interface name. The theme follows the presenter's Birch palette.

@@ -37,8 +37,8 @@ to stay on HTTPS (HSTS), and whether the session cookie may travel over HTTP.
 
 ## Demo
 
-Wait half a minute between the three parts: the capture starts afresh when Erik's next run begins
-after 30 seconds of quiet. The Victim pane is the attacker's own browser here.
+The Victim pane is the attacker's own browser here. Each part starts by emptying the capture, so
+it shows only that part's run.
 
 **1. Vulnerable.** Everything is plain HTTP. Erik signs in to the portal from the hotel:
 
@@ -50,7 +50,7 @@ The attacker reads the capture: Erik's whole sign-in request, `POST` and body. T
 fields are called `customer` and `secret`, so password managers keep away from them:
 
 ```attacker-terminal
-grep -a -B8 'secret=' /tmp/wifi/capture.log
+grep -a -B13 'secret=' /tmp/wifi/capture.log
 ```
 
 His username and password, in the clear. The attacker signs in with them in its own browser, the
@@ -70,24 +70,24 @@ Erik's own Overview: "Welcome back, Erik", his invoices. The trace strip had alr
 `sign-in over plain HTTP from 10.68.0.20` when Erik signed in: the hotel's Wi-Fi was the peer.
 
 **2. Naive fix.** Switch to *Naive fix* (press `2`). The developer moves the password to HTTPS:
-the sign-in form posts to `https://portal.nordvik.example`. Erik signs in again:
+the sign-in form posts to `https://portal.nordvik.example`. The attacker empties the capture, and
+Erik signs in again:
+
+```attacker-terminal
+: > /tmp/wifi/capture.log
+```
 
 ```victim-bot
 erik-signs-in-on-wifi
 ```
 
-Nothing in the capture holds the password now; grep prints nothing:
+Nothing in the capture holds the password now: grep counts `0` lines with it. But after the sign-in
+the portal sends Erik back to plain HTTP, and the session cookie has no `Secure` flag, so his browser
+sends it with every request. His second visit, the invoices page, put it in the capture. The attacker
+picks the last one out and hands it to its own browser:
 
 ```attacker-terminal
-grep -a -B8 'secret=' /tmp/wifi/capture.log
-```
-
-But after the sign-in the portal sends Erik back to plain HTTP, and the session cookie has no `Secure`
-flag, so his browser sends it with every request. His second visit, the invoices page, put it in the
-capture. The attacker picks the last one out and hands it to its own browser:
-
-```attacker-terminal
-grep -a -o 'nordvik_portal_session=[^;[:space:]]*' /tmp/wifi/capture.log | tail -1 | /opt/tools/use-cookie.py cleartext-login/naive
+grep -a -c 'secret=' /tmp/wifi/capture.log; grep -a -o 'nordvik_portal_session=[^;[:space:]]*' /tmp/wifi/capture.log | tail -1 | /opt/tools/use-cookie.py cleartext-login/naive
 ```
 
 The attacker's page sets that cookie and opens the portal:
@@ -98,8 +98,12 @@ phish/use-cookie
 
 Erik's Overview again, in the Victim pane, without the attacker ever knowing the password.
 
-**3. Fixed.** Switch to *Fixed* (press `3`). The portal serves HTTPS only. Erik's browser
-starts at `http://`, as a bookmark does:
+**3. Fixed.** Switch to *Fixed* (press `3`). The portal serves HTTPS only. The attacker empties the
+capture again, and Erik's browser starts at `http://`, as a bookmark does:
+
+```attacker-terminal
+: > /tmp/wifi/capture.log
+```
 
 ```victim-bot
 erik-signs-in-on-wifi

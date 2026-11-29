@@ -14,7 +14,9 @@ const PASSWORD = "lingonberry-2021"; // secret-scan:allow
 const SESSION = "nordvik_portal_session";
 const WIFI = "http://portal.nordvik.example";
 
-const GREP = "grep -a -B8 'secret=' /tmp/wifi/capture.log";
+const GREP = "grep -a -B13 'secret=' /tmp/wifi/capture.log";
+const CLEAR = ": > /tmp/wifi/capture.log";
+const NAIVE_COUNT = "grep -a -c 'secret=' /tmp/wifi/capture.log";
 const COOKIE_GREP = "grep -a -o 'nordvik_portal_session=[^;[:space:]]*' /tmp/wifi/capture.log | tail -1";
 const COUNT = "grep -a -c 'secret=\\|nordvik_portal_session=' /tmp/wifi/capture.log; grep -a -m1 -A2 'CONNECT, encrypted' /tmp/wifi/capture.log";
 
@@ -37,7 +39,7 @@ const via = (mode: Mode, path: string) => `${a02Base(ID, mode)}${path}`;
 
 test("the lesson's fences are the ones these tests replay", async () => {
   assert.deepEqual(await demoFences(LESSON, "victim-bot"), ["erik-signs-in-on-wifi", "erik-signs-in-on-wifi", "erik-signs-in-on-wifi"]);
-  assert.deepEqual(await demoFences(LESSON, "attacker-terminal"), [GREP, GREP, `${COOKIE_GREP} | /opt/tools/use-cookie.py cleartext-login/naive`, COUNT]);
+  assert.deepEqual(await demoFences(LESSON, "attacker-terminal"), [GREP, CLEAR, `${NAIVE_COUNT}; ${COOKIE_GREP} | /opt/tools/use-cookie.py cleartext-login/naive`, CLEAR, COUNT]);
   assert.deepEqual(await demoFences(LESSON, "victim"), ["erik.lund", PASSWORD]);
   assert.deepEqual(await demoFences(LESSON, "attacker-web"), ["phish/use-cookie"]);
 });
@@ -48,7 +50,7 @@ test("vulnerable: Erik's plain POST crosses the Wi-Fi with his password, and the
   assert.equal(run.ok, true, run.text);
   const g = await attacker(GREP);
   assert.equal(g.code, 0, g.err);
-  assert.match(g.out, new RegExp(`POST /v/${ID}/vulnerable/login HTTP/1\\.1`), "the whole request is in view");
+  assert.match(g.out, new RegExp(`POST http://portal\\.nordvik\\.example/v/${ID}/vulnerable/login HTTP/1\\.1`), "the whole request is in view");
   assert.match(g.out, new RegExp(`customer=erik\\.lund&secret=${PASSWORD}`));
   // The attacker's own browser (the Victim pane): the sniffed password opens Erik's Overview.
   const cookie = (await postForm(via("vulnerable", "login"), { customer: "erik.lund", secret: PASSWORD })).setCookies[0]!.split(";")[0]!;
@@ -59,13 +61,11 @@ test("vulnerable: Erik's plain POST crosses the Wi-Fi with his password, and the
 test("naive: the form went over HTTPS, so the password grep finds nothing; the cookie is in the capture and opens Erik's Overview", async () => {
   const run = await erikRuns("naive", 1);
   assert.equal(run.ok, true, run.text);
-  const g = await attacker(GREP);
-  assert.equal(g.code, 1, "grep finds nothing");
-  assert.equal(g.out, "");
   assert.doesNotMatch(await capture(), new RegExp(PASSWORD));
-  // The attacker takes the cookie from the capture, as the lesson's fence does.
-  const c = await attacker(`${COOKIE_GREP} | /opt/tools/use-cookie.py cleartext-login/naive`);
+  // The attacker counts the password lines (none), then takes the cookie from the capture, as the lesson's fence does.
+  const c = await attacker(`${NAIVE_COUNT}; ${COOKIE_GREP} | /opt/tools/use-cookie.py cleartext-login/naive`);
   assert.equal(c.code, 0, c.err);
+  assert.equal(c.out.split("\n")[0], "0");
   const page = await fetch(`${ORIGINS.collector}/phish/use-cookie/naive`, { redirect: "manual" });
   assert.equal(page.status, 303);
   const set = page.headers.getSetCookie()[0]!;
@@ -95,7 +95,7 @@ test("fixed: the run succeeds and the capture holds no password and no cookie, o
   assert.match(rest.join("\n"), /\(CONNECT, encrypted\)/);
   const cap = await capture();
   assert.doesNotMatch(cap, new RegExp(PASSWORD));
-  assert.match(cap, new RegExp(`GET /v/${ID}/fixed/login HTTP/1\\.1`), "the first plain request, before the redirect");
+  assert.match(cap, new RegExp(`GET http://portal\\.nordvik\\.example/v/${ID}/fixed/login HTTP/1\\.1`), "the first plain request, before the redirect");
   assert.match(cap, /HTTP\/1\.1 308/);
 });
 

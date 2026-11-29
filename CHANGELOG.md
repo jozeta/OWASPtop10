@@ -4,6 +4,11 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A10 sixth lesson: `ssrf-redirect`** (`content/A10/filter-bypass/open-redirect.md`). Naive checks the first
+  link's address properly (resolve, refuse private, loopback and link-local), but curl follows redirects, and
+  Fjallgear's forum has an open redirect (`/out?url=`), so a public, allowed link ends at the metadata service
+  and the card shows the access keys; fixed checks every hop through `safe-fetch.ts` and answers a refused hop
+  with "That link redirects to an address we do not preview." (`safe-fetch.ts` refusals now say which hop).
 - **A10 fifth lesson: `ssrf-ip-encoding`** (`content/A10/filter-bypass/`). A regular expression over the preview
   link refuses `127.`, `10.` and the other dotted private ranges, but curl reads numbers: `2130706433`,
   `0x7f000001` and `0177.0.0.1` are all `127.0.0.1` and reach the worker's loopback status page and its

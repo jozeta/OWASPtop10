@@ -523,6 +523,12 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   link text with a regular expression of dotted private ranges, which decimal, hex and octal spellings of
 #   127.0.0.1 get past. Flawed lines carry a bare "nosemgrep -- intentional demo vulnerability". fixed.ts is
 #   ordinary scanned code (two host names, 64 KiB, through safe-fetch.ts, deciding on the parsed host name).
+# - variants/ssrf-redirect/{vulnerable,naive}.ts (A10, CWE-918) are vulnerable on purpose: Vulnerable hands the link
+#   to curl unchecked (the metadata service's keys); Naive resolves and checks the first host name properly, then
+#   lets curl follow redirects, so Fjallgear's open redirect (partner.ts /out, a third party's flaw, also marked)
+#   ends at 169.254.169.254. Flawed lines carry a bare "nosemgrep -- intentional demo vulnerability". fixed.ts is
+#   ordinary scanned code (safe-fetch.ts checks every hop; its refusal result now carries `hop`, and fixed.ts
+#   gives a later hop its own text).
 #   safe-fetch.ts now drops a request's headers and body on a redirect to another origin (even an allowed one).
 #   jobs.ts keeps the worker's fetch trace lines for the portal to collect after its blind page has gone out
 #   (64 jobs, 60 s, handed over once, only to the portal).

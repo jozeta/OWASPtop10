@@ -19,10 +19,15 @@ import { fixed as ipEncodingFixed } from "./ssrf-ip-encoding/fixed.ts";
 import { naive as ipEncodingNaive } from "./ssrf-ip-encoding/naive.ts";
 import { vulnerable as ipEncodingVulnerable } from "./ssrf-ip-encoding/vulnerable.ts";
 
+import { fixed as redirectFixed } from "./ssrf-redirect/fixed.ts";
+import { naive as redirectNaive } from "./ssrf-redirect/naive.ts";
+import { vulnerable as redirectVulnerable } from "./ssrf-redirect/vulnerable.ts";
+
 export const VARIANTS: Registry = {
   "ssrf-link-preview": { vulnerable: linkPreviewVulnerable, naive: linkPreviewNaive, fixed: linkPreviewFixed },
   "ssrf-cloud-metadata": { vulnerable: cloudMetadataVulnerable, naive: cloudMetadataNaive, fixed: cloudMetadataFixed },
   "ssrf-port-scan": { vulnerable: portScanVulnerable, naive: portScanNaive, fixed: portScanFixed },
   "ssrf-blind-callback": { vulnerable: blindCallbackVulnerable, naive: blindCallbackNaive, fixed: blindCallbackFixed },
   "ssrf-ip-encoding": { vulnerable: ipEncodingVulnerable, naive: ipEncodingNaive, fixed: ipEncodingFixed },
+  "ssrf-redirect": { vulnerable: redirectVulnerable, naive: redirectNaive, fixed: redirectFixed },
 };

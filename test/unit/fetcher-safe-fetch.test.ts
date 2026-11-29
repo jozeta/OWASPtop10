@@ -281,3 +281,18 @@ test("an Authorization header goes to the allowlisted host and is dropped on a r
   await run("http://www.fjallgear.example/start", r5, { ...POLICY, request: { method: "GET", headers: { cookie: "a=b", "Proxy-Authorization": "x", Authorization: "y", accept: "*/*" } } });
   assert.deepEqual(Object.keys(r5.requests[1]!.opts.headers ?? {}).sort(), ["accept", "user-agent"]);
 });
+
+test("a refusal says which request it was: 1 for the first URL, 2 and up for a redirect's Location", async () => {
+  const first = await run("http://169.254.169.254/", rig(() => page()));
+  assert.equal(first.kind === "refused" && first.hop, 1);
+  const second = await run("http://www.fjallgear.example/out", rig((n) => (n === 1 ? redirect("http://169.254.169.254/") : page())));
+  assert.equal(second.kind === "refused" && second.hop, 2);
+  // A name that is allowed but resolves to a blocked address is refused at the hop that named it.
+  const dns: Record<string, string> = { "www.fjallgear.example": "198.51.100.80", "www.ledgerly.example": "10.69.0.20" };
+  const viaDns = await run("http://www.fjallgear.example/", rig((n) => (n === 1 ? redirect("http://www.ledgerly.example/") : page()), dns));
+  assert.equal(viaDns.kind === "refused" && viaDns.hop, 2);
+  const over = await run("http://www.fjallgear.example/", rig((n) => (n <= 4 ? redirect(`/hop${n}`) : page())));
+  assert.equal(over.kind === "refused" && over.hop, 5);
+  const bad = await run("http://www.fjallgear.example/", rig(() => redirect("http://[bad/")));
+  assert.equal(bad.kind === "refused" && bad.hop, 2);
+});

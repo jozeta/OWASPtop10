@@ -36,7 +36,8 @@ export interface SafeFetchDeps {
 
 export type SafeFetchResult =
   | { kind: "ok"; url: URL; address: string; response: { status: number; headers: Record<string, string>; body: Buffer }; ms: number; trace: TraceLine[] }
-  | { kind: "refused"; trace: TraceLine[] }
+  /** `hop` is the request that was refused: 1 is the URL the caller gave, 2 and up a redirect Location. */
+  | { kind: "refused"; hop: number; trace: TraceLine[] }
   | { kind: "failed"; error: "timeout" | "too-large" | "connect"; trace: TraceLine[] };
 
 /** A URL or header value as it goes into a trace line: no control characters, at most 120 characters. */
@@ -82,7 +83,7 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
     const why = urlRefusal(url, hosts);
     if (why) {
       note(hop === 1 ? `${why} → refused` : `${label}→ refused (${why})`);
-      return { kind: "refused", trace };
+      return { kind: "refused", hop, trace };
     }
     const left = () => budget - (Date.now() - began);
     if (left() <= 0) return { kind: "failed", error: "timeout", trace };
@@ -90,7 +91,7 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
     if (pin === "timeout") return { kind: "failed", error: "timeout", trace };
     if ("refused" in pin) {
       note(`${hop === 1 ? "" : label}${show(pin.refused)} → refused`);
-      return { kind: "refused", trace };
+      return { kind: "refused", hop, trace };
     }
     note(`${url.hostname} → ${pin.address} (pinned)`);
     const remaining = left();
@@ -116,7 +117,7 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
     }
     if (hop > maxHops) {
       note(`hop ${hop + 1} Location ${show(res.location)} → refused (more than ${maxHops} redirects)`);
-      return { kind: "refused", trace };
+      return { kind: "refused", hop: hop + 1, trace };
     }
     // 301, 302 and 303 turn a POST into a GET without its body (what every client does); 307 and 308 repeat it.
     if (request.method === "POST" && ![307, 308].includes(res.status)) request = { method: "GET" };
@@ -125,7 +126,7 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
       next = new URL(res.location, url);
     } catch {
       note(`hop ${hop + 1} Location ${show(res.location)} → refused (not a URL)`);
-      return { kind: "refused", trace };
+      return { kind: "refused", hop: hop + 1, trace };
     }
     // Whatever the caller attached (an API key, a cookie, the event body) belongs to the origin it was
     // meant for: another origin, even another allowlisted one, gets a plain GET, and so does every later hop.

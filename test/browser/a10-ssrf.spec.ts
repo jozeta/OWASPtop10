@@ -147,6 +147,31 @@ CASES.push(
   encodingCase("fixed", "allowed thread", ENC_THREAD!, { selector: ".link-card h2", text: /^Which winter boots for Abisko\?/ }),
 );
 
+// ssrf-redirect: Anna pastes the metadata link, then the forum's redirector with the same address after url=.
+// The card shows the access keys on Vulnerable and, through the redirect, on Naive; Naive refuses the direct
+// link; Fixed refuses the redirect with its own text and still previews a redirect to an allowed site.
+const REDIR = await demoFences("A10/filter-bypass/open-redirect.md", "victim");
+const [REDIR_USER, REDIR_SECRET, REDIR_VULN, REDIR_NAIVE_DIRECT, REDIR_NAIVE_OUT, REDIR_FIXED_OUT, REDIR_FIXED_LEDGERLY] = REDIR;
+const redirectCase = (mode: "vulnerable" | "naive" | "fixed", name: string, link: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
+  variant: "ssrf-redirect",
+  target: "portal",
+  mode,
+  name,
+  steps: [
+    { fill: { customer: REDIR_USER!, secret: REDIR_SECRET! }, submit: "button[type=submit]", shows: MESSAGES },
+    { fill: { message: "Hello", link }, submit: "button[type=submit]", shows },
+  ],
+  landing: shows,
+});
+const KEYS_CARD = { selector: ".link-card p.small", text: /DEMO-ACCESS-KEY-NOT-REAL/ };
+CASES.push(
+  redirectCase("vulnerable", "keys", REDIR_VULN!, KEYS_CARD),
+  redirectCase("naive", "direct", REDIR_NAIVE_DIRECT!, { selector: "p.alert", text: /^That address is not on the public internet\.$/ }),
+  redirectCase("naive", "through the redirect", REDIR_NAIVE_OUT!, KEYS_CARD),
+  redirectCase("fixed", "through the redirect", REDIR_FIXED_OUT!, { selector: "p.alert", text: /^That link redirects to an address we do not preview\.$/ }),
+  redirectCase("fixed", "allowed hop", REDIR_FIXED_LEDGERLY!, { selector: ".link-card h2", text: /^Ledgerly/ }),
+);
+
 /** The same for the not-an-image box: the key has to be visible inside the scrolling text area, not scrolled out of it. */
 const SHOWN_IN_BOX: Record<string, string> = {
   "vulnerable/credentials": "DEMO-ACCESS-KEY-NOT-REAL", // secret-scan:allow
@@ -162,6 +187,8 @@ const SHOWN_IN_SNIPPET: Record<string, string> = {
   "naive/decimal": "DEMO-LEDGERLY-API-KEY-NOT-REAL", // secret-scan:allow
   "naive/hex": "DEMO-LEDGERLY-API-KEY-NOT-REAL", // secret-scan:allow
   "naive/octal": "DEMO-LEDGERLY-API-KEY-NOT-REAL", // secret-scan:allow
+  "vulnerable/keys": "DEMO-ACCESS-KEY-NOT-REAL", // secret-scan:allow
+  "naive/through the redirect": "DEMO-ACCESS-KEY-NOT-REAL", // secret-scan:allow
 };
 
 // Stored logos, notices and the partner's logs are per mode (R11), but never rely on test order.

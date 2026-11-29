@@ -16,8 +16,15 @@ Reference only: the old ASP.NET site at
 reuse its structure: ten category cards, a table of contents, an About page). The sibling
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
-Status: 0.2.0 released, with the A01, A03 and A07 work under "Unreleased" (no version bump until the
-owner numbers the release: four A03 lessons are paused, see below). **A07 is live: 11 lessons**, on the
+Status: 0.2.0 released, with the A01, A03, A07 and A10 work under "Unreleased" (no version bump until the
+owner numbers the release: four A03 lessons are paused, see below). **A10 is live: 8 lessons** (SSRF, all
+on the portal, `content/A10/…`, orders 10 to 80): `ssrf-link-preview` (Messages: the preview reads Nordvik Ops),
+`ssrf-cloud-metadata` (Company logo: the metadata service's role keys), `ssrf-port-scan` (Webhook: the
+network's live hosts), `ssrf-blind-callback` (Import invoice: the Ledgerly key reaches the attacker's
+collector), `ssrf-ip-encoding`, `ssrf-redirect` (preview filters walked around), `ssrf-file-read`
+(`file://`) and `ssrf-gopher-redis` (Redis commands and the portal's service notice). Every fetch is made by
+the worker `targets/fetcher`, not the portal; a lesson's `source` is `fetcher/src/variants/<id>`. Stack
+tests reset with `resetA10` (`test/stack/helpers.ts`). **A07 is live: 11 lessons**, on the
 intranet `brute-force-hydra`, `password-spraying` and `session-fixation` (staff single sign-on at
 `sso/login`), and on the portal `credential-stuffing`, `user-enum-messages`, `user-enum-timing`,
 `session-logout`, `session-id-in-url`, `predictable-reset-token`, `mfa-code-brute-force` and
@@ -109,6 +116,17 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   app is mounted once at `/app`); each mode is mounted at
   `/v/<variant>/<mode>/`. The shop's lesson pages share `storefront.ts` and `account.ts`; the Club
   (`mongo.ts`) uses the MongoDB driver with the credentials as options.
+- `targets/fetcher/` (A10): Nordvik's fetch worker, the service that does the portal's previews, logo imports,
+  webhook tests and invoice imports. `src/server.ts` (API on `FETCHER_LISTEN` for `FETCHER_CLIENTS` only,
+  status page on `127.0.0.1:4001`), `curl.ts` (`runCurl`, the lab's bounds; `curlEnv` the environment
+  allowlist), `guard.ts` (blocked ranges, `resolveChecked`, pins), `safe-fetch.ts` (`safeFetch`, the one hop
+  loop every Fixed mode uses), `jobs.ts` (a blind import's trace lines, handed to the portal after the
+  response), `preview.ts`, `variants/<id>/{vulnerable,naive,fixed}.ts` registered in `variants/index.ts`. The
+  deciding code is in the mode files, so a lesson's `source` is `fetcher/src/variants/<id>`.
+- `targets/services/` (A10): one image, three stand-ins (`src/ops.ts` Nordvik Ops = the spec's `internal-api`,
+  `metadata.ts` IMDSv1-style, `partner.ts` the third parties' sites routed by `Host`) and `redis.conf`.
+  The portal's side is `targets/portal/src/ssrf/` (`features.ts` the four pages, `client.ts`, `notice.ts`,
+  `views.ts`).
 - `attacker/`: Kali image (ttyd + tmux, `keys.py` for Send to terminal, `entrypoint.sh`). ttyd runs
   a loop around `tmux new-session -A -s attack` per connection, so `exit` in the shell starts a new
   session on the same connection (no "Press ⏎ to Reconnect"); keys.py recreates the session too.
@@ -168,7 +186,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   variant's source files (A01's directories: `idor`, `privilege-escalation`, `function-level`,
   `forced-browsing`, `mass-assignment`, `path-traversal`, `csrf`, `open-redirect`; A07's: `brute-force`,
   `credential-stuffing`, `password-spraying`, `user-enumeration`, `session-management`, `password-reset`,
-  `mfa`), so a lesson can't quote code that no longer exists.
+  `mfa`; A10's: `internal-services`, `cloud-metadata`, `port-scanning`, `blind-ssrf`, `filter-bypass`,
+  `local-files`, `protocol-smuggling`), so a lesson can't quote code that no longer exists.
 - `test/unit`, `test/containment`, `test/stack`, `test/browser` (the four tiers), `test/fixtures`.
   `test/browser/a03-injection.spec.ts` is one case table for the A03 lessons after the first: each
   case plays its steps in the Victim frame, checks the landing page, and that no page needs
@@ -214,6 +233,56 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `henrik-follows-attacker-link` (a collector page that sets or fetches a session id).
   The trace intake takes `victim` events only from `10.68.0.14`.
 - `control` (internal, `10.66.0.0/24`): presenter `10.66.0.10` and resetter `10.66.0.20:7000` only.
+- **A10 networks** (R1, R2; all `internal: true`, `inhibit_ipv4`, fixed addresses, no `ip_range`):
+
+  | network | subnet | members |
+  |---|---|---|
+  | `backend` | `10.69.0.0/24` | fetcher `.10:4000`, portal `.12` (joined, not listening), ops `.20:80` (alias `admin.nordvik.internal`), redis `.21:6379` (alias `cache.nordvik.internal`) |
+  | `imds` | `169.254.169.0/24` | fetcher `.10`, metadata `169.254.169.254:80` (alias `instance-data`) |
+  | `internet` | `198.51.100.0/24` (TEST-NET-2) | fetcher `.10`, attacker `.20`, partner `.80` (aliases `www.fjallgear.example`, `www.ledgerly.example`, `hooks.ledgerly.example`, `invoices.ledgerly.example`) |
+
+  `ops` is the spec's `internal-api` (its product name is Nordvik Ops). Why the worker is off `nordvik`
+  (R1): the attacker box is on `nordvik`, so anything there would be reachable without SSRF, and the
+  presenter's trace intake (`10.68.0.10:8079`) is there too; Docker can't filter by destination without
+  `NET_ADMIN`, so the only tool is topology. The worker joins `backend`, `imds` and `internet` only, never
+  `nordvik`, `front`, `control` or `edge`, and posts no trace events: it returns its trace lines in each
+  answer and the portal posts them (`fetch` and `note` events). The attacker joins `internet`
+  (`198.51.100.20`), never `backend` or `imds`; the collector's second listener there
+  (`COLLECTOR_PUBLIC_BIND`) answers `/oob/` only, so the loot page can't be read through an SSRF, and a
+  blind lesson's callback goes to `198.51.100.20:8000` (written literally in the lessons). The portal is on
+  `backend` but does not listen there (`PORTAL_BIND`: `10.68.0.12,127.0.0.1`), so the port-scan lesson finds
+  `10.69.0.10:4000`, `10.69.0.20:80` and `10.69.0.21:6379`, not a portal port.
+- **No IP forwarding.** `net.ipv4.ip_forward: "0"` on every multi-homed container (attacker, fetcher,
+  gateway, portal, presenter); a generic static test and a runtime test enforce it for any service on more
+  than one network. No network enables IPv6.
+- **Partner and the collector.** Partner's logs (`/__log/deliveries`, `/__log/imports`) and `POST
+  /__log/reset` answer on loopback only (404 on its network address), since the attacker on `internet`
+  would otherwise read the importer's API key without SSRF. `/__count` is loopback-only on every stand-in.
+- **A10 services** are hardened like targets (`*locked`, non-root, label `nordvik.resettable`, no `ports`,
+  a healthcheck, limits): fetcher 256m/64 pids, ops 128m/32, redis 64m/32 (`999:1000`), metadata 96m/32,
+  partner 96m/32. Port 80 as `node` relies on Docker's `ip_unprivileged_port_start=0`. The portal's
+  `resetWith` is `postgres`, `mail`, `redis`, `ops`, `metadata`, `partner`, `fetcher` (R11: state is per mode,
+  Redis notice keys are `notice:<variant>/<mode>`).
+- **The fetch worker's bounds (R8) are the lab's safety, not the lesson.** `runCurl` always passes `-q`
+  first (no `.curlrc`), the URL as `--url <value>`, `--globoff`, `--max-time 5`, `--connect-timeout 1`,
+  `--max-redirs 5` where a mode follows redirects, `maxBuffer` 1 MiB (the child is killed past it), at most
+  4 curls at once and 32 queued (then 503 "busy"); URLs over 2048 characters or with control characters are
+  refused in every mode; config and next options in a mode's arguments are refused; curl gets the worker's
+  environment through the `curlEnv` allowlist. They must never show up in a Fix diff. `safeFetch` is the one
+  Fixed hop loop: 3 hops, the default port only, one 3 s budget that includes the slot queue, a lower-cased
+  allowlist, and a cross-origin redirect drops the caller's headers and body. Fixed is one policy written in
+  each `fixed.ts` (allowlist, size cap, refusal text); the mechanics are in `guard.ts` and `safe-fetch.ts`.
+- **The guard is stricter than R7:** it also blocks `192.0.2.0/24`, `203.0.113.0/24`, `2001:db8::/32` and
+  `::ffff:0:0:0/96`; only TEST-NET-2 (`198.51.100.0/24`) stays open because the stand-in internet lives
+  there. SECURITY.md and `.claude-standards` say so.
+- **Redis (R5):** `redis:7.4-alpine` pinned by digest, `backend` only, tmpfs data, no persistence,
+  `redis.conf` read-only, `protected-mode no` (an internal cache without a password), ACL
+  `+@all -@dangerous -@scripting`, `enable-protected-configs`, `-debug-command` and `-module-command` off, so
+  no `CONFIG`, `MODULE`, `DEBUG`, `REPLICAOF`, `SAVE`, `KEYS`, `FLUSHALL`, `SHUTDOWN`, `MIGRATE` or Lua. The
+  gopher lesson's impact is arbitrary Redis commands (read `ops:deploy-token`, write the portal's service
+  notice). The web shell, cron and module routes are not built and not fenced: the lesson names them in
+  prose, and a stack test proves `CONFIG SET` answers `-NOPERM`. Vulnerable and Naive can still `SET` any
+  key, so reset before presenting another A10 lesson after the gopher one.
 - The internal networks have `com.docker.network.bridge.inhibit_ipv4: "true"`: no host address on
   their bridges, so no container can connect to the host. Keep it (containment test checks it).
 - Every gateway port requires `Host: 127.0.0.1:<port>` and refuses `Sec-Fetch-Site: cross-site`;

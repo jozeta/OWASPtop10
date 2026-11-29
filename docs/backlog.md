@@ -209,3 +209,22 @@ These are about the portal's password-reset feature.
   every key, so a gopher `SET notice:<other-variant>/<mode>` puts a service notice on another lesson's page,
   Fixed included, and a write can change the seeded `ops:*` keys. Recoverable: Reset restarts Redis (data on
   `tmpfs`) and `resetA10` deletes every `notice:*`. Reset before presenting another A10 lesson after this one.
+- **A10's services could move behind a Compose profile (R3).** The plan left them in the default stack: the
+  profile machinery (the presenter's "start it with …" hint, per-profile containment config, Reset of absent
+  services, `stack.yml`) doesn't exist yet, and the five small services (640 MB of limits in all, the worker
+  256 MB of it) are needed by the portal's lessons. The first heavy service (A06 `legacy-java`) builds
+  profiles; the A10 services can move behind an `a10` profile then.
+- **An egress proxy is the real second layer, and is not buildable here.** A production fetcher would send
+  every request through a proxy that refuses internal destinations, so a missed address in the app's own
+  check is still stopped. In this stack that needs a gateway container with `NET_ADMIN` (nftables or
+  iptables for the worker's traffic), which the containment rules do not allow. Topology (the worker is
+  off `nordvik`) is the lab's only second layer; the Recap says so.
+- **The guard blocks more than R7** (`192.0.2.0/24`, `203.0.113.0/24`, `2001:db8::/32` and `::ffff:0:0:0/96`,
+  besides the plan's list), and only TEST-NET-2 stays open for the stand-in internet. Accepted by the
+  controller; SECURITY.md and `.claude-standards` say it.
+- **What the whole-suite run found (Task 15).** `npm run check` passed. `test:stack`: 632 passed, 1 skipped (the
+  paused `sqli-time-blind` trace row), 0 failed, in 15 min. `test:browser`: 437 passed and one stale assertion,
+  `home.spec.ts` still expected three live categories (fixed: four, with A10). The containment-runtime
+  victim-bounds test did not fail this time. In a headless Chromium the Copy button answers "Press ⌘C"
+  (clipboard refused): the designed fallback, not a bug. `docker stats` on the worker during the port-scan
+  fences: at most 61 MiB of 256 MiB and 15 of 64 processes.

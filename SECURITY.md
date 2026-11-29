@@ -81,7 +81,7 @@ Only the latest version on the `main` branch receives security fixes.
 
 ### Trust boundaries
 
-Four Docker networks, all but `edge` `internal: true` (no internet, no route to the host):
+Seven Docker networks, all but `edge` `internal: true` (no internet, no route to the host):
 
 | Network | Subnet | Members |
 | --- | --- | --- |
@@ -89,8 +89,11 @@ Four Docker networks, all but `edge` `internal: true` (no internet, no route to 
 | `front` | `10.67.0.0/24` | `gateway`, `presenter` (public app, `10.67.0.10:8080`), `attacker` (ttyd `:7681` and the keys service `:7001`, both on `10.67.0.20` only) |
 | `nordvik` | `10.68.0.0/24` | the targets and their databases, `victim` (`10.68.0.14:7002`), `mail` (`10.68.0.15:8025`), `attacker` (collector `10.68.0.20:8000`), `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
 | `control` | `10.66.0.0/24` | `presenter` and `resetter` (`10.66.0.20:7000`) only |
+| `backend` (A10) | `10.69.0.0/24` | `fetcher` (`10.69.0.10:4000`), `portal` (`10.69.0.12`, joined but not listening there), `ops` (`10.69.0.20:80`, alias `admin.nordvik.internal`), `redis` (`10.69.0.21:6379`, alias `cache.nordvik.internal`) |
+| `imds` (A10) | `169.254.169.0/24` | `fetcher` (`169.254.169.10`) and `metadata` (`169.254.169.254:80`, alias `instance-data`) |
+| `internet` (A10) | `198.51.100.0/24` (TEST-NET-2) | `fetcher` (`.10`), `attacker` (`.20`, the "public server": a second collector listener `:8000`) and `partner` (`.80`, the stand-in internet) |
 
-The three internal networks are created with `com.docker.network.bridge.inhibit_ipv4`: the Docker
+The six internal networks are created with `com.docker.network.bridge.inhibit_ipv4`: the Docker
 host gets no address on their bridges. `internal: true` alone removes the route beyond the subnet,
 but not the bridge's own gateway address, so without it a container could still connect to any
 service listening on the host (on Linux, or the Docker Desktop VM). The runtime containment test
@@ -138,6 +141,62 @@ checks both a listener on the test machine and one in the Docker host's network 
   session cookie for a target path in the victim's browser (ports don't isolate cookies) and a page can
   fetch a session id from a target for the attacker. Both serve the lessons only: the pages are the
   collector's own files, framed only by the presenter, and the victim bot opens only a page a lesson names.
+- **The fetch worker and the three A10 networks.** The A10 lessons make a server fetch what the attacker
+  asks, so the worker (`fetcher`, "Nordvik's fetch worker") is built so that its reach is the lesson and
+  nothing else. It is on `backend`, `imds` and `internet` only and never on `nordvik`, `front`, `control`
+  or `edge`: the attacker box and the presenter's trace intake (`10.68.0.10:8079`) are on `nordvik`, and
+  Docker cannot filter by destination without `NET_ADMIN`, so topology is the only tool. The worker
+  therefore posts no trace events: it returns its trace lines in each answer, and the portal posts them
+  (the portal's `fetch` and `note` events). Its API listens on `10.69.0.10:4000` and answers the portal's
+  address only (`FETCHER_CLIENTS`); its status page is on `127.0.0.1:4001` inside the container, which is the
+  lessons' loopback target. It has no volume, no Docker socket and no host path; it is hardened like a target
+  (read-only, `cap_drop: [ALL]`, `no-new-privileges`, user `node`, 256 MB, 64 processes, resettable).
+  The new networks are `internal: true` with `inhibit_ipv4`, like the others; `169.254.169.254` is a real
+  address on its own link-local bridge (not an alias and not a NAT rule), so the host's own metadata route,
+  on a cloud runner, is never involved. The `internet` network uses TEST-NET-2, so none of its addresses
+  can collide with a real one.
+- **No routing, no IPv6.** IPv4 forwarding is off (`net.ipv4.ip_forward: "0"`) on every container on more
+  than one network (attacker, fetcher, gateway, portal and presenter), so none of them can be used as a
+  router between networks (the attacker reaching `backend` through the portal, say). A generic static test
+  and a runtime test enforce it for every multi-homed service. No network enables IPv6.
+- **The portal is on `backend` but does not listen there** (`PORTAL_BIND`: its `nordvik` address and
+  loopback), so nothing the worker can reach opens the portal's pages. The port-scan lesson therefore finds
+  Ops `10.69.0.20:80`, the worker `10.69.0.10:4000` and Redis `10.69.0.21:6379`, not the portal.
+- **The stand-ins.** `ops` (Nordvik Ops, no sign-in on purpose: it trusts the network), `metadata` (IMDSv1
+  style, fake role credentials) and `partner` (the third parties' sites, one container routing by `Host`) are
+  hardened like targets, have no published port and are resettable. Partner's logs of deliveries and
+  imports and its log reset are on loopback only (`/__log/*`, a 404 on its network address), so the attacker
+  on `internet` cannot read the importer's API key without an SSRF. Partner's `/out?url=` is an open
+  redirect on purpose (the `ssrf-redirect` lesson), a third party's flaw.
+- **The attacker's reach on `internet`.** The attacker box joins `internet` (`198.51.100.20`) as the
+  lesson's public server, never `backend` or `imds`. The collector's second listener there answers `/oob/`
+  only, so the loot page and everything else stay on the `nordvik` listener: an SSRF cannot read what the
+  collector holds. From `internet` the attacker can reach the worker's own address and partner, and nothing
+  else; the worker's API answers the portal only.
+- **Redis.** The cache is on `backend` only, with no password (as many internal caches have), a
+  read-only config and its data on `tmpfs`, no persistence. Its ACL
+  (`user default on nopass ~* &* +@all -@dangerous -@scripting`) removes `CONFIG`, `MODULE`, `DEBUG`,
+  `REPLICAOF`, `SAVE`, `KEYS`, `FLUSHALL`, `SHUTDOWN`, `MIGRATE` and Lua, and protected configs, `DEBUG` and
+  modules are off, so the gopher lesson reads a secret and writes the portal's service notice but cannot
+  write a file, load a module or run code; a stack test proves `CONFIG SET` answers `-NOPERM`. The classic
+  next steps are named in the lesson as what an unhardened Redis allows and are not built.
+- **The fetch worker's curl and its bounds.** In the Vulnerable and Naive modes the worker runs `curl` on an
+  attacker's URL, so every call has the lab's bounds: no `.curlrc` (`-q`), the URL only as `--url <value>`,
+  `--globoff`, 5 s in all and 1 s to connect, 5 redirects, 1 MiB of output (the child is killed past it), at
+  most 4 curls at once and 32 queued (then 503), URLs over 2048 characters or with control characters
+  refused, and curl gets the worker's environment through an allowlist (`curlEnv`), so no proxy or TLS
+  variable gets in. Config and `--next` options in a mode's arguments are refused. These bounds are the lab's,
+  not part of any lesson's fix. `file://` and `gopher://` read the worker's own files and talk to Redis, as
+  the lessons intend; the worker holds only compose values and fake `DEMO-...-NOT-REAL` secrets.
+- **Fixed's policy and the documentation ranges.** Every Fixed mode runs through one hop loop (`safeFetch`):
+  3 hops, the default port only, one time budget that includes the wait for a slot, a lower-cased allowlist
+  of host names, every answer of a lookup checked and the first allowed one pinned; on a redirect to another
+  origin the caller's headers and body are dropped. The guard blocks every range the plan listed, and also
+  every documentation range except TEST-NET-2 (`198.51.100.0/24`): `192.0.2.0/24`, `203.0.113.0/24` and
+  `2001:db8::/32` are refused too, which is stricter than the plan. TEST-NET-2 stays open because the lab's
+  stand-in internet lives in it. That is a trade-off of this lab: a production list follows the IANA
+  special-purpose registry and blocks all of them. A host-level egress proxy would be the real second layer
+  and needs `NET_ADMIN` on a gateway container, which this stack does not grant (docs/backlog.md).
 - **Gateway → upstreams.** nginx proxies only to literal fixed addresses (presenter `10.67.0.10`,
   shop `10.68.0.11`, portal `10.68.0.12`, intranet `10.68.0.13`, attacker `10.67.0.20`) and has no
   resolver, so it never looks a name up: the gateway is the one container on the non-internal
@@ -205,6 +264,15 @@ checks both a listener on the test machine and one in the Docker host's network 
   lessons' own demo state in one container, never another container or the host, and Reset (which
   restarts the intranet with a fresh `tmpfs`) clears it. Accepted: separating the users would need a
   second PHP runtime for the A07 pages.
+
+- **The gopher lesson can write any Redis key (A10 `ssrf-gopher-redis`, Vulnerable and Naive).** The ACL
+  allows `SET` and `DEL` on every key, so a payload can put a service notice on another lesson's page
+  (Fixed included) or change the seeded `ops:*` keys. Lesson integrity only, inside one `tmpfs`
+  container; Reset restarts Redis and the test reset deletes every `notice:*`. Reset before presenting
+  another A10 lesson after this one.
+- **`/etc/resolv.conf` on the worker shows Docker's comment lines** (the file-read lesson on Vulnerable): on
+  Docker Desktop they name a private VM resolver; on a Linux host they could name the host's real DNS
+  servers. Nothing else of the host is in the worker.
 
 ### Top risks
 

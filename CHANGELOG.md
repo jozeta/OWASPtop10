@@ -4,6 +4,31 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A10 Server-Side Request Forgery: 8 lessons** on the customer portal, each with Vulnerable, Naive fix and
+  Fixed modes, stack tests, a browser row and a matrix that runs 100 URLs against each Fixed (`ssrf-link-preview`,
+  `ssrf-cloud-metadata`, `ssrf-port-scan`, `ssrf-blind-callback`, `ssrf-ip-encoding`, `ssrf-redirect`,
+  `ssrf-file-read`, `ssrf-gopher-redis`; the entries below say what each one shows). New services, none with
+  a published port, all hardened and resettable like targets:
+  - **`fetcher`, Nordvik's fetch worker** (`targets/fetcher`): does the portal's previews, logo imports,
+    webhook tests and invoice imports. It is on the new `backend`, `imds` and `internet` networks only,
+    never on `nordvik`, so it cannot reach the presenter or the attacker's shell; it posts no trace events
+    and returns its lines for the portal to post. `safeFetch` is the one hop loop every Fixed mode uses
+    (3 hops, default port only, one time budget, allowlist, cross-origin redirects drop the caller's headers).
+    In the Vulnerable and Naive modes curl runs with the lab's bounds (`--globoff`, time, size and
+    concurrency limits, an environment allowlist).
+  - **`ops` (Nordvik Ops, `admin.nordvik.internal`), `metadata` (`169.254.169.254`) and `partner`** (the
+    third parties' sites on the stand-in internet, `198.51.100.80`) in one image (`targets/services`).
+  - **`redis`** (the portal's cache, `cache.nordvik.internal`): 7.4 with an ACL that removes `CONFIG`,
+    `MODULE`, `REPLICAOF`, `SAVE` and scripting.
+  - **Three internal networks:** `backend` (`10.69.0.0/24`), `imds` (`169.254.169.0/24`) and `internet`
+    (`198.51.100.0/24`, TEST-NET-2, where the attacker box is the "public server" with a second collector
+    listener that answers `/oob/` only). IPv4 forwarding is off on every multi-homed container, and static
+    and runtime containment tests cover every new network and service.
+  - **Settings:** `FETCHER_LISTEN`, `FETCHER_CLIENTS`, `FETCHER_URL`, `REDIS_URL`, `LEDGERLY_API_KEY`,
+    `CACHE_URL`, `PORTAL_BIND` and `COLLECTOR_PUBLIC_BIND` (README, internal settings).
+  - **Known costs:** the guard blocks every documentation range except TEST-NET-2; the gopher lesson can
+    write any Redis key on Vulnerable and Naive (reset before the next A10 lesson); an egress proxy as a
+    second layer is not buildable without `NET_ADMIN` (SECURITY.md, docs/backlog.md).
 - **A10 eighth lesson: `ssrf-gopher-redis`** (`content/A10/protocol-smuggling/gopher-redis.md`). The webhook test
   hands the endpoint to curl with every protocol on and now shows the first 2 KB of the answer, so
   `gopher://cache.nordvik.internal:6379/_...` sends Redis commands (`SCAN`, `GET ops:deploy-token`, and a `SET` of

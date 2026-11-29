@@ -17,7 +17,7 @@ for explaining attacks in front of an audience, not for working through alone.
 > [SECURITY.md](SECURITY.md) for the threat model.
 
 **Version:** 0.2.0 (released) · **Status:** the foundation is built, A01 Broken Access Control has
-thirteen live lessons (customer portal and staff intranet; listed under [The lessons](#the-lessons)), A07 Identification and Authentication Failures has eleven (portal and intranet sign-ins, sessions, reset and sign-in codes), and A03 Injection has sixteen
+thirteen live lessons (customer portal and staff intranet; listed under [The lessons](#the-lessons)), A07 Identification and Authentication Failures has eleven (portal and intranet sign-ins, sessions, reset and sign-in codes), and A10 Server-Side Request Forgery has eight (the customer portal's previews, logo and invoice imports and webhook test, all fetched by a separate worker), and A03 Injection has sixteen
 live variants so far (six SQL injection lessons, one NoSQL injection lesson, six XSS lessons and three command
 injection lessons, listed under [The lessons](#the-lessons) and in "Unreleased" in the changelog); four
 more A03 lessons wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The other categories follow, one minor version each; 1.0 is all
@@ -39,7 +39,7 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
     <td width="50%"><img src="docs/screenshots/a07-code-page.png" alt="MFA lesson: the customer portal's Check your email page asks for the 3-digit code emailed to e•••@nordvik.example"><br>A07, the sign-in code: Erik's password opens the code page, and in Vulnerable mode nothing limits the guesses at its three digits.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page with the ten OWASP 2021 categories as cards; A01 Broken Access Control (13 variants) and A03 Injection (16 variants) are live"><br>The home page: the ten 2021 categories, with A01 Broken Access Control and A03 Injection live.</td>
+    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page with the ten OWASP 2021 categories as cards; A01 Broken Access Control (13 variants), A03 Injection (16), A07 Identification and Authentication Failures (11) and A10 Server-Side Request Forgery (8) are live"><br>The home page: the ten 2021 categories, with A01, A03, A07 and A10 live.</td>
     <td width="50%"><img src="docs/screenshots/demo.png" alt="Demo step: lesson text with copyable payloads, and the Victim pane as a white browser window showing the Nordvik back office with Welcome back, admin, above the black attacker terminal"><br>The Demo step: the payload took the Victim pane into Nordvik's back office as admin; the address bar shows <code>…/admin</code>.</td>
   </tr>
   <tr>
@@ -69,6 +69,18 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
   <tr>
     <td width="50%"><img src="docs/screenshots/cmdi-loot.png" alt="The attacker's collector Loot page listing GET /c?u=www-data"><br>The proof of the blind injection: the collector's Loot page shows the call the intranet made, carrying <code>www-data</code>.</td>
     <td width="50%"><img src="docs/screenshots/cmdi-calculator.png" alt="The intranet's Quick calculator printing uid=33(www-data) for the expression shell_exec('id')"><br>Code injection: the Quick calculator runs the expression as PHP, so <code>shell_exec('id')</code> answers with the server's user.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a10-ops-preview.png" alt="SSRF link preview: the portal's Message customer service page shows a preview card titled Nordvik Ops, with its deploy token DEMO-DEPLOY-TOKEN-NOT-REAL, for the link http://admin.nordvik.internal/"><br>A10, internal services: the portal's link preview, run by the fetch worker inside Nordvik's network, shows the <strong>Nordvik Ops</strong> console and its deploy token.</td>
+    <td width="50%"><img src="docs/screenshots/a10-metadata-keys.png" alt="SSRF cloud metadata: the Company logo page says That link is not an image (text/plain, 221 bytes) and prints the role's JSON with a fake AccessKeyId, SecretAccessKey and Token"><br>A10, cloud metadata: the logo import's "not an image" box prints the <strong>metadata service's</strong> role credentials (fake values) for <code>169.254.169.254</code>.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a10-webhook-delivered.png" alt="SSRF port scan: the Send a test event page answers Delivered: HTTP 404 from 10.69.0.20 port 80 in 6 ms"><br>A10, port scanning: the webhook test reports <strong>Delivered: HTTP 404 from 10.69.0.20 port 80</strong>, so <code>ffuf</code> can map the internal network through it.</td>
+    <td width="50%"><img src="docs/screenshots/a10-collector-oob.png" alt="The attacker's collector log with a line GET /oob/vulnerable/NV-2026-0042.pdf from 198.51.100.10 with auth Bearer DEMO-LEDGERLY-API-KEY-NOT-REAL"><br>A10, blind SSRF: the collector's out-of-band line, the fetch worker's callback carrying the importer's <strong>Ledgerly API key</strong> (a fake one).</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a10-service-notice.png" alt="The customer portal's real sign-in page with a Service notice banner: Nordvik has a new bank account. Pay invoices to SE00 0000 0000 0000 0000 0000."><br>A10, protocol smuggling: after <code>gopher://</code> wrote a key into Redis, the portal's real <strong>sign-in page</strong> shows the attacker's service notice to every customer.</td>
+    <td width="50%"><img src="docs/screenshots/a10-file-read.png" alt="SSRF file read: the Company logo page says That link is not an image (unknown, 878 bytes) and prints the worker's /etc/passwd"><br>A10, local files: the logo import with <code>file:///etc/passwd</code> prints the <strong>worker's own file</strong>.</td>
   </tr>
 </table>
 
@@ -132,9 +144,71 @@ Four more A03 lessons (not in the table) are paused until the owner decides on t
 time-based blind injection and stacked queries), and two on the intranet (a template injection and a
 reverse shell); see [docs/backlog.md](docs/backlog.md).
 
+### A10 Server-Side Request Forgery
+
+On the customer portal, in teaching order. The portal's four features hand a link to **Nordvik's fetch worker**
+(`fetcher`), which fetches it from inside Nordvik's own networks; every lesson makes the worker fetch what
+the attacker picks. Each Naive fix is a plausible check that a second payload walks around, and Fixed is one
+policy (an allowlist of host names, checked on every redirect hop) written in each lesson's `fixed.ts`.
+
+| # | Lesson | Where | What it shows |
+| --- | --- | --- | --- |
+| 1 | A link preview that reads the Nordvik Ops console (`ssrf-link-preview`) | portal, Messages | `http://admin.nordvik.internal/` previews the internal Ops console and its deploy token; the naive filter refuses `.internal` names and a trailing dot gets past it. |
+| 2 | A logo import that hands out the cloud role's credentials (`ssrf-cloud-metadata`) | portal, Company logo | `http://169.254.169.254/latest/meta-data/iam/…` shows the worker's role and its fake keys; the naive filter refuses that address string and the metadata service's second name, `instance-data`, gets past it. |
+| 3 | A webhook test that maps the internal network (`ssrf-port-scan`) | portal, Webhook | The page reports status, address and port, so `ffuf` finds the live hosts and ports of `10.69.0.0/24`; the naive fix hides the text but still says delivered or not. |
+| 4 | An invoice import that calls the attacker, with its API key (`ssrf-blind-callback`) | portal, Import invoice | The page says "Thanks" whatever the link is, and the worker's later fetch sends the Ledgerly API key to the attacker's collector; the naive prefix check falls to `user@host`. |
+| 5 | A preview filter that reads dotted text, while curl reads numbers (`ssrf-ip-encoding`) | portal, Messages | `2130706433`, `0x7f000001` and `0177.0.0.1` are `127.0.0.1` to curl and reach the worker's loopback status page. |
+| 6 | An address check on the first link, and a forum that redirects past it (`ssrf-redirect`) | portal, Messages | The naive check resolves the first host properly, but Fjallgear's open redirect (`/out?url=`) sends curl on to the metadata service. |
+| 7 | A logo import that reads the worker's own files (`ssrf-file-read`) | portal, Company logo | `file:///etc/passwd` and `file:///proc/self/environ`; the naive "ends in an image extension" check is satisfied by `#.png`. |
+| 8 | A webhook test that speaks Redis (`ssrf-gopher-redis`) | portal, Webhook | `gopher://cache.nordvik.internal:6379/_…` sends Redis commands (`GET ops:deploy-token`, and a `SET` of the portal's service notice that the real sign-in page then shows to every customer); the naive scheme list is case-sensitive, so `GOPHER://` passes. |
+
+What each new piece is, and that none of them has a published port:
+
+- **The fetch worker** (`targets/fetcher`) is the internal service that does the portal's previews, logo
+  imports, webhook tests and invoice imports. It is on the `backend`, `imds` and `internet` networks and not
+  on `nordvik`, so it cannot reach the presenter or the attacker's shell. Its status page (on its own
+  loopback, with the fake Ledgerly key) is a lesson target. In the Vulnerable and Naive modes it runs `curl`
+  with the lab's own bounds (time, size, concurrency, an environment allowlist); those bounds are not part
+  of any Fix diff.
+- **Nordvik Ops** (`ops`, `admin.nordvik.internal`) is the internal admin console. It has no sign-in because
+  it trusts the network, and it shows a fake deploy token.
+- **The metadata service** (`metadata`, `169.254.169.254`) answers like a cloud's instance metadata (IMDSv1
+  style) with a role and fake credentials.
+- **Partner** (`partner`, `198.51.100.80`) is the stand-in internet: Fjallgear's forum (with its open
+  redirect), Ledgerly's site, its webhook receiver and its invoice host, all routed by `Host`.
+- **Redis** (`redis`, `cache.nordvik.internal`) is the portal's cache, with an ACL that removes `CONFIG`,
+  `MODULE`, `REPLICAOF`, `SAVE` and scripting. The lesson names what an unhardened Redis allows; nothing in
+  the lab writes a file or runs code through it.
+- **Three internal networks:** `backend` (`10.69.0.0/24`: fetcher, portal, Ops, Redis), `imds`
+  (`169.254.169.0/24`: fetcher, metadata) and `internet` (`198.51.100.0/24`, TEST-NET-2: fetcher, attacker,
+  partner). The attacker box joins only `internet`, as the "public server" of the blind lesson, so it
+  reaches Ops, Redis and the metadata service only through the portal's features. IPv4 forwarding is off on
+  every container on more than one network.
+
+**Presenter notes.** The gopher lesson can write any Redis key on Vulnerable and Naive (a `SET` for another
+lesson's notice reaches that lesson's sign-in page), so click **Reset** (or Reset the lab) before presenting
+another A10 lesson after it. The portal is on `backend` but does not listen there, so the port-scan lesson
+finds `10.69.0.10:4000`, `10.69.0.20:80` and `10.69.0.21:6379`, not the portal.
+
 ## What's new
 
-### Unreleased (A07 authentication, A01 access control, and the A03 SQL, NoSQL, XSS and command injection lessons)
+### Unreleased (A10 server-side request forgery, A07 authentication, A01 access control, and the A03 SQL, NoSQL, XSS and command injection lessons)
+
+**A10 Server-Side Request Forgery: eight lessons** (see [The lessons](#the-lessons)), each with stack and
+browser tests and a matrix that runs 100 URLs against every Fixed, and:
+
+- **A fetch worker** (`fetcher`) does the portal's previews, logo imports, webhook tests and invoice imports,
+  on three new internal networks (`backend`, `imds`, `internet`) and not on `nordvik`. Every Fixed shares one
+  hop loop (3 hops, default port only, one time budget, an allowlist).
+- **New stand-ins, none with a published port:** Nordvik Ops, a metadata service, partner (the stand-in
+  internet) and Redis, all hardened and resettable like the targets.
+- **The attacker box is also on `internet`** (`198.51.100.20`), where the collector's second listener
+  answers `/oob/` only. IPv4 forwarding is off on every container on more than one network.
+- **New settings** for the worker and Redis (see Configuration).
+- **Known costs** (SECURITY.md, docs/backlog.md): the guard blocks every documentation range except
+  TEST-NET-2; the gopher lesson can write any Redis key on Vulnerable and Naive, so Reset before the next
+  A10 lesson.
+
 
 **A07 Identification and Authentication Failures: eleven lessons** (see [The lessons](#the-lessons)), each
 with stack and browser tests, and:
@@ -331,6 +405,14 @@ export them before running the tests against a stack with changed ports.
 | `MAIL_URL` | portal | `http://10.68.0.15:8025/api/messages` | Where the portal posts customers' emails (the `mail` service). |
 | `MAIL_LISTEN` | mail | `10.68.0.15:8025` | The mail service's address on `nordvik` (a specific IPv4 address and port; `0.0.0.0` is refused). |
 | `MAIL_SENDERS` | mail | `10.68.0.12` | Comma-separated addresses that may post mail (the portal). Everything else gets a 403. |
+| `FETCHER_LISTEN` | fetcher | none: required (Compose: `10.69.0.10:4000`) | The worker's API address on `backend` (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). Its status page is always `127.0.0.1:4001`, inside the container. |
+| `FETCHER_CLIENTS` | fetcher | none: required (Compose: `10.69.0.12`) | Comma-separated addresses the worker's API answers (the portal). Everything else gets a 403. |
+| `FETCHER_URL` | portal | `http://10.69.0.10:4000` (Compose) | Where the portal calls the fetch worker. |
+| `REDIS_URL` | portal, ops | `redis://10.69.0.21:6379` (Compose) | The cache: the portal reads the service notice from it, Ops seeds and reads its keys. Ops refuses to start without it. |
+| `LEDGERLY_API_KEY` | fetcher | `DEMO-LEDGERLY-API-KEY-NOT-REAL` (Compose) | The fake API key the invoice import sends to Ledgerly; the worker's loopback status page shows it, as the loopback and blind lessons need. |
+| `CACHE_URL` | fetcher | `redis://cache.nordvik.internal:6379` (Compose) | The cache's name as the worker knows it; its status page shows the host and port. |
+| `PORTAL_BIND` | portal | `10.68.0.12,127.0.0.1` (Compose; code default `0.0.0.0`) | The addresses the portal listens on: not its `backend` address, so nothing the worker reaches opens its pages. |
+| `COLLECTOR_PUBLIC_BIND` | attacker | `198.51.100.20` (Compose; empty means no second listener) | The collector's second listener on `internet`, for the blind lesson's callbacks. It answers `/oob/` only. |
 | `RESETTER_LISTEN` | resetter | `10.66.0.20:7000` | The resetter's address on `control`. |
 | `DOCKER_SOCKET` | resetter | `/var/run/docker.sock` | The Docker socket path inside the resetter. |
 | `ATTACKER_BIND` | attacker | none: required | The attacker's `front` address. ttyd and the keys service bind to it only; the container refuses to start without it. |
@@ -430,6 +512,25 @@ The victim bot also signs in as Henrik (intranet staff) and has two new actions,
 `erik-follows-attacker-link` and `henrik-follows-attacker-link`; its forwarder for `127.0.0.1:<INTRANET_PORT>`
 gives it the same intranet URLs as your browser.
 
+### A10 Server-Side Request Forgery
+
+Each lesson signs in as a portal customer (Anna Berg, `anna.berg` / `midsommar-pole-7`, in the first fence) and
+uses one feature: Messages (preview), Company logo, Webhook or Import invoice. The attacker box reaches the
+portal at `http://portal:3000`; every terminal fence is one line and keeps one cookie jar per mode
+(`~/vulnerable.jar`, `~/naive.jar`, `~/fixed.jar`), so each part has its own sign-in fence.
+
+- **What the worker may reach** is the lesson: Ops (`admin.nordvik.internal`), Redis
+  (`cache.nordvik.internal:6379`), the metadata service (`169.254.169.254`, `instance-data`), its own loopback
+  status page (`127.0.0.1:4001`) and the stand-in internet. The port-scan fences scan the 30 host numbers and
+  12 ports the lesson says; they run four requests at a time against the worker's four slots.
+- **The blind lesson's proof** is the collector's log line (the callback goes to its `internet` listener
+  `198.51.100.20:8000`, `/oob/`): read it on the collector's page (`http://127.0.0.1:8091`) or in `~/collector.log`.
+- **Reset** before presenting another A10 lesson after `ssrf-gopher-redis` (it can write any Redis key on
+  Vulnerable and Naive). Reset of the customer portal restarts Postgres, mail, Redis, Ops, metadata, partner and
+  the fetch worker.
+- **Nothing here is published:** the worker, Ops, metadata, partner and Redis have no port on your machine;
+  only the portal's `http://127.0.0.1:8082` (and the presenter) are reachable from the browser.
+
 ### Reset the lab
 
 Click **Reset the lab** under the panes, or press `R`, and confirm. The confirmation opens with
@@ -507,18 +608,27 @@ One Docker Compose stack:
 | `gateway` | nginx, the only service with published ports (`127.0.0.1` only) | `edge`, `front`, `nordvik` |
 | `presenter` | Node 24, TypeScript run natively, Express 5, server-rendered pages and a small TypeScript client | `front` (public app), `nordvik` (trace intake only), `control` |
 | `shop` + `mysql` + `mongo` | Nordvik web shop, Express and MySQL 8.4, with the Nordvik Club's members in MongoDB 8.0 | `nordvik` |
-| `portal` + `postgres` | Nordvik customer portal, Express and PostgreSQL 17 | `nordvik` |
+| `portal` + `postgres` | Nordvik customer portal, Express and PostgreSQL 17 | `nordvik`, `backend` (A10; it does not listen there) |
 | `intranet` | Nordvik staff intranet, PHP 8.3 on Apache; the command injection lessons and the staff sign-on of the A07 lessons | `nordvik` |
 | `mail` | Fjordpost Mail: the customers' mail provider (a mail catcher, one mailbox per customer, in memory); no published port, resets with the portal | `nordvik` |
 | `victim` | The victim bot: headless Chromium (Playwright) driven only by the presenter's Run button; no published port | `nordvik` |
-| `attacker` | Kali with ttyd, tmux, sqlmap, ffuf, hydra, curl and netcat, and the collector (`collector.py`: Loot page and the CSRF and phishing pages on `127.0.0.1:8091`) | `nordvik`, `front` |
+| `attacker` | Kali with ttyd, tmux, sqlmap, ffuf, hydra, curl and netcat, and the collector (`collector.py`: Loot page and the CSRF and phishing pages on `127.0.0.1:8091`; a second listener on `internet` answers `/oob/` only) | `nordvik`, `front`, `internet` |
 | `resetter` | Node; the only container with the Docker socket | `control` |
+| `fetcher` | Nordvik's fetch worker: fetches the portal's previews, logos, webhooks and imports (A10); never on `nordvik`; no published port | `backend`, `imds`, `internet` |
+| `ops`, `metadata`, `partner` | The A10 stand-ins: Nordvik Ops (`admin.nordvik.internal`), a cloud metadata service (`169.254.169.254`) and the stand-in internet (Fjallgear and Ledgerly); one image; no published port | `backend` / `imds` / `internet` |
+| `redis` | The portal's cache (`cache.nordvik.internal`), ACL without `CONFIG`, `MODULE`, `REPLICAOF`, `SAVE` and scripting; no published port | `backend` |
 
 - **Networks.** `edge` is the gateway's only connection to the host. `front` (`10.67.0.0/24`)
   carries the presenter's public app (`10.67.0.10`) and the attacker's terminal and keys service
   (`10.67.0.20`); no target joins it. `nordvik` (`10.68.0.0/24`) holds the targets, their
   databases, `mail` (`10.68.0.15:8025`), the attacker, the gateway and the presenter's trace intake (`10.68.0.10:8079`).
   `control` (`10.66.0.0/24`) holds only the presenter and the resetter (`10.66.0.20:7000`).
+  The A10 networks are `backend` (`10.69.0.0/24`: fetcher `.10`, portal `.12`, Ops `.20`, Redis `.21`), `imds`
+  (`169.254.169.0/24`: fetcher, metadata `169.254.169.254`) and `internet` (`198.51.100.0/24`, TEST-NET-2:
+  fetcher `.10`, attacker `.20`, partner `.80`), all internal. The fetch worker is on those three only, so it
+  cannot reach the presenter's trace intake on `nordvik` or the attacker's shell, and the attacker, on
+  `internet`, reaches Ops, Redis and the metadata service only through the portal. IPv4 forwarding is off on
+  every container on more than one network.
   `front`, `nordvik` and `control` are `internal: true` (no internet, no route beyond them) and are
   created with `com.docker.network.bridge.inhibit_ipv4`, so the host has no address on them and no
   container can connect to a service listening on the host.

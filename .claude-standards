@@ -483,6 +483,20 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   127.0.0.1 inside each container (a second listener), for the Fixed stack tests; so do partner's
 #   `/__log/*` (the last deliveries and imports, with their Authorization headers) and `POST
 #   /__log/reset`: loopback-only, and a 404 on the network address.
+# - redis (A10, the portal's cache, targets/services/redis.conf, redis:7.4-alpine by digest): bind
+#   10.69.0.21 on `backend` only, `protected-mode no` and `user default on nopass` on purpose (an internal
+#   cache without a password, as many are; it is the gopher lesson's target), no persistence (`save ""`,
+#   `appendonly no`), `maxmemory 32mb`, data on tmpfs, config mounted read-only, and
+#   `enable-protected-configs no`, `enable-debug-command no`, `enable-module-command no`. The ACL is
+#   `~* &* +@all -@dangerous -@scripting`: no CONFIG, MODULE, DEBUG, REPLICAOF, SAVE, KEYS, FLUSHALL,
+#   SHUTDOWN, MIGRATE or Lua, so the gopher lesson cannot write a file or run code (a stack test asserts
+#   -NOPERM for CONFIG SET). It can still SET and DEL any key (accepted, docs/backlog.md). Not a Semgrep
+#   matter: the file is configuration.
+# - Network containment of the A10 services: the fetcher is on `backend`, `imds` and `internet` only
+#   and never on nordvik, front, control or edge; every container on more than one network has
+#   net.ipv4.ip_forward 0 (a generic static test and a runtime test); no network enables IPv6; the portal
+#   is on `backend` but serves only on its nordvik address and loopback (PORTAL_BIND); the collector's
+#   listener on `internet` answers /oob/ only. SECURITY.md describes them.
 #
 # A10, the fetch worker (targets/fetcher):
 # - guard.ts's blocked ranges are R7's plus, accepted by the controller as stricter: 192.0.2.0/24 and

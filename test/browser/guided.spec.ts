@@ -3,7 +3,7 @@
 // Lifecycle and failure cases here; the per-lesson walks follow at the end of the file.
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { ORIGINS } from "../stack/helpers.ts";
+import { ORIGINS, compose } from "../stack/helpers.ts";
 
 const LESSON = "/v/path-traversal?step=2";
 
@@ -189,6 +189,52 @@ test("a hand-picked mode is switched back before a step of another section", asy
   await expect(page.locator("[data-victim-address]")).toHaveText(/\/vulnerable\/hr\/policies\?doc=\.\.\/\.\.\/\.\.\/\.\.\/etc\/passwd$/);
 });
 
+// ---- one lesson per category, walked at both stage sizes ------------------------------------------
+
+const pane = async () => (await compose("exec", "-T", "attacker", "tmux", "capture-pane", "-p", "-J", "-S", "-200", "-t", "=attack:")).stdout;
+const clearLine = () => compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "=attack:", "C-u");
+/** How often the terminal shows a command (its first 60 characters). */
+const shown = async (command: string) => (await pane()).split(command.slice(0, 60)).length - 1;
+
+interface Proof {
+  /** Reset the lesson's target before this step (the lesson says to: a bot run needs a fresh session). */
+  resetFirst?: true;
+  address?: RegExp;
+  frame?: RegExp;
+  terminal?: true;
+}
+
+const WALKS: { category: string; lesson: string; steps: Proof[] }[] = [
+  { category: "A01", lesson: "path-traversal", steps: [{ address: /doc=travel-policy\.txt$/ }, { frame: /root:x:0:0/ }, { terminal: true }] },
+  { category: "A03", lesson: "sqli-auth-bypass", steps: [{}, { frame: /Welcome back, admin/, address: /\/admin$/ }, { terminal: true }, { terminal: true }] },
+  { category: "A07", lesson: "session-fixation", steps: [{ address: /\/sso\/login/ }, {}, { frame: /henrik\.dahl/ }, { resetFirst: true }, { terminal: true }] },
+  { category: "A10", lesson: "ssrf-redirect", steps: [{}, {}, { frame: /DEMO-ACCESS-KEY-NOT-REAL/ }, { terminal: true }, { terminal: true }] },
+];
+
+/** The pointer's centre (from its translate). */
+async function pointerAt(page: Page): Promise<{ x: number; y: number }> {
+  return page.locator("[data-guide-pointer]").evaluate((el) => {
+    const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+    return { x: m.m41, y: m.m42 };
+  });
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/** Where the step's last pointer move goes, on the page. */
+async function lastSpot(page: Page, where: string, submits: boolean, field: string | null): Promise<Box> {
+  const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
+  if (where === "attacker-terminal") return box(".terminal-frame");
+  if (where === "victim-link" || where === "attacker-web") return box(".victim-address");
+  if (where === "victim-bot") return box("li[data-guide-step]:not([hidden]) [data-run-status]");
+  // A victim step ends on the field it typed into, or on the form's button when it submits: both are
+  // inside the Victim frame (after a submit the frame already shows the next page).
+  if (submits || field === null) return box("iframe[data-victim]");
+  return (await page.frameLocator("iframe[data-victim]").locator(`[name="${field}"]`).first().boundingBox())!;
+}
+
+const inside = (p: { x: number; y: number }, r: Box) => p.x >= r.x - 2 && p.x <= r.x + r.width + 2 && p.y >= r.y - 2 && p.y <= r.y + r.height + 2;
+
 /** Resets a lesson's target, waiting out a reset that is still running (409) and a slow restart. */
 async function resetTarget(lesson: string): Promise<void> {
   const until = Date.now() + 170_000;
@@ -210,3 +256,97 @@ async function resetTarget(lesson: string): Promise<void> {
     await new Promise((r) => setTimeout(r, 3000));
   }
 }
+
+for (const [w, h] of [[1280, 800], [1920, 950]] as const) {
+  for (const walk of WALKS) {
+    test(`guided walk at ${w}×${h}: ${walk.category} ${walk.lesson}`, async ({ page }) => {
+      test.setTimeout(400_000);
+      await page.setViewportSize({ width: w, height: h });
+      await resetTarget(walk.lesson);
+      await clearLine();
+      await projector(page);
+      await page.goto(`/v/${walk.lesson}?step=2`);
+      await expect(page.locator("html")).toHaveAttribute("data-lesson-bar", "split");
+      const panelBefore = await page.locator(".victim-panel").boundingBox();
+      await page.getByRole("button", { name: "Guided presentation" }).click();
+      const total = await page.locator("li[data-guide-step]").count();
+      let lastCommand = "";
+      for (const [i, proof] of walk.steps.entries()) {
+        if (proof.resetFirst) await resetTarget(walk.lesson);
+        await step(page);
+        const li = page.locator("li[data-guide-step]:not([hidden])");
+        await expect(page.locator("[data-guide-count]")).toHaveText(`Step ${i + 1} of ${total}`);
+        await expect(stateOf(page), `step ${i + 1}`).toHaveText("Done");
+        const where = (await li.getAttribute("data-where"))!;
+        if (proof.address) await expect(page.locator("[data-victim-address]")).toHaveText(proof.address, { timeout: 10_000 });
+        if (proof.frame) await expect(page.frameLocator("iframe[data-victim]").locator("body")).toContainText(proof.frame, { timeout: 10_000 });
+        if (proof.terminal) {
+          lastCommand = (await li.locator("figure.cmd code").textContent()) ?? "";
+          await expect.poll(() => shown(lastCommand), { timeout: 10_000 }).toBe(1);
+          await clearLine();
+        }
+        // The pointer ends on the control the step used.
+        const spot = await lastSpot(page, where, (await li.getAttribute("data-submit")) !== null, await li.getAttribute("data-field"));
+        await expect.poll(async () => inside(await pointerAt(page), spot), { timeout: 3_000, message: `pointer on step ${i + 1}'s control` }).toBe(true);
+        // Geometry: nothing scrolls, the right column is where it was, the card fits, Next is in view.
+        const g = await page.evaluate(() => {
+          const se = document.scrollingElement!;
+          const guide = document.querySelector<HTMLElement>("#guide")!;
+          const left = document.querySelector<HTMLElement>("[data-lesson-scroll]")!;
+          return { page: se.scrollHeight - se.clientHeight, guide: guide.scrollHeight, left: left.clientHeight };
+        });
+        expect(g.page).toBeLessThanOrEqual(0);
+        expect(g.guide, "the guide card fits the left column").toBeLessThanOrEqual(g.left);
+        expect(await page.locator(".victim-panel").boundingBox()).toEqual(panelBefore);
+        await expect(next(page)).toBeInViewport();
+      }
+      // Back once: the previous step and its caption; a further Next shows the done step without a second run.
+      const caption = await page.locator("li[data-guide-step]:not([hidden]) .guide-caption").textContent();
+      await page.locator("button[data-guide-back]").click();
+      await expect(page.locator("[data-guide-count]")).toHaveText(`Step ${walk.steps.length - 1} of ${total}`);
+      expect(await page.locator("li[data-guide-step]:not([hidden]) .guide-caption").textContent()).not.toBe(caption);
+      await next(page).click();
+      await expect(stateOf(page)).toHaveText("Done");
+      if (lastCommand !== "") {
+        await page.waitForTimeout(800);
+        expect(await shown(lastCommand), "no second Send").toBe(0);
+      }
+    });
+  }
+}
+
+test("Reset and replay to here: path-traversal replays step 1 and lands on step 2, not run", async ({ page }) => {
+  test.setTimeout(300_000);
+  await resetTarget("path-traversal"); // no reset still running from an earlier test
+  await clearLine();
+  await projector(page);
+  await openGuide(page);
+  for (let i = 0; i < 3; i++) await step(page);
+  await page.locator("button[data-guide-back]").click();
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 2 of 7");
+  await page.locator("button[data-guide-replay]").click();
+  await page.locator("[data-reset-yes]").click();
+  await expect(page.locator("[data-victim-address]")).toHaveText(/doc=travel-policy\.txt$/, { timeout: 90_000 });
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 2 of 7", { timeout: 30_000 });
+  await expect(stateOf(page)).toHaveText("");
+  await clearLine();
+});
+
+test("Reset and replay to here: sqli-auth-bypass types and submits the sign-in again by itself", async ({ page }) => {
+  test.setTimeout(300_000);
+  await resetTarget("sqli-auth-bypass");
+  await clearLine();
+  await projector(page);
+  await openGuide(page, "/v/sqli-auth-bypass?step=2");
+  for (let i = 0; i < 3; i++) await step(page);
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 3 of 6");
+  await page.locator("button[data-guide-replay]").click();
+  await page.locator("[data-reset-yes]").click();
+  // The reset clears the trace strip; the replayed sign-in puts its query back.
+  await expect(page.locator("ol[data-trace] li")).toHaveCount(0, { timeout: 90_000 });
+  // The replay ends on step 3, not run, after typing and submitting steps 1 and 2 again by itself.
+  await expect.poll(async () => `${await page.locator("[data-guide-count]").textContent()}|${await stateOf(page).textContent()}`, { timeout: 90_000 }).toBe("Step 3 of 6|");
+  await expect(page.locator("ol[data-trace] li").first()).toBeVisible();
+  await expect(page.frameLocator("iframe[data-victim]").locator("body")).toContainText("Welcome back, admin");
+  await clearLine();
+});

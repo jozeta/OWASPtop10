@@ -4,6 +4,9 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Attacker box: fewer tells.** A new shell prints no Kali login banner. The CSRF decoy pages are laid out one
+  attribute per line, the collector strips the repo's scan markers from what it serves, and the three CSRF lessons
+  show a page's attack element with `curl … | grep -A<n>` instead of `cat`.
 - **A02 final fixes.** Fixed `random-share-link` no longer writes the share token to the trace; Fixed `ecb-prefs-cookie`
   takes the back-office role from the session, never the cookie; Fixed portal POSTs need the portal's exact `Origin` (a
   missing one is a 403); Fixed password hashing uses the async `argon2` (no blocked event loop); the use-cookie stash is

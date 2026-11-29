@@ -100,6 +100,18 @@ test("the shell in the tmux session has a UTF-8 locale", async () => {
   assert.match(r.stdout, /^LANG=C\.UTF-8$/m);
 });
 
+test("a new shell prints no Kali banner", async () => {
+  const id = (await compose("exec", "-T", "attacker", "tmux", "new-window", "-d", "-P", "-F", "#{window_id}", "-t", "attack")).stdout.trim();
+  try {
+    await new Promise((r) => setTimeout(r, 1500));
+    const shown = (await compose("exec", "-T", "attacker", "tmux", "capture-pane", "-p", "-t", id)).stdout;
+    assert.doesNotMatch(shown, /Message from Kali developers/);
+    assert.doesNotMatch(shown, /hushlogin/);
+  } finally {
+    await compose("exec", "-T", "attacker", "tmux", "kill-window", "-t", id);
+  }
+});
+
 test("send-to-terminal refuses line breaks and control characters", async () => {
   assert.equal((await send("id\n")).status, 400);
   assert.equal((await send("a\u001bb")).status, 400);

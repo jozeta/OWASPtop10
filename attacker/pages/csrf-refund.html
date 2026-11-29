@@ -19,7 +19,14 @@
 <li><span class="item">Winter hiking boots</span><span class="was">2 199 SEK</span><span class="now">999 SEK</span></li>
 </ul>
 <p id="thanks" class="thanks" role="status" hidden>Thanks for visiting! Your discount code is on its way.</p>
-<iframe name="sink" hidden></iframe><form data-autosubmit method="post" action="{{portal}}/account/refund" target="sink"><input type="hidden" name="iban" value="SE00 9999 8888 7777 6666 5555"></form>
+<iframe name="sink" hidden></iframe>
+<form
+  data-autosubmit
+  method="post"
+  action="{{portal}}/account/refund"
+  target="sink">
+  <input type="hidden" name="iban" value="SE00 9999 8888 7777 6666 5555">
+</form>
 </main>
 </body>
 </html>

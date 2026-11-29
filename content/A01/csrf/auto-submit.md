@@ -53,10 +53,10 @@ His **Account** page says "Refunds go to SE00 1111 2222 3333 4444 5555." Now the
 winter sale at Nordvik Outlet. Show its source from the attacker box:
 
 ```attacker-terminal
-cat /opt/pages/csrf-refund.html
+curl -s http://10.68.0.20:8000/csrf/refund/vulnerable | grep -A6 '<form'
 ```
 
-The attack is the last line before `</main>`: a hidden `<iframe name="sink">` and a form with
+The attack is the last element before `</main>`: a hidden `<iframe name="sink">` and a form with
 `data-autosubmit`, `target="sink"` and one hidden field, `iban=SE00 9999 8888 7777 6666 5555`. The
 page's script submits it as soon as the page is parsed. Open the page in the Victim pane, as if Erik
 clicked a link to the sale while he is signed in:
@@ -103,7 +103,7 @@ account
 The second decoy chooses the name and the value so that the `=` lands inside a JSON string:
 
 ```attacker-terminal
-cat /opt/pages/csrf-refund-json.html
+curl -s http://10.68.0.20:8000/csrf/refund-json/naive | grep -A7 '<form'
 ```
 
 The field's name is `{"iban":"SE00 9999 8888 7777 6666 5555","pad":"` and its value is `"}`, so the

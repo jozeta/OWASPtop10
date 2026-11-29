@@ -43,6 +43,8 @@ esac
 
 # A UTF-8 locale for the shell in tmux (lesson commands may contain non-ASCII text).
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
+# No Kali login banner in the shell (it names the image). Home is a tmpfs, so the image cannot ship the file.
+touch "$HOME/.hushlogin"
 tmux -u new-session -d -s attack -x 120 -y 30
 ATTACKER_BIND="$bind" python3 /opt/keys.py &
 # The hotel Wi-Fi proxy (A02): wifi.py checks WIFI_CLIENTS and the upstream itself and exits without them.

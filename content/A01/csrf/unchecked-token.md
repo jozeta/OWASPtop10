@@ -58,10 +58,10 @@ account/sharing
 Show its source from the attacker box:
 
 ```attacker-terminal
-cat /opt/pages/csrf-sharing.html
+curl -s http://10.68.0.20:8000/csrf/sharing/vulnerable | grep -A7 '<form'
 ```
 
-The attack is the last line before `</main>`: a hidden form with `username=anna.berg` and the `csrf`
+The attack is the last element before `</main>`: a hidden form with `username=anna.berg` and the `csrf`
 token Anna copied from her own Sharing form. It is not Erik's token, and it doesn't need to be. The
 page's script submits the form into a hidden frame as soon as the page is parsed. Open the page in the
 Victim pane, as if Erik clicked a link to the sale while he is signed in:
@@ -120,7 +120,7 @@ account/sharing
 field. The second decoy is the same page without it:
 
 ```attacker-terminal
-diff /opt/pages/csrf-sharing.html /opt/pages/csrf-sharing-notoken.html
+diff <(curl -s http://10.68.0.20:8000/csrf/sharing/naive) <(curl -s http://10.68.0.20:8000/csrf/sharing-notoken/naive)
 ```
 
 Open it:

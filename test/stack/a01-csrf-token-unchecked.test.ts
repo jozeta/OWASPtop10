@@ -281,10 +281,10 @@ test("the lesson's fences: the decoys are the lesson's, and each mode has its ow
     `curl -s -c ~/portal.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\\n' -X POST http://portal:3000/v/${ID}/${mode}/login -d customer=anna.berg -d secret=midsommar-pole-7`;
   const shared = (mode: string) => `curl -s -b ~/portal.jar http://portal:3000/v/${ID}/${mode}/shared | grep -o 'NV-2021-0[0-9]*'`;
   assert.deepEqual(terminal, [
-    "cat /opt/pages/csrf-sharing.html",
+    "curl -s http://10.68.0.20:8000/csrf/sharing/vulnerable | grep -A7 '<form'",
     login("vulnerable"),
     shared("vulnerable"),
-    "diff /opt/pages/csrf-sharing.html /opt/pages/csrf-sharing-notoken.html",
+    "diff <(curl -s http://10.68.0.20:8000/csrf/sharing/naive) <(curl -s http://10.68.0.20:8000/csrf/sharing-notoken/naive)",
     login("naive"),
     shared("naive"),
     login("fixed"),
@@ -292,10 +292,14 @@ test("the lesson's fences: the decoys are the lesson's, and each mode has its ow
   ]);
   const page = await inAttacker([terminal[0]!]);
   assert.equal(page.code, 0, page.stderr);
-  assert.ok(page.stdout.includes(`<input type="hidden" name="username" value="anna.berg"><input type="hidden" name="csrf" value="${DECOY_TOKEN}">`), page.stdout);
+  assert.ok(page.stdout.includes('name="username" value="anna.berg"'), page.stdout);
+  assert.ok(page.stdout.includes(`name="csrf" value="${DECOY_TOKEN}"`), page.stdout);
+  assert.doesNotMatch(page.stdout, /\{\{portal\}\}/);
+  assert.match(page.stdout.trim(), /<\/form>$/, "the whole form");
   const diff = await inAttacker([terminal[3]!]);
   assert.equal(diff.code, 1, "the two decoys differ");
   assert.ok(diff.stdout.includes(`name="csrf" value="${DECOY_TOKEN}"`), diff.stdout);
+  assert.equal(diff.stdout.trim().split("\n").filter((l) => l.startsWith("<")).length, 1, "the diff is the one csrf input");
 
   // The jar fences, after the decoy has been through: Anna sees Erik's three invoices, on Fixed none.
   await botRun("vulnerable", WITH_TOKEN_PAGE);

@@ -240,10 +240,18 @@ test("every mode: the Account page's own refund form; a bad IBAN is a 400; no se
 
 test("the lesson's fences: the decoys are the lesson's, and each mode has its own", async () => {
   const terminal = await demoFences(LESSON);
-  assert.deepEqual(terminal, ["cat /opt/pages/csrf-refund.html", "cat /opt/pages/csrf-refund-json.html"]);
+  assert.deepEqual(terminal, ["curl -s http://10.68.0.20:8000/csrf/refund/vulnerable | grep -A6 '<form'", "curl -s http://10.68.0.20:8000/csrf/refund-json/naive | grep -A7 '<form'"]);
+  const plain = await inAttacker([terminal[0]!]);
+  assert.equal(plain.code, 0, plain.stderr);
+  assert.ok(plain.stdout.includes(`name="iban" value="${ATTACKER_IBAN}"`), plain.stdout);
+  assert.doesNotMatch(plain.stdout, /\{\{portal\}\}/);
+  assert.match(plain.stdout.trim(), /<\/form>$/, "the whole form");
   const shown = await inAttacker([terminal[1]!]);
   assert.equal(shown.code, 0, shown.stderr);
-  assert.ok(shown.stdout.includes(`<form data-autosubmit method="post" action="{{portal}}/account/refund" target="sink" enctype="text/plain"><input type="hidden" name='{"iban":"${ATTACKER_IBAN}","pad":"' value='"}'></form>`), shown.stdout);
+  assert.ok(shown.stdout.includes('enctype="text/plain"'), shown.stdout);
+  assert.ok(shown.stdout.includes(`name='{"iban":"${ATTACKER_IBAN}","pad":"' value='"}'`), shown.stdout);
+  assert.doesNotMatch(shown.stdout, /\{\{portal\}\}/);
+  assert.match(shown.stdout.trim(), /<\/form>$/, "the whole form");
   assert.deepEqual(await demoFences(LESSON, "attacker-web"), ["csrf/refund", "csrf/refund", "csrf/refund-json", "csrf/refund", "csrf/refund-json"]);
   assert.deepEqual(await demoFences(LESSON, "victim-bot"), ["erik-opens-attacker-page csrf/refund", "erik-opens-attacker-page csrf/refund-json"]);
   assert.deepEqual(await demoFences(LESSON, "victim"), ["erik.lund", "lingonberry-2021"]);

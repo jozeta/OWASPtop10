@@ -33,6 +33,15 @@ test("a payload's GET and POST land in the log", async () => {
   assert.match(log, /POST \/k erik\.lund x/);
 });
 
+test("the attacker sees the rendered page", async () => {
+  const r = await inAttacker(["curl -s http://10.68.0.20:8000/csrf/einvoice/vulnerable"]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.ok(r.stdout.includes("http://127.0.0.1:8082/v/csrf-get/vulnerable/account/einvoice"), r.stdout);
+  assert.doesNotMatch(r.stdout, /\{\{/);
+  const sharing = await inAttacker(["curl -s http://10.68.0.20:8000/csrf/sharing/vulnerable"]);
+  assert.doesNotMatch(sharing.stdout, /secret-scan/);
+});
+
 test("control characters in a logged value become · and cannot forge a log line", async () => {
   await get("/k", { method: "POST", body: "a\nZ GET /forged\tb" });
   const log = await collectorLog();

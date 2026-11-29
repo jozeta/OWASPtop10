@@ -238,10 +238,12 @@ test("every mode: a bad address is a 400 and no session goes to the sign-in", as
 
 test("the lesson's fences: the decoy is one <img>, and the attacker pages are the lesson's", async () => {
   const terminal = await demoFences(LESSON);
-  assert.deepEqual(terminal, ["cat /opt/pages/csrf-einvoice.html"]);
+  assert.deepEqual(terminal, ["curl -s http://10.68.0.20:8000/csrf/einvoice/vulnerable | grep -A4 '<img'"]);
   const shown = await inAttacker(terminal);
   assert.equal(shown.code, 0, shown.stderr);
-  assert.match(shown.stdout, /^<img src="\{\{portal\}\}\/account\/einvoice\?email=billing@nordvik-outlet\.example" width="1" height="1" alt="">$/m);
+  assert.ok(shown.stdout.includes(`email=${ATTACKER_EMAIL}`), shown.stdout);
+  assert.doesNotMatch(shown.stdout, /\{\{portal\}\}/);
+  assert.equal(shown.stdout.trim().split("\n").length, 5, "the whole <img> and nothing else");
   assert.deepEqual(await demoFences(LESSON, "attacker-web"), ["csrf/einvoice", "csrf/einvoice", "csrf/einvoice-quiet", "csrf/einvoice"]);
   assert.deepEqual(await demoFences(LESSON, "victim-bot"), ["erik-opens-attacker-page csrf/einvoice", "erik-opens-attacker-page csrf/einvoice-quiet"]);
   assert.deepEqual(await demoFences(LESSON, "victim"), ["erik.lund", "lingonberry-2021"]);

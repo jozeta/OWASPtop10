@@ -53,10 +53,10 @@ Now the attacker's side. Nordvik Outlet is a page the attacker controls: a winte
 line at the bottom. Show the page's source from the attacker box:
 
 ```attacker-terminal
-cat /opt/pages/csrf-einvoice.html
+curl -s http://10.68.0.20:8000/csrf/einvoice/vulnerable | grep -A4 '<img'
 ```
 
-The whole attack is the last line before `</main>`: a 1 × 1 `<img>` whose `src` is the portal's
+The whole attack is the last element before `</main>`: a 1 × 1 `<img>` whose `src` is the portal's
 e-invoice link with the attacker's address. Open the page in the Victim pane, as if Erik clicked a
 link to the sale while he is signed in to the portal:
 

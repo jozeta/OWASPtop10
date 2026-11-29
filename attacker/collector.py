@@ -199,7 +199,9 @@ def render(key, mode):
         "{{presenter}}": PRESENTER_ORIGIN,
         "{{mode}}": mode,
     }
-    return re.sub(r"\{\{\w+\}\}", lambda m: values[m.group(0)], TEMPLATES[key]).encode()
+    page = re.sub(r"\{\{\w+\}\}", lambda m: values[m.group(0)], TEMPLATES[key])
+    # The secret scanner's allow markers are for the repo, not for the page a victim or a demo audience sees.
+    return re.sub(r"[ \t]*<!--\s*secret-scan:allow\s*-->", "", page).encode()
 
 
 # Every page in every mode, rendered once at start: an unknown placeholder (a KeyError) stops the

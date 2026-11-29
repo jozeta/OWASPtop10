@@ -515,8 +515,13 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   No input in a target offers saved or suggested values: forms get `autocomplete="off"`, inputs
   the shop's `QUIET` attributes (`autocomplete="off"`, `data-1p-ignore`, `data-bwignore`,
   `data-lpignore="true"`, `data-form-type="other"`, no spellcheck or autocapitalize), and a password
-  is `type="text" class="masked"` (CSS `-webkit-text-security: disc`), never `type="password"`,
-  which browsers would offer to save and fill whatever `autocomplete` says.
+  is `type="text" class="masked"`, never `type="password"`, which browsers would offer to save and fill whatever
+  `autocomplete` says. `.masked` draws the dots with the self-made font `nordvik-dots.woff` (`vendor/fonts/`,
+  copied next to each target's stylesheet, a data URI in `attacker/pages/masked.css`; Fjordpost Mail's CSP has
+  `font-src 'self'`), **never `-webkit-text-security`**: Safari treats a field with that style as a password field
+  and offers "Enable Password AutoFill" over the sign-in (Apple: Safari ignores `autocomplete="off"`). Safari also
+  offers it on any field labelled "Username" or named `username`, even beside a font-masked password, so every sign-in name field says "Customer name" (the intranet's is "Staff ID", Fjordpost's "Address": measured, they do not trigger)
+  (`test/unit/masked-font.test.ts` pins all of it).
   Commands in an `attacker-terminal` fence are one line each (Send refuses line breaks); split a
   multi-step attack into several fences.
 - **Fake secrets** in compose and seeds use obviously fake values (`nordvik-demo-not-secret`,

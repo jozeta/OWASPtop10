@@ -4,6 +4,12 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Safari no longer offers "Enable Password AutoFill" over the targets' sign-ins.** Safari treated a text field
+  with `-webkit-text-security` as a password field (and the field before it as a username), and ignores
+  `autocomplete="off"`. Passwords are still text fields drawn as dots, now by a small font
+  (`vendor/fonts/nordvik-dots.woff`) in the shop, the portal, the intranet, Fjordpost Mail and the attacker's
+  look-alike sign-in. Every "Username" label (shop, portal, Try it console, look-alike, reset, sign-up) now says "Customer name" (a "Username" label or `username` name
+  triggers Safari on its own, with or without a masked password). Field names and the QUIET attributes are unchanged.
 - **The guided stage's terminal and victim-bot steps.** On a terminal step the pointer moves to the terminal and
   clicks it, then the command is typed key by key at the stage's pace and run; Esc stops it before Enter. A
   victim-bot step shows a calm status line saying what the victim's browser is doing until the run ends. A change

@@ -22,6 +22,8 @@ export interface ShareStore {
   ttlDays?: number;
   /** Where the token came from, for the trace note: the V8 generator, `randomBytes(2)`, `randomBytes(16)`. */
   source?: string;
+  /** Whether the trace notes carry the token (default yes: the lesson shows it). A mode that keeps links secret sets false. */
+  logTokens?: boolean;
 }
 
 /** The invoices page's Share button (createPortal's `invoiceAction`). */
@@ -89,14 +91,15 @@ export function shareFeature(deps: PortalDeps, next: TokenSource, store: ShareSt
   router.post("/invoices/:number/share", async (req, res) => {
     const user = sessionUserOf(req);
     if (!user) return res.redirect(303, `${base}/login`);
-    if (!ownOriginOrNone(req)) return res.status(403).type("text").send("Forbidden");
+    if (!ownOriginOrNone(req, deps)) return res.status(403).type("text").send("Forbidden");
     const number = String(req.params["number"]);
     const nav: PortalNav = { base, user: { username: user.username, role: user.role } };
     const own = NUMBER.test(number) ? (await deps.db.query<{ id: number; number: string }>(OWN_SQL, [number, user.id])).rows[0] : undefined;
     if (!own) return res.status(404).type("html").setHeader("cache-control", "no-store").send(notFoundPage(nav));
     const token = await addLink(deps, scope, user.id, own.id, next, store);
     if (token !== undefined) {
-      note(`share link from ${store.source ?? "a random source"}: ${token}`);
+      const source = store.source ?? "a random source";
+      note(store.logTokens === false ? `share link issued (${source}, token not logged)` : `share link from ${source}: ${token}`);
       return res.status(200).type("html").setHeader("cache-control", "no-store").send(shareLinkView(nav, { number: own.number, origin: PORTAL_ORIGIN, token }));
     }
     // No token in the answer: a refusal page carries none.
@@ -108,7 +111,7 @@ export function shareFeature(deps: PortalDeps, next: TokenSource, store: ShareSt
     const token = String(req.params["token"]);
     const found = TOKEN.test(token) ? (await deps.db.query<Parameters<typeof sharedInvoiceView>[1]>(OPEN_SQL, [scope, store.key(token), store.ttlDays ?? null])).rows[0] : undefined;
     if (!found) return res.status(404).type("html").setHeader("cache-control", "no-store").send(invalidLinkView(nav));
-    note(`share link opened: ${token} → ${String(found.number)}`);
+    note(store.logTokens === false ? `share link opened → ${String(found.number)}` : `share link opened: ${token} → ${String(found.number)}`);
     res.status(200).type("html").setHeader("cache-control", "no-store").send(sharedInvoiceView(nav, found));
   });
   return router;

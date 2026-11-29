@@ -7,7 +7,7 @@ import { sharePortal } from "./share-portal.ts";
 
 const sha256hex = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export const store: ShareStore = { key: sha256hex, source: "randomBytes(16)", ttlDays: 7 };
+export const store: ShareStore = { key: sha256hex, source: "randomBytes(16)", ttlDays: 7, logTokens: false };
 
 export const makeNext = (): TokenSource => () => randomBytes(16).toString("base64url");
 

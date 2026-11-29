@@ -67,12 +67,12 @@ export function parseResult(v: unknown): FetchResult | undefined {
       if (delivered !== undefined) {
         if (!isObject(delivered)) return undefined;
         const status = count(delivered["status"]);
-        const ms = count(delivered["ms"]);
-        if (status === undefined || status < 100 || status > 599 || ms === undefined) return undefined;
+        const ms = delivered["ms"] === undefined ? undefined : count(delivered["ms"]);
+        if (status === undefined || status < 100 || status > 599 || (delivered["ms"] !== undefined && ms === undefined)) return undefined;
         const remoteIp = delivered["remoteIp"] === undefined ? undefined : text(delivered["remoteIp"], 64);
         const body = delivered["body"] === undefined ? undefined : text(delivered["body"], SHOWN_TEXT);
         if ((delivered["remoteIp"] !== undefined && remoteIp === undefined) || (delivered["body"] !== undefined && body === undefined)) return undefined;
-        return { kind: "webhook", delivered: { status, ms, ...(remoteIp === undefined ? {} : { remoteIp }), ...(body === undefined ? {} : { body }) }, trace };
+        return { kind: "webhook", delivered: { status, ...(ms === undefined ? {} : { ms }), ...(remoteIp === undefined ? {} : { remoteIp }), ...(body === undefined ? {} : { body }) }, trace };
       }
       if (!isObject(failed)) return undefined;
       const error = text(failed["error"], 500);

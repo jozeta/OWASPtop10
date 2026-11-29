@@ -12,7 +12,7 @@ export type FetchResult =
   | { kind: "refused"; message: string; trace: TraceLine[] }
   | { kind: "preview"; title: string; description: string; snippet: string; host: string; trace: TraceLine[] }
   | { kind: "logo"; image?: { type: "image/png" | "image/jpeg" | "image/gif"; base64: string }; notImage?: { contentType: string; bytes: number; text?: string }; trace: TraceLine[] }
-  | { kind: "webhook"; delivered?: { status: number; ms: number; remoteIp?: string; body?: string }; failed?: { error: string }; trace: TraceLine[] }
+  | { kind: "webhook"; delivered?: { status: number; ms?: number; remoteIp?: string; body?: string }; failed?: { error: string }; trace: TraceLine[] }
   | { kind: "import"; queued: true; trace: TraceLine[] };
 export type FetchHandler = (req: FetchRequest) => Promise<FetchResult>;
 

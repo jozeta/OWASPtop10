@@ -109,8 +109,7 @@ this side there is nothing to find. The attacker now knows which internal servic
 send the next request.
 
 **2. Naive fix.** Switch to *Naive fix* (press `2`). The developer stops showing curl's error text
-and the address. Run the same three addresses (the first is Ops, the second a closed port, the
-third a silent one):
+and the address. Run two of the same addresses (the first is Ops, the second a closed port):
 
 ```victim
 http://admin.nordvik.internal/
@@ -135,8 +134,10 @@ ffuf -s -w /opt/wordlists/a10-hosts.txt -u http://portal:3000/v/ssrf-port-scan/n
 ```
 
 All 30 host numbers survive the same filter: the failures no longer say "Timeout was reached", so no
-host stands out. The error messages were what separated absent from closed. Take the four hosts
-anyway, and look for the failure text as before:
+host stands out. The error messages were what separated absent from closed. (Time still does:
+a silent host takes a full second to fail and a closed port answers at once, so a sweep that also
+drops the slow requests with ffuf's `-ft '>900'` would find the live hosts again. Hiding the text is
+not enough.) Take the four hosts anyway, and look for the failure text as before:
 
 ```attacker-terminal
 printf '10\n12\n20\n21\n' > ~/live.txt

@@ -25,5 +25,5 @@ export const fixed: FetchHandler = async ({ url }) => {
   });
   if (result.kind === "refused") return { kind: "refused", message: REFUSED, trace: result.trace };
   if (result.kind === "failed") return { kind: "webhook", failed: { error: "We could not deliver the test event." }, trace: result.trace };
-  return { kind: "webhook", delivered: { status: result.response.status, ms: result.ms }, trace: result.trace };
+  return { kind: "webhook", delivered: { status: result.response.status }, trace: result.trace };
 };

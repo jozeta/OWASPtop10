@@ -204,3 +204,4 @@ These are about the portal's password-reset feature.
 - **`safeFetch` and the slot queue:** the 3 s budget now covers the wait for a worker slot, but a request
   that gave up while queued still runs when it gets a slot (bounded by its own remaining time). Passing an
   abort signal through `getPinned` would drop it from the queue.
+- **`ssrf-file-read` shows `/etc/resolv.conf` on Vulnerable.** Docker writes comment lines into it (`ExtServers: [host(...)]`) that name the host's DNS servers: a private Desktop VM address here, but on a Linux host they could be real resolvers. The stack test asserts no `search` line and only `127.0.0.11` as the nameserver, and does not assert the comment lines. Nothing else of the host is in the worker.

@@ -147,6 +147,12 @@ test("the environment shown holds nothing real: names from the compose file or t
     if (/KEY|TOKEN|SECRET|PASS|CREDENTIAL/i.test(name!)) assert.match(rest.join("="), /^DEMO-[A-Z0-9-]+-NOT-REAL$/, name);
   }
   assert.ok(!text.includes("/Users/") && !text.includes(userInfo().username), "nothing from the host user");
+  // /etc/resolv.conf is the other file a presenter may open: no search domain, and the only resolver is Docker's own.
+  // (Docker's comment lines can name the host's DNS servers on Linux: docs/backlog.md, A10 leftovers.)
+  const resolv = shown(await importLogo("vulnerable", "file:///etc/resolv.conf")).split("\n");
+  const live = resolv.filter((l) => l.trim() !== "" && !l.trim().startsWith("#"));
+  assert.ok(!live.some((l) => /^\s*(search|domain)\b/.test(l)), live.join("\n"));
+  assert.deepEqual(live.filter((l) => /^\s*nameserver\b/.test(l)).map((l) => l.trim().split(/\s+/)[1]), ["127.0.0.11"], live.join("\n"));
   // The container's own environment, under the same rule.
   const whole = (await compose("exec", "-T", "fetcher", "sh", "-c", "tr '\\0' '\\n' < /proc/self/environ")).stdout.split("\n").filter(Boolean);
   for (const entry of whole) assert.ok(allowed.has(entry.split("=")[0]!), entry);

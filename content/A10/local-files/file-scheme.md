@@ -208,7 +208,7 @@ check is on the scheme and the host, not on how the link ends.
 What comes back is judged as in the cloud metadata lesson: an image only when its first bytes and its
 content type agree, and one message, with none of the fetched bytes, for anything else.
 
-The curl options in `vulnerable.ts` (5 seconds, a size limit, no config files) are the lab's own
+The curl options in `curl.ts` (5 seconds, a size limit, no config files) are the lab's own
 safety bounds, not part of the lesson, so they are not in the diff. So is the worker's environment,
 which holds only fake values; in a real worker it would hold real ones, which is the point of the
 lesson.
@@ -221,7 +221,7 @@ The diff below is the real change between the vulnerable and the fixed code:
   `gopher://`, `dict://` and more. Parse the link, allow `http` and `https` by name, and refuse the rest
   before any I/O.
 - Secrets in a process environment are readable by anything that can read that process's files:
-  `/proc/self/environ`, and on a cloud instance the same for its role. Keep real secrets out of what a
+  `/proc/self/environ`. Keep real secrets out of what a
   fetch worker can read, and give the worker the least access it needs.
 - Judge the parsed URL, never its text. A check on the end of a link, a file extension or a content
   hint is a check on something the attacker chooses (fragments, upper case).

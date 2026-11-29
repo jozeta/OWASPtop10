@@ -83,18 +83,17 @@ const EXIT: Record<number, string> = {
   56: "connection reset",
 };
 
+/** The names the worker's environment declares: the image's own ENV and the compose file's. An allowlist, so a new variable never reaches curl by accident. */
+export const CURL_ENV_NAMES: readonly string[] = ["HOSTNAME", "HOME", "NODE_ENV", "NODE_VERSION", "YARN_VERSION", "FETCHER_LISTEN", "FETCHER_CLIENTS", "LEDGERLY_API_KEY", "CACHE_URL"];
+
 /**
- * The environment curl runs in: the worker's own, as a child process of a real worker inherits it
- * (the file-read lesson shows `/proc/self/environ`), minus what could change how curl behaves (proxy,
- * curl and TLS-bundle variables, the dynamic loader's and Node's own options). Only fake values live
- * in the lab worker's environment.
+ * The environment curl runs in: PATH and the worker's declared variables (CURL_ENV_NAMES), nothing
+ * else, so no proxy, curl, TLS or resolver variable can reach it (the file-read lesson shows
+ * `/proc/self/environ`). Only fake values live in the lab worker's environment.
  */
 export function curlEnv(env: NodeJS.ProcessEnv): Record<string, string> {
-  const out: Record<string, string> = { PATH: "/usr/local/bin:/usr/bin:/bin" };
-  for (const [name, value] of Object.entries(env)) {
-    if (value === undefined || /^(curl_|.*_proxy$|ssl_cert|ld_|node_options$|node_extra_ca_certs$)/i.test(name)) continue;
-    out[name] = value;
-  }
+  const out: Record<string, string> = { PATH: env["PATH"] ?? "/usr/local/bin:/usr/bin:/bin" };
+  for (const name of CURL_ENV_NAMES) if (env[name] !== undefined) out[name] = env[name];
   return out;
 }
 

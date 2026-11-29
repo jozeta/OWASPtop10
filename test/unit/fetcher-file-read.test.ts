@@ -68,6 +68,10 @@ test("curlEnv: the child gets the worker's own environment, without proxy, curl 
   });
   assert.deepEqual(env, { PATH: "/usr/local/sbin:/usr/bin", LEDGERLY_API_KEY: "DEMO-LEDGERLY-API-KEY-NOT-REAL", HOSTNAME: "abc" }); // secret-scan:allow
   assert.deepEqual(curlEnv({}), { PATH: "/usr/local/bin:/usr/bin:/bin" });
+  // An allowlist: a name the worker does not declare is never passed, whatever it is called.
+  for (const name of ["SSLKEYLOGFILE", "OPENSSL_CONF", "HOSTALIASES", "http_proxy", "RES_OPTIONS", "LOCALDOMAIN", "SOME_NEW_VARIABLE"]) assert.ok(!(name in curlEnv({ [name]: "x" })), name);
+  const declared = { HOSTNAME: "h", HOME: "/h", NODE_ENV: "production", NODE_VERSION: "1", YARN_VERSION: "2", FETCHER_LISTEN: "a", FETCHER_CLIENTS: "b", CACHE_URL: "redis://c" };
+  assert.deepEqual(curlEnv(declared), { PATH: "/usr/local/bin:/usr/bin:/bin", ...declared });
 });
 
 test("fixed: file: and FILE: are refused by the scheme check before any resolution or connection", async () => {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compose, standInCount, waitHealthy } from "./helpers.ts";
+import { compose, partnerLog, standInCount, waitHealthy } from "./helpers.ts";
 
 // The A10 stand-in services, each asked on its own address from inside its own container: nothing on
 // nordvik can reach them, by design (R1, R2).
@@ -100,13 +100,21 @@ test("Nordvik Ops shows its dashboard and customers", async () => {
   assert.equal((await ask("ops", "http://admin.nordvik.internal/nope")).status, 404);
 });
 
+/** The status of Ops' loopback /healthz (its healthcheck), asked inside its container. */
+async function opsHealth(): Promise<number> {
+  const r = await compose("exec", "-T", "ops", "node", "-e", "fetch('http://127.0.0.1:80/healthz').then(r=>console.log(r.status),()=>process.exit(1))");
+  assert.equal(r.code, 0, `${r.stdout}${r.stderr}`);
+  return Number(r.stdout.trim());
+}
+
 test("Ops seeds Redis at start, and a restart reseeds it", async () => {
   assert.equal(await redis("GET", "ops:deploy-token"), "DEMO-DEPLOY-TOKEN-NOT-REAL"); // secret-scan:allow
   assert.equal(await redis("GET", "ops:flags"), '{"maintenance":false}');
   assert.equal(await redis("GET", "session:ops:4f1c9e27b8d34a06"), '{"user":"henrik.dahl","role":"ops-admin"}');
-  assert.equal((await ask("ops", "http://10.69.0.20/healthz")).text, "ok");
+  assert.equal(await opsHealth(), 200, "healthy (its loopback /healthz, the healthcheck)");
+  assert.equal((await ask("ops", "http://10.69.0.20/healthz")).status, 404, "no /healthz on the network address");
   await redis("DEL", "ops:deploy-token", "ops:flags", "session:ops:4f1c9e27b8d34a06");
-  assert.equal((await ask("ops", "http://10.69.0.20/healthz")).status, 503, "not healthy without its seed");
+  assert.equal(await opsHealth(), 503, "not healthy without its seed");
   assert.equal((await compose("restart", "ops")).code, 0);
   await waitHealthy("ops");
   assert.equal(await redis("GET", "ops:deploy-token"), "DEMO-DEPLOY-TOKEN-NOT-REAL"); // secret-scan:allow
@@ -145,6 +153,8 @@ test("partner routes by Host: the Fjallgear thread, the Ledgerly logo is a PNG, 
   assert.match(thread.text, /<meta name="description" content="[^"]+">/);
   const forum = await ask("partner", "http://WWW.Fjallgear.example:80/");
   assert.match(forum.text, /href="\/forum\/winter-boots"/, "the host is matched lower-cased, port stripped");
+  const dotted = await ask("partner", "http://www.fjallgear.example./forum/winter-boots");
+  assert.match(dotted.text, /<title>Which winter boots for Abisko\?/, "one trailing dot is stripped");
   const fjLogo = await ask("partner", "http://www.fjallgear.example/img/logo.png");
   assert.equal(fjLogo.type, "image/png");
   assert.equal(fjLogo.body.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
@@ -162,12 +172,12 @@ test("partner routes by Host: the Fjallgear thread, the Ledgerly logo is a PNG, 
   // Wrong or bare host: nothing.
   assert.equal((await ask("partner", "http://198.51.100.80/")).status, 404);
   assert.equal((await ask("partner", "http://www.ledgerly.example/forum/winter-boots")).status, 404, "routes belong to their host");
-  // hooks.ledgerly.example takes Nordvik's webhook and shows its last deliveries.
+  // hooks.ledgerly.example takes Nordvik's webhook; its log is read inside the container only.
   const marker = `probe-${process.pid}-${Date.now()}`;
   const hook = await ask("partner", "http://hooks.ledgerly.example/nordvik", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ event: "test", marker }) });
   assert.equal(hook.status, 200);
   assert.deepEqual(JSON.parse(hook.text), { received: true });
-  const deliveries = JSON.parse((await ask("partner", "http://hooks.ledgerly.example/deliveries")).text) as { body: string; from: string }[];
+  const deliveries = (await partnerLog("deliveries")) as { body: string; from: string }[];
   assert.ok(deliveries.length <= 20);
   assert.ok(deliveries.at(-1)!.body.includes(marker), `the delivery is logged: ${JSON.stringify(deliveries.at(-1))}`);
   assert.equal(deliveries.at(-1)!.from, "198.51.100.80");
@@ -178,14 +188,29 @@ test("partner routes by Host: the Fjallgear thread, the Ledgerly logo is a PNG, 
   assert.equal(pdf.type, "application/pdf");
   assert.equal(pdf.body.subarray(0, 5).toString(), "%PDF-");
   assert.match(pdf.body.toString("latin1"), /\/Type \/Page\b/);
-  const imports = JSON.parse((await ask("partner", "http://invoices.ledgerly.example/imports")).text) as { path: string; authorization: string }[];
+  const imports = (await partnerLog("imports")) as { path: string; authorization: string }[];
   assert.ok(imports.length <= 20);
   assert.deepEqual(imports.at(-1), { ...imports.at(-1), path: "/nordvik/NV-2026-0042.pdf", authorization: auth });
 });
 
+test("partner's delivery and import logs are not on the network: the Authorization header never leaves the container", async () => {
+  for (const url of [
+    "http://hooks.ledgerly.example/deliveries",
+    "http://invoices.ledgerly.example/imports",
+    "http://198.51.100.80/deliveries",
+    "http://198.51.100.80/imports",
+    "http://hooks.ledgerly.example/__log/deliveries",
+    "http://invoices.ledgerly.example/__log/imports",
+  ]) {
+    const r = await ask("partner", url);
+    assert.equal(r.status, 404, url);
+    assert.doesNotMatch(r.text, /Bearer|authorization/i, url);
+  }
+});
+
 test("partner keeps the last 20 deliveries only", async () => {
   for (let i = 0; i < 21; i++) await ask("partner", "http://hooks.ledgerly.example/nordvik", { method: "POST", headers: { "content-type": "application/json" }, body: `{"n":${i}}` });
-  const deliveries = JSON.parse((await ask("partner", "http://hooks.ledgerly.example/deliveries")).text) as { body: string }[];
+  const deliveries = (await partnerLog("deliveries")) as { body: string }[];
   assert.equal(deliveries.length, 20);
   assert.equal(deliveries.at(-1)!.body, '{"n":20}');
   assert.equal(deliveries[0]!.body, '{"n":1}');

@@ -490,3 +490,14 @@ export async function standInCount(service: "ops" | "metadata" | "partner"): Pro
   if (r.code !== 0 || r.stdout.trim() === "" || !Number.isInteger(n)) throw new Error(`standInCount(${service}) failed: ${r.stdout}${r.stderr}`);
   return n;
 }
+
+/**
+ * A partner log, oldest first: `deliveries` (hooks.ledgerly.example's webhooks) or `imports`
+ * (invoices.ledgerly.example's fetches, with their Authorization header). Served only on partner's
+ * loopback status listener, so nothing on `internet` (the attacker's public server) can read them.
+ */
+export async function partnerLog(log: "deliveries" | "imports"): Promise<Record<string, string>[]> {
+  const r = await compose("exec", "-T", "partner", "node", "-e", `fetch('http://127.0.0.1:80/__log/${log}').then(r=>r.text()).then(t=>console.log(t),()=>process.exit(1))`);
+  if (r.code !== 0) throw new Error(`partnerLog(${log}) failed: ${r.stdout}${r.stderr}`);
+  return JSON.parse(r.stdout) as Record<string, string>[];
+}

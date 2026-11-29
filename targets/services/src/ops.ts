@@ -103,10 +103,6 @@ app.get("/customers", (_req, res) => {
 app.get("/static/ops.css", (_req, res) => {
   res.sendFile("ops.css", { root: STATIC });
 });
-app.get("/healthz", async (_req, res) => {
-  const ok = await seeded().catch(() => false);
-  res.status(ok ? 200 : 503).type("text").send(ok ? "ok" : "unavailable");
-});
 
 // Seed first (Redis is healthy before Ops starts: depends_on), with a few retries for a slow start.
 for (let attempt = 1; ; attempt++) {

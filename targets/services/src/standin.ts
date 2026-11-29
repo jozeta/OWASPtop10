@@ -15,13 +15,18 @@ function fail(name: string, message: string): never {
 export interface StandIn {
   /** The app on the network address. Every request to it is counted before any route runs. */
   app: Express;
+  /**
+   * The app on 127.0.0.1 (inside the container only): `/__count`, `/healthz`, and whatever a service
+   * must show the tests but nobody on its network (partner's logs, with their Authorization headers).
+   */
+  status: Express;
   /** Adds the 404 and error handlers, then starts both listeners. */
   start(): void;
 }
 
 /**
  * A stand-in service named `name` (for logs). `healthy` decides `/healthz` on the loopback listener
- * (the healthcheck); a service that wants `/healthz` on its network address too adds the route itself.
+ * (the healthcheck). Nothing health- or test-related is on the network address, so probes never move the count.
  */
 export function standIn(name: string, healthy: () => Promise<boolean> = async () => true): StandIn {
   const listen = /^(\d{1,3}(?:\.\d{1,3}){3}):(\d+)$/.exec(process.env["LISTEN"] ?? "");
@@ -55,6 +60,7 @@ export function standIn(name: string, healthy: () => Promise<boolean> = async ()
 
   return {
     app,
+    status,
     start() {
       app.use((_req: Request, res: Response) => {
         res.status(404).type("text").send("Not found");
@@ -63,6 +69,9 @@ export function standIn(name: string, healthy: () => Promise<boolean> = async ()
       app.use((err: { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
         void _next;
         res.status(err.status && err.status >= 400 && err.status < 500 ? err.status : 500).type("text").send("Bad request");
+      });
+      status.use((_req: Request, res: Response) => {
+        res.status(404).type("text").send("Not found");
       });
       app.listen(port, host, () => console.log(`${name} on ${host}:${port}`));
       status.listen(port, "127.0.0.1", () => console.log(`${name} status on 127.0.0.1:${port}`));

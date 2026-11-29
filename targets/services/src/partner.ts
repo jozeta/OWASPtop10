@@ -4,10 +4,11 @@
 //  - www.fjallgear.example: the outdoor forum from A07, with a thread, a logo, an open redirect at
 //    /out, a slow answer and a large file;
 //  - www.ledgerly.example: the accounting SaaS, with its logo;
-//  - hooks.ledgerly.example: takes Nordvik's webhook and lists the last 20 deliveries;
-//  - invoices.ledgerly.example: serves an invoice PDF and lists the last 20 fetches with their
+//  - hooks.ledgerly.example: takes Nordvik's webhook and logs the last 20 deliveries;
+//  - invoices.ledgerly.example: serves an invoice PDF and logs the last 20 fetches with their
 //    Authorization header.
-// The two logs are in memory, so a restart (Reset) empties them.
+// The two logs are in memory, so a restart (Reset) empties them, and they are served only on the
+// loopback status listener (/__log/deliveries, /__log/imports), never on the network.
 import express from "express";
 import type { Request, Response, Router } from "express";
 import { fileURLToPath } from "node:url";
@@ -19,11 +20,12 @@ const LOG_SIZE = 20;
 const MAX_LOGGED_BODY = 2048;
 
 const source = (req: Request) => (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
-/** The Host header's name: lower-cased, port stripped (an IPv6 literal keeps its brackets). */
+/** The Host header's name: lower-cased, port and one trailing dot stripped (an IPv6 literal keeps its brackets). */
 function hostOf(header: string | undefined): string {
   const h = (header ?? "").trim().toLowerCase();
   if (h.startsWith("[")) return h.slice(0, h.indexOf("]") + 1);
-  return h.replace(/:\d*$/, "");
+  // One trailing dot (the fully qualified form, `www.fjallgear.example.`) names the same site.
+  return h.replace(/:\d*$/, "").replace(/\.$/, "");
 }
 function remember<T>(log: T[], entry: T): void {
   log.push(entry);
@@ -145,9 +147,6 @@ hooks.post("/nordvik", express.text({ type: () => true, limit: "16kb" }), (req, 
   remember(deliveries, { at: new Date().toISOString(), from: source(req), contentType: req.get("content-type") ?? "", body: body.slice(0, MAX_LOGGED_BODY) });
   res.json({ received: true });
 });
-hooks.get("/deliveries", (_req, res) => {
-  res.json(deliveries);
-});
 
 // invoices.ledgerly.example ---------------------------------------------------------------------
 
@@ -159,9 +158,6 @@ invoices.get("/nordvik/:file", (req, res) => {
   if (req.params["file"] !== "NV-2026-0042.pdf") return void res.status(404).type("text").send("Not found");
   res.type("application/pdf").sendFile("NV-2026-0042.pdf", { root: STATIC });
 });
-invoices.get("/imports", (_req, res) => {
-  res.json(imports);
-});
 
 // -----------------------------------------------------------------------------------------------
 
@@ -172,7 +168,16 @@ const SITES: Readonly<Record<string, Router>> = {
   "invoices.ledgerly.example": invoices,
 };
 
-const { app, start } = standIn("partner");
+const { app, status, start } = standIn("partner");
+// The two logs, for the tests: on the loopback status listener only. On the network they would hand
+// the importer's Authorization header (and every webhook body) to anyone on `internet`, the
+// attacker's public server included, without any SSRF.
+status.get("/__log/deliveries", (_req, res) => {
+  res.json(deliveries);
+});
+status.get("/__log/imports", (_req, res) => {
+  res.json(imports);
+});
 app.use((req, res, next) => {
   const host = hostOf(req.headers.host);
   const site = Object.hasOwn(SITES, host) ? SITES[host] : undefined;

@@ -4,6 +4,14 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A02 lesson `token-in-localstorage` (Cryptographic Failures): an API token any script can read.** The Nordvik
+  app (beta) keeps its API token in `localStorage`. The help page's DOM XSS (the vector in all three parts, not the
+  lesson) lets a help link sent to Erik post his token to the collector; the attacker stashes it and the Try it
+  console lists Erik's invoices with it. Naive moves the token to `sessionStorage`: the `localStorage` link finds
+  `null`, the `sessionStorage` link finds the token. Fixed keeps it in an `HttpOnly; SameSite=Strict` cookie the
+  script cannot see and the API takes from the cookie alone, so the console shows `Not a JSON Web Token` and a 401.
+  The Recap says plainly that an XSS can still act inside the open page and that `HttpOnly` is not an XSS fix.
+
 - **A02 lesson `random-share-link` (Cryptographic Failures): share links from a predictable generator.** "Share
   with your accountant" makes a public link to one invoice. Vulnerable's token is `Math.random()`: Anna shares her
   own invoice five times, `v8-random.py` solves the generator's state and prints Erik's next link before he

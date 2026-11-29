@@ -20,6 +20,9 @@ import { vulnerable as jwtSecretVulnerable } from "../variants/jwt-weak-secret/v
 import { fixed as shareFixed } from "../variants/random-share-link/fixed.ts";
 import { naive as shareNaive } from "../variants/random-share-link/naive.ts";
 import { vulnerable as shareVulnerable } from "../variants/random-share-link/vulnerable.ts";
+import { fixed as storageFixed } from "../variants/token-in-localstorage/fixed.ts";
+import { naive as storageNaive } from "../variants/token-in-localstorage/naive.ts";
+import { vulnerable as storageVulnerable } from "../variants/token-in-localstorage/vulnerable.ts";
 import type { ModeFactory } from "../variants/index.ts";
 
 export const A02_VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
@@ -28,6 +31,7 @@ export const A02_VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = 
   "jwt-alg-none": { vulnerable: jwtNoneVulnerable, naive: jwtNoneNaive, fixed: jwtNoneFixed },
   "jwt-weak-secret": { vulnerable: jwtSecretVulnerable, naive: jwtSecretNaive, fixed: jwtSecretFixed },
   "random-share-link": { vulnerable: shareVulnerable, naive: shareNaive, fixed: shareFixed },
+  "token-in-localstorage": { vulnerable: storageVulnerable, naive: storageNaive, fixed: storageFixed },
 };
 
 /**

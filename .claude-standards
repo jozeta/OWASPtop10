@@ -673,3 +673,14 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 # - attacker/collector.py's use-cookie stash takes a share token for random-share-link (no cookie: the page 303s to
 #   the mode's share/<token>; the token must be [A-Za-z0-9_-]{1,128}, so it cannot leave share/). No gateway or CSP
 #   change. attacker/tools/mt-clone.py and its fixture are removed (the Naive part is a short token, not MT19937).
+# A02 token-in-localstorage (Task 14):
+# - targets/portal/src/variants/token-in-localstorage/vulnerable.ts and naive.ts: the app keeps its API token in
+#   localStorage (Vulnerable) or sessionStorage (Naive), where the help page's DOM XSS (R11, a02/help.ts and
+#   public/a02/help.js, in all three modes) reads it (A02 token-in-localstorage, CWE-922). Both start with
+#   "VULNERABLE ON PURPOSE"; the store line carries a bare "nosemgrep -- intentional demo vulnerability" (Semgrep
+#   p/default --disable-nosem reports nothing there). fixed.ts keeps the token in an HttpOnly, SameSite=Strict cookie
+#   (tokenApi cookie mode, jose HS256 with an explicit algorithms list, a key of 32 random bytes per mode, made at
+#   start): it is clean. The XSS stays in Fixed on purpose (owner decision O2): the lesson's claim is only that
+#   the token cannot leave the browser, and its Recap says an XSS can still act inside the open page.
+# - The lesson's payload is the victim-bot fence's help link; it reads the mode's own key from the page's address and
+#   reports to the collector (a fetch to the collector's /c on the nordvik side). No gateway, CSP or collector change.

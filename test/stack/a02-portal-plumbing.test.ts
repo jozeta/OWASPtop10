@@ -10,7 +10,7 @@ import { ORIGINS, a02Base, forgeJwt, getPage, portalBase, portalSignIn, portalSq
 beforeEach(resetA02Portal);
 
 test("an unregistered A02 path is the portal's 404", async () => {
-  for (const path of ["token-in-localstorage/vulnerable/api", "token-in-localstorage/fixed/api/v2/invoices"]) {
+  for (const path of ["no-such-lesson/vulnerable/api", "no-such-lesson/fixed/api/v2/invoices"]) {
     const r = await getPage(`${ORIGINS.portal}/v/${path}`);
     assert.equal(r.status, 404, path);
     assert.match(r.text, /Page not found/, path);

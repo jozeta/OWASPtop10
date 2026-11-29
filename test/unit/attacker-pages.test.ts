@@ -74,6 +74,18 @@ test("every csrf and phish page targets {{portal}}, reports to the presenter and
   }
 });
 
+test("inside an <img> or <form> start tag, every attribute is on a line of its own", () => {
+  const attr = /^ {2}[\w-]+(=("[^"\n]*"|'[^'\n]*'))?>?$/;
+  for (const name of lessonPages.filter((n) => n.startsWith("csrf-"))) {
+    const tags = [...read(name).matchAll(/<(img|form)\b[^>]*>/g)].map((m) => m[0]);
+    assert.equal(tags.length, 1, `${name}: one attack element`);
+    const [first, ...rest] = tags[0]!.split("\n");
+    assert.match(first!, /^<(img|form)$/, `${name}: the tag name stands alone`);
+    assert.ok(rest.length >= 4, `${name}: attributes on separate lines`);
+    for (const line of rest) assert.match(line, attr, `${name}: ${line}`);
+  }
+});
+
 test("the CSRF decoys carry their exact request", () => {
   // The element spans lines (one attribute per line); compare it with the line breaks folded to spaces.
   const flat = (name: string) => read(name).replace(/\n\s*/g, " ");

@@ -40,6 +40,9 @@ test("the attacker sees the rendered page", async () => {
   assert.doesNotMatch(r.stdout, /\{\{/);
   const sharing = await inAttacker(["curl -s http://10.68.0.20:8000/csrf/sharing/vulnerable"]);
   assert.doesNotMatch(sharing.stdout, /secret-scan/);
+  assert.doesNotMatch(await collectorLog(), /\/csrf\//, "the attacker's own curl leaves no loot line");
+  assert.equal((await get("/csrf/einvoice/vulnerable")).status, 200);
+  assert.match(await collectorLog(), /GET \/csrf\/einvoice\/vulnerable$/m, "a visit from anyone else is logged");
 });
 
 test("control characters in a logged value become · and cannot forge a log line", async () => {

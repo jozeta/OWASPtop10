@@ -390,7 +390,9 @@ class Handler(BaseHTTPRequestHandler):
             self.record()
             return self.fixation(found[0][1], found[1])
         if found:
-            self.record()
+            # The attacker reading its own decoy (a lesson's curl) is not a visit: no loot line.
+            if self.client_address[0] != self.server.server_address[0]:
+                self.record()
             return self.reply(200, RENDERED[found], "text/html; charset=utf-8", PAGE_CSP)
         self.reply(404)
 

@@ -62,6 +62,10 @@ test("the webhook page: Delivered with status, address and time, the body in a p
   assert.doesNotMatch(other, /HTTP 0/);
   assert.match(other, /<pre[^>]*>[^<]*&lt;b&gt;x&lt;\/b&gt;/);
   noMarkup(other);
+  // Without an address (Naive, or a file: link) a status-less answer says so too.
+  const otherNoIp = webhookPage(NAV, { result: { kind: "webhook", delivered: { status: 0 }, trace: [] } });
+  assert.match(otherNoIp, /Test event delivered \(answered without an HTTP status\)\./);
+  assert.doesNotMatch(otherNoIp, /HTTP 0/);
   const failed = webhookPage(NAV, { result: { kind: "webhook", failed: { error: HOSTILE }, trace: [] } });
   assert.match(failed, /Could not deliver: /);
   assert.match(failed, ESCAPED_IMG);

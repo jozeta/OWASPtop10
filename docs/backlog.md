@@ -205,3 +205,7 @@ These are about the portal's password-reset feature.
   that gave up while queued still runs when it gets a slot (bounded by its own remaining time). Passing an
   abort signal through `getPinned` would drop it from the queue.
 - **`ssrf-file-read` shows `/etc/resolv.conf` on Vulnerable.** Docker writes comment lines into it (`ExtServers: [host(...)]`) that name the host's DNS servers: a private Desktop VM address here, but on a Linux host they could be real resolvers. The stack test asserts no `search` line and only `127.0.0.11` as the nameserver, and does not assert the comment lines. Nothing else of the host is in the worker.
+- **`ssrf-gopher-redis` Vulnerable and Naive can write any Redis key.** The ACL allows `SET` and `DEL` on
+  every key, so a gopher `SET notice:<other-variant>/<mode>` puts a service notice on another lesson's page,
+  Fixed included, and a write can change the seeded `ops:*` keys. Recoverable: Reset restarts Redis (data on
+  `tmpfs`) and `resetA10` deletes every `notice:*`. Reset before presenting another A10 lesson after this one.

@@ -145,7 +145,7 @@ test("the two other operator bodies are fences, and each signs in", { timeout: 9
   const open = fences.find((c) => c.includes("/vulnerable/club |"));
   assert.ok(open, "the page fence");
   const cases = [
-    { body: '"$ne":null},"code"', welcome: /Welcome back, [A-Z][a-z]+ [A-Z][a-z]+/ },
+    { body: '"$ne":null},"code"', welcome: /Welcome back, Anna Berg/ },
     { body: '"$regex":"^"', welcome: /STAFF-40/ },
   ];
   for (const { body, welcome } of cases) {

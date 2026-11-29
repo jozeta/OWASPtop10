@@ -178,6 +178,12 @@ test("fixed: the lesson's Fixed fences change Anna's own password, and the lesso
   assert.equal((await erikSignsIn("fixed", "lingonberry-2021")).status, 303, "Erik still signs in with his seeded password");
   assert.notEqual((await erikSignsIn("fixed", "taken-over-2")).status, 303, "Erik's password was not changed to the request's");
   // Anna's own password is what changed, so the lesson tells the presenter to reset the portal.
+  const annaLogin = (secret: string) => postForm(`${base("fixed")}/login`, { customer: "anna.berg", secret });
+  assert.notEqual((await annaLogin("midsommar-pole-7")).status, 303, "Anna's old password no longer works");
+  assert.equal((await annaLogin("taken-over-2")).status, 303, "Anna's new password works");
+  await resetA01Portal();
+  assert.equal((await annaLogin("midsommar-pole-7")).status, 303, "after the reset her original password works again");
+  assert.notEqual((await annaLogin("taken-over-2")).status, 303, "and the changed one is gone");
   const text = await readFile(new URL("../../content/A01/privilege-escalation/horizontal.md", import.meta.url), "utf8");
   const fixedPart = text.slice(text.indexOf("**3. Fixed.**"), text.indexOf("## Why"));
   const last = fixedPart.trim().split(/\n\n/).pop()!;

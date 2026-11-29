@@ -40,9 +40,12 @@ test("redis: EVAL, FUNCTION and the rest of Lua scripting are refused with NOPER
 });
 
 test("redis: SLAVEOF, BGSAVE, CONFIG GET and REWRITE, SCRIPT FLUSH and the rest of the dangerous set are refused with NOPERM", async () => {
-  for (const cmd of [["SLAVEOF", "198.51.100.20", "6379"], ["SLAVEOF", "NO", "ONE"], ["REPLICAOF", "NO", "ONE"], ["BGSAVE"], ["BGREWRITEAOF"], ["CONFIG", "GET", "dir"], ["CONFIG", "GET", "*"], ["CONFIG", "REWRITE"], ["CONFIG", "RESETSTAT"], ["SCRIPT", "FLUSH"], ["FUNCTION", "FLUSH"], ["FUNCTION", "DELETE", "x"], ["FUNCTION", "RESTORE", "x"], ["FLUSHDB"], ["SWAPDB", "0", "1"], ["MONITOR"], ["SYNC"], ["PSYNC", "?", "-1"], ["ACL", "SETUSER", "default", "on"], ["ACL", "LIST"], ["FAILOVER"], ["CLIENT", "LIST"]]) {
+  for (const cmd of [["SLAVEOF", "198.51.100.20", "6379"], ["SLAVEOF", "NO", "ONE"], ["REPLICAOF", "NO", "ONE"], ["BGSAVE"], ["BGREWRITEAOF"], ["CONFIG", "GET", "dir"], ["CONFIG", "GET", "*"], ["CONFIG", "REWRITE"], ["CONFIG", "RESETSTAT"], ["SCRIPT", "FLUSH"], ["FUNCTION", "FLUSH"], ["FUNCTION", "DELETE", "x"], ["FUNCTION", "RESTORE", "x"], ["FLUSHDB"], ["SWAPDB", "0", "1"], ["MONITOR"], ["ACL", "SETUSER", "default", "on"], ["ACL", "LIST"], ["FAILOVER"], ["CLIENT", "LIST"]]) {
     assert.match(await redis(...cmd), /^NOPERM\b/, cmd.join(" "));
   }
+  // redis-cli treats SYNC and PSYNC as replica mode and wraps the reply: the refusal is still the ACL's.
+  assert.match(await redis("PSYNC", "?", "-1"), /-NOPERM User default has no permissions to run the 'psync' command/);
+  assert.match(await redis("SYNC"), /-NOPERM User default has no permissions to run the 'sync' command/);
   assert.equal(await redis("PING"), "PONG", "and redis is still up");
 });
 

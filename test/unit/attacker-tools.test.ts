@@ -405,13 +405,13 @@ src = open(${JSON.stringify(tool("../collector.py"))}).read().replace('PAGES_DIR
 ns = {"__name__": "collector_under_test"}
 exec(compile(src, "collector.py", "exec"), ns)
 now = time.monotonic()
-ns["STASH"]["vulnerable"] = ("ecb-prefs-cookie", "abc", now - 599)
-ns["STASH"]["naive"] = ("ecb-prefs-cookie", "abc", now - 601)
-print(ns["stashed"]("vulnerable"), ns["stashed"]("naive"), "naive" in ns["STASH"])
+ns["STASH"][("ecb-prefs-cookie", "vulnerable")] = ("abc", now - 599)
+ns["STASH"][("ecb-prefs-cookie", "naive")] = ("abc", now - 601)
+print(ns["stashed"]("ecb-prefs-cookie", "vulnerable"), ns["stashed"]("ecb-prefs-cookie", "naive"), ("ecb-prefs-cookie", "naive") in ns["STASH"], ns["stashed"]("jwt-alg-none", "vulnerable"))
 `;
   const r = spawnSync("python3", ["-I", "-c", code], { encoding: "utf8", env: { COLLECTOR_BIND: "127.0.0.1" } });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout.trim(), "('ecb-prefs-cookie', 'abc') None False");
+  assert.equal(r.stdout.trim(), "abc None False None");
 });
 
 test("the helpers carry no AES: nothing imports a cipher", () => {

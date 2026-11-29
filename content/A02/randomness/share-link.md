@@ -61,7 +61,7 @@ the terminal printed before he pressed the button. Anna opens it in her browser:
 ```
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-random-share-link
 ```
 
 **Shared invoice NV-2021-0187 · Erik Lund**, his name and the amount, and the trace strip adds
@@ -91,7 +91,7 @@ ffuf -s -w /opt/wordlists/hex4.txt -u http://10.68.0.12:3000/v/random-share-link
 Well under a minute, and the token it found is the one on the trace strip:
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-random-share-link
 ```
 
 Erik's shared invoice again. A secure generator does not help when it is asked for 16 bits.

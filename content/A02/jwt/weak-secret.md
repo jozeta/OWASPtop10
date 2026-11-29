@@ -58,7 +58,7 @@ own claims with it: the same token, with `role` changed to `admin`, stashed for 
 ```
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-jwt-weak-secret
 ```
 
 The console holds the forged token, and decodes it beside the field: still `HS256`, still `anna.berg`, but
@@ -79,7 +79,7 @@ The plain attack, with the old secret:
 ```
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-jwt-weak-secret
 ```
 
 Press **Get customers (admins)**: `401 Unauthorized`, `{"error": "invalid token"}`. The old secret is no longer the key.
@@ -97,7 +97,7 @@ debugger page, a sample that tutorials copy. Signed with it:
 ```
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-jwt-weak-secret
 ```
 
 **Get customers (admins)** again, and the customer table is back.
@@ -118,7 +118,7 @@ still tries the secrets she knows, on an HS256 token:
 ```
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-jwt-weak-secret
 ```
 
 Press **Get customers (admins)**: `401 Unauthorized`. The algorithm list says ES256 alone, so an HS256 token

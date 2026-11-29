@@ -5,7 +5,7 @@ import { ORIGINS, closeTraceCursors, demoFences, getPage, inAttacker, portalBase
 // jwt-alg-none: the portal's token API reads a token's own header to pick the check. Vulnerable has a check
 // for "none" that accepts anything, Naive refuses "none" but looks the check up lower-cased ("None" passes),
 // Fixed is jose with algorithms: ["HS256"]. The attacker forges the token with jwt.py and stashes it with
-// use-cookie.py; the collector's phish/use-cookie page puts it in the Try it console (the Victim pane).
+// use-cookie.py; the collector's phish/use-cookie-<variant> page puts it in the Try it console (the Victim pane).
 
 const ID = "jwt-alg-none";
 const LESSON = "A02/jwt/alg-none.md";
@@ -40,7 +40,7 @@ const REFUSED = '{"error":"invalid token"}';
 
 /** The Victim pane's side: the attacker's page sets the stashed token, and the console it lands on holds it. */
 async function land(mode: Mode): Promise<string> {
-  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie/${mode}`, { redirect: "manual" });
+  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie-${ID}/${mode}`, { redirect: "manual" });
   assert.equal(page.status, 303, `${mode}: something is stashed`);
   const set = page.headers.getSetCookie()[0]!;
   assert.match(set, new RegExp(`^${COOKIE}=[A-Za-z0-9_.-]+; Path=/v/${ID}/${mode}/; HttpOnly; SameSite=Lax$`));
@@ -62,7 +62,7 @@ test("the lesson's fences are the ones these tests replay", async () => {
     `${forge("None", "sub=erik.lund")} | ${stash("fixed")}`,
   ]);
   assert.deepEqual(await demoFences(LESSON, "victim"), [ANNA.user, ANNA.secret, ANNA.user, ANNA.secret]);
-  assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(4).fill("phish/use-cookie"));
+  assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(4).fill(`phish/use-cookie-${ID}`));
 });
 
 test("Anna's own token decodes to HS256, anna.berg and customer, in every mode (the What step)", async () => {

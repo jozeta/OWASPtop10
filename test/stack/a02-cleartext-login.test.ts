@@ -41,7 +41,7 @@ test("the lesson's fences are the ones these tests replay", async () => {
   assert.deepEqual(await demoFences(LESSON, "victim-bot"), ["erik-signs-in-on-wifi", "erik-signs-in-on-wifi", "erik-signs-in-on-wifi"]);
   assert.deepEqual(await demoFences(LESSON, "attacker-terminal"), [GREP, CLEAR, `${NAIVE_COUNT}; ${COOKIE_GREP} | /opt/tools/use-cookie.py cleartext-login/naive`, CLEAR, COUNT]);
   assert.deepEqual(await demoFences(LESSON, "victim"), ["erik.lund", PASSWORD]);
-  assert.deepEqual(await demoFences(LESSON, "attacker-web"), ["phish/use-cookie"]);
+  assert.deepEqual(await demoFences(LESSON, "attacker-web"), [`phish/use-cookie-${ID}`]);
 });
 
 test("vulnerable: Erik's plain POST crosses the Wi-Fi with his password, and the password signs the attacker in", async () => {
@@ -66,7 +66,7 @@ test("naive: the form went over HTTPS, so the password grep finds nothing; the c
   const c = await attacker(`${NAIVE_COUNT}; ${COOKIE_GREP} | /opt/tools/use-cookie.py cleartext-login/naive`);
   assert.equal(c.code, 0, c.err);
   assert.equal(c.out.split("\n")[0], "0");
-  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie/naive`, { redirect: "manual" });
+  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie-${ID}/naive`, { redirect: "manual" });
   assert.equal(page.status, 303);
   const set = page.headers.getSetCookie()[0]!;
   assert.match(set, new RegExp(`^${SESSION}=[0-9a-f]{64}; Path=/v/${ID}/naive/; HttpOnly; SameSite=Lax$`));
@@ -80,7 +80,7 @@ test("naive: the form went over HTTPS, so the password grep finds nothing; the c
 test("naive: a cookie the attacker makes up opens nothing (the value has to come from Erik's capture)", async () => {
   const made = await attacker(`echo ${"0".repeat(64)} | /opt/tools/use-cookie.py cleartext-login/naive`);
   assert.equal(made.code, 0, made.err);
-  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie/naive`, { redirect: "manual" });
+  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie-${ID}/naive`, { redirect: "manual" });
   const overview = await fetch(page.headers.get("location")!, { redirect: "manual", headers: { cookie: page.headers.getSetCookie()[0]!.split(";")[0]! } });
   assert.equal(overview.status, 303);
   assert.match(overview.headers.get("location") ?? "", /login$/);
@@ -112,7 +112,7 @@ test("fixed: the cookie grep finds nothing, so use-cookie.py refuses the empty v
   const c = await attacker(`${COOKIE_GREP} | /opt/tools/use-cookie.py cleartext-login/fixed`);
   assert.notEqual(c.code, 0);
   assert.match(c.err, /Nothing to stash/);
-  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie/fixed`, { redirect: "manual" });
+  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie-${ID}/fixed`, { redirect: "manual" });
   assert.equal(page.status, 404);
 });
 

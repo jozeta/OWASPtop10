@@ -713,7 +713,7 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   path /v/key-in-bundle/, one session store) to save six fences in the Demo. The session carries no lesson state
 #   and the points ledger stays per mode (scope), tested; recorded here so it is not "fixed" later.
 # - attacker/collector.py use-cookie stash (R15): POST /use-cookie/<variant>/<mode> only from 10.68.0.20, a regex-bounded
-#   value, one entry per mode, 10 minutes, never logged; GET /phish/use-cookie/<mode> is under the existing /phish/
+#   value, one entry per variant and mode, 10 minutes, never logged; GET /phish/use-cookie-<variant>/<mode> is under the existing /phish/
 #   framing rule (gateway and presenter CSP unchanged, asserted by a static test).
 # - Owner decisions still open (docs/backlog.md): O1 real tcpdump, O2 the XSS in Fixed, O3 the victim's run-time trust,
 #   O4 the A03 leak, O5 no hashcat, O6 the portal's seed bcrypt cost 8 (A07's user-enum-timing is tuned to it).

@@ -46,7 +46,7 @@ const stash = async (mode: Mode) => {
 };
 /** The Victim pane's side: the attacker's page sets the stashed value, and the console it lands on holds it. */
 async function land(mode: Mode, value: string): Promise<void> {
-  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie/${mode}`, { redirect: "manual" });
+  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie-${ID}/${mode}`, { redirect: "manual" });
   assert.equal(page.status, 303);
   assert.match(page.headers.getSetCookie()[0]!, new RegExp(`^${COOKIE}=${value}; Path=/v/${ID}/${mode}/; HttpOnly; SameSite=Lax$`));
   assert.equal(page.headers.get("location"), `${ORIGINS.portal}/v/${ID}/${mode}/api`);
@@ -62,7 +62,7 @@ test("the lesson's fences are the ones these tests replay", async () => {
   assert.deepEqual(await demoFences(LESSON, "victim-bot"), [LINK("local"), LINK("local"), LINK("session"), LINK("session")]);
   assert.deepEqual(await demoFences(LESSON), [STASH("vulnerable"), TAIL, STASH("naive"), STASH("fixed")]);
   assert.equal((await demoFences(LESSON, "victim-bot")).length + (await demoFences(LESSON)).length + (await demoFences(LESSON, "attacker-web")).length, 11, "about 11 fences");
-  assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(3).fill("phish/use-cookie"));
+  assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(3).fill(`phish/use-cookie-${ID}`));
   assert.deepEqual(await demoFences(LESSON, "victim"), []);
 });
 
@@ -85,7 +85,7 @@ test("naive: the localStorage link reports undefined; the sessionStorage link re
   assert.equal(await reported(1), "undefined");
   assert.match((await inAttacker([TAIL])).stdout, /t=undefined$/m);
   await stash("naive");
-  const nothing = await fetch(`${ORIGINS.collector}/phish/use-cookie/naive`, { redirect: "manual" });
+  const nothing = await fetch(`${ORIGINS.collector}/phish/use-cookie-${ID}/naive`, { redirect: "manual" });
   assert.match(nothing.headers.getSetCookie()[0]!, new RegExp(`^${COOKIE}=undefined;`));
   assert.equal((await api("naive", "invoices", { authorization: "Bearer undefined" })).status, 401, "undefined opens nothing");
   await erikOpens("naive", 2);

@@ -170,8 +170,8 @@ All notable changes to OWASPtop10 are listed here, newest first.
   CA key stays in the discarded build stage, and `GET /__tls/ca.crt` serves the CA certificate. Its backend
   address still serves nothing.
 
-- **A02 attacker landing tools.** The collector's `phish/use-cookie/<mode>` page sets a cookie the attacker
-  stashed with `use-cookie.py` (accepted only from the attacker's own shell, one entry per mode, kept ten
+- **A02 attacker landing tools.** The collector's `phish/use-cookie-<variant>/<mode>` page sets a cookie the attacker
+  stashed with `use-cookie.py` (accepted only from the attacker's own shell, one entry per lesson and mode, kept ten
   minutes, the value never logged) on the lesson mode's path and 303s to the target's page; it sits under the
   existing `/phish/` framing rules. New helpers in `/opt/tools` hide the byte formats: `ecb-blocks.py` now
   shows repeated blocks (`split`), reads a cookie jar (`cookie`) and flips CBC blocks by plain words

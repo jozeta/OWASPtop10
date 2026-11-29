@@ -85,7 +85,7 @@ The new cookie decrypts to `…&name=AAAAAAAAAA&role=admin` and eleven spaces, w
 attacker's page sets it and opens the back office:
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-ecb-prefs-cookie
 ```
 
 The back office, "Hello, AAAAAAAAAA", with the customer list. The trace strip shows
@@ -112,7 +112,7 @@ curl -s -o /dev/null -c ~/naive.jar -d customer=anna.berg -d secret=midsommar-po
 ```
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-ecb-prefs-cookie
 ```
 
 The back office again. Its greeting is the side effect: the block that took the flip was the display
@@ -138,7 +138,7 @@ The helper warns that a GCM cookie is not whole blocks (a nonce, the ciphertext 
 bytes before the tag anyway.
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-ecb-prefs-cookie
 ```
 
 No back office: Anna's Preferences, "Hello, Anna Berg", the defaults. The trace strip shows

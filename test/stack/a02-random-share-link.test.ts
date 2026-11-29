@@ -63,7 +63,7 @@ async function sharedTokens(trace: TraceCursor, source: string, n: number): Prom
 }
 /** The Victim pane's side: the attacker's page 303s to the stashed share link, and that page is Erik's shared invoice. */
 async function land(mode: Mode, token: string): Promise<string> {
-  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie/${mode}`, { redirect: "manual" });
+  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie-${ID}/${mode}`, { redirect: "manual" });
   assert.equal(page.status, 303);
   assert.deepEqual(page.headers.getSetCookie(), []);
   assert.equal(page.headers.get("location"), `${ORIGINS.portal}/v/${ID}/${mode}/share/${token}`);
@@ -80,7 +80,7 @@ test("the lesson's fences are the ones these tests replay", async () => {
     `${SHARES("fixed")} && /opt/tools/v8-random.py $T`, FFUF("fixed"),
   ]);
   assert.deepEqual(await demoFences(LESSON, "victim-bot"), ["erik-shares-invoice", "erik-shares-invoice", "erik-shares-invoice"]);
-  assert.deepEqual(await demoFences(LESSON, "attacker-web"), ["phish/use-cookie", "phish/use-cookie"]);
+  assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(2).fill(`phish/use-cookie-${ID}`));
   assert.deepEqual(await demoFences(LESSON, "victim"), []);
   const all = (await Promise.all(["attacker-terminal", "victim-bot", "attacker-web", "victim", "victim-link"].map((w) => demoFences(LESSON, w)))).flat();
   assert.ok(all.length >= 10 && all.length <= 14, `${all.length} Demo fences`);
@@ -206,9 +206,9 @@ test("fixed: no state, no match in the sweep, and Erik's real 22-character link 
   assert.ok(Date.now() - started < 90_000);
   assert.equal(sweep.code, 1);
   assert.equal(sweep.err, "Nothing to stash: the value is empty.");
-  // Nothing was stashed for this lesson (the stash may still hold another lesson's fixed value: one per mode, 10 minutes).
-  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie/fixed`, { redirect: "manual" });
-  assert.doesNotMatch(page.headers.get("location") ?? "", new RegExp(`/v/${ID}/`), "nothing stashed for random-share-link");
+  // Nothing was stashed for this lesson and mode: its page has nothing (a stash is kept per lesson).
+  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie-${ID}/fixed`, { redirect: "manual" });
+  assert.equal(page.status, 404, "nothing stashed for random-share-link/fixed");
   assert.doesNotMatch(await collectorLog(), new RegExp(`use-cookie: ${ID}/fixed`));
   // A link older than 7 days is the 404 page.
   await portalSql(`UPDATE share_links SET created = now() - interval '8 days' WHERE scope = '${ID}/fixed'`);

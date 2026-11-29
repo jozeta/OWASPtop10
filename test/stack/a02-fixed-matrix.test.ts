@@ -41,7 +41,7 @@ async function inBatches<T, R>(items: T[], fn: (item: T) => Promise<R>, size = 1
 }
 /** The Victim pane's side of R15: the attacker's page sets the stashed cookie, and the page it names is opened with it. */
 async function land(variant: string, mode: Mode, cookieName: string, extraCookie = ""): Promise<{ value: string; status: number; location: string; text: string; target: string }> {
-  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie/${mode}`, { redirect: "manual" });
+  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie-${variant}/${mode}`, { redirect: "manual" });
   assert.equal(page.status, 303, `${variant}/${mode}: something is stashed`);
   const set = page.headers.getSetCookie()[0]!;
   assert.match(set, new RegExp(`^${cookieName}=[A-Za-z0-9._~+/=%-]+; Path=/v/${variant}/${mode}/; HttpOnly; SameSite=Lax$`));

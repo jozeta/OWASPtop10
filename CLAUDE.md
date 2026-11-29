@@ -261,10 +261,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `a02-passwords.txt`, `a02-salts.txt`, `a02-jwt-secrets.txt`, and `/opt/wordlists/hex4.txt` (65 536 hex
   strings, made in the image build, not in the repo). John only, no `hashcat`; every John fence sets
   `OMP_NUM_THREADS=1` and a per-mode `--pot`, and the lesson quotes the rate its own fence prints.
-  **`phish/use-cookie/<mode>`**: the collector's landing page for a stolen or forged value. `use-cookie.py
+  **`phish/use-cookie-<variant>/<mode>`** (one page per lesson, so a stash of another lesson never lands on it): the collector's landing page for a stolen or forged value. `use-cookie.py
   <variant>/<mode> <value>` posts it to `POST /use-cookie/<variant>/<mode>` (accepted only from `10.68.0.20`,
-  the attacker's own shell; regex-checked; a `<cookie name>=` prefix is dropped; one entry per mode, the last
-  wins, kept 10 minutes, never logged); the `attacker-web` fence `phish/use-cookie` then opens the page, which
+  the attacker's own shell; regex-checked; a `<cookie name>=` prefix is dropped; one entry per variant and mode, the last
+  wins, kept 10 minutes, never logged); the `attacker-web` fence `phish/use-cookie-<variant>` then opens the page, which
   sets the cookie on the mode's path (`HttpOnly; SameSite=Lax`) and 303s to the lesson's landing page in the
   Victim pane (the stand-in for the attacker's own browser). For `random-share-link` the stash holds a share
   token and the page opens `share/<token>` (no cookie). It is under `/phish/`, so nothing in `gateway/` or the
@@ -465,7 +465,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   keep one cookie jar per mode and say so; a cookie's `Path` is the only separation between modes.
 - **A02 rules.** Per-mode state: rows carry `scope = '<variant>/<mode>'` (`password_store`, `share_links`, the
   Club's grants), cookies sit on the mode's path, John's dump and pot files are per mode (`~/<variant>-<mode>.txt`
-  and `.pot`), and the collector's use-cookie stash is one entry per mode. **One exception:** `key-in-bundle`'s three
+  and `.pot`), and the collector's use-cookie stash is one entry per variant and mode. **One exception:** `key-in-bundle`'s three
   modes share one shop sign-in (cookie path `/v/key-in-bundle/`, one session store) to save six fences; the
   session carries no lesson state and the grants stay per mode (recorded in `.claude-standards`). Fixed
   password storage is argon2id (19456 KiB, 2 passes, 1 lane, 16-byte salt per row, PHC string) over

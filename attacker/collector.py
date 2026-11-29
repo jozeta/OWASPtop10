@@ -21,8 +21,8 @@ presenter's browser; the victim bot and the targets reach it directly on `nordvi
   POST /use-cookie/<variant>/<mode>   the attacker's own shell stashes a cookie value (only from the
                      collector's own address, 403 from anywhere else); logs its name and length, never the
                      value; 204
-  GET /phish/use-cookie/<mode>   sets the stashed cookie on the lesson mode's path, 303 to the target's page
-                     (404 with nothing stashed)
+  GET /phish/use-cookie-<variant>/<mode>   sets the cookie stashed for that variant and mode on the mode's
+                     path, 303 to the target's page (404 with nothing stashed for that variant and mode)
   GET /pages/<file>  the attacker pages' scripts and stylesheet (STATIC)
   anything else      404
 
@@ -72,7 +72,12 @@ PAGES = {
     ("phish", "portal-sid-issued"): ("redirect", "session-id-in-url"),
     ("phish", "sso"): ("redirect", "session-fixation"),
     ("phish", "sso-issued"): ("redirect", "session-fixation"),
-    ("phish", "use-cookie"): (REDIRECT, None),
+    ("phish", "use-cookie-cleartext-login"): (REDIRECT, "cleartext-login"),
+    ("phish", "use-cookie-ecb-prefs-cookie"): (REDIRECT, "ecb-prefs-cookie"),
+    ("phish", "use-cookie-jwt-alg-none"): (REDIRECT, "jwt-alg-none"),
+    ("phish", "use-cookie-jwt-weak-secret"): (REDIRECT, "jwt-weak-secret"),
+    ("phish", "use-cookie-random-share-link"): (REDIRECT, "random-share-link"),
+    ("phish", "use-cookie-token-in-localstorage"): (REDIRECT, "token-in-localstorage"),
 }
 MODES = ("vulnerable", "naive", "fixed")
 # /pages/<file> -> its content type.
@@ -249,20 +254,20 @@ def page_key(route):
     return (m.group(1), m.group(2)), m.group(3)
 
 
-# The stash: one (variant, value, stored at) per mode, in memory, the last write wins. `time.monotonic`
+# The stash: one (value, stored at) per (variant, mode), in memory, the last write wins. `time.monotonic`
 # so a clock change cannot keep a value alive.
 STASH = {}
 stash_lock = threading.Lock()
 
 
-def stashed(mode):
-    """(variant, value) stashed for `mode` in the last STASH_SECONDS, or None (an old entry is dropped)."""
+def stashed(variant, mode):
+    """The value stashed for `variant` in `mode` in the last STASH_SECONDS, or None (an old entry is dropped)."""
     with stash_lock:
-        entry = STASH.get(mode)
-        if entry and time.monotonic() - entry[2] > STASH_SECONDS:
-            del STASH[mode]
+        entry = STASH.get((variant, mode))
+        if entry and time.monotonic() - entry[1] > STASH_SECONDS:
+            del STASH[(variant, mode)]
             entry = None
-        return (entry[0], entry[1]) if entry else None
+        return entry[0] if entry else None
 
 
 # Reentrant: append() holds it while trim calls tail(). Readers take it too, so a request never reads
@@ -376,9 +381,9 @@ class Handler(BaseHTTPRequestHandler):
         if name in STATIC:
             return self.reply(200, STATIC_FILES[name], STATIC[name])
         found = page_key(route)
-        if found and found[0] == ("phish", "use-cookie"):
+        if found and found[0][1].startswith("use-cookie-"):
             self.record()
-            return self.use_cookie(found[1])
+            return self.use_cookie(PAGES[found[0]][1], found[1])
         if found and PAGES[found[0]][0] == REDIRECT:
             self.record()
             return self.fixation(found[0][1], found[1])
@@ -413,12 +418,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
-    def use_cookie(self, mode):
-        """phish/use-cookie/<mode>: set the stashed cookie on the mode's path and 303 to the target's page."""
-        entry = stashed(mode)
-        if entry is None:
-            return self.reply(404, b"Nothing stashed for this mode yet.", "text/plain; charset=utf-8")
-        variant, value = entry
+    def use_cookie(self, variant, mode):
+        """phish/use-cookie-<variant>/<mode>: set that lesson's stashed cookie on the mode's path and 303 to the target's page."""
+        value = stashed(variant, mode)
+        if value is None:
+            return self.reply(404, b"Nothing stashed for this lesson and mode yet.", "text/plain; charset=utf-8")
         name, landing = USE_COOKIE[variant]
         path = "/v/%s/%s/" % (variant, mode)
         self.send_response(303)
@@ -459,7 +463,7 @@ class Handler(BaseHTTPRequestHandler):
         if not (SHARE_TOKEN if name is None else STASH_VALUE).fullmatch(value):
             return self.reply(400)
         with stash_lock:
-            STASH[mode] = (variant, value, time.monotonic())
+            STASH[(variant, mode)] = (value, time.monotonic())
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         append("%s use-cookie: %s/%s %s (%d chars)" % (stamp, variant, mode, name or "share link", len(value)))
         self.reply(204)

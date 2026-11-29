@@ -169,7 +169,7 @@ test("GET and HEAD /oob/ are logged and answered 200 too; a path that only start
 });
 
 // --- A02's use-cookie stash (R15): POST /use-cookie/<variant>/<mode> from the attacker's shell, then
-// GET /phish/use-cookie/<mode> in the Victim pane sets the cookie and lands on the target ---
+// GET /phish/use-cookie-<variant>/<mode> in the Victim pane sets the cookie and lands on the target ---
 
 const USE_COOKIE = [
   { variant: "cleartext-login", cookie: "nordvik_portal_session", landing: "overview" },
@@ -178,10 +178,11 @@ const USE_COOKIE = [
   { variant: "jwt-weak-secret", cookie: "nordvik_try_token", landing: "api" },
   { variant: "token-in-localstorage", cookie: "nordvik_try_token", landing: "api" },
 ] as const;
+const VARIANTS = [...USE_COOKIE.map((u) => u.variant), "random-share-link"] as const;
 const MODES = ["vulnerable", "naive", "fixed"] as const;
 const STASHED = "Zm9vYmFy.YmF6_-+/=%7E"; // fake, in the stash's alphabet
 
-const landing = (mode: string) => get(`/phish/use-cookie/${mode}`, { redirect: "manual" });
+const landing = (variant: string, mode: string) => get(`/phish/use-cookie-${variant}/${mode}`, { redirect: "manual" });
 /** The collector's own restart empties the stash (it lives in memory): the only way to start from "nothing stashed". */
 async function freshCollector(): Promise<void> {
   const r = await compose("restart", "attacker");
@@ -207,20 +208,24 @@ test("a use-cookie stash is accepted only from the attacker", { timeout: 180_000
   }
   // Nor through the gateway's published port: the gateway's address is not the attacker's.
   assert.equal((await get("/use-cookie/ecb-prefs-cookie/vulnerable", { method: "POST", body: STASHED })).status, 403);
-  for (const mode of MODES) assert.equal((await landing(mode)).status, 404, `nothing was stored for ${mode}`);
+  for (const variant of VARIANTS) for (const mode of MODES) assert.equal((await landing(variant, mode)).status, 404, `nothing was stored for ${variant}/${mode}`);
   assert.doesNotMatch(await collectorLog(), /use-cookie:|POST /, "the refusals leave no log line");
 });
 
 test("without a stash it is 404", { timeout: 180_000 }, async () => {
   await freshCollector();
-  for (const mode of MODES) {
-    const res = await landing(mode);
-    assert.equal(res.status, 404, mode);
-    assert.match(res.headers.get("content-type") ?? "", /^text\/plain/);
-    assert.equal(await res.text(), "Nothing stashed for this mode yet.");
-    assert.equal(res.headers.get("set-cookie"), null);
+  for (const variant of VARIANTS) {
+    for (const mode of MODES) {
+      const res = await landing(variant, mode);
+      assert.equal(res.status, 404, `${variant}/${mode}`);
+      assert.match(res.headers.get("content-type") ?? "", /^text\/plain/);
+      assert.equal(await res.text(), "Nothing stashed for this lesson and mode yet.");
+      assert.equal(res.headers.get("set-cookie"), null);
+    }
   }
-  assert.equal((await get("/phish/use-cookie/odd", { redirect: "manual" })).status, 404, "an unknown mode");
+  assert.equal((await landing("ecb-prefs-cookie", "odd")).status, 404, "an unknown mode");
+  assert.equal((await get("/phish/use-cookie/vulnerable", { redirect: "manual" })).status, 404, "the old route with no variant");
+  assert.equal((await landing("no-such-variant", "vulnerable")).status, 404, "an unknown variant");
 });
 
 test("a stash is refused for an unknown variant, a bad mode, a value with a space, and 4097 characters", async () => {
@@ -235,16 +240,16 @@ test("a stash is refused for an unknown variant, a bad mode, a value with a spac
 });
 
 for (const { variant, cookie, landing: page } of USE_COOKIE) {
-  test(`phish/use-cookie/<mode> sets the stashed ${cookie} on the ${variant} path, HttpOnly, and 303s to ${page}`, async () => {
+  test(`phish/use-cookie-${variant}/<mode> sets the stashed ${cookie} on the ${variant} path, HttpOnly, and 303s to ${page}`, async () => {
     // From the attacker's shell, as a lesson does: the helper, then the page. One entry per mode.
     for (const mode of MODES) await attackerTool("use-cookie.py", `${variant}/${mode}`, `${cookie}=${STASHED}-${mode}`);
     for (const mode of MODES) {
-      const res = await landing(mode);
+      const res = await landing(variant, mode);
       assert.equal(res.status, 303, mode);
       assert.deepEqual(res.headers.getSetCookie(), [`${cookie}=${STASHED}-${mode}; Path=/v/${variant}/${mode}/; HttpOnly; SameSite=Lax`], "the name= prefix is dropped and the value is set as it was stashed");
       assert.equal(res.headers.get("location"), `${ORIGINS.portal}/v/${variant}/${mode}/${page}`);
       assert.equal(res.headers.get("cache-control"), "no-store");
-      assert.equal((await landing(mode)).status, 303, "the stash is kept after use, so a reload works");
+      assert.equal((await landing(variant, mode)).status, 303, "the stash is kept after use, so a reload works");
     }
   });
 }
@@ -252,7 +257,7 @@ for (const { variant, cookie, landing: page } of USE_COOKIE) {
 test("random-share-link: the stash is a share token, and the page 303s to its share link without a cookie", async () => {
   for (const mode of MODES) await attackerTool("use-cookie.py", `random-share-link/${mode}`, `Ab_-9${mode.length}`);
   for (const mode of MODES) {
-    const res = await landing(mode);
+    const res = await landing("random-share-link", mode);
     assert.equal(res.status, 303, mode);
     assert.deepEqual(res.headers.getSetCookie(), [], "no cookie: the link is the key");
     assert.equal(res.headers.get("location"), `${ORIGINS.portal}/v/random-share-link/${mode}/share/Ab_-9${mode.length}`);
@@ -267,30 +272,36 @@ test("random-share-link: the stash is a share token, and the page 303s to its sh
 
 test("a trailing newline or CRLF is dropped from the stashed value", async () => {
   assert.equal(await stashRaw("/use-cookie/ecb-prefs-cookie/vulnerable", "printf 'abc\\r\\n'"), 204);
-  assert.deepEqual((await landing("vulnerable")).headers.getSetCookie(), ["nordvik_prefs=abc; Path=/v/ecb-prefs-cookie/vulnerable/; HttpOnly; SameSite=Lax"]);
+  assert.deepEqual((await landing("ecb-prefs-cookie", "vulnerable")).headers.getSetCookie(), ["nordvik_prefs=abc; Path=/v/ecb-prefs-cookie/vulnerable/; HttpOnly; SameSite=Lax"]);
   assert.equal(await stashRaw("/use-cookie/ecb-prefs-cookie/vulnerable", "printf 'abc\\n\\n'"), 400, "only one newline is dropped");
 });
 
-test("the last stash for a mode wins, even from another variant", async () => {
+test("a stash belongs to its lesson: another lesson's page for the same mode has nothing, and the last stash of one lesson and mode wins", async () => {
+  await freshCollector();
   await attackerTool("use-cookie.py", "ecb-prefs-cookie/naive", "first-value");
   await attackerTool("use-cookie.py", "jwt-alg-none/naive", "second-value");
-  const res = await landing("naive");
-  assert.equal(res.status, 303);
-  assert.equal(res.headers.get("location"), `${ORIGINS.portal}/v/jwt-alg-none/naive/api`);
-  assert.deepEqual(res.headers.getSetCookie(), ["nordvik_try_token=second-value; Path=/v/jwt-alg-none/naive/; HttpOnly; SameSite=Lax"]);
+  const jwt = await landing("jwt-alg-none", "naive");
+  assert.equal(jwt.status, 303);
+  assert.equal(jwt.headers.get("location"), `${ORIGINS.portal}/v/jwt-alg-none/naive/api`);
+  assert.deepEqual(jwt.headers.getSetCookie(), ["nordvik_try_token=second-value; Path=/v/jwt-alg-none/naive/; HttpOnly; SameSite=Lax"]);
+  const ecb = await landing("ecb-prefs-cookie", "naive");
+  assert.deepEqual(ecb.headers.getSetCookie(), ["nordvik_prefs=first-value; Path=/v/ecb-prefs-cookie/naive/; HttpOnly; SameSite=Lax"], "the other lesson's stash was not replaced");
+  assert.equal((await landing("jwt-weak-secret", "naive")).status, 404, "a lesson that stashed nothing has nothing, whatever another one stashed");
+  await attackerTool("use-cookie.py", "jwt-alg-none/naive", "third-value");
+  assert.deepEqual((await landing("jwt-alg-none", "naive")).headers.getSetCookie(), ["nordvik_try_token=third-value; Path=/v/jwt-alg-none/naive/; HttpOnly; SameSite=Lax"]);
 });
 
 test("the log line names the cookie but never holds the value", async () => {
   await attackerTool("use-cookie.py", "ecb-prefs-cookie/vulnerable", "TOP-SECRET-LOOKING-VALUE-1234");
   const log = await collectorLog();
   assert.match(log, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ use-cookie: ecb-prefs-cookie\/vulnerable nordvik_prefs \(29 chars\)$/m);
-  await landing("vulnerable");
+  await landing("ecb-prefs-cookie", "vulnerable");
   assert.doesNotMatch(await collectorLog(), /TOP-SECRET-LOOKING-VALUE-1234/);
 });
 
 test("the use-cookie page keeps the collector's /phish/ framing rules, and the stash route has no GET", async () => {
   await attackerTool("use-cookie.py", "ecb-prefs-cookie/fixed", "abc");
-  const res = await landing("fixed");
+  const res = await landing("ecb-prefs-cookie", "fixed");
   assert.match(res.headers.get("content-security-policy") ?? "", /frame-ancestors http:\/\/127\.0\.0\.1:\d+/);
   assert.equal((await get("/use-cookie/ecb-prefs-cookie/fixed", { redirect: "manual" })).status, 404);
 });

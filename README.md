@@ -189,7 +189,7 @@ How the lessons work, and what is new for them:
   (`OMP_NUM_THREADS=1`) and the lesson quotes the rate its own fence prints.
 - **Landing in the Victim pane.** A stolen or forged cookie reaches the Victim pane (the attacker's own browser) in two
   fences: `use-cookie.py <variant>/<mode> <value>` hands it to the collector, and the `attacker-web` fence
-  `phish/use-cookie` opens the collector's page, which sets the cookie on the lesson's path and lands on the
+  `phish/use-cookie-<variant>` opens the collector's page, which sets the cookie on the lesson's path and lands on the
   portal's page. The JWT lessons land on the portal's **Try it** console (`api`): a token field with its header
   and claims decoded, and buttons that call `api/v2/invoices` and `api/v2/admin/customers` and show the answer as
   the portal's table.
@@ -282,7 +282,7 @@ and a matrix that crosses every lesson's forgery with every Fixed, and:
 - **The hotel Wi-Fi proxy** (`attacker/wifi.py`, the attacker's `nordvik` address, port 3128) and the portal's
   `portal.nordvik.example` face on ports 80 and 443 with a lab CA. No new published port and no new network.
 - **Attacker helpers** in `/opt/tools`, John and z3, three self-authored wordlists and `hex4.txt`; the collector's
-  `phish/use-cookie/<mode>` page puts a stolen or forged value into the Victim pane.
+  `phish/use-cookie-<variant>/<mode>` page puts a stolen or forged value into the Victim pane.
 - **The shop's password rows** in the schema `nordvik_a02`, the portal's token API and Try it console.
 - **New settings** for the proxy and the TLS face (see Configuration, internal settings).
 
@@ -604,7 +604,7 @@ to fifteen fences.
   the results table, run `john-dump.py <variant>/<mode>` to write John's file, then `john` with that mode's pot.
   `hash-speed.py` takes about ten seconds.
 - **Landing a stolen value:** `use-cookie.py <variant>/<mode> <value>` stashes it at the collector (accepted only from the
-  attacker's shell, kept ten minutes), then **Open in Victim** on the `phish/use-cookie` fence sets the cookie in
+  attacker's shell, kept ten minutes), then **Open in Victim** on the `phish/use-cookie-<variant>` fence sets the cookie in
   the Victim pane and lands on the target's page.
 - **The share-link lesson:** `v8-random.py` needs five of Anna's links and prints Erik's next one; the trace
   strip shows Erik's real link when the victim bot shares. The `ffuf` sweep of the naive part tries 65 536 links.

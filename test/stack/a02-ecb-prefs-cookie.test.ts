@@ -6,7 +6,7 @@ import { ORIGINS, closeTraceCursors, demoFences, getPage, inAttacker, portalBase
 // office trusts its role. Vulnerable is AES-128-ECB (blocks spliced into role=admin), Naive AES-128-CBC with
 // a random IV (a bit flip in the block before `&role=customer`), Fixed AES-256-GCM (any change fails
 // authentication, the defaults). The terminal saves preferences with Anna's own session in a per-mode jar;
-// the Victim pane (Anna signed in there too) lands through the collector's phish/use-cookie page.
+// the Victim pane (Anna signed in there too) lands through the collector's phish/use-cookie-<variant> page.
 
 const ID = "ecb-prefs-cookie";
 const LESSON = "A02/encryption-mode/ecb-cookie.md";
@@ -38,7 +38,7 @@ const attacker = async (...lines: string[]) => {
 
 /** The Victim pane's side: Anna signed in, then the attacker's page sets the stashed cookie and the landing is followed. */
 async function land(mode: Mode): Promise<{ prefs: string; session: string; to: string; status: number; text: string }> {
-  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie/${mode}`, { redirect: "manual" });
+  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie-${ID}/${mode}`, { redirect: "manual" });
   assert.equal(page.status, 303, `${mode}: something is stashed`);
   const set = page.headers.getSetCookie()[0]!;
   assert.match(set, new RegExp(`^${PREFS}=[A-Za-z0-9_-]+; Path=/v/${ID}/${mode}/; HttpOnly; SameSite=Lax$`));
@@ -55,7 +55,7 @@ async function land(mode: Mode): Promise<{ prefs: string; session: string; to: s
 test("the lesson's fences are the ones these tests replay", async () => {
   assert.deepEqual(await demoFences(LESSON, "attacker-terminal"), [V_SPLIT, V_C1, V_JOIN, N_FLIP, F_FLIP]);
   assert.deepEqual(await demoFences(LESSON, "victim"), [ANNA.user, ANNA.secret, ANNA.user, ANNA.secret, ANNA.user, ANNA.secret]);
-  assert.deepEqual(await demoFences(LESSON, "attacker-web"), ["phish/use-cookie", "phish/use-cookie", "phish/use-cookie"]);
+  assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(3).fill(`phish/use-cookie-${ID}`));
 });
 
 test("vulnerable: a 32-A display name gives two identical blocks", async () => {

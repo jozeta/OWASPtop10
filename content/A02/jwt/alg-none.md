@@ -67,7 +67,7 @@ In the terminal she writes another token: the same claims, but for `erik.lund`, 
 ```
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-jwt-alg-none
 ```
 
 The token field now holds the forged token, with `{"alg": "none", "typ": "JWT"}` beside it, and nothing
@@ -84,7 +84,7 @@ word "none". The same forged token, for this mode:
 ```
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-jwt-alg-none
 ```
 
 Press **Get invoices**: `401 Unauthorized` and `{"error": "invalid token"}`. The same answer, whatever was
@@ -96,7 +96,7 @@ same token with a capital N:
 ```
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-jwt-alg-none
 ```
 
 **Get invoices** again, and Erik's invoices are back.
@@ -109,7 +109,7 @@ out. The capital-N token:
 ```
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-jwt-alg-none
 ```
 
 **Get invoices**: `401 Unauthorized`, and so is `none`, and so is `NONE`. The legitimate flow still

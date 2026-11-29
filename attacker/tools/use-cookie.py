@@ -3,8 +3,8 @@
 
     use-cookie.py <variant>/<mode> [value]
 
-The value is the argument, or one line of standard input. The collector keeps one value per mode for ten
-minutes; opening phish/use-cookie in the Victim pane (the stand-in for the attacker's own browser) then
+The value is the argument, or one line of standard input. The collector keeps one value per lesson and mode for
+ten minutes; opening phish/use-cookie-<variant> in the Victim pane (the stand-in for the attacker's own browser) then
 sets it as the lesson's cookie and lands on the target's page. A leading "<cookie name>=" is dropped, so a
 grepped "nordvik_prefs=..." works as it is. For random-share-link the value is a share token, and the page
 opens that share link instead (no cookie).
@@ -68,7 +68,7 @@ def main(argv):
     except (urllib.error.URLError, OSError) as e:
         fail("use-cookie.py: could not reach the collector: %s" % getattr(e, "reason", e))
     what = cookie or "the share link share/%s" % value
-    print("Stashed %s for %s/%s (%d chars). Open phish/use-cookie in the Victim pane." % (what, variant, mode, len(value)))
+    print("Stashed %s for %s/%s (%d chars). Open phish/use-cookie-%s in the Victim pane." % (what, variant, mode, len(value), variant))
 
 
 if __name__ == "__main__":

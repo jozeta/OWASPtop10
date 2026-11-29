@@ -93,7 +93,7 @@ grep -a -c 'secret=' /tmp/wifi/capture.log; grep -a -o 'nordvik_portal_session=[
 The attacker's page sets that cookie and opens the portal:
 
 ```attacker-web
-phish/use-cookie
+phish/use-cookie-cleartext-login
 ```
 
 Erik's Overview again, in the Victim pane, without the attacker ever knowing the password.

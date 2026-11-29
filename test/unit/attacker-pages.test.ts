@@ -6,6 +6,7 @@ import { ATTACKER_PAGE, ATTACKER_PAGES, PAGE_NAME, pagesMatching, pagesOfKind } 
 // The attacker's pages (attacker/pages, served by attacker/collector.py on 8091): the CSRF decoys
 // and the phishing look-alike the A01 lessons use, and the A07 fixation pages that only redirect.
 
+const USE_COOKIE_PAGES = ["cleartext-login", "ecb-prefs-cookie", "jwt-alg-none", "jwt-weak-secret", "random-share-link", "token-in-localstorage"].map((v) => `phish/use-cookie-${v}`);
 const pages = new URL("../../attacker/pages/", import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, pages), "utf8");
 const lessonPages = readdirSync(pages).filter((f) => /^(csrf|phish)-.*\.html$/.test(f));
@@ -42,15 +43,16 @@ test("CR4: the collector serves exactly ATTACKER_PAGES, by the shared page patte
   const redirects: string[] = [];
   const keys = [...block.matchAll(/^ {4}\("([a-z]+)", "([a-z0-9-]+)"\): \(("[a-z0-9-]+\.html"|"redirect"|REDIRECT), ("[a-z0-9-]+"|None)\),$/gm)].map((m) => {
     const file = m[3] === "REDIRECT" ? "redirect" : m[3]!.slice(1, -1);
-    if (`${m[1]}/${m[2]}` === "phish/use-cookie") assert.equal(m[4], "None", "use-cookie has no variant of its own: the stash names it");
-    else assert.notEqual(m[4], "None", `${m[1]}/${m[2]} names its variant`);
+    assert.notEqual(m[4], "None", `${m[1]}/${m[2]} names its variant`);
+    // One use-cookie page per lesson, named after it: a stash of another lesson cannot land on this page.
+    if (m[2]!.startsWith("use-cookie")) assert.equal(`"${m[2]!.slice("use-cookie-".length)}"`, m[4], `${m[2]} is its lesson's page`);
     if (file === "redirect") redirects.push(`${m[1]}/${m[2]}`);
     else assert.equal(file, `${m[1]}-${m[2]}.html`, "each page's file is <kind>-<page>.html");
     return `${m[1]}/${m[2]}`;
   });
   assert.equal(keys.length, block.split("\n").length, "every PAGES line is read");
   assert.deepEqual(keys, [...ATTACKER_PAGES]);
-  assert.deepEqual(redirects, ["phish/portal-sid", "phish/portal-sid-issued", "phish/sso", "phish/sso-issued", "phish/use-cookie"], "the fixation pages and use-cookie redirect, with no file");
+  assert.deepEqual(redirects, ["phish/portal-sid", "phish/portal-sid-issued", "phish/sso", "phish/sso-issued", ...USE_COOKIE_PAGES], "the fixation pages and the use-cookie pages redirect, with no file");
   const route = /^PAGE_ROUTE = re\.compile\(r"(.*)"\)$/m.exec(py)?.[1];
   assert.equal(route, `^/(csrf|phish)/(${PAGE_NAME})/([a-z]+)$`);
   assert.equal(ATTACKER_PAGE, `(?:csrf|phish)/${PAGE_NAME}`);

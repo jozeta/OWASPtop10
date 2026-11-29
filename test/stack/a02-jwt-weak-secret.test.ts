@@ -33,7 +33,7 @@ const header = (t: string) => JSON.parse(Buffer.from(t.split(".")[0]!, "base64ur
 
 /** The Victim pane's side: the attacker's page sets the stashed token and the console it lands on holds it. */
 async function land(mode: Mode): Promise<string> {
-  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie/${mode}`, { redirect: "manual" });
+  const page = await fetch(`${ORIGINS.collector}/phish/use-cookie-${ID}/${mode}`, { redirect: "manual" });
   assert.equal(page.status, 303);
   const set = page.headers.getSetCookie()[0]!;
   assert.match(set, new RegExp(`^${COOKIE}=[A-Za-z0-9_.-]+; Path=/v/${ID}/${mode}/; HttpOnly; SameSite=Lax$`));
@@ -53,7 +53,7 @@ test("the lesson's fences are the ones these tests replay", async () => {
     TOKEN("fixed"), SIGN("your-256-bit-secret", "fixed"),
   ]);
   assert.deepEqual(await demoFences(LESSON, "victim"), []);
-  assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(4).fill("phish/use-cookie"));
+  assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(4).fill(`phish/use-cookie-${ID}`));
 });
 
 test("vulnerable: John finds nordvik2021 from Anna's own token, and the forged admin token lists the customers", async () => {

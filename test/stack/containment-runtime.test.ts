@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { networkInterfaces } from "node:os";
 import { connect, createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { promisify } from "node:util";
@@ -443,6 +444,43 @@ test("backend, imds and internet are internal with no IPv4 gateway on the bridge
         assert.notEqual(r.code, 0, `${service} reached ${url}: ${r.stdout}`);
         assert.match(r.stdout, /FAILED/, `${service} ${url}`);
       }
+    }
+    assert.equal(connections, 0, "nothing reached the host listener");
+  } finally {
+    server.close();
+  }
+});
+
+test("literal off-subnet addresses fail from the members of backend, imds and internet: the other lab networks, the host and its addresses", async () => {
+  // Names prove little (an internal network has no upstream DNS); these are the addresses themselves:
+  // the presenter on control and front, its trace intake and the collector on nordvik, the other new
+  // networks, and every address of the Docker host, with a listener on it that must see nothing.
+  let connections = 0;
+  const server = createServer((s) => {
+    connections++;
+    s.destroy();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "0.0.0.0", resolve));
+  const port = (server.address() as AddressInfo).port;
+  const hostAddresses = Object.values(networkInterfaces()).flat().filter((i): i is NonNullable<typeof i> => !!i && i.family === "IPv4").map((i) => i.address);
+  assert.ok(hostAddresses.length > 0);
+  const common = ["http://10.66.0.10:8080/", "http://10.66.0.20:7000/", "http://10.67.0.10:8080/", "http://10.67.0.20:7681/", "http://10.68.0.10:8079/", "http://10.68.0.11:3000/", "http://10.68.0.20:8000/", "http://10.68.0.14:7002/", ...hostAddresses.map((a) => `http://${a}:${port}/`)];
+  // Each stand-in also cannot reach the members of the other two new networks.
+  const elsewhere: Record<string, string[]> = {
+    ops: ["http://169.254.169.254/", "http://198.51.100.80/"],
+    metadata: ["http://10.69.0.20/", "http://10.69.0.21:6379/", "http://198.51.100.80/", "http://10.69.0.10:4000/"],
+    partner: ["http://10.69.0.20/", "http://169.254.169.254/", "http://10.69.0.10:4000/"],
+  };
+  try {
+    // The fetcher is on all three networks, so what it reaches by design is not probed; the rest is.
+    for (const service of ["fetcher", "ops", "metadata", "partner"]) {
+      // All probes at once in one exec: one line per URL, STATUS when anything answered.
+      const urls = [...common, ...(elsewhere[service] ?? [])];
+      const script = `Promise.all(${JSON.stringify(urls)}.map((u) => fetch(u, { signal: AbortSignal.timeout(2500) }).then((r) => "STATUS " + r.status + " " + u, (e) => "FAILED " + (e.cause?.code ?? e.name) + " " + u))).then((l) => console.log(l.join("\\n")))`;
+      const r = await compose("exec", "-T", service, "node", "-e", script);
+      const lines = r.stdout.trim().split("\n");
+      assert.equal(lines.length, urls.length, `${service}: ${r.stdout}${r.stderr}`);
+      for (const line of lines) assert.match(line, /^FAILED /, `${service} reached an address: ${line}`);
     }
     assert.equal(connections, 0, "nothing reached the host listener");
   } finally {

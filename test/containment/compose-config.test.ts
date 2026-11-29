@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -135,10 +135,13 @@ const compose = JSON.parse(stdout) as Compose;
 // that join them land). A probe service on every network in SUBNETS, added from stdin only for this
 // read, makes Compose print each one's normalized definition, so the network rules hold from the start.
 const probe = `services:\n  containment-probe:\n    image: scratch\n    networks: [${Object.keys(SUBNETS).join(", ")}]\n`;
+// The same files `docker compose config` above reads by default: the override file too, when there is one.
+const root = new URL("../../", import.meta.url);
+const composeFiles = ["docker-compose.yml", "docker-compose.override.yml"].filter((f, i) => i === 0 || existsSync(new URL(f, root)));
 const declared = (
-  JSON.parse(execFileSync("docker", ["compose", "-f", "docker-compose.yml", "-f", "-", "config", "--format", "json"], {
+  JSON.parse(execFileSync("docker", ["compose", ...composeFiles.flatMap((f) => ["-f", f]), "-f", "-", "config", "--format", "json"], {
     env,
-    cwd: new URL("../../", import.meta.url),
+    cwd: root,
     input: probe,
     maxBuffer: 10_000_000,
   }).toString()) as Compose

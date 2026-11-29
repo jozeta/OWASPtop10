@@ -560,6 +560,8 @@ services:
 # The internal networks get no gateway address on the host's bridge (inhibit_ipv4): with one, a
 # container could still connect to services listening on the Docker host through it (internal only
 # removes the route beyond). Containers on the same network reach each other directly.
+# No network enables IPv6 (no `enable_ipv6`, no IPv6 subnet), so the multi-homed containers that turn
+# IPv4 forwarding off need no IPv6 forwarding sysctl: they have no IPv6 address to forward between.
 x-no-host: &no-host
   com.docker.network.bridge.inhibit_ipv4: "true"
 

@@ -186,7 +186,7 @@ if (req.url.includes("169.254.169.254")) { // nosemgrep -- intentional demo vuln
 - It tests the characters of the link, not the destination. `instance-data` is another name for the
   same service, and DNS turns it into the blocked address after the check has passed. A hostname
   that answers with a blocked address of an attacker's own choosing works as well.
-- Other spellings of the address (decimal, hex, IPv6-mapped) and a redirect from a site the attacker
+- Other spellings of the address (decimal, hex) and a redirect from a site the attacker
   controls reach it the same way. Later lessons in this category take those routes.
 
 ## Fix
@@ -216,8 +216,8 @@ if (status !== 200 || type === undefined || type !== declared) {
 ```
 
 An image has to be a 200 whose first bytes are a PNG, JPEG or GIF **and** whose content type says the
-same type. HTML labelled `image/png` is refused, and so is a PNG labelled `text/html`. Whatever is
-refused gets one message, "That link did not give us a PNG, JPEG or GIF image.", and **none of the
+same type. HTML labelled `image/png` is refused, and so is a PNG labelled `text/html`. Anything that
+is not an image gets one message, "That link did not give us a PNG, JPEG or GIF image.", and **none of the
 fetched bytes**: the error no longer shows what came back. The portal also serves a stored logo with
 `nosniff` and a sandboxing Content-Security-Policy, so a mislabelled file is never run as a page.
 

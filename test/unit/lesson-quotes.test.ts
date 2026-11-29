@@ -124,9 +124,11 @@ const A01 = ["idor", "privilege-escalation", "function-level", "forced-browsing"
 
 const A07 = ["brute-force", "credential-stuffing", "password-spraying", "user-enumeration", "session-management", "password-reset", "mfa"];
 
+const A02 = ["cleartext-transport", "password-storage", "encryption-mode", "key-management", "jwt", "randomness", "client-storage"];
+
 const A10 = ["internal-services", "cloud-metadata", "port-scanning", "blind-ssrf", "filter-bypass", "local-files", "protocol-smuggling"];
 
-for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d)), ...A07.map((d) => lessons("A07", d)), ...A10.map((d) => lessons("A10", d))].flat()) {
+for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d)), ...A02.map((d) => lessons("A02", d)), ...A07.map((d) => lessons("A07", d)), ...A10.map((d) => lessons("A10", d))].flat()) {
   test(`${file.split("/content/")[1]}: Why quotes vulnerable.* and Fix quotes fixed.*, line for line`, () => {
     const text = readFileSync(file, "utf8");
     const source = /^source:\s*(\S+)/m.exec(text)?.[1];

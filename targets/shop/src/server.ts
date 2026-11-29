@@ -4,15 +4,19 @@ import { fileURLToPath } from "node:url";
 import { createTracer } from "../../../packages/trace/src/client.ts";
 import { MODES } from "../../../packages/trace/src/types.ts";
 import { connectWithRetry } from "./db.ts";
+import { seedPasswordStore } from "./a02/password-store.ts";
 import { connectMongo } from "./mongo.ts";
 import { homePage } from "./views.ts";
 import type { Product } from "./views.ts";
-import { VARIANTS } from "./variants/index.ts";
+import { PASSWORD_SCHEMES, VARIANTS } from "./variants/index.ts";
 
 const presenterOrigin = process.env["PRESENTER_ORIGIN"] ?? "http://127.0.0.1:8080";
 const trace = createTracer({ service: "shop", endpoint: process.env["TRACE_ENDPOINT"] });
 const db = await connectWithRetry(process.env);
 const { club } = await connectMongo(process.env);
+// A02: each hashing mode stores the demo passwords its own way. The shop listens (so healthz answers)
+// only once that is done.
+await seedPasswordStore(db, PASSWORD_SCHEMES);
 
 const app = express();
 app.disable("x-powered-by");

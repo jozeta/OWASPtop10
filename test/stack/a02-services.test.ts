@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compose, inAttacker } from "./helpers.ts";
+import { clubShell, compose, inAttacker, resetA02Shop, shopSql } from "./helpers.ts";
 
 // A02's infrastructure on the attacker box: the hotel Wi-Fi proxy (attacker/wifi.py, R1). The
 // production instance listens on 10.68.0.20:3128 and takes the victim bot (10.68.0.14) only; the
@@ -315,4 +315,20 @@ test("the victim's request to portal.nordvik.example through the proxy is relaye
   assert.match(a!.text, /Nordvik/, "the answer is the real portal's page");
   const cap = await inAttacker([`grep -c ${marker} /tmp/wifi/capture.log`]);
   assert.ok(Number(cap.stdout.trim()) >= 1, "the marker is in the capture");
+});
+
+// --- The shop's A02 plumbing (Task 4): the password store and the Club ledger ---
+
+test("the password_store table exists and holds no rows for an unknown scope", async () => {
+  const columns = (await shopSql("SELECT column_name, column_type, column_key FROM information_schema.columns WHERE table_schema = database() AND table_name = 'password_store' ORDER BY ordinal_position")).trim().split("\n");
+  assert.deepEqual(columns, ["scope\tvarchar(64)\tPRI", "username\tvarchar(64)\tPRI", "password_hash\tvarchar(255)"]);
+  assert.equal((await shopSql("SELECT COUNT(*) FROM password_store WHERE scope = 'no-such-variant/no-such-mode'")).trim(), "0");
+});
+
+test("resetA02Shop deletes every points grant and leaves the members alone", async () => {
+  const put = await clubShell('db.points_grants.insertOne({ scope: "key-in-bundle/vulnerable", member: "anna.berg", points: 5, reason: "stack test", at: new Date() }).acknowledged');
+  assert.equal(put.stdout.trim(), "true", put.stderr);
+  await resetA02Shop();
+  const left = await clubShell("db.points_grants.countDocuments() + ':' + db.members.countDocuments()");
+  assert.equal(left.stdout.trim(), "0:5");
 });

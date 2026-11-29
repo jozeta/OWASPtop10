@@ -3,6 +3,7 @@ import type { Collection } from "mongodb";
 import type { Pool } from "mysql2/promise";
 import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
+import type { PasswordSchemes } from "../a02/password-store.ts";
 import type { Member } from "../mongo.ts";
 import { fixed as nosqlFixed } from "./nosqli-login-bypass/fixed.ts";
 import { naive as nosqlNaive } from "./nosqli-login-bypass/naive.ts";
@@ -69,3 +70,9 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "xss-keylogger": { vulnerable: keyloggerVulnerable, naive: keyloggerNaive, fixed: keyloggerFixed },
   "xss-filter-bypass": { vulnerable: bypassVulnerable, naive: bypassNaive, fixed: bypassFixed },
 };
+
+/**
+ * A02's hashing variants' schemes (R4), by variant and mode: what `seedPasswordStore` hashes the demo
+ * passwords with at shop start. Each hashing mode file exports its `scheme`; Tasks 7 and 8 add them here.
+ */
+export const PASSWORD_SCHEMES: PasswordSchemes = {};

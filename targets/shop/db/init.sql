@@ -21,6 +21,15 @@ INSERT INTO users (username, email, password_hash, role) VALUES
   ('nils.strand', 'nils.strand@nordvik.example', MD5('archipelago-ferry-2'),     'customer'),
   ('ida.sund',    'ida.sund@nordvik.example',    MD5('reindeer-moss-8'),         'customer');
 
+-- A02 (R4): one row per account for each hashing lesson's mode, scope = '<variant>/<mode>'. The shop
+-- fills it at start with the mode's own hash (targets/shop/src/a02/password-store.ts); a Reset re-fills it.
+CREATE TABLE IF NOT EXISTS password_store (
+  scope VARCHAR(64) NOT NULL,
+  username VARCHAR(64) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  PRIMARY KEY (scope, username)
+);
+
 CREATE TABLE IF NOT EXISTS categories (
   id INT PRIMARY KEY,
   name VARCHAR(32) NOT NULL

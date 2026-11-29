@@ -40,7 +40,7 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
     <td width="50%"><img src="docs/screenshots/a07-code-page.png" alt="MFA lesson: the customer portal's Check your email page asks for the 3-digit code emailed to e•••@nordvik.example"><br>A07, the sign-in code: Erik's password opens the code page, and in Vulnerable mode nothing limits the guesses at its three digits.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page with the ten OWASP 2021 categories as cards; A01 Broken Access Control (13 variants), A03 Injection (16), A07 Identification and Authentication Failures (11) and A10 Server-Side Request Forgery (8) are live"><br>The home page: the ten 2021 categories, with A01, A03, A07 and A10 live.</td>
+    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page of The Broken Lab: the OWASP Top 10 lab, 2021 edition, as a section with its ten categories as cards; A01 Broken Access Control (13 variants), A03 Injection (16), A07 Identification and Authentication Failures (11) and A10 Server-Side Request Forgery (8) are live; under the grid, More labs are on the way"><br>The home page: the OWASP Top 10 lab is the first section, with A01, A03, A07 and A10 live, and a note where more labs will appear.</td>
     <td width="50%"><img src="docs/screenshots/demo.png" alt="Demo step: lesson text with copyable payloads, and the Victim pane as a white browser window showing the Nordvik back office with Welcome back, admin, above the black attacker terminal"><br>The Demo step: the payload took the Victim pane into Nordvik's back office as admin; the address bar shows <code>…/admin</code>.</td>
   </tr>
   <tr>

@@ -83,7 +83,7 @@ erik-signs-in-on-wifi
 
 Nothing in the capture holds the password now: grep counts `0` lines with it. But after the sign-in
 the portal sends Erik back to plain HTTP, and the session cookie has no `Secure` flag, so his browser
-sends it with every request. His second visit, the invoices page, put it in the capture. The attacker
+sends it with every request. The next request, and every one after it, put it in the capture. The attacker
 picks the last one out and hands it to its own browser:
 
 ```attacker-terminal

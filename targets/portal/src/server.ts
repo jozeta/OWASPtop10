@@ -5,7 +5,7 @@ import https from "node:https";
 import { listenOrExit } from "./listen.ts";
 import { fileURLToPath } from "node:url";
 import { A02_BEFORE_BODY } from "./a02/index.ts";
-import { loadTls } from "./a02/tls.ts";
+import { leafProblem, loadTls } from "./a02/tls.ts";
 import type { TlsFiles } from "./a02/tls.ts";
 import { createTracer } from "../../../packages/trace/src/client.ts";
 import { MODES } from "../../../packages/trace/src/types.ts";
@@ -39,6 +39,10 @@ try {
   console.error(`portal: ${(err as Error).message}; refusing to start.`);
   process.exit(1);
 }
+// An expired (or nearly expired) lab leaf: say so, serve no TLS listener, and let /healthz answer 503 with the
+// reason, so `docker compose up --wait` shows the stack unhealthy until the image is rebuilt.
+const tlsProblem = leafProblem(tls.cert);
+if (tlsProblem) console.error(`portal: ${tlsProblem}; the TLS listeners are not started.`);
 const presenterOrigin = process.env["PRESENTER_ORIGIN"] ?? "http://127.0.0.1:8080";
 const trace = createTracer({ service: "portal", endpoint: process.env["TRACE_ENDPOINT"] });
 const db = await connectWithRetry(process.env);
@@ -58,6 +62,7 @@ app.use(express.urlencoded({ extended: false, limit: "16kb" }));
 app.use("/static", express.static(fileURLToPath(new URL("./public", import.meta.url))));
 
 app.get("/healthz", (_req, res) => {
+  if (tlsProblem) return res.status(503).type("text").send(tlsProblem);
   res.type("text").send("ok");
 });
 
@@ -104,7 +109,7 @@ app.use((req: Request, res: Response) => {
 for (const host of binds) {
   listenOrExit(http.createServer(app), 3000, host, "Nordvik customer portal");
 }
-for (const host of tlsBinds) {
+for (const host of tlsProblem ? [] : tlsBinds) {
   listenOrExit(http.createServer(app), 80, host, "Nordvik customer portal");
   listenOrExit(https.createServer({ key: tls.key, cert: tls.cert, minVersion: "TLSv1.2" }, app), 443, host, "Nordvik customer portal (TLS)");
 }

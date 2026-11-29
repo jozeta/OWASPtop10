@@ -182,6 +182,8 @@ How the lessons work, and what is new for them:
   app over HTTP and over HTTPS, with a certificate from a lab CA ("Nordvik Demo Root CA (NOT REAL)") made when the
   portal image is built. The CA's key is discarded with the build stage; the victim bot trusts the CA for a Wi-Fi run
   only, fetched from the portal before the run (a stand-in for a device's trust store). Never import that CA anywhere.
+  The leaf lasts 397 days and a cached build keeps shipping it: when it has expired or ends within 7 days the portal logs
+  the reason, starts no :80 or :443 listener and answers `/healthz` with 503, until `docker compose build --no-cache portal`.
 - **The hashing lessons start from A03's breach.** Their dump is A03's Vulnerable UNION search, mounted in all three
   modes, so it shows in the shop's results table; the A02 lesson is about what the stolen table is worth. The
   rows live in the schema `nordvik_a02`, filled at every shop start by each mode's own hash code.

@@ -4,6 +4,14 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A02 final fixes.** Fixed `random-share-link` no longer writes the share token to the trace; Fixed `ecb-prefs-cookie`
+  takes the back-office role from the session, never the cookie; Fixed portal POSTs need the portal's exact `Origin` (a
+  missing one is a 403); Fixed password hashing uses the async `argon2` (no blocked event loop); the use-cookie stash is
+  kept per lesson and mode (`phish/use-cookie-<variant>/<mode>`); the portal refuses to start its TLS listeners (and
+  `/healthz` answers 503) when its lab certificate has expired or ends within 7 days; a Wi-Fi Chromium whose close hangs is
+  killed; a missing content directory is a clear error; a replaced guided fill ends quietly; the A03 UNION lesson names
+  the `nordvik_a02` schema its database list now shows.
+
 - **A02 Cryptographic Failures: 9 lessons** (see the README's lessons table), each with Vulnerable, Naive fix and
   Fixed modes, stack and browser tests, and a matrix that crosses every lesson's forgery with every Fixed
   (about 2 350 forged tokens, cookies, links and hashes, none accepted). On the portal: `cleartext-login`,

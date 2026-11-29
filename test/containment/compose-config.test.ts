@@ -396,7 +396,7 @@ test("redis is locked, resettable, user 999:1000, mem 64m, pids 32, tmpfs /data,
     "enable-protected-configs no",
     "enable-debug-command no",
     "enable-module-command no",
-    "user default on nopass ~* &* +@all -@dangerous",
+    "user default on nopass ~* &* +@all -@dangerous -@scripting",
   ]) assert.ok(conf.includes(line), `redis.conf: ${line}`);
   assert.equal(conf.filter((l) => l.startsWith("user ")).length, 1, "one ACL user, the default");
 });

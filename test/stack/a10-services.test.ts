@@ -32,6 +32,13 @@ test("redis: KEYS, MODULE LIST, DEBUG, REPLICAOF and SAVE are refused with NOPER
   assert.equal(await redis("PING"), "PONG", "and redis is still up");
 });
 
+test("redis: EVAL, FUNCTION and the rest of Lua scripting are refused with NOPERM", async () => {
+  // Lua is outside "Redis commands only", and its sandbox has had real escapes.
+  for (const cmd of [["EVAL", "return 1", "0"], ["EVAL_RO", "return 1", "0"], ["EVALSHA", "e0e1f9fabfc9d4800c877a703b823ac0578ff8db", "0"], ["EVALSHA_RO", "e0e1f9fabfc9d4800c877a703b823ac0578ff8db", "0"], ["SCRIPT", "LOAD", "return 1"], ["FUNCTION", "LIST"], ["FUNCTION", "LOAD", "#!lua name=x\nredis.register_function('x', function() return 1 end)"], ["FCALL", "x", "0"], ["FCALL_RO", "x", "0"]]) {
+    assert.match(await redis(...cmd), /^NOPERM\b/, cmd.join(" "));
+  }
+});
+
 test("redis: SCAN, GET and SET work", async () => {
   const key = `a10:probe:${process.pid}`;
   try {

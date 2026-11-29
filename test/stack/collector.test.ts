@@ -249,6 +249,22 @@ for (const { variant, cookie, landing: page } of USE_COOKIE) {
   });
 }
 
+test("random-share-link: the stash is a share token, and the page 303s to its share link without a cookie", async () => {
+  for (const mode of MODES) await attackerTool("use-cookie.py", `random-share-link/${mode}`, `Ab_-9${mode.length}`);
+  for (const mode of MODES) {
+    const res = await landing(mode);
+    assert.equal(res.status, 303, mode);
+    assert.deepEqual(res.headers.getSetCookie(), [], "no cookie: the link is the key");
+    assert.equal(res.headers.get("location"), `${ORIGINS.portal}/v/random-share-link/${mode}/share/Ab_-9${mode.length}`);
+    assert.equal(res.headers.get("cache-control"), "no-store");
+  }
+  for (const bad of ["printf ../x", "printf a.b", "printf a/b", "printf 'a%2fb'", "printf 'a=b'", "head -c 129 /dev/zero | tr '\\0' a"]) {
+    assert.equal(await stashRaw("/use-cookie/random-share-link/vulnerable", bad), 400, bad);
+  }
+  assert.equal(await stashRaw("/use-cookie/random-share-link/vulnerable", "head -c 128 /dev/zero | tr '\\0' a"), 204, "control: 128 is the limit");
+  assert.match(await collectorLog(), /use-cookie: random-share-link\/vulnerable share link \(128 chars\)$/m);
+});
+
 test("a trailing newline or CRLF is dropped from the stashed value", async () => {
   assert.equal(await stashRaw("/use-cookie/ecb-prefs-cookie/vulnerable", "printf 'abc\\r\\n'"), 204);
   assert.deepEqual((await landing("vulnerable")).headers.getSetCookie(), ["nordvik_prefs=abc; Path=/v/ecb-prefs-cookie/vulnerable/; HttpOnly; SameSite=Lax"]);

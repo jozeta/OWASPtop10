@@ -77,6 +77,12 @@ const WS_CASES: Array<{ name: string; mode: "vulnerable" | "naive" | "fixed"; ru
   { name: "naive tutorial secret lists the customers", mode: "naive", run: [3, 6], steps: [wsLand("naive", 2), { ...GET_CUSTOMERS, shows: CUSTOMER_TABLE }], landing: CUSTOMER_TABLE },
   { name: "fixed refuses the forged token, Anna's own works (signed in in the pane)", mode: "fixed", run: [7, 8], steps: [wsLand("fixed", 3), { ...GET_CUSTOMERS, shows: REFUSED }, { fill: { customer: WS_USER!, secret: WS_SECRET! }, submit: "#token-form button", shows: { selector: "#jwt-header", text: /"alg": "ES256"/ } }, { ...GET_INVOICES, shows: ANNAS }, { ...GET_CUSTOMERS, shows: ADMINS_ONLY }], landing: ADMINS_ONLY },
 ];
+// random-share-link: Erik shares (the lesson's victim-bot fence, through the presenter), the mode's own fences find
+// his token (Vulnerable: the prediction, Naive: the ffuf sweep) and stash it, and the attacker's page opens his
+// shared invoice. Terminal fences: 0 shares, 1 prediction, 2 stash (Vulnerable); 3 shares, 4 sweep (Naive).
+const RS = "A02/randomness/share-link.md";
+const RS_FENCES = await demoFences(RS);
+const ERIK_SHARED = { selector: "h1", text: /^Shared invoice NV-2021-0187 · Erik Lund$/ };
 const ERIK_IN = { selector: "h1", text: /Welcome back, Erik/ };
 const CT_SIGN_IN = { fill: { customer: CT_USER!, secret: CT_SECRET! }, submit: "button[type=submit]", shows: ERIK_IN };
 const CASES: Case[] = [
@@ -177,6 +183,32 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
       await play(page, { variant: "jwt-weak-secret", target: "portal", mode: c.mode, steps: c.steps, landing: c.landing });
     });
   }
+  test(`random-share-link vulnerable: the predicted link opens Erik's shared invoice in the Victim pane at ${width}×${height}`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.setViewportSize({ width, height });
+    // A fresh generator, as the lesson asks (Reset), so the first prediction is Erik's next link.
+    const reset = await fetch(`${ORIGINS.presenter}/api/reset`, { method: "POST", headers: { origin: ORIGINS.presenter, "content-type": "application/json" }, body: JSON.stringify({ scope: { kind: "service", name: "portal" } }), signal: AbortSignal.timeout(180_000) });
+    expect(reset.status, await reset.text()).toBe(200);
+    const predict = await inAttacker([RS_FENCES[0]!, RS_FENCES[1]!, RS_FENCES[2]!]);
+    expect(predict.code, predict.stdout + predict.stderr).toBe(0);
+    const p = /Erik's next share link: share\/([0-9a-f]+)/.exec(predict.stdout)?.[1];
+    expect(p, predict.stdout).toBeTruthy();
+    const run = await presenterApi("/api/victim/run", { variant: "random-share-link", mode: "vulnerable", step: 2, index: 0 });
+    expect(JSON.parse(run.text).ok, run.text).toBe(true);
+    await play(page, { variant: "random-share-link", target: "portal", mode: "vulnerable", steps: [{ openAttacker: 0, address: `${ORIGINS.portal}/v/random-share-link/vulnerable/share/${p!}`, shows: ERIK_SHARED }], landing: ERIK_SHARED });
+  });
+  test(`random-share-link naive: the token ffuf finds opens Erik's shared invoice in the Victim pane at ${width}×${height}`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.setViewportSize({ width, height });
+    const shares = await inAttacker([RS_FENCES[3]!]);
+    expect(shares.stdout, shares.stderr).toMatch(/no state found/);
+    const run = await presenterApi("/api/victim/run", { variant: "random-share-link", mode: "naive", step: 2, index: 1 });
+    expect(JSON.parse(run.text).ok, run.text).toBe(true);
+    const sweep = await inAttacker([RS_FENCES[4]!], 120_000);
+    const k = /share\/([0-9a-f]{4}) for random-share-link\/naive/.exec(sweep.stdout)?.[1];
+    expect(k, sweep.stdout + sweep.stderr).toBeTruthy();
+    await play(page, { variant: "random-share-link", target: "portal", mode: "naive", steps: [{ openAttacker: 1, address: `${ORIGINS.portal}/v/random-share-link/naive/share/${k!}`, shows: ERIK_SHARED }], landing: ERIK_SHARED });
+  });
   test(`jwt-alg-none: the console says Not a JSON Web Token for a token that is not one at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const shows = { selector: "#jwt-header", text: /^Not a JSON Web Token$/ };

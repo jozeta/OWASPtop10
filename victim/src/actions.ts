@@ -231,8 +231,11 @@ async function openLogin(page: Page, url: string, who: string, target: VictimTar
 const STEP_MS = 3000;
 const SHARE_INVOICE = "NV-2021-0187";
 const SHARE_BUTTON = "Share with your accountant";
-/** What `[data-share-link]` holds: the token alone, lower-case hex (Naive's is 4 digits, so the minimum is 4). */
-const SHARE_TOKEN = /^[0-9a-f]{4,}$/;
+/**
+ * What `[data-share-link]` holds: the token alone. random-share-link's Vulnerable gives up to 14 lower-case hex
+ * digits (Math.random), Naive exactly 4 (randomBytes(2)), Fixed 22 base64url characters (randomBytes(16)).
+ */
+const SHARE_TOKEN = /^(?:[0-9a-f]{4,14}|[A-Za-z0-9_-]{22})$/;
 
 /** Runs one wait for an element, and names it in the failure instead of Playwright's own text. */
 async function need<T>(what: string, wait: () => Promise<T>): Promise<T> {

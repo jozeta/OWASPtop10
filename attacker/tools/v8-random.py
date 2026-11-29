@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3 -I
 """Predict V8's Math.random() from a few of its outputs (the attacker's helper for random-share-link).
 
     v8-random.py <hex-token> <hex-token> ...
@@ -16,15 +16,24 @@ consecutive outputs read backwards: z3 solves them for the state, and the rest o
 and backwards; both steps are cheap on integers) says where the block borders fall: the script tries
 every border position and keeps those under which all the tokens match. With too few tokens to span a
 refill the border cannot be told, and the script prefers a position where the next 5 tokens come from
-the same block (the lesson's fence tries all 5 candidates anyway).
+the same block (the lesson's first prediction is the next token).
+
+A token that cannot be Math.random().toString(16).slice(2) at all (more than 14 digits, upper case,
+base64url) has no state to find either: the script says `no state found` for it, before z3 runs.
 """
 
 import sys
 
-try:
-    import z3
-except ImportError:  # pragma: no cover
-    sys.exit("v8-random.py: python3-z3 is not installed")
+z3 = None
+
+
+def load_z3():
+    global z3
+    try:
+        import z3 as solver_module
+    except ImportError:  # pragma: no cover
+        sys.exit("v8-random.py: python3-z3 is not installed")
+    z3 = solver_module
 
 MASK = (1 << 64) - 1
 CACHE = 64
@@ -61,8 +70,9 @@ def step_sym(s0, s1):
 
 
 def parse(token):
+    """The 53 bits a token shows, or None when it is not a Math.random().toString(16).slice(2) value."""
     if not token or len(token) > 14 or any(c not in "0123456789abcdef" for c in token):
-        sys.exit("v8-random.py: not a Math.random().toString(16).slice(2) value: %r" % token)
+        return None
     # 53 bits are 13.25 hex digits: the 14th digit is 0 or 8, and toString drops a trailing zero.
     return int(token.ljust(14, "0"), 16) >> 3
 
@@ -118,6 +128,10 @@ def main(argv):
     if len(argv) < MIN_TOKENS:
         sys.exit("usage: v8-random.py <hex-token> ... (at least %d, in the order issued)" % MIN_TOKENS)
     values = [parse(t) for t in argv]
+    if None in values:
+        print("no state found")
+        return 1
+    load_z3()
     n = len(values)
     for i in range(min(n - WINDOW + 1, MAX_WINDOWS)):
         # Value i + WINDOW - 1 is the first output after the state, value i the WINDOW-th.

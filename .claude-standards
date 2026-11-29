@@ -660,3 +660,16 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   (the private half never leaves the process; the public half is the JWKS at api/v2/jwks.json) and verifies with
 #   jose jwtVerify, algorithms ["ES256"], issuer, audience and the clock: it is clean.
 # - attacker/wordlists/a02-jwt-secrets.txt holds both secrets on purpose (self-authored, fake).
+# A02 random-share-link (Task 13):
+# - targets/portal/src/variants/random-share-link/vulnerable.ts: share tokens are Math.random().toString(16).slice(2),
+#   drawn in their own node:vm context made at start (R12), so five tokens let v8-random.py (z3) predict the next
+#   (A02 random-share-link, CWE-338). naive.ts: crypto.randomBytes(2), 65 536 tokens, found by ffuf over hex4.txt
+#   (CWE-331). Both start with "VULNERABLE ON PURPOSE"; the generator line carries a bare "nosemgrep -- intentional
+#   demo vulnerability" (Semgrep p/default --disable-nosem reports nothing there). fixed.ts: randomBytes(16)
+#   base64url, the table keeps its SHA-256, links expire after 7 days: it is clean. test/unit/portal-a02.test.ts
+#   asserts no other portal source contains Math.random.
+# - The share plumbing (a02/share.ts) now caps links per (scope, customer) at 500 and runs each share in one
+#   transaction under pg_advisory_xact_lock(hashtext(scope), customer), closing the security note on Task 5.
+# - attacker/collector.py's use-cookie stash takes a share token for random-share-link (no cookie: the page 303s to
+#   the mode's share/<token>; the token must be [A-Za-z0-9_-]{1,128}, so it cannot leave share/). No gateway or CSP
+#   change. attacker/tools/mt-clone.py and its fixture are removed (the Naive part is a short token, not MT19937).

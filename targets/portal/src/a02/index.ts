@@ -17,6 +17,9 @@ import { vulnerable as jwtNoneVulnerable } from "../variants/jwt-alg-none/vulner
 import { fixed as jwtSecretFixed } from "../variants/jwt-weak-secret/fixed.ts";
 import { naive as jwtSecretNaive } from "../variants/jwt-weak-secret/naive.ts";
 import { vulnerable as jwtSecretVulnerable } from "../variants/jwt-weak-secret/vulnerable.ts";
+import { fixed as shareFixed } from "../variants/random-share-link/fixed.ts";
+import { naive as shareNaive } from "../variants/random-share-link/naive.ts";
+import { vulnerable as shareVulnerable } from "../variants/random-share-link/vulnerable.ts";
 import type { ModeFactory } from "../variants/index.ts";
 
 export const A02_VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
@@ -24,6 +27,7 @@ export const A02_VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = 
   "ecb-prefs-cookie": { vulnerable: ecbVulnerable, naive: ecbNaive, fixed: ecbFixed },
   "jwt-alg-none": { vulnerable: jwtNoneVulnerable, naive: jwtNoneNaive, fixed: jwtNoneFixed },
   "jwt-weak-secret": { vulnerable: jwtSecretVulnerable, naive: jwtSecretNaive, fixed: jwtSecretFixed },
+  "random-share-link": { vulnerable: shareVulnerable, naive: shareNaive, fixed: shareFixed },
 };
 
 /**

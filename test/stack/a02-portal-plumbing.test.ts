@@ -10,7 +10,7 @@ import { ORIGINS, a02Base, forgeJwt, getPage, portalBase, portalSignIn, portalSq
 beforeEach(resetA02Portal);
 
 test("an unregistered A02 path is the portal's 404", async () => {
-  for (const path of ["token-in-localstorage/vulnerable/api", "token-in-localstorage/fixed/api/v2/invoices", "random-share-link/naive/share/abcd"]) {
+  for (const path of ["token-in-localstorage/vulnerable/api", "token-in-localstorage/fixed/api/v2/invoices"]) {
     const r = await getPage(`${ORIGINS.portal}/v/${path}`);
     assert.equal(r.status, 404, path);
     assert.match(r.text, /Page not found/, path);
@@ -24,16 +24,23 @@ test("share_links exists, empty, and the portal's role may only read and add row
   assert.equal(grants, "INSERT,SELECT");
 });
 
-test("the share insert is valid SQL, adds a link, ignores a repeat and stops at 500 per scope", async () => {
-  // The portal's own statement with its three values filled in (invoice 3 is Erik's NV-2021-0187).
-  const run = async (scope: string, key: string) =>
-    (await portalSql(ADD_SQL.replaceAll("$1", `'${scope}'`).replaceAll("$2", `'${key}'`).replaceAll("$3", "3"))).trim();
+test("the share insert is valid SQL, adds a link, ignores a repeat and stops at 500 per scope and customer", async () => {
+  // The portal's own statement with its three values filled in (invoice 3 is Erik's NV-2021-0187, 6 Anna's NV-2021-0192).
+  const run = async (scope: string, key: string, invoice = 3) =>
+    (await portalSql(ADD_SQL.replaceAll("$1", `'${scope}'`).replaceAll("$2", `'${key}'`).replaceAll("$3", String(invoice)))).trim();
   assert.match(await run("t/x", "k1"), /k1/);
   assert.doesNotMatch(await run("t/x", "k1"), /k1/, "a repeat adds nothing");
   await portalSql("INSERT INTO share_links (scope, token_key, invoice_id) SELECT 't/full', 'p' || g, 3 FROM generate_series(1, 500) g");
-  assert.doesNotMatch(await run("t/full", "late"), /late/);
+  assert.doesNotMatch(await run("t/full", "late"), /late/, "Erik is at the cap in t/full");
+  assert.match(await run("t/full", "anna1", 6), /anna1/, "Anna is not: one customer cannot use up another's links");
   assert.match(await run("t/other", "late"), /late/);
-  assert.equal((await portalSql("SELECT count(*) FROM share_links WHERE scope = 't/full'")).trim(), "500");
+  assert.equal((await portalSql("SELECT count(*) FROM share_links s JOIN invoices i ON i.id = s.invoice_id WHERE s.scope = 't/full' AND i.customer_id = 2")).trim(), "500");
+});
+
+test("the share lock is a two-key advisory lock the portal's role may take", async () => {
+  // One request is one transaction in psql, so the lock is still held for the count.
+  const r = (await portalSql("SET ROLE portal; SELECT pg_advisory_xact_lock(hashtext('t/x'::text), 2::int); SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")).trim();
+  assert.equal(r.split("\n").at(-1), "1");
 });
 
 test("the back office guard is unchanged for an existing variant", async () => {

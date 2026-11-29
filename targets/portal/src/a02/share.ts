@@ -33,14 +33,47 @@ const TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
 const DRAWS = 5;
 
 const OWN_SQL = "SELECT id, number FROM invoices WHERE number = $1 AND customer_id = $2";
-/** A scope holds at most this many links: the insert adds none past it (the answer is then the busy page). */
-export const MAX_LINKS_PER_SCOPE = 500;
+/**
+ * A customer holds at most this many links in a scope: the insert adds none past it (the answer is then the
+ * busy page), and one customer cannot use up another's.
+ */
+export const MAX_LINKS_PER_CUSTOMER = 500;
 export const ADD_SQL = `INSERT INTO share_links (scope, token_key, invoice_id)
-SELECT $1::varchar, $2::text, $3::int WHERE (SELECT count(*) FROM share_links WHERE scope = $1::varchar) < ${MAX_LINKS_PER_SCOPE}
+SELECT $1::varchar, $2::text, $3::int WHERE (SELECT count(*) FROM share_links s JOIN invoices i ON i.id = s.invoice_id
+ WHERE s.scope = $1::varchar AND i.customer_id = (SELECT customer_id FROM invoices WHERE id = $3::int)) < ${MAX_LINKS_PER_CUSTOMER}
 ON CONFLICT DO NOTHING RETURNING token_key`;
+// Held to the end of the request's transaction: two shares of one customer in one scope count one after the other.
+const LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext($1::text), $2::int)";
 const OPEN_SQL = `SELECT i.number, i.description, i.amount_sek, i.status, i.issued, c.full_name
   FROM share_links s JOIN invoices i ON i.id = s.invoice_id JOIN customers c ON c.id = i.customer_id
  WHERE s.scope = $1 AND s.token_key = $2 AND ($3::int IS NULL OR s.created > now() - make_interval(days => $3::int))`;
+
+/**
+ * Draws tokens until one is new in the scope and stores it (the token, or `undefined` when every draw collided
+ * or the customer is at the cap). One transaction under the (scope, customer) advisory lock, so the cap's count
+ * and the insert cannot interleave with another share of the same customer.
+ */
+async function addLink(deps: PortalDeps, scope: string, customer: number, invoice: number, next: TokenSource, store: ShareStore): Promise<string | undefined> {
+  const client = await deps.db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(LOCK_SQL, [scope, customer]);
+    let added: string | undefined;
+    for (let draw = 0; draw < DRAWS && added === undefined; draw++) {
+      const token = next();
+      const key = store.key(token);
+      traceSql(deps, ADD_SQL, [scope, key, invoice]);
+      if ((await client.query(ADD_SQL, [scope, key, invoice])).rowCount === 1) added = token;
+    }
+    await client.query("COMMIT");
+    return added;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
 
 export function shareFeature(deps: PortalDeps, next: TokenSource, store: ShareStore): Router {
   const router = express.Router();
@@ -56,12 +89,8 @@ export function shareFeature(deps: PortalDeps, next: TokenSource, store: ShareSt
     const nav: PortalNav = { base, user: { username: user.username, role: user.role } };
     const own = NUMBER.test(number) ? (await deps.db.query<{ id: number; number: string }>(OWN_SQL, [number, user.id])).rows[0] : undefined;
     if (!own) return res.status(404).type("html").setHeader("cache-control", "no-store").send(notFoundPage(nav));
-    for (let draw = 0; draw < DRAWS; draw++) {
-      const token = next();
-      const key = store.key(token);
-      traceSql(deps, ADD_SQL, [scope, key, own.id]);
-      const added = await deps.db.query(ADD_SQL, [scope, key, own.id]);
-      if (added.rowCount !== 1) continue;
+    const token = await addLink(deps, scope, user.id, own.id, next, store);
+    if (token !== undefined) {
       note(`share link from ${store.source ?? "a random source"}: ${token}`);
       return res.status(200).type("html").setHeader("cache-control", "no-store").send(shareLinkView(nav, { number: own.number, origin: PORTAL_ORIGIN, token }));
     }

@@ -90,7 +90,11 @@ USE_COOKIE = {
     "jwt-alg-none": ("nordvik_try_token", "api"),
     "jwt-weak-secret": ("nordvik_try_token", "api"),
     "token-in-localstorage": ("nordvik_try_token", "api"),
+    # A share token, not a cookie: the page sets nothing and lands on the share link (landing + token).
+    "random-share-link": (None, "share/"),
 }
+# A share token as the portal checks it: nothing that could step out of share/ (no "/", ".", "%").
+SHARE_TOKEN = re.compile(r"[A-Za-z0-9_-]{1,128}")
 STASH_ROUTE = re.compile(r"^/use-cookie/([a-z0-9-]{1,40})/([a-z]+)$")
 STASH_VALUE = re.compile(r"[A-Za-z0-9._~+/=%-]{1,4096}")
 STASH_SECONDS = 600
@@ -417,9 +421,13 @@ class Handler(BaseHTTPRequestHandler):
         variant, value = entry
         name, landing = USE_COOKIE[variant]
         path = "/v/%s/%s/" % (variant, mode)
-        # Every 127.0.0.1 port is the same cookie host, so the portal gets it (as the A07 fixation pages do).
         self.send_response(303)
-        self.send_header("Set-Cookie", "%s=%s; Path=%s; HttpOnly; SameSite=Lax" % (name, value, path))
+        if name is None:
+            # random-share-link: the value is the share token (checked at the stash), and the link is the key.
+            landing += value
+        else:
+            # Every 127.0.0.1 port is the same cookie host, so the portal gets it (as the A07 fixation pages do).
+            self.send_header("Set-Cookie", "%s=%s; Path=%s; HttpOnly; SameSite=Lax" % (name, value, path))
         self.send_header("Location", "%s%s%s" % (PORTAL_ORIGIN, path, landing))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store")
@@ -446,14 +454,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400)
         name = USE_COOKIE[variant][0]
         value = body[:-2] if body.endswith("\r\n") else body[:-1] if body.endswith("\n") else body
-        if value.startswith(name + "="):
+        if name is not None and value.startswith(name + "="):
             value = value[len(name) + 1:]
-        if not STASH_VALUE.fullmatch(value):
+        if not (SHARE_TOKEN if name is None else STASH_VALUE).fullmatch(value):
             return self.reply(400)
         with stash_lock:
             STASH[mode] = (variant, value, time.monotonic())
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        append("%s use-cookie: %s/%s %s (%d chars)" % (stamp, variant, mode, name, len(value)))
+        append("%s use-cookie: %s/%s %s (%d chars)" % (stamp, variant, mode, name or "share link", len(value)))
         self.reply(204)
 
     def do_POST(self):

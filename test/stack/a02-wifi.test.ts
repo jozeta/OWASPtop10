@@ -128,10 +128,9 @@ test("v8-random.py in the attacker predicts the next five Node 24 Math.random() 
   assert.match(bad.stdout, /^no state found\nEXIT 1$/m);
 });
 
-test("mt-clone.py and ecb-blocks.py run in the attacker", async () => {
-  const mt = JSON.parse(readFileSync(new URL("../fixtures/a02/mt19937.json", import.meta.url), "utf8")) as { tokens: string[]; next: string[] };
-  const r = await inAttacker([`printf '%s\\n' ${mt.tokens.join(" ")} | python3 -I /opt/tools/mt-clone.py`]);
-  assert.deepEqual(r.stdout.trim().split("\n"), mt.next);
+test("ecb-blocks.py runs in the attacker, and mt-clone.py is not installed", async () => {
+  const mt = await inAttacker(["test -e /opt/tools/mt-clone.py; echo $?"]);
+  assert.equal(mt.stdout.trim(), "1");
   const ecb = await inAttacker(["v=$(python3 -c \"import base64;print(base64.urlsafe_b64encode(bytes(range(48))).decode().rstrip('='))\")", 'python3 -I /opt/tools/ecb-blocks.py split "$v" | wc -l', 'python3 -I /opt/tools/ecb-blocks.py join "$v:2-2" "$v:0-1" | python3 -c "import base64,sys;b=base64.urlsafe_b64decode(sys.stdin.read().strip()+\'==\');print(b[:16]==bytes(range(32,48)), len(b))"']);
   assert.deepEqual(ecb.stdout.trim().split("\n"), ["4", "True 48"], ecb.stderr);
 });

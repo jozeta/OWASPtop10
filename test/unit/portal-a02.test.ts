@@ -15,6 +15,8 @@ import { helpPage } from "../../targets/portal/src/a02/help.ts";
 import { prefsPage, roleFromPrefs } from "../../targets/portal/src/a02/prefs.ts";
 import type { PrefsCipher } from "../../targets/portal/src/a02/prefs.ts";
 import { shareAction, shareFeature } from "../../targets/portal/src/a02/share.ts";
+import type { ShareStore } from "../../targets/portal/src/a02/share.ts";
+import { store as naiveShareStore } from "../../targets/portal/src/variants/random-share-link/naive.ts";
 import { tokenApi } from "../../targets/portal/src/a02/token-api.ts";
 import type { Claims, TokenScheme } from "../../targets/portal/src/a02/token-api.ts";
 import type { PortalDeps } from "../../targets/portal/src/variants/index.ts";
@@ -43,12 +45,26 @@ const INVOICES = [
 interface Fake {
   db: pg.Pool;
   shares: Map<string, { scope: string; key: string; invoice_id: number }>;
+  /** What ran on a pooled client (db.connect()), in order, and whether each client was released. */
+  client: Array<{ sql: string; params: unknown[] }>;
+  released: number;
 }
 
 function fakeDb(): Fake {
   const shares = new Map<string, { scope: string; key: string; invoice_id: number }>();
   const reply = (rows: unknown[]) => ({ rows, rowCount: rows.length });
+  const ownerOf = (invoiceId: number) => INVOICES.find((i) => i.id === invoiceId)?.customer_id;
+  const fake: Fake = { db: undefined as unknown as pg.Pool, shares, client: [], released: 0 };
   const db = {
+    connect: async () => ({
+      query: async (sql: string, params: unknown[] = []) => {
+        fake.client.push({ sql, params });
+        return db.query(sql, params);
+      },
+      release: () => {
+        fake.released++;
+      },
+    }),
     query: async (sql: string, params: unknown[] = []) => {
       if (sql.includes("crypt($2, COALESCE(c.password_hash, $3))")) {
         const p = PEOPLE[String(params[0])];
@@ -64,7 +80,9 @@ function fakeDb(): Fake {
       if (sql.startsWith("INSERT INTO share_links")) {
         const [scope, key, invoice_id] = params as [string, string, number];
         const id = `${scope}\u0000${key}`;
-        if (shares.has(id) || [...shares.values()].filter((s) => s.scope === scope).length >= 500) return reply([]);
+        // The cap counts this scope's links to invoices of the same customer (ADD_SQL's subquery).
+        const owner = ownerOf(invoice_id);
+        if (shares.has(id) || [...shares.values()].filter((s) => s.scope === scope && ownerOf(s.invoice_id) === owner).length >= 500) return reply([]);
         shares.set(id, { scope, key, invoice_id });
         return reply([{ token_key: key }]);
       }
@@ -77,8 +95,9 @@ function fakeDb(): Fake {
       if (sql.includes("count(*)") || sql.includes("SELECT 1")) return reply([{ n: "5" }]);
       return reply([]);
     },
-  } as unknown as pg.Pool;
-  return { db, shares };
+  };
+  fake.db = db as unknown as pg.Pool;
+  return fake;
 }
 
 interface Noted {
@@ -589,12 +608,12 @@ test("help.js writes the term from the fragment as HTML (the marked flaw, R11)",
 
 // ---- share links -------------------------------------------------------------------------------------------
 
-async function shareApp(opts: { next?: () => string; ttlDays?: number } = {}, notes: Noted[] = []) {
+async function shareApp(opts: { next?: () => string; ttlDays?: number; store?: ShareStore } = {}, notes: Noted[] = []) {
   const fake = fakeDb();
   const deps = depsOf(fake, notes);
   let n = 0;
   const p = createPortal(deps, { invoiceAction: shareAction });
-  p.router.use(shareFeature(deps, opts.next ?? (() => `abcd${String(n++).padStart(4, "0")}`), { key: (t) => t, source: "randomBytes(2)", ...(opts.ttlDays ? { ttlDays: opts.ttlDays } : {}) }));
+  p.router.use(shareFeature(deps, opts.next ?? (() => `abcd${String(n++).padStart(4, "0")}`), opts.store ?? { key: (t) => t, source: "randomBytes(2)", ...(opts.ttlDays ? { ttlDays: opts.ttlDays } : {}) }));
   return { url: await serve(p.router), fake };
 }
 
@@ -668,6 +687,36 @@ test("share: a token whose key exists is drawn again, up to 5 times, then 503", 
   assert.ok(!(await refused.text()).includes("dead"), "a refusal page carries no token");
 });
 
+test("random-share-link naive: a token collision is drawn again, and the note names the token it kept", async () => {
+  const notes: Noted[] = [];
+  const seq = ["0a0a", "0a0a", "b1b1"];
+  let i = 0;
+  const { url, fake } = await shareApp({ next: () => seq[i++] ?? "ffff", store: naiveShareStore }, notes);
+  const anna = await signIn(url, "anna.berg");
+  assert.match(await (await post(`${url}/invoices/NV-2021-0192/share`, anna)).text(), /data-share-link>0a0a</);
+  const second = await post(`${url}/invoices/NV-2021-0192/share`, anna);
+  assert.equal(second.status, 200);
+  assert.match(await second.text(), /data-share-link>b1b1</);
+  assert.equal(i, 3, "the repeat was drawn again once");
+  assert.deepEqual([...fake.shares.values()].map((s) => s.key), ["0a0a", "b1b1"]);
+  assert.deepEqual(notes.filter((n) => n.detail.startsWith("share link from")).map((n) => n.detail), ["share link from randomBytes(2): 0a0a", "share link from randomBytes(2): b1b1"]);
+});
+
+test("share: the cap is per scope and customer, and each insert runs in a transaction under the customer's advisory lock", async () => {
+  const { url, fake } = await shareApp();
+  // Erik (customer 2) already has 500 links in this scope: his next one is the busy page, Anna's still works.
+  for (let i = 0; i < 500; i++) fake.shares.set(`test-variant/fixed\u0000full${i}`, { scope: "test-variant/fixed", key: `full${i}`, invoice_id: 3 });
+  const erik = await signIn(url, "erik.lund");
+  assert.equal((await post(`${url}/invoices/NV-2021-0187/share`, erik)).status, 503);
+  fake.client.length = 0;
+  const anna = await signIn(url, "anna.berg");
+  const res = await post(`${url}/invoices/NV-2021-0192/share`, anna);
+  assert.equal(res.status, 200);
+  assert.deepEqual(fake.client.map((c) => c.sql.split(/\s+/).slice(0, 2).join(" ")), ["BEGIN", "SELECT pg_advisory_xact_lock(hashtext($1::text),", "INSERT INTO", "COMMIT"]);
+  assert.deepEqual(fake.client[1]!.params, ["test-variant/fixed", 3], "the lock is the scope and the customer");
+  assert.equal(fake.released, 2, "every client goes back to the pool");
+});
+
 // ---- the app page, the help page, the registry ---------------------------------------------------------------
 
 test("app pages: the login and the app carry the configured store; the help page loads help.js", async () => {
@@ -710,7 +759,7 @@ test("R12: no portal source but random-share-link/vulnerable.ts calls Math.rando
     }
   };
   walk(root);
-  assert.deepEqual(hits.filter((h) => h !== "variants/random-share-link/vulnerable.ts"), []);
+  assert.deepEqual(hits, ["variants/random-share-link/vulnerable.ts"], "Math.random only in the lesson's own generator");
 });
 
 // ---- fix round 1 ----------------------------------------------------------------------------------------------

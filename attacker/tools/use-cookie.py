@@ -6,7 +6,8 @@
 The value is the argument, or one line of standard input. The collector keeps one value per mode for ten
 minutes; opening phish/use-cookie in the Victim pane (the stand-in for the attacker's own browser) then
 sets it as the lesson's cookie and lands on the target's page. A leading "<cookie name>=" is dropped, so a
-grepped "nordvik_prefs=..." works as it is.
+grepped "nordvik_prefs=..." works as it is. For random-share-link the value is a share token, and the page
+opens that share link instead (no cookie).
 """
 
 import argparse
@@ -26,7 +27,11 @@ COOKIES = {
     "jwt-alg-none": "nordvik_try_token",
     "jwt-weak-secret": "nordvik_try_token",
     "token-in-localstorage": "nordvik_try_token",
+    # A share token, not a cookie: the attacker's page opens the share link it names.
+    "random-share-link": None,
 }
+# What a share token may look like (the portal's own check): hex or base64url, at most 128 characters.
+SHARE_TOKEN = re.compile(r"[A-Za-z0-9_-]{1,128}")
 MODES = ("vulnerable", "naive", "fixed")
 
 
@@ -47,10 +52,12 @@ def main(argv):
     cookie = COOKIES[variant]
     value = args.value if args.value is not None else sys.stdin.readline()
     value = re.sub(r"\r?\n$", "", value)
-    if value.startswith(cookie + "="):
+    if cookie and value.startswith(cookie + "="):
         value = value[len(cookie) + 1:]
     if not value:
         fail("Nothing to stash: the value is empty.")
+    if cookie is None and not SHARE_TOKEN.fullmatch(value):
+        fail("use-cookie.py: %r is not a share token (letters, digits, _ and - only, at most 128 characters)" % value[:40])
     request = urllib.request.Request("%s/use-cookie/%s/%s" % (COLLECTOR, variant, mode), data=value.encode("utf-8"), headers={"Content-Type": "text/plain"}, method="POST")
     try:
         with OPENER.open(request, timeout=TIMEOUT):
@@ -60,7 +67,8 @@ def main(argv):
         fail("use-cookie.py: the collector refused it (%d): %s" % (e.code, reasons.get(e.code, "unexpected answer")))
     except (urllib.error.URLError, OSError) as e:
         fail("use-cookie.py: could not reach the collector: %s" % getattr(e, "reason", e))
-    print("Stashed %s for %s/%s (%d chars). Open phish/use-cookie in the Victim pane." % (cookie, variant, mode, len(value)))
+    what = cookie or "the share link share/%s" % value
+    print("Stashed %s for %s/%s (%d chars). Open phish/use-cookie in the Victim pane." % (what, variant, mode, len(value)))
 
 
 if __name__ == "__main__":

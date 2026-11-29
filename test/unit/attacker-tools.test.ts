@@ -300,6 +300,16 @@ test("use-cookie.py refuses an empty value before any request, and its cookie na
   const helper = names(tool("use-cookie.py"), /^ {4}"([a-z0-9-]+)": "(\w+)",$/gm);
   assert.equal(collector.size, 5);
   assert.deepEqual([...helper], [...collector]);
+  // random-share-link stashes a share token, not a cookie: no name on either side, and its landing is the link.
+  assert.match(readFileSync(new URL("../../attacker/collector.py", import.meta.url).pathname, "utf8"), /^ {4}"random-share-link": \(None, "share\/"\),$/m);
+  assert.match(readFileSync(tool("use-cookie.py"), "utf8"), /^ {4}"random-share-link": None,$/m);
+});
+
+test("use-cookie.py takes a share token for random-share-link and refuses one that is not base64url", { skip: !hasPython && "python3 missing" }, () => {
+  const bad = py("use-cookie.py", ["random-share-link/naive", "../admin"]);
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /not a share token/);
+  assert.equal(py("use-cookie.py", ["random-share-link/naive", ""]).stderr.trim(), "Nothing to stash: the value is empty.");
 });
 
 test("hash-speed.py checks its arguments", { skip: !hasPython && "python3 missing" }, () => {
@@ -327,20 +337,20 @@ test("ecb-blocks.py split then join of every block gives the value back", { skip
   assert.equal(r.stdout.trim(), v);
 });
 
-test("mt-clone.py predicts the next five tokens of a recorded MT19937 run", { skip: !hasPython && "python3 missing" }, () => {
-  const f = fixture<Run>("mt19937.json");
-  assert.equal(f.tokens.length, 156);
-  const r = py("mt-clone.py", [], `${f.tokens.join("\n")}\n`);
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(r.stdout.trim().split("\n"), f.next);
+test("v8-random.py says `no state found` for tokens that are not Math.random() hex, before it needs z3", { skip: !hasPython && "python3 missing" }, () => {
+  // Fixed's base64url links (random-share-link): no state to find, and no traceback.
+  const r = py("v8-random.py", ["Zq0f9wTt3y2_1mKbVv8XcA", "9fJ-0aQd2Lw4pXs7Ue1Ryg", "b3Nn6TzQe0Wm5Hc-8Yk2Pw", "x7Lp2Ds9Fa1Gk4Jq-0Mn3w", "Qw8Er5Ty1Ui3Op6As9Df0g"]);
+  assert.equal(r.status, 1, r.stderr);
+  assert.equal(r.stdout.trim(), "no state found");
+  assert.doesNotMatch(r.stderr, /Traceback/);
+  assert.equal(py("v8-random.py", ["ABCDEF0123", "1", "2", "3", "4"]).stdout.trim(), "no state found", "upper case is not toString(16)");
+  assert.equal(py("v8-random.py", ["123456789abcdef", "1", "2", "3", "4"]).stdout.trim(), "no state found", "15 digits are more than 53 bits");
 });
 
-test("mt-clone.py uses the last 156 tokens and refuses fewer or malformed ones", { skip: !hasPython && "python3 missing" }, () => {
-  const f = fixture<Run>("mt19937.json");
-  const more = py("mt-clone.py", [], `${["0".repeat(32), ...f.tokens].join("\n")}\n`);
-  assert.deepEqual(more.stdout.trim().split("\n"), f.next);
-  assert.notEqual(py("mt-clone.py", [], `${f.tokens.slice(1).join("\n")}\n`).status, 0);
-  assert.notEqual(py("mt-clone.py", [], `${["zz", ...f.tokens.slice(1)].join("\n")}\n`).status, 0);
+test("v8-random.py finds no state in Naive's four-digit tokens", { skip: !hasZ3 && "python3 or z3 missing" }, () => {
+  const r = py("v8-random.py", ["3f9a", "c021", "07be", "e4d5", "91a0"]);
+  assert.equal(r.stdout.trim(), "no state found");
+  assert.equal(r.status, 1);
 });
 
 for (const name of ["short", "long"]) {
@@ -358,6 +368,11 @@ test("v8-random.py says `no state found` for values that are not V8 output, and 
   assert.notEqual(r.status, 0);
   assert.notEqual(py("v8-random.py", ["1", "2", "3"]).status, 0);
   assert.notEqual(py("v8-random.py", ["xyz", "2", "3", "4", "5"]).status, 0);
+});
+
+test("mt-clone.py is gone (random-share-link's Naive is a short token, not a Mersenne Twister)", () => {
+  assert.throws(() => readFileSync(tool("mt-clone.py")), /ENOENT/);
+  assert.throws(() => readFileSync(new URL("../fixtures/a02/mt19937.json", import.meta.url)), /ENOENT/);
 });
 
 test("ecb-blocks.py refuses what is not whole blocks, bad ranges and block 0 for flip", { skip: !hasPython && "python3 missing" }, () => {
@@ -400,7 +415,7 @@ print(ns["stashed"]("vulnerable"), ns["stashed"]("naive"), "naive" in ns["STASH"
 });
 
 test("the helpers carry no AES: nothing imports a cipher", () => {
-  for (const name of ["ecb-blocks.py", "v8-random.py", "mt-clone.py", "john-dump.py", "hash-speed.py", "use-cookie.py"]) {
+  for (const name of ["ecb-blocks.py", "v8-random.py", "john-dump.py", "hash-speed.py", "use-cookie.py"]) {
     const src = readFileSync(tool(name), "utf8");
     assert.ok(!/\b(Crypto|cryptography|hashlib|hmac|ssl)\b.*import|^import (Crypto|cryptography)/m.test(src), `${name} imports no crypto library`);
   }

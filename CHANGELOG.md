@@ -4,6 +4,15 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A02 lesson `random-share-link` (Cryptographic Failures): share links from a predictable generator.** "Share
+  with your accountant" makes a public link to one invoice. Vulnerable's token is `Math.random()`: Anna shares her
+  own invoice five times, `v8-random.py` solves the generator's state and prints Erik's next link before he
+  shares, the trace strip then shows his real link with the same token, and the attacker's page opens his shared
+  invoice in the Victim pane. Naive uses `crypto.randomBytes` but only 2 bytes: nothing to predict, and `ffuf`
+  tries all 65 536 links and finds his in seconds. Fixed uses 16 random bytes, keeps only their SHA-256 and lets a
+  link expire after 7 days. Share links are now capped per customer rather than per lesson mode, under a database
+  lock. `v8-random.py` says `no state found` for tokens that cannot be `Math.random()`, and `mt-clone.py` is gone.
+
 - **A02 lesson `jwt-weak-secret` (Cryptographic Failures): a signing secret from a wordlist.** The portal's HS256
   token API signs with `nordvik2021`; Anna takes her own token, `jwt.py john` writes it in John's format, John finds
   the secret in `a02-jwt-secrets.txt`, and a token signed with it and `role=admin` opens the customer table in the

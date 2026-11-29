@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { execFileSync } from "node:child_process";
-import { BusyError, CURL_BOUNDS, Slots, curlArgs, parseWriteOut, runCurl } from "../../targets/fetcher/src/curl.ts";
+import { BusyError, CURL_BOUNDS, Slots, curlArgs, refusedArg, parseWriteOut, runCurl } from "../../targets/fetcher/src/curl.ts";
 
 test("the argument list starts with -q, carries the lab's bounds and ends with --url <value>", () => {
   const args = curlArgs(["-s", "-H", "Accept: text/html"], "http://www.fjallgear.example/");
@@ -163,5 +163,15 @@ test("URL globbing is off: {x,127.0.0.1} and [1-5] make one literal attempt, eve
     }
   } finally {
     server.close();
+  }
+});
+
+test("mode arguments that could read a config, add a URL or change the protocols are refused", () => {
+  for (const bad of ["-K", "-sK", "-K/etc/x", "--config", "--config=/x", "--conf", "-:", "-s:", "--next", "--url", "--url=http://x", "--proto", "--proto=all", "--proto-redir", "--proto-default"]) {
+    assert.equal(refusedArg(bad), true, bad);
+    assert.throws(() => curlArgs(["-s", bad], "http://a.example/"), /not allowed/, bad);
+  }
+  for (const ok of ["-s", "-H", "-i", "-I", "-L", "--max-time", "--no-buffer", "--connect-timeout", "--header", "--user-agent", "--max-filesize", "--output", "Accept: text/html", "-sS"]) {
+    assert.equal(refusedArg(ok), false, ok);
   }
 });

@@ -54,11 +54,28 @@ export const MAX_OUTPUT = 1024 * 1024;
 const MARK = "\u001fNVWO";
 const WRITE_OUT = `%{stderr}\n${MARK}\t%{http_code}\t%{remote_ip}\t%{remote_port}\t%{content_type}\n`;
 
+const LONG_REFUSED = ["config", "next", "url"];
+/**
+ * A tripwire, not a defence (mode arguments are written by the lesson's author): refuses the options
+ * that could read more options (`-K`, `--config`), start a second transfer (`--next`, `-:`), add a URL
+ * (`--url`) or change the allowed protocols (`--proto*`), also as a short option cluster (`-sK`) or a
+ * unique prefix of a long name (`--conf`).
+ */
+export function refusedArg(arg: string): boolean {
+  if (arg.startsWith("--")) {
+    const name = arg.slice(2).split("=")[0]!;
+    return name !== "" && (name.startsWith("proto") || "proto".startsWith(name) || LONG_REFUSED.some((n) => n.startsWith(name)));
+  }
+  return /^-[^-]*[K:]/.test(arg);
+}
+
 /**
  * curl's argument list: `-q` first, the mode's own arguments, then the bounds (after the mode's, so
- * a mode can never lift them: curl takes the last of each), and `--url <value>` last.
+ * a mode's own arguments do not override them: curl takes the last of each; refusedArg refuses the options that could add a URL or another transfer), and `--url <value>` last.
  */
 export function curlArgs(args: readonly string[], url: string, opts: { follow?: boolean } = {}): string[] {
+  const bad = args.find(refusedArg);
+  if (bad !== undefined) throw new TypeError(`curl argument ${bad} is not allowed in a mode`);
   return ["-q", ...args, ...CURL_BOUNDS, ...(opts.follow ? FOLLOW : []), "--write-out", WRITE_OUT, "--url", url];
 }
 

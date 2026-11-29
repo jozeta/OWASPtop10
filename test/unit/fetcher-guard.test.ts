@@ -159,6 +159,17 @@ test("getPinned accepts only a pin resolveChecked issued, and an issued pin cann
   assert.equal(pin.address, "198.51.100.80");
 });
 
+test("unsafePinForTests refuses to run outside the node test runner", () => {
+  const saved = process.env["NODE_TEST_CONTEXT"];
+  delete process.env["NODE_TEST_CONTEXT"];
+  try {
+    assert.throws(() => unsafePinForTests("127.0.0.1"), /unit tests only/);
+  } finally {
+    if (saved !== undefined) process.env["NODE_TEST_CONTEXT"] = saved;
+  }
+  assert.equal(unsafePinForTests("127.0.0.1").address, "127.0.0.1");
+});
+
 test("only guard.ts and the tests use unsafePinForTests", () => {
   const dir = new URL("../../targets/fetcher/src/", import.meta.url);
   const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));

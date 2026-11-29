@@ -17,7 +17,13 @@ export const BUSY = "The link service is busy. Please try again in a moment.";
 const refusal = (message: string, trace: TraceLine[] = []): FetchResult => ({ kind: "refused", message, trace });
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const text = (v: unknown, max: number): string | undefined => (typeof v === "string" ? v.slice(0, max) : undefined);
+/** `s` cut to `max` UTF-16 units, without leaving half of a surrogate pair at the cut. */
+export function clip(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const cut = s.charCodeAt(max - 1);
+  return s.slice(0, cut >= 0xd800 && cut <= 0xdbff ? max - 1 : max);
+}
+const text = (v: unknown, max: number): string | undefined => (typeof v === "string" ? clip(v, max) : undefined);
 const count = (v: unknown): number | undefined => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 1e12 ? v : undefined);
 
 function traceOf(v: unknown): TraceLine[] | undefined {

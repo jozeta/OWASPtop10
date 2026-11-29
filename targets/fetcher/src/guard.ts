@@ -101,8 +101,9 @@ function issue(address: string): Pin {
   issued.add(pin);
   return pin;
 }
-/** A pin for any address, unchecked: for the unit tests' loopback servers only (a unit test keeps it out of every other file). */
+/** A pin for any address, unchecked: for the unit tests' loopback servers only. It throws outside `node --test` (NODE_TEST_CONTEXT is set there), and a unit test keeps it out of the other files of targets/fetcher/src. */
 export function unsafePinForTests(address: string): Pin {
+  if (!process.env["NODE_TEST_CONTEXT"]) throw new Error("unsafePinForTests is for the unit tests only");
   if (!isIP(address)) throw new TypeError(`unsafePinForTests: ${address} is not an address`);
   return issue(address);
 }

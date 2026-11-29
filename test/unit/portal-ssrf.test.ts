@@ -6,7 +6,7 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import type pg from "pg";
-import { callFetcher } from "../../targets/portal/src/ssrf/client.ts";
+import { callFetcher, relayJob } from "../../targets/portal/src/ssrf/client.ts";
 import { A10_VARIANTS, resetA10Stores } from "../../targets/portal/src/ssrf/index.ts";
 import { readNotice } from "../../targets/portal/src/ssrf/notice.ts";
 import { importPage, logoPage, messagesPage, webhookPage } from "../../targets/portal/src/ssrf/views.ts";
@@ -485,6 +485,49 @@ test("fetched text shown in a logo's text and a webhook's pre is clipped to 2 KB
     const b = (await callFetcher(deps().d, "logo", "http://x.test/", "anna.berg")) as { notImage: { text: string } };
     assert.equal(b.notImage.text.length, 2048);
   } finally {
+    w.close();
+  }
+});
+
+test("the 2 KB clip never splits a surrogate pair, in the client and in the view", async () => {
+  const text = "x".repeat(2047) + "\u{1F600}" + "y".repeat(100);
+  const hook = webhookPage(NAV, { result: { kind: "webhook", delivered: { status: 200, ms: 1, body: text }, trace: [] } });
+  assert.doesNotMatch(hook, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/, "no lone high surrogate in the page");
+  assert.ok(hook.includes("x".repeat(2047)));
+  const w = await worker((_req, res) => json(res, 200, { kind: "webhook", delivered: { status: 200, ms: 1, body: text }, trace: [] }));
+  try {
+    const a = (await callFetcher(deps().d, "webhook", "http://x.test/", "anna.berg")) as { delivered: { body: string } };
+    assert.equal(a.delivered.body, "x".repeat(2047));
+    assert.doesNotMatch(a.delivered.body, /[\uD800-\uDBFF]$/);
+  } finally {
+    w.close();
+  }
+});
+
+test("a 17th import-job wait is skipped with a note while 16 are held open", { timeout: 20_000 }, async () => {
+  const JOB = "11111111-2222-4333-8444-555555555555";
+  const open: ServerResponse[] = [];
+  const w = await worker((_req, res) => {
+    open.push(res);
+  });
+  const { d, events } = deps("ssrf-blind-callback", "vulnerable");
+  try {
+    const waits = Array.from({ length: 16 }, () => relayJob(d, JOB));
+    for (let i = 0; i < 100 && open.length < 16; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(open.length, 16, "16 waits are open at the worker");
+    await relayJob(d, JOB);
+    assert.equal(open.length, 16, "the 17th never reached the worker");
+    assert.deepEqual(events.map((e) => e.detail), ["fetch worker: import job: too many waits, trace skipped"]);
+    for (const res of open) json(res, 200, { trace: [] });
+    await Promise.all(waits);
+    // A slot is free again once the waits end.
+    const again = relayJob(d, JOB);
+    for (let i = 0; i < 100 && open.length < 17; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(open.length, 17, "a wait is accepted after the others finished");
+    json(open[16]!, 200, { trace: [] });
+    await again;
+  } finally {
+    for (const res of open) res.destroy();
     w.close();
   }
 });

@@ -6,7 +6,7 @@ import { runCurl } from "../../curl.ts";
 import type { FetchHandler, TraceLine } from "../../types.ts";
 
 /** The image type a body's first bytes say it is, if any. */
-export function imageType(body: Buffer): "image/png" | "image/jpeg" | "image/gif" | undefined {
+function imageType(body: Buffer): "image/png" | "image/jpeg" | "image/gif" | undefined {
   if (body.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) return "image/png";
   if (body.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex"))) return "image/jpeg";
   if (["GIF87a", "GIF89a"].includes(body.subarray(0, 6).toString("latin1"))) return "image/gif";

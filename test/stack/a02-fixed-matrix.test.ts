@@ -130,7 +130,6 @@ const tokenOf = async (id: string, mode: Mode, who: { user: string; secret: stri
     // Cookie mode has no token endpoint (the token only ever travels as the HttpOnly cookie): the sign-in sets it.
     const r = await postJson(`${portalBase(id, mode)}/api/v2/session`, { username: who.user, password: who.secret });
     assert.equal(r.status, 200, `${id}/fixed: session for ${who.user}`);
-    assert.equal((await postJson(`${portalBase(id, mode)}/api/v2/token`, { username: who.user, password: who.secret })).status, 404, `${id}/fixed: no token endpoint`);
     return r.setCookies.find((c) => c.startsWith(`${TOKEN_COOKIE}=`))!.split(";")[0]!.slice(TOKEN_COOKIE.length + 1);
   }
   const r = await postJson(`${portalBase(id, mode)}/api/v2/token`, { username: who.user, password: who.secret });
@@ -159,11 +158,26 @@ test("tokens: no forged, expired, foreign or other-mode token opens either API o
   for (const f of JWT_FIXED) for (const mode of MODES) for (const who of [ANNA, ERIK, ADMIN]) real.push({ name: `${f.id}/${mode} token of ${who.user}`, token: await tokenOf(f.id, mode, who), id: f.id, mode, who: who.user });
   for (const j of ["", "null", "a.b.c", "..", "Bearer", "x".repeat(4000)]) forged.push({ name: `junk ${JSON.stringify(j.slice(0, 12))}`, token: j });
 
+  // A real Fixed token re-encoded: header and signature kept, the payload changed (so exp, aud, iss, sub and role
+  // are each tampered on a token that was genuinely signed). A valid-but-expired token cannot be minted from
+  // outside the portal (the key lives only in its process and the lifetime is an hour); the plumbing's own exp
+  // check is covered by the portal unit tests. Every case here must still fail, on its signature.
+  const tampered = new Map<string, Forged[]>();
+  for (const f of JWT_FIXED) {
+    const [h, p, sig] = (await tokenOf(f.id, "fixed", ANNA)).split(".");
+    const base = JSON.parse(Buffer.from(p!, "base64url").toString()) as Record<string, unknown>;
+    const cases: Record<string, Record<string, unknown>> = {
+      "role=admin": { role: "admin" }, "sub=erik.lund": { sub: "erik.lund" }, "exp+1 year": { exp: now() + 31_536_000 }, "exp=1": { exp: 1 },
+      "aud=other": { aud: "other" }, "iss=other": { iss: "other" }, "no exp": { exp: undefined }, "role=admin, sub=admin": { role: "admin", sub: "admin" },
+    };
+    tampered.set(f.id, Object.entries(cases).map(([name, over]) => ({ name: `${f.id}'s own token re-encoded with ${name}, original signature`, token: `${h}.${Buffer.from(JSON.stringify({ ...base, ...over })).toString("base64url")}.${sig}` })));
+  }
+
   const failures: string[] = [];
   let refusals = 0;
   const routes = ["invoices", "admin/customers"];
   const jobs: Array<{ id: string; cookie: boolean; route: string; f: Forged }> = [];
-  for (const f of JWT_FIXED) for (const route of routes) for (const t of forged) jobs.push({ id: f.id, cookie: f.cookie, route, f: t });
+  for (const f of JWT_FIXED) for (const route of routes) for (const t of [...forged, ...tampered.get(f.id)!]) jobs.push({ id: f.id, cookie: f.cookie, route, f: t });
   await inBatches(jobs, async (job) => {
     // A Fixed that reads the cookie is asked both ways: the cookie it reads, the bearer it must ignore.
     const sends = job.cookie ? [{ cookie: job.f.token }, { bearer: job.f.token }] : [{ bearer: job.f.token }];
@@ -198,6 +212,9 @@ test("tokens: no forged, expired, foreign or other-mode token opens either API o
       }
     }
   }
+
+  // Cookie mode has no token endpoint: the token only ever travels as the HttpOnly cookie.
+  assert.equal((await postJson(`${portalBase("token-in-localstorage", "fixed")}/api/v2/token`, { username: ANNA.user, password: ANNA.secret })).status, 404, "token-in-localstorage/fixed: no token endpoint");
 
   // The legitimate flow, with exact contents: Anna her own three invoices, Erik his, the admin the customer table.
   const ANNAS = ["NV-2021-0192", "NV-2021-0159", "NV-2021-0102"];
@@ -314,8 +331,8 @@ test("cookies: every spliced, flipped, foreign and tampered preferences cookie r
     assert.match(next.text, /Hello, Anna Berg</, `${name}: the default preferences`);
     assert.doesNotMatch(next.text, ERIK_DATA, `${name}: no customer data`);
     assert.doesNotMatch(next.text, /<span class="role">admin<\/span>|AAAAAAAAAAAAAAAA|Hello, admin/, `${name}: nothing of the cookie's content`);
+    await trace.next((e) => e["kind"] === "note" && e["detail"] === "fixed: prefs cookie failed authentication → defaults", 10_000).catch(() => assert.fail(`${name}: no "failed authentication → defaults" trace note`));
   }
-  await trace.next((e) => e["kind"] === "note" && e["detail"] === "fixed: prefs cookie failed authentication → defaults");
 
   // Every single byte of a real Fixed cookie changed, and every cut of it: the back office never opens.
   const real = Buffer.from(own.f.prefs, "base64url");
@@ -456,6 +473,11 @@ test("hashes: both Fixed dumps crack in no John format, no stolen row or other m
   }
 
   // The stolen rows (every mode's, both lessons) and the SHA-1 or MD5 of the password are not passwords on Fixed.
+  // Control: the same John invocation (format, wordlist, options) cracks the Vulnerable dump of the MD5 lesson.
+  assert.equal((await attacker("/opt/tools/john-dump.py md5-unsalted/vulnerable")).code, 0);
+  const ctl = await attacker("rm -f ~/m15-control.pot; OMP_NUM_THREADS=1 john --format=raw-md5 --wordlist=/opt/wordlists/a02-passwords.txt --pot=~/m15-control.pot ~/md5-unsalted-vulnerable.txt 2>&1; john --show --format=raw-md5 --pot=~/m15-control.pot ~/md5-unsalted-vulnerable.txt 2>&1");
+  assert.match(ctl.out, /^erik\.lund:/m, "control: John cracks Vulnerable's MD5 dump");
+  assert.match(ctl.out, /[1-9]\d* password hashes cracked/);
   const bad: string[] = [];
   for (const h of HASH_LESSONS) {
     const base = `${ORIGINS.shop}/v/${h.shop}/fixed`;
@@ -501,6 +523,12 @@ test("predictions: Vulnerable's predicted and Naive's swept share links open not
     if (r.status !== 404 || !INVALID_LINK.test(r.text) || /NV-2021-/.test(r.text)) bad.push(`${t} -> ${r.status}`);
   }
   assert.deepEqual(bad, [], "a predicted, Vulnerable or Naive token that opened something on Fixed");
+  // Controls: the same page check fires where the link is real (Vulnerable's and Naive's own tokens, on their own mode).
+  for (const [mode, token] of [["vulnerable", vTokens!.split(" ")[0]!], ["naive", n.out.split(" ")[0]!]] as const) {
+    const r = await getPage(`${a02Base(SHARE, mode)}share/${token}`);
+    assert.equal(r.status, 200, `control: ${mode}'s own link opens`);
+    assert.match(r.text, /Shared invoice NV-2021-0192 · Anna Berg/);
+  }
   // The Fixed table holds exactly Anna's five links, as hashes, and nothing was added by the refusals.
   assert.equal((await portalSql(`SELECT count(*) FROM share_links WHERE scope = '${SHARE}/fixed'`)).trim(), "5");
 
@@ -510,7 +538,12 @@ test("predictions: Vulnerable's predicted and Naive's swept share links open not
   assert.equal((JSON.parse(r.text) as { ok: boolean }).ok, true, r.text);
   assert.equal((await portalSql(`SELECT count(*) FROM share_links WHERE scope = '${SHARE}/fixed'`)).trim(), "6", "Erik's share added exactly one");
   const sweep = await attacker(`ffuf -s -w /opt/wordlists/hex4.txt -u http://10.68.0.12:3000/v/${SHARE}/fixed/share/FUZZ -mr 'Erik Lund'`);
+  assert.equal(sweep.code, 0, `ffuf ran to the end: ${sweep.err}`);
   assert.equal(sweep.out, "", "the hex4 sweep found nothing on Fixed");
+  // Positive control: the same ffuf command, over a list holding Anna's real Fixed links, prints them.
+  const control = await attacker(`printf '%s\\n' ${f.out} nope > ~/m15-controls.txt && ffuf -s -w ~/m15-controls.txt -u http://10.68.0.12:3000/v/${SHARE}/fixed/share/FUZZ -mr 'Anna Berg'`);
+  assert.equal(control.code, 0, control.err);
+  assert.deepEqual(control.out.split("\n").sort(), f.out.split(" ").sort(), "the sweep command does find a real link when it is in the list");
   assert.equal((await portalSql(`SELECT count(*) FROM share_links WHERE scope = '${SHARE}/fixed'`)).trim(), "6", "the sweep added nothing");
 });
 
@@ -583,4 +616,47 @@ test("localstorage: every help-link payload of the lesson, run against Fixed, re
   assert.equal(reports.length, fences.length, `one report per payload: ${reports.join(" ")}`);
   for (const [i, report] of reports.entries()) assert.match(report, /^(null|undefined)$/, `payload ${fences[i]}: reported ${report.slice(0, 40)}`);
   assert.doesNotMatch(await collectorLog(), /eyJ/, "no token reached the collector");
+});
+
+// --- the lessons' own fences, pointed at Fixed -------------------------------------------------------------
+
+/**
+ * Every attacker-terminal fence of a lesson that stashes a value (`use-cookie.py`), with the lesson's Vulnerable and
+ * Naive addresses changed to Fixed's and run in order (the fences before it first, as one shell, so `$T` carries over),
+ * then the stashed value landed and checked. An edited fence is read here as it stands. Fences that need a block
+ * cipher's ECB shape (`ecb-blocks.py split` and `join`) and John runs are left out: they cannot apply to Fixed.
+ */
+async function lessonFencesAtFixed(lesson: string, id: string): Promise<Array<{ fence: string; value: string; status: number; location: string; text: string }>> {
+  const all = (await demoFences(lesson)).map((f) => f.replaceAll(`${id}/vulnerable`, `${id}/fixed`).replaceAll(`${id}/naive`, `${id}/fixed`));
+  const runnable = all.filter((f) => !/ecb-blocks\.py (split|join)|OMP_NUM_THREADS/.test(f));
+  const out = [];
+  for (const [i, fence] of runnable.entries()) {
+    if (!fence.includes("use-cookie.py")) continue;
+    const r = await attacker(...runnable.slice(0, i + 1));
+    assert.equal(r.code, 0, `${fence}: ${r.err}`);
+    const l = await land(id, "fixed", id === ECB ? PREFS : "nordvik_try_token", id === ECB ? await portalSignIn(portalBase(ECB, "fixed"), ANNA.user, ANNA.secret) : "");
+    out.push({ fence, value: l.value, status: l.status, location: l.location, text: l.text });
+  }
+  return out;
+}
+
+test("lesson fences: the JWT and cookie lessons' own forging fences, read from the lessons and pointed at Fixed, get nothing", { timeout: 300_000 }, async () => {
+  for (const [lesson, id, minimum] of [["A02/jwt/alg-none.md", "jwt-alg-none", 4], ["A02/jwt/weak-secret.md", "jwt-weak-secret", 4]] as const) {
+    const runs = await lessonFencesAtFixed(lesson, id);
+    assert.ok(runs.length >= minimum, `${id}: ${runs.length} forging fences found, expected at least ${minimum}`);
+    for (const run of runs) {
+      assert.equal(run.status, 200, run.fence);
+      assert.doesNotMatch(run.text, ERIK_DATA, `${run.fence}: the console shows no customer data`);
+      for (const route of ["invoices", "admin/customers"]) {
+        const r = await api(id, "fixed", route, { bearer: run.value });
+        assert.deepEqual([r.status, r.text], [401, INVALID_TOKEN], `${id} ${route}: ${run.fence}`);
+      }
+    }
+  }
+  const runs = await lessonFencesAtFixed("A02/encryption-mode/ecb-cookie.md", ECB);
+  assert.ok(runs.length >= 2, `${runs.length} cookie fences found (the Naive and Fixed flips)`);
+  for (const run of runs) {
+    assert.equal(run.status, 303, run.fence);
+    assert.equal(run.location, `/v/${ECB}/fixed/preferences`, `${run.fence}: not the back office`);
+  }
 });

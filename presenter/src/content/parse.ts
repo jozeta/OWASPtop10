@@ -106,6 +106,8 @@ export interface VariantMeta {
   severityReason: string;
   /** The guided presentation's front-matter keys, by 1-based guide step (only the steps that have keys). */
   guide?: Record<number, GuideMeta>;
+  /** `copy: <n>`: the 1-based Demo fence (a victim one) that C copies, the lesson's payload (default: the first victim fence). */
+  copy?: number;
 }
 
 /** `guide-<n>: caption`, `guide-<n>-field: name`, `guide-<n>-submit: default | name`. */
@@ -193,9 +195,11 @@ function buildMeta(data: Record<string, string>, file: string, categories: reado
   }
   if (!/^[1-5]$/.test(d.severity)) throw new ContentError(file, `severity must be an integer from 1 to 5, got "${d.severity}"`);
   if (data.order !== undefined && !/^\d+$/.test(data.order)) throw new ContentError(file, `order must be an integer, got "${data.order}"`);
+  if (data.copy !== undefined && !/^[1-9]\d*$/.test(data.copy)) throw new ContentError(file, `copy must be a step number from 1, got "${data.copy}"`);
   const guide = guideMeta(data, file);
   return {
     ...(data.order !== undefined ? { order: Number(data.order) } : {}),
+    ...(data.copy !== undefined ? { copy: Number(data.copy) } : {}),
     ...(guide !== undefined ? { guide } : {}),
     id: d.id,
     category: d.category,

@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { ORIGINS, compose, waitHealthy } from "../stack/helpers.ts";
+import { copyFigure } from "../../presenter/src/content/guide.ts";
+import { loadCatalog } from "../../presenter/src/content/load.ts";
 
 const PAGE = "/v/sqli-auth-bypass";
 const PAYLOAD = "admin' -- -";
@@ -363,4 +365,21 @@ test.describe("variant page", () => {
     await page.locator("[data-reset-yes]").click();
     await expect.poll(resets, { timeout: 90_000 }).toEqual(["cancelled", "cancelled", "done"]);
   });
+});
+
+// C on the Demo step copies the lesson's payload: the fence `copy:` names, else the first victim fence
+// (content/guide.ts, copyFigure), never a sign-in name typed before it.
+const LESSONS = (await loadCatalog(new URL("../../content", import.meta.url).pathname, { collector: new URL(ORIGINS.collector).host })).flatMap((c) => c.variants);
+
+test("C on the Demo copies each lesson's payload fence", async ({ page, context }) => {
+  test.setTimeout(240_000);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(ORIGINS.presenter).origin });
+  const lessons = LESSONS.filter((v) => copyFigure(v) !== undefined);
+  expect(lessons.map((v) => v.meta.id)).toEqual(expect.arrayContaining(["nosqli-login-bypass", "xss-stored", "xss-filter-bypass"]));
+  for (const v of lessons) {
+    await page.goto(`/v/${v.meta.id}?step=2`);
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await page.locator("body").press("c");
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()), { message: v.meta.id }).toBe(v.guide[copyFigure(v)!]!.text);
+  }
 });

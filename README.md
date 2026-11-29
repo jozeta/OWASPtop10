@@ -622,11 +622,17 @@ turns the Demo into a walkthrough, one step per command of the lesson, in order:
 - **Reset and replay to here** asks to reset the lab (the usual Reset confirmation), then replays
   every step before the shown one and stops on it, not yet run. It resets the lesson's target only, as
   Reset does: files the attacker box wrote (its cookie jars) and the collector's log stay, and the
-  terminal commands are sent again.
-- A step that fails (a Send the presenter refuses, a busy victim bot, a page without the field) says
-  why, stays not done, and Next tries it again.
+  terminal commands are sent again. Pressed while a reset is already running, it only says "Already
+  resetting" and queues nothing: press it again once that reset has finished.
+- A step that fails (a Send the presenter refuses, a busy victim bot, a page without the field, a page
+  in the Victim pane that never loads) says why, stays not done, and Next tries it again. The outcome
+  is also announced to screen readers.
 - **Exit** or `Escape` closes the guide and puts the lesson back as it was; so do turning projector
-  mode off and a window narrower than 900 px. `←` and `→` step through the guide while it is open.
+  mode off and a window narrower than 900 px. A step or a replay still running stops there: the page
+  in the Victim pane stops typing and submits nothing, and no later step runs. `←` and `→` step
+  through the guide while it is open.
+- If the guide can't start (the page's commands don't match its steps), a line under the button says
+  why.
 
 Under reduced motion the pointer jumps instead of travelling, and typing is instant; every action
 still happens.
@@ -712,7 +718,9 @@ One Docker Compose stack:
   `severity` (1 to 5) and a one-line `severity_reason` are required. The guided presentation reads
   `guide-<n>-field: <name>` (required for every `victim` fence: the form control it types into, *n*
   counting the Demo's command fences from 1), `guide-<n>-submit: default` or a button's name (press
-  the form's button after typing) and an optional one-line caption `guide-<n>:`.
+  the form's button after typing) and an optional one-line caption `guide-<n>:`. `copy: <n>` names the
+  Demo's payload, the `victim` fence that `C` copies (default: the first `victim` fence); set it when
+  the Demo signs in before it types the attack.
   Commands sit in fenced blocks (indented by up to three spaces, as in Markdown) whose info string
   starts with `victim`, `attacker-terminal` or `attacker-web`, which drive the Copy and Send
   buttons. The presenter refuses to start if a lesson is invalid.

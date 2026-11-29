@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CAPTION_MAX, FILL_MAX, shortCaption } from "../../presenter/src/content/guide.ts";
+import { CAPTION_MAX, FILL_MAX, copyFigure, shortCaption } from "../../presenter/src/content/guide.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { ContentError, demoStep, parseVariant } from "../../presenter/src/content/parse.ts";
+import type { Variant } from "../../presenter/src/content/parse.ts";
 import { renderMarkdown } from "../../presenter/src/content/render.ts";
 import { VARS } from "../helpers/presenter.ts";
 
@@ -128,46 +129,128 @@ test("every victim step of every lesson names its field", async () => {
   assert.deepEqual(missing, []);
 });
 
-/** Every form control name a target's sources (or the attacker's pages) use, with FIELD_* constants resolved. */
-function controlNames(dirs: string[]): Set<string> {
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+
+/** Every .ts, .php and .html file under the paths (a file or a folder). */
+function sourceFiles(paths: string[]): string[] {
   const files: string[] = [];
-  const walk = (d: string) => {
-    for (const e of readdirSync(d, { withFileTypes: true })) {
-      const p = join(d, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (/\.(ts|php|html)$/.test(e.name)) files.push(p);
+  const walk = (p: string) => {
+    if (!existsSync(p)) return;
+    if (!statSync(p).isDirectory()) {
+      if (/\.(ts|php|html)$/.test(p)) files.push(p);
+      return;
     }
+    for (const e of readdirSync(p)) walk(join(p, e));
   };
-  for (const d of dirs) walk(d);
-  const texts = files.map((f) => readFileSync(f, "utf8"));
+  for (const p of paths) walk(p);
+  return files;
+}
+
+/** The files a variant's own files import or require, one level (relative paths only). */
+function importsOf(files: string[]): string[] {
+  const out = new Set<string>();
+  for (const f of files) {
+    const text = readFileSync(f, "utf8");
+    for (const m of text.matchAll(/\bfrom\s+"(\.{1,2}\/[^"]+\.ts)"/g)) out.add(resolve(dirname(f), m[1]!));
+    for (const m of text.matchAll(/(?:require|include)(?:_once)?\s*\(?\s*__DIR__\s*\.\s*'([^']+\.php)'/g)) out.add(resolve(dirname(f), `.${m[1]!.startsWith("/") ? "" : "/"}${m[1]!}`));
+  }
+  return [...out].filter((p) => existsSync(p));
+}
+
+/**
+ * The shared page modules each target renders a lesson's pages with (its sign-in and the storefront
+ * or app pages), beside the variant's own folder and its imports. The A10 lessons' variants live in
+ * the fetcher; their pages are the portal's.
+ */
+const SHARED: Record<string, string[]> = {
+  shop: ["targets/shop/src/views.ts", "targets/shop/src/storefront.ts", "targets/shop/src/account.ts"],
+  portal: ["targets/portal/src/views.ts", "targets/portal/src/account.ts"],
+  intranet: ["targets/intranet/src/layout.php", "targets/intranet/src/sso.php"],
+  fetcher: ["targets/portal/src/ssrf"],
+};
+
+/** FIELD_* constants of a target, wherever they are defined (a constant isn't a field). */
+function fieldConstants(target: string): Map<string, string> {
   const constants = new Map<string, string>();
-  for (const t of texts) for (const m of t.matchAll(/\b(FIELD_[A-Z_]+)\s*=\s*"([A-Za-z][\w-]*)"/g)) constants.set(m[1]!, m[2]!);
+  for (const f of sourceFiles([join(ROOT, "targets", target, "src")])) {
+    for (const m of readFileSync(f, "utf8").matchAll(/\b(FIELD_[A-Z_]+)\s*=\s*"([A-Za-z][\w-]*)"/g)) constants.set(m[1]!, m[2]!);
+  }
+  return constants;
+}
+
+/** The form control names in the files, FIELD_* resolved; a <meta name> is not a control. */
+function controlNames(files: string[], constants: Map<string, string>): Set<string> {
   const names = new Set<string>();
-  for (const t of texts) {
-    for (const m of t.matchAll(/name=\\?["']([A-Za-z][\w-]*)\\?["']/g)) names.add(m[1]!);
+  for (const t of files.map((f) => readFileSync(f, "utf8"))) {
+    const inMeta = (at: number) => t.slice(t.lastIndexOf("<", at), t.lastIndexOf("<", at) + 5).toLowerCase() === "<meta";
+    for (const m of t.matchAll(/name=\\?["']([A-Za-z][\w-]*)\\?["']/g)) if (!inMeta(m.index)) names.add(m[1]!);
     for (const m of t.matchAll(/name="\$\{(FIELD_[A-Z_]+)\}"/g)) if (constants.has(m[1]!)) names.add(constants.get(m[1]!)!);
   }
   return names;
 }
 
-test("every named field exists in that lesson's target (or the attacker's pages) as a form control", async () => {
-  const root = fileURLToPath(new URL("../../", import.meta.url));
-  const attacker = controlNames([join(root, "attacker/pages")]);
-  const byTarget = new Map<string, Set<string>>();
+/** The control names a lesson's pages can have: its variant's folder, that folder's imports, its target's shared page modules. */
+function lessonNames(v: Variant): Set<string> {
+  const own = sourceFiles([join(ROOT, "targets", v.meta.source)]);
+  const system = v.meta.source.split("/")[0]!;
+  const files = [...own, ...importsOf(own), ...sourceFiles((SHARED[system] ?? []).map((p) => join(ROOT, p))), ...sourceFiles((SHARED[v.meta.target] ?? []).map((p) => join(ROOT, p)))];
+  return controlNames(files, new Map([...fieldConstants(system), ...fieldConstants(v.meta.target)]));
+}
+
+test("every named field exists in that lesson's own pages (or the attacker's pages) as a form control", async () => {
+  const attacker = controlNames(sourceFiles([join(ROOT, "attacker/pages")]), new Map());
+  const variants = (await loadCatalog(CONTENT_DIR, VARS)).flatMap((c) => c.variants);
   const problems: string[] = [];
-  for (const v of (await loadCatalog(CONTENT_DIR, VARS)).flatMap((c) => c.variants)) {
-    if (!byTarget.has(v.meta.target)) byTarget.set(v.meta.target, controlNames([join(root, "targets", v.meta.target, "src")]));
-    const names = byTarget.get(v.meta.target)!;
+  const byId = new Map<string, Set<string>>();
+  for (const v of variants) {
+    const names = lessonNames(v);
+    byId.set(v.meta.id, names);
     for (const s of v.guide) {
       if (s.field !== undefined && !names.has(s.field) && !attacker.has(s.field)) problems.push(`${v.meta.id} step ${s.n}: no control named ${s.field}`);
       if (s.submit !== undefined && s.submit !== "default" && !names.has(s.submit) && !attacker.has(s.submit)) problems.push(`${v.meta.id} step ${s.n}: no button named ${s.submit}`);
     }
   }
   assert.deepEqual(problems, []);
-  // The resolver itself: the shop's and the portal's sign-in names come from constants.
-  assert.ok(byTarget.get("shop")?.has("customer") && byTarget.get("portal")?.has("secret"));
+  // The resolver itself: the sign-in names come from constants; a meta tag's name is no control; and
+  // a field of another variant's folder doesn't count (cmdi-append's host is in its own network.php).
+  assert.ok(byId.get("sqli-auth-bypass")?.has("customer") && byId.get("idor-invoice-id")?.has("secret"));
+  assert.ok(![...byId.values()].some((n) => n.has("viewport")));
+  assert.ok(byId.get("cmdi-append")?.has("host") && !byId.get("cmdi-blind")?.has("host"));
 });
 
 test("a victim step without a field is a ContentError", () => {
   refused(() => parseVariant(lesson(FOUR), "x.md"), /guide-1-field: a victim step must name the field it types into/);
+});
+
+// ---- copy: the Demo fence C copies and the browser tests use as the payload -----------------------
+
+test("copy: <n> names the Demo's payload fence; it must be a victim step that exists", () => {
+  const demo = [fence("victim", "anna.berg"), fence("victim", "{\"$ne\": null}"), fence("victim-link", "x")].join("\n\n");
+  const keys = "guide-1-field: member\nguide-2-field: code\n";
+  assert.equal(copyFigure(parseVariant(lesson(demo, keys), "x.md")), 0, "default: the first victim fence");
+  assert.equal(copyFigure(parseVariant(lesson(demo, keys + "copy: 2\n"), "x.md")), 1);
+  assert.equal(copyFigure(parseVariant(lesson(fence("victim-link", "x")), "x.md")), undefined, "no victim fence, no payload");
+  refused(() => parseVariant(lesson(demo, keys + "copy: 3\n"), "x.md"), /copy: step 3 is a victim-link, not a victim step/);
+  refused(() => parseVariant(lesson(demo, keys + "copy: 4\n"), "x.md"), /copy names a step the Demo doesn't have \(it has 3\)/);
+  for (const bad of ["0", "x", "1.5", "-1", "01"]) refused(() => parseVariant(lesson(demo, keys + `copy: ${bad}\n`), "x.md"), /copy must be a step number from 1/, bad);
+});
+
+/** Fields a sign-in or an identity goes into: a plain value typed there is a name or a password, not a payload. */
+const SIGN_IN_FIELDS = new Set(["customer", "secret", "staff", "password", "member", "code", "nickname", "to", "email", "address", "name"]);
+const PLAIN = /^[\w.@! -]+$/;
+
+test("every lesson's copy fence is a payload, not a bare sign-in value, when the Demo has a payload", async () => {
+  const variants = (await loadCatalog(CONTENT_DIR, VARS)).flatMap((c) => c.variants);
+  // The seeded names and passwords the lessons type: plain values typed into a sign-in field.
+  const signIns = new Set(variants.flatMap((v) => v.guide.filter((s) => s.where === "victim" && SIGN_IN_FIELDS.has(s.field ?? "") && PLAIN.test(s.text)).map((s) => s.text)));
+  assert.ok(signIns.has("anna.berg") && signIns.has("Mallory") && signIns.has("Anna"));
+  const problems: string[] = [];
+  for (const v of variants) {
+    const victims = v.guide.filter((s) => s.where === "victim");
+    if (!victims.some((s) => !signIns.has(s.text))) continue; // only sign-ins to type: no payload to copy
+    const i = copyFigure(v);
+    const text = i === undefined ? undefined : v.guide[i]!.text;
+    if (text === undefined || signIns.has(text)) problems.push(`${v.meta.id}: C copies ${JSON.stringify(text)}`);
+  }
+  assert.deepEqual(problems, []);
 });

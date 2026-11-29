@@ -10,6 +10,7 @@ order: 90
 cwe: CWE-943
 severity: 5
 severity_reason: Signs in to any member's Club account without a password
+copy: 2
 guide-1-field: member
 guide-2-field: code
 guide-2-submit: default

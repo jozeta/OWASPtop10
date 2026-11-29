@@ -10,6 +10,7 @@ order: 80
 cwe: CWE-918
 severity: 4
 severity_reason: Writes into the internal Redis: a fake notice for every customer
+copy: 3
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default

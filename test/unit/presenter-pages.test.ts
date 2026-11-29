@@ -167,6 +167,14 @@ test("the Demo step carries the guide: one hidden item per fence, in order, with
   assert.ok(!/<script(?![^>]*\bsrc=)/.test(body), "no inline scripts");
   // The guide sits after the deck, inside the left column's lesson body.
   assert.ok(body.indexOf("data-deck") < body.indexOf('id="guide"'));
+  // The live region is outside the section the guide hides, so the outcome is still announced around Exit.
+  const guide = body.slice(body.indexOf('<section class="guide"'), body.indexOf("</section>", body.indexOf('<section class="guide"')));
+  assert.doesNotMatch(guide, /data-guide-live/);
+});
+
+test("the Demo's deck names the payload figure C copies (the first victim fence by default)", async () => {
+  assert.match((await get(srv.base, "/v/sqli-auth-bypass?step=2")).body, /<article class="deck" data-deck data-copy-figure="0">/);
+  assert.match((await get(srv.base, "/v/sqli-auth-bypass?step=1")).body, /<article class="deck" data-deck>/);
 });
 
 test("other steps carry no guide", async () => {

@@ -10,6 +10,7 @@ order: 10
 cwe: CWE-918
 severity: 4
 severity_reason: Reads Nordvik's internal Ops console through the portal
+copy: 3
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default

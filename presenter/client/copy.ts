@@ -100,12 +100,19 @@ function figures(): HTMLElement[] {
   return inDeck.length > 0 ? inDeck : [...document.querySelectorAll<HTMLElement>("figure.cmd")];
 }
 
+/**
+ * The Demo's payload figure (the deck's data-copy-figure, from the lesson's copy: key). Found once at
+ * load: the guided presentation later moves figures out of the deck, which would shift an index.
+ */
+let payload: HTMLElement | undefined;
+
 function currentFigure(): HTMLElement | undefined {
   if (current?.isConnected) return current;
+  if (payload?.isConnected) return payload;
   return figures()[0];
 }
 
-/** C: copies the command last used or focused, else the step's first command. */
+/** C: copies the command last used or focused, else the Demo's payload, else the step's first command. */
 export function copyCurrent(): boolean {
   const fig = currentFigure();
   if (!fig) return false;
@@ -146,4 +153,6 @@ export function initCopy(): void {
     const fig = (e.target as Element | null)?.closest<HTMLElement>("figure.cmd");
     if (fig) current = fig;
   });
+  const at = document.querySelector<HTMLElement>("[data-deck][data-copy-figure]")?.dataset["copyFigure"];
+  if (at !== undefined && /^\d+$/.test(at)) payload = figures()[Number(at)];
 }

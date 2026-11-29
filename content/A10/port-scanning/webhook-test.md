@@ -10,6 +10,7 @@ order: 30
 cwe: CWE-918
 severity: 2
 severity_reason: Maps the internal network's services: reconnaissance only, and noisy
+copy: 3
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default

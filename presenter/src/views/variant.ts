@@ -4,6 +4,7 @@ import { victimUrl } from "../../shared/urls.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
 import type { Config } from "../config.ts";
 import type { CatalogEntry } from "../content/load.ts";
+import { copyFigure } from "../content/guide.ts";
 import { renderMarkdown } from "../content/render.ts";
 import { DEMO_STEP } from "../content/parse.ts";
 import type { Variant } from "../content/parse.ts";
@@ -72,8 +73,8 @@ function guideView(variant: Variant): SafeHtml {
 <p class="guide-intro" data-guide-intro>${steps.length} steps from this demo. Each Next runs one, through the same buttons the lesson has.</p>
 <ol class="guide-steps">${items}</ol>
 <div class="guide-nav"><button type="button" class="btn btn-quiet" data-guide-back>Back</button><button type="button" class="btn" data-guide-next>Next</button><button type="button" class="btn btn-quiet" data-guide-replay>Reset and replay to here</button></div>
-<p class="lg-sr-only" data-guide-live aria-live="polite"></p>
-</section>`;
+</section>
+<p class="lg-sr-only" data-guide-live aria-live="polite"></p>`;
 }
 
 function diffView(diff: DiffLine[] | null): SafeHtml {
@@ -121,6 +122,8 @@ export function variantView(d: VariantViewData): SafeHtml {
   // The guided presentation: Demo step only, with the panes, when the Demo has commands. The client
   // shows its button only in projector mode's split layout.
   const withGuide = step === DEMO_STEP && showVictim && variant.guide.length > 0;
+  // C on the Demo step copies the lesson's payload (copy: in the front matter, else the first victim fence).
+  const copy = step === DEMO_STEP ? copyFigure(variant) : undefined;
 
   const stepLinks = variant.steps.map(
     (s, i) =>
@@ -161,8 +164,8 @@ export function variantView(d: VariantViewData): SafeHtml {
 </div>
 <nav class="steps-nav" aria-label="Lesson steps"><ol class="steps">${stepLinks}</ol></nav>
 <div class="lesson-body${showVictim ? " with-victim" : ""}">
-<article class="deck" data-deck>
-<div class="deck-head"><h2 class="deck-title"><span class="deck-n">${step}</span>${current.name}</h2>${withGuide ? html`<button type="button" class="btn guide-start" data-guide-start aria-controls="guide" aria-expanded="false">Guided presentation</button>` : ""}</div>
+<article class="deck" data-deck${copy !== undefined ? html` data-copy-figure="${copy}"` : ""}>
+<div class="deck-head"><h2 class="deck-title"><span class="deck-n">${step}</span>${current.name}</h2>${withGuide ? html`<button type="button" class="btn guide-start" data-guide-start aria-controls="guide" aria-expanded="false">Guided presentation</button><p class="guide-start-status" data-guide-start-status role="status"></p>` : ""}</div>
 <div class="prose">
 ${renderMarkdown(current.markdown)}
 </div>

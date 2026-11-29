@@ -10,6 +10,7 @@ order: 50
 cwe: CWE-918
 severity: 4
 severity_reason: Reaches internal services past the address filter
+copy: 3
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default

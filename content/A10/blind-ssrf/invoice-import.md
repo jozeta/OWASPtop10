@@ -10,6 +10,7 @@ order: 40
 cwe: CWE-918
 severity: 4
 severity_reason: Sends the partner API key to the attacker's server
+copy: 3
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default

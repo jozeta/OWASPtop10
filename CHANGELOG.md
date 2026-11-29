@@ -13,7 +13,11 @@ All notable changes to OWASPtop10 are listed here, newest first.
   (`guide-<n>-field`, `guide-<n>-submit`, checked when the presenter starts); sqli-auth-bypass, sqli-second-order,
   nosqli-login-bypass, xss-stored, xss-filter-bypass and the two user-enumeration lessons gained the fences for
   their forms' other required fields, user-enum-messages a link to *Forgot your password?*, and every A10 lesson a
-  sign-in at the start of Naive fix and Fixed (each mode has its own sessions).
+  sign-in at the start of Naive fix and Fixed (each mode has its own sessions). Closing the guide mid-step stops
+  the step or the replay there (the page stops typing and submits nothing); each step's outcome is announced; a
+  page that never loads fails the step; *Reset and replay* during a running reset says so instead of queueing.
+  A lesson's `copy: <n>` names the payload `C` copies on the Demo (nosqli-login-bypass, xss-stored,
+  xss-filter-bypass and the A10 lessons, whose first `victim` fence is a sign-in).
 
 - **Micro-animations**, short (120 to 300 ms) and decorative: the action always happens at once, and all of
   them are off under reduced motion. The home page's category cards and a category's lesson rows rise in once,

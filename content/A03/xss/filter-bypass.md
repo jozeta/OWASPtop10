@@ -10,6 +10,7 @@ order: 150
 cwe: CWE-79
 severity: 2
 severity_reason: Runs script for one recipient, past a filter
+copy: 2
 guide-1-field: to
 guide-2-field: note
 guide-2-submit: default

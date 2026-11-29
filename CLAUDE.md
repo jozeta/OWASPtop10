@@ -176,9 +176,12 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   order, and variants without one come last; the guided presentation's keys, by guide step *n* (the
   *n*-th command fence of the Demo, counted from 1): `guide-<n>-field: <name>` (**required for every
   `victim` fence**: the form control it types into, `^[A-Za-z][\w-]{0,40}$`, which must exist in the
-  lesson's target or the attacker's pages), `guide-<n>-submit: default | <button name>` (optional: press
+  lesson's own pages: its variant's folder, that folder's imports and the target's shared page modules
+  (`SHARED` in `guide-steps.test.ts`), or the attacker's pages; `test/stack/guide-fields.test.ts` then
+  checks every victim step against the real page at that moment of the walk), `guide-<n>-submit: default | <button name>` (optional: press
   the form's button after typing), `guide-<n>: <one line>` (optional caption; otherwise the paragraph
-  before the fence, or a default). A key on a step that isn't `victim`, an *n* past the Demo, `guide-0`,
+  before the fence, or a default); and `copy: <n>` (optional: the Demo's payload fence, a `victim` one,
+  that C copies; default the first `victim` fence). A key on a step that isn't `victim`, an *n* past the Demo, `guide-0`,
   an empty value or a malformed `guide…` key is a ContentError; a `victim` fence is at most 4096
   characters. Write a sign-in or a navigation as its own fences where a walk needs it (each mode has its
   own sessions, so a section in another mode that types into a signed-in page starts with a sign-in) and exactly
@@ -426,8 +429,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   Dependabot (`docker` per Dockerfile directory, `docker-compose` for the Compose images); the
   attacker's Kali base is pinned by manifest-list digest.
 - **Lesson text** is English and code-level, for developers: Why quotes the exact flawed line, Fix
-  centres on the real diff, Recap links the CWE entry and the OWASP Cheat Sheet. Keep the first
-  `victim` fence of a Demo step a payload the browser test can copy.
+  centres on the real diff, Recap links the CWE entry and the OWASP Cheat Sheet. The first `victim`
+  fence of a Demo step, or the one `copy: <n>` names, is a payload the browser test can copy (C copies
+  it); when sign-ins come first, set `copy:` (`guide-steps.test.ts` refuses a bare sign-in value).
 - **CI:** `ci.yml` runs `npm run check` on every push; `security.yml` runs Semgrep, gitleaks and
   `npm audit`; `stack.yml` runs the stack and browser tiers nightly or on manual dispatch.
 

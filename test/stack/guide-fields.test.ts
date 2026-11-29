@@ -1,0 +1,112 @@
+// Smoke test for the guided presentation's typing: for every lesson, walk its Demo the way the guide
+// moves the Victim pane (mode switches, crafted links, attacker pages, the sign-ins and forms it
+// submits) and, at every victim step, ask the page in the frame to type the step's text into the
+// step's field with nordvik:fill and no submit. The page must answer nordvik:filled, never no-field:
+// a lesson whose victim step names a field its page at that moment doesn't have fails here.
+//
+// Attacker-terminal and victim-bot steps are not run (they don't move the Victim pane). Each lesson
+// gets a fresh browser context, so no session of an earlier run skips a sign-in page.
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import type { Browser, Page } from "playwright";
+import { loadCatalog } from "../../presenter/src/content/load.ts";
+import type { Variant } from "../../presenter/src/content/parse.ts";
+import { ORIGINS } from "./helpers.ts";
+
+const CONTENT = new URL("../../content", import.meta.url).pathname;
+const VARS = { collector: new URL(ORIGINS.collector).host };
+
+let browser: Browser;
+before(async () => {
+  browser = await chromium.launch({ args: ["--disable-dev-shm-usage"] });
+});
+after(async () => {
+  await browser.close();
+});
+
+/** Posts nordvik:fill to the Victim frame (from the presenter's window, its parent) and returns the answer. */
+async function fill(page: Page, field: string, value: string, submit?: string): Promise<string> {
+  return page.evaluate(
+    ({ field, value, submit, n }) =>
+      new Promise<string>((resolve) => {
+        const frame = document.querySelector<HTMLIFrameElement>("iframe[data-victim]");
+        const target = frame?.contentWindow;
+        if (!target) return resolve("no-frame");
+        const id = `smoke-${n}`;
+        const end = (answer: string) => {
+          window.removeEventListener("message", on);
+          clearTimeout(timer);
+          resolve(answer);
+        };
+        const on = (e: MessageEvent) => {
+          const d = e.data as { type?: string; id?: string; reason?: string } | null;
+          if (e.source !== target || d?.id !== id) return;
+          if (d.type === "nordvik:filled") end("filled");
+          else if (d.type === "nordvik:fill-refused") end(d.reason ?? "refused");
+        };
+        const timer = window.setTimeout(() => end("no-answer"), 4000);
+        window.addEventListener("message", on);
+        target.postMessage({ type: "nordvik:fill", id, field, value, ms: 0, ...(submit !== undefined ? { submit } : {}) }, "*");
+      }),
+    { field, value, submit, n: Math.floor(Math.random() * 1e9) },
+  );
+}
+
+/** Runs `act` and waits until the Victim frame has loaded the page it navigated to. */
+async function navigates(page: Page, act: () => Promise<unknown>): Promise<void> {
+  const nav = page.waitForEvent("framenavigated", { predicate: (f) => f.parentFrame() === page.mainFrame(), timeout: 15_000 });
+  await act();
+  const frame = await nav;
+  await frame.waitForLoadState("load", { timeout: 15_000 });
+}
+
+/** The first answer that isn't no-answer (frame.js may still be loading), at most a few tries. */
+async function fillWhenReady(page: Page, field: string, value: string, submit?: string): Promise<string> {
+  let answer = "no-answer";
+  for (let i = 0; i < 4 && answer === "no-answer"; i++) answer = await fill(page, field, value, submit);
+  return answer;
+}
+
+async function walk(v: Variant): Promise<string[]> {
+  const problems: string[] = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  try {
+    let mode = "";
+    for (const s of v.guide) {
+      const at = `${v.meta.id} step ${s.n} (${s.mode}, ${s.where})`;
+      if (s.mode !== mode) {
+        mode = s.mode;
+        await navigates(page, () => page.goto(`${ORIGINS.presenter}/v/${v.meta.id}?step=2&mode=${mode}`));
+      }
+      if (s.where === "victim-link" || s.where === "attacker-web") {
+        const button = page.locator("article[data-deck] figure.cmd").nth(s.figure).locator(s.where === "victim-link" ? "button[data-open-victim]" : "button[data-open-attacker]");
+        await navigates(page, () => button.click()).catch(() => problems.push(`${at}: the link didn't load`));
+        continue;
+      }
+      if (s.where !== "victim") continue;
+      const typed = await fillWhenReady(page, s.field!, s.text);
+      if (typed !== "filled") {
+        problems.push(`${at}: ${s.field} answered ${typed}`);
+        continue;
+      }
+      if (s.submit !== undefined) {
+        let submitted = "";
+        await navigates(page, async () => (submitted = await fill(page, s.field!, s.text, s.submit))).catch(() => undefined);
+        if (submitted !== "filled") problems.push(`${at}: submit ${s.submit} answered ${submitted}`);
+      }
+    }
+  } finally {
+    await context.close();
+  }
+  return problems;
+}
+
+test("every victim step of every lesson types into a field its page has at that moment", { timeout: 1_800_000 }, async () => {
+  const variants = (await loadCatalog(CONTENT, VARS)).flatMap((c) => c.variants).filter((v) => v.guide.some((s) => s.where === "victim"));
+  assert.ok(variants.length >= 40);
+  const problems: string[] = [];
+  for (const v of variants) problems.push(...(await walk(v)));
+  assert.deepEqual(problems, []);
+});

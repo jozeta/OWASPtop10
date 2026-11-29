@@ -1,13 +1,18 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
-const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
+import { loadCatalog } from "../../presenter/src/content/load.ts";
 
-test("home shows ten categories, A01, A03, A07 and A10 live, and the version", async ({ page }) => {
+const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
+/** The categories with lessons in content/: a new category going live needs no edit here. */
+const LIVE = (await loadCatalog(new URL("../../content", import.meta.url).pathname, { collector: "127.0.0.1:8091" })).filter((c) => c.variants.length > 0).map((c) => c.id);
+
+test("home shows ten categories, the ones with lessons live, and the version", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("ol.cats > li.cat")).toHaveCount(10);
-  await expect(page.locator("li.cat-live")).toHaveCount(4);
-  await expect(page.locator("li.cat-live .cat-id")).toHaveText(["A01", "A03", "A07", "A10"]);
+  expect(LIVE.length).toBeGreaterThanOrEqual(4);
+  await expect(page.locator("li.cat-live")).toHaveCount(LIVE.length);
+  await expect(page.locator("li.cat-live .cat-id")).toHaveText(LIVE);
   await expect(page.locator("footer.site-footer")).toContainText(`v${version}`);
 });
 

@@ -131,6 +131,16 @@ function walk(markdown: string, modes: readonly Mode[], file: string): Found[] {
   return found;
 }
 
+/**
+ * The Demo's payload: the 0-based figure C copies on the Demo step and the browser tests type as the
+ * attack. `copy: <n>` in the front matter, else the first victim fence; undefined without one.
+ */
+export function copyFigure(variant: Variant): number | undefined {
+  if (variant.meta.copy !== undefined) return variant.meta.copy - 1;
+  const first = variant.guide.findIndex((s) => s.where === "victim");
+  return first >= 0 ? first : undefined;
+}
+
 /** The guide of a parsed lesson (its front matter's guide keys already collected in meta.guide). */
 export function guideSteps(variant: Variant, file: string): GuideStep[] {
   const demo = demoStep(variant);
@@ -142,6 +152,11 @@ export function guideSteps(variant: Variant, file: string): GuideStep[] {
   const keys: Record<number, GuideMeta> = variant.meta.guide ?? {};
   for (const n of Object.keys(keys).map(Number)) {
     if (n > found.length) throw new ContentError(file, `guide-${n} names a step the Demo doesn't have (it has ${found.length})`);
+  }
+  const copy = variant.meta.copy;
+  if (copy !== undefined) {
+    if (copy > found.length) throw new ContentError(file, `copy names a step the Demo doesn't have (it has ${found.length})`);
+    if (found[copy - 1]!.where !== "victim") throw new ContentError(file, `copy: step ${copy} is a ${found[copy - 1]!.where}, not a victim step`);
   }
   let bots = 0;
   return found.map((f, i): GuideStep => {

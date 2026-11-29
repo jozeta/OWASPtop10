@@ -10,6 +10,7 @@ order: 70
 cwe: CWE-918
 severity: 4
 severity_reason: Reads the fetch worker's own files
+copy: 3
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default

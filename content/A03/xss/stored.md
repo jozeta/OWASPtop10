@@ -10,6 +10,7 @@ order: 110
 cwe: CWE-79
 severity: 3
 severity_reason: Runs script in the browser of every visitor to the page
+copy: 2
 guide-1-field: nickname
 guide-2-field: review
 guide-2-submit: default

@@ -144,7 +144,7 @@ const r = await runCurl([], url, { follow: true }); // nosemgrep -- intentional 
 - **A check is a statement about one address, at one moment.** `resolveChecked` says that
   `www.fjallgear.example` is `198.51.100.80`, which is public. It says nothing about the next address.
   `follow: true` makes curl send a second request to whatever `Location` the first answer names, and a
-  third after that, up to its limit of five. Every one of those addresses is chosen by the remote site.
+  third after that, up to the lab's limit of five. Every one of those addresses is chosen by the remote site.
 - **The attacker does not need to run a server, only to find one that redirects.** Open redirects are
   common (login pages with a `next=`, link trackers, "you are leaving" pages), and a site on the
   allowlist, or a site a check trusts for any other reason, is enough. Here it is the forum customers
@@ -191,7 +191,7 @@ if (result.kind === "refused") return { kind: "refused", message: result.hop > 1
   wrong. Cloud providers add another: the second version of the metadata service (IMDSv2) needs a session
   token fetched with a PUT request first, which a plain GET through a followed redirect does not have.
 
-The curl options in `vulnerable.ts` (5 seconds, a limit of five redirects, a size limit, no config files)
+The curl options in `curl.ts` (5 seconds, a limit of five redirects, a size limit, no config files)
 are the lab's own safety bounds, not part of the lesson. The diff below is the real change between the
 vulnerable and the fixed code:
 

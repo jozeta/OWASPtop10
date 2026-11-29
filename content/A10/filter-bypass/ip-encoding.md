@@ -206,7 +206,7 @@ const result = await safeFetch(start, { hosts: HOSTS, maxBytes: 64 * 1024 });
 - **One refusal, before any request.** The answer is the same text for every refused link and nothing
   fetched goes into an error. The fetch has a 3 second budget and a 64 KiB cap.
 
-The curl options in `vulnerable.ts` (5 seconds, a size limit, no config files) are the lab's own
+The curl options in `curl.ts` (5 seconds, a size limit, no config files) are the lab's own
 safety bounds, not part of the lesson. As in the first lesson, an allowlist is only as safe as the sites
 on it, and the lab leaves the documentation range `198.51.100.0/24` open because its stand-in internet
 lives there; a production list follows the IANA special-purpose address registry.

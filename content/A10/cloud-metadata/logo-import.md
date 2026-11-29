@@ -221,7 +221,7 @@ is not an image gets one message, "That link did not give us a PNG, JPEG or GIF 
 fetched bytes**: the error no longer shows what came back. The portal also serves a stored logo with
 `nosniff` and a sandboxing Content-Security-Policy, so a mislabelled file is never run as a page.
 
-The curl options in `vulnerable.ts` (5 seconds, a size limit, no config files) are the lab's own
+The curl options in `curl.ts` (5 seconds, a size limit, no config files) are the lab's own
 safety bounds, not part of the lesson, so they are not in the diff.
 
 Two limits. The allowlist is only as safe as the sites on it: a redirect on one of them is the

@@ -203,7 +203,7 @@ and no mode can skip one:
   answer is the same for every refused link, so it tells nothing about what exists inside. Fixed never
   puts a fetched body into an error. The fetch has a 3 second budget and a 64 KiB cap.
 
-The curl options in `vulnerable.ts` (5 seconds, a size limit, no config files) are the lab's own
+The curl options in `curl.ts` (5 seconds, a size limit, no config files) are the lab's own
 safety bounds, not part of the lesson, so they are not in the diff.
 
 Two things this fix does not do. An allowlist of host names is only as safe as those sites:

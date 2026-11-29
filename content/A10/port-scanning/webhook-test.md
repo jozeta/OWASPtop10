@@ -256,7 +256,7 @@ What a delivery says is cut down too: "Test event delivered (HTTP 200)". There i
 other side, no body, no timing. The cap is 16 KiB for the whole delivery, and the worker waits at
 most three seconds.
 
-The curl options in `vulnerable.ts` (5 seconds, 1 second to connect, a size limit, four at once, no
+The curl options in `curl.ts` (5 seconds, 1 second to connect, a size limit, four at once, no
 config files) are the lab's own safety bounds, not part of the lesson, so they are not in the diff.
 
 Two limits. A test event that is delivered is still a request from the worker: the registered host is

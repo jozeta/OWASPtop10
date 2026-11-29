@@ -214,7 +214,7 @@ request: { method: "GET", headers: { authorization: `Bearer ${process.env["LEDGE
 and `safeFetch` keeps whatever the caller attached (headers and body) to the origin it was meant for:
 a redirect to another origin, even another allowed one, continues as a plain request without the key.
 
-The curl options in `vulnerable.ts` (5 seconds, 1 second to connect, a size limit, four at once, no
+The curl options in `curl.ts` (5 seconds, 1 second to connect, a size limit, four at once, no
 config files) are the lab's own safety bounds, not part of the lesson, so they are not in the diff.
 The same goes for the job that collects the fetch's trace: the worker keeps at most 64 for a minute so
 that the presenter can show the outgoing request, while the customer's page stays blind.

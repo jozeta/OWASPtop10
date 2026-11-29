@@ -2,6 +2,7 @@ import type { Router } from "express";
 import type pg from "pg";
 import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
+import { A10_VARIANTS } from "../ssrf/index.ts";
 import { fixed as stuffingFixed } from "./credential-stuffing/fixed.ts";
 import { naive as stuffingNaive } from "./credential-stuffing/naive.ts";
 import { vulnerable as stuffingVulnerable } from "./credential-stuffing/vulnerable.ts";
@@ -70,7 +71,7 @@ export interface PortalDeps {
 export type ModeFactory = (deps: PortalDeps) => Router;
 
 /**
- * The portal's lesson variants (the A01 lessons, then A07's). sqli-time-blind and sqli-stacked-rce are paused
+ * The portal's lesson variants (the A01 lessons, then A07's, then A10's: ssrf/). sqli-time-blind and sqli-stacked-rce are paused
  * (docs/backlog.md) and come back here with their lessons. The plain portal is mounted at /app.
  */
 export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
@@ -93,4 +94,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "predictable-reset-token": { vulnerable: resetTokenVulnerable, naive: resetTokenNaive, fixed: resetTokenFixed },
   "mfa-code-brute-force": { vulnerable: mfaBruteVulnerable, naive: mfaBruteNaive, fixed: mfaBruteFixed },
   "mfa-step-skipped": { vulnerable: mfaSkipVulnerable, naive: mfaSkipNaive, fixed: mfaSkipFixed },
+  ...A10_VARIANTS,
 };

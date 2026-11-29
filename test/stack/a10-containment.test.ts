@@ -412,3 +412,58 @@ process.exit(0);`);
   assert.deepEqual(out.over, { status: 503, body: { error: "busy" } }, "the 33rd queued request is refused");
   assert.deepEqual(out.earlyStatuses, [], "no slow fetch had finished yet (each takes curl's 5 s)");
 });
+
+// ---- the portal's second interface (Task 5): backend gives it the worker and Redis, and nothing else ----
+
+test("the portal is on nordvik and backend only, with no default route, and serves only on its nordvik address and loopback", async () => {
+  const [id] = (await compose("ps", "-q", "portal")).stdout.trim().split("\n").filter(Boolean);
+  assert.ok(id, "the portal container is running");
+  const [c] = JSON.parse((await run("docker", ["inspect", id])).stdout) as Inspected[];
+  assert.deepEqual(Object.keys(c!.NetworkSettings.Networks).sort(), [`${project}_backend`, `${project}_nordvik`]);
+  assert.equal(c!.NetworkSettings.Networks[NETS.backend]?.IPAddress, "10.69.0.12");
+  assert.equal(c!.NetworkSettings.Networks[`${project}_nordvik`]?.IPAddress, "10.68.0.12");
+  assert.equal(c!.HostConfig.ReadonlyRootfs, true);
+  assert.deepEqual(c!.HostConfig.CapDrop, ["ALL"]);
+  assert.ok(!Object.keys(c!.HostConfig.PortBindings ?? {}).length, "publishes nothing");
+  assert.deepEqual(c!.Mounts, [], "no mounts");
+  // The kernel's view: no default route, only the portal's two /24s (little-endian hex: 10.68.0.0, 10.69.0.0).
+  const routes = await compose("exec", "-T", "portal", "cat", "/proc/net/route");
+  const destinations = routes.stdout.trim().split("\n").slice(1).map((l) => l.trim().split(/\s+/)[1]);
+  assert.ok(!destinations.includes("00000000"), `a default route: ${routes.stdout}`);
+  assert.deepEqual([...destinations].sort(), ["0000440A", "0000450A"], routes.stdout);
+  const listeners = (await compose("exec", "-T", "portal", "node", "-e", LISTENERS)).stdout.trim().split("\n").filter((l) => l && !l.startsWith("127.0.0.11:"));
+  assert.deepEqual(listeners.sort(), ["10.68.0.12:3000", "127.0.0.1:3000"], `listening sockets: ${listeners.join(", ")}`);
+});
+
+test("the portal's backend interface gives it no route to the host, the internet, front or control, and reaches only the lab's own hosts", async () => {
+  const host = await hostListener();
+  try {
+    // Positive controls: the probe does connect where a route exists (the worker, Ops, Redis; the shop on nordvik).
+    for (const [address, port] of [["10.69.0.10", 4000], ["10.69.0.20", 80], ["10.69.0.21", 6379], ["10.68.0.11", 3000]] as const) {
+      const r = await connectFrom("portal", address, port);
+      assert.match(r.stdout, /^CONNECTED /m, `${address}:${port}: ${r.stdout}`);
+    }
+    for (const [address, port] of [
+      ["1.1.1.1", 443],
+      ["198.51.100.20", 8000], // the attacker's public address: not on the portal's networks
+      ["198.51.100.80", 80],
+      ["169.254.169.254", 80],
+      ["10.69.0.1", host.port], // backend's gateway address, where a host listener would sit (no host address there)
+      ["10.68.0.1", host.port],
+      ["10.67.0.10", 8080], // the presenter's front address
+      ["10.67.0.2", 8082],
+      ["10.66.0.20", 7000], // the resetter on control
+      ["10.66.0.10", 8080],
+    ] as const) {
+      const r = await connectFrom("portal", address, port);
+      assert.match(r.stdout, /^FAILED /m, `${address}:${port}: ${r.stdout}`);
+    }
+    for (const name of ["host.docker.internal", "gateway.docker.internal", "example.com"]) {
+      const r = await connectFrom("portal", name, host.port);
+      assert.match(r.stdout, /^(FAILED|DNS) /m, `${name}: ${r.stdout}`);
+    }
+    assert.equal(host.count(), 0, "nothing reached the host listener");
+  } finally {
+    host.server.close();
+  }
+});

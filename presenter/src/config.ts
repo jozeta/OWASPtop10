@@ -69,9 +69,11 @@ export function loadConfig(env: Record<string, string | undefined>, rootPackageJ
     // The reset targets of one lesson. The victim bot is not one: only "Reset everything" restarts it
     // (resetAllAlso), last, after the shop it visits. The mail catcher restarts with the portal, whose
     // emails it holds (an empty mailbox after the portal's Reset), so Reset everything covers it too.
+    // So do the A10 services (R11: Redis with the service notice, Ops, the metadata and partner stand-ins
+    // and the fetch worker); the resetter orders them by depends_on.
     services: [
       { name: "shop", label: "shop", healthUrl: "http://shop:3000/healthz", resetWith: ["mysql", "mongo"] },
-      { name: "portal", label: "customer portal", healthUrl: "http://portal:3000/healthz", resetWith: ["postgres", "mail"] },
+      { name: "portal", label: "customer portal", healthUrl: "http://portal:3000/healthz", resetWith: ["postgres", "mail", "redis", "ops", "metadata", "partner", "fetcher"] },
       { name: "intranet", label: "intranet", healthUrl: "http://intranet:8080/healthz.php", resetWith: [] },
     ],
     resetAllAlso: ["victim"],

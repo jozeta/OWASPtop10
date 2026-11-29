@@ -44,7 +44,7 @@ test("CR3: Reset everything succeeds with the victim bot stopped, and says it le
     });
     assert.equal(res.status, 200, await res.clone().text());
     const body = (await res.json()) as { restarted: string[]; note?: string };
-    assert.deepEqual(body.restarted, ["mysql", "mongo", "shop", "postgres", "mail", "portal", "intranet"]);
+    assert.deepEqual(body.restarted, ["mysql", "mongo", "shop", "postgres", "mail", "redis", "ops", "metadata", "partner", "fetcher", "portal", "intranet"]);
     assert.match(body.note ?? "", /victim bot wasn't running/);
   } finally {
     await compose("start", "victim");

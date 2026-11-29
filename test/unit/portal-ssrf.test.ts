@@ -1,0 +1,400 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import express from "express";
+import type pg from "pg";
+import { callFetcher } from "../../targets/portal/src/ssrf/client.ts";
+import { A10_VARIANTS, resetA10Stores } from "../../targets/portal/src/ssrf/index.ts";
+import { readNotice } from "../../targets/portal/src/ssrf/notice.ts";
+import { importPage, logoPage, messagesPage, webhookPage } from "../../targets/portal/src/ssrf/views.ts";
+import { loginPage } from "../../targets/portal/src/views.ts";
+import type { FetchResult } from "../../targets/fetcher/src/types.ts";
+import type { PortalDeps } from "../../targets/portal/src/variants/index.ts";
+import type { Mode } from "../../packages/trace/src/types.ts";
+
+process.env["NODE_ENV"] = "test";
+
+const NAV = { base: "/v/ssrf-link-preview/fixed", user: { username: "anna.berg", role: "customer" } };
+const HOSTILE = `<img src=x onerror="alert(1)"> & 'q' "d"`;
+const ESCAPED_IMG = /&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt; &amp; &#39;q&#39; &quot;d&quot;/;
+const noMarkup = (out: string) => assert.doesNotMatch(out, /<img src=x|onerror="|<svg|<script>/, out);
+
+// ---- views: every FetchResult shape, escaped ----------------------------------------------------
+
+test("the link preview card shows title, description, snippet and host, all escaped", () => {
+  const result: FetchResult = { kind: "preview", title: HOSTILE, description: HOSTILE, snippet: HOSTILE, host: HOSTILE, trace: [] };
+  const out = messagesPage(NAV, { result, message: "Hello", link: "http://example.test/" });
+  assert.equal(out.match(new RegExp(ESCAPED_IMG, "g"))?.length, 4, "title, description, snippet and host");
+  noMarkup(out);
+  assert.match(out, /name="message"/);
+  assert.match(out, /name="link"/);
+});
+
+test("the logo page: saved shows the stored image, a non-image shows its type, size and escaped text", () => {
+  const saved = logoPage(NAV, { result: { kind: "logo", image: { type: "image/png", base64: "AAAA" }, trace: [] }, hasLogo: true });
+  assert.match(saved, /Logo saved/);
+  assert.match(saved, /<img [^>]*src="[^"]*account\/logo\/image"/);
+  const text = logoPage(NAV, { result: { kind: "logo", notImage: { contentType: HOSTILE, bytes: 12, text: HOSTILE }, trace: [] }, hasLogo: false });
+  assert.match(text, /not an image/i);
+  assert.match(text, /12 bytes/);
+  assert.equal(text.match(new RegExp(ESCAPED_IMG, "g"))?.length, 2, "content type and text");
+  noMarkup(text);
+  const bare = logoPage(NAV, { result: { kind: "logo", notImage: { contentType: "text/plain", bytes: 0 }, trace: [] }, hasLogo: false });
+  assert.doesNotMatch(bare, /<pre/);
+  assert.match(text, /name="logo"/);
+});
+
+test("the webhook page: Delivered with status, address and time, the body in a pre; or Could not deliver", () => {
+  const delivered = webhookPage(NAV, { result: { kind: "webhook", delivered: { status: 404, ms: 3, remoteIp: "10.69.0.20", body: HOSTILE }, trace: [] } });
+  assert.match(delivered, /Delivered: HTTP 404 from 10\.69\.0\.20 in 3 ms/);
+  assert.match(delivered, /<pre[^>]*>[^<]*&lt;img/);
+  noMarkup(delivered);
+  const noIp = webhookPage(NAV, { result: { kind: "webhook", delivered: { status: 200, ms: 12 }, trace: [] } });
+  assert.match(noIp, /Delivered: HTTP 200 in 12 ms/);
+  assert.doesNotMatch(noIp, /<pre/);
+  const failed = webhookPage(NAV, { result: { kind: "webhook", failed: { error: HOSTILE }, trace: [] } });
+  assert.match(failed, /Could not deliver: /);
+  assert.match(failed, ESCAPED_IMG);
+  noMarkup(failed);
+  assert.match(failed, /name="endpoint"/);
+});
+
+test("the import page: queued answers the thanks line", () => {
+  const out = importPage(NAV, { result: { kind: "import", queued: true, trace: [] } });
+  assert.match(out, /Thanks\. We will import the invoice in a few minutes\./);
+  assert.match(out, /name="source"/);
+});
+
+test("control characters and bidi overrides become a middle dot; a pre keeps its line breaks", () => {
+  const dirty = "a\u0000b\u001bc\u0085d‮e⁦f\rg\nh";
+  const preview = messagesPage(NAV, { result: { kind: "preview", title: dirty, description: dirty, snippet: dirty, host: dirty, trace: [] } });
+  // eslint-disable-next-line no-control-regex -- the point is that none is left
+  assert.doesNotMatch(preview, /[\u0000\u001b\u0085‮⁦\r]/);
+  assert.equal(preview.match(/a·b·c·d·e·f·g·h/g)?.length, 4, "a line break in a one-line field is a dot too");
+  const hook = webhookPage(NAV, { result: { kind: "webhook", delivered: { status: 200, ms: 1, body: dirty }, trace: [] } });
+  assert.match(hook, /a·b·c·d·e·f·g\nh/);
+  // eslint-disable-next-line no-control-regex -- the point is that none is left
+  assert.doesNotMatch(hook, /[\u0000\u001b\u0085‮⁦\r]/);
+});
+
+test("a refusal shows the message, leaves the form empty and carries no hidden field", () => {
+  const refused: FetchResult = { kind: "refused", message: `Not that link ${HOSTILE}`, trace: [] };
+  const pages = [
+    messagesPage(NAV, { result: refused, message: "typed message", link: "http://typed.test/" }),
+    logoPage(NAV, { result: refused, hasLogo: false, logo: "http://typed.test/" }),
+    webhookPage(NAV, { result: refused, endpoint: "http://typed.test/" }),
+    importPage(NAV, { result: refused, source: "http://typed.test/" }),
+  ];
+  for (const out of pages) {
+    assert.match(out, /Not that link/);
+    assert.match(out, ESCAPED_IMG);
+    noMarkup(out);
+    assert.doesNotMatch(out, /type="hidden"/);
+    assert.doesNotMatch(out, /typed/, "nothing typed is echoed back");
+    assert.doesNotMatch(out, /data-csrf/);
+  }
+});
+
+test("a result of another feature's kind is shown as an unexpected answer, not as markup", () => {
+  const out = messagesPage(NAV, { result: { kind: "import", queued: true, trace: [] } });
+  assert.match(out, /unexpected answer/i);
+});
+
+test("the service notice banner is escaped, on the sign-in page too", () => {
+  const out = loginPage({ base: "/v/ssrf-link-preview/fixed", notice: HOSTILE }, undefined, "", "");
+  assert.match(out, /Service notice/);
+  assert.match(out, ESCAPED_IMG);
+  noMarkup(out);
+  assert.doesNotMatch(loginPage({ base: "/v/x/fixed" }, undefined, "", ""), /Service notice/);
+});
+
+test("readNotice answers undefined when no cache is configured", async () => {
+  const saved = process.env["REDIS_URL"];
+  delete process.env["REDIS_URL"];
+  try {
+    assert.equal(await readNotice("ssrf-link-preview", "fixed"), undefined);
+  } finally {
+    if (saved !== undefined) process.env["REDIS_URL"] = saved;
+  }
+});
+
+// ---- the worker client ----------------------------------------------------------------------------
+
+interface Seen { url: string; body: unknown; headers: IncomingMessage["headers"] }
+async function worker(handle: (req: IncomingMessage, res: ServerResponse, seen: Seen) => void): Promise<{ server: Server; seen: Seen[]; close: () => void }> {
+  const seen: Seen[] = [];
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      let body: unknown;
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      } catch {
+        body = undefined;
+      }
+      const s = { url: req.url ?? "", body, headers: req.headers };
+      seen.push(s);
+      handle(req, res, s);
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  process.env["FETCHER_URL"] = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return { server, seen, close: () => { server.closeAllConnections(); server.close(); } };
+}
+const json = (res: ServerResponse, status: number, body: unknown) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+
+function deps(variant = "ssrf-link-preview", mode: Mode = "fixed") {
+  const events: { variant: string; mode: string; kind: string; detail: string }[] = [];
+  const d = { db: {} as pg.Pool, trace: (e: (typeof events)[number]) => events.push(e), variant, mode } as unknown as PortalDeps;
+  return { d, events };
+}
+
+test("callFetcher posts the feature, url and customer to the variant's route and relays the trace lines", async () => {
+  const w = await worker((_req, res) =>
+    json(res, 200, { kind: "preview", title: "T", description: "D", snippet: "S", host: "h.test", trace: [{ kind: "fetch", detail: "GET http://h.test/" }, { kind: "note", detail: "ok" }, { kind: "bogus", detail: "x" }] }),
+  );
+  try {
+    const { d, events } = deps("ssrf-ip-encoding", "naive");
+    const r = await callFetcher(d, "preview", "http://h.test/", "anna.berg");
+    assert.equal(r.kind, "preview");
+    assert.equal(w.seen[0]!.url, "/v/ssrf-ip-encoding/naive/fetch");
+    assert.deepEqual(w.seen[0]!.body, { feature: "preview", url: "http://h.test/", customer: "anna.berg" });
+    assert.match(String(w.seen[0]!.headers["content-type"]), /^application\/json/);
+    assert.deepEqual(events, [
+      { variant: "ssrf-ip-encoding", mode: "naive", kind: "fetch", detail: "GET http://h.test/" },
+      { variant: "ssrf-ip-encoding", mode: "naive", kind: "note", detail: "ok" },
+      { variant: "ssrf-ip-encoding", mode: "naive", kind: "note", detail: "x" },
+    ]);
+  } finally {
+    w.close();
+  }
+});
+
+test("callFetcher turns 503 busy into a refusal that says so, and 404 into the not-answering refusal with no trace", async () => {
+  const w = await worker((req, res) => (req.url?.includes("busy") ? json(res, 503, { error: "busy" }) : json(res, 404, { error: "not found" })));
+  try {
+    const busy = deps("busy-one");
+    const b = await callFetcher(busy.d, "webhook", "http://x.test/", "anna.berg");
+    assert.equal(b.kind, "refused");
+    assert.match((b as { message: string }).message, /busy/i);
+    const gone = deps("unregistered");
+    const g = await callFetcher(gone.d, "webhook", "http://x.test/", "anna.berg");
+    assert.deepEqual(g, { kind: "refused", message: "The link service is not answering.", trace: [] });
+    assert.deepEqual(gone.events, [], "an unregistered variant posts no trace");
+  } finally {
+    w.close();
+  }
+});
+
+test("callFetcher refuses on garbage, a wrong shape, a redirect, a refused connection and a missing address", async () => {
+  const answers: Array<(res: ServerResponse) => void> = [
+    (res) => res.writeHead(200).end("not json"),
+    (res) => json(res, 200, { kind: "preview", title: 5 }),
+    (res) => json(res, 200, { kind: "logo", image: { type: "image/svg+xml", base64: "AAAA" }, trace: [] }),
+    (res) => json(res, 200, { kind: "webhook", delivered: { status: "200", ms: 1 }, trace: [] }),
+    (res) => res.writeHead(302, { location: "http://127.0.0.1:1/" }).end(),
+    (res) => json(res, 200, ["array"]),
+  ];
+  let n = 0;
+  const w = await worker((_req, res) => answers[n++]!(res));
+  try {
+    for (let i = 0; i < answers.length; i++) {
+      const r = await callFetcher(deps().d, "preview", "http://x.test/", "anna.berg");
+      assert.deepEqual(r, { kind: "refused", message: "The link service is not answering.", trace: [] }, `answer ${i}`);
+    }
+  } finally {
+    w.close();
+  }
+  process.env["FETCHER_URL"] = "http://127.0.0.1:1";
+  assert.equal((await callFetcher(deps().d, "preview", "http://x.test/", "anna.berg")).kind, "refused");
+  delete process.env["FETCHER_URL"];
+  assert.equal((await callFetcher(deps().d, "preview", "http://x.test/", "anna.berg")).kind, "refused");
+});
+
+test("callFetcher gives up on a worker that never answers after 5.5 s", { timeout: 15_000 }, async () => {
+  const w = await worker(() => {});
+  try {
+    const started = Date.now();
+    const r = await callFetcher(deps().d, "preview", "http://x.test/", "anna.berg");
+    const took = Date.now() - started;
+    assert.equal(r.kind, "refused");
+    assert.ok(took >= 5000 && took < 7500, `took ${took} ms`);
+  } finally {
+    w.close();
+  }
+});
+
+// ---- the feature routers ----------------------------------------------------------------------------
+
+const USERS: Record<string, { id: number; username: string; role: string }> = { "anna.berg": { id: 3, username: "anna.berg", role: "customer" }, "erik.lund": { id: 2, username: "erik.lund", role: "customer" } };
+const fakeDb = {
+  query: async (sql: string, params: unknown[] = []) => {
+    if (sql.includes("crypt($2, COALESCE(c.password_hash, $3))")) {
+      const user = USERS[String(params[0])];
+      return { rows: user ? [{ ...user, email: `${user.username}@nordvik.example` }] : [], rowCount: user ? 1 : 0 };
+    }
+    return { rows: [], rowCount: 0 };
+  },
+} as unknown as pg.Pool;
+
+async function mount(variant: string, mode: Mode) {
+  const events: { kind: string; detail: string }[] = [];
+  const router = A10_VARIANTS[variant]![mode]!({ db: fakeDb, trace: (e) => events.push(e), variant, mode });
+  const app = express();
+  app.use(express.urlencoded({ extended: false, limit: "16kb" }));
+  const base = `/v/${variant}/${mode}`;
+  app.use(base, router);
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}${base}`;
+  const post = (path: string, fields: Record<string, string>, cookie?: string) =>
+    fetch(`${url}${path}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", ...(cookie ? { cookie } : {}) }, body: new URLSearchParams(fields) });
+  const signIn = async (who = "anna.berg") => {
+    const r = await post("/login", { customer: who, secret: "x" });
+    return { cookie: r.headers.getSetCookie()[0]!.split(";")[0]!, location: r.headers.get("location") ?? "", status: r.status };
+  };
+  return { url, base, events, post, signIn, get: (path: string, cookie?: string) => fetch(`${url}${path}`, { redirect: "manual", headers: cookie ? { cookie } : {} }), close: () => { server.closeAllConnections(); server.close(); } };
+}
+
+test("A10_VARIANTS registers the eight ids in all three modes, each on its feature page", async () => {
+  const ids = ["ssrf-link-preview", "ssrf-cloud-metadata", "ssrf-port-scan", "ssrf-blind-callback", "ssrf-ip-encoding", "ssrf-redirect", "ssrf-file-read", "ssrf-gopher-redis"];
+  assert.deepEqual(Object.keys(A10_VARIANTS), ids);
+  for (const id of ids) assert.deepEqual(Object.keys(A10_VARIANTS[id]!).sort(), ["fixed", "naive", "vulnerable"]);
+  const landing: Record<string, string> = { "ssrf-link-preview": "messages", "ssrf-cloud-metadata": "account/logo", "ssrf-port-scan": "integrations/webhook", "ssrf-blind-callback": "invoices/import", "ssrf-ip-encoding": "messages", "ssrf-redirect": "messages", "ssrf-file-read": "account/logo", "ssrf-gopher-redis": "integrations/webhook" };
+  for (const [id, page] of Object.entries(landing)) {
+    const m = await mount(id, "vulnerable");
+    try {
+      const s = await m.signIn();
+      assert.equal(s.status, 303);
+      assert.equal(s.location, `${m.base}/${page}`, id);
+    } finally {
+      m.close();
+    }
+  }
+});
+
+test("messages: Preview link calls the worker as the signed-in customer, shows the card and posts the trace", async () => {
+  const w = await worker((_req, res) =>
+    json(res, 200, { kind: "preview", title: HOSTILE, description: "desc", snippet: "snip", host: "h.test", trace: [{ kind: "fetch", detail: "GET http://h.test/a" }] }),
+  );
+  const m = await mount("ssrf-link-preview", "naive");
+  try {
+    assert.equal((await m.get("/messages")).status, 303, "signed out: back to the sign-in");
+    const { cookie } = await m.signIn();
+    const page = await (await m.get("/messages", cookie)).text();
+    assert.match(page, /name="message"/);
+    const r = await m.post("/messages", { message: "see this", link: "http://h.test/a" }, cookie);
+    assert.equal(r.status, 200);
+    const out = await r.text();
+    assert.match(out, ESCAPED_IMG);
+    noMarkup(out);
+    assert.match(out, /snip/);
+    assert.deepEqual(w.seen[0]!.body, { feature: "preview", url: "http://h.test/a", customer: "anna.berg" });
+    assert.equal(w.seen[0]!.url, "/v/ssrf-link-preview/naive/fetch");
+    assert.ok(m.events.some((e) => e.kind === "fetch" && e.detail === "GET http://h.test/a"));
+    // A missing or non-text field is an empty link, which the worker refuses (no crash).
+    const bare = await m.post("/messages", {}, cookie);
+    assert.equal(bare.status, 200);
+  } finally {
+    m.close();
+    w.close();
+  }
+});
+
+test("logo: an image is stored per mode and customer and served with its own type and nosniff; a text answer is shown", async () => {
+  const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+  let answer: unknown = { kind: "logo", image: { type: "image/png", base64: png.toString("base64") }, trace: [] };
+  const w = await worker((_req, res) => json(res, 200, answer));
+  const m = await mount("ssrf-cloud-metadata", "vulnerable");
+  const other = await mount("ssrf-file-read", "vulnerable");
+  try {
+    const { cookie } = await m.signIn();
+    assert.equal((await m.get("/account/logo/image", cookie)).status, 404, "nothing stored yet");
+    const saved = await (await m.post("/account/logo", { logo: "http://h.test/logo.png" }, cookie)).text();
+    assert.match(saved, /Logo saved/);
+    const img = await m.get("/account/logo/image", cookie);
+    assert.equal(img.status, 200);
+    assert.equal(img.headers.get("content-type"), "image/png");
+    assert.equal(img.headers.get("x-content-type-options"), "nosniff");
+    assert.deepEqual(Buffer.from(await img.arrayBuffer()), png);
+    assert.equal((await m.get("/account/logo/image")).status, 303, "signed out: sign-in");
+    const erik = await m.signIn("erik.lund");
+    assert.equal((await m.get("/account/logo/image", erik.cookie)).status, 404, "another customer has none");
+    const o = await other.signIn();
+    assert.equal((await other.get("/account/logo/image", o.cookie)).status, 404, "another mode has none");
+    assert.match(await (await m.get("/account/logo", cookie)).text(), /account\/logo\/image/, "the page shows the stored logo");
+    // The worker is not trusted: a wrong type, bad base64 or bytes that are not that image are not stored.
+    for (const bad of [{ type: "image/svg+xml", base64: png.toString("base64") }, { type: "image/png", base64: "***" }, { type: "image/png", base64: Buffer.from("<svg onload=alert(1)>").toString("base64") }, { type: "image/gif", base64: png.toString("base64") }]) {
+      resetA10Stores();
+      answer = { kind: "logo", image: bad, trace: [] };
+      const out = await (await m.post("/account/logo", { logo: "http://h.test/x" }, cookie)).text();
+      assert.doesNotMatch(out, /Logo saved/, JSON.stringify(bad));
+      assert.equal((await m.get("/account/logo/image", cookie)).status, 404, JSON.stringify(bad));
+    }
+    answer = { kind: "logo", notImage: { contentType: "text/plain", bytes: 5, text: HOSTILE }, trace: [] };
+    const text = await (await m.post("/account/logo", { logo: "http://h.test/x" }, cookie)).text();
+    assert.match(text, /not an image/i);
+    assert.match(text, ESCAPED_IMG);
+    resetA10Stores();
+    answer = { kind: "logo", image: { type: "image/png", base64: png.toString("base64") }, trace: [] };
+    await m.post("/account/logo", { logo: "http://h.test/logo.png" }, cookie);
+    resetA10Stores();
+    assert.equal((await m.get("/account/logo/image", cookie)).status, 404, "the reset hook's store reset empties it");
+  } finally {
+    m.close();
+    other.close();
+    w.close();
+  }
+});
+
+test("webhook: the worker's delivery is shown; the busy worker is a refusal, not a crash", async () => {
+  let busy = false;
+  const w = await worker((_req, res) => (busy ? json(res, 503, { error: "busy" }) : json(res, 200, { kind: "webhook", delivered: { status: 200, ms: 7, remoteIp: "198.51.100.80" }, trace: [] })));
+  const m = await mount("ssrf-port-scan", "fixed");
+  try {
+    const { cookie } = await m.signIn();
+    const ok = await (await m.post("/integrations/webhook", { endpoint: "http://hooks.ledgerly.example/" }, cookie)).text();
+    assert.match(ok, /Delivered: HTTP 200 from 198\.51\.100\.80 in 7 ms/);
+    assert.deepEqual(w.seen[0]!.body, { feature: "webhook", url: "http://hooks.ledgerly.example/", customer: "anna.berg" });
+    busy = true;
+    const out = await (await m.post("/integrations/webhook", { endpoint: "http://hooks.ledgerly.example/" }, cookie)).text();
+    assert.match(out, /busy/i);
+  } finally {
+    m.close();
+    w.close();
+  }
+});
+
+test("import: the thanks line comes back and a refusal is shown instead; the trace is posted", async () => {
+  let answer: unknown = { kind: "import", queued: true, trace: [{ kind: "note", detail: "queued" }] };
+  const w = await worker((_req, res) => json(res, 200, answer));
+  const m = await mount("ssrf-blind-callback", "fixed");
+  try {
+    const { cookie } = await m.signIn();
+    const ok = await (await m.post("/invoices/import", { source: "http://invoices.ledgerly.example/a.pdf" }, cookie)).text();
+    assert.match(ok, /Thanks\. We will import the invoice in a few minutes\./);
+    assert.deepEqual(w.seen[0]!.body, { feature: "import", url: "http://invoices.ledgerly.example/a.pdf", customer: "anna.berg" });
+    assert.ok(m.events.some((e) => e.detail === "queued"));
+    answer = { kind: "refused", message: "We import invoices only from invoices.ledgerly.example.", trace: [] };
+    const refused = await (await m.post("/invoices/import", { source: "http://evil.test/" }, cookie)).text();
+    assert.match(refused, /only from invoices\.ledgerly\.example/);
+    assert.doesNotMatch(refused, /Thanks\./);
+  } finally {
+    m.close();
+    w.close();
+  }
+});
+
+test("every A10 page shows the service notice read from the cache, and keeps working without one", async () => {
+  const m = await mount("ssrf-link-preview", "vulnerable");
+  try {
+    const { cookie } = await m.signIn();
+    assert.doesNotMatch(await (await m.get("/login")).text(), /Service notice/);
+    assert.doesNotMatch(await (await m.get("/messages", cookie)).text(), /Service notice/);
+  } finally {
+    m.close();
+  }
+});

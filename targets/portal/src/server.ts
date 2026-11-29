@@ -6,6 +6,7 @@ import { MODES } from "../../../packages/trace/src/types.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
 import { createPortal } from "./account.ts";
 import { connectWithRetry } from "./db.ts";
+import { a10ResetHook } from "./ssrf/index.ts";
 import { homePage, notFoundPage } from "./views.ts";
 import { VARIANTS } from "./variants/index.ts";
 
@@ -28,6 +29,9 @@ app.use("/static", express.static(fileURLToPath(new URL("./public", import.meta.
 app.get("/healthz", (_req, res) => {
   res.type("text").send("ok");
 });
+
+// The tests' reset of the A10 logo stores: answers only the container's own loopback (ssrf/index.ts).
+app.post("/__test/a10/reset", a10ResetHook);
 
 app.get("/", async (_req: Request, res: Response) => {
   const { rows } = await db.query<{ n: string }>("SELECT count(*) AS n FROM customers WHERE role = 'customer'");
@@ -54,4 +58,9 @@ app.use((req: Request, res: Response) => {
   res.status(404).type("html").setHeader("cache-control", "no-store").send(notFoundPage({ base }));
 });
 
-app.listen(3000, "0.0.0.0", () => console.log("Nordvik customer portal on :3000"));
+// PORTAL_BIND lists the addresses to listen on (compose: its nordvik address and loopback, for the health
+// check and the tests' hook), so the portal's backend address (A10) serves nothing: the fetch worker and
+// whatever an SSRF makes it fetch can't open the portal's pages there.
+for (const host of (process.env["PORTAL_BIND"] ?? "0.0.0.0").split(",")) {
+  app.listen(3000, host.trim(), () => console.log(`Nordvik customer portal on ${host.trim()}:3000`));
+}

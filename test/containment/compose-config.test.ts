@@ -68,7 +68,7 @@ const MEMBERSHIP: Record<string, string[]> = {
   shop: ["nordvik"],
   mysql: ["nordvik"],
   mongo: ["nordvik"],
-  portal: ["nordvik"],
+  portal: ["backend", "nordvik"],
   postgres: ["nordvik"],
   intranet: ["nordvik"],
   victim: ["nordvik"],
@@ -85,7 +85,7 @@ const FIXED_IPS: Record<string, Record<string, string>> = {
   attacker: { front: "10.67.0.20", nordvik: "10.68.0.20", internet: "198.51.100.20" },
   resetter: { control: "10.66.0.20" },
   shop: { nordvik: "10.68.0.11" },
-  portal: { nordvik: "10.68.0.12" },
+  portal: { nordvik: "10.68.0.12", backend: "10.69.0.12" },
   intranet: { nordvik: "10.68.0.13" },
   victim: { nordvik: "10.68.0.14" },
   mail: { nordvik: "10.68.0.15" },
@@ -334,7 +334,7 @@ test("the new internal networks give the host no address and have their subnets"
 });
 
 // Membership of the A10 networks, written against the final topology (R2). A service that doesn't
-// exist yet passes as absent; the task that adds it makes its line strict (the portal joins backend in Task 5).
+// exist yet passes as absent; the task that adds it makes its line strict.
 test("only the fetcher is on imds (with the metadata service it reaches there)", () => {
   const members = membersOf("imds");
   subsetOf(members, ["fetcher", "metadata"], "imds");
@@ -344,7 +344,7 @@ test("only the fetcher is on imds (with the metadata service it reaches there)",
 test("backend members are exactly fetcher, portal, ops and redis", () => {
   const members = membersOf("backend");
   subsetOf(members, ["fetcher", "portal", "ops", "redis"], "backend");
-  for (const name of ["fetcher", "ops", "redis"]) if (compose.services[name]) assert.ok(members.includes(name), `${name} is on backend`);
+  for (const name of ["fetcher", "portal", "ops", "redis"]) assert.ok(members.includes(name), `${name} is on backend`);
 });
 
 test("internet members are at most the fetcher, the attacker and the partner sites", () => {
@@ -501,6 +501,21 @@ test("the fetcher is locked, resettable, node, bounded, on the three A10 network
   const docker = readFileSync(new URL("../../targets/fetcher/Dockerfile", import.meta.url), "utf8");
   assert.match(docker, /apt-get install -y --no-install-recommends curl/, "Debian's curl, nothing recommended");
   assert.match(docker, /^USER node$/m, "the image runs as node");
+});
+
+test("the portal is on nordvik and backend only (never front, control or edge), at its two fixed addresses, and reaches the worker and Redis by address", () => {
+  const p = svc("portal") as Service & { depends_on?: Record<string, { condition?: string }> };
+  assert.deepEqual(netNames(p), ["backend", "nordvik"]);
+  for (const n of ["front", "control", "edge", "imds", "internet", "default"]) assert.ok(!netNames(p).includes(n), `portal on ${n}`);
+  assert.equal(netEntry(p, "nordvik")?.ipv4_address, "10.68.0.12");
+  assert.equal(netEntry(p, "backend")?.ipv4_address, "10.69.0.12", "the address the worker lets call it (FETCHER_CLIENTS)");
+  assert.equal(svc("fetcher").environment?.["FETCHER_CLIENTS"], "10.69.0.12");
+  assert.equal(p.environment?.["FETCHER_URL"], "http://10.69.0.10:4000", "a literal address: the portal resolves no name");
+  assert.equal(p.environment?.["REDIS_URL"], "redis://10.69.0.21:6379");
+  assert.equal(p.environment?.["PORTAL_BIND"], "10.68.0.12,127.0.0.1", "it serves on nordvik and loopback only, nothing on its backend address");
+  assert.equal(p.depends_on?.["fetcher"]?.condition, "service_healthy");
+  assert.equal(p.depends_on?.["redis"]?.condition, "service_healthy");
+  assert.deepEqual(p.ports ?? [], [], "the portal publishes nothing: only the gateway does");
 });
 
 test("nginx proxies to no A10 address", () => {

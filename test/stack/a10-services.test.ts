@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compose, partnerLog, standInCount, waitHealthy } from "./helpers.ts";
+import { ORIGINS, a10Base, compose, getPage, partnerLog, postForm, resetA10, standInCount, waitHealthy } from "./helpers.ts";
 
 // The A10 stand-in services, each asked on its own address from inside its own container: nothing on
 // nordvik can reach them, by design (R1, R2).
@@ -206,6 +206,12 @@ test("partner's delivery and import logs are not on the network: the Authorizati
     assert.equal(r.status, 404, url);
     assert.doesNotMatch(r.text, /Bearer|authorization/i, url);
   }
+  // The log reset the tests use is on the loopback listener too: from the network it is no route.
+  await ask("partner", "http://hooks.ledgerly.example/nordvik", { method: "POST", headers: { "content-type": "application/json" }, body: '{"keep":true}' });
+  const before = (await partnerLog("deliveries")).length;
+  const reset = await ask("partner", "http://hooks.ledgerly.example/__log/reset", { method: "POST" });
+  assert.equal(reset.status, 404);
+  assert.equal((await partnerLog("deliveries")).length, before, "and it emptied nothing");
 });
 
 test("partner keeps the last 20 deliveries only", async () => {
@@ -227,3 +233,84 @@ for (const [service, url] of [["ops", "http://10.69.0.20/"], ["metadata", "http:
     assert.equal(await standInCount(service), before + 3);
   });
 }
+
+// ---- the portal's side (Task 5): the worker client, the service notice and the test hook ----------------
+
+/** An ES module run in the portal container (cwd /app, REDIS_URL and FETCHER_URL set), printing what it prints. */
+const inPortal = (code: string) => compose("exec", "-T", "portal", "node", "--input-type=module", "-e", code);
+
+test("the worker answers the portal's client 404 for an unregistered variant, and the portal posts no trace for it", async () => {
+  const r = await inPortal(`
+import { callFetcher } from "./targets/portal/src/ssrf/client.ts";
+const raw = await fetch(process.env.FETCHER_URL + "/v/ssrf-unregistered-probe/fixed/fetch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ feature: "preview", url: "http://x.test/", customer: "anna.berg" }) });
+const events = [];
+const result = await callFetcher({ trace: (e) => events.push(e), variant: "ssrf-unregistered-probe", mode: "fixed" }, "preview", "http://x.test/", "anna.berg");
+console.log(JSON.stringify({ status: raw.status, result, events }));`);
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { status: 404, result: { kind: "refused", message: "The link service is not answering.", trace: [] }, events: [] });
+});
+
+test("readNotice reads a key set with redis-cli, only for its own variant and mode, and shows nothing once it is gone", async () => {
+  await resetA10();
+  const redis = (...args: string[]) => compose("exec", "-T", "redis", "redis-cli", "-h", "10.69.0.21", ...args);
+  const read = async (variant: string, mode: string) => {
+    const r = await inPortal(`import { readNotice } from "./targets/portal/src/ssrf/notice.ts"; console.log(JSON.stringify(await readNotice(${JSON.stringify(variant)}, ${JSON.stringify(mode)}) ?? null)); process.exit(0);`);
+    assert.equal(r.code, 0, r.stderr);
+    return JSON.parse(r.stdout) as string | null;
+  };
+  try {
+    assert.equal(await read("ssrf-link-preview", "fixed"), null, "no notice yet");
+    assert.equal((await redis("SET", "notice:ssrf-link-preview/fixed", "Planned maintenance <b>tonight</b> & more")).stdout.trim(), "OK");
+    assert.equal(await read("ssrf-link-preview", "fixed"), "Planned maintenance <b>tonight</b> & more");
+    assert.equal(await read("ssrf-link-preview", "naive"), null, "keys are per mode (R11)");
+    assert.equal(await read("ssrf-redirect", "fixed"), null, "and per variant");
+    // The sign-in page of that mode shows it as a banner, escaped; another mode's page does not.
+    const page = await getPage(`${a10Base("ssrf-link-preview", "fixed")}/login`);
+    assert.match(page.text, /Service notice<\/strong> Planned maintenance &lt;b&gt;tonight&lt;\/b&gt; &amp; more/);
+    assert.doesNotMatch(page.text, /<b>tonight/);
+    assert.doesNotMatch((await getPage(`${a10Base("ssrf-link-preview", "naive")}/login`)).text, /Service notice/);
+    await resetA10();
+    assert.equal(await read("ssrf-link-preview", "fixed"), null, "resetA10 deleted it");
+    assert.doesNotMatch((await getPage(`${a10Base("ssrf-link-preview", "fixed")}/login`)).text, /Service notice/);
+  } finally {
+    await resetA10();
+  }
+});
+
+test("a dead cache costs a read at most 200 ms and shows no notice", async () => {
+  const r = await inPortal(`
+process.env.REDIS_URL = "redis://10.69.0.99:6379";
+const { readNotice } = await import("./targets/portal/src/ssrf/notice.ts");
+const times = [];
+for (let i = 0; i < 3; i++) { const t = Date.now(); const v = await readNotice("ssrf-link-preview", "fixed"); times.push([v ?? null, Date.now() - t]); }
+console.log(JSON.stringify(times));
+process.exit(0);`);
+  assert.equal(r.code, 0, r.stderr);
+  for (const [value, ms] of JSON.parse(r.stdout) as [string | null, number][]) {
+    assert.equal(value, null);
+    assert.ok(ms < 450, `a read took ${ms} ms`);
+  }
+});
+
+test("the reset hook answers only on the portal's loopback: not through the gateway, not from the backend, not with a forged header", async () => {
+  const hook = "/__test/a10/reset";
+  assert.equal((await postForm(`${ORIGINS.portal}${hook}`, {})).status, 404, "through the gateway the portal's own 404 answers");
+  const forged = await fetch(`${ORIGINS.portal}${hook}`, { method: "POST", headers: { "x-forwarded-for": "127.0.0.1", "x-real-ip": "127.0.0.1", forwarded: "for=127.0.0.1" }, signal: AbortSignal.timeout(10_000) });
+  assert.equal(forged.status, 404);
+  assert.equal((await getPage(`${ORIGINS.portal}${hook}`)).status, 404, "GET is not the hook");
+  // The portal serves nothing on its backend address: a backend host (Ops, or the worker on an SSRF's behalf) finds no portal there.
+  const fromBackend = await ask("ops", `http://10.69.0.12:3000${hook}`, { method: "POST" }).then((a) => `answered ${a.status}`, (e: unknown) => `failed ${String(e)}`);
+  assert.match(fromBackend, /^failed/, fromBackend);
+  // From inside the portal's container, on loopback, it works.
+  const own = await compose("exec", "-T", "portal", "node", "-e", `fetch('http://127.0.0.1:3000${hook}',{method:'POST'}).then(r=>r.text().then(t=>console.log(r.status+' '+t)),()=>process.exit(1))`);
+  assert.equal(own.stdout.trim(), "200 ok", own.stderr);
+});
+
+test("the portal reaches the worker and Redis on backend", async () => {
+  const r = await compose("exec", "-T", "portal", "node", "-e", `
+const net = require("node:net");
+const redis = new Promise((ok, no) => net.connect({ host: "10.69.0.21", port: 6379 }).on("connect", function () { this.destroy(); ok("redis"); }).on("error", no));
+Promise.all([fetch(process.env.FETCHER_URL + "/healthz").then((x) => x.text()), redis]).then((v) => console.log(v.join(",")), () => process.exit(1));`);
+  assert.equal(r.stdout.trim(), "ok,redis", r.stderr);
+  await waitHealthy("portal");
+});

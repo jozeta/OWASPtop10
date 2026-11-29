@@ -188,20 +188,34 @@ services:
       nordvik:
         # Fixed: the gateway proxies to this literal address (no DNS, see gateway/nginx.conf).
         ipv4_address: 10.68.0.12
+      # A10: the portal calls the fetch worker and reads the service notice from Redis on backend. It
+      # takes the worker's FETCHER_CLIENTS address; backend is internal with no host route (the
+      # runtime containment tests probe it from here), and the portal is still never on front or control.
+      backend:
+        ipv4_address: 10.69.0.12
     environment:
       TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace
       PRESENTER_ORIGIN: http://127.0.0.1:${PRESENTER_PORT:-8080}
       PORTAL_ORIGIN: http://127.0.0.1:${PORTAL_PORT:-8082}
+      # Serves on nordvik and loopback only: nothing on backend (where the fetch worker is) can open its pages.
+      PORTAL_BIND: 10.68.0.12,127.0.0.1
       DB_HOST: postgres
       DB_NAME: nordvik
       DB_USER: portal
       DB_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
       # Where the portal sends its customers' emails (the mail catcher below).
       MAIL_URL: http://10.68.0.15:8025/api/messages
+      # The fetch worker (A10: previews, logos, webhooks, imports) and the cache holding the service notice.
+      FETCHER_URL: http://10.69.0.10:4000
+      REDIS_URL: redis://10.69.0.21:6379
     depends_on:
       postgres:
         condition: service_healthy
       mail:
+        condition: service_healthy
+      fetcher:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]

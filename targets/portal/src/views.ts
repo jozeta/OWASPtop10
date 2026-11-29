@@ -61,6 +61,8 @@ export interface PortalNav {
   links?: Array<{ href: string; label: string }>;
   /** A query parameter (`sid=<64 hex>`) for a session carried in the URL: every in-portal link and form gets it. */
   carry?: string;
+  /** The service notice (A10): a banner above the page's content, shown as plain text. */
+  notice?: string;
 }
 
 /**
@@ -85,6 +87,17 @@ export function withCarry(href: string, carry: string | undefined): string {
   return `${path}${path.includes("?") ? "&" : "?"}${carry}${fragment}`;
 }
 
+/**
+ * Control characters and bidi controls, which text from outside (a cache, the fetch worker) never
+ * shows as they are: `oneLine` turns each into a middle dot, `multiLine` keeps tabs and line breaks.
+ */
+// eslint-disable-next-line no-control-regex -- the point is to find control characters
+const UNSAFE_ONE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+// eslint-disable-next-line no-control-regex -- the point is to find control characters
+const UNSAFE_MULTI = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+export const oneLine = (s: string): string => s.replace(UNSAFE_ONE, "·");
+export const multiLine = (s: string): string => s.replace(/\r\n/g, "\n").replace(UNSAFE_MULTI, "·");
+
 /** `withCarry` for this nav: an in-portal href or form action. */
 const at = (nav: PortalNav, href: string): string => withCarry(href, nav.carry);
 
@@ -105,6 +118,7 @@ export function portal(title: string, nav: PortalNav, body: Safe, main: { custom
 <a class="brand" href="${at(nav, `${nav.base}/`)}">Nordvik</a><span class="tagline">Customer portal</span>
 <nav aria-label="Portal"><a href="${at(nav, `${nav.base}/`)}">Home</a>${(nav.links ?? []).map((l) => html`<a href="${at(nav, l.href)}">${l.label}</a>`)}${account}</nav>
 </header>
+${nav.notice ? html`<aside class="service-notice" role="status"><strong>Service notice</strong> ${oneLine(nav.notice)}</aside>` : ""}
 <main${main.customer === undefined ? "" : html` data-customer="${main.customer}"`}${main.role === undefined ? "" : html` data-role="${main.role}"`}${main.csrf === undefined ? "" : html` data-csrf="${main.csrf}"`}>${body}</main>`,
   );
 }

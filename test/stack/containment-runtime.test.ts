@@ -252,8 +252,9 @@ interface Inspected {
   NetworkSettings: { Networks: Record<string, unknown> };
 }
 
-// The networks a resettable service is on: nordvik, except the A10 services (R2).
+// The networks a resettable service is on: nordvik, except the A10 services (R2); the portal is on nordvik and backend.
 const RESETTABLE_NETWORKS: Record<string, string[]> = {
+  portal: [backendNetwork, nordvikNetwork].sort(),
   redis: [backendNetwork],
   ops: [backendNetwork],
   metadata: [imdsNetwork],

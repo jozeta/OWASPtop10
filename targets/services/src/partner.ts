@@ -178,6 +178,12 @@ status.get("/__log/deliveries", (_req, res) => {
 status.get("/__log/imports", (_req, res) => {
   res.json(imports);
 });
+// Empties both logs between the tests' cases (loopback only, like the reads).
+status.post("/__log/reset", (_req, res) => {
+  deliveries.length = 0;
+  imports.length = 0;
+  res.type("text").send("ok");
+});
 app.use((req, res, next) => {
   const host = hostOf(req.headers.host);
   const site = Object.hasOwn(SITES, host) ? SITES[host] : undefined;

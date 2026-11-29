@@ -120,6 +120,8 @@ export interface PortalOptions {
    * user-enumeration lesson's seam); a Fixed mode never does.
    */
   resetNotice?: (address: string, known: boolean) => { notice: string; stage: "ask" | "code" };
+  /** The service notice (A10): read once per request, shown as a banner on every page the portal sends. */
+  notice?: () => Promise<string | undefined>;
 }
 
 // A customer's password is one for every mode, so a new one revokes their remember-me tokens in every
@@ -236,12 +238,16 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
     const user = sessions.get(token(req));
     return user && gate(user, req) ? user : undefined;
   };
+  // The notice read for this request, for `nav` (which only has the request).
+  const notices = new WeakMap<Request, string>();
   const carryOf = (t: string | undefined) => (t && transport.carry ? transport.carry(t) : undefined);
   const nav = (req: Request): PortalNav => {
     const user = admitted(req);
     const carry = carryOf(token(req));
+    const notice = notices.get(req);
     return {
       base,
+      ...(notice ? { notice } : {}),
       ...(user ? { user: { username: user.username, role: user.role } } : {}),
       ...(opts.links ? { links: opts.links.map((l) => ({ href: `${base}${l.href}`, label: l.label })) } : {}),
       ...(carry ? { carry } : {}),
@@ -257,6 +263,19 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
     if (!user) res.redirect(303, `${base}/login`);
     return user;
   };
+
+  if (opts.notice) {
+    const read = opts.notice;
+    router.use(async (req, _res, next) => {
+      try {
+        const notice = await read();
+        if (notice) notices.set(req, notice);
+      } catch {
+        // No notice rather than no page.
+      }
+      next();
+    });
+  }
 
   router.get("/", async (req, res) => {
     const { rows } = await db.query<{ n: string }>("SELECT count(*) AS n FROM customers WHERE role = 'customer'");

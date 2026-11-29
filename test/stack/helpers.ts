@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { MAILBOXES } from "../../mail/src/mailboxes.ts";
+import type { Mode } from "../../packages/trace/src/types.ts";
 import { parseVariant } from "../../presenter/src/content/parse.ts";
 
 const run = promisify(execFile);
@@ -500,4 +501,32 @@ export async function partnerLog(log: "deliveries" | "imports"): Promise<Record<
   const r = await compose("exec", "-T", "partner", "node", "-e", `fetch('http://127.0.0.1:80/__log/${log}').then(r=>r.text()).then(t=>console.log(t),()=>process.exit(1))`);
   if (r.code !== 0) throw new Error(`partnerLog(${log}) failed: ${r.stdout}${r.stderr}`);
   return JSON.parse(r.stdout) as Record<string, string>[];
+}
+
+/** An A10 lesson mode's base URL on the portal, as the browser reaches it. */
+export const a10Base = (id: string, mode: Mode): string => portalBase(id, mode);
+
+/** Signs in as Anna Berg (the A10 attacker, `anna.berg`) on an A10 mode's base and returns her session cookie pair. */
+export const a10SignIn = (base: string): Promise<string> => portalSignIn(base, "anna.berg", "midsommar-pole-7"); // secret-scan:allow
+
+/** A command in the portal container; `node -e` code that prints, and exits 1 on any failure. */
+const inPortal = (code: string) => compose("exec", "-T", "portal", "node", "-e", code);
+
+/**
+ * Puts the A10 state back between cases: the attacker collector's log, the portal's stored logos (its
+ * test hook answers only the container's own loopback), every service notice in Redis (`notice:*`, found
+ * with SCAN: KEYS is refused by Redis's ACL) and the partner's two logs. Per-mode state otherwise (R11).
+ */
+export async function resetA10(): Promise<void> {
+  await clearCollector();
+  const hook = await inPortal("fetch('http://127.0.0.1:3000/__test/a10/reset',{method:'POST'}).then(r=>r.text()).then(t=>process.exit(t==='ok'?0:1),()=>process.exit(1))");
+  if (hook.code !== 0) throw new Error(`the portal's A10 reset hook failed: ${hook.stdout}${hook.stderr}`);
+  const redis = (...args: string[]) => compose("exec", "-T", "redis", "redis-cli", "-h", "10.69.0.21", ...args);
+  const keys = (await redis("--scan", "--pattern", "notice:*")).stdout.split("\n").map((k) => k.trim()).filter(Boolean);
+  if (keys.length) {
+    const del = await redis("DEL", ...keys);
+    if (del.code !== 0) throw new Error(`redis DEL of the notices failed: ${del.stdout}${del.stderr}`);
+  }
+  const partner = await compose("exec", "-T", "partner", "node", "-e", "fetch('http://127.0.0.1:80/__log/reset',{method:'POST'}).then(r=>r.text()).then(t=>process.exit(t==='ok'?0:1),()=>process.exit(1))");
+  if (partner.code !== 0) throw new Error(`the partner's log reset failed: ${partner.stdout}${partner.stderr}`);
 }

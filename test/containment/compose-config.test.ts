@@ -600,6 +600,41 @@ test("the attacker is non-root and binds the terminal and keys to its front addr
   assert.ok(a.user && !ROOTISH.test(a.user), `attacker user ${a.user}`);
 });
 
+test("the hotel Wi-Fi proxy binds to the attacker's nordvik address only, takes the victim only and relays one name", () => {
+  const a = svc("attacker");
+  assert.equal(a.environment?.["WIFI_BIND"], "10.68.0.20");
+  assert.equal(a.environment?.["WIFI_BIND"], FIXED_IPS["attacker"]!["nordvik"]);
+  assert.doesNotMatch(String(a.environment?.["WIFI_BIND"]), /^(0\.0\.0\.0|::|\*)?$/, "no wildcard bind");
+  assert.equal(a.environment?.["WIFI_CLIENTS"], FIXED_IPS["victim"]!["nordvik"], "the victim is the only client");
+  assert.equal(a.environment?.["WIFI_UPSTREAM"], "portal.nordvik.example");
+  assert.equal(a.environment?.["WIFI_UPSTREAM_IP"], FIXED_IPS["portal"]!["nordvik"], "the name must resolve to the portal's nordvik address");
+  // The test-only knobs (port, capture path, upstream ports) are never set in the stack.
+  for (const knob of ["WIFI_PORT", "WIFI_CAPTURE", "WIFI_UPSTREAM_PORTS"]) assert.equal(a.environment?.[knob], undefined, knob);
+  assert.match((a.healthcheck?.test ?? []).join(" "), /nc -z -w 3 10\.68\.0\.20 3128/, "the healthcheck opens the proxy's port");
+});
+
+test("the Wi-Fi proxy adds no network, no capability and no published port to the attacker", () => {
+  const a = svc("attacker");
+  assert.deepEqual(netNames(a).sort(), ["front", "internet", "nordvik"]);
+  assert.deepEqual(caps(a.cap_add).sort(), ["NET_ADMIN", "NET_RAW"]);
+  assert.ok(!a.ports?.length, "the attacker publishes no port");
+});
+
+test("the attacker image copies wifi.py and tools/ read-only and installs John and z3 at pinned versions", () => {
+  const docker = readFileSync(new URL("../../attacker/Dockerfile", import.meta.url), "utf8");
+  assert.match(docker, /^COPY wifi\.py \/opt\/wifi\.py$/m);
+  assert.match(docker, /^COPY tools \/opt\/tools$/m);
+  assert.match(docker, /chmod 0555 [^\n]*\/opt\/wifi\.py[^\n]*\/opt\/tools/, "wifi.py and tools are not writable");
+  assert.match(docker, /chmod 0555 \/opt\/tools\/\*/);
+  assert.match(docker, /\bjohn=\d[^\s]*/, "john is pinned");
+  assert.match(docker, /\bpython3-z3=\d[^\s]*/, "python3-z3 is pinned");
+  assert.doesNotMatch(docker, /hashcat/, "hashcat is not installed (R7)");
+  const entry = readFileSync(new URL("../../attacker/entrypoint.sh", import.meta.url), "utf8");
+  assert.match(entry, /WIFI_BIND must be set[^\n]*refusing to listen on every interface/, "the entrypoint refuses to start without WIFI_BIND");
+  assert.match(entry, /0\.0\.0\.0 \| :: \| "\[::\]" \| "\*"[\s\S]{0,200}WIFI_BIND/, "and refuses a wildcard");
+  assert.match(entry, /python3 \/opt\/wifi\.py/);
+});
+
 test("the intranet, which runs attacker-chosen commands in its lessons, is bounded: memory, processes and tmpfs sizes", () => {
   const i = svc("intranet") as Service & { tmpfs?: string[] };
   assert.equal(String(i.mem_limit), String(256 * 1024 ** 2), "mem_limit 256m");

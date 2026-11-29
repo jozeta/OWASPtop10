@@ -513,6 +513,13 @@ services:
       # Its address on the stand-in internet (A10): a second collector listener, for the fetch worker's
       # out-of-band callbacks. Not on backend or imds, so nothing there is reachable from it.
       COLLECTOR_PUBLIC_BIND: 198.51.100.20
+      # The hotel Wi-Fi (A02): wifi.py, a logging proxy on its `nordvik` address (:3128). It takes
+      # connections from the victim bot only and relays only portal.nordvik.example :80 and CONNECT :443,
+      # after checking that the name resolves to exactly the portal's address.
+      WIFI_BIND: 10.68.0.20
+      WIFI_CLIENTS: 10.68.0.14
+      WIFI_UPSTREAM: portal.nordvik.example
+      WIFI_UPSTREAM_IP: 10.68.0.12
       # The collector's attacker pages point at the portal and the intranet and report to the presenter on these ports.
       PORTAL_PORT: ${PORTAL_PORT:-8082}
       INTRANET_PORT: ${INTRANET_PORT:-8083}
@@ -528,8 +535,9 @@ services:
     healthcheck:
       # The terminal page, any answer from the keys service (it answers 404 to everything but
       # POST /send), the collector's log on nordvik and its /oob/ on the stand-in internet (the only
-      # path that listener answers).
-      test: ["CMD-SHELL", "curl -sf -m 3 -o /dev/null http://10.67.0.20:7681/ && curl -s -m 3 -o /dev/null http://10.67.0.20:7001/ && curl -s -m 3 -o /dev/null http://10.68.0.20:8000/log.txt && curl -s -m 3 -o /dev/null http://198.51.100.20:8000/oob/health"]
+      # path that listener answers), and the hotel Wi-Fi's port opens on nordvik (it closes this source
+      # without a byte, since only the victim may use it).
+      test: ["CMD-SHELL", "curl -sf -m 3 -o /dev/null http://10.67.0.20:7681/ && curl -s -m 3 -o /dev/null http://10.67.0.20:7001/ && curl -s -m 3 -o /dev/null http://10.68.0.20:8000/log.txt && curl -s -m 3 -o /dev/null http://198.51.100.20:8000/oob/health && nc -z -w 3 10.68.0.20 3128"]
       <<: *health
 
   resetter:

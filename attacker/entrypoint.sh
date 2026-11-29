@@ -4,7 +4,8 @@
 # nothing on `nordvik` can reach them. The collector binds to COLLECTOR_BIND (its address on
 # `nordvik`), where the targets and the victim bot send stolen data, and never to `front`. When set,
 # COLLECTOR_PUBLIC_BIND (its address on the stand-in `internet`) is a second collector listener, where
-# the A10 fetch worker's out-of-band callbacks arrive. Without ATTACKER_BIND or COLLECTOR_BIND there
+# the A10 fetch worker's out-of-band callbacks arrive. WIFI_BIND (its `nordvik` address, port 3128) is where
+# the A02 hotel Wi-Fi proxy listens, for the victim's browser only. Without ATTACKER_BIND or COLLECTOR_BIND there
 # is no safe default: fail instead of listening on every interface.
 set -eu
 
@@ -32,10 +33,20 @@ case "$pbind" in
     ;;
 esac
 
+wbind="${WIFI_BIND:-}"
+case "$wbind" in
+  "" | 0.0.0.0 | :: | "[::]" | "*")
+    echo "attacker: WIFI_BIND must be set to the nordvik-network address (got '${wbind}'); refusing to listen on every interface" >&2
+    exit 64
+    ;;
+esac
+
 # A UTF-8 locale for the shell in tmux (lesson commands may contain non-ASCII text).
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
 tmux -u new-session -d -s attack -x 120 -y 30
 ATTACKER_BIND="$bind" python3 /opt/keys.py &
+# The hotel Wi-Fi proxy (A02): wifi.py checks WIFI_CLIENTS and the upstream itself and exits without them.
+WIFI_BIND="$wbind" python3 /opt/wifi.py &
 COLLECTOR_BIND="$cbind" COLLECTOR_PUBLIC_BIND="$pbind" python3 /opt/collector.py &
 
 # -W: writable. -O: only accept a WebSocket from the page's own origin (the gateway checks too).

@@ -145,7 +145,7 @@ test("the attacker has its fixed address on the stand-in internet", async () => 
   assert.match(r.stdout, /inet 198\.51\.100\.20\//, r.stdout);
 });
 
-test("the collector listens on exactly 10.68.0.20:8000 and 198.51.100.20:8000", async () => {
+test("the collector listens on exactly 10.68.0.20:8000 and 198.51.100.20:8000 (and the hotel Wi-Fi on 10.68.0.20:3128)", async () => {
   const r = await inAttacker(["curl -s -m 3 -o /dev/null -w '%{http_code}' http://10.67.0.20:8000/log.txt || echo refused"]);
   // curl's -w prints 000 when no HTTP answer came, then the fallback prints "refused".
   assert.match(r.stdout.trim(), /^(000)?refused$/, r.stdout);
@@ -154,7 +154,9 @@ test("the collector listens on exactly 10.68.0.20:8000 and 198.51.100.20:8000", 
   assert.ok(!local.some((a) => /^(0\.0\.0\.0|\*|\[::\]):/.test(a)), `a wildcard listener exists: ${local.join(", ")}`);
   assert.deepEqual(local.filter((a) => a.endsWith(":8000")).sort(), ["10.68.0.20:8000", "198.51.100.20:8000"], `port 8000 listeners: ${local.join(", ")}`);
   // The terminal and the keys service stay on front only (Docker's embedded DNS on 127.0.0.11 aside).
-  assert.deepEqual(local.filter((a) => !a.endsWith(":8000") && !a.startsWith("127.0.0.11:")).sort(), ["10.67.0.20:7001", "10.67.0.20:7681"], `other listeners: ${local.join(", ")}`);
+  // The hotel Wi-Fi proxy (A02) is the only other nordvik listener: it takes the victim bot's connections only.
+  assert.deepEqual(local.filter((a) => a.endsWith(":3128")), ["10.68.0.20:3128"], `Wi-Fi proxy listener: ${local.join(", ")}`);
+  assert.deepEqual(local.filter((a) => !a.endsWith(":8000") && !a.endsWith(":3128") && !a.startsWith("127.0.0.11:")).sort(), ["10.67.0.20:7001", "10.67.0.20:7681"], `other listeners: ${local.join(", ")}`);
 });
 
 test("a target reaches the collector on nordvik (by design: the victim bot and payloads report there)", async () => {

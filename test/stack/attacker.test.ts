@@ -200,6 +200,10 @@ test("the entrypoint refuses to start without a specific bind address", async ()
   for (const collector of [[], ["-e", "COLLECTOR_BIND="], ["-e", "COLLECTOR_BIND=0.0.0.0"], ["-e", "COLLECTOR_BIND=::"]]) {
     assert.equal(await exitCode(["--network", "none", "-e", "ATTACKER_BIND=10.67.0.20", ...collector]), 64, collector.join(" ") || "no COLLECTOR_BIND");
   }
+  // And so does the hotel Wi-Fi proxy (A02): no WIFI_BIND, no wildcard.
+  for (const wifi of [[], ["-e", "WIFI_BIND="], ["-e", "WIFI_BIND=0.0.0.0"], ["-e", "WIFI_BIND=::"]]) {
+    assert.equal(await exitCode(["--network", "none", "-e", "ATTACKER_BIND=10.67.0.20", "-e", "COLLECTOR_BIND=10.68.0.20", ...wifi]), 64, wifi.join(" ") || "no WIFI_BIND");
+  }
 });
 
 test("inAttacker kills its docker compose exec child when it times out (CR7)", async () => {

@@ -148,6 +148,15 @@ test("an /oob/ request is logged with its Authorization header, escaped, and ans
   assert.equal(line.split("auth=[")[1]!.length - 1, 200, "the Authorization value is capped at 200 characters");
 });
 
+test("terminal escapes, C1 controls, line separators and bidi overrides in a logged /oob/ path become ·", async () => {
+  // ESC, a C1 control (U+009B), U+2028, U+202E (right-to-left override) and U+2066 (isolate).
+  await get("/oob/e%1b[2Jx%c2%9by%e2%80%a8z%e2%80%aeq%e2%81%a6r");
+  const log = await collectorLog();
+  assert.match(log, /GET \/oob\/e·\[2Jx·y·z·q·r from=/, log);
+  // eslint-disable-next-line no-control-regex
+  assert.doesNotMatch(log, new RegExp("[\\x1b\\x9b\\u2028\\u202e\\u2066]"));
+});
+
 test("GET and HEAD /oob/ are logged and answered 200 too; a path that only starts with /oob is not an /oob/ request", async () => {
   assert.equal((await get("/oob/one")).status, 200);
   assert.equal((await get("/oob/two", { method: "HEAD" })).status, 200);

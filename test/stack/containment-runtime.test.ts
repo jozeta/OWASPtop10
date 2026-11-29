@@ -365,6 +365,11 @@ test("a nordvik target and the attacker cannot reach 10.69.0.20, 169.254.169.254
   assert.match(partner.stdout, /EXIT 0\b/, `attacker to partner: ${partner.stdout}`);
 });
 
+test("the attacker, with three network interfaces, does not forward packets between them", async () => {
+  const r = await compose("exec", "-T", "attacker", "cat", "/proc/sys/net/ipv4/ip_forward");
+  assert.equal(r.stdout.trim(), "0");
+});
+
 test("the attacker cannot reach backend or imds: no route, no default route, no Ops, Redis, worker or metadata port", async () => {
   const r = await inAttacker([
     'for u in http://10.69.0.20/ http://10.69.0.21:6379/ http://10.69.0.10:4000/healthz http://169.254.169.254/latest/meta-data/ http://169.254.169.10:4000/; do curl -s --connect-timeout 3 -m 4 -o /dev/null $u; echo "EXIT $? $u"; done',

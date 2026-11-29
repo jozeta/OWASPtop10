@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { createServer } from "node:net";
 import type { AddressInfo, Server } from "node:net";
 import { promisify } from "node:util";
-import { compose, inAttacker } from "./helpers.ts";
+import { clearCollector, compose, inAttacker } from "./helpers.ts";
 
 // The fetch worker's containment, asked from inside the worker (R1, R2, R4): it fetches whatever URL a
 // Vulnerable mode is given, so what it can reach is exactly what an SSRF can reach. Everything here
@@ -133,6 +133,32 @@ test("positive controls: the worker reaches Ops, Redis, the metadata service and
   // The collector's public listener (R10): the attacker's "public server".
   const collector = await fromWorker("198.51.100.20", 8000);
   assert.match(collector.stdout, /^CONNECTED /m, `collector: ${collector.stdout}`);
+});
+
+test("the collector's public listener serves only /oob/: no loot, no log, no pages, no state-changing POST", async () => {
+  await clearCollector();
+  for (const path of ["/log.txt", "/", "/k.js", "/c?x=1", "/k", "/pages/outlet.css", "/csrf/x/vulnerable", "/phish/portal/vulnerable", "/oob", "/oobx"]) {
+    const r = await inWorker("curl", "-s", "-m", "3", "-o", "/dev/null", "-w", "%{http_code}", `http://198.51.100.20:8000${path}`);
+    assert.equal(r.stdout, "404", `${path}: ${r.stdout}${r.stderr}`);
+  }
+  for (const path of ["/c", "/k", "/phish/portal/vulnerable", "/log.txt"]) {
+    const r = await inWorker("curl", "-s", "-m", "3", "-o", "/dev/null", "-w", "%{http_code}", "-X", "POST", "-d", "x=1", `http://198.51.100.20:8000${path}`);
+    assert.equal(r.stdout, "404", `POST ${path}: ${r.stdout}`);
+  }
+  const ok = await inWorker("curl", "-s", "-m", "3", "-o", "/dev/null", "-w", "%{http_code}", "http://198.51.100.20:8000/oob/x");
+  assert.equal(ok.stdout, "200");
+  // The 404s above left nothing in the log (the other lessons' loot stays unreachable and unwritten).
+  const log = await inAttacker(["grep -c -E 'GET /(c|k)|POST /' ~/collector.log || true"]);
+  assert.equal(log.stdout.trim(), "0", log.stdout);
+});
+
+test("the worker reaches no 10.68.0.x address on any lab port", async () => {
+  for (let host = 1; host <= 30; host++) {
+    for (const port of [3000, 7681, 8000, 8080]) {
+      const r = await fromWorker(`10.68.0.${host}`, port);
+      assert.match(r.stdout, /^FAILED /m, `10.68.0.${host}:${port}: ${r.stdout}`);
+    }
+  }
 });
 
 test("an out-of-band callback from the worker reaches the collector's /oob/ log with the worker's address", async () => {

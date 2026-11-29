@@ -577,7 +577,7 @@ test("the attacker is non-root and binds the terminal and keys to its front addr
   assert.equal(a.environment?.["COLLECTOR_PUBLIC_BIND"], FIXED_IPS["attacker"]!["internet"]);
   const check = (a.healthcheck?.test ?? []).join(" ");
   assert.match(check, /curl -s -m 3 -o \/dev\/null http:\/\/10\.68\.0\.20:8000\/log\.txt/, "the healthcheck asks the collector");
-  assert.match(check, /curl -s -m 3 -o \/dev\/null http:\/\/198\.51\.100\.20:8000\/log\.txt/, "the healthcheck asks the public listener");
+  assert.match(check, /curl -s -m 3 -o \/dev\/null http:\/\/198\.51\.100\.20:8000\/oob\/health/, "the healthcheck asks the public listener's /oob/ only");
   assert.ok(a.user && !ROOTISH.test(a.user), `attacker user ${a.user}`);
 });
 

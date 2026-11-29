@@ -472,6 +472,9 @@ services:
       context: attacker
     <<: *locked
     cap_add: [NET_RAW, NET_ADMIN]
+    # Three network interfaces (front, nordvik, internet): it must never route between them.
+    sysctls:
+      net.ipv4.ip_forward: "0"
     user: "1000:1000"
     tmpfs:
       - /tmp:mode=1777
@@ -498,8 +501,9 @@ services:
         ipv4_address: 198.51.100.20
     healthcheck:
       # The terminal page, any answer from the keys service (it answers 404 to everything but
-      # POST /send) and the collector's log on both of its addresses.
-      test: ["CMD-SHELL", "curl -sf -m 3 -o /dev/null http://10.67.0.20:7681/ && curl -s -m 3 -o /dev/null http://10.67.0.20:7001/ && curl -s -m 3 -o /dev/null http://10.68.0.20:8000/log.txt && curl -s -m 3 -o /dev/null http://198.51.100.20:8000/log.txt"]
+      # POST /send), the collector's log on nordvik and its /oob/ on the stand-in internet (the only
+      # path that listener answers).
+      test: ["CMD-SHELL", "curl -sf -m 3 -o /dev/null http://10.67.0.20:7681/ && curl -s -m 3 -o /dev/null http://10.67.0.20:7001/ && curl -s -m 3 -o /dev/null http://10.68.0.20:8000/log.txt && curl -s -m 3 -o /dev/null http://198.51.100.20:8000/oob/health"]
       <<: *health
 
   resetter:

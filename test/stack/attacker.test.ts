@@ -252,17 +252,21 @@ test("portal-login signs Anna in and writes the mode's jar", async () => {
 });
 
 test("portal-login: a wrong password prints the status and exits 1", async () => {
-  const r = await inAttacker(["/opt/tools/portal-login.py idor-invoice-id/vulnerable anna.berg wrong-password-xx; echo \"exit=$?\""]);
+  const r = await inAttacker(["rm -f ~/vulnerable.jar", "/opt/tools/portal-login.py idor-invoice-id/vulnerable anna.berg wrong-password-xx; echo \"exit=$?\"", "/opt/tools/jar-cookie.py ~/vulnerable.jar; echo \"jar-exit=$?\""]);
   assert.match(r.stdout, /^anna\.berg: (?!303)\d{3} /m);
   assert.match(r.stdout, /exit=1/);
+  assert.match(r.stdout, /jar-exit=1/, "a failed sign-in leaves no session cookie in the jar");
+  assert.doesNotMatch(r.stdout, /nordvik_portal_session=/);
 });
 
 test("portal-login: a variant with a slash or an unknown mode is refused before any request", async () => {
   const r = await inAttacker([
-    "/opt/tools/portal-login.py a/b/vulnerable anna.berg x; echo \"exit=$?\"",
-    "/opt/tools/portal-login.py idor-invoice-id/other anna.berg x; echo \"exit=$?\"",
+    "/opt/tools/portal-login.py a/b/vulnerable anna.berg x 2>&1; echo \"exit=$?\"",
+    "/opt/tools/portal-login.py idor-invoice-id/other anna.berg x 2>&1; echo \"exit=$?\"",
   ]);
-  assert.equal((r.stdout.match(/exit=[1-9]/g) ?? []).length, 2, r.stdout + r.stderr);
+  assert.equal((r.stdout.match(/exit=[1-9]/g) ?? []).length, 2, r.stdout);
+  assert.equal((r.stdout.match(/is not <variant>\/<mode>/g) ?? []).length, 2, "refused by the check");
+  assert.doesNotMatch(r.stdout, /could not reach/);
 });
 
 test("jar-cookie prints the HttpOnly session cookie", async () => {

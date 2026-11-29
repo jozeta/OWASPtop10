@@ -295,14 +295,25 @@ test("use-cookie.py refuses an empty value before any request, and its cookie na
   assert.match(fromStdin.stderr, /Nothing to stash/);
   assert.notEqual(py("use-cookie.py", ["no-such-variant/vulnerable", "x"]).status, 0);
   assert.notEqual(py("use-cookie.py", ["ecb-prefs-cookie/odd", "x"]).status, 0);
-  const names = (file: string, pattern: RegExp) => new Map([...readFileSync(file, "utf8").matchAll(pattern)].map((m) => [m[1]!, m[2]!]));
-  const collector = names(new URL("../../attacker/collector.py", import.meta.url).pathname, /^ {4}"([a-z0-9-]+)": \("(\w+)", "[a-z]+"\),$/gm);
-  const helper = names(tool("use-cookie.py"), /^ {4}"([a-z0-9-]+)": "(\w+)",$/gm);
-  assert.equal(collector.size, 5);
-  assert.deepEqual([...helper], [...collector]);
+  const read = (file: string, pattern: RegExp) => [...readFileSync(file, "utf8").matchAll(pattern)].map((m) => [m[1]!, m[2]!.replace(/[" ]/g, "")] as const);
+  const collectorFile = new URL("../../attacker/collector.py", import.meta.url).pathname;
+  const collector = read(collectorFile, /^ {4}"([a-z0-9-]+)": \(\(([^)]*)\), "[a-z/]+"\),$/gm);
+  const helper = read(tool("use-cookie.py"), /^ {4}"([a-z0-9-]+)": \(([^)]*)\),$/gm);
+  assert.equal(collector.length, 10);
+  assert.deepEqual(helper, collector, "the helper's lessons and cookie names are the collector's");
+  assert.equal(Object.fromEntries(collector)["session-logout"], "nordvik_portal_session,nordvik_portal_remember");
   // random-share-link stashes a share token, not a cookie: no name on either side, and its landing is the link.
-  assert.match(readFileSync(new URL("../../attacker/collector.py", import.meta.url).pathname, "utf8"), /^ {4}"random-share-link": \(None, "share\/"\),$/m);
-  assert.match(readFileSync(tool("use-cookie.py"), "utf8"), /^ {4}"random-share-link": None,$/m);
+  assert.match(readFileSync(collectorFile, "utf8"), /^ {4}"random-share-link": \(\(\), "share\/"\),$/m);
+  assert.match(readFileSync(tool("use-cookie.py"), "utf8"), /^ {4}"random-share-link": \(\),$/m);
+});
+
+test("use-cookie.py needs the name= prefix where a lesson sets two cookies, before any request", { skip: !hasPython && "python3 missing" }, () => {
+  for (const value of ["abc", "nordvik_prefs=abc"]) {
+    const r = py("use-cookie.py", ["session-logout/vulnerable", value]);
+    assert.equal(r.status, 1, value);
+    assert.match(r.stderr, /nordvik_portal_session= or nordvik_portal_remember=/);
+  }
+  assert.match(py("use-cookie.py", ["session-logout/vulnerable", ""]).stderr, /Nothing to stash/);
 });
 
 test("use-cookie.py takes a share token for random-share-link and refuses one that is not base64url", { skip: !hasPython && "python3 missing" }, () => {
@@ -441,9 +452,14 @@ test("portal-login.py refuses a variant with a slash, an unknown mode and odd fi
   for (const target of ["a/b/vulnerable", "../x/vulnerable", "idor-invoice-id/other", "idor-invoice-id", "IDOR/vulnerable", "x/vulnerable/", ""]) {
     const r = py("portal-login.py", [target, "anna.berg", "secret"]);
     assert.notEqual(r.status, 0, target);
-    assert.match(r.stderr, /portal-login\.py:/, target);
+    assert.match(r.stderr, /is not <variant>\/<mode>/, target);
+    assert.doesNotMatch(r.stderr, /could not reach/, `${target}: refused by the check, not by an unreachable portal`);
   }
   // A control character in a field and an empty customer are refused too.
-  assert.notEqual(py("portal-login.py", ["x/vulnerable", "anna\nberg", "s"]).status, 0);
-  assert.notEqual(py("portal-login.py", ["x/vulnerable", "", "s"]).status, 0);
+  for (const [customer, secret] of [["anna\nberg", "s"], ["", "s"], ["anna.berg", "s\u0007"]] as const) {
+    const r = py("portal-login.py", ["x/vulnerable", customer, secret]);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /empty, too long or has a control character/);
+    assert.doesNotMatch(r.stderr, /could not reach/);
+  }
 });

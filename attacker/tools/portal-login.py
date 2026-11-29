@@ -106,7 +106,9 @@ def main(argv):
     finally:
         conn.close()
     write_jar(jar, cookies)
-    print("%s: %d -> %s  (%s: %s)" % (args.customer, status, urlsplit(urljoin("/v/%s/login" % args.target, location)).path if location else "-", shown, ",".join(cookies) or "no cookies"))
+    landing = urlsplit(urljoin("/v/%s/login" % args.target, location)) if location else None
+    where = (landing.path + ("?" + landing.query if landing.query else "")) if landing else "-"
+    print("%s: %d -> %s  (%s: %s)" % (args.customer, status, where, shown, ",".join(cookies) or "no cookies"))
     sys.exit(0 if status == 303 else 1)
 
 

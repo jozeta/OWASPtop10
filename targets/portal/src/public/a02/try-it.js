@@ -82,7 +82,9 @@
     const t = box.value.trim();
     if (t) headers.Authorization = "Bearer " + t;
     try {
-      const res = await fetch(api + path, { headers });
+      // A pasted token is the only credential this call carries: "omit" keeps the page's own cookies (the app's
+      // session) out of it, so the answer is what that token gets. An empty field is the cookie flow's call.
+      const res = await fetch(api + path, { headers, credentials: t ? "omit" : "same-origin" });
       const text = await res.text();
       status.textContent = res.status + " " + (STATUS[res.status] || res.statusText || "");
       let body = null;

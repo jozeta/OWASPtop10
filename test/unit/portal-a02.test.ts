@@ -389,7 +389,8 @@ test("token API with cookie: the session route sets an HttpOnly, SameSite=Strict
   const cookie = set.split(";")[0]!;
   const ok = await fetch(`${url}/api/v2/invoices`, { headers: { cookie } });
   assert.equal(ok.status, 200);
-  const bearer = ((await (await json(`${url}/api/v2/token`, { username: "erik.lund", password: PEOPLE["erik.lund"]!.secret })).json()) as { token: string }).token;
+  assert.equal((await json(`${url}/api/v2/token`, { username: "erik.lund", password: PEOPLE["erik.lund"]!.secret })).status, 404, "cookie mode has no token endpoint: no token reaches a page");
+  const bearer = cookie.slice("nordvik_app_token=".length);
   assert.equal((await fetch(`${url}/api/v2/invoices`, { headers: { authorization: `Bearer ${bearer}` } })).status, 401, "a bearer is not read in cookie mode");
   assert.equal((await fetch(`${url}/api/v2/invoices`, { headers: { cookie: "nordvik_app_token=garbage" } })).status, 401);
   const out = await fetch(`${url}/api/v2/logout`, { method: "POST", headers: { cookie } });

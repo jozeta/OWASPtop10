@@ -102,11 +102,14 @@ export function tokenApi(deps: PortalDeps, scheme: TokenScheme, opts: { cookie?:
 
   router.use("/api/v2", express.json({ limit: "4kb" }));
 
-  router.post("/api/v2/token", async (req, res) => {
-    const claims = await signIn(req);
-    if (!claims) return send(res, 401, { error: "invalid credentials" });
-    send(res, 200, { token: await scheme.issue(claims) });
-  });
+  // Cookie mode hands a token to the browser only as the HttpOnly cookie (api/v2/session): no endpoint puts one in a page.
+  if (!cookieMode) {
+    router.post("/api/v2/token", async (req, res) => {
+      const claims = await signIn(req);
+      if (!claims) return send(res, 401, { error: "invalid credentials" });
+      send(res, 200, { token: await scheme.issue(claims) });
+    });
+  }
 
   if (cookieMode) {
     router.post("/api/v2/session", async (req, res) => {

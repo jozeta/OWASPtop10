@@ -47,3 +47,8 @@ test("the modes are marked: Vulnerable and Naive are vulnerable on purpose, Fixe
   for (const m of ["vulnerable", "naive"]) assert.match(read(m), /^\/\/ VULNERABLE ON PURPOSE: A02 token-in-localstorage\n/, m);
   assert.doesNotMatch(read("fixed"), /VULNERABLE ON PURPOSE|nosemgrep/);
 });
+
+test("the console sends no cookies with a pasted token", () => {
+  const js = readFileSync(new URL("../../targets/portal/src/public/a02/try-it.js", import.meta.url), "utf8");
+  assert.ok(js.includes('credentials: t ? "omit" : "same-origin"'), "the console call omits credentials when the field holds a token");
+});

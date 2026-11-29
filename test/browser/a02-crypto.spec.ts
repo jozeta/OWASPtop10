@@ -86,12 +86,12 @@ const ERIK_SHARED = { selector: "h1", text: /^Shared invoice NV-2021-0187 · Eri
 // token-in-localstorage: Anna signs in on the app page in the Victim frame (where does the app keep her token?),
 // and Erik's bot opens the attacker's help link (the lesson's victim-bot fence, through the presenter); the mode's
 // stash fence keeps what the script sent, and the attacker's page lands it in the Try it console.
-// victim-bot fences: 0 Vulnerable; 1-2 Naive (localStorage, sessionStorage); 3-4 Fixed. Terminal fences: 1, 3, 5 stash.
+// victim-bot fences: 0 Vulnerable; 1-2 Naive (localStorage, sessionStorage); 3 Fixed. Terminal fences: 0, 2, 3 stash.
 const TL = "A02/client-storage/token-in-localstorage.md";
 const TL_FENCES = await demoFences(TL);
 const TL_STORE = { vulnerable: "local", naive: "session", fixed: "cookie" } as const;
-const TL_BOT = { vulnerable: 0, naive: 2, fixed: 4 } as const;
-const TL_STASH = { vulnerable: 1, naive: 3, fixed: 5 } as const;
+const TL_BOT = { vulnerable: 0, naive: 2, fixed: 3 } as const;
+const TL_STASH = { vulnerable: 0, naive: 2, fixed: 3 } as const;
 const TL_OPEN = { vulnerable: 0, naive: 1, fixed: 2 } as const;
 const TL_ANNA = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "#app-login button", shows: { selector: "h1", text: /^Your invoices$/ } }; // secret-scan:allow
 const ERIK_IN = { selector: "h1", text: /Welcome back, Erik/ };
@@ -246,6 +246,16 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
       await play(page, { variant: "token-in-localstorage", target: "portal", mode, steps, landing: mode === "fixed" ? REFUSED : ERIKS });
     });
   }
+  test(`token-in-localstorage fixed: with the app cookie in the same browser, the console with a stashed undefined still gets 401 at ${width}×${height}`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.setViewportSize({ width, height });
+    const run = await presenterApi("/api/victim/run", { variant: "token-in-localstorage", mode: "fixed", step: 2, index: TL_BOT.fixed });
+    expect(JSON.parse(run.text).ok, run.text).toBe(true);
+    const stash = await inAttacker([TL_FENCES[TL_STASH.fixed]!]);
+    expect(stash.code, stash.stdout + stash.stderr).toBe(0);
+    const land = { openAttacker: TL_OPEN.fixed, address: `${ORIGINS.portal}/v/token-in-localstorage/fixed/api` };
+    await play(page, { variant: "token-in-localstorage", target: "portal", mode: "fixed", steps: [TL_ANNA, { ...land, shows: { selector: "#jwt-header", text: /^Not a JSON Web Token$/ } }, { ...GET_INVOICES, shows: REFUSED }, { shows: { selector: "#api-status", text: /^401 Unauthorized$/ } }], landing: REFUSED });
+  });
   test(`jwt-alg-none: the console says Not a JSON Web Token for a token that is not one at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const shows = { selector: "#jwt-header", text: /^Not a JSON Web Token$/ };

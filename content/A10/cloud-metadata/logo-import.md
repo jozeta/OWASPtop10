@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 20
 cwe: CWE-918
+severity: 5
+severity_reason: Hands out the cloud role's credentials: a way into the whole cloud account
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-cloud-metadata
 ---

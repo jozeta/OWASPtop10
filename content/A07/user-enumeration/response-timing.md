@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 50
 cwe: CWE-208
+severity: 1
+severity_reason: Tells which usernames have an account, from response times
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#authentication-and-error-messages
 source: portal/src/variants/user-enum-timing
 ---

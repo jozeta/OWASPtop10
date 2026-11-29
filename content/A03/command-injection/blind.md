@@ -8,6 +8,8 @@ entry: finance/archive
 modes: vulnerable, naive, fixed
 order: 170
 cwe: CWE-78
+severity: 5
+severity_reason: Runs any command on the intranet server, without seeing the output
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
 source: intranet/src/variants/cmdi-blind
 ---

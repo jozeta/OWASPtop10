@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 10
 cwe: CWE-639
+severity: 4
+severity_reason: Counting up the invoice number reads every customer's invoices
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html
 source: portal/src/variants/idor-invoice-id
 ---

@@ -8,6 +8,8 @@ entry: search
 modes: vulnerable, naive, fixed
 order: 100
 cwe: CWE-79
+severity: 2
+severity_reason: Runs script in one victim's browser, if they open a crafted link
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-reflected
 ---

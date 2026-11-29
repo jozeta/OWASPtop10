@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 50
 cwe: CWE-285
+severity: 4
+severity_reason: A customer downloads the export of every customer's details
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
 source: portal/src/variants/missing-function-check
 ---

@@ -8,6 +8,8 @@ entry: hr/policies
 modes: vulnerable, naive, fixed
 order: 80
 cwe: CWE-22
+severity: 4
+severity_reason: Reads any file the web server can read: staff salaries, system files
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html
 source: intranet/src/variants/path-traversal
 ---

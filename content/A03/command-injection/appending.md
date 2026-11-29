@@ -8,6 +8,8 @@ entry: it/network
 modes: vulnerable, naive, fixed
 order: 160
 cwe: CWE-78
+severity: 5
+severity_reason: Runs any command on the intranet server
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
 source: intranet/src/variants/cmdi-append
 ---

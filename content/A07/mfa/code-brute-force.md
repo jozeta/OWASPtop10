@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 100
 cwe: CWE-307
+severity: 3
+severity_reason: Guesses the sign-in code for an account whose password is known
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html
 source: portal/src/variants/mfa-code-brute-force
 ---

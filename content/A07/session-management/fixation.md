@@ -8,6 +8,8 @@ entry: sso/login
 modes: vulnerable, naive, fixed
 order: 60
 cwe: CWE-384
+severity: 3
+severity_reason: Takes over one staff member's session after they sign in
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 source: intranet/src/variants/session-fixation
 ---

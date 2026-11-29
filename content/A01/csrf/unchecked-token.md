@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 120
 cwe: CWE-352
+severity: 3
+severity_reason: The attacker gets read access to one victim's invoices, if they open the attacker's page
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
 source: portal/src/variants/csrf-token-unchecked
 ---

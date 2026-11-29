@@ -8,6 +8,8 @@ entry: sso/login
 modes: vulnerable, naive, fixed
 order: 10
 cwe: CWE-307
+severity: 3
+severity_reason: Guesses one staff member's password; noisy
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
 source: intranet/src/variants/brute-force-hydra
 ---

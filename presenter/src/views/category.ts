@@ -1,6 +1,7 @@
 import { html } from "../html.ts";
 import type { SafeHtml } from "../html.ts";
 import type { CatalogEntry } from "../content/load.ts";
+import { severityStars } from "./severity.ts";
 
 export function categoryView(c: CatalogEntry): SafeHtml {
   const body = c.live
@@ -9,6 +10,7 @@ export function categoryView(c: CatalogEntry): SafeHtml {
 <h2><a class="variant-link" href="/v/${v.meta.id}">${v.meta.title}</a></h2>
 <p>${v.meta.vulnerability}</p>
 <span class="variant-cwe">${v.meta.cwe}</span>
+${severityStars(v.meta.severity, v.meta.severityReason)}
 </li>`,
       )}</ul>`
     : html`<p class="soon-note"><span class="badge">Coming soon</span> No lessons for this category yet.</p>`;

@@ -8,6 +8,8 @@ entry: search
 modes: vulnerable, naive, fixed
 order: 30
 cwe: CWE-89
+severity: 4
+severity_reason: Dumps the whole database through the search page
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-union-enumeration
 ---

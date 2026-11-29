@@ -4,6 +4,13 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Severity stars on every lesson.** Each lesson's front matter now carries `severity` (1 to 5, required; the
+  presenter refuses to start on a missing or out-of-range value) and a one-line `severity_reason`. The category
+  page shows five yellow star slots under each row's CWE, as many filled as the rating, and the lesson header
+  shows them beside the CWE (also in projector mode's top bar). They are one image for screen readers
+  ("Severity 4 of 5: …", also the tooltip). The filled stars pop in one after another when the row comes into
+  view (`client/severity.ts`), and not at all under reduced motion. All 49 lessons are rated.
+
 - **Renamed the app to The Broken Lab; the OWASP Top 10 (2021) lab is its first lab.** The top bar (also in
   projector mode), the page titles ("… · The Broken Lab"), the footer, the About page and the home page's hero
   now name the app. The home page has one section per lab from a small registry (`presenter/src/catalog/labs.ts`):

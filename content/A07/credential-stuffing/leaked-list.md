@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 20
 cwe: CWE-307
+severity: 4
+severity_reason: Leaked passwords open many customer accounts at once
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html
 source: portal/src/variants/credential-stuffing
 ---

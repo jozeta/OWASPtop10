@@ -7,6 +7,7 @@ import type { CatalogEntry } from "../content/load.ts";
 import { renderMarkdown } from "../content/render.ts";
 import type { Variant } from "../content/parse.ts";
 import type { DiffLine } from "../diff.ts";
+import { severityStars } from "./severity.ts";
 
 export interface VariantViewData {
   config: Config;
@@ -129,7 +130,7 @@ export function variantView(d: VariantViewData): SafeHtml {
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/c/${meta.category}">${d.category.id} ${d.category.name}</a><span class="crumb-here">${meta.vulnerability}</span></nav>
 <header class="lesson-head">
 <h1 title="${meta.title}">${meta.title}</h1>
-<p class="lesson-meta"><span class="lesson-vuln">${meta.vulnerability}</span>${cweLink(meta.cwe)}${/^https:\/\//.test(meta.cheatsheet) ? html`<a href="${meta.cheatsheet}" rel="noopener noreferrer">OWASP cheat sheet</a>` : ""}</p>
+<p class="lesson-meta"><span class="lesson-vuln">${meta.vulnerability}</span>${cweLink(meta.cwe)}${/^https:\/\//.test(meta.cheatsheet) ? html`<a href="${meta.cheatsheet}" rel="noopener noreferrer">OWASP cheat sheet</a>` : ""}${severityStars(meta.severity, meta.severityReason)}</p>
 </header>
 </div>
 <nav class="steps-nav" aria-label="Lesson steps"><ol class="steps">${stepLinks}</ol></nav>

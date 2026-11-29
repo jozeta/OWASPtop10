@@ -8,6 +8,8 @@ entry: product/2
 modes: vulnerable, naive, fixed
 order: 110
 cwe: CWE-79
+severity: 3
+severity_reason: Runs script in the browser of every visitor to the page
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-stored
 ---

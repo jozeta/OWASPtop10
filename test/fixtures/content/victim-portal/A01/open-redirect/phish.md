@@ -7,6 +7,8 @@ target: portal
 entry: login
 modes: vulnerable, naive, fixed
 cwe: CWE-601
+severity: 3
+severity_reason: A fixture lesson
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
 source: portal/src/variants/phish-bot
 ---

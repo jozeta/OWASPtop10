@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 70
 cwe: CWE-918
+severity: 4
+severity_reason: Reads the fetch worker's own files
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-file-read
 ---

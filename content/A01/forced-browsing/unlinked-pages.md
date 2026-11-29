@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 60
 cwe: CWE-425
+severity: 4
+severity_reason: Unlinked monthly reports with every customer's data, found by guessing names
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
 source: portal/src/variants/forced-browsing
 ---

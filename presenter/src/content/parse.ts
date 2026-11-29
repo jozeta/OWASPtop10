@@ -98,6 +98,10 @@ export interface VariantMeta {
   source: string;
   /** Position among a category's lessons; lessons without one come last, by file name. */
   order?: number;
+  /** How dangerous the exploitation is, 1 to 5 (5: code execution or full takeover). */
+  severity: number;
+  /** One line on why: the stars' accessible description and tooltip. */
+  severityReason: string;
 }
 
 export interface Variant {
@@ -116,7 +120,7 @@ export class ContentError extends Error {
   }
 }
 
-const REQUIRED_KEYS = ["id", "category", "vulnerability", "title", "target", "entry", "modes", "cwe", "cheatsheet", "source"] as const;
+const REQUIRED_KEYS = ["id", "category", "vulnerability", "title", "target", "entry", "modes", "cwe", "severity", "severity_reason", "cheatsheet", "source"] as const;
 
 function parseFrontMatter(lines: string[], file: string): { data: Record<string, string>; bodyStart: number } {
   if (lines[0]?.trim() !== "---") throw new ContentError(file, "front matter must start with ---");
@@ -148,6 +152,7 @@ function buildMeta(data: Record<string, string>, file: string): VariantMeta {
   if (!modes.includes("vulnerable") || !modes.includes("fixed")) {
     throw new ContentError(file, `modes must include "vulnerable" and "fixed", got "${d.modes}"`);
   }
+  if (!/^[1-5]$/.test(d.severity)) throw new ContentError(file, `severity must be an integer from 1 to 5, got "${d.severity}"`);
   if (data.order !== undefined && !/^\d+$/.test(data.order)) throw new ContentError(file, `order must be an integer, got "${data.order}"`);
   return {
     ...(data.order !== undefined ? { order: Number(data.order) } : {}),
@@ -159,6 +164,8 @@ function buildMeta(data: Record<string, string>, file: string): VariantMeta {
     entry: d.entry,
     modes: modes as Mode[],
     cwe: d.cwe,
+    severity: Number(d.severity),
+    severityReason: d.severity_reason,
     cheatsheet: d.cheatsheet,
     source: d.source,
   };

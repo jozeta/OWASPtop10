@@ -8,6 +8,8 @@ entry: support
 modes: vulnerable, naive, fixed
 order: 130
 cwe: CWE-79
+severity: 5
+severity_reason: Steals the admin's session and takes the back office over
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-cookie-theft
 ---

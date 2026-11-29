@@ -8,6 +8,8 @@ entry: finance/calculator
 modes: vulnerable, naive, fixed
 order: 180
 cwe: CWE-95
+severity: 5
+severity_reason: Runs any PHP code on the intranet server
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html
 source: intranet/src/variants/cmdi-eval
 ---

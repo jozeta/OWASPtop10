@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 30
 cwe: CWE-918
+severity: 2
+severity_reason: Maps the internal network's services: reconnaissance only, and noisy
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-port-scan
 ---

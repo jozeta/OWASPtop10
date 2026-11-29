@@ -7,6 +7,8 @@ target: shop
 entry: search
 modes: vulnerable, fixed
 cwe: CWE-79
+severity: 3
+severity_reason: A fixture lesson
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-link
 order: 20

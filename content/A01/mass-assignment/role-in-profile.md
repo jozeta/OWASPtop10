@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 70
 cwe: CWE-915
+severity: 5
+severity_reason: A customer makes themselves an admin of the portal
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html
 source: portal/src/variants/mass-assignment
 ---

@@ -68,7 +68,7 @@ test("loadCatalog returns all ten categories; only A03 is live", async () => {
 });
 
 const lesson = (modes: string, body: string) =>
-  `---\nid: x\ncategory: A03\nvulnerability: v\ntitle: t\ntarget: shop\nentry: /login\nmodes: ${modes}\ncwe: CWE-89\ncheatsheet: https://example.org\nsource: shop/src/variants/x\n---\n${body}`;
+  `---\nid: x\ncategory: A03\nvulnerability: v\ntitle: t\ntarget: shop\nentry: /login\nmodes: ${modes}\ncwe: CWE-89\nseverity: 3\nseverity_reason: One other customer's data\ncheatsheet: https://example.org\nsource: shop/src/variants/x\n---\n${body}`;
 const FIVE = "## What\n\n## Demo\n\n## Why\n\n## Fix\n\n## Recap\n";
 
 // CR6: the app opens on vulnerable and the Fix step diffs vulnerable against fixed.
@@ -77,6 +77,24 @@ test("modes must include vulnerable and fixed", () => {
     assert.throws(() => parseVariant(lesson(modes, FIVE), "m.md"), (e: unknown) => e instanceof ContentError && /modes must include "vulnerable" and "fixed"/.test(e.message), modes);
   }
   assert.deepEqual(parseVariant(lesson("vulnerable, fixed", FIVE), "m.md").meta.modes, ["vulnerable", "fixed"]);
+});
+
+test("severity is a required integer from 1 to 5, with a one-line reason", () => {
+  const v = parseVariant(lesson("vulnerable, fixed", FIVE), "s.md");
+  assert.equal(v.meta.severity, 3);
+  assert.equal(v.meta.severityReason, "One other customer's data");
+  const withSeverity = (value: string | null, reason: string | null = "Why") => {
+    let s = lesson("vulnerable, fixed", FIVE).replace(/^severity: .*\n/m, "").replace(/^severity_reason: .*\n/m, "");
+    const extra = `${value === null ? "" : `severity: ${value}\n`}${reason === null ? "" : `severity_reason: ${reason}\n`}`;
+    s = s.replace("cwe: CWE-89\n", `cwe: CWE-89\n${extra}`);
+    return () => parseVariant(s, "s.md");
+  };
+  const refused = (fn: () => unknown, re: RegExp, label: string) =>
+    assert.throws(fn, (e: unknown) => e instanceof ContentError && re.test(e.message), label);
+  refused(withSeverity(null), /missing front matter key "severity"/, "missing");
+  for (const bad of ["0", "6", "2.5", "x", "-1", "05", "3 stars"]) refused(withSeverity(bad), /severity must be an integer from 1 to 5/, bad);
+  refused(withSeverity("4", null), /missing front matter key "severity_reason"/, "no reason");
+  for (const ok of ["1", "2", "3", "4", "5"]) assert.equal(withSeverity(ok)().meta.severity, Number(ok));
 });
 
 test("order is an optional integer", () => {

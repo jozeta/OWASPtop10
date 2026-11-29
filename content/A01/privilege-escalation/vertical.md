@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 40
 cwe: CWE-863
+severity: 4
+severity_reason: A customer runs the back office's admin action: marking invoices paid
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
 source: portal/src/variants/vertical-admin-api
 ---

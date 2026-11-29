@@ -146,7 +146,11 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   rendered by the nginx image's envsubst step into `/tmp` at start (only `PRESENTER_PORT`) and
   included by `nginx.conf` (`$presenter_origin`, for the terminal's frame-ancestors).
 - `content/<category>/<vulnerability>/<variant>.md`: the lessons. Front matter (`id`, `category`,
-  `vulnerability`, `title`, `target`, `entry`, `modes`, `cwe`, `cheatsheet`, `source`, and an
+  `vulnerability`, `title`, `target`, `entry`, `modes`, `cwe`, `severity` (required integer 1 to 5: 5 code
+  execution or full takeover of other accounts or admin, 4 mass data theft or admin actions, 3 one other user's
+  data or account, 2 limited data, needs a victim action or noisy, 1 information disclosure only) with a one-line
+  `severity_reason` (the stars' label on the category page and the lesson header; every new lesson needs both),
+  `cheatsheet`, `source`, and an
   optional integer `order:` that sorts the variants of a category: A03 uses 10, 20, 30 … in teaching
   order, and variants without one come last) and exactly
   five steps `## What`, `## Demo`, `## Why`, `## Fix`, `## Recap`. `modes` must include

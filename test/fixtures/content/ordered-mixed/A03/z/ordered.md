@@ -8,6 +8,8 @@ entry: /login
 modes: vulnerable, fixed
 order: 5
 cwe: CWE-89
+severity: 3
+severity_reason: A fixture lesson
 cheatsheet: https://example.org
 source: shop/src/variants/ordered
 ---

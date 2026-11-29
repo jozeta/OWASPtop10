@@ -8,6 +8,8 @@ entry: register
 modes: vulnerable, naive, fixed
 order: 40
 cwe: CWE-89
+severity: 4
+severity_reason: Reads the whole database one bit at a time; slow but complete
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-boolean-blind
 ---

@@ -8,6 +8,8 @@ entry: it/runbooks
 modes: vulnerable, naive, fixed
 order: 90
 cwe: CWE-22
+severity: 4
+severity_reason: Reads any file the web server can read, past a filter
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html
 source: intranet/src/variants/path-traversal-filter
 ---

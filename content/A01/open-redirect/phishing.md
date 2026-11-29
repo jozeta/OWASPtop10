@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 130
 cwe: CWE-601
+severity: 2
+severity_reason: Sends a victim from the real portal to a phishing page; needs the victim to sign in again
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
 source: portal/src/variants/open-redirect
 ---

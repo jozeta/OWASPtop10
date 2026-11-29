@@ -91,7 +91,12 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
 
 ## The lessons
 
-Each lesson has the five steps and the Vulnerable, Naive fix and Fixed modes.
+Each lesson has the five steps and the Vulnerable, Naive fix and Fixed modes, and a severity of one
+to five stars, shown under its CWE on the category page and beside it in the lesson's header: what a
+real attacker gets from the flaw. 5 is code execution or a full takeover of other accounts or the admin,
+4 mass data theft or admin actions, 3 one other user's data or account, 2 limited data, an attack that
+needs the victim to act, or a noisy one, and 1 information disclosure only. Hover the stars (or listen
+to them with a screen reader) for the one-line reason.
 
 ### A01 Broken Access Control
 
@@ -674,7 +679,8 @@ One Docker Compose stack:
   connections) to the presenter's intake. The presenter accepts only valid events for known
   variants from the owning service, and shows them as text only.
 - **Content.** Lessons are Markdown files in `content/<category>/<vulnerability>/<variant>.md`
-  with front matter and exactly five `##` steps. `modes` must include `vulnerable` and `fixed`.
+  with front matter and exactly five `##` steps. `modes` must include `vulnerable` and `fixed`, and
+  `severity` (1 to 5) and a one-line `severity_reason` are required.
   Commands sit in fenced blocks (indented by up to three spaces, as in Markdown) whose info string
   starts with `victim`, `attacker-terminal` or `attacker-web`, which drive the Copy and Send
   buttons. The presenter refuses to start if a lesson is invalid.

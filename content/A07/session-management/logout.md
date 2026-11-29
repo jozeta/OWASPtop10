@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 70
 cwe: CWE-613
+severity: 2
+severity_reason: A session lives on after sign-out; needs access to the old session
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 source: portal/src/variants/session-logout
 ---

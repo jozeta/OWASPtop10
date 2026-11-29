@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 30
 cwe: CWE-639
+severity: 5
+severity_reason: Any customer can set another customer's password and take the account over
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html
 source: portal/src/variants/horizontal-password
 ---

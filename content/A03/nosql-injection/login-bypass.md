@@ -8,6 +8,8 @@ entry: club/login
 modes: vulnerable, naive, fixed
 order: 90
 cwe: CWE-943
+severity: 5
+severity_reason: Signs in to any member's Club account without a password
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/nosqli-login-bypass
 ---

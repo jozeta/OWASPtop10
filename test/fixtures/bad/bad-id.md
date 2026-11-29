@@ -7,6 +7,8 @@ target: shop
 entry: /login
 modes: vulnerable, naive, fixed
 cwe: CWE-89
+severity: 3
+severity_reason: A fixture lesson
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-auth-bypass
 ---

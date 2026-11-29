@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 110
 cwe: CWE-352
+severity: 3
+severity_reason: One victim's refunds go to the attacker's account, if they open the attacker's page
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
 source: portal/src/variants/csrf-auto-post
 ---

@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 40
 cwe: CWE-918
+severity: 4
+severity_reason: Sends the partner API key to the attacker's server
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-blind-callback
 ---

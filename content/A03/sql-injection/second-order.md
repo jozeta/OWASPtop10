@@ -8,6 +8,8 @@ entry: register
 modes: vulnerable, naive, fixed
 order: 60
 cwe: CWE-89
+severity: 5
+severity_reason: Changes the admin's password and takes the account over
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-second-order
 ---

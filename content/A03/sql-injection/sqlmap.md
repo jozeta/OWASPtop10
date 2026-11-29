@@ -8,6 +8,8 @@ entry: products
 modes: vulnerable, naive, fixed
 order: 70
 cwe: CWE-89
+severity: 4
+severity_reason: A tool dumps the whole database in a minute
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-sqlmap
 ---

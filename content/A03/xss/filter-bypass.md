@@ -8,6 +8,8 @@ entry: giftcard
 modes: vulnerable, naive, fixed
 order: 150
 cwe: CWE-79
+severity: 2
+severity_reason: Runs script for one recipient, past a filter
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-filter-bypass
 ---

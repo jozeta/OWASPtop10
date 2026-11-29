@@ -8,6 +8,8 @@ entry: login
 modes: vulnerable, naive, fixed
 order: 20
 cwe: CWE-639
+severity: 4
+severity_reason: The portal's own API hands every customer's invoices to any signed-in customer
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html
 source: portal/src/variants/idor-uuid-leak
 ---

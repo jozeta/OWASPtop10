@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CAPTION_MAX, FILL_MAX, copyFigure, shortCaption } from "../../presenter/src/content/guide.ts";
+import { CAPTION_MAX, FILL_MAX, copyFigure, shortCaption, splitNarration } from "../../presenter/src/content/guide.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { ContentError, demoStep, parseVariant } from "../../presenter/src/content/parse.ts";
 import type { Variant } from "../../presenter/src/content/parse.ts";
@@ -118,6 +118,39 @@ test("a section naming a mode the lesson doesn't offer is a ContentError", () =>
 test("captions are plain text: Markdown marks and inline code lose their syntax", () => {
   const v = parseVariant(lesson(["Open `invoices/4` **now**, [here](https://example.org).", fence("victim-link", "invoices/4")].join("\n\n")), "x.md");
   assert.equal(v.guide[0]!.caption, "Open invoices/4 now, here.");
+});
+
+test("narration: the caption's first sentence is the title, the next ones are the why", () => {
+  assert.deepEqual(splitNarration("Sign in as Erik. The form sends the name as typed. Nothing is escaped. More.", null, "prose"), {
+    title: "Sign in as Erik.",
+    why: "The form sends the name as typed. Nothing is escaped.",
+  });
+  // A dot inside code doesn't end a sentence when a long caption is cut to its trailing sentences either.
+  const code = `The page runs window.addEventListener in a handler ${"and more ".repeat(25)}there. Open the link:`;
+  assert.equal(shortCaption(code), "Open the link:");
+  // A dot inside a word or an address doesn't end a sentence.
+  assert.deepEqual(splitNarration("Open travel-policy.txt on 10.68.0.13. It is public.", null, "prose"), { title: "Open travel-policy.txt on 10.68.0.13.", why: "It is public." });
+});
+
+test("a front-matter caption keeps the prose as its why", () => {
+  assert.deepEqual(splitNarration("Steal the cookie", "First. Second. Third.", "front-matter"), { title: "Steal the cookie", why: "Second. Third." });
+});
+
+test("no more text, no why", () => {
+  assert.equal(splitNarration("Open the travel policy:", null, "prose").why, "");
+  assert.equal(splitNarration("Steal the cookie", null, "front-matter").why, "");
+  assert.equal(splitNarration("Type this into the Victim pane.", null, "default").why, "");
+  const long = splitNarration(`${"word ".repeat(40)}end.`, null, "prose");
+  assert.ok(long.title.length <= 120 && long.title.endsWith("…"));
+});
+
+test("every lesson's steps carry a title of at most 120 and a why of at most 240 characters", async () => {
+  for (const v of (await loadCatalog(CONTENT_DIR, VARS)).flatMap((c) => c.variants)) {
+    for (const s of v.guide) {
+      assert.ok(s.title.length > 0 && s.title.length <= 120, `${v.meta.id} step ${s.n} title`);
+      assert.ok(s.why.length <= 240, `${v.meta.id} step ${s.n} why`);
+    }
+  }
 });
 
 test("every lesson in content/: steps match the Demo's commands and the rendered figures", async () => {

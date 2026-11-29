@@ -20,6 +20,17 @@ export function writeShortcutsOn(storage: Storage | null, on: boolean): void {
   }
 }
 
+/** The page's live state of the switch (main.ts sets it; the guided stage's Space and Shift+R read it). */
+let live = true;
+
+export function singleKeysOn(): boolean {
+  return live;
+}
+
+export function setSingleKeysOn(on: boolean): void {
+  live = on;
+}
+
 /** window.localStorage, or null where even reading the property throws. */
 export function viewerStorage(): Storage | null {
   try {

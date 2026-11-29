@@ -57,23 +57,42 @@ function notRunning(label: string, service: string): SafeHtml {
 </div>`;
 }
 
+/** Låda Glass's chevron-right (icons/chevron-right.svg), drawn inline; Back mirrors it in CSS. */
+const CHEVRON = raw('<svg class="lg-icon stage-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.5 6l6 6-6 6"/></svg>');
+
 /**
- * The guided presentation (client/guide.ts): hidden until opened, one item per Demo fence in order.
- * Plain escaped text and data-* attributes only; the client moves the deck's own figure into a step's
- * slot, so its real buttons are what acts.
+ * The guided stage (client/guide.ts): a full-window stage, hidden until opened. The card holds the
+ * narration (the intro, then one item per Demo fence in order) and an empty box the Victim panel is
+ * laid over (CSS), so one live view shows at a time; the bar holds the section's mode pills, the
+ * count, a small menu and the round Back and Next. Plain escaped text and data-* attributes only; the
+ * client moves the deck's own figure into a step's slot, so its real buttons are what acts.
  */
-function guideView(variant: Variant): SafeHtml {
+function stageView(variant: Variant): SafeHtml {
   const steps = variant.guide;
   const items = steps.map(
     (s) =>
-      html`<li data-guide-step data-n="${s.n}" data-where="${s.where}" data-figure="${s.figure}" data-mode="${s.mode}"${s.botIndex !== undefined ? html` data-bot-index="${s.botIndex}"` : ""}${s.field !== undefined ? html` data-field="${s.field}"` : ""}${s.submit !== undefined ? html` data-submit="${s.submit}"` : ""} hidden>${s.section !== "" ? html`<p class="guide-section">${s.section}</p>` : ""}<p class="guide-caption">${s.caption}</p><div data-guide-slot></div><p class="guide-state" data-guide-state></p></li>`,
+      html`<li data-guide-step data-n="${s.n}" data-where="${s.where}" data-figure="${s.figure}" data-mode="${s.mode}" data-caption="${s.caption}"${s.botIndex !== undefined ? html` data-bot-index="${s.botIndex}"` : ""}${s.field !== undefined ? html` data-field="${s.field}"` : ""}${s.submit !== undefined ? html` data-submit="${s.submit}"` : ""} hidden><p class="stage-kicker guide-perspective"></p>${s.section !== "" ? html`<p class="guide-section">${s.section}</p>` : ""}<h3 class="guide-caption">${s.title}</h3>${s.why !== "" ? html`<p class="guide-why">${s.why}</p>` : ""}<div class="guide-slot" data-guide-slot></div><p class="guide-state" data-guide-state></p></li>`,
   );
-  return html`<section class="guide" id="guide" data-guide aria-labelledby="guide-title" hidden>
-<div class="guide-head"><h2 class="guide-title" id="guide-title">Guided presentation</h2><p class="guide-count" data-guide-count>Step 0 of ${steps.length}</p><button type="button" class="btn btn-quiet" data-guide-exit>Exit</button></div>
-<p class="guide-intro" data-guide-intro>${steps.length} steps from this demo. Each Next runs one, through the same buttons the lesson has.</p>
+  const first = steps[0]?.mode;
+  const pills = variant.meta.modes.map(
+    (m, i) => html`<li class="stage-pill" data-stage-pill="${m}"${m === first ? raw(' aria-current="step"') : ""}><span class="stage-pill-n">${i + 1}</span> <span class="stage-pill-name">${MODE_LABELS[m]}</span></li>`,
+  );
+  return html`<div class="stage" id="guide" data-guide data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>
+<div class="stage-card">
+<section class="stage-narration" aria-label="Narration">
+<div class="stage-intro" data-guide-intro><p class="stage-kicker">Guided presentation</p><h2 class="stage-title" id="stage-title">${variant.meta.title}</h2><p class="stage-lead">${steps.length} steps. Press → to start.</p></div>
 <ol class="guide-steps">${items}</ol>
-<div class="guide-nav"><button type="button" class="btn btn-quiet" data-guide-back>Back</button><button type="button" class="btn" data-guide-next>Next</button><button type="button" class="btn btn-quiet" data-guide-replay>Reset and replay to here</button></div>
 </section>
+<div class="stage-view" data-stage-box><div class="stage-bot" data-stage-bot hidden></div></div>
+</div>
+<nav class="stage-bar" aria-label="Guided presentation">
+<ol class="stage-pills">${pills}</ol>
+<p class="stage-count" data-guide-count>Step 0 / ${steps.length}</p>
+<div class="stage-more"><button type="button" class="stage-menu-button" data-stage-menu aria-expanded="false" aria-controls="stage-menu">More</button>
+<div class="stage-menu" id="stage-menu" hidden><button type="button" class="stage-menu-item" data-guide-replay${keyShortcut("Shift+R")}>Reset and replay to here</button><button type="button" class="stage-menu-item" data-guide-exit>Exit</button></div></div>
+<button type="button" class="stage-round stage-back" data-guide-back aria-label="Back">${CHEVRON}</button><button type="button" class="stage-round stage-next" data-guide-next aria-label="Next">${CHEVRON}</button>
+</nav>
+</div>
 <p class="lg-sr-only" data-guide-live aria-live="polite"></p>`;
 }
 
@@ -119,8 +138,8 @@ export function variantView(d: VariantViewData): SafeHtml {
   const service = d.config.services.find((s) => s.name === meta.target);
   const label = service?.label ?? meta.target;
   const showVictim = step >= 2 && step <= 4;
-  // The guided presentation: Demo step only, with the panes, when the Demo has commands. The client
-  // shows its button only in projector mode's split layout.
+  // The guided stage: Demo step only, with the panes, when the Demo has commands. The client shows
+  // its button only in projector mode.
   const withGuide = step === DEMO_STEP && showVictim && variant.guide.length > 0;
   // C on the Demo step copies the lesson's payload (copy: in the front matter, else the first victim fence).
   const copy = step === DEMO_STEP ? copyFigure(variant) : undefined;
@@ -171,7 +190,7 @@ ${renderMarkdown(current.markdown)}
 </div>
 ${step === DIFF_STEP ? diffView(d.diff) : ""}
 </article>
-${withGuide ? guideView(variant) : ""}
+${withGuide ? stageView(variant) : ""}
 ${showVictim
     ? html`<div class="victim-panel" data-current-mode="${mode}">
 <section class="pane pane-victim" data-theme="light" aria-labelledby="victim-title">

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LAYOUT_KEY, LAYOUTS, readLayout, writeLayout } from "../../presenter/client/pane-layout.ts";
+import { LAYOUT_KEY, LAYOUTS, initPaneLayout, layoutFor, readLayout, revealAttacker, revealVictim, stageLayout, writeLayout } from "../../presenter/client/pane-layout.ts";
 
 const store = (init: Record<string, string> = {}) => {
   const m = new Map(Object.entries(init));
@@ -27,4 +27,39 @@ test("writing stores the layout", () => {
   const s = store();
   writeLayout(s, "victim");
   assert.equal(s.m.get(LAYOUT_KEY), "victim");
+});
+
+test("the stage's layout: its own view while it owns the panel, the remembered one otherwise", () => {
+  assert.equal(layoutFor("victim", "both"), "victim");
+  assert.equal(layoutFor("attacker", "victim"), "attacker");
+  assert.equal(layoutFor(null, "attacker"), "attacker");
+  assert.equal(layoutFor(null, "both"), "both");
+});
+
+test("the stage's layout is never remembered", () => {
+  // A minimal panel: stageLayout only sets data-layout and the layout buttons' state.
+  const panel = { dataset: {} as Record<string, string>, querySelectorAll: () => [], querySelector: () => null };
+  const g = globalThis as { document?: unknown };
+  const before = g.document;
+  g.document = { querySelector: (sel: string) => (sel === ".victim-panel" ? panel : null) };
+  try {
+    const s = store({ [LAYOUT_KEY]: "both" });
+    let writes = 0;
+    const spy = { getItem: s.getItem, setItem: (k: string, v: string) => { writes += 1; s.setItem(k, v); } };
+    initPaneLayout(spy);
+    assert.equal(panel.dataset["layout"], "both");
+    stageLayout("victim");
+    assert.equal(panel.dataset["layout"], "victim");
+    // While the stage owns the panel, Send and Open in Victim don't change it.
+    revealVictim();
+    stageLayout("attacker");
+    revealAttacker();
+    assert.equal(panel.dataset["layout"], "attacker");
+    stageLayout(null);
+    assert.equal(panel.dataset["layout"], "both");
+    assert.equal(s.m.get(LAYOUT_KEY), "both");
+    assert.equal(writes, 0);
+  } finally {
+    g.document = before;
+  }
 });

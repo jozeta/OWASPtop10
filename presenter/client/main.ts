@@ -8,7 +8,7 @@ import { initFrameProgress } from "./frame-progress.ts";
 import { guideOpen, guideStep, initGuide } from "./guide.ts";
 import { initLessonBar, syncLessonBar } from "./lesson-bar.ts";
 import { initReset, requestReset } from "./reset.ts";
-import { readShortcutsOn, viewerStorage, writeShortcutsOn } from "./shortcut-setting.ts";
+import { readShortcutsOn, setSingleKeysOn, singleKeysOn, viewerStorage, writeShortcutsOn } from "./shortcut-setting.ts";
 import { actionFor, shouldHandleShortcut } from "./shortcuts.ts";
 import type { ShortcutAction } from "./shortcuts.ts";
 import { initSeverity } from "./severity.ts";
@@ -53,11 +53,9 @@ function toggleProjector(): boolean {
   return true;
 }
 
-let singleKeys = true;
-
 /** Turns the single-key shortcuts on or off: every switch follows, and aria-keyshortcuts only names live keys. */
 function setSingleKeys(on: boolean, remember: boolean): void {
-  singleKeys = on;
+  setSingleKeysOn(on);
   for (const b of document.querySelectorAll("[data-shortcuts-toggle]")) b.setAttribute("aria-pressed", String(on));
   for (const el of document.querySelectorAll<HTMLElement>("[data-keyshortcuts]")) {
     const k = el.dataset["keyshortcuts"] ?? "";
@@ -71,8 +69,8 @@ function initShortcutsToggle(): void {
   setSingleKeys(readShortcutsOn(viewerStorage()), false);
   for (const b of document.querySelectorAll("[data-shortcuts-toggle]")) {
     b.addEventListener("click", () => {
-      setSingleKeys(!singleKeys, true);
-      announce(singleKeys ? "Single-key shortcuts on" : "Single-key shortcuts off");
+      setSingleKeys(!singleKeysOn(), true);
+      announce(singleKeysOn() ? "Single-key shortcuts on" : "Single-key shortcuts off");
     });
   }
 }
@@ -103,7 +101,7 @@ function run(action: ShortcutAction): boolean {
 function onKey(e: KeyboardEvent): void {
   if (e.defaultPrevented || e.isComposing) return;
   const target = e.target instanceof HTMLElement ? e.target : null;
-  if (!shouldHandleShortcut({ key: e.key, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, target }, { singleKeys })) return;
+  if (!shouldHandleShortcut({ key: e.key, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, target }, { singleKeys: singleKeysOn() })) return;
   // Arrow keys on a focused control (a link in the switch, a button) still move the deck; but
   // Shift+arrow belongs to text selection.
   if (e.shiftKey && e.key.startsWith("Arrow")) return;
@@ -127,5 +125,7 @@ initTrace();
 initTerminalFrame();
 initReset();
 // After initReset: Reset's Escape handler runs first, so Escape on its confirmation doesn't also close the guide.
+// Before onKey: while the stage is open its own keys (Space, Shift+R, Escape) are taken there first,
+// and onKey skips a key the stage took (defaultPrevented), so Shift+R is never also R's Reset.
 initGuide();
 document.addEventListener("keydown", onKey);

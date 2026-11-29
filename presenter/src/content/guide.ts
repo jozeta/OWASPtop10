@@ -21,9 +21,13 @@ export interface GuideStep {
   mode: Mode;
   /** "Naive fix", "The same attack from the attacker box", "" before any label. */
   section: string;
-  /** Plain text. */
+  /** Plain text: the whole caption, for the live region. */
   caption: string;
   captionFrom: "front-matter" | "prose" | "default";
+  /** The stage's title: the caption's first sentence (at most 120 characters). */
+  title: string;
+  /** The stage's why: one or two sentences more (at most 240 characters), or "". */
+  why: string;
   /** victim only: the form control's name. */
   field?: string;
   /** victim only: "default" or a submit button's name. */
@@ -62,6 +66,11 @@ function plain(tokens: readonly Token[] | undefined): string {
 
 const collapse = (s: string) => s.replace(/\s+/g, " ").trim();
 
+/** Sentences end at . ! or ? followed by a space or the end, so a dot inside a file name, an address or code doesn't end one. */
+function sentences(text: string): string[] {
+  return collapse(text).split(/(?<=[.!?])\s+/).filter((x) => x !== "");
+}
+
 /**
  * A caption that fits in `max` characters: the whole text, or the trailing whole sentences that
  * fit (the ones next to the fence), or the start cut on a word boundary with "…".
@@ -69,10 +78,10 @@ const collapse = (s: string) => s.replace(/\s+/g, " ").trim();
 export function shortCaption(text: string, max = CAPTION_MAX): string {
   const t = collapse(text);
   if (t.length <= max) return t;
-  const sentences = t.match(/[^.!?]+(?:[.!?]+|$)/g)?.map((s) => s.trim()).filter((s) => s !== "") ?? [];
+  const all = sentences(t);
   let kept = "";
-  for (let i = sentences.length - 1; i >= 0; i--) {
-    const next = kept === "" ? sentences[i]! : `${sentences[i]!} ${kept}`;
+  for (let i = all.length - 1; i >= 0; i--) {
+    const next = kept === "" ? all[i]! : `${all[i]!} ${kept}`;
     if (next.length > max) break;
     kept = next;
   }
@@ -80,6 +89,20 @@ export function shortCaption(text: string, max = CAPTION_MAX): string {
   const cut = t.slice(0, max - 1);
   const space = cut.lastIndexOf(" ");
   return `${(space > 0 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+export const TITLE_MAX = 120;
+
+/**
+ * The stage's narration of a step: the caption's first sentence is its title, and the why is the
+ * caption's next one or two sentences, or, for a caption from the front matter, the last two of the
+ * paragraph before the fence. "" when there is nothing more to say.
+ */
+export function splitNarration(caption: string, prose: string | null, from: GuideStep["captionFrom"]): { title: string; why: string } {
+  const own = sentences(caption);
+  const title = shortCaption(own[0] ?? "", TITLE_MAX);
+  const more = from === "front-matter" ? (prose === null ? [] : sentences(prose).slice(-2)) : own.slice(1, 3);
+  return { title, why: more.length === 0 ? "" : shortCaption(more.join(" "), CAPTION_MAX) };
 }
 
 interface Found {
@@ -172,6 +195,7 @@ export function guideSteps(variant: Variant, file: string): GuideStep[] {
     if (f.where === "victim" && meta.field === undefined) throw new ContentError(file, `guide-${n}-field: a victim step must name the field it types into`);
     const caption = meta.caption !== undefined ? shortCaption(meta.caption) : f.prose !== null ? shortCaption(f.prose) : DEFAULT_CAPTION[f.where];
     const captionFrom = meta.caption !== undefined ? "front-matter" : f.prose !== null ? "prose" : "default";
+    const { title, why } = splitNarration(caption, f.prose, captionFrom);
     return {
       n,
       where: f.where,
@@ -182,6 +206,8 @@ export function guideSteps(variant: Variant, file: string): GuideStep[] {
       section: f.section,
       caption,
       captionFrom,
+      title,
+      why,
       ...(meta.field !== undefined ? { field: meta.field } : {}),
       ...(meta.submit !== undefined ? { submit: meta.submit } : {}),
     };

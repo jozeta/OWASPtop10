@@ -20,11 +20,17 @@ let chosen = false;
 let pointerOnFrame = false;
 const SELF_FOCUS_WATCH_MS = 5000;
 
+// The page's control that last had focus before the frame took it: the guided stage reconnects the
+// terminal on every attacker step, and its self-focus must not move the presenter off Next or the menu.
+let lastOnPage: HTMLElement | null = null;
+
 /** Takes focus back from the frame to the page, unless the presenter chose the terminal. */
 function keepFocusOnPage(): void {
   if (!frame || chosen || document.activeElement !== frame) return;
   frame.blur();
-  if (document.activeElement === frame) document.querySelector<HTMLElement>("main")?.focus({ preventScroll: true });
+  const back = lastOnPage && lastOnPage.isConnected && lastOnPage.checkVisibility() ? lastOnPage : null;
+  if (back && (document.activeElement === frame || document.activeElement === document.body)) back.focus({ preventScroll: true });
+  else if (document.activeElement === frame) document.querySelector<HTMLElement>("main")?.focus({ preventScroll: true });
 }
 
 /** "Go to the terminal": reconnects the frame so the terminal takes keyboard focus. False when the page has none. */
@@ -46,6 +52,9 @@ export function initTerminalFrame(): void {
   if (!f || !src) return;
   frame = f;
   loading = document.querySelector<HTMLElement>("[data-terminal-loading]");
+  document.addEventListener("focusin", (e) => {
+    if (e.target instanceof HTMLElement && e.target !== f && e.target !== document.body) lastOnPage = e.target;
+  });
   // The terminal focuses itself a moment after "load" (when its connection opens). That only blurs
   // this window when the window had focus, so for a few seconds after each load the page also checks.
   let watch = 0;

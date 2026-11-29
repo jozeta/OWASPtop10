@@ -5,9 +5,14 @@
 // report a near-zero size, and the shared tmux window follows the smallest client (attacker/tmux.conf),
 // so every other open terminal would shrink with it. Showing the pane again reconnects (same shell).
 // "Attacker only" keeps the Victim pane's head, so the mode switch stays in view.
+//
+// The guided stage borrows the same layouts to show one view at a time (stageLayout): while it owns
+// the panel nothing is remembered, and Send or Open in Victim don't widen it to both; when it lets go,
+// the viewer's own layout comes back.
 
 export const LAYOUTS = ["both", "victim", "attacker"] as const;
 export type Layout = (typeof LAYOUTS)[number];
+export type StageLayout = "victim" | "attacker" | null;
 export const LAYOUT_KEY = "owasptop10.layout";
 
 interface KeyValueStore {
@@ -34,7 +39,14 @@ export function writeLayout(storage: KeyValueStore | null, layout: Layout): void
   }
 }
 
+/** The layout to show: the stage's view while it owns the panel, else the viewer's remembered one. */
+export function layoutFor(stage: StageLayout, remembered: Layout): Layout {
+  return stage ?? remembered;
+}
+
 let store: KeyValueStore | null = null;
+/** True while the guided stage owns the panel's layout. */
+let staged = false;
 
 function apply(panel: HTMLElement, layout: Layout): void {
   panel.dataset["layout"] = layout;
@@ -59,14 +71,26 @@ function setLayout(layout: Layout): void {
   writeLayout(store, layout);
 }
 
+/**
+ * The guided stage's view ("victim" or "attacker"), applied without remembering it; null gives the
+ * panel back: the viewer's remembered layout is applied again and the stage no longer owns it.
+ */
+export function stageLayout(view: StageLayout): void {
+  staged = view !== null;
+  const panel = document.querySelector<HTMLElement>(".victim-panel");
+  if (panel) apply(panel, layoutFor(view, readLayout(store)));
+}
+
 /** Send typed something into the terminal: make sure the Attacker pane is in view. */
 export function revealAttacker(): void {
+  if (staged) return;
   const panel = document.querySelector<HTMLElement>(".victim-panel");
   if (panel?.dataset["layout"] === "victim") setLayout("both");
 }
 
 /** Open in Victim loaded a link: make sure the Victim pane is in view. */
 export function revealVictim(): void {
+  if (staged) return;
   const panel = document.querySelector<HTMLElement>(".victim-panel");
   if (panel?.dataset["layout"] === "attacker") setLayout("both");
 }
@@ -79,6 +103,6 @@ export function initPaneLayout(storage: KeyValueStore | null): void {
   panel.querySelector("[data-pane-layout]")?.addEventListener("click", (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>("button[data-layout]");
     const layout = b?.dataset["layout"];
-    if (isLayout(layout)) setLayout(layout);
+    if (isLayout(layout) && !staged) setLayout(layout);
   });
 }

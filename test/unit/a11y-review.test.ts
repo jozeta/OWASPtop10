@@ -200,7 +200,10 @@ test("A10: Victim, Attacker and Trace are sibling regions with h2 headings", asy
   assert.match(panel, /<section class="pane pane-victim" data-theme="light"/);
   assert.match(panel, /<\/h2>\s*<p class="victim-address"><span class="lg-sr-only">Address: <\/span><span class="address-url"><span class="address-text" data-victim-address>http:\/\/127\.0\.0\.1:\d+\/v\/sqli-auth-bypass\/vulnerable\/login<\/span><\/span><\/p>/);
   for (const id of ["victim-title", "attacker-title", "trace-title"]) assert.match(body, new RegExp(`<h2 class="[^"]+" id="${id}">`), id);
-  assert.doesNotMatch(body, /<h3/);
+  // The only h3s are the guided stage's step titles, under its own h2.
+  const stage = body.slice(body.indexOf('<div class="stage" id="guide"'), body.indexOf("data-guide-live"));
+  assert.doesNotMatch(body.replace(stage, ""), /<h3/);
+  assert.ok(stage.indexOf('<h2 class="stage-title" id="stage-title">') < stage.indexOf("<h3"));
 });
 
 test("A11: Reset, Projector and the mode switch expose their shortcuts", async () => {

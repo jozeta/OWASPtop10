@@ -146,7 +146,7 @@ test("a Demo step with victim fences renders Open in Victim and Run, with no inl
   }
 });
 
-test("the Demo step carries the guide: one hidden item per fence, in order, with kind, figure and mode", async () => {
+test("the Demo step carries the stage: one hidden item per fence, in order, with kind, figure and mode", async () => {
   const { body } = await get(srv.base, "/v/sqli-auth-bypass?step=2");
   const items = [...body.matchAll(/<li data-guide-step data-n="(\d+)" data-where="([^"]+)" data-figure="(\d+)" data-mode="([a-z]+)"/g)].map((m) => m.slice(1));
   assert.deepEqual(items, [
@@ -154,22 +154,30 @@ test("the Demo step carries the guide: one hidden item per fence, in order, with
     ["2", "attacker-terminal", "1", "vulnerable"],
   ]);
   assert.match(body, /<button type="button" class="btn guide-start" data-guide-start aria-controls="guide" aria-expanded="false">Guided presentation<\/button>/);
-  assert.match(body, /<section class="guide" id="guide" data-guide aria-labelledby="guide-title" hidden>/);
-  assert.match(body, /<h2 class="guide-title" id="guide-title">Guided presentation<\/h2>/);
-  assert.match(body, /<p class="guide-count" data-guide-count>Step 0 of 2<\/p>/);
-  assert.match(body, /<p class="guide-intro" data-guide-intro>2 steps from this demo\. Each Next runs one, through the same buttons the lesson has\.<\/p>/);
-  for (const name of ["data-guide-exit", "data-guide-back", "data-guide-next", "data-guide-replay"]) assert.match(body, new RegExp(`<button type="button" class="btn[^"]*" ${name}>`), name);
+  assert.match(body, /<div class="stage" id="guide" data-guide data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>/);
+  assert.match(body, /<div class="stage-intro" data-guide-intro><p class="stage-kicker">Guided presentation<\/p><h2 class="stage-title" id="stage-title">Logging in without a password<\/h2><p class="stage-lead">2 steps\. Press → to start\.<\/p><\/div>/);
+  assert.match(body, /<div class="stage-view" data-stage-box><div class="stage-bot" data-stage-bot hidden><\/div><\/div>/);
+  assert.match(body, /<nav class="stage-bar" aria-label="Guided presentation">/);
+  assert.match(body, /<p class="stage-count" data-guide-count>Step 0 \/ 2<\/p>/);
+  const pills = [...body.matchAll(/<li class="stage-pill" data-stage-pill="([a-z]+)"( aria-current="step")?><span class="stage-pill-n">(\d)<\/span> <span class="stage-pill-name">([^<]+)<\/span><\/li>/g)].map((m) => [m[1], m[2] !== undefined, m[3], m[4]]);
+  assert.deepEqual(pills, [["vulnerable", true, "1", "Vulnerable"], ["naive", false, "2", "Naive fix"], ["fixed", false, "3", "Fixed"]]);
+  assert.match(body, /<button type="button" class="stage-menu-button" data-stage-menu aria-expanded="false" aria-controls="stage-menu">More<\/button>\s*<div class="stage-menu" id="stage-menu" hidden>/);
+  assert.match(body, /<button type="button" class="stage-menu-item" data-guide-replay aria-keyshortcuts="Shift\+R" data-keyshortcuts="Shift\+R">Reset and replay to here<\/button><button type="button" class="stage-menu-item" data-guide-exit>Exit<\/button>/);
+  assert.match(body, /<button type="button" class="stage-round stage-back" data-guide-back aria-label="Back"><svg class="lg-icon stage-arrow"[^>]*aria-hidden="true"/);
+  assert.match(body, /<button type="button" class="stage-round stage-next" data-guide-next aria-label="Next"><svg class="lg-icon stage-arrow"[^>]*aria-hidden="true"/);
   assert.match(body, /<p class="lg-sr-only" data-guide-live aria-live="polite"><\/p>/);
   assert.match(body, /<div class="guide-pointer" data-guide-pointer aria-hidden="true" hidden><span class="guide-pointer-bubble"><\/span><\/div>/);
-  // The caption is escaped text; the step without a front-matter caption uses its prose or default.
-  assert.match(body, /<p class="guide-caption">&lt;b&gt;bold&lt;\/b&gt; &amp; co<\/p>/);
-  assert.match(body, /<div data-guide-slot><\/div><p class="guide-state" data-guide-state><\/p>/);
+  // The title and the why are escaped text; the whole caption stays for the live region.
+  assert.match(body, /data-caption="&lt;b&gt;bold&lt;\/b&gt; &amp; co"/);
+  assert.match(body, /<p class="stage-kicker guide-perspective"><\/p><h3 class="guide-caption">&lt;b&gt;bold&lt;\/b&gt; &amp; co<\/h3><p class="guide-why">Log in as the admin without knowing the password\.<\/p>/);
+  assert.match(body, /<div class="guide-slot" data-guide-slot><\/div><p class="guide-state" data-guide-state><\/p>/);
   assert.ok(!/<script(?![^>]*\bsrc=)/.test(body), "no inline scripts");
-  // The guide sits after the deck, inside the left column's lesson body.
+  // The stage sits after the deck, before the Victim panel it lays over the card.
   assert.ok(body.indexOf("data-deck") < body.indexOf('id="guide"'));
-  // The live region is outside the section the guide hides, so the outcome is still announced around Exit.
-  const guide = body.slice(body.indexOf('<section class="guide"'), body.indexOf("</section>", body.indexOf('<section class="guide"')));
-  assert.doesNotMatch(guide, /data-guide-live/);
+  assert.ok(body.indexOf('id="guide"') < body.indexOf('<div class="victim-panel"'));
+  // The live region is outside the stage it hides, so the outcome is still announced around Exit.
+  const stage = body.slice(body.indexOf('<div class="stage"'), body.indexOf("data-guide-live"));
+  assert.ok(stage.includes("stage-bar"));
 });
 
 test("the Demo's deck names the payload figure C copies (the first victim fence by default)", async () => {

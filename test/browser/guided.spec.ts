@@ -189,7 +189,7 @@ async function holdSend(page: Page): Promise<{ caught: Promise<void>; release: (
 
 async function expectClosedClean(page: Page, before: (string | null)[]): Promise<void> {
   await expect(page.locator("#guide")).toBeHidden();
-  expect(await page.locator("[data-deck] figure.cmd").evaluateAll((fs) => fs.map((f) => f.textContent))).toEqual(before);
+  expect(await page.locator("[data-deck] figure.cmd code").evaluateAll((fs) => fs.map((f) => f.textContent))).toEqual(before);
   await expect(page.locator("[data-guide-home]")).toHaveCount(0);
   await expect(page.locator("[data-guide-pointer]")).toBeHidden();
 }
@@ -205,7 +205,7 @@ async function expectReopensClean(page: Page, total: number): Promise<void> {
 test("Exit in the middle of a Send: the deck is whole, no pointer, nothing further, and a reopen starts clean", async ({ page }) => {
   await projector(page);
   await page.goto(LESSON);
-  const before = await page.locator("[data-deck] figure.cmd").evaluateAll((fs) => fs.map((f) => f.textContent));
+  const before = await page.locator("[data-deck] figure.cmd code").evaluateAll((fs) => fs.map((f) => f.textContent));
   await page.getByRole("button", { name: "Guided presentation" }).click();
   await step(page);
   await step(page);
@@ -229,7 +229,7 @@ test("Escape in the middle of typing: the page stops typing and never submits, s
   await projector(page);
   await page.goto("/v/xss-cookie-theft?step=2");
   await expect(page.locator("html")).toHaveAttribute("data-lesson-bar", "split");
-  const before = await page.locator("[data-deck] figure.cmd").evaluateAll((fs) => fs.map((f) => f.textContent));
+  const before = await page.locator("[data-deck] figure.cmd code").evaluateAll((fs) => fs.map((f) => f.textContent));
   const rows = await page.locator("ol[data-trace] li").count();
   const message = page.frameLocator("iframe[data-victim]").locator('[name="message"]');
   const full = (await page.locator("[data-deck] figure.cmd code").first().textContent())!.replace(/\n+$/, "");
@@ -243,7 +243,7 @@ test("Escape in the middle of typing: the page stops typing and never submits, s
   await page.waitForTimeout(3500);
   await expectClosedClean(page, before);
   expect((await message.inputValue()).length, "no further keys").toBeLessThanOrEqual(typed + 2);
-  await expect(page.frameLocator("iframe[data-victim]").locator("main [role=status]")).not.toContainText(/Thanks/);
+  await expect(page.frameLocator("iframe[data-victim]").locator("body")).not.toContainText(/Thanks, we have your message/);
   await expect(page.locator("ol[data-trace] li")).toHaveCount(rows);
   await expectReopensClean(page, await page.locator("li[data-guide-step]").count());
 });
@@ -253,7 +253,7 @@ test("Exit in the middle of a replay: the replay stops there and no later step r
   await resetTarget("path-traversal");
   await projector(page);
   await page.goto(LESSON);
-  const before = await page.locator("[data-deck] figure.cmd").evaluateAll((fs) => fs.map((f) => f.textContent));
+  const before = await page.locator("[data-deck] figure.cmd code").evaluateAll((fs) => fs.map((f) => f.textContent));
   await page.getByRole("button", { name: "Guided presentation" }).click();
   await page.route("**/api/terminal/send", (r) => r.fulfill({ status: 204, body: "" }));
   for (let i = 0; i < 5; i++) await step(page);

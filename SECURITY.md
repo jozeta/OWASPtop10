@@ -355,7 +355,11 @@ checks both a listener on the test machine and one in the Docker host's network 
   origin with `Path=/` on `127.0.0.1`, and cookies ignore ports, so the browser also sends it to the shop,
   the portal, the intranet and the collector, and a vulnerable target could log it. It is `HttpOnly`, so no
   XSS lesson's script reads it, and it opens only a demo mailbox whose password the lessons publish.
-  Accepted; giving each service its own host name (backlog) would end it.
+  The other direction holds too: cookies ignore ports, so a page on the collector can toss a
+  `nordvik_mail_session` (one the attacker box got by signing in to a mailbox) onto `127.0.0.1` with
+  `Path=/`, and the Victim pane then opens a mailbox of the attacker's choosing (session fixation into the
+  mail). Low impact: only the five demo mailboxes exist, and their passwords are public. Accepted; giving
+  each service its own host name (backlog) would end both.
 - **The gopher lesson can write any Redis key (A10 `ssrf-gopher-redis`, Vulnerable and Naive).** The ACL
   allows `SET` and `DEL` on every key, so a payload can put a service notice on another lesson's page
   (Fixed included) or change the seeded `ops:*` keys. Lesson integrity only, inside one `tmpfs`

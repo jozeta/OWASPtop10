@@ -477,7 +477,7 @@ Settings are environment variables, read by `docker compose`. Set them in your s
 | `INTRANET_PORT` | `8083` | Host port of the Nordvik intranet. The victim bot and the attacker's session-fixation pages use it too (they send Henrik back to the intranet on this port), so change it only through this setting. |
 | `TERMINAL_PORT` | `8090` | Host port of the attacker's web terminal (shown in the Attacker pane). |
 | `COLLECTOR_PORT` | `8091` | Host port of the attacker's collector (its Loot page: `http://127.0.0.1:8091`), where the XSS lessons' payloads send what they steal. Add `COLLECTOR_PORT=8091` to `.env.example` by hand. |
-| `MAIL_PORT` | `8092` | Host port of Fjordpost Mail, the customers' mailboxes (`http://127.0.0.1:8092`), which a lesson's `victim-mail` fence opens in the Victim pane. Only the presenter may frame it; the attacker box reads it directly. Add `MAIL_PORT=8092` to `.env.example` by hand. |
+| `MAIL_PORT` | `8092` | Host port of Fjordpost Mail, the customers' mailboxes (`http://127.0.0.1:8092`), which a lesson's `victim-mail` fence opens in the Victim pane. Only the presenter may frame it; the attacker box reads it directly. Default 8092 (compose and config default; `.env.example` may list it). |
 | `COMPOSE_PROJECT_NAME` | `owasptop10` | The Compose project name (also set by `docker compose -p`). The resetter only restarts resettable containers of this project. |
 | `DOCKER_SOCKET_GID` | `0` | The Docker socket's group id, added to the resetter's non-root user so it can restart demo containers. Docker Desktop's socket is `root:root`, hence `0`. On a Linux host, set it to the socket's group (see below). |
 

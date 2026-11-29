@@ -88,7 +88,7 @@ export const inboxPage = (presenterOrigin: string, address: string, messages: Me
     presenterOrigin,
     "Inbox",
     html`<form method="post" action="logout" autocomplete="off" class="who"><span>${address}</span><button type="submit" class="secondary">Sign out</button></form>`,
-    html`<h1>Inbox</h1>
+    html`<h1 class="visually-hidden">Inbox</h1>
 ${
   messages.length
     ? html`<ol class="messages">${messages.map(

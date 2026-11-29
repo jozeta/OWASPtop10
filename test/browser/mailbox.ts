@@ -10,9 +10,13 @@ import { MAILBOXES } from "../../mail/src/mailboxes.ts";
 const ADDRESS = "lars.holm@nordvik.example";
 const LESSON = "/v/predictable-reset-token?step=2";
 
+/** The portal's reset-link mail, word for word (predictable-reset-token's reset-link.ts), with a 32-hex token. */
+const RESET_LINK = `http://127.0.0.1:8082/v/predictable-reset-token/vulnerable/reset/choose?token=${"0123456789abcdef".repeat(2)}`;
+const RESET_TEXT = `Someone asked to reset the password of lars.holm. To choose a new one, open ${RESET_LINK} within 15 minutes. If it was not you, ignore this email.`;
+
 /** Posts one message from inside the portal's container (10.68.0.12, the only allowed sender). */
-async function portalMails(subject: string): Promise<void> {
-  const body = JSON.stringify({ from: "no-reply@nordvik.example", to: ADDRESS, subject, text: `Your sign-in code is 123456.\nhttp://127.0.0.1:8082/app/login` });
+async function portalMails(subject: string, text = "Your sign-in code is 123456. It is valid for 10 minutes."): Promise<void> {
+  const body = JSON.stringify({ from: "no-reply@nordvik.example", to: ADDRESS, subject, text });
   const r = await compose(
     "exec", "-T", "portal", "node", "-e",
     `fetch("http://10.68.0.15:8025/api/messages",{method:"POST",headers:{"content-type":"application/json"},body:${JSON.stringify(body)},signal:AbortSignal.timeout(5000)}).then(r=>process.exit(r.status===202?0:1),()=>process.exit(1))`,
@@ -52,8 +56,9 @@ async function addMailFigure(page: Page, address: string): Promise<void> {
  * portal's ten newest messages, the address bar follows, and each page fits the pane.
  */
 export async function openMailboxInVictim(page: Page, size: { width: number; height: number }): Promise<void> {
-  const subjects = Array.from({ length: 10 }, (_, i) => `Sign-in code ${i + 1} ${crypto.randomUUID().slice(0, 8)}`);
-  for (const s of subjects) await portalMails(s);
+  // Nine older messages, then the newest: the reset link, the one a lesson needs to see.
+  const subjects = Array.from({ length: 10 }, (_, i) => (i === 9 ? `Reset your Nordvik password ${crypto.randomUUID().slice(0, 8)}` : `Your Nordvik sign-in code ${i + 1} ${crypto.randomUUID().slice(0, 8)}`));
+  for (const [i, s] of subjects.entries()) await portalMails(s, i === 9 ? RESET_TEXT : undefined);
   await page.setViewportSize(size);
   await page.goto(LESSON);
   await page.evaluate(() => window.scrollTo(0, document.querySelector(".victim-panel")!.getBoundingClientRect().top + window.scrollY - 16));
@@ -77,6 +82,17 @@ export async function openMailboxInVictim(page: Page, size: { width: number; hei
   // The newest ten, newest first.
   await expect(frame.locator(".messages h2")).toHaveText([...subjects].reverse());
   expect(await overflow(), "the inbox with ten messages fits the pane").toBeLessThanOrEqual(0);
+  // The newest message's reset link is on screen as the inbox opens: inside the frame and inside the
+  // list's visible box, with no scrolling of the list either.
+  const link = frame.locator(".messages li").first().locator(`a[href="${RESET_LINK}"]`);
+  await expect(link).toBeVisible();
+  const seen = await link.evaluate((a) => {
+    const r = a.getBoundingClientRect();
+    const list = a.closest(".messages")!;
+    const l = list.getBoundingClientRect();
+    return { list: list.scrollTop, inFrame: r.top >= 0 && r.bottom <= document.documentElement.clientHeight, inList: r.top >= l.top && r.bottom <= l.bottom };
+  });
+  expect(seen, "the newest reset link is visible without scrolling").toEqual({ list: 0, inFrame: true, inList: true });
 
   // A second Open in Victim, now signed in: straight to the inbox.
   await page.locator("button[data-test-mail]").click();

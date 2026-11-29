@@ -169,39 +169,6 @@ test("fixed: no state, no match in the sweep, and Erik's real 22-character link 
   for (const t of [...anna, erik]) assert.ok(keys.includes(hash(t)), "the table holds the token's SHA-256");
   assert.ok(!keys.includes(erik) && !anna.some((t) => keys.includes(t)), "only the hashes are kept");
   const started = Date.now();
-  const sweep = await attacker(FFUF("naive"));
-  const ms = Date.now() - started;
-  assert.ok(ms < 90_000, `the sweep took ${ms} ms`);
-  assert.equal(sweep.code, 0, sweep.err);
-  assert.match(sweep.out, new RegExp(`^Stashed the share link share/${erik} for ${ID}/naive`));
-  assert.ok((await land("naive", erik)).includes(ERIK_SHARED));
-  await trace.next((e) => e["kind"] === "note" && e["detail"] === `share link opened: ${erik} → NV-2021-0187`, 15_000);
-  // ffuf on its own: Erik's is the only page that names him (Anna's five are hers).
-  const plain = await attacker(SWEEP("naive"));
-  assert.deepEqual(plain.out.split("\n"), [erik]);
-});
-
-test("fixed: no state, no match in the sweep, and Erik's real 22-character link opens his invoice; the table holds only its SHA-256", { timeout: 300_000 }, async () => {
-  const trace = await traceCursor(ID, "portal", "fixed");
-  const run = await attacker(`${SHARES("fixed")} && /opt/tools/v8-random.py $T`);
-  assert.equal(run.code, 1);
-  const anna = tokensOf(run.out);
-  assert.equal(anna.length, 5, run.out);
-  for (const t of anna) assert.match(t, /^[A-Za-z0-9_-]{22}$/);
-  assert.equal(run.out.split("\n").at(-1), "no state found");
-  await erikShares("fixed", 2);
-  const notes = await sharedTokens(trace, "randomBytes(16)", 6);
-  assert.deepEqual(notes.slice(0, 5), anna);
-  const erik = notes[5]!;
-  assert.match(erik, /^[A-Za-z0-9_-]{22}$/);
-  // The legitimate flow: the accountant opens Erik's link.
-  const opened = await getPage(`${a02Base(ID, "fixed")}share/${erik}`);
-  assert.equal(opened.status, 200);
-  assert.ok(opened.text.includes(ERIK_SHARED));
-  await trace.next((e) => e["kind"] === "note" && e["detail"] === `share link opened: ${erik} → NV-2021-0187`);
-  const keys = (await portalSql(`SELECT token_key FROM share_links WHERE scope = '${ID}/fixed' ORDER BY created`)).trim().split("\n").map((k) => k.trim());
-  assert.deepEqual(keys.sort(), [...anna, erik].map((t) => createHash("sha256").update(t).digest("hex")).sort(), "only the hashes are kept");
-  const started = Date.now();
   const sweep = await attacker(FFUF("fixed"));
   assert.ok(Date.now() - started < 90_000);
   assert.equal(sweep.code, 1);

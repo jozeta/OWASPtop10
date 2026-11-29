@@ -627,7 +627,9 @@ test("localstorage: every help-link payload of the lesson, run against Fixed, re
  * cipher's ECB shape (`ecb-blocks.py split` and `join`) and John runs are left out: they cannot apply to Fixed.
  */
 async function lessonFencesAtFixed(lesson: string, id: string): Promise<Array<{ fence: string; value: string; status: number; location: string; text: string }>> {
-  const all = (await demoFences(lesson)).map((f) => f.replaceAll(`${id}/vulnerable`, `${id}/fixed`).replaceAll(`${id}/naive`, `${id}/fixed`));
+  // Fixed refuses a portal POST with no Origin, so a fence that was written for Vulnerable or Naive gets the portal's own, as the lesson's Fixed fence has.
+  const withOrigin = (f: string) => (f.includes("Origin:") ? f : f.replaceAll(` http://10.68.0.12:3000/v/${id}/fixed/preferences`, ` -H 'Origin: http://127.0.0.1:8082' http://10.68.0.12:3000/v/${id}/fixed/preferences`));
+  const all = (await demoFences(lesson)).map((f) => withOrigin(f.replaceAll(`${id}/vulnerable`, `${id}/fixed`).replaceAll(`${id}/naive`, `${id}/fixed`)));
   const runnable = all.filter((f) => !/ecb-blocks\.py (split|join)|OMP_NUM_THREADS/.test(f));
   const out = [];
   for (const [i, fence] of runnable.entries()) {

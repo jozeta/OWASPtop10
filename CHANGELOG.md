@@ -4,6 +4,11 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A10 Server-Side Request Forgery, first lesson: `ssrf-link-preview`** (`content/A10/internal-services/`).
+  A link pasted into a portal message is previewed by the fetch worker from inside Nordvik's network, so
+  `http://admin.nordvik.internal/` previews the Ops console and its deploy token; naive refuses `.internal`
+  names and a trailing dot gets past it; fixed allows two sites through `safe-fetch.ts`, the shared hop loop
+  for every later Fixed mode. The Messages page puts the preview card beside the form so it fits the Victim pane.
 - **A07 Identification and Authentication Failures: 11 lessons**, each with Vulnerable, Naive fix and
   Fixed modes and its stack and browser tests. On the intranet's staff single sign-on: `brute-force-hydra`
   (`hydra` guesses a staff password; the naive limit trusts `X-Forwarded-For`), `password-spraying` (one

@@ -29,8 +29,9 @@ const post = (base: string, path: string, body: string, type = "application/json
   fetch(`${base}${path}`, { method: "POST", headers: { "content-type": type }, body });
 const ok = JSON.stringify({ feature: "preview", url: "http://www.fjallgear.example/", customer: "anna" });
 
-test("the registry starts empty", () => {
-  assert.deepEqual(Object.keys(VARIANTS), []);
+test("the registry holds the variants built so far, each with its three modes", () => {
+  assert.deepEqual(Object.keys(VARIANTS), ["ssrf-link-preview"]);
+  for (const handlers of Object.values(VARIANTS)) assert.deepEqual(Object.keys(handlers).sort(), ["fixed", "naive", "vulnerable"]);
 });
 
 test("a client fetch reaches the mode's handler with variant and mode from the path", async () => {

@@ -15,6 +15,17 @@ All notable changes to OWASPtop10 are listed here, newest first.
   their forms' other required fields, user-enum-messages a link to *Forgot your password?*, and every A10 lesson a
   sign-in at the start of Naive fix and Fixed (each mode has its own sessions).
 
+- **Guided presentation.** In projector mode, a lesson's Demo step has a *Guided presentation* button: Next runs
+  one Demo command at a time through the lesson's own controls while a pointer shows which control it uses, Back
+  shows the previous step without undoing anything, and *Reset and replay to here* resets the lab and replays the
+  steps before the shown one. A `victim` step types its text into the named field of the page in the Victim pane
+  (`nordvik:fill` in `frame.js`, accepted only from the presenter's exact origin and only into that field), so a
+  whole Demo runs without a manual paste. Every lesson's `victim` fences name their field
+  (`guide-<n>-field`, `guide-<n>-submit`, checked when the presenter starts); sqli-auth-bypass, sqli-second-order,
+  nosqli-login-bypass, xss-stored, xss-filter-bypass and the two user-enumeration lessons gained the fences for
+  their forms' other required fields, user-enum-messages a link to *Forgot your password?*, and every A10 lesson a
+  sign-in at the start of Naive fix and Fixed (each mode has its own sessions).
+
 - **Micro-animations**, short (120 to 300 ms) and decorative: the action always happens at once, and all of
   them are off under reduced motion. The home page's category cards and a category's lesson rows rise in once,
   one after another; a live card's icon lifts and a lesson row's title leans in on hover and keyboard focus;

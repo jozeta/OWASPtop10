@@ -118,6 +118,19 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   Micro-animations are CSS in app.css's "motion" section (transform/opacity, 120 to 300 ms, decoration on
   an action that already happened, off under reduced motion; `test/browser/motion.spec.ts`); `flashLabel`'s
   outcome (`ok`, `fail`, `info`) picks the tick or the shake; `client/frame-progress.ts` is the Victim pane's loading bar.
+  The guided presentation (projector mode's split layout, the Demo step): `src/content/guide.ts` builds
+  `Variant.guide` (one step per Demo fence, in figure order, with its section's mode and a caption) at
+  load; `views/variant.ts` renders it hidden (`#guide`, `li[data-guide-step]`); `client/guide.ts` moves the
+  step's real `figure.cmd` into the card and calls the controls' own functions (`sendFigure`,
+  `openLinkFigure`, `openAttackerFigure`, `runFigure`, `setMode`), `client/guide-state.ts` and
+  `client/guide-plan.ts` are the pure state machine and pointer plan, `client/guide-pointer.ts` the
+  decorative pointer, `client/victim-fill.ts` the typing. **Back undoes nothing** (a done step is never run
+  twice); **"Reset and replay to here"** uses the existing Reset (`presenter:reset` event) and replays the
+  steps before the shown one. `test/browser/guided.spec.ts`.
+  `nordvik:fill` is the one message that changes a target page: `frame.js` (byte-identical in
+  `targets/shop/src/public/`, `targets/portal/src/public/`, `targets/intranet/www/static/` and
+  `attacker/pages/`; `test/unit/attacker-pages.test.ts` checks the four copies) accepts it only from the
+  parent at the page's `data-presenter-origin` and fills only the named text field (SECURITY.md).
 - `packages/trace/`: the trace event types, validation and the fire-and-forget client targets use.
 - `targets/<system>/`: Nordvik. `shop` (Express + MySQL, `db/init.sql` seed, and MongoDB `mongo` for the club, `db/club-init.js`),
   `portal` (Express + Postgres; shared plumbing in `account.ts`, `session.ts`, `views.ts`, `trace.ts`),
@@ -160,7 +173,15 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `severity_reason` (the stars' label on the category page and the lesson header; every new lesson needs both),
   `cheatsheet`, `source`, and an
   optional integer `order:` that sorts the variants of a category: A03 uses 10, 20, 30 … in teaching
-  order, and variants without one come last) and exactly
+  order, and variants without one come last; the guided presentation's keys, by guide step *n* (the
+  *n*-th command fence of the Demo, counted from 1): `guide-<n>-field: <name>` (**required for every
+  `victim` fence**: the form control it types into, `^[A-Za-z][\w-]{0,40}$`, which must exist in the
+  lesson's target or the attacker's pages), `guide-<n>-submit: default | <button name>` (optional: press
+  the form's button after typing), `guide-<n>: <one line>` (optional caption; otherwise the paragraph
+  before the fence, or a default). A key on a step that isn't `victim`, an *n* past the Demo, `guide-0`,
+  an empty value or a malformed `guide…` key is a ContentError; a `victim` fence is at most 4096
+  characters. Write a sign-in or a navigation as its own fences where a walk needs it (each mode has its
+  own sessions, so a section in another mode that types into a signed-in page starts with a sign-in) and exactly
   five steps `## What`, `## Demo`, `## Why`, `## Fix`, `## Recap`. `modes` must include
   `vulnerable` and `fixed`. Commands go in fences (indented up to three spaces; the info string's
   first word counts) tagged `victim`, `victim-link` (a relative path under the mode, one line; gets

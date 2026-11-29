@@ -78,6 +78,16 @@ Only the latest version on the `main` branch receives security fixes.
   the targets their own host names (`*.nordvik.localhost`) is decided before the lessons that steal
   cookies with XSS.
 - Lesson content (`content/**`) is trusted: it comes from this repository only.
+- **One message changes a page in the Victim pane: `nordvik:fill`** (the guided presentation types a
+  lesson's payload). `frame.js`, the same file in the shop, the portal, the intranet and the attacker's
+  pages, accepts it only from `window.parent` with `event.origin` equal to the page's
+  `data-presenter-origin`, and fills only the visible, enabled, editable text field the message names,
+  looked up with `getElementsByName` (never a selector, never script), with a value of at most 4096
+  characters; a `submit` presses that field's own form's button with `requestSubmit`, so the form's own
+  checks run. Its answers (`nordvik:filling`, `nordvik:filled`, `nordvik:fill-refused` with one fixed
+  reason) are untrusted on the presenter side: they are accepted only from that frame and its current
+  origin, checked for shape and id, and the presenter shows its own sentence, never text from the frame.
+  The presenter posts with the frame's exact current origin as `targetOrigin`, never `"*"`.
 
 ### Trust boundaries
 

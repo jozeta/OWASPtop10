@@ -158,6 +158,13 @@ These are about the portal's password-reset feature.
   - The hero lines as block spans, to match the mockup's rhythm.
   - The last row of the category grid comes out ragged.
   - The "where it runs" labels are CSS `content`. Move them into the markup.
+  - Projector mode at 1024×768: the Victim frame is too short for the portal's sign-in form, which is
+    cut off (the layout is checked at 1280×800 and 1920×950 only).
+- **Guided presentation:**
+  - A fill into the collector's own pages (the phishing look-alike) is unit-tested (the four `frame.js`
+    copies are identical) but no lesson's walk types into one yet, so no browser test does.
+  - A step that needs a checkbox (session-logout's *Keep me signed in*) is typed but not submitted: the
+    presenter ticks the box and signs in.
 
 ## Content parsing and rendering
 

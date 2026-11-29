@@ -85,7 +85,7 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/projector.png" alt="Projector mode on the IDOR lesson: the lesson title, category, CWE and cheat sheet links in the thin top bar beside the brand; the Victim pane, Attacker terminal, trace strip and Reset fixed on the right from the bar down; the Demo step's text on the left"><br>Projector mode: the lesson's header sits in the top bar, the Victim and Attacker column is fixed on the right, and only the lesson text scrolls.</td>
-    <td width="50%"></td>
+    <td width="50%"><img src="docs/screenshots/guided.png" alt="The guided presentation on the SQL injection login lesson: step 2 of 6, Vulnerable, the caption then x (any password) as the password, and sign in, the real command figure, Done, and Back, Next and Reset and replay to here; on the right the Victim pane shows the shop's back office, Welcome back, admin, with the pointer and its Submit bubble over it"><br>The guided presentation: Next typed the password into the Victim pane and signed in; the pointer shows the control it used, and the trace strip has the query.</td>
   </tr>
 </table>
 
@@ -606,6 +606,31 @@ Steps without the Victim pane (What and Recap) keep the bar, and the lesson scro
 900 px, and with projector mode off, the lesson keeps its usual layout: the header above the steps,
 and the panes beside or under the text.
 
+### Guided presentation
+
+In projector mode, a lesson's Demo step has a **Guided presentation** button next to its title. It
+turns the Demo into a walkthrough, one step per command of the lesson, in order:
+
+- **Next** runs the shown step through the lesson's own controls: a pointer moves to the control
+  the step uses (the mode switch, Send, Open in Victim, Run) and "clicks" it, and the real action
+  happens in the Victim pane, the attacker terminal or the victim bot. A `victim` step types its text
+  into the named field of the page in the Victim pane, and signs in or submits the form where the
+  lesson says so. If a step of another section needs another mode (Naive fix, Fixed), the guide
+  switches the mode first.
+- **Back** shows the previous step again. It undoes nothing: a step that ran stays *Done*, and Next
+  onto it shows it without running it a second time.
+- **Reset and replay to here** asks to reset the lab (the usual Reset confirmation), then replays
+  every step before the shown one and stops on it, not yet run. It resets the lesson's target only, as
+  Reset does: files the attacker box wrote (its cookie jars) and the collector's log stay, and the
+  terminal commands are sent again.
+- A step that fails (a Send the presenter refuses, a busy victim bot, a page without the field) says
+  why, stays not done, and Next tries it again.
+- **Exit** or `Escape` closes the guide and puts the lesson back as it was; so do turning projector
+  mode off and a window narrower than 900 px. `←` and `→` step through the guide while it is open.
+
+Under reduced motion the pointer jumps instead of travelling, and typing is instant; every action
+still happens.
+
 ## Keyboard shortcuts
 
 Shortcuts work anywhere on the presenter page except inside a text field. Keys typed into the
@@ -627,6 +652,8 @@ keys to screen readers (`aria-keyshortcuts`) while the shortcuts are on.
 | `P` | Projector mode: larger type, and on a lesson the header in the top bar with a fixed Victim/Attacker column |
 | `H` | Highlight the payload hint for this step |
 | `C` | Copy the current command |
+| `←` `→` (guide open) | Previous or next step of the guided presentation |
+| `Esc` (guide open) | Close the guided presentation |
 
 ## Architecture and containment
 
@@ -682,7 +709,10 @@ One Docker Compose stack:
   variants from the owning service, and shows them as text only.
 - **Content.** Lessons are Markdown files in `content/<category>/<vulnerability>/<variant>.md`
   with front matter and exactly five `##` steps. `modes` must include `vulnerable` and `fixed`, and
-  `severity` (1 to 5) and a one-line `severity_reason` are required.
+  `severity` (1 to 5) and a one-line `severity_reason` are required. The guided presentation reads
+  `guide-<n>-field: <name>` (required for every `victim` fence: the form control it types into, *n*
+  counting the Demo's command fences from 1), `guide-<n>-submit: default` or a button's name (press
+  the form's button after typing) and an optional one-line caption `guide-<n>:`.
   Commands sit in fenced blocks (indented by up to three spaces, as in Markdown) whose info string
   starts with `victim`, `attacker-terminal` or `attacker-web`, which drive the Copy and Send
   buttons. The presenter refuses to start if a lesson is invalid.

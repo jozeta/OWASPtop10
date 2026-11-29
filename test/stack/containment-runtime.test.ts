@@ -8,6 +8,7 @@ import { compose, imageOf, inAttacker } from "./helpers.ts";
 
 const run = promisify(execFile);
 const nordvikNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_nordvik`;
+const backendNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_backend`;
 
 /** A `user` whose uid or gid is root (`root`, `0`, `0:0`, `999:0`, `app:root`). */
 const ROOTISH = /^(root|0)(:|$)|:(root|0)$/;
@@ -242,12 +243,15 @@ interface Inspected {
   NetworkSettings: { Networks: Record<string, unknown> };
 }
 
-test("every running resettable container (the databases included) is read-only, non-root, capability-free and only on nordvik", async () => {
+// The networks a resettable service is on: nordvik, except the A10 services (R2).
+const RESETTABLE_NETWORKS: Record<string, string[]> = { redis: [backendNetwork] };
+
+test("every running resettable container (the databases included) is read-only, non-root, capability-free and only on its own networks", async () => {
   const ids = (await compose("ps", "-q")).stdout.trim().split("\n").filter(Boolean);
   const all = JSON.parse((await run("docker", ["inspect", ...ids])).stdout) as Inspected[];
   const resettable = all.filter((c) => c.Config.Labels["nordvik.resettable"] === "true");
   const services = resettable.map((c) => c.Config.Labels["com.docker.compose.service"]).sort();
-  assert.deepEqual(services, ["intranet", "mail", "mongo", "mysql", "portal", "postgres", "shop", "victim"]);
+  assert.deepEqual(services, ["intranet", "mail", "mongo", "mysql", "portal", "postgres", "redis", "shop", "victim"]);
   for (const c of resettable) {
     const name = c.Config.Labels["com.docker.compose.service"];
     assert.equal(c.HostConfig.ReadonlyRootfs, true, `${name} read-only`);
@@ -256,8 +260,41 @@ test("every running resettable container (the databases included) is read-only, 
     assert.ok(!c.HostConfig.CapAdd?.length, `${name} adds ${c.HostConfig.CapAdd}`);
     assert.ok(c.HostConfig.SecurityOpt?.includes("no-new-privileges:true"), `${name} no-new-privileges`);
     assert.ok(!Object.keys(c.HostConfig.PortBindings ?? {}).length, `${name} publishes ports`);
-    assert.deepEqual(Object.keys(c.NetworkSettings.Networks), [nordvikNetwork], `${name} networks`);
+    assert.deepEqual(Object.keys(c.NetworkSettings.Networks).sort(), RESETTABLE_NETWORKS[name!] ?? [nordvikNetwork], `${name} networks`);
   }
+});
+
+test("redis is read-only, non-root, capability-free, bounded", async () => {
+  const [id] = (await compose("ps", "-q", "redis")).stdout.trim().split("\n").filter(Boolean);
+  assert.ok(id, "the redis container is running");
+  const [c] = JSON.parse((await run("docker", ["inspect", id])).stdout) as (Inspected & { HostConfig: { Tmpfs: Record<string, string> | null } })[];
+  assert.equal(c!.HostConfig.ReadonlyRootfs, true, "read-only");
+  assert.equal(c!.Config.User, "999:1000", "the image's redis user");
+  assert.deepEqual(c!.HostConfig.CapDrop, ["ALL"]);
+  assert.ok(!c!.HostConfig.CapAdd?.length, "no capabilities");
+  assert.ok(c!.HostConfig.SecurityOpt?.includes("no-new-privileges:true"));
+  assert.equal(c!.HostConfig.Memory, 64 * 1024 ** 2, "memory limit");
+  assert.equal(c!.HostConfig.PidsLimit, 32, "process limit");
+  assert.equal(c!.HostConfig.Tmpfs?.["/data"], "uid=999,gid=1000,mode=0700");
+  assert.ok(!Object.keys(c!.HostConfig.PortBindings ?? {}).length, "publishes nothing");
+  assert.deepEqual(Object.keys(c!.NetworkSettings.Networks), [backendNetwork]);
+  // The kernel's view: the process is uid 999, and nothing it could write survives (the root is read-only).
+  assert.equal((await compose("exec", "-T", "redis", "id", "-u")).stdout.trim(), "999");
+  const write = await compose("exec", "-T", "redis", "sh", "-c", "touch /usr/local/etc/redis/x 2>&1; touch /etc/x 2>&1");
+  assert.match(write.stdout, /Read-only file system/, write.stdout);
+});
+
+test("a nordvik target and the attacker cannot reach 10.69.0.21:6379", async () => {
+  // Control: Redis does listen there (asked from its own container), so a failure below is the route.
+  const control = await compose("exec", "-T", "redis", "redis-cli", "-h", "10.69.0.21", "PING");
+  assert.equal(control.stdout.trim(), "PONG", `redis answers on 10.69.0.21: ${control.stdout}${control.stderr}`);
+  const shop = await connectFromShop("10.69.0.21", 6379);
+  assert.match(shop.stdout, /^FAILED /m, `shop: ${shop.stdout}`);
+  const byName = await connectFromShop("cache.nordvik.internal", 6379);
+  assert.match(byName.stdout, /^(FAILED |DNS )/m, `shop by name: ${byName.stdout}`);
+  // curl exits 7 (couldn't connect) or 28 (timeout) when no TCP connection was made.
+  const attacker = await inAttacker(["curl -s --connect-timeout 3 -m 4 -o /dev/null http://10.69.0.21:6379/; echo EXIT $?"]);
+  assert.match(attacker.stdout, /EXIT (7|28)\b/, `attacker: ${attacker.stdout}`);
 });
 
 test("the victim browser is bounded (1 GiB, 512 processes) and its API listens only on 10.68.0.14", async () => {

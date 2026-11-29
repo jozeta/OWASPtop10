@@ -29,7 +29,7 @@ updates:
       - /mail
     schedule:
       interval: monthly
-  # Images used directly in docker-compose.yml (gateway nginx, MySQL, MongoDB, Postgres).
+  # Images used directly in docker-compose.yml (gateway nginx, MySQL, MongoDB, Postgres, Redis).
   - package-ecosystem: docker-compose
     directory: /
     schedule:

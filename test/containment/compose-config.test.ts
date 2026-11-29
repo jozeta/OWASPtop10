@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
 
 interface Port { host_ip?: string; target?: number; published?: string }
-interface Volume { type?: string; source?: string }
+interface Volume { type?: string; source?: string; target?: string; read_only?: boolean }
 interface Service {
   image?: string;
   ports?: Port[];
@@ -52,6 +52,7 @@ const ALLOWED_CAP_ADD: Record<string, string[]> = {
   intranet: [],
   victim: [],
   mail: [],
+  redis: [],
 };
 
 // Exact network membership per service.
@@ -68,6 +69,7 @@ const MEMBERSHIP: Record<string, string[]> = {
   intranet: ["nordvik"],
   victim: ["nordvik"],
   mail: ["nordvik"],
+  redis: ["backend"],
 };
 const FIXED_IPS: Record<string, Record<string, string>> = {
   gateway: { front: "10.67.0.2" },
@@ -79,6 +81,7 @@ const FIXED_IPS: Record<string, Record<string, string>> = {
   intranet: { nordvik: "10.68.0.13" },
   victim: { nordvik: "10.68.0.14" },
   mail: { nordvik: "10.68.0.15" },
+  redis: { backend: "10.69.0.21" },
 };
 // What each gateway port proxies to: the service, its network and its port there (S1).
 const UPSTREAMS: Record<string, [service: string, net: string, port: number]> = {
@@ -90,12 +93,43 @@ const UPSTREAMS: Record<string, [service: string, net: string, port: number]> = 
   "8091": ["attacker", "nordvik", 8000],
 };
 const TARGET_PORTS = ["8081", "8082", "8083"];
-const SUBNETS: Record<string, string> = { control: "10.66.0.0/24", front: "10.67.0.0/24", nordvik: "10.68.0.0/24" };
+const SUBNETS: Record<string, string> = {
+  control: "10.66.0.0/24",
+  front: "10.67.0.0/24",
+  nordvik: "10.68.0.0/24",
+  backend: "10.69.0.0/24",
+  imds: "169.254.169.0/24",
+  internet: "198.51.100.0/24",
+};
+// The A10 networks (R2): the fetch worker's world, off nordvik, front, control and edge.
+const A10_NETWORKS = ["backend", "imds", "internet"];
+// The A10 services' limits (R4): [mem_limit, pids_limit].
+const NEW_LIMITS: Record<string, [mem: string, pids: number]> = {
+  fetcher: ["256m", 64],
+  ops: ["128m", 32],
+  redis: ["64m", 32],
+  metadata: ["96m", 32],
+  partner: ["96m", 32],
+};
+/** "64m" as `compose config` prints a mem_limit: bytes, as a string. */
+const bytes = (size: string): string => String(Number(size.slice(0, -1)) * 1024 ** { k: 1, m: 2, g: 3 }[size.slice(-1) as "k" | "m" | "g"]);
 
 // Minimal environment so `compose config` never depends on the developer's shell.
 const env = { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "" };
 const { stdout } = await run("docker", ["compose", "config", "--format", "json"], { env, maxBuffer: 10_000_000 });
 const compose = JSON.parse(stdout) as Compose;
+// Compose leaves a network that no service uses out of `config` (imds and internet until the services
+// that join them land). A probe service on every network in SUBNETS, added from stdin only for this
+// read, makes Compose print each one's normalized definition, so the network rules hold from the start.
+const probe = `services:\n  containment-probe:\n    image: scratch\n    networks: [${Object.keys(SUBNETS).join(", ")}]\n`;
+const declared = (
+  JSON.parse(execFileSync("docker", ["compose", "-f", "docker-compose.yml", "-f", "-", "config", "--format", "json"], {
+    env,
+    cwd: new URL("../../", import.meta.url),
+    input: probe,
+    maxBuffer: 10_000_000,
+  }).toString()) as Compose
+).networks;
 const nginx = readFileSync(new URL("../../gateway/nginx.conf", import.meta.url), "utf8");
 const serverBlock = (port: string) => nginx.split(/\n\s*server\s*\{/).find((b) => new RegExp(`listen ${port};`).test(b));
 
@@ -134,15 +168,17 @@ test("every network a non-gateway service uses is internal (including default)",
     for (const n of netNames(s)) assert.equal(compose.networks[n]?.internal, true, `${name} is on non-internal network ${n}`);
   }
   for (const [n, subnet] of Object.entries(SUBNETS)) {
-    assert.equal(compose.networks[n]?.internal, true, `${n} internal`);
-    assert.equal(compose.networks[n]?.ipam?.config?.[0]?.subnet, subnet, `${n} subnet`);
+    assert.equal(declared[n]?.internal, true, `${n} internal`);
+    assert.equal(declared[n]?.ipam?.config?.[0]?.subnet, subnet, `${n} subnet`);
   }
 });
 
 test("internal networks give the host no address on their bridge, so containers can't connect to the host", () => {
   for (const n of Object.keys(SUBNETS)) {
-    assert.equal(compose.networks[n]?.driver_opts?.["com.docker.network.bridge.inhibit_ipv4"], "true", `${n} inhibit_ipv4`);
+    assert.equal(declared[n]?.driver_opts?.["com.docker.network.bridge.inhibit_ipv4"], "true", `${n} inhibit_ipv4`);
   }
+  // Every declared network but edge (the gateway's way out to the host's published ports) is one of them.
+  assert.deepEqual(Object.keys(declared).filter((n) => n !== "edge").sort(), Object.keys(SUBNETS).sort(), "no other networks");
 });
 
 test("nginx refuses cross-site requests on 8080, 8090 and 8091, and only the presenter may frame the terminal", () => {
@@ -259,10 +295,114 @@ test("no service escapes its sandbox: no host/shared namespaces, privileged mode
   }
 });
 
-test("every resettable service is locked down and only on nordvik", () => {
+test("every resettable service is on nordvik or the A10 networks only, never on front, control or edge", () => {
   const resettable = entries.filter(([, s]) => s.labels?.["nordvik.resettable"] === "true").map(([n]) => n);
   assert.deepEqual(resettable.sort(), Object.keys(ALLOWED_CAP_ADD).sort(), "the resettable set is the target set");
-  for (const name of resettable) assert.deepEqual(netNames(svc(name)), ["nordvik"], `${name} networks`);
+  for (const name of resettable) {
+    const nets = netNames(svc(name));
+    assert.ok(nets.length > 0, `${name} has a network`);
+    for (const n of nets) assert.ok(n === "nordvik" || A10_NETWORKS.includes(n), `${name} is on ${n}`);
+  }
+});
+
+/** The services on a network, by name. */
+const membersOf = (net: string): string[] => entries.filter(([, s]) => netNames(s).includes(net)).map(([n]) => n).sort();
+const subsetOf = (actual: string[], allowed: string[], what: string) => {
+  for (const name of actual) assert.ok(allowed.includes(name), `${name} is on ${what}`);
+};
+
+test("the new internal networks give the host no address and have their subnets", () => {
+  for (const n of A10_NETWORKS) {
+    const net = declared[n];
+    assert.ok(net, `network ${n} is declared`);
+    assert.equal(net.internal, true, `${n} internal`);
+    assert.equal(net.driver_opts?.["com.docker.network.bridge.inhibit_ipv4"], "true", `${n} inhibit_ipv4`);
+    assert.deepEqual(net.ipam?.config?.map((c) => c.subnet), [SUBNETS[n]], `${n} has exactly its subnet`);
+  }
+});
+
+// Membership of the A10 networks, written against the final topology (R2). A service that doesn't
+// exist yet passes as absent; the task that adds it makes its line strict (the portal joins backend in Task 5).
+test("only the fetcher is on imds (with the metadata service it reaches there)", () => {
+  subsetOf(membersOf("imds"), ["fetcher", "metadata"], "imds");
+});
+
+test("backend members are exactly fetcher, portal, ops and redis", () => {
+  const members = membersOf("backend");
+  subsetOf(members, ["fetcher", "portal", "ops", "redis"], "backend");
+  for (const name of ["fetcher", "ops", "redis"]) if (compose.services[name]) assert.ok(members.includes(name), `${name} is on backend`);
+});
+
+test("internet members are at most the fetcher, the attacker and the partner sites", () => {
+  subsetOf(membersOf("internet"), ["fetcher", "attacker", "partner"], "internet");
+});
+
+test("the attacker is never on backend or imds", () => {
+  const nets = netNames(svc("attacker"));
+  for (const n of ["backend", "imds"]) assert.ok(!nets.includes(n), `attacker on ${n}`);
+});
+
+test("the presenter, gateway, resetter and victim are on none of the A10 networks", () => {
+  for (const name of ["presenter", "gateway", "resetter", "victim"]) {
+    for (const n of A10_NETWORKS) assert.ok(!netNames(svc(name)).includes(n), `${name} on ${n}`);
+  }
+});
+
+test("every A10 service present is bounded by its limits", () => {
+  for (const [name, [mem, pids]] of Object.entries(NEW_LIMITS)) {
+    const s = compose.services[name];
+    if (!s) continue;
+    assert.equal(String(s.mem_limit), bytes(mem), `${name} mem_limit ${mem}`);
+    assert.equal(s.pids_limit, pids, `${name} pids_limit ${pids}`);
+  }
+});
+
+test("redis is locked, resettable, user 999:1000, mem 64m, pids 32, tmpfs /data, no ports, at 10.69.0.21, and its config is mounted read-only", () => {
+  const r = svc("redis") as Service & { tmpfs?: string[]; command?: string[] };
+  assert.match(r.image ?? "", /^redis:7\.4-alpine@sha256:[0-9a-f]{64}$/, "the official redis:7.4-alpine, pinned");
+  assert.equal(r.read_only, true);
+  assert.ok(r.security_opt?.includes("no-new-privileges:true"));
+  assert.deepEqual(caps(r.cap_drop), ["ALL"]);
+  assert.ok(!r.cap_add?.length, "no capabilities");
+  assert.equal(r.labels?.["nordvik.resettable"], "true");
+  assert.equal(r.user, "999:1000", "the image's redis user");
+  assert.equal(String(r.mem_limit), bytes("64m"));
+  assert.equal(r.pids_limit, 32);
+  assert.ok(!r.ports?.length, "redis publishes nothing");
+  assert.deepEqual(netNames(r), ["backend"]);
+  assert.equal(netEntry(r, "backend")?.ipv4_address, "10.69.0.21");
+  const tmpfs = r.tmpfs ?? [];
+  assert.ok(tmpfs.includes("/data:uid=999,gid=1000,mode=0700"), `/data on tmpfs, owned by redis: ${tmpfs.join(" ")}`);
+  assert.ok(tmpfs.some((t) => t.split(":")[0] === "/tmp"), "/tmp on tmpfs");
+  assert.deepEqual(r.command, ["redis-server", "/usr/local/etc/redis/redis.conf"]);
+  assert.deepEqual(
+    (r.volumes ?? []).map((v) => [v.source?.replace(/^.*\/targets\//, "targets/"), v.target, v.read_only]),
+    [["targets/services/redis.conf", "/usr/local/etc/redis/redis.conf", true]],
+    "only its config, read-only",
+  );
+  assert.deepEqual(r.healthcheck?.test, ["CMD", "redis-cli", "-h", "10.69.0.21", "ping"]);
+  // The config itself (R5): bound to its backend address, nothing persisted, the dangerous commands refused.
+  const conf = readFileSync(new URL("../../targets/services/redis.conf", import.meta.url), "utf8")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("#"));
+  for (const line of [
+    "bind 10.69.0.21",
+    "protected-mode no",
+    'save ""',
+    "appendonly no",
+    "maxmemory 32mb",
+    "maxmemory-policy allkeys-lru",
+    "enable-protected-configs no",
+    "enable-debug-command no",
+    "enable-module-command no",
+    "user default on nopass ~* &* +@all -@dangerous",
+  ]) assert.ok(conf.includes(line), `redis.conf: ${line}`);
+  assert.equal(conf.filter((l) => l.startsWith("user ")).length, 1, "one ACL user, the default");
+});
+
+test("nginx proxies to no A10 address", () => {
+  for (const prefix of ["10.69.", "169.254.", "198.51.100."]) assert.ok(!nginx.includes(prefix), `nginx.conf mentions ${prefix}`);
 });
 
 test("every resettable service runs as a non-root user", () => {

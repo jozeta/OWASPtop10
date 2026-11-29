@@ -3,6 +3,8 @@
 #  - `front` (gateway, presenter, attacker), `nordvik` (targets, attacker, gateway, presenter) and `control`
 #    (presenter, resetter only) are internal: no internet, no host access. Targets cannot reach the
 #    presenter's public listener, the attacker's shell or the resetter;
+#  - `backend`, `imds` and `internet` (A10) are internal too, and none of the presenter, gateway,
+#    resetter or victim is on them; the attacker is never on `backend` or `imds`;
 #  - targets, databases, the victim bot and the mail catcher are read-only, drop all capabilities and are resettable;
 #  - only `resetter` mounts the Docker socket; only `attacker` has NET_RAW / NET_ADMIN.
 # attacker (Kali, ttyd + tmux) binds ttyd (:7681) and the keys service (:7001) to its `front` address
@@ -330,6 +332,34 @@ services:
       test: ["CMD", "node", "-e", "fetch('http://10.68.0.14:7002/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
 
+  # Nordvik's internal cache (cache.nordvik.internal) for the A10 gopher:// lesson: on `backend` only,
+  # so nothing on nordvik (the attacker box included) reaches it; only the fetch worker and the portal
+  # will. No password, as many internal caches, but its ACL refuses every @dangerous command (CONFIG,
+  # MODULE, DEBUG, REPLICAOF, SAVE, KEYS …): commands on Redis's own data, no shell, no file write.
+  # Nothing is persisted, so a restart is a reset.
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    <<: *locked
+    # The image's redis user (uid 999, gid 1000), so the entrypoint never needs chown/setuid.
+    user: "999:1000"
+    labels:
+      nordvik.resettable: "true"
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    tmpfs:
+      - /tmp:mode=1777
+      - /data:uid=999,gid=1000,mode=0700
+    mem_limit: 64m
+    pids_limit: 32
+    volumes:
+      - ./targets/services/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    networks:
+      backend:
+        ipv4_address: 10.69.0.21
+        aliases: [cache.nordvik.internal]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-h", "10.69.0.21", "ping"]
+      <<: *health
+
   attacker:
     build:
       context: attacker
@@ -415,3 +445,28 @@ networks:
     ipam:
       config:
         - subnet: 10.66.0.0/24
+  # The A10 (SSRF) networks: the fetch worker's world, which never touches nordvik, front, control or
+  # edge. Every address on them is fixed, and none of them has a route anywhere else.
+  # backend: Nordvik's internal services (worker .10, portal .12, Ops .20, Redis .21).
+  backend:
+    internal: true
+    driver_opts: *no-host
+    ipam:
+      config:
+        - subnet: 10.69.0.0/24
+  # imds: the cloud metadata service at its real address, 169.254.169.254, on its own link-local bridge.
+  # inhibit_ipv4 keeps the host off it, so a cloud host's own metadata endpoint is never in play.
+  imds:
+    internal: true
+    driver_opts: *no-host
+    ipam:
+      config:
+        - subnet: 169.254.169.0/24
+  # internet: a stand-in public internet in TEST-NET-2 (198.51.100.0/24, never a real address): the
+  # worker, the partner sites and the attacker's public server.
+  internet:
+    internal: true
+    driver_opts: *no-host
+    ipam:
+      config:
+        - subnet: 198.51.100.0/24

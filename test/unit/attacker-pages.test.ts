@@ -40,14 +40,17 @@ test("CR4: the collector serves exactly ATTACKER_PAGES, by the shared page patte
   const py = readFileSync(new URL("../../attacker/collector.py", import.meta.url), "utf8");
   const block = /^PAGES = \{\n([\s\S]*?)\n\}$/m.exec(py)?.[1] ?? "";
   const redirects: string[] = [];
-  const keys = [...block.matchAll(/^ {4}\("([a-z]+)", "([a-z0-9-]+)"\): \("([a-z0-9-]+\.html|redirect)", "[a-z0-9-]+"\),$/gm)].map((m) => {
-    if (m[3] === "redirect") redirects.push(`${m[1]}/${m[2]}`);
-    else assert.equal(m[3], `${m[1]}-${m[2]}.html`, "each page's file is <kind>-<page>.html");
+  const keys = [...block.matchAll(/^ {4}\("([a-z]+)", "([a-z0-9-]+)"\): \(("[a-z0-9-]+\.html"|"redirect"|REDIRECT), ("[a-z0-9-]+"|None)\),$/gm)].map((m) => {
+    const file = m[3] === "REDIRECT" ? "redirect" : m[3]!.slice(1, -1);
+    if (`${m[1]}/${m[2]}` === "phish/use-cookie") assert.equal(m[4], "None", "use-cookie has no variant of its own: the stash names it");
+    else assert.notEqual(m[4], "None", `${m[1]}/${m[2]} names its variant`);
+    if (file === "redirect") redirects.push(`${m[1]}/${m[2]}`);
+    else assert.equal(file, `${m[1]}-${m[2]}.html`, "each page's file is <kind>-<page>.html");
     return `${m[1]}/${m[2]}`;
   });
   assert.equal(keys.length, block.split("\n").length, "every PAGES line is read");
   assert.deepEqual(keys, [...ATTACKER_PAGES]);
-  assert.deepEqual(redirects, ["phish/portal-sid", "phish/portal-sid-issued", "phish/sso", "phish/sso-issued"], "the A07 fixation pages redirect, with no file");
+  assert.deepEqual(redirects, ["phish/portal-sid", "phish/portal-sid-issued", "phish/sso", "phish/sso-issued", "phish/use-cookie"], "the fixation pages and use-cookie redirect, with no file");
   const route = /^PAGE_ROUTE = re\.compile\(r"(.*)"\)$/m.exec(py)?.[1];
   assert.equal(route, `^/(csrf|phish)/(${PAGE_NAME})/([a-z]+)$`);
   assert.equal(ATTACKER_PAGE, `(?:csrf|phish)/${PAGE_NAME}`);

@@ -47,6 +47,14 @@ All notable changes to OWASPtop10 are listed here, newest first.
   CA key stays in the discarded build stage, and `GET /__tls/ca.crt` serves the CA certificate. Its backend
   address still serves nothing.
 
+- **A02 attacker landing tools.** The collector's `phish/use-cookie/<mode>` page sets a cookie the attacker
+  stashed with `use-cookie.py` (accepted only from the attacker's own shell, one entry per mode, kept ten
+  minutes, the value never logged) on the lesson mode's path and 303s to the target's page; it sits under the
+  existing `/phish/` framing rules. New helpers in `/opt/tools` hide the byte formats: `ecb-blocks.py` now
+  shows repeated blocks (`split`), reads a cookie jar (`cookie`) and flips CBC blocks by plain words
+  (`flip --from --to`), plus `john-dump.py`, `hash-speed.py`, `jwt.py` and `club-sign.py`; the image builds
+  `/opt/wordlists/hex4.txt` (65 536 lines).
+
 - **A10 fix wave** (from the whole-branch review): the portal refuses to start on an unset, empty, wildcard
   or unparsable `PORTAL_BIND` (no `0.0.0.0` default); the fetch worker refuses to start without
   `LEDGERLY_API_KEY`; a fetch that gave up while queued for a worker slot leaves the queue and never connects

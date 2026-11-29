@@ -32,6 +32,8 @@ COPY tools /opt/tools
 # read-only, like the rest of /opt.
 COPY pages /opt/pages
 COPY wordlists /opt/wordlists
+# hex4.txt: the 65 536 four-digit hex strings 0000 to ffff (A02 predictable tokens), made here and not kept in the repo.
+RUN python3 -c "print('\\n'.join('%04x' % i for i in range(65536)))" > /opt/wordlists/hex4.txt
 RUN chmod 0555 /opt/keys.py /opt/collector.py /opt/wifi.py /opt/entrypoint.sh /opt/pages /opt/wordlists /opt/tools \
  && chmod 0444 /opt/pages/* /opt/wordlists/* \
  && chmod 0555 /opt/tools/*

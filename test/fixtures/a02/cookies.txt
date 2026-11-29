@@ -1,0 +1,5 @@
+# Netscape HTTP Cookie File
+# Fixture: every value is fake.
+127.0.0.1	FALSE	/	FALSE	0	other	x
+#HttpOnly_127.0.0.1	FALSE	/v/ecb-prefs-cookie/vulnerable/	FALSE	0	nordvik_prefs	6o5p0wlJIjIEXQ9bI_6LkkQP5qVBthGZjxrhP8ZbJ81vhOxnBiNoww2WO4E4R9b3b4TsZwYjaMMNljuBOEfW9yaZ4wXTQMM1YKZWt7tc790
+127.0.0.1	FALSE	/v/ecb-prefs-cookie/vulnerable/	FALSE	0	nordvik_portal_session	fixture-session-id

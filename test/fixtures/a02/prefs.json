@@ -1,0 +1,13 @@
+{
+  "note": "Fixture key and cookies for attacker/tools tests; every value is fake.",
+  "key": "666978747572652d6b65792d30313233",
+  "iv": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+  "ecb": {
+    "plain": "v=1&user=anna.berg&lang=sv&name=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&role=customer",
+    "value": "6o5p0wlJIjIEXQ9bI_6LkkQP5qVBthGZjxrhP8ZbJ81vhOxnBiNoww2WO4E4R9b3b4TsZwYjaMMNljuBOEfW9yaZ4wXTQMM1YKZWt7tc790"
+  },
+  "cbc": {
+    "plain": "v=1&user=anna.berg&lang=sv&name=Anna Berg-Larsen&role=customer",
+    "value": "Dx4tPEtaaXiHlqW0w9Lh8Eh03Eg8ZHHxML7B8Z5sw65hnEEgGuuTKOsYIB45BzyVCtuvCR-VNx92VGPQi_NdbxlmwpYMSJStKs1tKuvYvME"
+  }
+}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clubShell, compose, inAttacker, resetA02Shop, shopSql } from "./helpers.ts";
+import { attackerTool, clearCollector, clubShell, collectorLog, compose, inAttacker, resetA02Shop, shopSql } from "./helpers.ts";
 
 // A02's infrastructure on the attacker box: the hotel Wi-Fi proxy (attacker/wifi.py, R1). The
 // production instance listens on 10.68.0.20:3128 and takes the victim bot (10.68.0.14) only; the
@@ -339,4 +339,73 @@ test("resetA02Shop deletes every points grant and leaves the members alone", asy
   await resetA02Shop();
   const left = await clubShell("db.points_grants.countDocuments() + ':' + db.members.countDocuments()");
   assert.equal(left.stdout.trim(), "0:5");
+});
+
+// --- The attacker's landing tools (Task 5b): the helpers run inside the attacker image ---
+
+const toolRun = (name: string, ...args: string[]) => compose("exec", "-T", "attacker", `/opt/tools/${name}`, ...args);
+
+test("/opt/wordlists/hex4.txt has 65 536 lines, 0000 to ffff, and is read-only", async () => {
+  const r = await inAttacker(["wc -l < /opt/wordlists/hex4.txt; head -1 /opt/wordlists/hex4.txt; tail -1 /opt/wordlists/hex4.txt; stat -c %a /opt/wordlists/hex4.txt"]);
+  assert.deepEqual(r.stdout.trim().split("\n").map((l) => l.trim()), ["65536", "0000", "ffff", "444"]);
+});
+
+test("every helper is installed read-only and executable, and answers --help", async () => {
+  for (const name of ["ecb-blocks.py", "john-dump.py", "hash-speed.py", "jwt.py", "club-sign.py", "use-cookie.py"]) {
+    const mode = await inAttacker([`stat -c %a /opt/tools/${name}`]);
+    assert.equal(mode.stdout.trim(), "555", name);
+    const help = await toolRun(name, "--help");
+    assert.equal(help.code, 0, `${name}: ${help.stderr}`);
+    assert.match(help.stdout, /usage:/i, name);
+  }
+});
+
+test("hash-speed.py prints four rows, MD5 the fastest and argon2id the slowest, within 15 s", { timeout: 60_000 }, async () => {
+  const started = Date.now();
+  const out = await attackerTool("hash-speed.py");
+  assert.ok(Date.now() - started < 15_000, `took ${Date.now() - started} ms`);
+  const lines = out.trimEnd().split("\n");
+  assert.equal(lines.length, 5, out);
+  assert.match(lines[0]!, /^one core, one guess at a time {3}guesses per second$/);
+  const rate = (label: RegExp) => {
+    const line = lines.find((l) => label.test(l));
+    assert.ok(line, `${label} in ${out}`);
+    return Number(line.slice(32).replace(/ /g, ""));
+  };
+  const [md5, sha1, pbkdf2, argon2] = [rate(/^MD5 /), rate(/^SHA-1 /), rate(/^PBKDF2-SHA1, 1000 rounds /), rate(/^argon2id, 19 MiB, 2 passes /)];
+  for (const n of [md5, sha1, pbkdf2, argon2]) assert.ok(Number.isInteger(n) && n > 0, out);
+  assert.ok(md5 >= sha1 && sha1 > pbkdf2 && pbkdf2 > argon2, out);
+  assert.ok(md5 / argon2 > 1000, "the gap between a fast hash and argon2id is the lesson");
+});
+
+test("jwt.py, ecb-blocks.py and club-sign.py run in the image on plain words", async () => {
+  const token = (await attackerTool("jwt.py", "sign", "--secret", "nordvik2021", "sub=anna.berg")).trim(); // secret-scan:allow
+  assert.match(token, /^[\w-]+\.[\w-]+\.[\w-]+$/);
+  const decoded = await attackerTool("jwt.py", "decode", token);
+  assert.match(decoded, /"sub": "anna\.berg"/);
+  assert.match(decoded, /signature: 32 bytes/);
+  assert.match(await attackerTool("jwt.py", "john", token), /^[\w-]+\.[\w-]+#[0-9a-f]{64}\n$/);
+  const forged = (await attackerTool("jwt.py", "forge", "--alg", "None", "sub=erik.lund")).trim();
+  assert.match(forged, /^[\w-]+\.[\w-]+\.$/);
+  const cookie = (await attackerTool("ecb-blocks.py", "join", `${"A".repeat(22)}:0`)).trim();
+  assert.equal(cookie.length, 22);
+  const signed = await attackerTool("club-sign.py", "--key", "DEMO-CLUB-SIGNING-KEY-NOT-REAL", "--dry-run", "http://10.68.0.11:3000/v/key-in-bundle/vulnerable/", "anna.berg", "5"); // secret-scan:allow
+  assert.match(signed, /^body: \{"member":"anna\.berg","points":5,"reason":"goodwill"\}\nsignature: [0-9a-f]{64}\n$/);
+});
+
+test("john-dump.py says `No rows: is the scope right?` for a scope with no rows, and writes no file", async () => {
+  const r = await toolRun("john-dump.py", "sqli-union-enumeration/vulnerable");
+  assert.equal(r.code, 1, r.stdout);
+  assert.equal(r.stderr.trim(), "No rows: is the scope right?");
+  const left = await inAttacker(["ls ~/sqli-union-enumeration-vulnerable.txt 2>&1 | head -1"]);
+  assert.match(left.stdout, /No such file/);
+});
+
+test("use-cookie.py refuses an empty value before any request, and an unknown variant", async () => {
+  await clearCollector();
+  const empty = await toolRun("use-cookie.py", "ecb-prefs-cookie/vulnerable", "");
+  assert.equal(empty.code, 1);
+  assert.equal(empty.stderr.trim(), "Nothing to stash: the value is empty.");
+  assert.doesNotMatch(await collectorLog(), /use-cookie/);
+  assert.equal((await toolRun("use-cookie.py", "no-such/vulnerable", "x")).code, 1);
 });

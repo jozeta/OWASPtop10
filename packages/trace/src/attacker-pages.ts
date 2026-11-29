@@ -26,6 +26,7 @@ export const ATTACKER_PAGES = [
   "phish/portal-sid-issued",
   "phish/sso",
   "phish/sso-issued",
+  "phish/use-cookie",
 ] as const;
 
 export type AttackerPage = (typeof ATTACKER_PAGES)[number];

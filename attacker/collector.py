@@ -18,6 +18,11 @@ presenter's browser; the victim bot and the targets reach it directly on `nordvi
   GET /phish/portal-sid/<mode>, /phish/portal-sid-issued/<mode>, /phish/sso/<mode>,
       /phish/sso-issued/<mode>   the A07 session fixation links: log a session id, 303 to the target
   POST /phish/portal/<mode>   the phishing form: logs the body, 303 back to the real portal
+  POST /use-cookie/<variant>/<mode>   the attacker's own shell stashes a cookie value (only from the
+                     collector's own address, 403 from anywhere else); logs its name and length, never the
+                     value; 204
+  GET /phish/use-cookie/<mode>   sets the stashed cookie on the lesson mode's path, 303 to the target's page
+                     (404 with nothing stashed)
   GET /pages/<file>  the attacker pages' scripts and stylesheet (STATIC)
   anything else      404
 
@@ -42,6 +47,7 @@ import os
 import re
 import sys
 import threading
+import time
 from collections import deque
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -49,6 +55,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 PORT = 8000
 PAGES_DIR = "/opt/pages"
+REDIRECT = "redirect"
 # (kind, page) -> (file in PAGES_DIR, or "redirect" for a page handled in code; the variant whose
 # modes it attacks). The keys and PAGE_ROUTE match packages/trace/src/attacker-pages.ts
 # (ATTACKER_PAGES, ATTACKER_PAGE), which the presenter and the victim bot check against;
@@ -65,8 +72,8 @@ PAGES = {
     ("phish", "portal-sid-issued"): ("redirect", "session-id-in-url"),
     ("phish", "sso"): ("redirect", "session-fixation"),
     ("phish", "sso-issued"): ("redirect", "session-fixation"),
+    ("phish", "use-cookie"): (REDIRECT, None),
 }
-REDIRECT = "redirect"
 MODES = ("vulnerable", "naive", "fixed")
 # /pages/<file> -> its content type.
 STATIC = {
@@ -74,6 +81,19 @@ STATIC = {
     "frame.js": "text/javascript; charset=utf-8",
     "outlet.css": "text/css; charset=utf-8",
 }
+# A02's use-cookie stash (R15): the variants whose stolen or forged value lands in the Victim pane as a
+# cookie: variant -> (cookie name, the target's page under /v/<variant>/<mode>/ it lands on). The helper
+# attacker/tools/use-cookie.py holds the same names (test/unit/attacker-tools.test.ts compares them).
+USE_COOKIE = {
+    "cleartext-login": ("nordvik_portal_session", "overview"),
+    "ecb-prefs-cookie": ("nordvik_prefs", "backoffice"),
+    "jwt-alg-none": ("nordvik_try_token", "api"),
+    "jwt-weak-secret": ("nordvik_try_token", "api"),
+    "token-in-localstorage": ("nordvik_try_token", "api"),
+}
+STASH_ROUTE = re.compile(r"^/use-cookie/([a-z0-9-]{1,40})/([a-z]+)$")
+STASH_VALUE = re.compile(r"[A-Za-z0-9._~+/=%-]{1,4096}")
+STASH_SECONDS = 600
 PAGE_ROUTE = re.compile(r"^/(csrf|phish)/([a-z0-9-]{1,40})/([a-z]+)$")
 LOG = "/home/kali/collector.log"
 MAX_BODY = 16 * 1024
@@ -225,6 +245,22 @@ def page_key(route):
     return (m.group(1), m.group(2)), m.group(3)
 
 
+# The stash: one (variant, value, stored at) per mode, in memory, the last write wins. `time.monotonic`
+# so a clock change cannot keep a value alive.
+STASH = {}
+stash_lock = threading.Lock()
+
+
+def stashed(mode):
+    """(variant, value) stashed for `mode` in the last STASH_SECONDS, or None (an old entry is dropped)."""
+    with stash_lock:
+        entry = STASH.get(mode)
+        if entry and time.monotonic() - entry[2] > STASH_SECONDS:
+            del STASH[mode]
+            entry = None
+        return (entry[0], entry[1]) if entry else None
+
+
 # Reentrant: append() holds it while trim calls tail(). Readers take it too, so a request never reads
 # the log while a trim has truncated it and not yet rewritten it.
 lock = threading.RLock()
@@ -336,6 +372,9 @@ class Handler(BaseHTTPRequestHandler):
         if name in STATIC:
             return self.reply(200, STATIC_FILES[name], STATIC[name])
         found = page_key(route)
+        if found and found[0] == ("phish", "use-cookie"):
+            self.record()
+            return self.use_cookie(found[1])
         if found and PAGES[found[0]][0] == REDIRECT:
             self.record()
             return self.fixation(found[0][1], found[1])
@@ -370,10 +409,60 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def use_cookie(self, mode):
+        """phish/use-cookie/<mode>: set the stashed cookie on the mode's path and 303 to the target's page."""
+        entry = stashed(mode)
+        if entry is None:
+            return self.reply(404, b"Nothing stashed for this mode yet.", "text/plain; charset=utf-8")
+        variant, value = entry
+        name, landing = USE_COOKIE[variant]
+        path = "/v/%s/%s/" % (variant, mode)
+        # Every 127.0.0.1 port is the same cookie host, so the portal gets it (as the A07 fixation pages do).
+        self.send_response(303)
+        self.send_header("Set-Cookie", "%s=%s; Path=%s; HttpOnly; SameSite=Lax" % (name, value, path))
+        self.send_header("Location", "%s%s%s" % (PORTAL_ORIGIN, path, landing))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def stash(self, variant, mode):
+        """POST /use-cookie/<variant>/<mode>: the attacker's own shell hands over a cookie value (204)."""
+        # Only the collector's own address: the attacker box's shell, never the gateway, a target or the victim.
+        if self.client_address[0] != self.server.server_address[0]:
+            self.close_connection = True
+            return self.reply(403)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self.reply(400)
+        if length < 0:
+            return self.reply(400)
+        if length > MAX_BODY:
+            self.close_connection = True
+            return self.reply(413)
+        body = self.rfile.read(length).decode("utf-8", errors="replace")
+        if variant not in USE_COOKIE or mode not in MODES:
+            return self.reply(400)
+        name = USE_COOKIE[variant][0]
+        value = body[:-1] if body.endswith("\n") else body
+        if value.startswith(name + "="):
+            value = value[len(name) + 1:]
+        if not STASH_VALUE.fullmatch(value):
+            return self.reply(400)
+        with stash_lock:
+            STASH[mode] = (variant, value, time.monotonic())
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        append("%s use-cookie: %s/%s %s (%d chars)" % (stamp, variant, mode, name, len(value)))
+        self.reply(204)
+
     def do_POST(self):
         route = self.route()
         if route.startswith("/oob/"):
             return self.oob()
+        stash = STASH_ROUTE.match(route)
+        if stash:
+            return self.stash(stash.group(1), stash.group(2))
         found = page_key(route)
         phish = found is not None and found[0] == ("phish", "portal")
         if route not in ("/c", "/k") and not phish:

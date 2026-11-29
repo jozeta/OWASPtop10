@@ -225,3 +225,72 @@ for (const scheme of ["light", "dark"] as const) {
     await page.locator("[data-projector-toggle]").click();
   });
 }
+
+/** WCAG contrast ratio of two colours as the browser computes them (rgb(), rgba() or color(srgb)). */
+function ratio(fg: string, bg: string): number {
+  const parse = (c: string): number[] => {
+    const n = (c.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
+    return c.startsWith("color(") ? n.slice(0, 3).map((v) => v * 255) : n.slice(0, 3);
+  };
+  const lum = ([r, g, b]: number[]) => {
+    const f = (v: number) => {
+      const x = v / 255;
+      return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * f(r!) + 0.7152 * f(g!) + 0.0722 * f(b!);
+  };
+  const [hi, lo] = [lum(parse(fg)), lum(parse(bg))].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+}
+
+test("the stage's bar and narration meet the contrast and target rules", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() => localStorage.setItem("owasptop10.projector", "1"));
+  await page.goto("/v/path-traversal?step=2");
+  await page.getByRole("button", { name: "Guided presentation" }).click();
+  await expect(page.locator("#guide")).toBeVisible();
+  const c = await page.evaluate(() => {
+    const css = (s: string, p: string) => getComputedStyle(document.querySelector(s)!).getPropertyValue(p);
+    // The backdrop is a gradient from the lab's dark paper (--paper, its lighter end and so the harder one
+    // for light text) to near black; the bar sits on it. A probe resolves the token to a colour.
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--paper)";
+    document.querySelector("#guide")!.append(probe);
+    const paper = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return {
+      backdrop: paper,
+      narration: css(".stage-narration", "background-color"),
+      count: css(".stage-count", "color"),
+      menu: css(".stage-menu-button", "color"),
+      kicker: css(".stage-intro .stage-kicker", "color"),
+      stepKicker: css("li[data-where^='attacker'] .guide-perspective", "color"),
+      sectionLabel: css(".guide-section", "color"),
+      round: css(".stage-back", "border-top-color"),
+      next: css(".stage-next", "background-color"),
+      nextIcon: css(".stage-next", "color"),
+    };
+  });
+  // Text: 4.5:1 against what it sits on.
+  expect(ratio(c.count, c.backdrop), "step count on the backdrop").toBeGreaterThanOrEqual(4.5);
+  expect(ratio(c.menu, c.backdrop), "More on the backdrop").toBeGreaterThanOrEqual(4.5);
+  expect(ratio(c.kicker, c.narration), "kicker on the narration").toBeGreaterThanOrEqual(4.5);
+  expect(ratio(c.stepKicker, c.narration), "attacker kicker on the narration").toBeGreaterThanOrEqual(4.5);
+  expect(ratio(c.sectionLabel, c.narration), "section label on the narration").toBeGreaterThanOrEqual(4.5);
+  expect(ratio(c.nextIcon, c.next), "Next's arrow on its fill").toBeGreaterThanOrEqual(4.5);
+  // Controls: 3:1 for the round button's edge and Next's fill against the backdrop.
+  expect(ratio(c.round, c.backdrop), "Back's border").toBeGreaterThanOrEqual(3);
+  expect(ratio(c.next, c.backdrop), "Next's fill").toBeGreaterThanOrEqual(3);
+  // Targets: every control of the bar and every menu item is at least 44 × 44.
+  await page.locator("button[data-stage-menu]").click();
+  const boxes = await page.locator(".stage-bar button").evaluateAll((els) => els.map((e) => [e.className, e.getBoundingClientRect().width, e.getBoundingClientRect().height] as const));
+  for (const [name, w, h] of boxes) {
+    expect(w, `${name} width`).toBeGreaterThanOrEqual(44);
+    expect(h, `${name} height`).toBeGreaterThanOrEqual(44);
+  }
+  for (const item of await page.locator("#stage-menu button").all()) {
+    const b = (await item.boundingBox())!;
+    expect(b.height, "menu item height").toBeGreaterThanOrEqual(44);
+    expect(b.width, "menu item width").toBeGreaterThanOrEqual(44);
+  }
+});

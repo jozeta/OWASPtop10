@@ -126,6 +126,11 @@ cost of each is one lesson part reworked.
 - **Leaving the attacker terminal by keyboard.** The pane's hint says F6 works, but that hasn't
   been tested. Try ⌘L and F6 by hand. If neither works, change the hint to "click outside it", and
   later add an exit chord sent from the terminal page with `postMessage` (WCAG 2.1.2).
+- **Owner decision: a larger terminal elsewhere crops the projector's view.** Under tmux
+  `window-size largest` (`attacker/tmux.conf`) the window takes the largest attached client, so a bigger
+  visible terminal (a big-monitor tab next to the projector window) makes the projector's terminal show only
+  a part of it. A hidden tab lets go of the terminal, so only tabs in view count. Keep it, or choose
+  `latest` (the client that was last active sizes the window)?
 - **First nightly `stack.yml` run on GitHub.** Its Linux-only parts have never run on a GitHub x86
   runner: the Docker socket group (`DOCKER_SOCKET_GID`) and blocking host access through the bridge
   gateway. They need a remote to run.

@@ -642,7 +642,7 @@ html[data-lesson-bar="split"] .victim-panel .trace-rows { max-height: 3.5rem; }
 /* ---- motion: short, decorative, never in the way ------------------------------------------- */
 /* Every effect here is decoration on top of an action that has already happened (a page that has
    loaded, a mode that is set, a command that is sent). Transform and opacity (the hero's line also
-   clips in), 120 to 300 ms, no loop but the Victim pane's loading bar. All of it, hover and press
+   clips in), 120 to 300 ms, no loop but the Victim pane's loading bar and the bot status's dot. All of it, hover and press
    included, applies only under prefers-reduced-motion: no-preference; the frames' contents are never
    animated. The Victim pane's loading bar is outside: under reduced motion it is a still line. */
 @media (prefers-reduced-motion: no-preference) {
@@ -732,8 +732,10 @@ html[data-projector] .deck-head .btn.guide-start { display: inline-flex; }
 .guide-start-status:empty { display: none; }
 
 html[data-stage] {
-  --stage-pad: clamp(1rem, 2.5vw, 2.5rem);
-  --stage-bar-h: 64px;
+  /* The card's margin: at least the notch and the home indicator's room on every side, so the card,
+     the live view and the bar's controls keep clear of them (the bar adds the bottom one itself). */
+  --stage-pad: max(clamp(1rem, 2.5vw, 2.5rem), env(safe-area-inset-top, 0px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --stage-bar-h: calc(64px + env(safe-area-inset-bottom, 0px));
   /* The narration's share of the card: a fraction, so the fixed Victim panel can be placed from it. */
   --stage-narr: 0.34;
   --stage-narr-w: calc(var(--stage-narr) * 100%);
@@ -938,6 +940,11 @@ html[data-stage] .pane-attacker {
 @media (max-width: 640px) {
   .stage-pill { padding-right: 0.25rem; }
   .stage-pill-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* On a phone the three pills don't fit beside the count and the arrows (the narration names the section anyway). */
+@media (max-width: 480px) {
+  .stage-pills { display: none; }
+  .stage-count { margin-right: auto; }
 }
 
 /* Motion: a new slide's narration comes in; a change of perspective slides the whole slide (300 ms in

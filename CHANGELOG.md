@@ -4,6 +4,13 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **The guided stage fits every size and is easier to use with a screen reader.** Checked at 375, 768, 1024×768,
+  1280×800 and 1920×1080 on every guided lesson: nothing scrolls sideways, the bar's controls and menu items are
+  at least 44 px, and the card, the view and the bar keep clear of a notch and the home indicator. The narration
+  is not a live region (the polite one announces each step and its outcome), the bot's status is shown empty and
+  filled a frame later so it is announced, and a hidden tab no longer fails a terminal step (the wait for the
+  terminal starts when the tab is shown).
+
 - **Safari no longer offers "Enable Password AutoFill" over the targets' sign-ins.** Safari treated a text field
   with `-webkit-text-security` as a password field (and the field before it as a username), and ignores
   `autocomplete="off"`. Passwords are still text fields drawn as dots, now by a small font

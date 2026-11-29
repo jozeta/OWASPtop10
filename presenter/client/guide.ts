@@ -211,9 +211,20 @@ function showControls(): void {
 function botStatus(text: string | null): void {
   const bot = parts?.root.querySelector<HTMLElement>("[data-stage-bot]");
   if (!bot) return;
-  bot.textContent = text ?? "";
-  bot.hidden = text === null;
+  const token = ++botToken;
+  if (text === null) {
+    bot.hidden = true;
+    bot.textContent = "";
+    return;
+  }
+  // A status region is announced when its text changes while it is shown: show it empty first, and
+  // set the words one frame later.
+  bot.hidden = false;
+  requestAnimationFrame(() => {
+    if (token === botToken) bot.textContent = text;
+  });
 }
+let botToken = 0;
 
 function show(): void {
   if (!parts || !isOpen) return;

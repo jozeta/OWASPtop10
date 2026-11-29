@@ -79,7 +79,7 @@ function stageView(variant: Variant): SafeHtml {
   );
   return html`<div class="stage" id="guide" data-guide data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>
 <div class="stage-card">
-<section class="stage-narration" aria-label="Narration">
+<section class="stage-narration" aria-label="Narration" aria-live="off">
 <div class="stage-intro" data-guide-intro><p class="stage-kicker">Guided presentation</p><h2 class="stage-title" id="stage-title">${variant.meta.title}</h2><p class="stage-lead">${steps.length} steps. Press → to start.</p></div>
 <ol class="guide-steps">${items}</ol>
 </section>

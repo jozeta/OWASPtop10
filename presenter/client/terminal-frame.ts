@@ -33,14 +33,24 @@ export function terminalReady(timeoutMs = 5000): Promise<boolean> {
   if (!f) return Promise.resolve(false);
   if (termLoaded && f.getAttribute("src") === f.dataset["src"]) return Promise.resolve(true);
   return new Promise((resolve) => {
+    let timer = 0;
     const done = (ok: boolean) => {
       loadWaiters.delete(onLoad);
+      document.removeEventListener("visibilitychange", onVisible);
       clearTimeout(timer);
       resolve(ok);
     };
     const onLoad = () => done(true);
-    const timer = window.setTimeout(() => done(false), timeoutMs);
+    // The clock runs only while the tab is shown: a hidden tab has let go of the terminal, so there is
+    // nothing to wait for yet. It starts again when the tab is shown (the frame reconnects then).
+    const arm = () => {
+      clearTimeout(timer);
+      if (document.visibilityState !== "hidden") timer = window.setTimeout(() => done(false), timeoutMs);
+    };
+    const onVisible = () => (document.visibilityState === "hidden" ? clearTimeout(timer) : arm());
+    document.addEventListener("visibilitychange", onVisible);
     loadWaiters.add(onLoad);
+    arm();
   });
 }
 

@@ -161,3 +161,41 @@ test("a new trace row slides in at the top of the strip's history", async ({ pag
   await expect(row).toBeVisible();
   expect(await row.evaluate((el) => getComputedStyle(el).animationName)).toBe("row-in");
 });
+
+test("the stage's transition is transform and opacity only, 300 ms", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() => localStorage.setItem("owasptop10.projector", "1"));
+  await page.goto("/v/path-traversal?step=2");
+  await page.getByRole("button", { name: "Guided presentation" }).click();
+  await expect(page.locator("#guide")).toBeVisible();
+  const seen = await page.evaluate(async () => {
+    const html = document.documentElement;
+    const card = document.querySelector<HTMLElement>(".stage-card")!;
+    const panel = document.querySelector<HTMLElement>(".lesson-body > .victim-panel")!;
+    const secs = (s: string) => s.split(",").map((v) => parseFloat(v) * (v.trim().endsWith("ms") ? 0.001 : 1));
+    const props = (a: Animation) => [...new Set((a.effect as KeyframeEffect).getKeyframes().flatMap((k) => Object.keys(k)))].filter((k) => !["offset", "easing", "composite", "computedOffset"].includes(k)).sort();
+    // The out half: a transition on the card and the live view.
+    html.setAttribute("data-stage-transition", "out");
+    const out = {
+      property: getComputedStyle(card).transitionProperty,
+      duration: getComputedStyle(card).transitionDuration,
+      panelProperty: getComputedStyle(panel).transitionProperty,
+    };
+    // The in half: animations on the card (the card's own entrance and the turn) and on the panel.
+    html.setAttribute("data-stage-transition", "in");
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const cardStyle = getComputedStyle(card);
+    const animated = [...card.getAnimations(), ...panel.getAnimations()].filter((a) => a instanceof CSSAnimation).map((a) => ({ name: (a as CSSAnimation).animationName, props: props(a) }));
+    const inn = { names: cardStyle.animationName, durations: secs(cardStyle.animationDuration), animated };
+    html.removeAttribute("data-stage-transition");
+    return { out, inn };
+  });
+  expect(seen.out.property.split(",").map((v) => v.trim()).sort()).toEqual(["opacity", "transform"]);
+  expect(seen.out.panelProperty.split(",").map((v) => v.trim()).sort()).toEqual(["opacity", "transform"]);
+  expect(seen.inn.names).toContain("stage-turn");
+  // 300 ms: the card's longest animation, and the out half (150 ms) plus the turn (150 ms).
+  expect(Math.max(...seen.inn.durations)).toBeCloseTo(0.3, 3);
+  expect(seen.out.duration).toBe("0.15s, 0.15s");
+  expect(seen.inn.animated.length).toBeGreaterThan(0);
+  for (const a of seen.inn.animated) expect(a.props.every((p) => p === "opacity" || p === "transform"), `${a.name} animates ${a.props.join(", ")}`).toBe(true);
+});

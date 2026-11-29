@@ -56,6 +56,14 @@ All notable changes to OWASPtop10 are listed here, newest first.
   normal mode keep their layout. The pane
   layout buttons now wrap instead of running off a phone-width screen in projector mode.
 
+- **A02 lesson `key-in-bundle` (Cryptographic Failures): the Club's signing key is in the script everyone
+  downloads.** The shop's Nordvik Club adds points with requests signed by an HMAC key. Vulnerable ships the
+  key in the Club app's script (`club/app.js` shows it in the Victim pane), so signing a 100 000-point grant
+  takes Anna's Club page to Gold; Naive takes it out of the script but serves it from `api/club/config` to
+  any signed-in member; Fixed has no client key, and only staff may change points (403 for a member, key or
+  not). The Club page shows a member's base points plus the mode's own grants. The lesson's three parts share
+  one shop sign-in in the Victim pane (a cookie path and session store shared by the variant's modes).
+
 - **A02 lesson `ecb-prefs-cookie` (Cryptographic Failures): cookie blocks cut and pasted into the back
   office.** The portal's preferences cookie holds the display name, the language and the role, and the back
   office trusts the role. Vulnerable seals it with AES-128-ECB: a 32-letter name shows two identical blocks,

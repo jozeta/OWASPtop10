@@ -40,6 +40,11 @@ export interface StorefrontOptions {
   loginNotice?: (req: Request) => Safe | undefined;
   /** Extra back-office entries (a lesson's Support inbox), after the standard ones. */
   officeLinks?: Array<{ href: string; label: string }>;
+  /**
+   * A session store and cookie path shared by several modes (A02's key-in-bundle: the presenter signs Anna in
+   * once and the lesson's three parts use that one sign-in). Default: this mode's own store and `<base>/`.
+   */
+  session?: { sessions: Sessions; path: string };
 }
 
 type Row = { id: number; username: string; role: string };
@@ -64,7 +69,8 @@ const field = (req: Request, name: string): string => {
 export function createStorefront(deps: ShopDeps, opts: StorefrontOptions = {}): Storefront {
   const router = express.Router();
   const base = `/v/${deps.variant}/${deps.mode}`;
-  const sessions = createSessions();
+  const sessions = opts.session?.sessions ?? createSessions();
+  const cookiePath = opts.session?.path ?? `${base}/`;
   const authenticate = opts.authenticate ?? safeAuthenticate;
   const cookie = opts.cookie ?? { httpOnly: true };
   const prefixed = (links: Array<{ href: string; label: string }>) => links.map((l) => ({ href: `${base}${l.href}`, label: l.label }));
@@ -97,7 +103,7 @@ export function createStorefront(deps: ShopDeps, opts: StorefrontOptions = {}): 
     try {
       const result = await authenticate(deps.db, attempt, deps);
       if (result.kind === "user") {
-        setSessionCookie(res, `${base}/`, sessions.create({ id: result.id, username: result.username, role: result.role }), cookie);
+        setSessionCookie(res, cookiePath, sessions.create({ id: result.id, username: result.username, role: result.role }), cookie);
         res.redirect(303, result.role === "admin" ? "admin" : "account");
         return;
       }
@@ -108,6 +114,6 @@ export function createStorefront(deps: ShopDeps, opts: StorefrontOptions = {}): 
     }
     res.type("html").send(loginPage(nav(req), message, opts.loginNotice?.(req)));
   });
-  mountAccount(router, { db: deps.db, sessions, base, nav, cookie });
+  mountAccount(router, { db: deps.db, sessions, base, nav, cookie, cookiePath });
   return { router, sessions, base, nav };
 }

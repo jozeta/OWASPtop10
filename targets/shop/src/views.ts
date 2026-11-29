@@ -388,19 +388,19 @@ export interface ClubMember {
 }
 
 /** The member's page: tier, points and vouchers, as many as fit the frame. */
-export const clubPage = (nav: ShopNav, m: ClubMember): string =>
+export const clubPage = (nav: ShopNav, m: ClubMember, opts: { scriptSrc?: string; logoutAction?: string } = {}): string =>
   storefront(
     "Nordvik Club",
     nav,
     html`<div class="head-row"><h1>Welcome back, ${m.name}</h1>
-<form method="post" action="${nav.base}/club/logout"><button type="submit" class="secondary">Sign out</button></form></div>
+<form method="post" action="${opts.logoutAction ?? `${nav.base}/club/logout`}"><button type="submit" class="secondary">Sign out</button></form></div>
 <p><span class="badge">${m.tier}</span> <span class="muted">${new Intl.NumberFormat("en-GB").format(m.points).replace(/,/g, " ")} points</span></p>
 ${m.vouchers.length
   ? html`<div class="table-wrap"><table>
 <thead><tr><th scope="col">Voucher</th><th scope="col">Offer</th></tr></thead>
 <tbody>${m.vouchers.slice(0, 3).map((v) => html`<tr><td>${v.code}</td><td>${v.text}</td></tr>`)}</tbody>
 </table></div>`
-  : html`<p class="muted">No vouchers right now.</p>`}`,
+  : html`<p class="muted">No vouchers right now.</p>`}${opts.scriptSrc ? html`<script src="${opts.scriptSrc}" defer></script>` : ""}`,
   );
 
 // ---- products by category -----------------------------------------------------------------------

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ORIGINS, demoFences, inAttacker, presenterApi, resetA02Portal } from "../stack/helpers.ts";
+import { ORIGINS, demoFences, inAttacker, presenterApi, resetA02Portal, resetA02Shop } from "../stack/helpers.ts";
 import { play } from "./victim-cases.ts";
 import type { Case } from "./victim-cases.ts";
 
@@ -28,6 +28,19 @@ const ECB_LANDS = {
   vulnerable: { path: "admin", shows: { selector: ".greeting", text: /^Hello, AAAAAAAAAA$/ } },
   naive: { path: "admin", shows: { selector: ".greeting", text: /^Hello, (?!A{16}$)/ } },
   fixed: { path: "preferences", shows: { selector: "h1", text: /^Hello, Anna Berg$/ } },
+} as const;
+// key-in-bundle: the mode's own attacker fence signs the grant first (it needs no Victim session), then Anna signs
+// in in the pane once and the pane shows the script (Vulnerable: the key; Naive: the config API; Fixed: neither),
+// then her Club page: Gold with 104 120 points, or her real Silver with 4 120 on Fixed. Victim links in page
+// order: 0 sign-in; 1-2 Vulnerable's script and Club; 3-5 Naive's script, config and Club; 6-8 Fixed's.
+const KEY_LESSON = "A02/key-management/key-in-bundle.md";
+const [KEY_USER, KEY_SECRET] = await demoFences(KEY_LESSON, "victim");
+const KEY_FENCES = await demoFences(KEY_LESSON);
+const KEY_SIGN_IN = { fill: { customer: KEY_USER!, secret: KEY_SECRET! }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, anna\.berg/ } };
+const KEY_CASES = {
+  vulnerable: { run: 0, steps: [{ openLink: 1, plain: true, shows: { selector: "body", text: /"signingKey":"DEMO-CLUB-SIGNING-KEY-NOT-REAL"/ } }, { openLink: 2, shows: { selector: "main", text: /Gold[\s\S]*104 120 points/ } }], landing: { selector: "main", text: /Gold[\s\S]*104 120 points/ } },
+  naive: { run: 1, steps: [{ openLink: 3, plain: true, shows: { selector: "body", text: /^const CLUB_CONFIG = \{\};/ } }, { openLink: 4, plain: true, shows: { selector: "body", text: /"signingKey":"DEMO-CLUB-SIGNING-KEY-NOT-REAL"/ } }, { openLink: 5, shows: { selector: "main", text: /Gold[\s\S]*104 120 points/ } }], landing: { selector: "main", text: /Gold[\s\S]*104 120 points/ } },
+  fixed: { run: 2, steps: [{ openLink: 6, plain: true, shows: { selector: "body", text: /^const CLUB_CONFIG = \{\};/ } }, { openLink: 7, plain: true, shows: { selector: "body", text: /Cannot GET/ } }, { openLink: 8, shows: { selector: "main", text: /Silver[\s\S]*4 120 points/ } }], landing: { selector: "main", text: /Silver[\s\S]*4 120 points/ } },
 } as const;
 const ERIK_IN = { selector: "h1", text: /Welcome back, Erik/ };
 const CT_SIGN_IN = { fill: { customer: CT_USER!, secret: CT_SECRET! }, submit: "button[type=submit]", shows: ERIK_IN };
@@ -66,6 +79,7 @@ const CASES: Case[] = [
   }),
 ];
 test.beforeEach(resetA02Portal);
+test.beforeEach(resetA02Shop);
 
 test("the A02 case table is well formed", () => {
   const seen = new Set<string>();
@@ -99,6 +113,15 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
         ],
         landing: mode === "fixed" ? land.shows : { selector: ".people", text: /erik\.lund/ },
       });
+    });
+  }
+  for (const mode of ["vulnerable", "naive", "fixed"] as const) {
+    test(`key-in-bundle ${mode}: the script, the config and Anna's Club page where the lesson says at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const k = KEY_CASES[mode];
+      const run = await inAttacker([KEY_FENCES[k.run]!]);
+      expect(run.code, run.stdout + run.stderr).toBe(0);
+      await play(page, { variant: "key-in-bundle", target: "shop", mode, steps: [KEY_SIGN_IN, ...k.steps], landing: k.landing });
     });
   }
   test(`cleartext-login naive: the sniffed cookie opens Erik's Overview in the Victim pane at ${width}×${height}`, async ({ page }) => {

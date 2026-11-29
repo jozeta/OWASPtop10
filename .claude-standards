@@ -622,3 +622,14 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   nonce per cookie, the scope as AAD) is clean. prefs-portal.ts is ordinary, safe code: the Overview, the
 #   back office landing (`backoffice`) and the trace notes; tampered cookies give the default preferences,
 #   never a 500.
+#
+# A02 key-in-bundle (Task 10):
+# - targets/shop/src/variants/key-in-bundle/{vulnerable,naive}.ts: the Nordvik Club's points-signing key.
+#   Vulnerable bakes it into the served script's CLUB_CONFIG, Naive hands it from `api/club/config` to any
+#   signed-in member; both accept any request signed with it (A02 key-in-bundle, CWE-321). Both start with
+#   "VULNERABLE ON PURPOSE"; the key lines carry a bare "nosemgrep -- intentional demo vulnerability" (Semgrep
+#   p/default --disable-nosem reports nothing there). The key `DEMO-CLUB-SIGNING-KEY-NOT-REAL` is the plan's
+#   fake value (secret-scan:allow). fixed.ts has no key at all (staff-only points route) and is clean.
+#   club.ts and public/club/app.js are ordinary, safe code. The variant's three modes share one session store
+#   and cookie path (`/v/key-in-bundle/`), so one Victim-pane sign-in serves the lesson; the points ledger is
+#   still per mode (`scope`).

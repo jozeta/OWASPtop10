@@ -13,6 +13,7 @@ severity_reason: A stolen table gives most customers' plaintext passwords within
 guide-4-field: customer
 guide-5-field: secret
 guide-5-submit: default
+copy: 5
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
 source: shop/src/variants/md5-unsalted
 ---
@@ -61,8 +62,8 @@ Now the guesses: a list of 100 common passwords, hashed with MD5 one after the o
 OMP_NUM_THREADS=1 john --format=raw-md5 --wordlist=/opt/wordlists/a02-passwords.txt --pot=~/md5-unsalted-vulnerable.pot ~/md5-unsalted-vulnerable.txt
 ```
 
-John loads eight hashes, not nine (two rows are equal), and cracks six accounts at once, `maja.ek` and
-`lager.1` with one guess between them. `nils.strand`,
+John loads eight hashes, not nine (two rows are equal), and prints `5g`: five hashes, but six
+accounts, `maja.ek` and `lager.1` with one guess between them (`john --show` lists all six). `nils.strand`,
 `ida.sund` and `admin` have passwords that are on no list, and stay safe against this one. The attacker
 signs in to the shop as Erik, in the Victim pane, with his cracked password. The username:
 
@@ -76,7 +77,7 @@ and the password:
 lingonberry-2021
 ```
 
-"Welcome back, Erik": his own account page, his orders, from a table of hashes and a list of words.
+"Welcome back, erik.lund": his own account page, his orders, from a table of hashes and a list of words.
 
 **2. Naive fix.** Switch to *Naive fix* (press `2`). The developer has heard about **salts**: each user
 gets a random value, stored beside the hash, mixed in before hashing: `md5(salt + password)`. The same
@@ -127,8 +128,8 @@ OMP_NUM_THREADS=1 john --format=argon2 --max-run-time=10 --wordlist=/opt/wordlis
 ```
 
 `0g`: nothing cracked, and the speed John prints is the point: about **85 guesses a second** on one core
-(`c/s`, the last figure of its status line; it varies with the host). The same core makes about 41 million
-MD5 guesses a second, so each guess here costs roughly half a million times more. A cracking rig multiplies
+(`c/s`, the last figure of its status line; it varies with the host). The same core makes tens of millions of
+MD5 guesses a second, so each guess here costs hundreds of thousands of times more. A cracking rig multiplies
 the rate by its cores, but not the memory each guess needs, and it still has no pepper to put in.
 
 ## Why
@@ -173,7 +174,7 @@ const ARGON2 = { parallelism: 1, tagLength: 32, memory: 19456, passes: 2 } as co
 and a pepper, a secret that never enters the database:
 
 ```ts
-const derive = (password: string, salt: Buffer): Buffer => argon2Sync("argon2id", { message: createHmac("sha256", pepper).update(password).digest(), nonce: salt, ...ARGON2 });
+const derive = (password: string, salt: Buffer): Buffer => argon2Sync("argon2id", { message: createHmac("sha256", PEPPER).update(password).digest(), nonce: salt, ...ARGON2 });
 ```
 
 - **argon2id** needs 19 MiB of memory and two passes for every single guess. A guess is no longer a

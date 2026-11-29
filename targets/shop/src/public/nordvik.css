@@ -78,6 +78,7 @@ button.secondary { background: transparent; color: var(--ink); border: 1px solid
 /* ---- results lists: one line per row, long text cut with an ellipsis ------------------------------ */
 .results { table-layout: fixed; }
 .results td { padding: .18rem .55rem; }
+.results.dense td { padding-top: 0; padding-bottom: 0; font-size: .82rem; line-height: 1.2; }
 .results td:nth-child(1) { width: 38%; }
 .results td:nth-child(3) { width: 6.5rem; }
 .cell-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 0; }

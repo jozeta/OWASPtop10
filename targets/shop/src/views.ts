@@ -134,11 +134,11 @@ export const RESULTS_PER_PAGE = 6;
  * "Showing a-b of N" and a next link. The cells may hold anything an injected query returns, so
  * they are escaped like every other value.
  */
-export function resultsList(rows: Array<{ name: unknown; price_sek: unknown; description: unknown }>, page: number, total: number, nextHref?: string): Safe {
-  const first = (page - 1) * RESULTS_PER_PAGE;
-  const shown = rows.slice(0, RESULTS_PER_PAGE);
+export function resultsList(rows: Array<{ name: unknown; price_sek: unknown; description: unknown }>, page: number, total: number, nextHref?: string, perPage = RESULTS_PER_PAGE): Safe {
+  const first = (page - 1) * perPage;
+  const shown = rows.slice(0, perPage);
   const range = shown.length ? `${first + 1}\u2013${first + shown.length}` : "0";
-  return html`<table class="results"><tbody>${shown.map(
+  return html`<table class="results${perPage > RESULTS_PER_PAGE ? " dense" : ""}"><tbody>${shown.map(
     (r) => html`<tr><td class="cell-clip">${String(r.name ?? "")}</td><td class="cell-clip muted-cell">${String(r.description ?? "")}</td><td class="num">${sekOrText(r.price_sek)}</td></tr>`,
   )}</tbody></table>
 <p class="pager muted small"><span>Showing ${range} of ${total}</span>${nextHref ? html` <a href="${nextHref}">Next</a>` : ""}</p>`;

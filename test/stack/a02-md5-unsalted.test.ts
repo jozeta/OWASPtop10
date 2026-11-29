@@ -80,6 +80,16 @@ test("every mode's dump has nine rows; the victim-link page shows the same rows,
   }
 });
 
+test("vulnerable: one results page shows all nine rows, with maja.ek and lager.1 side by side on the same hash", async () => {
+  const link = LINKS[0]!;
+  const r = await getPage(`${base("vulnerable")}/search?${new URLSearchParams({ q: link.slice(link.indexOf("=") + 1) })}`);
+  assert.doesNotMatch(r.text, />Next<\/a>/);
+  const cells = [...r.text.matchAll(/<tr><td class="cell-clip">(.*?)<\/td><td class="cell-clip muted-cell">(.*?)<\/td>/g)].map((m) => [m[1]!, m[2]!]);
+  assert.equal(cells.length, 9);
+  const hash = (u: string) => cells.find(([n]) => n === u)![1];
+  assert.equal(hash("maja.ek"), hash("lager.1"));
+});
+
 test("vulnerable: the rows are md5(password), and maja.ek and lager.1 have the same hash", async () => {
   const rows = rowsOf(await shopDump(ID, "vulnerable"));
   const hashOf = (u: string) => rows.find((r) => r.user === u)!.hash;
@@ -87,13 +97,17 @@ test("vulnerable: the rows are md5(password), and maja.ek and lager.1 have the s
   assert.equal(hashOf("maja.ek"), hashOf("lager.1"));
 });
 
-test("vulnerable: John's raw-md5 run cracks six of the nine, and the cracked password signs in as Erik", async () => {
-  await attacker(`true > ~/${ID}-vulnerable.pot`);
-  assert.equal((await attacker(fence(/john-dump\.py md5-unsalted\/vulnerable/))).code, 0);
-  const run = await attacker(fence(/--format=raw-md5.*md5-unsalted-vulnerable/));
-  assert.equal(run.code, 0, run.out);
-  assert.deepEqual((await cracked("vulnerable", "raw-md5")).sort(), [...CRACKABLE].sort());
-  for (const u of STRONG) assert.ok(!(await cracked("vulnerable", "raw-md5")).includes(u), u);
+test("vulnerable: John's raw-md5 run cracks six of the nine, every time the lesson's fences are played, and the cracked password signs in as Erik", async () => {
+  // no pot clean-up here: the dump fence empties the pot itself, so a rehearsal and the talk crack the same way
+  for (const round of [1, 2]) {
+    assert.equal((await attacker(fence(/john-dump\.py md5-unsalted\/vulnerable/))).code, 0);
+    const run = await attacker(fence(/--format=raw-md5.*md5-unsalted-vulnerable/));
+    assert.equal(run.code, 0, run.out);
+    assert.doesNotMatch(run.out, /No password hashes left/, `round ${round}`);
+    assert.match(run.out, /5g 0:/, `round ${round}: John counts hashes, and two rows share one`);
+    assert.deepEqual((await cracked("vulnerable", "raw-md5")).sort(), [...CRACKABLE].sort(), `round ${round}`);
+    for (const u of STRONG) assert.ok(!(await cracked("vulnerable", "raw-md5")).includes(u), u);
+  }
   const r = await signIn("vulnerable", "erik.lund", pw("erik.lund"));
   assert.equal(r.status, 303);
   const cookie = r.setCookies[0]!.split(";")[0]!;

@@ -16,7 +16,7 @@ const CLEARTEXT = "A02/cleartext-transport/hotel-wifi.md";
 const [CT_USER, CT_SECRET] = await demoFences(CLEARTEXT, "victim");
 const CT_TERMINAL = await demoFences(CLEARTEXT);
 const [MD5_USER, MD5_SECRET] = await demoFences("A02/password-storage/unsalted-md5.md", "victim");
-const ERIK_IN ={ selector: "h1", text: /Welcome back, Erik/ };
+const ERIK_IN = { selector: "h1", text: /Welcome back, Erik/ };
 const CT_SIGN_IN = { fill: { customer: CT_USER!, secret: CT_SECRET! }, submit: "button[type=submit]", shows: ERIK_IN };
 const CASES: Case[] = [
   { variant: "cleartext-login", target: "portal", mode: "vulnerable", steps: [{ runVictim: 0 }, CT_SIGN_IN], landing: ERIK_IN },
@@ -28,7 +28,7 @@ const CASES: Case[] = [
     target: "shop",
     mode,
     steps: [
-      { openLink: link, shows: { selector: "table", text: { vulnerable: /lager\.1/, naive: /[0-9a-f]{16}\$[0-9a-f]{32}/, fixed: /\$argon2id\$v=19\$m=19456,t=2,p=1\$/ }[mode] } },
+      { openLink: link, shows: { selector: "table", text: { vulnerable: /lager\.1\s*([0-9a-f]{32})[\s\S]*maja\.ek\s*\1/, naive: /[0-9a-f]{16}\$[0-9a-f]{32}/, fixed: /\$argon2id\$v=19\$m=19456,t=2,p=1\$/ }[mode] } },
       { goto: "login", shows: { selector: "h1", text: /Sign in/i } },
       { fill: { customer: MD5_USER!, secret: MD5_SECRET! }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, erik\.lund/ } },
     ],

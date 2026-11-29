@@ -136,6 +136,15 @@ def fetch(scope):
     return rows
 
 
+def write_dump(path, lines):
+    """Writes John's file, and empties the pot file beside it (same name, .pot): the lessons' fences keep one
+    pot per file, and cracks left by an earlier run would make the next one print "No password hashes left"."""
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("".join(line + "\n" for line in lines))
+    with open(os.path.splitext(path)[0] + ".pot", "w", encoding="utf-8"):
+        pass
+
+
 def main(argv):
     p = argparse.ArgumentParser(prog="john-dump.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("scope")
@@ -159,8 +168,7 @@ def main(argv):
         sys.exit("No row for %s: is the user name right?" % args.known.split(":", 1)[0])
     default = "~/%s%s.txt" % (args.scope.replace("/", "-"), "-salt" if args.known else "")
     path = os.path.expanduser(args.output or default)
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("".join(line + "\n" for line in lines))
+    write_dump(path, lines)
     print("\n".join(lines))
     shown = path.replace(os.path.expanduser("~"), "~", 1) if path.startswith(os.path.expanduser("~") + "/") else path
     print("→ %s  (john --format=%s)" % (shown, fmt))

@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { argon2Sync, createHash } from "node:crypto";
+import type { PasswordScheme } from "../../targets/shop/src/a02/password-store.ts";
+import { authenticateWith } from "../../targets/shop/src/variants/md5-unsalted/signin.ts";
 import { scheme as vulnerable } from "../../targets/shop/src/variants/md5-unsalted/vulnerable.ts";
 import { scheme as naive } from "../../targets/shop/src/variants/md5-unsalted/naive.ts";
 import { pepperDigest, scheme as fixed } from "../../targets/shop/src/variants/md5-unsalted/fixed.ts";
@@ -42,4 +44,41 @@ test("fixed stores a distinct argon2id PHC string (m=19456,t=2,p=1) over an HMAC
 test("the pepper digest is a SHA-256 hex digest and does not change within a process", () => {
   assert.match(pepperDigest(), /^[0-9a-f]{64}$/);
   assert.equal(pepperDigest(), pepperDigest());
+});
+
+test("fixed: a plain argon2id of the password with the row's salt does not match the tag (the pepper is in it)", async () => {
+  const stored = await fixed.hash(PASSWORD);
+  const [, , , , salt, tag] = stored.split("$");
+  const plain = argon2Sync("argon2id", { message: Buffer.from(PASSWORD), nonce: Buffer.from(salt!, "base64"), parallelism: 1, tagLength: 32, memory: 19456, passes: 2 });
+  assert.notEqual(plain.toString("base64").replace(/=+$/, ""), tag);
+});
+
+// authenticateWith: an unknown user is verified against a dummy hash, so the time does not tell who exists.
+const fakeDb = (rows: unknown[]) => ({ execute: async () => [rows, []] }) as never;
+const deps = { variant: "md5-unsalted", mode: "fixed" } as never;
+const countingScheme = () => {
+  const calls: Array<{ password: string; stored: string }> = [];
+  const scheme: PasswordScheme = {
+    hash: async (p) => `h(${p})`,
+    verify: async (password, stored) => {
+      calls.push({ password, stored });
+      return stored === `h(${password})`;
+    },
+  };
+  return { scheme, calls };
+};
+
+test("sign-in verifies against a dummy hash when the user is unknown, and answers the same as for a wrong password", async () => {
+  const { scheme, calls } = countingScheme();
+  const authenticate = authenticateWith(scheme);
+  const unknown = await authenticate(fakeDb([]), { username: "no.such.user", password: "x" }, deps);
+  assert.equal(calls.length, 1, "one verify ran for the unknown user");
+  assert.match(calls[0]!.stored, /^h\(.+\)$/, "against a stored value, not nothing");
+  const known = await authenticate(fakeDb([{ password_hash: "h(right)" }]), { username: "erik.lund", password: "wrong" }, deps);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(unknown, known);
+  assert.deepEqual(unknown, { kind: "denied" });
+  // the dummy never lets anyone in, even with the dummy's own password
+  const dummyPassword = calls[0]!.stored.slice(2, -1);
+  assert.deepEqual(await authenticate(fakeDb([]), { username: "no.such.user", password: dummyPassword }, deps), { kind: "denied" });
 });

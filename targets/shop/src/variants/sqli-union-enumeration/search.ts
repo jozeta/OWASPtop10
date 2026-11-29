@@ -14,9 +14,10 @@ export type Search = (db: Pool, q: string, deps: ShopDeps) => Promise<Row[] | "e
 
 /**
  * This variant's modes differ only in `search`; the search page is the same in all three. `extra` lets
- * another lesson that mounts this search (A02's password lessons) pass its own sign-in to the storefront.
+ * another lesson that mounts this search (A02's password lessons) pass its own sign-in to the storefront and a
+ * larger `perPage`, so a dump of nine rows shows on one page.
  */
-export function searchRouter(deps: ShopDeps, search: Search, extra: StorefrontOptions = {}) {
+export function searchRouter(deps: ShopDeps, search: Search, extra: StorefrontOptions = {}, perPage = RESULTS_PER_PAGE) {
   const sf = createStorefront(deps, { links: [{ href: "/search", label: "Search" }], ...extra });
   sf.router.get("/search", async (req, res) => {
     const rawQ = req.query["q"];
@@ -29,9 +30,9 @@ export function searchRouter(deps: ShopDeps, search: Search, extra: StorefrontOp
       if (rows === "error") content = "Search is unavailable right now.";
       else if (rows.length === 0) content = "No products match.";
       else {
-        const start = (page - 1) * RESULTS_PER_PAGE;
-        const next = start + RESULTS_PER_PAGE < rows.length ? `search?q=${encodeURIComponent(q)}&page=${page + 1}` : undefined;
-        content = rows.length > start ? resultsList(rows.slice(start), page, rows.length, next) : "No more results.";
+        const start = (page - 1) * perPage;
+        const next = start + perPage < rows.length ? `search?q=${encodeURIComponent(q)}&page=${page + 1}` : undefined;
+        content = rows.length > start ? resultsList(rows.slice(start), page, rows.length, next, perPage) : "No more results.";
       }
     }
     res.type("html").setHeader("cache-control", "no-store").send(searchPage(sf.nav(req), q, content));

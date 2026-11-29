@@ -82,3 +82,23 @@ test("sign-in verifies against a dummy hash when the user is unknown, and answer
   const dummyPassword = calls[0]!.stored.slice(2, -1);
   assert.deepEqual(await authenticate(fakeDb([]), { username: "no.such.user", password: dummyPassword }, deps), { kind: "denied" });
 });
+
+// argon2id runs on the thread pool: the event loop keeps turning while a verify is pending.
+for (const [name, load] of [
+  ["md5-unsalted", () => import("../../targets/shop/src/variants/md5-unsalted/fixed.ts")],
+  ["sha1-static-salt", () => import("../../targets/shop/src/variants/sha1-static-salt/fixed.ts")],
+] as const) {
+  test(`${name} fixed: two concurrent verifies and a hash do not block the event loop`, async () => {
+    const { scheme } = await load();
+    const stored = await scheme.hash(PASSWORD);
+    let ticks = 0;
+    const timer = setInterval(() => void ticks++, 1);
+    try {
+      const results = await Promise.all([scheme.verify(PASSWORD, stored), scheme.verify("wrong", stored), scheme.hash(PASSWORD)]);
+      assert.deepEqual(results.slice(0, 2), [true, false]);
+    } finally {
+      clearInterval(timer);
+    }
+    assert.ok(ticks >= 5, `a timer fired ${ticks} times while the verifies were pending (a synchronous argon2 blocks it)`);
+  });
+}

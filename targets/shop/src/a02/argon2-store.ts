@@ -1,11 +1,11 @@
 // The plumbing A02's Fixed password modes share (ordinary, safe code): the pepper made at start, the PHC
 // string format and the dummy hash an unknown user is verified against. What makes each lesson's fix, the
-// `argon2Sync("argon2id", ...)` call with its parameters and the HMAC over the pepper, stays visible in
+// `argon2("argon2id", ...)` call with its parameters and the HMAC over the pepper, stays visible in
 // that lesson's own fixed.ts, so its Fix diff shows the real change.
 import { createHash, randomBytes } from "node:crypto";
 import type { PasswordScheme } from "./password-store.ts";
 
-/** argon2id's cost parameters, as a lesson's fixed.ts spells them (Node's `crypto.argon2Sync` names). */
+/** argon2id's cost parameters, as a lesson's fixed.ts spells them (Node's `crypto.argon2` names). */
 export interface Argon2Params {
   parallelism: number;
   tagLength: number;

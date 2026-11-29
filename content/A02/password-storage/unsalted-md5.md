@@ -180,7 +180,7 @@ const ARGON2 = { parallelism: 1, tagLength: 32, memory: 19456, passes: 2 } as co
 and a pepper, a secret that never enters the database:
 
 ```ts
-const derive = (password: string, salt: Buffer): Buffer => argon2Sync("argon2id", { message: createHmac("sha256", PEPPER).update(password).digest(), nonce: salt, ...ARGON2 });
+const derive = (password: string, salt: Buffer): Promise<Buffer> => argon2id("argon2id", { message: createHmac("sha256", PEPPER).update(password).digest(), nonce: salt, ...ARGON2 });
 ```
 
 - **argon2id** needs 19 MiB of memory and two passes for every single guess. A guess is no longer a

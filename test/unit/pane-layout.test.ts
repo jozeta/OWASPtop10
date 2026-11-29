@@ -37,8 +37,25 @@ test("the stage's layout: its own view while it owns the panel, the remembered o
 });
 
 test("the stage's layout is never remembered", () => {
-  // A minimal panel: stageLayout only sets data-layout and the layout buttons' state.
-  const panel = { dataset: {} as Record<string, string>, querySelectorAll: () => [], querySelector: () => null };
+  // A minimal panel: data-layout, two panes and the terminal frame.
+  const attrs = (init: Record<string, string> = {}) => {
+    const a = new Map(Object.entries(init));
+    return {
+      a,
+      getAttribute: (k: string) => a.get(k) ?? null,
+      removeAttribute: (k: string) => void a.delete(k),
+      toggleAttribute: (k: string, on: boolean) => void (on ? a.set(k, "") : a.delete(k)),
+    };
+  };
+  const victimPane = attrs();
+  const attackerPane = attrs();
+  const term = Object.defineProperty(Object.assign(attrs({ src: "about:blank" }), { dataset: { src: "http://terminal/" } }), "src", {
+    set(v: string) {
+      term.a.set("src", v);
+    },
+  });
+  const parts: Record<string, unknown> = { ".pane-victim": victimPane, ".pane-attacker": attackerPane, "iframe[data-terminal][data-src]": term };
+  const panel = { dataset: {} as Record<string, string>, querySelectorAll: () => [], querySelector: (sel: string) => parts[sel] ?? null };
   const g = globalThis as { document?: unknown };
   const before = g.document;
   g.document = { querySelector: (sel: string) => (sel === ".victim-panel" ? panel : null) };
@@ -50,12 +67,21 @@ test("the stage's layout is never remembered", () => {
     assert.equal(panel.dataset["layout"], "both");
     stageLayout("victim");
     assert.equal(panel.dataset["layout"], "victim");
+    // The stage connects the terminal and never disconnects it: the pane not shown is only inert.
+    assert.equal(term.a.get("src"), "http://terminal/");
+    assert.equal(attackerPane.a.has("inert"), true);
+    assert.equal(victimPane.a.has("inert"), false);
     // While the stage owns the panel, Send and Open in Victim don't change it.
     revealVictim();
     stageLayout("attacker");
     revealAttacker();
     assert.equal(panel.dataset["layout"], "attacker");
+    assert.equal(term.a.get("src"), "http://terminal/");
+    assert.equal(victimPane.a.has("inert"), true);
+    stageLayout("victim");
+    assert.equal(term.a.get("src"), "http://terminal/", "the victim view keeps the terminal connected");
     stageLayout(null);
+    assert.equal(victimPane.a.has("inert") || attackerPane.a.has("inert"), false);
     assert.equal(panel.dataset["layout"], "both");
     assert.equal(s.m.get(LAYOUT_KEY), "both");
     assert.equal(writes, 0);

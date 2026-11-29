@@ -245,7 +245,8 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
     case "attacker-terminal": {
       const button = fig.querySelector<HTMLButtonElement>("button[data-send]");
       if (!button) return fail("This step has no Send button.");
-      const ok = await sendFigure(fig, button, { moveFocus: false });
+      // Typed key by key and run (Enter), so the room sees the command and its output.
+      const ok = await sendFigure(fig, button, { moveFocus: false, type: true, instant: reducedMotion() || replay });
       if (gone()) return null;
       return ok ? true : fail(button.textContent ?? "Not sent.");
     }
@@ -473,6 +474,47 @@ function readSteps(root: HTMLElement): StepData[] {
   return out;
 }
 
+// ---- the narration's fit: as large as the column allows -------------------------------------------
+
+const FIT_MIN = 0.6;
+const FIT_STEP = 0.05;
+
+/**
+ * Sets --fit on the narration (the CSS multiplies its type by it): 1 when the slide fits, stepped down
+ * until it does, at most to 0.6. Run when what the narration holds or its size changes (a
+ * ResizeObserver), and only then: changing --fit resizes the content too, and the key stops that loop.
+ */
+function initFit(root: HTMLElement): void {
+  const narration = root.querySelector<HTMLElement>(".stage-narration");
+  if (!narration || typeof ResizeObserver === "undefined") return;
+  let key = "";
+  const fit = () => {
+    if (root.hidden) {
+      key = "";
+      return;
+    }
+    const shown = narration.querySelector<HTMLElement>("li[data-guide-step]:not([hidden])");
+    const now = [
+      shown?.dataset["n"] ?? "intro",
+      shown?.querySelector("[data-guide-slot]")?.childElementCount ?? 0,
+      shown?.querySelector("[data-guide-state]")?.textContent?.length ?? 0,
+      narration.clientWidth,
+      narration.clientHeight,
+    ].join("|");
+    if (now === key) return;
+    key = now;
+    let f = 1;
+    narration.style.setProperty("--fit", "1");
+    while (narration.scrollHeight > narration.clientHeight + 1 && f > FIT_MIN + 1e-9) {
+      f = Math.max(FIT_MIN, f - FIT_STEP);
+      narration.style.setProperty("--fit", f.toFixed(2));
+    }
+  };
+  const observer = new ResizeObserver(fit);
+  observer.observe(narration);
+  for (const part of narration.children) observer.observe(part);
+}
+
 /** A key typed into a field or editable content is the field's. */
 function inField(t: EventTarget | null): boolean {
   return t instanceof HTMLElement && (t.isContentEditable || FIELDS.has(t.tagName));
@@ -547,6 +589,12 @@ export function initGuide(): void {
     pressReplay();
   });
   root.addEventListener("click", onStageClick);
+  // Focus leaving the menu (Tab past it, a click elsewhere) closes it.
+  more.parentElement?.addEventListener("focusout", (e) => {
+    const to = e.relatedTarget;
+    if (menuOpen() && !(to instanceof Node && more.parentElement?.contains(to))) setMenu(false);
+  });
+  initFit(root);
   // A click anywhere outside the menu closes it.
   document.addEventListener("click", (e) => {
     if (menuOpen() && !(e.target instanceof Element && e.target.closest(".stage-more"))) setMenu(false);

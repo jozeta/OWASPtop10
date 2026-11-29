@@ -721,7 +721,9 @@ figure.cmd button[data-flash="ok"]::before { animation: tick 260ms var(--lg-ease
    the round Back and Next. Its colours are the presenter's dark tokens whatever the operator's theme
    (data-theme="dark" on the stage, and the lab's tokens declared again here, as for the Victim pane).
    The live view is the real .victim-panel, laid over the card's empty box with the same custom
-   properties as the card's grid; pane-layout.ts's stageLayout shows one pane of it at a time. */
+   properties as the card's grid; pane-layout.ts's stageLayout shows one pane of it at a time.
+   Layers: the stage itself is display: contents, so its parts stack on their own around the panel:
+   the backdrop (29), the card (30), the live panel (31), the bar and its menu (32). */
 .deck-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin-bottom: 1rem; }
 .deck-head .deck-title { margin-bottom: 0; }
 .btn.guide-start { display: none; }
@@ -759,24 +761,29 @@ html[data-stage] :is(.site-header, .site-footer, .steps-nav, [data-deck], .keys-
   --ok: var(--lg-ok-text-d);
   --warn: var(--lg-warn-text-d);
   --bad: var(--lg-bad-text-d);
-  position: fixed; inset: 0; z-index: 30;
-  display: grid; grid-template-rows: minmax(0, 1fr) var(--stage-bar-h);
+  display: contents;
   color: var(--ink);
-  background: radial-gradient(120% 90% at 50% 0%, var(--lg-bg-d), #0b0d10);
   cursor: default;
 }
+.stage::before {
+  content: ""; position: fixed; inset: 0; z-index: 29;
+  background: radial-gradient(120% 90% at 50% 0%, var(--lg-bg-d), #0b0d10);
+}
 .stage-card {
-  min-height: 0; margin: var(--stage-pad) var(--stage-pad) var(--stage-pad);
+  position: fixed; z-index: 30; box-sizing: border-box;
+  top: var(--stage-pad); right: var(--stage-pad); bottom: calc(var(--stage-bar-h) + var(--stage-pad)); left: var(--stage-pad);
   display: grid; grid-template-columns: var(--stage-narr-w) minmax(0, 1fr);
   background: var(--sheet); border: 1px solid var(--rule); border-radius: 1rem; overflow: hidden;
   box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
 }
 
 /* The narration: who acts, what happens, why, and the command as a read-only block. */
+/* --fit (client/guide.ts) scales the narration's type down from 1 only as far as a long slide needs. */
 .stage-narration {
+  --fit: 1;
   min-width: 0; min-height: 0; overflow-y: auto; box-sizing: border-box;
   display: flex; flex-direction: column; justify-content: center;
-  padding: clamp(1.25rem, 2.5vw, 2.75rem);
+  padding: clamp(1.25rem, 1rem + 1vw + 1vh, 3rem);
   background: var(--lg-sidebar-d); border-right: 1px solid var(--rule);
 }
 .stage-intro { display: grid; gap: 0.75rem; }
@@ -787,27 +794,29 @@ html[data-stage] :is(.site-header, .site-footer, .steps-nav, [data-deck], .keys-
 .stage-kicker:empty { display: none; }
 li[data-where^="attacker"] .guide-perspective { color: var(--lingon); }
 .stage-title {
-  font-family: var(--serif); font-weight: 300; font-size: clamp(1.75rem, 0.6rem + 1.4vw + 1.4vh, 3.25rem); line-height: 1.12;
+  font-family: var(--serif); font-weight: 300; font-size: calc(clamp(2rem, 0.6rem + 1.6vw + 2vh, 3.5rem) * var(--fit)); line-height: 1.12;
   letter-spacing: -0.015em; font-variation-settings: "opsz" 60; overflow-wrap: anywhere;
 }
-.stage-lead { margin: 0; font-size: var(--fs-l); color: var(--muted); }
+.stage-lead { margin: 0; font-size: calc(var(--fs-l) * var(--fit)); color: var(--muted); }
 .guide-steps { list-style: none; margin: 0; padding: 0; }
 .guide-steps > li[hidden] { display: none; }
-.guide-steps > li { display: grid; gap: 0.625rem; }
+.guide-steps > li { display: grid; gap: calc(0.75rem * var(--fit)); }
 .guide-section { margin: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .guide-caption {
-  margin: 0.25rem 0 0; font-family: var(--serif); font-weight: 400; font-size: clamp(1.25rem, 0.5rem + 0.9vw + 1.1vh, 2.25rem);
+  margin: 0.25rem 0 0; font-family: var(--serif); font-weight: 400; font-size: calc(clamp(1.625rem, 0.5rem + 1.2vw + 1.9vh, 2.75rem) * var(--fit));
   line-height: 1.2; letter-spacing: -0.01em; font-variation-settings: "opsz" 40; overflow-wrap: anywhere;
 }
-.guide-why { margin: 0; font-size: var(--fs-m); line-height: 1.55; color: color-mix(in srgb, var(--ink) 82%, var(--muted)); overflow-wrap: anywhere; }
+.guide-why { margin: 0; font-size: calc(var(--fs-l) * var(--fit)); line-height: 1.5; color: color-mix(in srgb, var(--ink) 82%, var(--muted)); overflow-wrap: anywhere; }
 .guide-slot:empty { display: none; }
 .guide-slot { margin-top: 0.5rem; }
 /* The command is read, not used, on the stage: the step's own controls act for it. */
 .stage figure.cmd { margin: 0; grid-template-columns: minmax(0, 1fr); border-style: solid; border-color: var(--rule); }
 .stage figure.cmd::before, .stage figure.cmd figcaption { display: none; }
-/* A long command scrolls inside its block, so the narration keeps its column's height. */
-.stage figure.cmd pre { grid-row: 1; padding: 0.625rem 0.875rem; max-height: min(12rem, 22vh); overflow-y: auto; line-height: 1.45; }
-.stage figure.cmd .cmd-bot { grid-row: 1; padding: 0.625rem 0.875rem; max-height: min(12rem, 22vh); overflow-y: auto; line-height: 1.45; }
+/* The command keeps --fs-s at least; a long one scrolls inside its block, so the narration fits. */
+.stage figure.cmd pre, .stage figure.cmd .cmd-bot {
+  grid-row: 1; padding: 0.625rem 0.875rem; max-height: min(12rem, 24vh); overflow-y: auto;
+  font-size: var(--fs-s); line-height: 1.45;
+}
 .guide-state { margin: 0; min-height: 1.5em; font-size: var(--fs-s); color: var(--muted); overflow-wrap: anywhere; }
 .guide-state[data-status="done"] { color: var(--ok); font-weight: 600; }
 .guide-state[data-status="failed"] { color: var(--bad); }
@@ -818,6 +827,7 @@ li[data-where^="attacker"] .guide-perspective { color: var(--lingon); }
 
 /* The bar: the section's pills on the left, the count, the menu and the two round arrows on the right. */
 .stage-bar {
+  position: fixed; z-index: 32; right: 0; bottom: 0; left: 0;
   display: flex; align-items: center; gap: 0.75rem; min-width: 0; box-sizing: border-box; height: var(--stage-bar-h);
   padding: 0 var(--stage-pad); padding-bottom: env(safe-area-inset-bottom);
   border-top: 1px solid var(--rule); color: var(--muted); font-variant-numeric: tabular-nums;
@@ -831,21 +841,20 @@ li[data-where^="attacker"] .guide-perspective { color: var(--lingon); }
 .stage-pill[aria-current] { background: var(--fjord); color: var(--on-fjord); }
 .stage-pill[aria-current] .stage-pill-n { background: color-mix(in srgb, var(--on-fjord) 16%, transparent); color: inherit; }
 .stage-count { flex: none; margin: 0 0.5rem 0 0; font-size: var(--fs-s); font-weight: 600; color: var(--ink); white-space: nowrap; }
-.stage-more { position: relative; flex: none; }
+.stage-more { flex: none; }
 .stage-menu-button, .stage-menu-item {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; box-sizing: border-box;
   font: inherit; font-size: var(--fs-s); color: var(--muted); background: none; border: 1px solid transparent; border-radius: 999px; cursor: pointer;
 }
 .stage-menu-button:hover, .stage-menu-button[aria-expanded="true"] { color: var(--ink); background: var(--rule-soft); }
 .stage-menu[hidden] { display: none; }
-/* The menu opens sideways inside the bar, over the count: upwards it would sit under the live pane,
-   which lies above the stage (it is the real panel, not part of the stage's layer). */
+/* The menu opens upward from the bar's right end, over the live view (the bar is the top layer). */
 .stage-menu {
-  position: absolute; right: calc(100% + 0.5rem); top: 50%; z-index: 1; transform: translateY(-50%);
-  display: flex; gap: 0.25rem; padding: 0.25rem; max-width: calc(100vw - 9rem); box-sizing: border-box;
-  background: var(--lg-elevated-d); border: 1px solid var(--rule); border-radius: 999px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+  position: absolute; right: var(--stage-pad); bottom: calc(100% + 0.5rem); z-index: 1;
+  display: grid; gap: 0.125rem; min-width: 15rem; padding: 0.375rem; box-sizing: border-box;
+  background: var(--lg-elevated-d); border: 1px solid var(--rule); border-radius: 0.875rem; box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
 }
-.stage-menu-item { color: var(--ink); text-align: left; white-space: nowrap; }
+.stage-menu-item { width: 100%; border-radius: 0.5rem; color: var(--ink); text-align: left; white-space: nowrap; }
 .stage-menu-item:hover { background: var(--rule-soft); }
 .stage-menu-item[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .stage-round {
@@ -859,8 +868,9 @@ li[data-where^="attacker"] .guide-perspective { color: var(--lingon); }
 .stage-round[aria-disabled="true"] { opacity: 0.4; cursor: default; filter: none; }
 
 /* The live view: the Victim panel, fixed over the card's right-hand box (the same custom properties
-   as the card's grid), one pane of it at a time. Under "attacker" the whole Victim pane goes: its
-   frame is not a tmux client. Under "victim" the terminal is disconnected (pane-layout.ts), not hidden. */
+   as the card's grid). Both panes are laid out there, one over the other, at the view's size; the
+   one not shown is visibility: hidden and inert (pane-layout.ts). Never display: none, never
+   disconnected: the terminal stays a client of the same size, so tmux never resizes or redraws. */
 html[data-stage] .lesson-body > .victim-panel {
   position: fixed; z-index: 31; box-sizing: border-box;
   top: calc(var(--stage-pad) + var(--stage-inner));
@@ -868,15 +878,21 @@ html[data-stage] .lesson-body > .victim-panel {
   bottom: calc(var(--stage-bar-h) + var(--stage-pad) + var(--stage-inner));
   left: calc(var(--stage-pad) + (100% - 2 * var(--stage-pad)) * var(--stage-narr) + var(--stage-inner));
   width: auto; height: auto; margin: 0; padding: 0; overflow: hidden;
-  display: flex; flex-direction: column; gap: 0; background: transparent; border: 0;
+  display: block; background: transparent; border: 0;
 }
-html[data-stage] .victim-panel > .pane { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; border-radius: 0.75rem; }
+html[data-stage] .victim-panel > .pane {
+  position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; border-radius: 0.75rem;
+}
 html[data-stage] .victim-panel .victim-frame, html[data-stage] .victim-panel .terminal-frame { flex: 1 1 auto; min-height: 0; }
 html[data-stage] .victim-panel .victim-frame iframe, html[data-stage] .victim-panel .terminal-frame iframe { position: absolute; inset: 0; height: 100%; }
 html[data-stage] .victim-panel[data-layout="attacker"] > .pane-victim,
-html[data-stage] .victim-panel[data-layout="victim"] > .pane-attacker { display: none; }
+html[data-stage] .victim-panel[data-layout="victim"] > .pane-attacker { visibility: hidden; }
+html[data-stage] .victim-panel[data-layout="attacker"] > .pane-victim .victim-frame { display: block; }
+html[data-stage] .victim-panel[data-layout="attacker"] > .pane-victim .victim-address { display: flex; }
 html[data-stage] .victim-panel :is(.trace, [data-switch], .btn-terminal, .terminal-hint, .pane-layout, .btn-reset, .reset-status) { display: none; }
-/* The Reset confirmation stays: a centred dialog over the stage (Reset and replay asks with it). */
+/* The Reset confirmation stays: a centred dialog over the stage (Reset and replay asks with it);
+   while it is open the bar steps below the panel's layer, so the dialog's scrim covers it too. */
+html[data-stage]:has(.reset-confirm:not([hidden])) .stage-bar { z-index: 30; }
 html[data-stage] .victim-panel > .panel-tools, html[data-stage] .victim-panel .reset { display: contents; }
 html[data-stage] .victim-panel .reset-confirm:not([hidden]) {
   position: fixed; inset: 0; z-index: 40; margin: auto; box-sizing: border-box;
@@ -889,26 +905,12 @@ html[data-stage] .pane-attacker {
   color: var(--ink); background: var(--sheet); border-color: var(--rule);
 }
 
-/* A projector of 800 px or less in height (1280×800, 1024×768): the narration's type and spacing
-   step down, so a long step still fits its column without scrolling. */
-@media (max-height: 860px) {
-  .stage-narration { padding: 1.25rem 1.5rem; }
-  .guide-steps > li { gap: 0.4375rem; }
-  .stage-kicker { font-size: var(--fs-xs); }
-  .guide-caption { font-size: clamp(1.125rem, 0.4rem + 0.8vw + 1vh, 1.75rem); line-height: 1.18; }
-  .guide-why { font-size: var(--fs-s); line-height: 1.45; }
-  .guide-slot { margin-top: 0.25rem; }
-  .stage figure.cmd pre, .stage figure.cmd .cmd-bot { max-height: 18vh; font-size: var(--fs-xs); }
-  .guide-state { min-height: 1.25em; }
-}
-@media (max-height: 800px) and (max-width: 1100px) {
-  .stage figure.cmd pre, .stage figure.cmd .cmd-bot { max-height: 15vh; }
-}
 
 /* Below the side-by-side width the narration sits above the view, at a fixed share of the height. */
 @media (max-width: 899px) {
   html[data-stage] { --stage-narr-h: 38vh; }
   .stage-card { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--stage-narr-h) minmax(0, 1fr); }
+  .stage-narration { padding: 1rem 1.25rem; }
   .stage-narration { justify-content: flex-start; border-right: 0; border-bottom: 1px solid var(--rule); }
   html[data-stage] .lesson-body > .victim-panel {
     top: calc(var(--stage-pad) + var(--stage-narr-h) + var(--stage-inner));
@@ -922,7 +924,7 @@ html[data-stage] .pane-attacker {
 
 /* Motion: a new slide's narration comes in; a change of perspective turns the whole slide (300 ms). */
 @media (prefers-reduced-motion: no-preference) {
-  .stage:not([hidden]) .stage-card { animation: stage-in 300ms var(--lg-ease-out) both; }
+  .stage:not([hidden]) > .stage-card { animation: stage-in 300ms var(--lg-ease-out) both; }
   .stage-intro:not([hidden]), .guide-steps > li:not([hidden]) { animation: stage-rise 260ms var(--lg-ease-out) both; }
   .stage.is-turning .stage-card, .stage.is-turning ~ .victim-panel { animation: stage-turn 300ms var(--lg-ease-out) both; }
   .stage-pill { transition: background-color 200ms var(--lg-ease-out), color 200ms var(--lg-ease-out); }

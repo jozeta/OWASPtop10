@@ -80,10 +80,22 @@ test("the stage covers the window: only the narration, one view and the bar", as
   await expect(count(page)).toHaveText("Step 0 / 7");
   await expect(page.locator("[data-stage-pill]")).toHaveText(["1 Vulnerable", "2 Naive fix", "3 Fixed"]);
   await expect(page.locator('[data-stage-pill="vulnerable"]')).toHaveAttribute("aria-current", "step");
-  // A Victim step: the Victim view only, and no terminal connected.
+  // A Victim step: the Victim view only. The terminal stays connected behind it, at the view's own
+  // size, invisible and inert (so the shared tmux window never shrinks or redraws).
   await expect(page.locator(".pane-victim")).toBeVisible();
   await expect(page.locator(".pane-attacker")).toBeHidden();
-  await expect(page.locator("iframe[data-terminal]")).toHaveAttribute("src", "about:blank");
+  await expect(page.locator(".pane-attacker")).toHaveAttribute("inert", "");
+  await expect(page.locator(".pane-victim")).not.toHaveAttribute("inert", "");
+  const term = page.locator("iframe[data-terminal]");
+  expect(await term.getAttribute("src")).toBe(await term.getAttribute("data-src"));
+  const victimBox = (await page.locator(".pane-victim").boundingBox())!;
+  const attacker = await page.locator(".pane-attacker").evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height, visibility: getComputedStyle(el).visibility, display: getComputedStyle(el).display };
+  });
+  expect(attacker.display).not.toBe("none");
+  expect(attacker.visibility).toBe("hidden");
+  for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(attacker[k] - victimBox[k]), k).toBeLessThanOrEqual(1);
   // Nothing scrolls.
   expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight)).toBeLessThanOrEqual(0);
 });
@@ -115,6 +127,8 @@ test("stage: the viewer's layout comes back and is never written", async ({ page
 
 test("stage: Esc closes the menu first, then the stage; focus returns to the Guided presentation button", async ({ page }) => {
   await openStage(page);
+  await expect(page.locator("[data-guide-start]")).toHaveAttribute("aria-expanded", "true");
+  await expect(next(page)).toBeFocused();
   const more = page.locator("button[data-stage-menu]");
   await more.click();
   await expect(more).toHaveAttribute("aria-expanded", "true");
@@ -136,6 +150,60 @@ test("stage: Esc closes the menu first, then the stage; focus returns to the Gui
   await page.locator("button[data-guide-exit]").click();
   await expect(page.locator("#guide")).toBeHidden();
   await expect(page.locator("[data-guide-start]")).toBeFocused();
+  await expect(page.locator("[data-guide-start]")).toHaveAttribute("aria-expanded", "false");
+  // The deck's own buttons still work afterwards.
+  await page.locator("[data-deck] figure.cmd button[data-open-victim]").first().click();
+  await expect(page.locator("[data-victim-address]")).toHaveText(/doc=travel-policy\.txt$/);
+});
+
+test("stage: the More menu opens upward above the live view, never over the count, and closes when focus leaves it", async ({ page }) => {
+  await openStage(page);
+  const more = page.locator("button[data-stage-menu]");
+  await more.click();
+  const menu = (await page.locator("#stage-menu").boundingBox())!;
+  const countBox = (await count(page).boundingBox())!;
+  const bar = (await page.locator(".stage-bar").boundingBox())!;
+  expect(menu.y + menu.height, "opens upward, above the bar").toBeLessThanOrEqual(bar.y + 1);
+  const overlaps = menu.x < countBox.x + countBox.width && countBox.x < menu.x + menu.width && menu.y < countBox.y + countBox.height && countBox.y < menu.y + menu.height;
+  expect(overlaps, "the menu never covers Step n / N").toBe(false);
+  // It is on top of the live view: what is under each item's centre is the item itself.
+  for (const item of ["replay", "exit"]) {
+    const b = (await page.locator(`#stage-menu button[data-guide-${item}]`).boundingBox())!;
+    expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest("#stage-menu") !== null, [b.x + b.width / 2, b.y + b.height / 2]), item).toBe(true);
+  }
+  // Focus moving on (Tab past the menu, or to Next) closes it.
+  await next(page).focus();
+  await expect(page.locator("#stage-menu")).toBeHidden();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+});
+
+test("stage: the terminal stays connected from slide to slide, and runs the lesson's command", async ({ page }) => {
+  test.setTimeout(120_000);
+  await resetTarget("path-traversal");
+  await clearLine();
+  await openStage(page);
+  const term = page.locator("iframe[data-terminal]");
+  const src = await term.getAttribute("src");
+  expect(src).toBe(await term.getAttribute("data-src"));
+  // Counts the frame's loads from here on: a reconnect would be one.
+  await term.evaluate((f) => {
+    (window as unknown as { termLoads: number }).termLoads = 0;
+    f.addEventListener("load", () => ((window as unknown as { termLoads: number }).termLoads += 1));
+  });
+  // Victim, victim, terminal, victim.
+  for (let i = 0; i < 4; i++) {
+    await step(page);
+    await expect(stateOf(page), `step ${i + 1}`).toHaveText("Done");
+    expect(await term.getAttribute("src"), `step ${i + 1}`).toBe(src);
+    if (i === 2) {
+      const command = (await page.locator("li[data-guide-step]:not([hidden]) figure.cmd code").textContent()) ?? "";
+      await expect.poll(() => shown(command), { timeout: 20_000 }).toBe(1);
+      // It ran: the shell printed /etc/passwd's root line.
+      await expect.poll(pane, { timeout: 20_000 }).toMatch(/root:x:0:0/);
+    }
+  }
+  expect(await page.evaluate(() => (window as unknown as { termLoads: number }).termLoads)).toBe(0);
+  await clearLine();
 });
 
 test("stage: Space and Shift+R follow the single-key switch; the arrows always step", async ({ page }) => {
@@ -301,6 +369,11 @@ async function holdSend(page: Page): Promise<{ caught: Promise<void>; release: (
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
   await page.route("**/api/terminal/send", async (r) => {
+    // Closing the stage stops a type run before its Enter: that request is not a second Send.
+    if ((r.request().postDataJSON() as { stop?: boolean } | null)?.stop === true) {
+      await r.fulfill({ status: 204, body: "" });
+      return;
+    }
     n += 1;
     caught();
     await gate;
@@ -494,7 +567,12 @@ test("a hand-picked mode is switched back before a step of another section", asy
 // ---- one lesson per category, walked at both stage sizes ------------------------------------------
 
 const pane = async () => (await compose("exec", "-T", "attacker", "tmux", "capture-pane", "-p", "-J", "-S", "-200", "-t", "=attack:")).stdout;
-const clearLine = () => compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "=attack:", "C-u");
+/** Empties the prompt line, the screen and the scrollback, so `shown` counts only what comes next. */
+async function clearLine(): Promise<void> {
+  await compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "=attack:", "C-u", "C-l");
+  await new Promise((r) => setTimeout(r, 300));
+  await compose("exec", "-T", "attacker", "tmux", "clear-history", "-t", "=attack:");
+}
 /** How often the terminal shows a command (its first 60 characters). */
 const shown = async (command: string) => (await pane()).split(command.slice(0, 60)).length - 1;
 
@@ -504,10 +582,12 @@ interface Proof {
   address?: RegExp;
   frame?: RegExp;
   terminal?: true;
+  /** The terminal's output after the command ran. */
+  output?: RegExp;
 }
 
 const WALKS: { category: string; lesson: string; steps: Proof[] }[] = [
-  { category: "A01", lesson: "path-traversal", steps: [{ address: /doc=travel-policy\.txt$/ }, { frame: /root:x:0:0/ }, { terminal: true }] },
+  { category: "A01", lesson: "path-traversal", steps: [{ address: /doc=travel-policy\.txt$/ }, { frame: /root:x:0:0/ }, { terminal: true, output: /root:x:0:0:root/ }] },
   { category: "A03", lesson: "sqli-auth-bypass", steps: [{}, { frame: /Welcome back, admin/, address: /\/admin$/ }, { terminal: true }, { terminal: true }] },
   { category: "A07", lesson: "session-fixation", steps: [{ address: /\/sso\/login/ }, {}, { frame: /henrik\.dahl/ }, { resetFirst: true }, { terminal: true }] },
   { category: "A10", lesson: "ssrf-redirect", steps: [{}, {}, { frame: /DEMO-ACCESS-KEY-NOT-REAL/ }, { terminal: true }, { terminal: true }] },
@@ -548,8 +628,7 @@ for (const [w, h] of [[1280, 800], [1920, 950]] as const) {
       await expect(page.locator("html")).toHaveAttribute("data-lesson-bar", "split");
       await page.getByRole("button", { name: "Guided presentation" }).click();
       const total = await page.locator("li[data-guide-step]").count();
-      // Each attacker slide reconnects the terminal, and its resize redraws the prompt line into the
-      // scrollback, so the pane can show a command more than once: Sends are counted at the presenter.
+      // A second Send would be a second request to the presenter.
       const sends: string[] = [];
       page.on("request", (r) => {
         if (r.url().endsWith("/api/terminal/send")) sends.push(r.method());
@@ -569,7 +648,8 @@ for (const [w, h] of [[1280, 800], [1920, 950]] as const) {
         if (proof.frame) await expect(page.frameLocator("iframe[data-victim]").locator("body")).toContainText(proof.frame, { timeout: 10_000 });
         if (proof.terminal) {
           lastCommand = (await li.locator("figure.cmd code").textContent()) ?? "";
-          await expect.poll(() => shown(lastCommand), { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+          await expect.poll(() => shown(lastCommand), { timeout: 20_000 }).toBe(1);
+          if (proof.output) await expect.poll(pane, { timeout: 20_000 }).toMatch(proof.output);
           await clearLine();
         }
         // Geometry (the stage; the pointer comes with the stage's choreography): nothing scrolls, the
@@ -657,7 +737,7 @@ for (const [w, h] of [[1280, 800], [1920, 1080], [1024, 768]] as const) {
       await expect(page.locator("#guide")).toBeVisible();
       // Each step card as the guide shows it: the item visible, its figure in its slot (one at a time).
       for (let i = -1; i < v.guide.length; i++) {
-        const g = await page.evaluate((i) => {
+        const g = await page.evaluate(async (i) => {
           const items = [...document.querySelectorAll<HTMLElement>("li[data-guide-step]")];
           if (i === -1) document.querySelectorAll<HTMLElement>("[data-deck] figure.cmd").forEach((f, j) => (f.dataset["guideTest"] = String(j)));
           items.forEach((li, j) => (li.hidden = j !== i));
@@ -667,12 +747,21 @@ for (const [w, h] of [[1280, 800], [1920, 1080], [1024, 768]] as const) {
           const slot = items[i]?.querySelector("[data-guide-slot]");
           const fig = document.querySelector<HTMLElement>(`figure.cmd[data-guide-test="${i}"]`);
           if (slot && fig) slot.append(fig);
+          // The stage fits its type to the slide (a ResizeObserver): let it run.
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           const guide = document.querySelector<HTMLElement>("#guide")!;
           const narration = document.querySelector<HTMLElement>(".stage-narration")!;
           const se = document.scrollingElement!;
-          return { guide: guide.scrollWidth - guide.clientWidth, page: se.scrollWidth - se.clientWidth, tall: narration.scrollHeight - narration.clientHeight };
+          const code = narration.querySelector<HTMLElement>("figure.cmd pre, figure.cmd .cmd-bot");
+          const fsS = 0.875 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+          return {
+            guide: guide.scrollWidth - guide.clientWidth,
+            page: se.scrollWidth - se.clientWidth,
+            tall: narration.scrollHeight - narration.clientHeight,
+            small: code !== null && parseFloat(getComputedStyle(code).fontSize) < fsS - 0.01,
+          };
         }, i);
-        if (g.guide > 0 || g.page > 0 || g.tall > 1) wide.push(`${v.meta.id} step ${i + 1}: guide +${g.guide}px, page +${g.page}px, narration +${g.tall}px tall`);
+        if (g.guide > 0 || g.page > 0 || g.tall > 1 || g.small) wide.push(`${v.meta.id} step ${i + 1}: guide +${g.guide}px, page +${g.page}px, narration +${g.tall}px tall${g.small ? ", command under --fs-s" : ""}`);
       }
     }
     expect(wide).toEqual([]);

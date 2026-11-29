@@ -72,13 +72,32 @@ function setLayout(layout: Layout): void {
 }
 
 /**
- * The guided stage's view ("victim" or "attacker"), applied without remembering it; null gives the
+ * The guided stage's view ("victim" or "attacker"), shown without remembering it; null gives the
  * panel back: the viewer's remembered layout is applied again and the stage no longer owns it.
+ *
+ * On the stage both panes stay laid out at the view's size, one over the other (CSS), and the one
+ * not shown is inert (and visibility: hidden). So the terminal stays connected from slide to slide:
+ * no reconnect, no resize of the shared tmux window, no redrawn prompt, and its output stays.
  */
 export function stageLayout(view: StageLayout): void {
   staged = view !== null;
   const panel = document.querySelector<HTMLElement>(".victim-panel");
-  if (panel) apply(panel, layoutFor(view, readLayout(store)));
+  if (!panel) return;
+  const victim = panel.querySelector<HTMLElement>(".pane-victim");
+  const attacker = panel.querySelector<HTMLElement>(".pane-attacker");
+  if (view === null) {
+    victim?.removeAttribute("inert");
+    attacker?.removeAttribute("inert");
+    apply(panel, readLayout(store));
+    return;
+  }
+  panel.dataset["layout"] = layoutFor(view, readLayout(store));
+  victim?.toggleAttribute("inert", view !== "victim");
+  attacker?.toggleAttribute("inert", view !== "attacker");
+  // Connected once (the viewer may have had "Victim only"), then left alone.
+  const term = panel.querySelector<HTMLIFrameElement>("iframe[data-terminal][data-src]");
+  const src = term?.dataset["src"];
+  if (term && src && term.getAttribute("src") === "about:blank") term.src = src;
 }
 
 /** Send typed something into the terminal: make sure the Attacker pane is in view. */

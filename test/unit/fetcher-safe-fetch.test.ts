@@ -243,3 +243,41 @@ test("a 302 after a POST is followed as a GET without the body, a 307 repeats th
   assert.equal((await run("http://hooks.ledgerly.example/nordvik", c, POST_POLICY)).kind, "refused");
   assert.equal(c.requests.length, 1, "the second hop sent nothing");
 });
+
+test("a 307 to another allowlisted host carries no body and no caller header, and the trace names the method", async () => {
+  const policy: SafeFetchPolicy = { hosts: ["hooks.ledgerly.example", "www.ledgerly.example"], maxBytes: 1000, request: { method: "POST", headers: { authorization: "Bearer K", "content-type": "application/json" }, body: "{}" } }; // secret-scan:allow
+  const r = rig((n) => (n === 1 ? redirect("http://www.ledgerly.example/x", 307) : page()), { "hooks.ledgerly.example": "198.51.100.80", "www.ledgerly.example": "198.51.100.80" });
+  const res = await run("http://hooks.ledgerly.example/nordvik", r, policy);
+  assert.equal(res.kind, "ok");
+  assert.deepEqual(r.requests.map((q) => q.opts.method ?? "GET"), ["POST", "GET"]);
+  assert.equal(r.requests[1]!.opts.body, undefined);
+  assert.equal(r.requests[1]!.opts.headers?.["authorization"], undefined);
+  assert.equal(r.requests[1]!.opts.headers?.["content-type"], undefined);
+  assert.match(res.trace.map((t) => t.detail).join("\n"), /pinned POST http:\/\/hooks\.ledgerly\.example\/nordvik/);
+});
+
+test("an Authorization header goes to the allowlisted host and is dropped on a redirect to any other host, allowlisted or not", async () => {
+  const auth = { authorization: "Bearer DEMO-KEY" }; // secret-scan:allow
+  const policy: SafeFetchPolicy = { ...POLICY, request: { method: "GET", headers: auth } };
+  const sent = (r: ReturnType<typeof rig>) => r.requests.map((q) => q.opts.headers?.["authorization"]);
+  // to another allowlisted host
+  const r1 = rig((n) => (n === 1 ? redirect("http://www.ledgerly.example/x") : page()));
+  assert.equal((await run("http://www.fjallgear.example/start", r1, policy)).kind, "ok");
+  assert.deepEqual(sent(r1), ["Bearer DEMO-KEY", undefined]);
+  // to a host that is not allowed: refused, nothing is sent
+  const r2 = rig((n) => (n === 1 ? redirect("http://evil.example/x") : page()));
+  assert.equal((await run("http://www.fjallgear.example/start", r2, policy)).kind, "refused");
+  assert.equal(r2.requests.length, 1);
+  // once dropped it is not sent again, not even when a later hop returns to the first host
+  const r3 = rig((n) => (n === 1 ? redirect("http://www.ledgerly.example/x") : n === 2 ? redirect("http://www.fjallgear.example/back") : page()));
+  assert.equal((await run("http://www.fjallgear.example/start", r3, policy)).kind, "ok");
+  assert.deepEqual(sent(r3), ["Bearer DEMO-KEY", undefined, undefined]);
+  // the same host keeps it over a redirect that changes only the path
+  const r4 = rig((n) => (n === 1 ? redirect("/other") : page()));
+  assert.equal((await run("http://www.fjallgear.example/start", r4, policy)).kind, "ok");
+  assert.deepEqual(sent(r4), ["Bearer DEMO-KEY", "Bearer DEMO-KEY"]);
+  // Cookie and Proxy-Authorization are credentials too, whatever their case
+  const r5 = rig((n) => (n === 1 ? redirect("http://www.ledgerly.example/x") : page()));
+  await run("http://www.fjallgear.example/start", r5, { ...POLICY, request: { method: "GET", headers: { cookie: "a=b", "Proxy-Authorization": "x", Authorization: "y", accept: "*/*" } } });
+  assert.deepEqual(Object.keys(r5.requests[1]!.opts.headers ?? {}).sort(), ["accept", "user-agent"]);
+});

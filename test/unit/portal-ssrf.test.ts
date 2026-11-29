@@ -390,6 +390,64 @@ test("import: the thanks line comes back and a refusal is shown instead; the tra
   }
 });
 
+test("import: the page answers at once with nothing of the fetch, and the job's trace lines are posted afterwards", async () => {
+  const JOB = "11111111-2222-4333-8444-555555555555";
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  const w = await worker(async (req, res) => {
+    if (req.url === `/job/${JOB}`) {
+      await gate;
+      return json(res, 200, { trace: [{ kind: "fetch", detail: "curl GET http://198.51.100.20:8000/oob/vulnerable/x → 200" }, { kind: "bogus", detail: "y" }] });
+    }
+    json(res, 200, { kind: "import", queued: true, job: JOB, trace: [{ kind: "note", detail: "queued" }] });
+  });
+  const m = await mount("ssrf-blind-callback", "vulnerable");
+  try {
+    const { cookie } = await m.signIn();
+    const page = await (await m.post("/invoices/import", { source: "http://198.51.100.20:8000/oob/vulnerable/x" }, cookie)).text();
+    assert.match(page, /Thanks\. We will import the invoice in a few minutes\./);
+    assert.doesNotMatch(page, new RegExp(`${JOB}|→ 200|Authorization|queued`), "a blind page carries nothing of the fetch");
+    assert.ok(!m.events.some((e) => e.kind === "fetch"), "the fetch line is not there while the job runs");
+    release();
+    for (let i = 0; i < 50 && !m.events.some((e) => e.kind === "fetch"); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(m.events.filter((e) => e.kind === "fetch").map((e) => e.detail), ["curl GET http://198.51.100.20:8000/oob/vulnerable/x → 200"]);
+    assert.ok(m.events.some((e) => e.kind === "note" && e.detail === "y"), "an unknown kind is a note");
+  } finally {
+    release();
+    m.close();
+    w.close();
+  }
+});
+
+test("import: a dead worker or a job answer that breaks the contract is a note, and the page is unaffected", async () => {
+  const JOB = "11111111-2222-4333-8444-555555555555";
+  const w = await worker((req, res) => (req.url === `/job/${JOB}` ? json(res, 200, { nope: true }) : json(res, 200, { kind: "import", queued: true, job: JOB, trace: [] })));
+  const m = await mount("ssrf-blind-callback", "vulnerable");
+  try {
+    const { cookie } = await m.signIn();
+    assert.match(await (await m.post("/invoices/import", { source: "http://x.test/" }, cookie)).text(), /Thanks\./);
+    for (let i = 0; i < 50 && !m.events.some((e) => /import job/.test(e.detail)); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.ok(m.events.some((e) => e.kind === "note" && /fetch worker: import job: an answer that breaks the contract/.test(e.detail)), JSON.stringify(m.events));
+  } finally {
+    m.close();
+    w.close();
+  }
+});
+
+test("a job id that is not a UUID in the worker's answer is dropped: nothing is called for it", async () => {
+  const w = await worker((_req, res) => json(res, 200, { kind: "import", queued: true, job: "../../healthz", trace: [] }));
+  const m = await mount("ssrf-blind-callback", "vulnerable");
+  try {
+    const { cookie } = await m.signIn();
+    assert.match(await (await m.post("/invoices/import", { source: "http://x.test/" }, cookie)).text(), /Thanks\./);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual(w.seen.map((s) => s.url), ["/v/ssrf-blind-callback/vulnerable/fetch"]);
+  } finally {
+    m.close();
+    w.close();
+  }
+});
+
 test("every A10 page shows the service notice read from the cache, and keeps working without one", async () => {
   const m = await mount("ssrf-link-preview", "vulnerable");
   try {

@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { createFetcher } from "../../targets/fetcher/src/server.ts";
 import { createStatus, statusText } from "../../targets/fetcher/src/status.ts";
 import { BusyError } from "../../targets/fetcher/src/curl.ts";
+import { jobs } from "../../targets/fetcher/src/jobs.ts";
 import { VARIANTS } from "../../targets/fetcher/src/variants/index.ts";
 import type { FetchRequest, Registry } from "../../targets/fetcher/src/types.ts";
 
@@ -30,7 +31,7 @@ const post = (base: string, path: string, body: string, type = "application/json
 const ok = JSON.stringify({ feature: "preview", url: "http://www.fjallgear.example/", customer: "anna" });
 
 test("the registry holds the variants built so far, each with its three modes", () => {
-  assert.deepEqual(Object.keys(VARIANTS), ["ssrf-link-preview", "ssrf-cloud-metadata", "ssrf-port-scan"]);
+  assert.deepEqual(Object.keys(VARIANTS), ["ssrf-link-preview", "ssrf-cloud-metadata", "ssrf-port-scan", "ssrf-blind-callback"]);
   for (const handlers of Object.values(VARIANTS)) assert.deepEqual(Object.keys(handlers).sort(), ["fixed", "naive", "vulnerable"]);
 });
 
@@ -58,6 +59,28 @@ test("only FETCHER_CLIENTS may call: anyone else gets 403 before the body is rea
     assert.equal((await fetch(`${base}/healthz`)).status, 200);
   } finally {
     server.close();
+  }
+});
+
+test("POST /job/<id> hands a finished import's trace lines to the portal once; unknown ids, other methods and other callers get nothing", async () => {
+  const { server, base } = await start(["127.0.0.1"]);
+  const id = jobs.start(async () => [{ kind: "fetch", detail: "curl GET http://198.51.100.20:8000/oob/vulnerable/x → 200" }]);
+  try {
+    const r = await fetch(`${base}/job/${id}`, { method: "POST" });
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { trace: [{ kind: "fetch", detail: "curl GET http://198.51.100.20:8000/oob/vulnerable/x → 200" }] });
+    assert.equal((await fetch(`${base}/job/${id}`, { method: "POST" })).status, 404, "taken");
+    assert.equal((await fetch(`${base}/job/${id}`)).status, 404, "GET");
+    assert.equal((await fetch(`${base}/job/not-an-id`, { method: "POST" })).status, 404);
+  } finally {
+    server.close();
+  }
+  const other = await start(["10.69.0.12"]);
+  const id2 = jobs.start(async () => []);
+  try {
+    assert.equal((await fetch(`${other.base}/job/${id2}`, { method: "POST" })).status, 403, "only the portal");
+  } finally {
+    other.server.close();
   }
 });
 

@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { MODES } from "../../../packages/trace/src/types.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
 import { BusyError } from "./curl.ts";
+import { jobs } from "./jobs.ts";
 import { STATUS_LISTEN, createStatus } from "./status.ts";
 import { FEATURES } from "./types.ts";
 import type { FetchRequest, FetchResult, Registry } from "./types.ts";
@@ -23,7 +24,9 @@ const MAX_CUSTOMER = 64;
 // C0, DEL and C1: never in a URL the worker fetches, in any mode (R8).
 // eslint-disable-next-line no-control-regex -- the point is to detect control characters
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
-const ROUTE = /^\/v\/([a-z0-9-]{1,64})\/([a-z]{1,16})\/fetch$/;
+const JOB_ROUTE = /^\/job\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const JOB_WAIT_MS = 10_000;
+const ROUTE =/^\/v\/([a-z0-9-]{1,64})\/([a-z]{1,16})\/fetch$/;
 
 const send = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end(JSON.stringify(body));
@@ -86,6 +89,12 @@ export function createFetcher({ registry, clients }: { registry: Registry; clien
     // Only the portal calls the worker: the socket's own address, never a header.
     const source = (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
     if (!clients.has(source)) return send(res, 403, { error: "forbidden" });
+    // The portal collects an import's trace lines after its page has gone out; one wait of 10 s at most.
+    const job = JOB_ROUTE.exec(path ?? "")?.[1];
+    if (job !== undefined && req.method === "POST") {
+      const trace = await jobs.wait(job, JOB_WAIT_MS);
+      return trace ? send(res, 200, { trace }) : send(res, 404, { error: "not found" });
+    }
     const m = ROUTE.exec(path ?? "");
     const variant = m?.[1];
     const mode = m?.[2] as Mode | undefined;

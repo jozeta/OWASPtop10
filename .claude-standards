@@ -513,6 +513,14 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   16 KiB, one refusal text, no address, timing or body in a delivery) and uses safe-fetch.ts, which now
 #   takes a POST request in its policy (301/302/303 continue as a GET without the body, 307/308 repeat it).
 #   The portal still serves only on its nordvik address, so its backend address is live but has no open port.
+# - variants/ssrf-blind-callback/{vulnerable,naive}.ts (A10, CWE-918) are vulnerable on purpose: Vulnerable
+#   queues a fetch of any link with the Ledgerly API key in an Authorization header (curl follows redirects),
+#   so the attacker's collector receives the key; Naive requires the prefix http://invoices.ledgerly.example,
+#   which user@host keeps. Flawed lines carry a bare "nosemgrep -- intentional demo vulnerability". fixed.ts is
+#   ordinary scanned code (one host name, checked before queueing; the key goes only to the pinned host).
+#   safe-fetch.ts now drops a request's headers and body on a redirect to another origin (even an allowed one).
+#   jobs.ts keeps the worker's fetch trace lines for the portal to collect after its blind page has gone out
+#   (64 jobs, 60 s, handed over once, only to the portal).
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

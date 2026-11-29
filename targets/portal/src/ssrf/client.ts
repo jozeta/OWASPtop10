@@ -33,7 +33,13 @@ function traceOf(v: unknown): TraceLine[] | undefined {
   return lines;
 }
 
-const LOGO_TYPES = ["image/png", "image/jpeg", "image/gif"] as const;
+const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** The worker waits at most 10 s for a job; the portal gives it a second more, and at most 16 waits run at once. */
+const JOB_CALL_TIMEOUT_MS = 11_000;
+const MAX_JOB_WAITS = 16;
+let jobWaits = 0;
+
+const LOGO_TYPES =["image/png", "image/jpeg", "image/gif"] as const;
 
 /** The worker's answer if it has the shape the contract says, else undefined. Strings are clipped, never trusted. */
 export function parseResult(v: unknown): FetchResult | undefined {
@@ -78,8 +84,12 @@ export function parseResult(v: unknown): FetchResult | undefined {
       const error = text(failed["error"], 500);
       return error === undefined ? undefined : { kind: "webhook", failed: { error }, trace };
     }
-    case "import":
-      return v["queued"] === true ? { kind: "import", queued: true, trace } : undefined;
+    case "import": {
+      if (v["queued"] !== true) return undefined;
+      // The job id only ever goes into a path: anything but a UUID is dropped, not trusted.
+      const job = typeof v["job"] === "string" && JOB_ID.test(v["job"]) ? v["job"] : undefined;
+      return { kind: "import", queued: true, ...(job === undefined ? {} : { job }), trace };
+    }
     default:
       return undefined;
   }
@@ -155,5 +165,37 @@ export async function callFetcher(deps: PortalDeps, feature: Feature, url: strin
   } catch (err) {
     note(deps, `fetch worker: ${err instanceof Error && err.name === "TimeoutError" ? "no answer in time" : "not reachable"}`);
     return refusal(NOT_ANSWERING);
+  }
+}
+
+/**
+ * After a blind import's page has gone out: asks the worker for the trace lines of that job's fetch
+ * (it waits for the fetch to finish, 10 s at most) and posts them, so the presenter shows the outgoing
+ * request although the customer's page never did. Never throws; beyond 16 waits at once it skips (a note).
+ */
+export async function relayJob(deps: PortalDeps, job: string): Promise<void> {
+  const base = process.env["FETCHER_URL"];
+  if (!base || !JOB_ID.test(job)) return;
+  if (jobWaits >= MAX_JOB_WAITS) return note(deps, "fetch worker: import job: too many waits, trace skipped");
+  jobWaits++;
+  try {
+    const res = await fetch(`${base}/job/${job}`, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(JOB_CALL_TIMEOUT_MS) });
+    if (res.status !== 200) {
+      await res.body?.cancel();
+      return note(deps, `fetch worker: import job: answered ${res.status}`);
+    }
+    const body = await readCapped(res);
+    let lines: TraceLine[] | undefined;
+    try {
+      lines = body === undefined ? undefined : traceOf((JSON.parse(body) as Record<string, unknown>)["trace"]);
+    } catch {
+      lines = undefined;
+    }
+    if (!lines) return note(deps, "fetch worker: import job: an answer that breaks the contract");
+    relay(deps, lines);
+  } catch {
+    note(deps, "fetch worker: import job: not reachable");
+  } finally {
+    jobWaits--;
   }
 }

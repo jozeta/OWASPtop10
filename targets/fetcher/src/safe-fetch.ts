@@ -107,10 +107,10 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
     }));
     const res: PinnedResponse = answer === "timeout" ? { error: "timeout" } : answer;
     if ("error" in res) {
-      trace.push({ kind: "fetch", detail: `pinned GET ${show(url.href)} → ${pin.address} → ${res.error}, ${Date.now() - t0} ms` });
+      trace.push({ kind: "fetch", detail: `pinned ${request.method} ${show(url.href)} → ${pin.address} → ${res.error}, ${Date.now() - t0} ms` });
       return { kind: "failed", error: res.error, trace };
     }
-    trace.push({ kind: "fetch", detail: `pinned GET ${show(url.href)} → ${pin.address} → ${res.status}, ${size(res.body.length)}` });
+    trace.push({ kind: "fetch", detail: `pinned ${request.method} ${show(url.href)} → ${pin.address} → ${res.status}, ${size(res.body.length)}` });
     if (!REDIRECTS.has(res.status) || res.location === undefined) {
       return { kind: "ok", url, address: pin.address, response: { status: res.status, headers: res.headers, body: res.body }, ms: Date.now() - began, trace };
     }
@@ -120,11 +120,16 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
     }
     // 301, 302 and 303 turn a POST into a GET without its body (what every client does); 307 and 308 repeat it.
     if (request.method === "POST" && ![307, 308].includes(res.status)) request = { method: "GET" };
+    let next: URL;
     try {
-      url = new URL(res.location, url);
+      next = new URL(res.location, url);
     } catch {
       note(`hop ${hop + 1} Location ${show(res.location)} → refused (not a URL)`);
       return { kind: "refused", trace };
     }
+    // Whatever the caller attached (an API key, a cookie, the event body) belongs to the origin it was
+    // meant for: another origin, even another allowlisted one, gets a plain GET, and so does every later hop.
+    if (next.origin !== url.origin) request = { method: "GET" };
+    url = next;
   }
 }

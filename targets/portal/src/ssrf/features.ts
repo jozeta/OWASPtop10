@@ -5,10 +5,10 @@
 // eight lessons and all three modes; the worker's mode file decides what a link may reach.
 import type { Request } from "express";
 import type { Feature } from "../../../fetcher/src/types.ts";
-import { createPortal, field } from "../account.ts";
+import { afterResponse, createPortal, field } from "../account.ts";
 import type { Portal } from "../account.ts";
 import type { ModeFactory } from "../variants/index.ts";
-import { callFetcher } from "./client.ts";
+import { callFetcher, relayJob } from "./client.ts";
 import { readNotice } from "./notice.ts";
 import { importPage, logoPage, messagesPage, webhookPage } from "./views.ts";
 
@@ -136,7 +136,11 @@ export function ssrfFeature(feature: Feature): ModeFactory {
           // The worker answers `queued` at once and fetches on its own time, so awaiting its answer is awaiting
           // the queueing, not the fetch; and a link the worker refuses up front (Fixed) can be shown as refused.
           const source = link(req, "source");
-          p.send(res, importPage(p.nav(req), { result: await callFetcher(deps, "import", source, user.username), source }));
+          const result = await callFetcher(deps, "import", source, user.username);
+          // The page is blind: it says thanks and nothing of the fetch. The fetch's trace lines are collected
+          // once the answer has left, so the presenter still shows the outgoing request.
+          if (result.kind === "import" && result.job) afterResponse(res, () => void relayJob(deps, result.job!));
+          p.send(res, importPage(p.nav(req), { result, source }));
         });
         break;
     }

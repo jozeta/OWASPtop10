@@ -4,6 +4,14 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A10 fourth lesson: `ssrf-blind-callback`** (`content/A10/blind-ssrf/`). The portal's invoice import
+  answers "Thanks" whatever the link is and fetches later with the Ledgerly API key, so a link to the
+  attacker's collector (`198.51.100.20:8000/oob/…`) delivers the key out of band; naive requires the prefix
+  `http://invoices.ledgerly.example`, which `user@host` keeps; fixed refuses both links at once and sends the
+  key only to the pinned invoice host. The worker keeps a bounded store of finished fetches (`jobs.ts`) and the
+  portal collects their trace lines after the page has gone out, so the presenter shows the outgoing request
+  although the page is blind. `safe-fetch.ts` drops a request's headers and body on a redirect to another
+  origin and names the real method in its trace.
 - **A10 third lesson: `ssrf-port-scan`** (`content/A10/port-scanning/`). The portal's webhook test reports
   what happened (status, address and port, curl's error), so `ffuf` through it finds the four live hosts of
   the backend network and then Ops, Redis and the fetch worker by their ports; naive hides the text but

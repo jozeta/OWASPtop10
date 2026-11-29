@@ -93,6 +93,33 @@ CASES.push(
   scanCase("fixed", "registered hook", SCAN_HOOK!, { selector: "p.notice", text: /^Test event delivered \(HTTP 200\)\.$/ }),
 );
 
+// ssrf-blind-callback: Anna signs in and imports the lesson's link on Import invoice; the real page answers
+// "Thanks" on Vulnerable and on Naive's user@host link, and the refusals on Naive's plain link and on Fixed.
+const BLIND = await demoFences("A10/blind-ssrf/invoice-import.md", "victim");
+const [BLIND_USER, BLIND_SECRET, BLIND_VULN, BLIND_NAIVE, BLIND_NAIVE_AT, BLIND_FIXED, BLIND_FIXED_AT, BLIND_LEDGERLY] = BLIND;
+const IMPORT_PAGE = { selector: "h1", text: /Import a supplier invoice/ };
+const importCase = (mode: "vulnerable" | "naive" | "fixed", name: string, source: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
+  variant: "ssrf-blind-callback",
+  target: "portal",
+  mode,
+  name,
+  steps: [
+    { fill: { customer: BLIND_USER!, secret: BLIND_SECRET! }, submit: "button[type=submit]", shows: IMPORT_PAGE },
+    { fill: { source }, submit: "button[type=submit]", shows },
+  ],
+  landing: shows,
+});
+const THANKS = { selector: "p.notice", text: /^Thanks\. We will import the invoice in a few minutes\.$/ };
+const FIXED_IMPORT_REFUSAL = { selector: "p.alert", text: /^We import invoices only from invoices\.ledgerly\.example\.$/ };
+CASES.push(
+  importCase("vulnerable", "collector", BLIND_VULN!, THANKS),
+  importCase("naive", "plain link", BLIND_NAIVE!, { selector: "p.alert", text: /^We import invoices from Ledgerly only\.$/ }),
+  importCase("naive", "user@host", BLIND_NAIVE_AT!, THANKS),
+  importCase("fixed", "plain link", BLIND_FIXED!, FIXED_IMPORT_REFUSAL),
+  importCase("fixed", "user@host", BLIND_FIXED_AT!, FIXED_IMPORT_REFUSAL),
+  importCase("fixed", "ledgerly", BLIND_LEDGERLY!, THANKS),
+);
+
 /** The same for the not-an-image box:the key has to be visible inside the scrolling text area, not scrolled out of it. */
 const SHOWN_IN_BOX: Record<string, string> = {
   "vulnerable/credentials": "DEMO-ACCESS-KEY-NOT-REAL", // secret-scan:allow

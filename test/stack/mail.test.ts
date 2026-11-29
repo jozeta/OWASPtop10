@@ -61,7 +61,7 @@ test("the portal's mail reaches the mailbox, and only its owner reads it", { tim
   const inbox = await curl(`-b ${jar} -D - ${MAIL}/`);
   assert.match(inbox, /^HTTP\/1\.1 200/m, inbox);
   assert.match(inbox, /<title>[^<]*Fjordpost Mail/);
-  assert.match(inbox, /content-security-policy: default-src 'none'; script-src 'self'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors http:\/\/127\.0\.0\.1:8080\r?$/im);
+  assert.match(inbox, /content-security-policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors http:\/\/127\.0\.0\.1:8080\r?$/im);
   assert.match(inbox, /<html lang="en" data-presenter-origin="http:\/\/127\.0\.0\.1:8080">/);
   assert.match(inbox, /<script src="\/static\/frame\.js" defer><\/script>/);
   assert.ok(inbox.includes(subject), "Anna sees the portal's message");

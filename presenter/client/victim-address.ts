@@ -55,9 +55,9 @@ export function acceptAttackerLocation(data: unknown, attackerOrigin: string, mo
  * What the bar shows when a loaded page doesn't report: only a host, `<host>/…`. The host is that of
  * the last address a page reported since the frame's src last changed (a redirect may have left the
  * src's host: the sign-in's `next` to the collector, the look-alike's 303 back to the portal); before
- * any report, the src's (the collector's for an attacker page, else the target's).
+ * any report, the src's (the collector's for an attacker page, the mail's for a mailbox, else the target's).
  */
-export function fallbackAddress(lastReported: string | null, src: string, origin: string, attackerOrigin?: string): string {
+export function fallbackAddress(lastReported: string | null, src: string, origin: string, attackerOrigin?: string, mailOrigin?: string): string {
   if (lastReported !== null) {
     try {
       return `${new URL(lastReported).origin}/…`;
@@ -65,6 +65,7 @@ export function fallbackAddress(lastReported: string | null, src: string, origin
       // An accepted address always parses; if not, fall through to the src's host.
     }
   }
+  if (mailOrigin && src.startsWith(`${mailOrigin}/`)) return `${mailOrigin}/…`;
   return `${attackerOrigin && src.startsWith(`${attackerOrigin}/`) ? attackerOrigin : origin}/…`;
 }
 
@@ -73,6 +74,8 @@ export interface FrameContext {
   origin: string;
   /** The collector's origin (the frame's data-attacker-origin), if the page has one. */
   attackerOrigin?: string | undefined;
+  /** Fjordpost Mail's origin (the frame's data-mail-origin), if the page has one. */
+  mailOrigin?: string | undefined;
   /** The frame's current src. */
   src: string;
   /** The lesson's variant (the frame's data-variant). */
@@ -84,7 +87,9 @@ export interface FrameContext {
 /**
  * The address a message from the Victim frame names, by the rules of the origin it came from: the
  * target's pages under the frame's mode prefix, the collector's attacker pages in the current mode.
- * Any other origin, or a page that names an address of the other one, is refused. A frame sent to an
+ * Fjordpost Mail's pages (a victim-mail fence opened the mailbox) count from the mail origin, for any
+ * path on it: the mail app is not per mode, and its pages are the customers' own mailboxes, never the
+ * lesson's state. Any other origin, or a page that names an address of another one, is refused. A frame sent to an
  * attacker page may land back on the target (a decoy's form posts there, the phishing form redirects
  * there): the target's reports then count under the lesson's own `/v/<variant>/<mode>/`.
  */
@@ -97,6 +102,7 @@ export function acceptMessage(eventOrigin: string, data: unknown, ctx: FrameCont
     return prefix ? acceptLocation(data, prefix) : null;
   }
   if (ctx.attackerOrigin && eventOrigin === ctx.attackerOrigin) return acceptAttackerLocation(data, ctx.attackerOrigin, ctx.mode);
+  if (ctx.mailOrigin && eventOrigin === ctx.mailOrigin) return acceptLocation(data, `${ctx.mailOrigin}/`);
   return null;
 }
 
@@ -116,6 +122,7 @@ export function initVictimAddress(): void {
   const bar = document.querySelector<HTMLElement>("[data-victim-address]");
   const origin = frame?.dataset["origin"];
   const attackerOrigin = frame?.dataset["attackerOrigin"];
+  const mailOrigin = frame?.dataset["mailOrigin"];
   if (!frame || !bar || !origin) return;
   const currentMode = () => document.querySelector<HTMLElement>(".victim-panel[data-current-mode]")?.dataset["currentMode"] ?? "";
 
@@ -123,7 +130,7 @@ export function initVictimAddress(): void {
   /** The last address a page in the frame reported since its src changed (fallbackAddress). */
   let lastReported: string | null = null;
   let timer = 0;
-  const fallback = () => fallbackAddress(lastReported, frame.src, origin, attackerOrigin);
+  const fallback = () => fallbackAddress(lastReported, frame.src, origin, attackerOrigin, mailOrigin);
   // A new src (the mode switch, a reset) shows the page being loaded until it reports in.
   const showSrc = () => {
     lastReported = null;
@@ -134,7 +141,7 @@ export function initVictimAddress(): void {
 
   window.addEventListener("message", (e: MessageEvent) => {
     if (e.source !== frame.contentWindow) return;
-    const href = acceptMessage(e.origin, e.data, { origin, attackerOrigin, src: frame.src, variant: frame.dataset["variant"] ?? "", mode: currentMode() });
+    const href = acceptMessage(e.origin, e.data, { origin, attackerOrigin, mailOrigin, src: frame.src, variant: frame.dataset["variant"] ?? "", mode: currentMode() });
     if (!href) return;
     bar.textContent = href;
     lastReported = href;
@@ -144,11 +151,12 @@ export function initVictimAddress(): void {
 
   // Ask after every load: the page's own report may have come before this listener existed. A page
   // that never answers (an error page from the gateway) leaves only the host, not a stale address.
-  // The frame may be on the target or on an attacker page: ask both (a message for an origin the frame
-  // isn't on is dropped by the browser).
+  // The frame may be on the target, an attacker page or a mailbox: ask each (a message for an origin
+  // the frame isn't on is dropped by the browser).
   const ask = () => {
     frame.contentWindow?.postMessage({ type: "nordvik:where" }, origin);
     if (attackerOrigin) frame.contentWindow?.postMessage({ type: "nordvik:where" }, attackerOrigin);
+    if (mailOrigin) frame.contentWindow?.postMessage({ type: "nordvik:where" }, mailOrigin);
   };
   frame.addEventListener("load", () => {
     reported = false;

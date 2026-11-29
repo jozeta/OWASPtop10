@@ -47,8 +47,10 @@ test("every public response carries the security headers", async () => {
     // Exactly the framed origins: the targets and the terminal, plus the collector's attacker pages
     // (A01) by path only. Never the collector's origin as a whole: its loot page (/) and log
     // (/log.txt) must not load in a presenter frame.
-    const { shop, portal, intranet, terminal, collector } = deps.config.origins;
-    assert.deepEqual(frame, [shop, portal, intranet, terminal, `${collector}/csrf/`, `${collector}/phish/`].sort());
+    // Fjordpost Mail (D1) is framed as a whole: its sign-in and inbox open in the Victim pane.
+    const { shop, portal, intranet, terminal, collector, mail } = deps.config.origins;
+    assert.deepEqual(frame, [shop, portal, intranet, terminal, mail, `${collector}/csrf/`, `${collector}/phish/`].sort());
+    assert.deepEqual(frame.filter((f) => f.startsWith(collector)).sort(), [`${collector}/csrf/`, `${collector}/phish/`], `${p}: nothing else of the collector`);
     assert.ok(!frame.includes(collector) && !frame.includes(`${collector}/`), `${p}: the collector's origin is not framable`);
     assert.equal(r.headers.get("x-content-type-options"), "nosniff");
     // CR1: same-origin, not no-referrer: with no-referrer, Fetch-spec browsers (Firefox) send

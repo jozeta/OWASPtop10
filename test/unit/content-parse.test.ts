@@ -7,6 +7,7 @@ import { ALL_CATEGORIES as CATEGORIES } from "../../presenter/src/catalog/labs.t
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { VARS } from "../helpers/presenter.ts";
 import { ATTACKER_PAGES } from "../../packages/trace/src/attacker-pages.ts";
+import { MAILBOX_ADDRESSES } from "../../packages/trace/src/mailboxes.ts";
 
 const fx = (p: string) => fileURLToPath(new URL(`../fixtures/${p}`, import.meta.url));
 const good = fx("content/A03/sql-injection/auth-bypass.md");
@@ -275,5 +276,31 @@ test("CR4: attacker-web and the bot's attacker page name only pages the collecto
   assert.throws(() => onTarget("portal", "```victim-bot\nerik-opens-attacker-page phish/portal\n```"), contentError(/is not allowed for victim action/));
   for (const page of ATTACKER_PAGES.filter((p) => p.startsWith("csrf/"))) {
     assert.equal(onTarget("portal", "```victim-bot\nerik-opens-attacker-page " + page + "\n```").steps[1]!.commands[0]!.text, `erik-opens-attacker-page ${page}`);
+  }
+});
+
+test("victim-mail takes exactly a mailbox address, one line, Demo step only", () => {
+  for (const address of MAILBOX_ADDRESSES) {
+    assert.deepEqual(parseDemo("```victim-mail\n" + address + "\n```").steps[1]!.commands, [{ where: "victim-mail", text: address }]);
+  }
+  for (const text of [
+    "",
+    "nobody@nordvik.example",
+    "Anna.Berg@nordvik.example",
+    " anna.berg@nordvik.example",
+    "anna.berg@nordvik.example?x=1",
+    "anna.berg@nordvik.example\nerik.lund@nordvik.example",
+    "login?address=anna.berg@nordvik.example",
+    "http://127.0.0.1:8092/login",
+  ]) {
+    assert.throws(() => parseDemo("```victim-mail\n" + text + "\n```"), contentError(/victim-mail must be one of the mailboxes/), JSON.stringify(text));
+  }
+  const fence = "```victim-mail\nanna.berg@nordvik.example\n```";
+  for (const name of ["What", "Why", "Fix", "Recap"]) {
+    const steps = ["## What", "## Demo", "## Why", "## Fix", "## Recap"].map((h) => (h === `## ${name}` ? `${h}\n\n${fence}` : h)).join("\n");
+    assert.throws(() => parseVariant(lesson("vulnerable, fixed", steps), "x.md"), contentError(new RegExp(`victim-mail fences belong in the Demo step \\(step "${name}"\\)`)), name);
+  }
+  for (const md of ["- item\n\n  " + fence.replaceAll("\n", "\n  "), "> " + fence.replaceAll("\n", "\n> ")]) {
+    assert.throws(() => parseDemo(md), contentError(/victim-mail fence must stand on its own/), md);
   }
 });

@@ -2,7 +2,7 @@
 // is unit-tested in Node. The client (guide.ts) turns each spot into a rect on the page and, on a
 // click or a type, calls the control's own code.
 
-export type GuideWhere = "victim" | "victim-link" | "victim-bot" | "attacker-terminal" | "attacker-web";
+export type GuideWhere = "victim" | "victim-link" | "victim-mail" | "victim-bot" | "attacker-terminal" | "attacker-web";
 
 export type Spot = "switch" | "send" | "open-link" | "open-attacker" | "run" | "victim-frame" | "victim-field" | "victim-submit" | "address" | "terminal" | "run-status";
 
@@ -22,6 +22,7 @@ export function pointerPlan(where: GuideWhere, needsSwitch: boolean, submits = f
     case "attacker-terminal":
       return [...first, { spot: "send", gesture: "click", bubble: "Send" }, { spot: "terminal", gesture: "type", bubble: "Typing" }];
     case "victim-link":
+    case "victim-mail": // its Open in Victim is a victim-link's button (data-open-victim)
       return [...first, { spot: "open-link", gesture: "click", bubble: "Open in Victim" }, { spot: "address", gesture: "move" }];
     case "attacker-web":
       return [...first, { spot: "open-attacker", gesture: "click", bubble: "Open in Victim" }, { spot: "address", gesture: "move" }];

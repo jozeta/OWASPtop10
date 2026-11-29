@@ -71,6 +71,12 @@ test("the collector origin and the victim service have defaults and can be chang
   assert.throws(() => loadConfig({ COLLECTOR_PORT: "x" }, ROOT_PACKAGE_JSON), /COLLECTOR_PORT/);
 });
 
+test("the mail origin defaults to 8092 and MAIL_PORT is checked like the other ports", () => {
+  assert.equal(loadConfig({}, ROOT_PACKAGE_JSON).origins.mail, "http://127.0.0.1:8092");
+  assert.equal(loadConfig({ MAIL_PORT: "9292" }, ROOT_PACKAGE_JSON).origins.mail, "http://127.0.0.1:9292");
+  for (const bad of ["x", "0", "65536", "80.5", "-1"]) assert.throws(() => loadConfig({ MAIL_PORT: bad }, ROOT_PACKAGE_JSON), /MAIL_PORT/, bad);
+});
+
 test("victimUrl builds the proxied path", () => {
   assert.equal(victimUrl("http://127.0.0.1:8081", "sqli-auth-bypass", "fixed", "/login"), "http://127.0.0.1:8081/v/sqli-auth-bypass/fixed/login");
 });

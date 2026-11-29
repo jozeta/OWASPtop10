@@ -39,11 +39,6 @@ These are about the portal's password-reset feature.
   attacker container. Add a supervisor or a healthcheck.
 - **The collector's threads are unbounded** (a thread per connection; no cap). It is reachable from
   `nordvik` only and from `127.0.0.1`, so it is accepted for a lab.
-- **Mail in the Victim pane.** The `mail` service now exists (A07: `10.68.0.15:8025`, internal only), but
-  a mailbox in the Victim pane would need a published `MAIL_PORT`, a gateway server block with the usual
-  Host and `Sec-Fetch-Site` rules and a frame-src entry. Today the lessons read mail with `curl` from the
-  attacker box. Owner decision. The keylogger link and the A01 phishing and CSRF links still stand in as
-  Open in Victim and the bot's actions.
 - **Gift card: unbalanced `<b>`/`<i>`.** The fixed mode allows back `<b>`, `</b>`, `<i>` and `</i>`
   one by one, so `<b>` without `</b>` bolds the rest of the card preview.
 - **Refusals answer 200 with a status text** in some XSS variants instead of 4xx. Harmless for the
@@ -70,7 +65,6 @@ These are about the portal's password-reset feature.
   payload) can reach the gateway's target ports, so a spray from any of them can lock out every browser
   behind the gateway's shared address in `password-spraying` (SECURITY.md, Known costs). Refusing them is a gateway
   change; the lessons use `nordvik` addresses for server-side requests, so check them first.
-- **Mail in the Victim pane** (see the `mail` item under the XSS leftovers): needs a published port.
 - **A04 planning note (from the A01/A04/A02 overlaps, resolved by R10).** Reset-token randomness and rate
   limits touch A04 (insecure design). A07 owns the clock-based reset token and the code limits, A02 owns
   `random-share-link` (a different generator) and the shop's password storage; the portal's seed bcrypt cost

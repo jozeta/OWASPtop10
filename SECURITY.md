@@ -79,8 +79,8 @@ Only the latest version on the `main` branch receives security fixes.
   cookies with XSS.
 - Lesson content (`content/**`) is trusted: it comes from this repository only.
 - **One message changes a page in the Victim pane: `nordvik:fill`** (the guided presentation types a
-  lesson's payload). `frame.js`, the same file in the shop, the portal, the intranet and the attacker's
-  pages, accepts it only from `window.parent` with `event.origin` equal to the page's
+  lesson's payload). `frame.js`, the same file in the shop, the portal, the intranet, Fjordpost Mail and
+  the attacker's pages, accepts it only from `window.parent` with `event.origin` equal to the page's
   `data-presenter-origin`, and fills only the visible, enabled, editable text field the message names,
   looked up with `getElementsByName` (never a selector, never script), with a value of at most 4096
   characters; a `submit` presses that field's own form's button with `requestSubmit`, so the form's own
@@ -93,7 +93,9 @@ Only the latest version on the `main` branch receives security fixes.
   Accepted: `frame.js` runs deferred, so a lesson's injected script (an XSS payload on the same page)
   runs first and can change `data-presenter-origin` or put an earlier input of the same name on the
   page. It gains nothing it doesn't already have: the gateway's `frame-ancestors` lets only the
-  presenter frame the targets, and a fill carries only the lesson's own public text.
+  presenter frame the targets, and a fill carries only the lesson's own public text. Since D1 the presenter
+  can also type into Fjordpost Mail's sign-in (a lesson's `victim` fence after a `victim-mail` one: the
+  mailbox password, a published demo value), by the same rules.
 
 ### Trust boundaries
 
@@ -116,15 +118,16 @@ service listening on the host (on Linux, or the Docker Desktop VM). The runtime 
 checks both a listener on the test machine and one in the Docker host's network namespace.
 
 - **Browser → gateway.** The gateway is the only container with published ports. On **every** port
-  (the presenter 8080, the targets 8081 to 8083 and the terminal 8090) it requires
+  (the presenter 8080, the targets 8081 to 8083, the terminal 8090, the collector 8091 and Fjordpost Mail
+  8092) it requires
   `Host: 127.0.0.1:<port>` against DNS rebinding and refuses requests another site starts
   (`Sec-Fetch-Site: cross-site`). DNS rebinding of the target ports is not accepted: a rebinding
   page or any other site can't drive the vulnerable targets. The one exception is on the presenter
   port: a top-level navigation to a document (`Sec-Fetch-Mode: navigate` with
   `Sec-Fetch-Dest: document`, a followed link) is let through, because framing is still stopped by
   `frame-ancestors 'none'` and state-changing POSTs by the Origin check. The target and terminal
-  ports refuse even links. The presenter and terminal ports also refuse clients from `nordvik` and
-  `control`. The terminal port refuses any WebSocket `Origin` other than its own, and sends
+  ports refuse even links. The presenter, terminal, collector and mail ports also refuse clients from
+  `nordvik` and `control`. The terminal port refuses any WebSocket `Origin` other than its own, and sends
   `Content-Security-Policy: frame-ancestors http://127.0.0.1:<PRESENTER_PORT>` on every answer:
   inside a frame the terminal's WebSocket carries the terminal's own Origin, so only
   frame-ancestors stops another page from framing the live shell (clickjacking).
@@ -144,8 +147,8 @@ checks both a listener on the test machine and one in the Docker host's network 
   16 MB on each `tmpfs` mount, so a fork bomb, a memory hog or a filled `/tmp` stays inside it. A
   payload can reach the other `nordvik` containers and the attacker's collector, as the lessons intend,
   and nothing else.
-- **The `mail` service (A07).** Fjordpost Mail is a mail catcher on `nordvik` only, with no published
-  port, hardened like a target (read-only, every capability dropped, `no-new-privileges`, user `node`, 128 MB,
+- **The `mail` service (A07).** Fjordpost Mail is a mail catcher on `nordvik` only, with no port of its
+  own, hardened like a target (read-only, every capability dropped, `no-new-privileges`, user `node`, 128 MB,
   64 processes, resettable). It accepts mail by source address: `POST /api/messages` only from
   `MAIL_SENDERS` (the portal, `10.68.0.12`), so any other `nordvik` container gets a 403. The portal mails
   only a customer's stored address, never one a request names, so it is not a relay. Each customer reads
@@ -153,6 +156,23 @@ checks both a listener on the test machine and one in the Docker host's network 
   and messages are capped and live in memory, and Reset empties them. The source address is the only
   check, as for the trace intake. The attacker box has `NET_RAW`, so it could in principle forge the
   portal's address; accepted, because the box is operator-controlled and mail here only feeds the lessons.
+- **Fjordpost Mail in the Victim pane (D1, owner-approved).** A deliberate widening of the published surface
+  (one more port): the gateway publishes the mail catcher on `127.0.0.1:<MAIL_PORT>` (default 8092), for the
+  presenter's browser only, so a lesson's `victim-mail` fence can open a customer's mailbox in the Victim
+  pane. The port has the same rules as the others (the `Host` check, no `Sec-Fetch-Site: cross-site`, no
+  `nordvik` or `control` source) and proxies only to the literal `10.68.0.15:8025`. Only the presenter may
+  frame it: the gateway sends `frame-ancestors http://127.0.0.1:<PRESENTER_PORT>` on every answer, and the
+  app sends the same in its own CSP (`default-src 'none'; script-src 'self'; style-src 'self'; form-action
+  'self'; base-uri 'none'`); the presenter's `frame-src` adds exactly the mail origin. The attacker box
+  still reads the mail directly on `nordvik`, never through the gateway (its `nordvik` source is refused
+  there). Posting mail is unchanged: through 8092 the source is the gateway's address, so `POST
+  /api/messages` answers 403. The sign-in and sign-out refuse a request whose `Origin` is present and not
+  the mail's own (`MAIL_PUBLIC_ORIGIN`), because every `127.0.0.1` port is the same site; a request with no
+  `Origin` (the attacker box's curl) is taken. Two side effects, both accepted as part of D1: the Victim
+  address bar takes a `nordvik:location` from the mail origin for any path on it (the mail app is not per
+  mode, so the `/v/<variant>/<mode>/` rule of the targets doesn't apply; reports are still checked for
+  origin, shape and length and shown as text, and the targets' rule is unchanged); and the presenter can
+  type into the mail sign-in (see `nordvik:fill` above).
 - **Attacker pages that set cookies and fetch sessions (A07).** The collector's fixation pages set a
   session cookie for a target path in the victim's browser (ports don't isolate cookies) and a page can
   fetch a session id from a target for the attacker. Both serve the lessons only: the pages are the
@@ -314,8 +334,8 @@ checks both a listener on the test machine and one in the Docker host's network 
 
 - **Any `front` or `nordvik` source can lock out every browser at the shared address (A07 password
   spraying).** The gateway makes every browser request look like one source to the intranet's per-source
-  limit, and its target ports 8081 to 8083 have no `deny` for `front` and `nordvik` (8080, 8090 and 8091
-  do). So not only the attacker box (on `front`, `10.67.0.2`) but any container on `nordvik` that reaches
+  limit, and its target ports 8081 to 8083 have no `deny` for `front` and `nordvik` (8080, 8090, 8091 and
+  8092 do). So not only the attacker box (on `front`, `10.67.0.2`) but any container on `nordvik` that reaches
   the gateway (a target, the victim bot, a payload run by the intranet's command injection lessons) can
   send a spray through it, trip that limit and refuse sign-ins from the presenter's own browser until the
   window ends or Reset. Accepted: those sources are the lab's own containers, driven by the presenter's
@@ -331,6 +351,11 @@ checks both a listener on the test machine and one in the Docker host's network 
   restarts the intranet with a fresh `tmpfs`) clears it. Accepted: separating the users would need a
   second PHP runtime for the A07 pages.
 
+- **The mail session cookie reaches every target port (D1).** `nordvik_mail_session` is set by the mail
+  origin with `Path=/` on `127.0.0.1`, and cookies ignore ports, so the browser also sends it to the shop,
+  the portal, the intranet and the collector, and a vulnerable target could log it. It is `HttpOnly`, so no
+  XSS lesson's script reads it, and it opens only a demo mailbox whose password the lessons publish.
+  Accepted; giving each service its own host name (backlog) would end it.
 - **The gopher lesson can write any Redis key (A10 `ssrf-gopher-redis`, Vulnerable and Naive).** The ACL
   allows `SET` and `DEL` on every key, so a payload can put a service notice on another lesson's page
   (Fixed included) or change the seeded `ops:*` keys. Lesson integrity only, inside one `tmpfs`

@@ -40,15 +40,20 @@ export function linkify(text: string, portalPort: number): Safe {
   return html`${parts}`;
 }
 
-/** A whole page: the bar on top (with `who`, the signed-in mailbox, if any) and `main`. */
-function page(title: string, who: Safe | "", main: Safe): string {
+/**
+ * A whole page: the bar on top (with `who`, the signed-in mailbox, if any) and `main`. Like the
+ * targets' pages it carries the presenter's origin and loads frame.js, so the Victim pane's address
+ * bar can show where it is and the guided presentation can type into its sign-in.
+ */
+function page(presenterOrigin: string, title: string, who: Safe | "", main: Safe): string {
   return html`<!doctype html>
-<html lang="en">
+<html lang="en" data-presenter-origin="${presenterOrigin}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${title} · Fjordpost Mail</title>
 <link rel="stylesheet" href="/static/mail.css">
+<script src="/static/frame.js" defer></script>
 </head>
 <body>
 <header class="bar"><span class="brand">Fjordpost</span><span class="tagline">Mail</span>${who}</header>
@@ -59,8 +64,9 @@ ${main}
 </html>`.value;
 }
 
-export const loginPage = (address: string, message?: string): string =>
+export const loginPage = (presenterOrigin: string, address: string, message?: string): string =>
   page(
+    presenterOrigin,
     "Sign in",
     "",
     html`<h1>Sign in to your mailbox</h1>
@@ -72,19 +78,24 @@ ${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="
 </form>`,
   );
 
-export const inboxPage = (address: string, messages: Message[], portalPort: number): string =>
+/**
+ * The inbox, newest first, as a mail app lists it: the newest message open, each older one a line
+ * (subject, sender, time) that opens on a click. Every message's text is in the page, so a curl of the
+ * inbox reads them all; the list fits the Victim pane with ten messages.
+ */
+export const inboxPage = (presenterOrigin: string, address: string, messages: Message[], portalPort: number): string =>
   page(
+    presenterOrigin,
     "Inbox",
     html`<form method="post" action="logout" autocomplete="off" class="who"><span>${address}</span><button type="submit" class="secondary">Sign out</button></form>`,
     html`<h1>Inbox</h1>
 ${
   messages.length
     ? html`<ol class="messages">${messages.map(
-        (m) => html`<li><article>
-<h2>${m.subject}</h2>
-<p class="meta">From ${m.from} · <time datetime="${new Date(m.at).toISOString()}">${stamp(m.at)}</time></p>
+        (m, i) => html`<li><details${i === 0 ? new Safe(" open") : ""}>
+<summary><h2>${m.subject}</h2><span class="meta">${m.from} · <time datetime="${new Date(m.at).toISOString()}">${stamp(m.at)}</time></span></summary>
 <p class="text">${linkify(m.text, portalPort)}</p>
-</article></li>`,
+</details></li>`,
       )}</ol>`
     : html`<p class="muted">No messages yet.</p>`
 }`,

@@ -3,6 +3,7 @@
 // This file runs in the `firefox` project only (playwright.config.ts).
 import { expect, test } from "@playwright/test";
 import { compose } from "../stack/helpers.ts";
+import { openMailboxInVictim } from "./mailbox.ts";
 
 const PAGE = "/v/sqli-auth-bypass?step=2";
 
@@ -31,4 +32,9 @@ test("Reset works from Firefox", async ({ page }) => {
   await page.locator("[data-reset-confirm] [data-reset-yes]").click();
   expect((await answer).status()).toBe(200);
   await expect(page.locator("[data-reset-status]")).toHaveAttribute("data-state", "done", { timeout: 60_000 });
+});
+
+// D1: the mailbox in the Victim pane posts its sign-in with the mail's own Origin in Firefox too.
+test("a victim-mail fence opens the mailbox in the Victim pane, signs in with a victim fence, the inbox shows a mail the portal sent, the address bar shows the mail URL, and the page fits", async ({ page }) => {
+  for (const size of [{ width: 1280, height: 800 }, { width: 1920, height: 950 }]) await openMailboxInVictim(page, size);
 });

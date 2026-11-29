@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { ORIGINS, compose, waitHealthy } from "../stack/helpers.ts";
 import { copyFigure } from "../../presenter/src/content/guide.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
+import { openMailboxInVictim } from "./mailbox.ts";
 
 const PAGE = "/v/sqli-auth-bypass";
 const PAYLOAD = "admin' -- -";
@@ -407,3 +408,9 @@ test("C on the Demo copies each lesson's payload fence", async ({ page, context 
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()), { message: v.meta.id }).toBe(v.guide[copyFigure(v)!]!.text);
   }
 });
+
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
+  test(`a victim-mail fence opens the mailbox in the Victim pane, signs in with a victim fence, the inbox shows a mail the portal sent, the address bar shows the mail URL, and the page fits at ${width}×${height}`, async ({ page }) => {
+    await openMailboxInVictim(page, { width, height });
+  });
+}

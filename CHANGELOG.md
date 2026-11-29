@@ -4,6 +4,12 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Fjordpost Mail in the Victim pane.** A lesson's new `victim-mail` fence (one of the five `@nordvik.example`
+  mailboxes) gets Open in Victim, which opens that customer's mailbox sign-in in the Victim pane; the address bar
+  follows it. The gateway publishes the mail on its own loopback port, `MAIL_PORT` (default 8092), framed by the
+  presenter only; the attacker box still reads it directly. The inbox lists messages like a mail app (the newest
+  open, the rest one line each) so ten fit the pane. The mailbox passwords are new, realistic demo values
+  (Anna's is `lingon-sylt-12`; the reset lesson's fences use it).
 - **Trace lines that show the server side.** A fetch row in the trace strip carries a "server-side request" badge, and its
   line says who sent the request, to which address and network, through which redirects and how long it took (`fetch worker
   → 10.69.0.20:80 (backend): curl GET … → 200 text/html, 2.1 KB, 4 ms`). The intranet's command lessons (`cmdi-append`,

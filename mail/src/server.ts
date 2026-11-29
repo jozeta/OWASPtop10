@@ -1,7 +1,9 @@
 // Fjordpost Mail: the Nordvik customers' mail provider, as a mail catcher on `nordvik`. The portal
 // posts its emails (password resets, sign-in notices) to POST /api/messages, accepted from the
 // addresses in MAIL_SENDERS only; each customer reads their own mailbox after signing in with its
-// own password. Not published and never framed: the attacker box reaches it on 10.68.0.15.
+// own password. The attacker box reaches it on 10.68.0.15; the presenter's browser on the gateway's
+// MAIL_PORT (MAIL_PUBLIC_ORIGIN), where only the presenter (PRESENTER_ORIGIN) may frame it, so a lesson
+// can open a customer's mailbox in the Victim pane.
 import express from "express";
 import type { NextFunction, Request, Response } from "express";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
@@ -24,6 +26,17 @@ const senders = new Set((process.env["MAIL_SENDERS"] ?? "").split(",").map((s) =
 if (!senders.size || [...senders].some((s) => !IPV4.test(s))) fail("MAIL_SENDERS must be a comma-separated list of IPv4 addresses");
 const portalPort = Number(process.env["PORTAL_PORT"] || 8082);
 if (!Number.isInteger(portalPort) || portalPort < 1 || portalPort > 65535) fail("PORTAL_PORT must be a port number");
+/** `http://127.0.0.1:<port>`: the only shape a lab origin has (every gateway port is on loopback). */
+function loopbackOrigin(name: string): string {
+  const value = process.env[name] ?? "";
+  const m = /^http:\/\/127\.0\.0\.1:(\d{1,5})$/.exec(value);
+  if (!m || Number(m[1]) < 1 || Number(m[1]) > 65535) fail(`${name} must be http://127.0.0.1:<port>`);
+  return value;
+}
+/** The presenter's origin: the only page that may frame the mail (frame-ancestors) or ask frame.js. */
+const presenterOrigin = loopbackOrigin("PRESENTER_ORIGIN");
+/** The mail's own origin on the gateway: the one Origin a sign-in or sign-out may carry (or none). */
+const publicOrigin = loopbackOrigin("MAIL_PUBLIC_ORIGIN");
 
 const COOKIE = "nordvik_mail_session";
 const MAX_SESSIONS = 200;
@@ -59,7 +72,7 @@ function sessionOf(req: Request): string | undefined {
 const app = express();
 app.disable("x-powered-by");
 app.use((_req, res, next) => {
-  res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+  res.setHeader("Content-Security-Policy", `default-src 'none'; script-src 'self'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors ${presenterOrigin}`);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "same-origin");
   res.setHeader("Cache-Control", "no-store");
@@ -92,6 +105,18 @@ app.post(
 );
 
 const form = express.urlencoded({ extended: false, limit: "4kb" });
+
+/**
+ * A sign-in or sign-out from another page is refused: a browser's request carries an Origin, and it
+ * must be the mail's own (the Victim pane's frame posts from it). Without one (the attacker box's
+ * curl) it is taken, as from any mail client. Every 127.0.0.1 port is the same site, so SameSite
+ * alone wouldn't stop a page on another lab port.
+ */
+function sameOrigin(req: Request, res: Response, next: NextFunction): void {
+  const origin = req.headers.origin;
+  if (origin !== undefined && origin !== publicOrigin) return void res.status(403).type("text").send("Forbidden");
+  next();
+}
 const field = (req: Request, name: string): string => {
   const v = (req.body as Record<string, unknown> | undefined)?.[name];
   return typeof v === "string" ? v : "";
@@ -99,16 +124,19 @@ const field = (req: Request, name: string): string => {
 
 app.get("/login", (req, res) => {
   const address = typeof req.query["address"] === "string" ? req.query["address"].slice(0, MAX_ADDRESS) : "";
-  res.type("html").send(loginPage(address));
+  // Opening a mailbox that is already signed in shows it, as a mail app does.
+  const current = sessionOf(req);
+  if (current !== undefined && current === normalAddress(address)) return void res.redirect(303, "./");
+  res.type("html").send(loginPage(presenterOrigin, address));
 });
 
-app.post("/login", form, (req, res) => {
+app.post("/login", sameOrigin, form, (req, res) => {
   const address = normalAddress(field(req, "address")).slice(0, MAX_ADDRESS);
   const secret = field(req, "secret");
   const expected = Object.hasOwn(MAILBOXES, address) ? MAILBOXES[address]! : undefined;
   // Compare even for an unknown address, so its timing doesn't tell which addresses exist.
   const ok = sameSecret(secret, expected ?? "\0no mailbox") && expected !== undefined;
-  if (!ok) return void res.type("html").send(loginPage(address, "Wrong address or password."));
+  if (!ok) return void res.type("html").send(loginPage(presenterOrigin, address, "Wrong address or password."));
   const token = randomBytes(32).toString("base64url");
   sessions.set(token, address);
   while (sessions.size > MAX_SESSIONS) sessions.delete(sessions.keys().next().value!);
@@ -116,7 +144,7 @@ app.post("/login", form, (req, res) => {
   res.redirect(303, "./");
 });
 
-app.post("/logout", (req, res) => {
+app.post("/logout", sameOrigin, (req, res) => {
   const token = tokenOf(req);
   if (token) sessions.delete(token);
   res.setHeader("Set-Cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
@@ -126,7 +154,7 @@ app.post("/logout", (req, res) => {
 app.get("/", (req, res) => {
   const address = sessionOf(req);
   if (!address) return void res.redirect(303, "login");
-  res.type("html").send(inboxPage(address, store.inbox(address, SHOWN), portalPort));
+  res.type("html").send(inboxPage(presenterOrigin, address, store.inbox(address, SHOWN), portalPort));
 });
 
 app.use((_req: Request, res: Response) => {

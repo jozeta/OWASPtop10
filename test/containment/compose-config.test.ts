@@ -104,6 +104,8 @@ const UPSTREAMS: Record<string, [service: string, net: string, port: number]> = 
   "8083": ["intranet", "nordvik", 8080],
   "8090": ["attacker", "front", 7681],
   "8091": ["attacker", "nordvik", 8000],
+  // D1 (owner-approved): Fjordpost Mail, for the presenter's browser only (the Victim pane's mailbox).
+  "8092": ["mail", "nordvik", 8025],
 };
 const TARGET_PORTS = ["8081", "8082", "8083"];
 const SUBNETS: Record<string, string> = {
@@ -176,6 +178,31 @@ test("only the gateway publishes ports, and only on 127.0.0.1", () => {
 test("the gateway publishes exactly the proxied ports, each on 127.0.0.1 at its own number", () => {
   const published = (svc("gateway").ports ?? []).map((p) => `${p.host_ip}:${p.published}:${p.target}`).sort();
   assert.deepEqual(published, Object.keys(UPSTREAMS).map((port) => `127.0.0.1:${port}:${port}`).sort());
+  assert.equal(published.length, 7, "seven published ports: the presenter, three targets, the terminal, the collector and the mail");
+});
+
+test("MAIL_PORT defaults to 8092, and the presenter and the mail service are told the mail's public origin", () => {
+  const compose = readFileSync(new URL("../../docker-compose.yml", import.meta.url), "utf8");
+  assert.match(compose, /- "127\.0\.0\.1:\$\{MAIL_PORT:-8092\}:8092"/);
+  assert.equal(svc("presenter").environment?.["MAIL_PORT"], "8092");
+  const m = svc("mail").environment ?? {};
+  assert.equal(m["PRESENTER_ORIGIN"], "http://127.0.0.1:8080");
+  assert.equal(m["MAIL_PUBLIC_ORIGIN"], "http://127.0.0.1:8092");
+});
+
+test("nginx 8092 (Fjordpost Mail): the Host check, Sec-Fetch-Site, no nordvik or control sources, framed by the presenter only, one literal upstream", () => {
+  const block = (serverBlock("8092") ?? "").replace(/#.*$/gm, "");
+  assert.ok(block, "a server block for 8092");
+  assert.match(block, /\$http_host !~ \^127\\\.0\\\.0\\\.1:\[0-9\]\+\$/, "checks Host");
+  assert.match(block, /if \(\$http_sec_fetch_site = "cross-site"\) \{ return 403; \}/, "refuses cross-site");
+  assert.match(block, /deny 10\.68\.0\.0\/24;/, "denies nordvik");
+  assert.match(block, /deny 10\.66\.0\.0\/24;/, "denies control");
+  assert.match(block, /add_header Content-Security-Policy "frame-ancestors \$presenter_origin" always;/, "presenter-only framing, on every status");
+  assert.equal((block.match(/add_header/g) ?? []).length, 1, "no other header, and no location of its own overrides it");
+  const locations = [...block.matchAll(/location\s+([^{]+?)\s*\{([^}]*)\}/g)].map((x) => ({ match: x[1]!, body: x[2]!.trim() }));
+  assert.deepEqual(locations, [{ match: "/", body: "proxy_pass http://10.68.0.15:8025;" }], "one location, the mail upstream");
+  assert.equal(`http://${FIXED_IPS["mail"]!["nordvik"]}:8025`, "http://10.68.0.15:8025", "the upstream is mail's Compose address");
+  assert.equal((nginx.match(/10\.68\.0\.15/g) ?? []).length, 1, "no other server block reaches the mail catcher");
 });
 
 test("every network a non-gateway service uses is internal (including default)", () => {
@@ -689,7 +716,7 @@ test("the victim browser is contained like a target: no ports, the default secco
   assert.equal(presenter["VICTIM_URL"], "http://10.68.0.14:7002");
 });
 
-test("the mail catcher is contained like a target: no ports, nordvik only below .128, bounded, and only the portal may post", () => {
+test("the mail catcher is contained like a target: no ports of its own, nordvik only below .128, bounded, and only the portal may post", () => {
   const m = svc("mail") as Service & { tmpfs?: string[]; depends_on?: Record<string, { condition?: string }> };
   assert.ok(!m.ports?.length, "mail publishes nothing");
   assert.ok(!m.cap_add?.length, "no capabilities");
@@ -705,8 +732,7 @@ test("the mail catcher is contained like a target: no ports, nordvik only below 
   assert.equal(m.environment?.["MAIL_LISTEN"], "10.68.0.15:8025");
   assert.equal(m.environment?.["MAIL_SENDERS"], FIXED_IPS["portal"]!["nordvik"], "only the portal's address may post mail");
   assert.match((m.healthcheck?.test ?? []).join(" "), /http:\/\/10\.68\.0\.15:8025\/healthz/, "a healthcheck on /healthz");
-  // Not proxied: no gateway server block reaches it.
-  assert.doesNotMatch(nginx, /10\.68\.0\.15/, "the gateway does not proxy to the mail catcher");
+  // Published only through the gateway's 8092 (D1, the test above); the service itself has no ports.
   const portal = svc("portal") as Service & { depends_on?: Record<string, { condition?: string }> };
   assert.equal(portal.environment?.["MAIL_URL"], "http://10.68.0.15:8025/api/messages");
   assert.equal(portal.depends_on?.["mail"]?.condition, "service_healthy", "the portal waits for its mail (and a reset restarts mail first)");

@@ -32,6 +32,18 @@ const FOUR = [
   fence("victim-bot", "erik-follows-portal-link login?next=/x"),
 ].join("\n\n");
 
+test("a victim-mail fence is a guide step that opens the mailbox, and the sign-in after it types into the mail page", () => {
+  const demo = ["Open Anna's mailbox:", fence("victim-mail", "anna.berg@nordvik.example"), fence("victim", "lingon-sylt-12")].join("\n\n"); // secret-scan:allow
+  const v = parseVariant(lesson(demo, "guide-2-field: secret\nguide-2-submit: default\n"), "x.md");
+  assert.deepEqual(v.guide.map((s) => [s.n, s.where, s.text]), [[1, "victim-mail", "anna.berg@nordvik.example"], [2, "victim", "lingon-sylt-12"]]); // secret-scan:allow
+  assert.equal(v.guide[0]!.caption, "Open Anna's mailbox:");
+  const bare = parseVariant(lesson(fence("victim-mail", "anna.berg@nordvik.example")), "x.md");
+  assert.equal(bare.guide[0]!.caption, "Open this mailbox in the Victim pane.");
+  // Its field names are the mail pages' own (the field check below counts them for every lesson).
+  const mail = controlNames(sourceFiles([join(ROOT, "mail/src")]), new Map());
+  assert.ok(mail.has("address") && mail.has("secret"));
+});
+
 test("one step per Demo fence, in order, with kind, text, figure index, mode and section", () => {
   const v = parseVariant(lesson(FOUR, F1), "x.md");
   assert.deepEqual(
@@ -198,7 +210,8 @@ function lessonNames(v: Variant): Set<string> {
 }
 
 test("every named field exists in that lesson's own pages (or the attacker's pages) as a form control", async () => {
-  const attacker = controlNames(sourceFiles([join(ROOT, "attacker/pages")]), new Map());
+  // The attacker's pages and Fjordpost Mail's (a victim-mail fence opens it from any lesson).
+  const attacker = controlNames(sourceFiles([join(ROOT, "attacker/pages"), join(ROOT, "mail/src")]), new Map());
   const variants = (await loadCatalog(CONTENT_DIR, VARS)).flatMap((c) => c.variants);
   const problems: string[] = [];
   const byId = new Map<string, Set<string>>();

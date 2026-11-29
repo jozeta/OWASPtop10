@@ -58,7 +58,7 @@ interface Parts {
 
 const PAGE_WAIT_MS = 5000;
 const REPLAY_TRAVEL_MS = 250;
-const WHERES: readonly string[] = ["victim", "victim-link", "victim-bot", "attacker-terminal", "attacker-web"];
+const WHERES: readonly string[] = ["victim", "victim-link", "victim-mail", "victim-bot", "attacker-terminal", "attacker-web"];
 
 let parts: Parts | null = null;
 let steps: StepData[] = [];

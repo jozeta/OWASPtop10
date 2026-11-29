@@ -1,13 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { compose, inAttacker } from "./helpers.ts";
+import { ORIGINS, compose, inAttacker } from "./helpers.ts";
 
 const MAIL = "http://10.68.0.15:8025";
 const ANNA = "anna.berg@nordvik.example";
 const ERIK = "erik.lund@nordvik.example";
-const ANNA_SECRET = "anna-mail-demo-only"; // secret-scan:allow
-const ERIK_SECRET = "erik-mail-demo-only"; // secret-scan:allow
+const ANNA_SECRET = "lingon-sylt-12"; // secret-scan:allow
+const ERIK_SECRET = "kanelbulle-88"; // secret-scan:allow
+/** The mail's public origin (the gateway's 8092), the one Origin its sign-in and sign-out take besides none. */
+const PUBLIC = ORIGINS.mail;
 
 /** POSTs a message from inside the portal's container (10.68.0.12, the only allowed sender); prints `STATUS <n>`. */
 const postFromPortal = (body: unknown) =>
@@ -59,7 +61,9 @@ test("the portal's mail reaches the mailbox, and only its owner reads it", { tim
   const inbox = await curl(`-b ${jar} -D - ${MAIL}/`);
   assert.match(inbox, /^HTTP\/1\.1 200/m, inbox);
   assert.match(inbox, /<title>[^<]*Fjordpost Mail/);
-  assert.match(inbox, /content-security-policy: [^\n]*frame-ancestors 'none'/i);
+  assert.match(inbox, /content-security-policy: default-src 'none'; script-src 'self'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors http:\/\/127\.0\.0\.1:8080\r?$/im);
+  assert.match(inbox, /<html lang="en" data-presenter-origin="http:\/\/127\.0\.0\.1:8080">/);
+  assert.match(inbox, /<script src="\/static\/frame\.js" defer><\/script>/);
   assert.ok(inbox.includes(subject), "Anna sees the portal's message");
   assert.ok(inbox.includes(ANNA), "her own address");
   assert.match(inbox, /\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/, "the time it arrived");
@@ -93,4 +97,39 @@ test("a mailbox without a session is a sign-in page", async () => {
   assert.doesNotMatch(page, /type="password"/);
   const bogus = await curl(`-o /dev/null -w '%{http_code}' -b 'nordvik_mail_session=forged' ${MAIL}/`);
   assert.equal(bogus, "303", "a made-up token is no session");
+});
+
+test("the sign-in and sign-out refuse a foreign Origin, and take the mail's own or none", async () => {
+  const jar = `/tmp/mail-${randomUUID()}.jar`;
+  const signIn = (origin: string | null) =>
+    curl(`-c ${jar} -o /dev/null -w '%{http_code}' ${origin === null ? "" : `-H 'Origin: ${origin}'`} --data-urlencode address=${ANNA} --data-urlencode secret=${ANNA_SECRET} ${MAIL}/login`);
+  for (const foreign of ["http://127.0.0.1:8091", "http://127.0.0.1:8082", "http://evil.example", "null"]) {
+    const r = await curl(`-D - -o /dev/null -H 'Origin: ${foreign}' --data-urlencode address=${ANNA} --data-urlencode secret=${ANNA_SECRET} ${MAIL}/login`);
+    assert.match(r, /^HTTP\/1\.1 403/m, `Origin ${foreign}: ${r}`);
+    assert.doesNotMatch(r, /set-cookie/i, `Origin ${foreign}: no session`);
+  }
+  assert.equal(await signIn(PUBLIC), "303", "the mail's own origin");
+  assert.equal(await signIn(null), "303", "no Origin (the attacker box)");
+  // Sign-out: a foreign Origin is refused and the session stays; the mail's own ends it.
+  assert.equal(await curl(`-b ${jar} -o /dev/null -w '%{http_code}' -H 'Origin: http://127.0.0.1:8091' -X POST ${MAIL}/logout`), "403");
+  assert.equal(await curl(`-b ${jar} -o /dev/null -w '%{http_code}' ${MAIL}/`), "200", "still signed in");
+  assert.equal(await curl(`-b ${jar} -o /dev/null -w '%{http_code}' -H 'Origin: ${PUBLIC}' -X POST ${MAIL}/logout`), "303");
+  assert.equal(await curl(`-b ${jar} -o /dev/null -w '%{http_code}' ${MAIL}/`), "303", "signed out");
+  await inAttacker([`rm -f ${jar} ${jar}-x`]);
+});
+
+test("the sign-in page for the signed-in mailbox goes straight to the inbox", async () => {
+  const jar = `/tmp/mail-${randomUUID()}.jar`;
+  const set = await curl(`-c ${jar} -D - -o /dev/null --data-urlencode address=${ANNA} --data-urlencode secret=${ANNA_SECRET} ${MAIL}/login`);
+  assert.match(set, /set-cookie: nordvik_mail_session=[^;]+; Path=\/; HttpOnly; SameSite=Lax\r?$/im, set);
+  const same = await curl(`-b ${jar} -o /dev/null -w '%{http_code} %{redirect_url}' '${MAIL}/login?address=${ANNA}'`);
+  assert.match(same, /^303 http:\/\/10\.68\.0\.15:8025\/$/, same);
+  // The address as a link encodes it: the same mailbox.
+  const encoded = await curl(`-b ${jar} -o /dev/null -w '%{http_code}' '${MAIL}/login?address=${encodeURIComponent(ANNA)}'`);
+  assert.equal(encoded, "303");
+  // Another mailbox's address: its sign-in page, with that address filled in.
+  const other = await curl(`-b ${jar} -w '\n%{http_code}' '${MAIL}/login?address=${ERIK}'`);
+  assert.match(other, /\n200$/, other.slice(-200));
+  assert.match(other, new RegExp(`name="address" value="${ERIK.replaceAll(".", "\\.")}"`));
+  await inAttacker([`rm -f ${jar}`]);
 });

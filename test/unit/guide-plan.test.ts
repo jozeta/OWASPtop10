@@ -12,6 +12,8 @@ test("pointerPlan: each kind's spots and gestures", () => {
   assert.deepEqual(show(pointerPlan("victim", true, true)), ["click:switch", "move:victim-frame", "type:victim-field", "click:victim-submit"]);
   assert.deepEqual(show(pointerPlan("victim-bot", false)), ["click:run", "move:run-status"]);
   assert.deepEqual(show(pointerPlan("attacker-web", false)), ["click:open-attacker", "move:address"]);
+  // A mailbox opens like a link: its Open in Victim button is the same kind.
+  assert.deepEqual(show(pointerPlan("victim-mail", false)), ["click:open-link", "move:address"]);
   assert.deepEqual(show(pointerPlan("attacker-web", true)), ["click:switch", "click:open-attacker", "move:address"]);
 });
 

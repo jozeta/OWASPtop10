@@ -50,6 +50,8 @@ services:
       - "127.0.0.1:${INTRANET_PORT:-8083}:8083"
       - "127.0.0.1:${TERMINAL_PORT:-8090}:8090"
       - "127.0.0.1:${COLLECTOR_PORT:-8091}:8091"
+      # Fjordpost Mail, for the presenter's browser only (the Victim pane's mailbox; owner decision D1).
+      - "127.0.0.1:${MAIL_PORT:-8092}:8092"
     networks:
       edge: {}
       front:
@@ -79,6 +81,7 @@ services:
       INTRANET_PORT: ${INTRANET_PORT:-8083}
       TERMINAL_PORT: ${TERMINAL_PORT:-8090}
       COLLECTOR_PORT: ${COLLECTOR_PORT:-8091}
+      MAIL_PORT: ${MAIL_PORT:-8092}
       CONTENT_DIR: content
       TARGETS_DIR: targets
       RESETTER_URL: http://10.66.0.20:7000
@@ -292,8 +295,9 @@ services:
 
   # Fjordpost Mail, the customers' mail provider: a mail catcher that takes the portal's emails
   # (POST /api/messages, from the portal's address only) and shows each customer their own mailbox
-  # after a sign-in with its own password. On nordvik only, with no published port: the attacker box
-  # reads it at 10.68.0.15:8025. Its messages live in memory, so the portal's Reset (resetWith) empties it.
+  # after a sign-in with its own password. On nordvik only, with no port of its own: the attacker box
+  # reads it at 10.68.0.15:8025, and the presenter's browser through the gateway's MAIL_PORT, framed by
+  # the presenter only (D1). Its messages live in memory, so the portal's Reset (resetWith) empties it.
   mail:
     build:
       context: .
@@ -308,6 +312,8 @@ services:
       MAIL_LISTEN: 10.68.0.15:8025
       MAIL_SENDERS: 10.68.0.12
       PORTAL_PORT: ${PORTAL_PORT:-8082}
+      PRESENTER_ORIGIN: http://127.0.0.1:${PRESENTER_PORT:-8080}
+      MAIL_PUBLIC_ORIGIN: http://127.0.0.1:${MAIL_PORT:-8092}
     networks:
       nordvik:
         # Fixed: the portal posts to this literal address, and only the portal's (10.68.0.12) may post.

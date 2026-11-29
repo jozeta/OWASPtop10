@@ -14,7 +14,8 @@ export interface Config {
   internalHost: string;
   internalPort: number;
   presenterOrigin: string;
-  origins: Record<"shop" | "portal" | "intranet" | "terminal" | "collector", string>;
+  /** mail: Fjordpost Mail on the gateway's MAIL_PORT, which a victim-mail fence opens in the Victim pane. */
+  origins: Record<"shop" | "portal" | "intranet" | "terminal" | "collector" | "mail", string>;
   contentDir: string;
   targetsDir: string;
   resetterUrl: string;
@@ -57,6 +58,7 @@ export function loadConfig(env: Record<string, string | undefined>, rootPackageJ
       intranet: origin("INTRANET_PORT", 8083),
       terminal: origin("TERMINAL_PORT", 8090),
       collector: origin("COLLECTOR_PORT", 8091),
+      mail: origin("MAIL_PORT", 8092),
     },
     contentDir: resolve(root, env["CONTENT_DIR"] || "content"),
     targetsDir: resolve(root, env["TARGETS_DIR"] || "targets"),

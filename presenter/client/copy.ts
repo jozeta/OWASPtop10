@@ -12,8 +12,8 @@ const IS_MAC = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 let current: HTMLElement | null = null;
 
 function commandText(fig: HTMLElement): string {
-  // A victim-link is copied as the absolute URL it opens, so it can be pasted into any browser.
-  if (fig.dataset["where"] === "victim-link") {
+  // A victim-link (or a victim-mail's mailbox) is copied as the absolute URL it opens, so it can be pasted into any browser.
+  if (fig.dataset["where"] === "victim-link" || fig.dataset["where"] === "victim-mail") {
     const url = figureLinkUrl(fig);
     if (url !== null) return url;
   }

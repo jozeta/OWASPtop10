@@ -39,6 +39,7 @@ export const CAPTION_MAX = 240;
 const DEFAULT_CAPTION: Record<CommandTarget, string> = {
   victim: "Type this into the Victim pane.",
   "victim-link": "Open this link in the Victim pane.",
+  "victim-mail": "Open this mailbox in the Victim pane.",
   "attacker-terminal": "Send this to the attacker terminal.",
   "victim-bot": "Have the victim do this.",
   "attacker-web": "Open the attacker's page in the Victim pane.",

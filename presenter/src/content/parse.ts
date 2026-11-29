@@ -6,6 +6,7 @@ import { ALL_CATEGORIES } from "../catalog/labs.ts";
 import { TerminalTextError, validateTerminalText } from "../terminal.ts";
 import { VICTIM_ACTIONS, VictimCommandError, parseVictimCommand } from "../../../packages/trace/src/victim.ts";
 import { ATTACKER_PAGES } from "../../../packages/trace/src/attacker-pages.ts";
+import { MAILBOX_ADDRESSES, isMailboxAddress } from "../../../packages/trace/src/mailboxes.ts";
 import { isAttackerWeb } from "../../shared/attacker-web.ts";
 import { FIELD_NAME, guideSteps } from "./guide.ts";
 import type { GuideStep } from "./guide.ts";
@@ -44,18 +45,19 @@ function checkVictimLink(text: string): boolean {
 }
 
 /**
- * The texts of the victim-bot fences Markdown sees in `markdown`, or null when one sits inside a list,
- * a quote or anything else but the top level: render.ts numbers the Run buttons by Markdown's view,
- * the server by extractCommands' line-based one, and the two agree only for top-level fences (CR4).
+ * The texts of the `kind` fences Markdown sees in `markdown`, or null when one sits inside a list,
+ * a quote or anything else but the top level. victim-bot: render.ts numbers the Run buttons by
+ * Markdown's view, the server by extractCommands' line-based one, and the two agree only for
+ * top-level fences (CR4). victim-mail: a mailbox opens from the Demo's own text, never a nested aside.
  */
-function topLevelBots(markdown: string): string[] | null {
+function topLevel(markdown: string, kind: CommandTarget): string[] | null {
   const tokens = markedLexer.lexer(markdown);
-  const isBot = (t: Token) => t.type === "code" && commandTargetOf((t as Tokens.Code).lang ?? "") === "victim-bot";
+  const isKind = (t: Token) => t.type === "code" && commandTargetOf((t as Tokens.Code).lang ?? "") === kind;
   let all = 0;
   markedLexer.walkTokens(tokens, (t) => {
-    if (isBot(t)) all++;
+    if (isKind(t)) all++;
   });
-  const top = tokens.filter(isBot).map((t) => (t as Tokens.Code).text.trim());
+  const top = tokens.filter(isKind).map((t) => (t as Tokens.Code).text.trim());
   return top.length === all ? top : null;
 }
 
@@ -69,7 +71,7 @@ export function demoStep(variant: Variant): Step {
   return variant.steps[DEMO_STEP - 1]!;
 }
 
-export const COMMAND_TARGETS = ["victim", "victim-link", "victim-bot", "attacker-terminal", "attacker-web"] as const;
+export const COMMAND_TARGETS = ["victim", "victim-link", "victim-mail", "victim-bot", "attacker-terminal", "attacker-web"] as const;
 export type CommandTarget = (typeof COMMAND_TARGETS)[number];
 
 export interface Command {
@@ -321,13 +323,16 @@ export function parseVariant(source: string, file: string, vars: Partial<LessonV
     }
     const commands = extractCommands(r.lines);
     const markdown = r.lines.join("\n").trim();
-    const bots = commands.filter((c) => c.where === "victim-bot").map((c) => c.text.trim());
-    const seen = topLevelBots(markdown);
-    if (seen === null || seen.length !== bots.length || seen.some((t, j) => t !== bots[j])) {
-      throw new ContentError(file, `a victim-bot fence must stand on its own, not inside a list, a quote or HTML (step "${r.heading}")`);
+    // Run always names a Demo-step fence: anywhere else its button would run the wrong one (CR2). A
+    // mailbox opens from the Demo too, where the guided presentation can play it.
+    for (const kind of ["victim-bot", "victim-mail"] as const) {
+      const own = commands.filter((c) => c.where === kind).map((c) => c.text.trim());
+      const seen = topLevel(markdown, kind);
+      if (seen === null || seen.length !== own.length || seen.some((t, j) => t !== own[j])) {
+        throw new ContentError(file, `a ${kind} fence must stand on its own, not inside a list, a quote or HTML (step "${r.heading}")`);
+      }
+      if (own.length > 0 && i !== DEMO_STEP - 1) throw new ContentError(file, `${kind} fences belong in the Demo step (step "${r.heading}")`);
     }
-    // Run always names a Demo-step fence: anywhere else its button would run the wrong one (CR2).
-    if (bots.length > 0 && i !== DEMO_STEP - 1) throw new ContentError(file, `victim-bot fences belong in the Demo step (step "${r.heading}")`);
     // Every attacker-terminal command must pass Send's own check, or Send would refuse it on stage.
     for (const c of commands) {
       if (c.where === "victim-bot") {
@@ -346,6 +351,9 @@ export function parseVariant(source: string, file: string, vars: Partial<LessonV
       }
       if (c.where === "victim-link" && !checkVictimLink(c.text)) {
         throw new ContentError(file, `victim-link must be a relative path on one line, at most ${VICTIM_LINK_MAX} characters (step "${r.heading}")`);
+      }
+      if (c.where === "victim-mail" && !isMailboxAddress(c.text)) {
+        throw new ContentError(file, `victim-mail must be one of the mailboxes: ${MAILBOX_ADDRESSES.join(", ")} (step "${r.heading}")`);
       }
       if (c.where === "attacker-web" && !isAttackerWeb(c.text)) {
         throw new ContentError(file, `attacker-web must name one of the collector's pages: ${ATTACKER_PAGES.join(", ")} (step "${r.heading}")`);

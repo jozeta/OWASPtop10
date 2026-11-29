@@ -127,13 +127,15 @@ test("a target cannot reach the attacker's front address", async () => {
   }
 });
 
-test("a target cannot use the gateway to reach the terminal, the presenter or the collector's published port", async () => {
+test("a target cannot use the gateway to reach the terminal, the presenter, the collector's or the mail's published port", async () => {
   const r = await fromShop("http://gateway:8090/");
   assert.match(r.stdout, /STATUS 403/);
   const p = await fromShop("http://gateway:8080/");
   assert.match(p.stdout, /STATUS 403/);
   const c = await fromShop("http://gateway:8091/log.txt");
   assert.match(c.stdout, /STATUS 403/);
+  const m = await fromShop("http://gateway:8092/login");
+  assert.match(m.stdout, /STATUS 403/);
 });
 
 test("the attacker has its fixed nordvik address", async () => {
@@ -567,6 +569,14 @@ test("the gateway publishes only on 127.0.0.1", async () => {
   assert.equal(r.stdout.trim(), "127.0.0.1:8080");
   const c = await compose("port", "gateway", "8091");
   assert.equal(c.stdout.trim(), `127.0.0.1:${process.env["COLLECTOR_PORT"] ?? "8091"}`, "the collector's port");
+  const m = await compose("port", "gateway", "8092");
+  assert.equal(m.stdout.trim(), `127.0.0.1:${process.env["MAIL_PORT"] ?? "8092"}`, "the mail's port");
+  // Exactly seven published ports, every one on 127.0.0.1, and no other container publishes any.
+  const [id] = (await compose("ps", "-q", "gateway")).stdout.trim().split("\n").filter(Boolean);
+  const [g] = JSON.parse((await run("docker", ["inspect", id!])).stdout) as { HostConfig: { PortBindings: Record<string, { HostIp: string }[]> } }[];
+  const bindings = g!.HostConfig.PortBindings;
+  assert.deepEqual(Object.keys(bindings).sort(), ["8080/tcp", "8081/tcp", "8082/tcp", "8083/tcp", "8090/tcp", "8091/tcp", "8092/tcp"]);
+  for (const [port, list] of Object.entries(bindings)) for (const b of list) assert.equal(b.HostIp, "127.0.0.1", `${port} on ${b.HostIp}`);
 });
 
 test("every container on more than one network has IPv4 forwarding off (no pivot between its networks)", async () => {

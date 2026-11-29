@@ -2,6 +2,9 @@
 // `<origin>/v/<variant>/<mode>/`) into the Victim frame. The link comes from the lesson, but the
 // built URL is checked anyway: it must stay on the frame's origin and under that base. An attacker
 // page the link names (the open-redirect lesson's `next`) follows the current mode too (followMode).
+// A victim-mail figure opens the same way: its text is a mailbox address, and the URL is that
+// mailbox's sign-in on Fjordpost Mail's origin (the frame's data-mail-origin).
+import { isMailboxAddress } from "../../packages/trace/src/mailboxes.ts";
 import { followMode } from "../shared/attacker-web.ts";
 import { announce, flashLabel } from "./announce.ts";
 import { revealVictim } from "./pane-layout.ts";
@@ -21,6 +24,19 @@ export function victimLinkUrl(text: string, origin: string, variant: string, mod
   return url.href;
 }
 
+/** `<mailOrigin>/login?address=<address>`, or null unless the text is one of the mailbox addresses and the origin is a plain origin. */
+export function mailboxUrl(text: string, mailOrigin: string): string | null {
+  if (!isMailboxAddress(text)) return null;
+  let origin: string;
+  try {
+    origin = new URL(mailOrigin).origin;
+  } catch {
+    return null;
+  }
+  if (origin !== mailOrigin) return null;
+  return `${mailOrigin}/login?address=${encodeURIComponent(text)}`;
+}
+
 function victimFrame(): HTMLIFrameElement | null {
   return document.querySelector<HTMLIFrameElement>("iframe[data-victim]");
 }
@@ -38,16 +54,17 @@ export function hostOf(origin: string | undefined): string {
   }
 }
 
-/** The URL a victim-link figure opens in the current mode; null without a frame or for a link that leaves the base. */
+/** The URL a victim-link figure opens in the current mode (a victim-mail figure: its mailbox); null without a frame or for a link that leaves the base. */
 export function figureLinkUrl(fig: HTMLElement): string | null {
   const frame = victimFrame();
-  const { origin, variant, attackerOrigin } = frame?.dataset ?? {};
+  const { origin, variant, attackerOrigin, mailOrigin } = frame?.dataset ?? {};
+  if (fig.dataset["where"] === "victim-mail") return mailOrigin ? mailboxUrl(linkText(fig), mailOrigin) : null;
   const mode = document.querySelector<HTMLElement>(".victim-panel[data-current-mode]")?.dataset["currentMode"];
   if (!origin || !variant || !mode) return null;
   return victimLinkUrl(followMode(linkText(fig), hostOf(attackerOrigin), mode), origin, variant, mode);
 }
 
-/** Open in Victim for a victim-link figure. True when the link was loaded into the Victim frame. */
+/** Open in Victim for a victim-link or victim-mail figure. True when the link was loaded into the Victim frame. */
 export function openLinkFigure(fig: HTMLElement, button: HTMLButtonElement, opts: { moveFocus?: boolean } = {}): boolean {
   const frame = victimFrame();
   if (!frame) {
@@ -56,7 +73,7 @@ export function openLinkFigure(fig: HTMLElement, button: HTMLButtonElement, opts
   }
   const url = figureLinkUrl(fig);
   if (url === null) {
-    flashLabel(button, "Not opened: that link leaves the lesson's pages", 4000, "fail");
+    flashLabel(button, fig.dataset["where"] === "victim-mail" ? "Not opened: that isn't one of the mailboxes" : "Not opened: that link leaves the lesson's pages", 4000, "fail");
     return false;
   }
   revealVictim();
@@ -75,7 +92,7 @@ export function openLinkFigure(fig: HTMLElement, button: HTMLButtonElement, opts
 export function initVictimLink(): void {
   document.addEventListener("click", (e) => {
     const button = (e.target as Element | null)?.closest<HTMLButtonElement>("button[data-open-victim]");
-    const fig = button?.closest<HTMLElement>("figure.cmd[data-where='victim-link']");
+    const fig = button?.closest<HTMLElement>("figure.cmd[data-where='victim-link'], figure.cmd[data-where='victim-mail']");
     if (button && fig) openLinkFigure(fig, button);
   });
 }

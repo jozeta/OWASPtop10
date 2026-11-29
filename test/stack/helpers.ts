@@ -17,6 +17,7 @@ export const ORIGINS = {
   intranet: `http://127.0.0.1:${port("INTRANET_PORT", 8083)}`,
   terminal: `http://127.0.0.1:${port("TERMINAL_PORT", 8090)}`,
   collector: `http://127.0.0.1:${port("COLLECTOR_PORT", 8091)}`,
+  mail: `http://127.0.0.1:${port("MAIL_PORT", 8092)}`,
 };
 
 export interface PageResult {
@@ -237,7 +238,7 @@ export async function resetA07Portal(): Promise<void> {
 /** A shell word in single quotes. */
 const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
-/** The mail service, as the attacker box reaches it (it has no published port). */
+/** The mail service, as the attacker box reaches it (directly on nordvik; the gateway's MAIL_PORT refuses nordvik sources). */
 const MAIL = "http://10.68.0.15:8025";
 
 /**

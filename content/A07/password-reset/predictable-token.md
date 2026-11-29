@@ -39,7 +39,7 @@ anna.berg
 can read her mail. Sign in to her Fjordpost mailbox:
 
 ```attacker-terminal
-curl -s -c ~/mail-vulnerable.jar -o /dev/null -X POST http://mail:8025/login -d address=anna.berg@nordvik.example -d secret=anna-mail-demo-only
+curl -s -c ~/mail-vulnerable.jar -o /dev/null -X POST http://mail:8025/login -d address=anna.berg@nordvik.example -d secret=lingon-sylt-12
 ```
 
 Ask for a reset of her own account and keep the server's `Date` header, the second it answered:
@@ -88,7 +88,7 @@ emptied), then switch to *Naive fix* (press `2`). The developer moved to millise
 candidates in every second. Sign in to Anna's mailbox again:
 
 ```attacker-terminal
-curl -s -c ~/mail-naive.jar -o /dev/null -X POST http://mail:8025/login -d address=anna.berg@nordvik.example -d secret=anna-mail-demo-only
+curl -s -c ~/mail-naive.jar -o /dev/null -X POST http://mail:8025/login -d address=anna.berg@nordvik.example -d secret=lingon-sylt-12
 ```
 
 The five-second guess finds nothing now:
@@ -139,7 +139,7 @@ attacker controls when the requests around the victim's happen.
 mailbox:
 
 ```attacker-terminal
-curl -s -c ~/mail-fixed.jar -o /dev/null -X POST http://mail:8025/login -d address=anna.berg@nordvik.example -d secret=anna-mail-demo-only
+curl -s -c ~/mail-fixed.jar -o /dev/null -X POST http://mail:8025/login -d address=anna.berg@nordvik.example -d secret=lingon-sylt-12
 ```
 
 The five seconds:

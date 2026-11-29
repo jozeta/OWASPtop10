@@ -137,8 +137,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   twice); **"Reset and replay to here"** uses the existing Reset (`presenter:reset` event) and replays the
   steps before the shown one. `test/browser/guided.spec.ts`.
   `nordvik:fill` is the one message that changes a target page: `frame.js` (byte-identical in
-  `targets/shop/src/public/`, `targets/portal/src/public/`, `targets/intranet/www/static/` and
-  `attacker/pages/`; `test/unit/attacker-pages.test.ts` checks the four copies) accepts it only from the
+  `targets/shop/src/public/`, `targets/portal/src/public/`, `targets/intranet/www/static/`,
+  `mail/src/public/` and `attacker/pages/`; `test/unit/attacker-pages.test.ts` checks the five copies) accepts it only from the
   parent at the page's `data-presenter-origin` and fills only the named text field (SECURITY.md).
 - `packages/trace/`: the trace event types, validation and the fire-and-forget client targets use.
 - `targets/<system>/`: Nordvik. `shop` (Express + MySQL, `db/init.sql` seed, and MongoDB `mongo` for the club, `db/club-init.js`),
@@ -197,7 +197,11 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   five steps `## What`, `## Demo`, `## Why`, `## Fix`, `## Recap`. `modes` must include
   `vulnerable` and `fixed`. Commands go in fences (indented up to three spaces; the info string's
   first word counts) tagged `victim`, `victim-link` (a relative path under the mode, one line; gets
-  Open in Victim), `victim-bot` (one line, `<action>` or `<action> <path>`, from
+  Open in Victim), `victim-mail` (one line, exactly one of `MAILBOX_ADDRESSES` in
+  `packages/trace/src/mailboxes.ts`, the five `@nordvik.example` mailboxes; Demo step only, at the top level;
+  gets Open in Victim, which loads Fjordpost Mail's `/login?address=<address>` in the Victim frame, straight
+  to the inbox when that mailbox is signed in, and Copy copies that URL; a guide step like a victim-link,
+  and a `victim` step after it types into the mail page's `address` or `secret`), `victim-bot` (one line, `<action>` or `<action> <path>`, from
   `packages/trace/src/victim.ts`: `admin-reads-support` (no path) or `erik-follows-link login?…`;
   gets a "Run" button that has the victim bot do it, trace kind `browser`; Demo step only, at the top
   level, not in a list or quote), `attacker-terminal` (gets Send) or
@@ -283,8 +287,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
 
 ## Network layout (docker-compose.yml)
 
-- `edge`: gateway only; publishes `127.0.0.1:{PRESENTER,SHOP,PORTAL,INTRANET,TERMINAL,COLLECTOR}_PORT`
-  (defaults 8080, 8081, 8082, 8083, 8090, 8091).
+- `edge`: gateway only; publishes `127.0.0.1:{PRESENTER,SHOP,PORTAL,INTRANET,TERMINAL,COLLECTOR,MAIL}_PORT`
+  (defaults 8080, 8081, 8082, 8083, 8090, 8091, 8092). 8092 (D1, owner-approved) is Fjordpost Mail for the
+  presenter's browser only: the usual Host and `Sec-Fetch-Site` rules, `nordvik` and `control` sources denied,
+  `frame-ancestors $presenter_origin`, one `proxy_pass` to the literal `10.68.0.15:8025`.
 - `front` (internal, `10.67.0.0/24`): gateway `10.67.0.2`, presenter public app `10.67.0.10:8080`,
   attacker `10.67.0.20` (ttyd `:7681`, keys `:7001`, bound to that address only).
 - `nordvik` (internal, `10.68.0.0/24`): targets, databases, attacker, gateway, and the presenter's
@@ -295,14 +301,19 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   (MongoDB 8.0, the shop's Nordvik Club) is one of those: `nordvik` only, no published port, uid
   999, read-only, data on `tmpfs`, resettable; Reset restarts it with the shop (`resetWith` in
   `presenter/src/config.ts`: `mysql` and `mongo` for the shop, `postgres` for the portal).
-- `mail` (`mail/`, `10.68.0.15:8025`, `nordvik` only, no published port): Fjordpost Mail, hardened like a
+- `mail` (`mail/`, `10.68.0.15:8025`, `nordvik` only, no port of its own): Fjordpost Mail, hardened like a
   target (read-only, `cap_drop: [ALL]`, `no-new-privileges`, user `node`, 128 MB, 64 pids, label
   `nordvik.resettable`). `POST /api/messages` is accepted only from `MAIL_SENDERS` (`10.68.0.12`, the portal)
   and the portal mails only a customer's stored address; each customer reads their own mailbox after a
   sign-in with its own demo password. Messages live in memory, and Reset restarts it with the portal
   (`resetWith`: `postgres` and `mail`). The attacker box reads it at `10.68.0.15:8025` (an
-  `attacker-terminal` fence), because the presenter shows no mailbox: a Victim-pane mailbox would need a
-  published port (docs/backlog.md).
+  `attacker-terminal` fence); the presenter's browser on the gateway's 8092, where a `victim-mail` fence opens
+  a mailbox in the Victim pane (`PRESENTER_ORIGIN` frames it, its pages carry `data-presenter-origin` and
+  `frame.js`, the fifth identical copy). `POST /login` and `/logout` refuse an `Origin` that is present and not
+  `MAIL_PUBLIC_ORIGIN`. The Victim address bar takes the mail origin's reports for any path on it. Mailbox
+  passwords: admin `postmaster-Fjord-19`, erik `kanelbulle-88`, anna `lingon-sylt-12`, sofia `skargard-sol-3`,
+  lars `hamnkrog-41` (`mail/src/mailboxes.ts`, in no wordlist). The mail cookie (`Path=/`) reaches every
+  target port (SECURITY.md, Known costs).
 - `victim` (`victim/`, `10.68.0.14:7002`, `nordvik` only, no port): headless Chromium (Playwright)
   that signs in as a seeded shop or portal user for a lesson's `victim-bot` fence (each action's
   `target`). `POST /run` only from

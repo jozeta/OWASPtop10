@@ -133,7 +133,7 @@ export function variantView(d: VariantViewData): SafeHtml {
     (m) => html`<a data-mode="${m}" href="${href(meta.id, step, m)}"${m === mode ? raw(' aria-current="true"') : ""}${keyShortcut(MODE_KEYS[m])}>${MODE_LABELS[m]}</a>`,
   );
   const victim = d.running
-    ? html`<iframe data-victim data-variant="${meta.id}" data-entry="${meta.entry}" data-origin="${d.config.origins[meta.target]}" data-attacker-origin="${d.config.origins.collector}" src="${victimUrl(d.config.origins[meta.target], meta.id, mode, meta.entry)}" title="The ${label}, in ${MODE_LABELS[mode].toLowerCase()} mode" sandbox="${VICTIM_SANDBOX}" referrerpolicy="no-referrer"></iframe>`
+    ? html`<iframe data-victim data-variant="${meta.id}" data-entry="${meta.entry}" data-origin="${d.config.origins[meta.target]}" data-attacker-origin="${d.config.origins.collector}" data-mail-origin="${d.config.origins.mail}" src="${victimUrl(d.config.origins[meta.target], meta.id, mode, meta.entry)}" title="The ${label}, in ${MODE_LABELS[mode].toLowerCase()} mode" sandbox="${VICTIM_SANDBOX}" referrerpolicy="no-referrer"></iframe>`
     : notRunning(label, meta.target);
   // The client sets src from data-src once it listens for "load", so the placeholder can't miss it.
   const terminal = d.attackerRunning

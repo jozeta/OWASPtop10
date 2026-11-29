@@ -16,6 +16,7 @@ function commandTarget(lang: string | undefined): CommandTarget | null {
 const WHERE_NAMES: Record<CommandTarget, string> = {
   victim: "the victim",
   "victim-link": "the Victim pane",
+  "victim-mail": "the mailbox",
   "victim-bot": "the victim bot",
   "attacker-terminal": "the attacker terminal",
   "attacker-web": "the attacker's site",
@@ -67,6 +68,16 @@ const marked = new Marked({
           `<figure class="cmd" data-where="victim-link" aria-label="${escapeHtml(names.figure)}"><pre><code>${escapeHtml(text)}</code></pre>` +
           `<figcaption><button type="button" data-copy aria-label="${escapeHtml(names.copy)}">Copy</button> ` +
           `<button type="button" data-open-victim aria-label="${escapeHtml(n)}">Open in Victim</button></figcaption></figure>\n`
+        );
+      }
+      if (where === "victim-mail") {
+        // The parser has checked the text (one of the mailbox addresses); it is escaped here all the same.
+        // data-open-victim, as a victim-link's: the client opens the mailbox's sign-in on the mail origin.
+        const open = `Open the mailbox ${text} in the Victim pane`;
+        return (
+          `<figure class="cmd" data-where="victim-mail" aria-label="${escapeHtml(names.figure)}"><pre><code>${escapeHtml(text)}</code></pre>` +
+          `<figcaption><button type="button" data-copy aria-label="${escapeHtml(names.copy)}">Copy</button> ` +
+          `<button type="button" data-open-victim aria-label="${escapeHtml(open)}">Open in Victim</button></figcaption></figure>\n`
         );
       }
       if (where === "attacker-web") {

@@ -2,19 +2,22 @@
 :root { --bg: #ffffff; --ink: #1c2321; --muted: #5a6662; --accent: #1f5f5b; --on-accent: #ffffff; --soft: #f3f5f6; --line: #e3e6ea; --alert: #8a1c1c; --alert-soft: #fbeaea; }
 * { box-sizing: border-box; }
 html { color-scheme: light; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+/* A mail app's window: the bar, then the page; the message list scrolls inside it, so the page itself fits
+   the Victim pane however many messages there are. Anything else that is too tall still makes the page scroll. */
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
 a { color: var(--accent); overflow-wrap: anywhere; }
 h1 { font-size: 1.3rem; margin: 0 0 .5rem; }
 h2 { font-size: 1.05rem; margin: 0 0 .15rem; }
 .muted { color: var(--muted); margin: 0 0 .8rem; }
 
-.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; min-height: 3.2rem; padding: .3rem max(1rem, env(safe-area-inset-left)); border-bottom: 1px solid var(--line); }
+.bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; min-height: 3rem; padding: .2rem max(1rem, env(safe-area-inset-left)); border-bottom: 1px solid var(--line); }
 .brand { font-weight: 700; letter-spacing: .08em; color: var(--accent); }
 .tagline { color: var(--muted); }
 .who { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; color: var(--muted); }
-main { max-width: 48rem; margin: 0 auto; padding: 1rem max(1rem, env(safe-area-inset-right)) 2rem max(1rem, env(safe-area-inset-left)); }
+main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 48rem; margin: 0 auto; padding: .8rem max(1rem, env(safe-area-inset-right)) .8rem max(1rem, env(safe-area-inset-left)); }
 
-.stack-form { display: grid; gap: .6rem; max-width: 22rem; }
+/* The address, the password and the button on one row where there is room, so the sign-in fits a short pane. */
+.stack-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); align-items: end; gap: .6rem; }
 label { display: grid; gap: .2rem; font-size: .85rem; font-weight: 600; }
 input { min-height: 44px; padding: .4rem .7rem; border: 1px solid #c9ced6; border-radius: .4rem; background: var(--bg); color: var(--ink); font: inherit; }
 input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -22,10 +25,17 @@ input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-of
 .masked { -webkit-text-security: disc; }
 button { min-height: 44px; padding: .4rem 1.1rem; border: 0; border-radius: .4rem; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
 button.secondary { background: transparent; color: var(--ink); border: 1px solid #c9ced6; }
-.actions { margin: .2rem 0 0; }
+.actions { margin: 0; }
 .alert { margin: 0 0 .8rem; padding: .5rem .8rem; border-radius: .4rem; background: var(--alert-soft); color: var(--alert); }
 
-.messages { list-style: none; margin: 0; padding: 0; display: grid; gap: .8rem; }
-.messages article { padding: .8rem 1rem; border: 1px solid var(--line); border-radius: .5rem; }
-.meta { margin: 0 0 .5rem; color: var(--muted); font-size: .85rem; }
-.text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A mail app's list: one line per message (subject, sender, time), the open one with its text below. */
+.messages { flex: 0 1 auto; min-height: 0; overflow: auto; list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: .5rem; }
+.messages li + li { border-top: 1px solid var(--line); }
+.messages summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .8rem; min-height: 44px; padding: .55rem 1rem; cursor: pointer; list-style: none; }
+.messages summary::-webkit-details-marker { display: none; }
+.messages summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.messages details[open] summary { background: var(--soft); }
+.messages h2 { flex: 1 1 14rem; min-width: 0; margin: 0; font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.messages details[open] h2 { white-space: normal; }
+.meta { color: var(--muted); font-size: .8rem; }
+.text { margin: 0; padding: .4rem 1rem .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }

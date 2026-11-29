@@ -2,7 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import { randomBytes } from "node:crypto";
-import { ORIGINS } from "./helpers.ts";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { ORIGINS, compose, inAttacker } from "./helpers.ts";
+
+const run = promisify(execFile);
 
 // The gateway's guards on the presenter (8080) and terminal (8090) ports, proved against the
 // running stack from the host: the Host check (R8, DNS rebinding), the WebSocket Origin check (R8),
@@ -14,9 +18,9 @@ const terminal = new URL(ORIGINS.terminal);
 interface Answer { status: number; headers: Record<string, string | string[] | undefined> }
 
 /** A raw request, so the Host header can be anything (fetch always sends the URL's host). */
-function raw(url: URL, headers: Record<string, string>): Promise<Answer> {
+function raw(url: URL, headers: Record<string, string>, path = "/", method = "GET"): Promise<Answer> {
   return new Promise((resolve, reject) => {
-    const req = request({ host: url.hostname, port: url.port, path: "/", headers, timeout: 10_000 }, (res) => {
+    const req = request({ host: url.hostname, port: url.port, path, method, headers, timeout: 10_000 }, (res) => {
       res.resume();
       resolve({ status: res.statusCode ?? 0, headers: res.headers });
     });
@@ -104,4 +108,59 @@ test("the presenter port lets a cross-site link through, and nothing else cross-
   assert.equal((await raw(presenter, { host: presenter.host, "sec-fetch-site": "cross-site" })).status, 403, "no mode or dest");
   const t = { host: terminal.host, "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
   assert.equal((await raw(terminal, t)).status, 403, "8090 refuses a cross-site link too");
+});
+
+// D1: Fjordpost Mail on its own loopback port, for the presenter's browser only (the Victim pane's
+// mailbox). The same guards as the targets, plus the presenter-only framing of the terminal, and no
+// nordvik or control source: the attacker box reads the mail directly, never through the gateway.
+const mail = new URL(ORIGINS.mail);
+const FRAME_ANCESTORS = `frame-ancestors ${ORIGINS.presenter}`;
+
+/** Every frame-ancestors directive of an answer's CSP headers (the gateway's and the app's own). */
+function frameAncestors(a: Answer): string[] {
+  const h = a.headers["content-security-policy"];
+  const all = (Array.isArray(h) ? h : [h ?? ""]).join(", ");
+  return [...all.matchAll(/frame-ancestors [^;,]+/g)].map((m) => m[0].trim());
+}
+
+test("the mail port answers the sign-in page for its own Host, and refuses another Host and cross-site requests", async () => {
+  const own = await raw(mail, { host: mail.host }, "/login");
+  assert.equal(own.status, 200, "the sign-in page");
+  for (const host of [`localhost:${mail.port}`, `rebind.example:${mail.port}`]) assert.equal((await raw(mail, { host }, "/login")).status, 403, host);
+  assert.equal((await raw(mail, { host: mail.host, "sec-fetch-site": "cross-site" }, "/login")).status, 403, "cross-site");
+  const nav = { host: mail.host, "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
+  assert.equal((await raw(mail, nav, "/login")).status, 403, "a cross-site link");
+  for (const site of ["same-origin", "same-site", "none"]) assert.equal((await raw(mail, { host: mail.host, "sec-fetch-site": site }, "/login")).status, 200, site);
+});
+
+test("only the presenter may frame the mail, on a 200, a 403 and a 404", async () => {
+  const ok = await raw(mail, { host: mail.host }, "/login");
+  const refused = await raw(mail, { host: mail.host, "sec-fetch-site": "cross-site" }, "/login");
+  const missing = await raw(mail, { host: mail.host }, "/no-such-page");
+  for (const [what, a, status] of [["200", ok, 200], ["403", refused, 403], ["404", missing, 404]] as const) {
+    assert.equal(a.status, status, what);
+    const fa = frameAncestors(a);
+    assert.ok(fa.length > 0, `${what}: a frame-ancestors`);
+    for (const d of fa) assert.equal(d, FRAME_ANCESTORS, `${what}: ${d}`);
+  }
+});
+
+test("the mail port refuses a nordvik source: the attacker box through the gateway's nordvik address", async () => {
+  const net = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_nordvik`;
+  const [id] = (await compose("ps", "-q", "gateway")).stdout.trim().split("\n").filter(Boolean);
+  const [g] = JSON.parse((await run("docker", ["inspect", id!])).stdout) as { NetworkSettings: { Networks: Record<string, { IPAddress: string }> } }[];
+  const nordvik = [g!.NetworkSettings.Networks[net]?.IPAddress ?? ""];
+  assert.match(nordvik[0]!, /^10\.68\.0\.\d+$/, "the gateway's nordvik address");
+  const r = await inAttacker([`curl -s -m 5 -o /dev/null -w '%{http_code}' -H 'Host: ${mail.host}' http://${nordvik[0]}:8092/login`]);
+  assert.equal(r.stdout.trim(), "403", r.stdout + r.stderr);
+  // Control: the same request reaches the mail catcher directly (the attacker box's way in).
+  const direct = await inAttacker([`curl -s -m 5 -o /dev/null -w '%{http_code}' http://10.68.0.15:8025/login`]);
+  assert.equal(direct.stdout.trim(), "200", direct.stdout + direct.stderr);
+});
+
+test("the mail port can't post mail: POST /api/messages through 8092 is 403", async () => {
+  const body = JSON.stringify({ from: "no-reply@nordvik.example", to: "anna.berg@nordvik.example", subject: "Through the gateway", text: "x" });
+  const r = await fetch(`${ORIGINS.mail}/api/messages`, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(10_000) });
+  assert.equal(r.status, 403);
+  await r.arrayBuffer();
 });

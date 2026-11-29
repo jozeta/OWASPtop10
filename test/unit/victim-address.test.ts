@@ -130,3 +130,40 @@ test("CR7: without a report the bar shows the host of the last reported address,
   assert.equal(fallbackAddress(null, `${COLLECTOR}/csrf/refund/naive`, PORTAL), `${PORTAL}/…`);
   assert.equal(fallbackAddress("not a url", src, PORTAL, COLLECTOR), `${PORTAL}/…`);
 });
+
+// Fjordpost Mail (D1): a victim-mail fence opens the mailbox in the Victim pane. The mail app is not
+// per mode, so any address on the mail origin counts, but only from the mail origin.
+const MAIL = "http://127.0.0.1:8092";
+const mailCtx = (src = `${MAIL}/login?address=anna.berg%40nordvik.example`) => ({ ...ctx("vulnerable", src), mailOrigin: MAIL });
+
+test("a mail report from the mail origin is accepted for any path on it", () => {
+  for (const href of [`${MAIL}/`, `${MAIL}/login?address=anna.berg%40nordvik.example`, `${MAIL}/login`]) {
+    assert.equal(acceptMessage(MAIL, msg(href), mailCtx()), href, href);
+  }
+  // Also while the frame's src is still a target page (the mailbox was opened from a link in it).
+  assert.equal(acceptMessage(MAIL, msg(`${MAIL}/`), mailCtx(`${PREFIX}login`)), `${MAIL}/`);
+});
+
+test("mail reports are accepted from the mail origin only, and name only the mail origin", () => {
+  // Another origin can't claim a mail address, and the mail origin can't claim another's.
+  assert.equal(acceptMessage(ORIGIN, msg(`${MAIL}/`), mailCtx()), null);
+  assert.equal(acceptMessage(COLLECTOR, msg(`${MAIL}/`), mailCtx()), null);
+  assert.equal(acceptMessage("http://evil.example", msg(`${MAIL}/`), mailCtx()), null);
+  assert.equal(acceptMessage(MAIL, msg(`${PREFIX}admin`), mailCtx()), null);
+  assert.equal(acceptMessage(MAIL, msg(`${COLLECTOR}/csrf/refund/vulnerable`), mailCtx()), null);
+  for (const href of [MAIL, `${MAIL}0/`, `${MAIL}@evil.example/`, `${MAIL}/x\ny`, `${MAIL}/${"a".repeat(MAX_ADDRESS)}`]) {
+    assert.equal(acceptMessage(MAIL, msg(href), mailCtx()), null, href);
+  }
+  assert.equal(acceptMessage(MAIL, msg(`${MAIL}/`, "other"), mailCtx()), null);
+  // Without a mail origin on the frame, nothing from it is accepted.
+  assert.equal(acceptMessage(MAIL, msg(`${MAIL}/`), { ...mailCtx(), mailOrigin: undefined }), null);
+  assert.equal(acceptMessage("", msg(`${MAIL}/`), { ...mailCtx(), mailOrigin: "" }), null);
+  // The target's rules are unchanged with a mail origin present.
+  assert.equal(acceptMessage(ORIGIN, msg(`${ORIGIN}/v/sqli-auth-bypass/fixed/login`), mailCtx(`${PREFIX}login`)), null);
+});
+
+test("without a report, a mail page shows the mail host", () => {
+  assert.equal(fallbackAddress(null, `${MAIL}/login?address=x`, ORIGIN, COLLECTOR, MAIL), `${MAIL}/…`);
+  assert.equal(fallbackAddress(`${MAIL}/`, `${PREFIX}login`, ORIGIN, COLLECTOR, MAIL), `${MAIL}/…`);
+  assert.equal(fallbackAddress(null, `${PREFIX}login`, ORIGIN, COLLECTOR, MAIL), `${ORIGIN}/…`);
+});

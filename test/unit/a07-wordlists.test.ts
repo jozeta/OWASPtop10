@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { A07_MAILBOXES, A07_STAFF } from "../stack/helpers.ts";
 import { breached } from "../../targets/portal/src/variants/credential-stuffing/stuffing.ts";
 
@@ -118,4 +118,12 @@ test("every leaked password is in the breach corpus", () => {
     assert.equal(breached(secret), ["cloudberry-jam-3", "northern-lights-9"].includes(secret), secret);
   }
   assert.equal(breached("Cloudberry-jam-3"), false, "a hash of the exact password, not a lowercased one");
+});
+
+test("no mailbox password is in any wordlist, so no lesson's cracking run finds one by accident", () => {
+  const all = readdirSync(dir).filter((f) => f.endsWith(".txt"));
+  assert.ok(all.length > Object.keys(LISTS).length, `every wordlist read (${all.length})`);
+  for (const secret of Object.values(A07_MAILBOXES)) {
+    for (const name of all) assert.ok(!readFileSync(new URL(name, dir), "utf8").includes(secret), `${name} contains the mailbox password ${secret}`);
+  }
 });

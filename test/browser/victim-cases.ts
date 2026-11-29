@@ -5,7 +5,7 @@ import { followMode } from "../../presenter/shared/attacker-web.ts";
 
 /**
  * A case plays its steps in the Victim frame (type into fields, press a button, open an address,
- * open a crafted link or have the victim bot act), then checks the landing page, the attacker's
+ * open a crafted link or a mailbox, or have the victim bot act), then checks the landing page, the attacker's
  * collector, and that no page along the way needs scrolling at the two stage sizes.
  */
 export interface Case {
@@ -135,8 +135,9 @@ export async function play(page: Page, c: Case): Promise<void> {
       const button = page.locator("[data-open-victim]").nth(step.openLink);
       // The URL the link opens, parsed as the browser does, so the address bar can be checked against it.
       const linkText = ((await button.locator("xpath=ancestor::figure[1]").locator("code").textContent()) ?? "").replace(/\n+$/, "");
-      // An attacker page it names follows the case's mode (CR6).
-      const linkUrl = new URL(followMode(linkText, new URL(ORIGINS.collector).host, c.mode), modeBase).href;
+      // An attacker page it names follows the case's mode (CR6). A victim-mail figure opens its mailbox.
+      const isMail = (await button.locator("xpath=ancestor::figure[1]").getAttribute("data-where")) === "victim-mail";
+      const linkUrl = isMail ? `${ORIGINS.mail}/login?address=${encodeURIComponent(linkText)}` : new URL(followMode(linkText, new URL(ORIGINS.collector).host, c.mode), modeBase).href;
       await button.click();
       // The new address first: otherwise `shows` could be satisfied by the page the link replaced.
       await expect(page.locator("[data-victim-address]")).toHaveText(linkUrl);

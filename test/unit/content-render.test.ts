@@ -54,6 +54,18 @@ test("attacker-web renders Copy and Open in Victim, named for the page it opens"
   assert.ok(!out.includes("data-open-victim"));
 });
 
+test("victim-mail renders Copy and Open in Victim, named for the mailbox it opens", () => {
+  const out = renderMarkdown("```victim-mail\nanna.berg@nordvik.example\n```").__html;
+  assert.match(out, /<figure class="cmd" data-where="victim-mail" aria-label="Command for the mailbox">/);
+  assert.ok(out.includes("<code>anna.berg@nordvik.example</code>"));
+  assert.ok(out.includes('<button type="button" data-copy aria-label="Copy command">Copy</button>'));
+  assert.ok(out.includes('<button type="button" data-open-victim aria-label="Open the mailbox anna.berg@nordvik.example in the Victim pane">Open in Victim</button>'));
+  assert.ok(!out.includes("data-send"));
+  assert.ok(!out.includes("data-open-attacker"));
+  // Its text is escaped like any other fence's (the parser refuses anything but a mailbox address).
+  assert.ok(renderMarkdown("```victim-mail\n<b>\n```").__html.includes("<code>&lt;b&gt;</code>"));
+});
+
 test("several victim-links say which one", () => {
   const out = renderMarkdown("```victim-link\na\n```\n\n```victim-link\nb\n```").__html;
   assert.ok(out.includes('aria-label="Open link 1 of 2 in the Victim pane"'));

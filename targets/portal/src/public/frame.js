@@ -10,7 +10,7 @@
 // the submit button are), then `nordvik:filled`, or `nordvik:fill-refused` with one fixed reason. A
 // `submit` presses the field's own form's button with requestSubmit, so the form's own checks run.
 // `nordvik:fill-stop` (same sender rules) ends a typing run: no further keys, no submit, no answer.
-// This file is the same in the shop, the portal, the intranet and the attacker's pages.
+// This file is the same in the shop, the portal, the intranet, Fjordpost Mail and the attacker's pages.
 (() => {
   const origin = document.documentElement.dataset.presenterOrigin;
   if (!origin || window.parent === window) return;

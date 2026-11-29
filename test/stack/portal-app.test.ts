@@ -74,30 +74,30 @@ test("signing out ends the session", async () => {
 
 test("a reset code dies after five wrong attempts, even for the right code", async () => {
   await portalSql("DELETE FROM password_resets");
-  await portalSql("INSERT INTO password_resets (customer_id, code) SELECT id, '424242' FROM customers WHERE username = 'lars.holm'");
+  await portalSql("INSERT INTO password_resets (scope, customer_id, code) SELECT 'plain/fixed', id, '424242' FROM customers WHERE username = 'lars.holm'");
   const attempt = (code: string) => postForm(`${base}/reset`, { address: "lars.holm@nordvik.example", code, secret: "new-secret-for-test" });
   for (let i = 1; i <= 5; i++) {
     const r = await attempt("000000");
     assert.equal(r.status, 200, `attempt ${i}`);
-    assert.match(r.text, /That code is wrong\./, `attempt ${i}`);
+    assert.match(r.text, /That code is wrong or has expired\./, `attempt ${i}`);
   }
   const sixth = await attempt("424242");
   assert.equal(sixth.status, 200);
-  assert.match(sixth.text, /This code has expired\. Ask for a new one\./);
+  assert.match(sixth.text, /That code is wrong or has expired\. Ask for a new one\./);
   // The password is unchanged.
   assertSignedIn(await signIn("lars.holm", "northern-lights-9"), "invoices");
 });
 
 test("a reset with the right code changes the secret, and the code works only once", async () => {
   await portalSql("DELETE FROM password_resets");
-  await portalSql("INSERT INTO password_resets (customer_id, code) SELECT id, '135790' FROM customers WHERE username = 'sofia.nyman'");
+  await portalSql("INSERT INTO password_resets (scope, customer_id, code) SELECT 'plain/fixed', id, '135790' FROM customers WHERE username = 'sofia.nyman'");
   const fields = { address: "sofia.nyman@nordvik.example", code: "135790", secret: "a-new-cloudberry" };
   try {
     const r = await postForm(`${base}/reset`, fields);
     assert.equal(r.status, 200);
     assert.match(r.text, /Your password has been changed\./);
     assertSignedIn(await signIn("sofia.nyman", "a-new-cloudberry"), "invoices");
-    assert.match((await postForm(`${base}/reset`, fields)).text, /This code has expired\. Ask for a new one\./);
+    assert.match((await postForm(`${base}/reset`, fields)).text, /That code is wrong or has expired\. Ask for a new one\./);
   } finally {
     await portalSql("UPDATE customers SET password_hash = crypt('cloudberry-jam-3', gen_salt('bf', 8)) WHERE username = 'sofia.nyman'");
   }
@@ -105,9 +105,9 @@ test("a reset with the right code changes the secret, and the code works only on
 
 test("a code older than 15 minutes has expired", async () => {
   await portalSql("DELETE FROM password_resets");
-  await portalSql("INSERT INTO password_resets (customer_id, code, created_at) SELECT id, '246810', now() - interval '16 minutes' FROM customers WHERE username = 'lars.holm'");
+  await portalSql("INSERT INTO password_resets (scope, customer_id, code, created_at) SELECT 'plain/fixed', id, '246810', now() - interval '16 minutes' FROM customers WHERE username = 'lars.holm'");
   const r = await postForm(`${base}/reset`, { address: "lars.holm@nordvik.example", code: "246810", secret: "x-new" });
-  assert.match(r.text, /This code has expired\. Ask for a new one\./);
+  assert.match(r.text, /That code is wrong or has expired\. Ask for a new one\./);
 });
 
 test("asking for a code creates one for a registered address and answers the same for any address", async () => {
@@ -170,9 +170,35 @@ test("asking for codes is capped at three unused ones per customer in 15 minutes
   assert.equal((await portalSql("SELECT count(*) FROM password_resets WHERE created_at > now() - interval '15 minutes'")).trim(), "1");
 });
 
+test("reset codes belong to one mount: another's cap and codes don't reach it (CR3)", async () => {
+  await portalSql("DELETE FROM password_resets");
+  const lesson = `${ORIGINS.portal}/v/user-enum-messages/fixed`;
+  const erik = "erik.lund@nordvik.example";
+  for (let i = 0; i < 4; i++) await postForm(`${base}/reset`, { address: erik });
+  // /app's cap is used up; the lesson mode still issues its own code.
+  await postForm(`${lesson}/reset`, { address: erik });
+  const scopes = (await portalSql("SELECT scope, count(*) FROM password_resets GROUP BY scope ORDER BY scope")).trim();
+  assert.equal(scopes, "plain/fixed|3\nuser-enum-messages/fixed|1");
+  // A code from /app is no code at the lesson mode, and the other way round.
+  const appCode = (await portalSql("SELECT code FROM password_resets WHERE scope = 'plain/fixed' ORDER BY id DESC LIMIT 1")).trim();
+  const lessonCode = (await portalSql("SELECT code FROM password_resets WHERE scope = 'user-enum-messages/fixed'")).trim();
+  try {
+    if (appCode !== lessonCode) {
+      const r = await postForm(`${lesson}/reset`, { address: erik, code: appCode, secret: "cr3-not-this-one" });
+      assert.match(r.text, /That code is wrong or has expired\./);
+    }
+    const r = await postForm(`${base}/reset`, { address: erik, code: lessonCode === appCode ? "000000" : lessonCode, secret: "cr3-not-this-one" });
+    assert.match(r.text, /That code is wrong or has expired\./);
+    assertSignedIn(await signIn("erik.lund", "lingonberry-2021"), "invoices");
+  } finally {
+    await resetA01Portal();
+    await portalSql("DELETE FROM password_resets");
+  }
+});
+
 test("a password reset ends the customer's existing sessions and says so (CR5)", async () => {
   await portalSql("DELETE FROM password_resets");
-  await portalSql("INSERT INTO password_resets (customer_id, code) SELECT id, '864209' FROM customers WHERE username = 'sofia.nyman'");
+  await portalSql("INSERT INTO password_resets (scope, customer_id, code) SELECT 'plain/fixed', id, '864209' FROM customers WHERE username = 'sofia.nyman'");
   const old = assertSignedIn(await signIn("sofia.nyman", "cloudberry-jam-3"), "invoices");
   const other = assertSignedIn(await signIn("anna.berg", "midsommar-pole-7"), "invoices");
   assert.equal((await getPage(`${base}/invoices`, old)).status, 200);
@@ -309,6 +335,7 @@ test("the A07 tables exist, are empty, and the portal role may not delete codes 
     "UPDATE reset_tokens SET token = token WHERE false",
     "UPDATE reset_tokens SET scope = scope WHERE false",
     "UPDATE password_resets SET code = code WHERE false",
+    "UPDATE password_resets SET scope = scope WHERE false",
     "UPDATE password_resets SET created_at = created_at WHERE false",
   ]) {
     await assert.rejects(asPortal(sql), /permission denied/, sql);
@@ -353,7 +380,7 @@ test("resetA07Portal empties the A07 tables", async () => {
   await portalSql(`INSERT INTO mfa_codes (scope, customer_id, code) VALUES ('test/fixed', 2, '417');
     INSERT INTO reset_tokens (scope, customer_id, token) VALUES ('test/fixed', 2, 'abc');
     INSERT INTO remember_tokens (scope, customer_id, token_hash) VALUES ('test/fixed', 2, repeat('a', 64));
-    INSERT INTO password_resets (customer_id, code) VALUES (2, '123456')`);
+    INSERT INTO password_resets (scope, customer_id, code) VALUES ('test/fixed', 2, '123456')`);
   await resetA07Portal();
   for (const table of [...A07_TABLES, "password_resets"]) assert.equal((await portalSql(`SELECT count(*) FROM ${table}`)).trim(), "0", table);
 });

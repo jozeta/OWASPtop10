@@ -99,7 +99,9 @@ await sleep(FAIL_DELAY_MS);
 
 - The early return is the leak. The message is the same, but one path does nothing and the other
   runs bcrypt and sleeps 200 ms. Even without the delay, bcrypt alone (about 20 ms at cost 8)
-  separates them: the previous lesson's Fixed mode leaks exactly that.
+  separates them. (The portal's shared sign-in check, which the previous lesson's Fixed mode uses,
+  already runs bcrypt for every name; this lesson's Vulnerable and Naive modes skip it with their own
+  early return.)
 - Over a network the gap still shows. Jitter is a few milliseconds on a LAN and tens over the
   internet; a difference of 200 ms survives it, a difference of 20 with more samples, and averaging
   removes what is left.

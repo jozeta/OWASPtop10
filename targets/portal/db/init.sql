@@ -71,8 +71,11 @@ CREATE TABLE delegates (
 );
 
 -- Password reset codes: six digits, valid for 15 minutes and 5 attempts (the portal checks both).
+-- `scope` is the portal mount that issued the code (`<variant>/<mode>`, `plain/fixed` for /app): a
+-- code, and the cap on asking for codes, belong to that one mount.
 CREATE TABLE password_resets (
   id SERIAL PRIMARY KEY,
+  scope VARCHAR(80) NOT NULL,
   customer_id INT NOT NULL REFERENCES customers(id),
   code CHAR(6) NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

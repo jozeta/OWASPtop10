@@ -223,3 +223,24 @@ test("every mode: a live session leaves a used or unknown remember-me cookie alo
     assert.equal(cookieOf(r, REMEMBER), undefined, `${mode}: no Set-Cookie for the remember-me cookie`);
   }
 });
+
+test("every mode: a password reset ends the customer's remember-me tokens too (SEC3)", async () => {
+  for (const mode of MODES) {
+    const { remember } = await signIn(mode);
+    // Another customer's token in the same mode stays.
+    const erik = await postForm(at(mode, "login"), { customer: "erik.lund", secret: "lingonberry-2021", remember: "on" }); // secret-scan:allow
+    const erikRemember = pairOf(erik, REMEMBER)!;
+    const address = "anna.berg@nordvik.example";
+    assert.equal((await postForm(at(mode, "reset"), { address })).status, 200);
+    const code = (await portalSql(`SELECT code FROM password_resets WHERE scope = '${ID}/${mode}' ORDER BY id DESC LIMIT 1`)).trim();
+    assert.match(code, /^\d{6}$/, mode);
+    const done = await postForm(at(mode, "reset"), { address, code, secret: "sec3-new-secret" });
+    assert.match(done.text, /Your password has been changed\./, mode);
+    assert.ok(refused(await invoices(mode, remember), mode), `${mode}: the remember-me cookie from before the reset is dead`);
+    assert.equal(Number((await portalSql(`SELECT count(*) FROM remember_tokens r JOIN customers c ON c.id = r.customer_id WHERE r.scope = '${ID}/${mode}' AND c.username = 'anna.berg'`)).trim()), 0, mode);
+    const e = await invoices(mode, erikRemember);
+    assert.ok(e.status === 200 && e.text.includes("<h1>Welcome back, erik.lund</h1>"), `${mode}: Erik's token still works`);
+    // Anna's password back for the next mode.
+    await resetA07Portal();
+  }
+});

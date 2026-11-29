@@ -71,7 +71,7 @@ export interface SignInKit {
   username: string;
   /** The form's `secret` field. */
   secret: string;
-  /** LOGIN_SQL's check (username and password), plus the customer's email; traced. */
+  /** The password check (CHECK_SQL: bcrypt once, against a dummy hash for a name nobody has), with the customer's email; traced. */
   check(): Promise<PortalUser | undefined>;
   /** The customer by username only, with the password hash; traced. */
   lookup(): Promise<(PortalUser & { password_hash: string }) | undefined>;
@@ -120,35 +120,48 @@ export interface PortalOptions {
    * user-enumeration lesson's seam); a Fixed mode never does.
    */
   resetNotice?: (address: string, known: boolean) => { notice: string; stage: "ask" | "code" };
+  /**
+   * Runs after the built-in reset changed a customer's password (and ended their sessions): a lesson
+   * that keeps other credentials (remember-me tokens) ends those here too.
+   */
+  onPasswordChange?: (customerId: number) => Promise<void>;
 }
 
 export const LOGIN_SQL = "SELECT id, username, role FROM customers WHERE username = $1 AND password_hash = crypt($2, password_hash)";
-const EMAIL_SQL = "SELECT email FROM customers WHERE id = $1";
+/** A bcrypt hash (cost 8, like the customers') of a random string nobody knows. */
+export const DUMMY_HASH = "$2a$08$3xVfE6VYcTPXVnEuKgqf8eU6qG.f5oCiJnr1knVnwxUUyhrisJzkC"; // nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- the dummy hash of a random value nobody knows, not a credential; secret-scan:allow
+// check()'s statement: bcrypt runs exactly once (the CTE is materialised), against the customer's
+// hash or, for a name nobody has, against DUMMY_HASH, so a stranger costs what a wrong password
+// costs. The customer's columns come back only when the password matched.
+const CHECK_SQL = `WITH attempt AS MATERIALIZED (
+  SELECT c.id, crypt($2, COALESCE(c.password_hash, $3)) = COALESCE(c.password_hash, $3) AS matches
+    FROM (SELECT $1::text AS name) typed LEFT JOIN customers c ON c.username = typed.name)
+SELECT m.id, m.username, m.role, m.email FROM attempt a JOIN customers m ON a.matches AND m.id = a.id`;
 const LOOKUP_SQL = "SELECT id, username, role, email, password_hash FROM customers WHERE username = $1";
 const KNOWN_SQL = "SELECT 1 FROM customers WHERE email = $1";
 const INVOICES_SQL = `SELECT id, public_id, number, description, amount_sek, status, issued FROM invoices WHERE customer_id = $1 ORDER BY issued DESC, id DESC LIMIT ${INVOICES_SHOWN}`;
 /** A reset code lives 15 minutes and allows 5 attempts; then it is dead and the customer asks for a new one. */
 const CODE_MINUTES = 15;
 const CODE_ATTEMPTS = 5;
-// Only the customer's latest code counts, and every check of it uses up one attempt.
+// Only the customer's latest code in this mode (`scope`) counts, and every check of it uses up one attempt.
 const CHECK_CODE_SQL = `UPDATE password_resets r SET attempts = r.attempts + 1
   FROM customers c
- WHERE c.email = $1 AND r.customer_id = c.id AND r.used_at IS NULL
+ WHERE r.scope = $1 AND c.email = $2 AND r.customer_id = c.id AND r.used_at IS NULL
    AND r.attempts < ${CODE_ATTEMPTS} AND r.created_at > now() - interval '${CODE_MINUTES} minutes'
-   AND r.id = (SELECT max(id) FROM password_resets WHERE customer_id = c.id)
+   AND r.id = (SELECT max(id) FROM password_resets WHERE scope = $1 AND customer_id = c.id)
 RETURNING r.id, r.code, r.customer_id`;
-/** At most this many unused codes per customer in CODE_MINUTES; past it, the same reply and no new code. */
+/** At most this many unused codes per customer and mode in CODE_MINUTES; past it, the same reply and no new code. */
 const CODE_REQUESTS = 3;
 // The cap is part of the INSERT, so there is no separate check to race. (Parallel requests can still
 // slip a few past it, but only the latest code is ever checked, so they buy no extra guesses.) It
 // returns the stored address of the customer it added a code for: the mail goes there, never to the
-// address the form typed.
+// address the form typed. Codes, and the cap, belong to one mode (`scope`): no mode uses up another's.
 const NEW_CODE_SQL = `WITH added AS (
-INSERT INTO password_resets (customer_id, code)
-SELECT c.id, $2 FROM customers c
- WHERE c.email = $1
+INSERT INTO password_resets (scope, customer_id, code)
+SELECT $1::varchar, c.id, $3 FROM customers c
+ WHERE c.email = $2
    AND (SELECT count(*) FROM password_resets r
-         WHERE r.customer_id = c.id AND r.used_at IS NULL
+         WHERE r.scope = $1::varchar AND r.customer_id = c.id AND r.used_at IS NULL
            AND r.created_at > now() - interval '${CODE_MINUTES} minutes') < ${CODE_REQUESTS}
 RETURNING customer_id, code)
 SELECT c.email, a.code FROM added a JOIN customers c ON c.id = a.customer_id`;
@@ -156,8 +169,8 @@ SELECT c.email, a.code FROM added a JOIN customers c ON c.id = a.customer_id`;
 export const MESSAGES = {
   invalid: "Invalid username or password.",
   failed: "Something went wrong. Please try again.",
-  wrongCode: "That code is wrong.",
-  expired: "This code has expired. Ask for a new one.",
+  /** Every refusal of a reset code: no live code (an unknown address, expired, used up) and a wrong one read alike. */
+  badCode: "That code is wrong or has expired. Ask for a new one.",
   noSecret: "Choose a new password.",
 } as const;
 
@@ -193,6 +206,7 @@ const fullSession: Gate = (user) => user.stage === undefined;
  */
 export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal {
   const { db } = deps;
+  const scope = scopeOf(deps);
   const router = express.Router();
   const base = opts.base ?? `/v/${deps.variant}/${deps.mode}`;
   const sessions = createSessions();
@@ -249,14 +263,11 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
       username,
       secret,
       async check() {
-        const params = [username, secret];
-        traceSql(deps, LOGIN_SQL, params);
-        const { rows } = await db.query<{ id: number; username: string; role: string }>(LOGIN_SQL, params);
+        const params = [username, secret, DUMMY_HASH];
+        traceSql(deps, CHECK_SQL, params);
+        const { rows } = await db.query<PortalUser>(CHECK_SQL, params);
         const user = rows[0];
-        if (!user) return undefined;
-        traceSql(deps, EMAIL_SQL, [user.id]);
-        const { rows: email } = await db.query<{ email: string }>(EMAIL_SQL, [user.id]);
-        return { id: user.id, username: user.username, role: user.role, email: email[0]?.email ?? "" };
+        return user ? { id: user.id, username: user.username, role: user.role, email: user.email } : undefined;
       },
       async lookup() {
         traceSql(deps, LOOKUP_SQL, [username]);
@@ -295,7 +306,12 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
       await (opts.signIn ?? passwordSignIn)(req, res, kit);
     } catch (err) {
       traceDbError(deps, err);
-      if (!res.headersSent) kit.refuse(MESSAGES.failed);
+      // A session the sign-in had already started is not left behind half-done.
+      if (started) sessions.destroy(started);
+      if (!res.headersSent) {
+        if (started) transport.clear(res, base);
+        kit.refuse(MESSAGES.failed);
+      }
     }
   });
 
@@ -355,7 +371,7 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
         // holds for the customer, never to one from the request. The mail goes out only once the
         // answer has been sent, so a registered address doesn't take longer to answer than an
         // unknown one (sendMail never rejects).
-        const { rows } = await db.query<{ email: string; code: string }>(NEW_CODE_SQL, [address, String(randomInt(0, 1_000_000)).padStart(6, "0")]);
+        const { rows } = await db.query<{ email: string; code: string }>(NEW_CODE_SQL, [scope, address, String(randomInt(0, 1_000_000)).padStart(6, "0")]);
         const added = rows[0];
         if (added) {
           afterResponse(res, () => {
@@ -378,25 +394,24 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
         send(res, resetPage(nav(req), { stage: "code", address, message: MESSAGES.noSecret }));
         return;
       }
-      const { rows } = await db.query<{ id: number; code: string; customer_id: number }>(CHECK_CODE_SQL, [address]);
+      const { rows } = await db.query<{ id: number; code: string; customer_id: number }>(CHECK_CODE_SQL, [scope, address]);
       const reset = rows[0];
-      if (!reset) {
-        send(res, resetPage(nav(req), { stage: "code", address, message: MESSAGES.expired }));
-        return;
-      }
-      if (!sameCode(reset.code, field(req, FIELD_CODE).trim())) {
-        send(res, resetPage(nav(req), { stage: "code", address, message: MESSAGES.wrongCode }));
+      // No live code and a wrong code get one answer, so the code step doesn't tell which addresses
+      // have a code (and so are registered).
+      if (!reset || !sameCode(reset.code, field(req, FIELD_CODE).trim())) {
+        send(res, resetPage(nav(req), { stage: "code", address, message: MESSAGES.badCode }));
         return;
       }
       // Use the code up first, so two requests with the same code change the password only once.
       const used = await db.query("UPDATE password_resets SET used_at = now() WHERE id = $1 AND used_at IS NULL", [reset.id]);
       if (used.rowCount !== 1) {
-        send(res, resetPage(nav(req), { stage: "code", address, message: MESSAGES.expired }));
+        send(res, resetPage(nav(req), { stage: "code", address, message: MESSAGES.badCode }));
         return;
       }
       await db.query("UPDATE customers SET password_hash = crypt($2, gen_salt('bf', 8)) WHERE id = $1", [reset.customer_id, secret]);
       // A new password ends every session signed in with the old one (this request's, if it had one).
       sessions.destroyUser(reset.customer_id);
+      await opts.onPasswordChange?.(reset.customer_id);
       send(res, resetPage(nav(req), { stage: "done" }));
     });
   }

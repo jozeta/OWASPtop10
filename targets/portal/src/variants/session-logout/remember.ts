@@ -1,7 +1,8 @@
 // The pages of the session-logout lesson: the portal with "Keep me signed in" and a Sign out that the
 // mode passes in. Ordinary, safe plumbing every mode shares: a remember-me token is 32 random bytes,
-// stored only as its SHA-256, valid for 30 days and used up when it starts a new session (it is
-// replaced by a fresh one). What Sign out ends is decided by the mode files, so the diff shows it.
+// stored only as its SHA-256, valid for 30 days, used up when it starts a new session (it is
+// replaced by a fresh one), and deleted, every one of the customer's, when a password reset changes
+// the password. What Sign out ends is decided by the mode files, so the diff shows it.
 import { createHash, randomBytes } from "node:crypto";
 import express from "express";
 import type { Request, Response, Router } from "express";
@@ -30,7 +31,9 @@ DELETE FROM remember_tokens WHERE scope = $1 AND token_hash = $2 AND created_at 
 RETURNING customer_id)
 SELECT c.id, c.username, c.role, c.email FROM used u JOIN customers c ON c.id = u.customer_id`;
 const REVOKE_SQL = "DELETE FROM remember_tokens WHERE scope = $1 AND token_hash = $2";
-const VALID_SQL = `SELECT 1 FROM remember_tokens WHERE scope = $1 AND token_hash = $2 AND created_at > now() - interval '${REMEMBER_DAYS} days'`;
+// A new password (the built-in reset) ends every remember-me token of the customer in this mode.
+const REVOKE_ALL_SQL = "DELETE FROM remember_tokens WHERE scope = $1 AND customer_id = $2";
+const VALID_SQL =`SELECT 1 FROM remember_tokens WHERE scope = $1 AND token_hash = $2 AND created_at > now() - interval '${REMEMBER_DAYS} days'`;
 
 export interface LogoutContext {
   sessions: Sessions;
@@ -98,6 +101,12 @@ export function rememberRouter(deps: PortalDeps, logout: Logout): Router {
       kit.start(user);
       if (field(req, "remember") === "on") await issue(res, kit.base, user);
       kit.land(user);
+    },
+    // The reset already ends the customer's sessions; a remember-me token would mint a new one.
+    onPasswordChange: async (customerId) => {
+      const params = [scope, customerId];
+      traceSql(deps, REVOKE_ALL_SQL, params);
+      await db.query(REVOKE_ALL_SQL, params);
     },
   });
   const { base, sessions } = portal;

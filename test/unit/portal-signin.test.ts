@@ -18,7 +18,12 @@ import { invoicesPage, withCarry } from "../../targets/portal/src/views.ts";
 type Answer = (sql: string, params: unknown[]) => unknown[];
 
 const deps = (answer: Answer = () => []): PortalDeps => ({
-  db: { query: async (sql: string, params: unknown[] = []) => ({ rows: answer(sql, params), rowCount: answer(sql, params).length }) } as unknown as pg.Pool,
+  db: {
+    query: async (sql: string, params: unknown[] = []) => {
+      const rows = answer(sql, params);
+      return { rows, rowCount: rows.length };
+    },
+  } as unknown as pg.Pool,
   trace: () => {},
   variant: "test-variant",
   mode: "fixed",
@@ -71,8 +76,7 @@ test("refuse with form: false renders no form and no hidden input, only a Try ag
 test("the default sign-in checks the password and lands on the role's page", async () => {
   const { url } = await serve(
     deps((sql, params) => {
-      if (sql.includes("crypt($2, password_hash)")) return params[0] === "erik.lund" ? [{ id: 2, username: "erik.lund", role: "customer" }] : [];
-      if (sql.includes("SELECT email FROM customers")) return [{ email: "erik.lund@nordvik.example" }];
+      if (sql.includes("crypt($2, COALESCE(c.password_hash, $3))")) return params[0] === "erik.lund" ? [{ id: 2, username: "erik.lund", role: "customer", email: "erik.lund@nordvik.example" }] : [];
       return [];
     }),
   );
@@ -263,4 +267,90 @@ test("sendMail never rejects, even when the mail service is down and the tracer 
   } finally {
     delete process.env["MAIL_URL"];
   }
+});
+
+test("CR1: the built-in reset's code step gives one answer for no live code and a wrong code", async () => {
+  // No live code: the address is unknown, or its code expired or was used up.
+  const none = await serve(deps(() => []));
+  const unknown = await fetch(`${none.url}/reset`, { method: "POST", body: new URLSearchParams({ address: "nobody@nordvik.example", code: "123456", secret: "x-new" }) });
+  // A live code, but not this one.
+  const live = await serve(deps((sql) => (sql.includes("UPDATE password_resets r SET attempts") ? [{ id: 1, code: "654321", customer_id: 3 }] : [])));
+  const wrong = await fetch(`${live.url}/reset`, { method: "POST", body: new URLSearchParams({ address: "anna.berg@nordvik.example", code: "123456", secret: "x-new" }) });
+  const message = (page: string) => /<p class="alert" role="alert">([^<]*)<\/p>/.exec(page)?.[1];
+  const [a, b] = [message(await unknown.text()), message(await wrong.text())];
+  assert.equal(a, "That code is wrong or has expired. Ask for a new one.");
+  assert.equal(b, a, "a known address with a wrong code answers like an unknown one");
+});
+
+test("CR3: the built-in reset keeps its codes per mode: asking and checking both name the scope", async () => {
+  const seen: Array<{ sql: string; params: unknown[] }> = [];
+  const { url } = await serve(
+    deps((sql, params) => {
+      seen.push({ sql, params });
+      return [];
+    }),
+  );
+  await (await fetch(`${url}/reset`, { method: "POST", body: new URLSearchParams({ address: "anna.berg@nordvik.example" }) })).text();
+  await (await fetch(`${url}/reset`, { method: "POST", body: new URLSearchParams({ address: "anna.berg@nordvik.example", code: "123456", secret: "x" }) })).text();
+  const ask = seen.find((q) => q.sql.includes("INSERT INTO password_resets"));
+  const check = seen.find((q) => q.sql.includes("UPDATE password_resets r SET attempts"));
+  assert.ok(ask && check, seen.map((q) => q.sql).join("\n"));
+  for (const q of [ask, check]) {
+    assert.ok(q.params.includes("test-variant/fixed"), `${q.sql}: ${JSON.stringify(q.params)}`);
+    assert.match(q.sql, /scope = \$\d/);
+  }
+  assert.match(ask.sql, /r\.scope = \$\d/, "the cap counts only this mode's codes");
+});
+
+test("SEC3: a password change through the built-in reset calls onPasswordChange with the customer", async () => {
+  const changed: number[] = [];
+  const { url } = await serve(
+    deps((sql) => {
+      if (sql.includes("UPDATE password_resets r SET attempts")) return [{ id: 7, code: "123456", customer_id: 3 }];
+      if (sql.includes("SET used_at = now() WHERE id")) return [{}];
+      return [];
+    }),
+    { onPasswordChange: async (id) => void changed.push(id) },
+  );
+  const res = await fetch(`${url}/reset`, { method: "POST", body: new URLSearchParams({ address: "anna.berg@nordvik.example", code: "123456", secret: "a-new-one" }) });
+  assert.match(await res.text(), /Your password has been changed/);
+  assert.deepEqual(changed, [3]);
+});
+
+test("CR4: a sign-in that throws after starting a session ends that session and clears its cookie", async () => {
+  let token = "";
+  const { portal, url } = await serve(deps(), {
+    signIn: async (_req, _res, kit) => {
+      token = kit.start({ id: 2, username: "erik.lund", role: "customer", email: "erik.lund@nordvik.example" });
+      throw new Error("database went away");
+    },
+  });
+  const res = await fetch(`${url}/login`, { method: "POST", redirect: "manual", body: new URLSearchParams({ customer: "erik.lund", secret: "x" }) });
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /Something went wrong\. Please try again\./);
+  assert.ok(token);
+  assert.equal(portal.sessions.get(token), undefined, "the half-made session is gone");
+  const cookies = res.headers.getSetCookie().filter((c) => c.startsWith(`${COOKIE}=`));
+  assert.match(cookies.at(-1)!, new RegExp(`^${COOKIE}=;`), cookies.join(" | "));
+});
+
+test("SEC2: the shared password check runs bcrypt once for a known and an unknown name alike", async () => {
+  const seen: Array<{ sql: string; params: unknown[] }> = [];
+  const { url } = await serve(
+    deps((sql, params) => {
+      seen.push({ sql, params });
+      return [];
+    }),
+  );
+  for (const customer of ["erik.lund", "nobody.here"]) {
+    await (await fetch(`${url}/login`, { method: "POST", redirect: "manual", body: new URLSearchParams({ customer, secret: "wrong-guess" }) })).text();
+  }
+  const checks = seen.filter((q) => q.sql.includes("crypt("));
+  assert.equal(checks.length, 2, seen.map((q) => q.sql).join("\n"));
+  assert.equal(checks[0]!.sql, checks[1]!.sql, "one statement for both");
+  for (const q of checks) {
+    assert.match(q.sql, /COALESCE\(c\.password_hash, \$3\)/, "a name nobody has is checked against the dummy hash");
+    assert.match(String(q.params[2]), /^\$2a\$08\$/, "the dummy hash has the customers' algorithm and cost");
+  }
+  assert.equal(seen.length, 2, "no second query: the check returns the email too");
 });

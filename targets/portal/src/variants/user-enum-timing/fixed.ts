@@ -2,14 +2,13 @@
 // or, for a name nobody has, against DUMMY_HASH (the same algorithm and cost), and returns the
 // customer only when the name exists and the password matches. Every failure then waits the same
 // 200 ms.
-import { MESSAGES } from "../../account.ts";
+// (The portal's shared check() makes the same constant-cost check; this mode spells its statement
+// out, so the lesson's diff shows it.)
+import { DUMMY_HASH, MESSAGES } from "../../account.ts";
 import type { PortalUser } from "../../account.ts";
 import { traceSql } from "../../trace.ts";
 import type { ModeFactory } from "../index.ts";
 import { FAIL_DELAY_MS, delayNote, sleep, timingRouter } from "./timing.ts";
-
-/** A bcrypt hash (cost 8, like the customers') of a random string nobody knows. */
-export const DUMMY_HASH = "$2a$08$3xVfE6VYcTPXVnEuKgqf8eU6qG.f5oCiJnr1knVnwxUUyhrisJzkC"; // nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- the dummy hash of a random value nobody knows, not a credential; secret-scan:allow
 
 // The CTE is materialised, so crypt() runs exactly once per sign-in, whether or not the name exists.
 // `known` is for the trace only; the customer's columns are there only when the password matched.

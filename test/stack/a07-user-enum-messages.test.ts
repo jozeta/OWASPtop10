@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { A07_MAILBOXES, closeTraceCursors, demoFences, inAttacker, portalBase, postForm, readMailbox, resetA07Portal, traceCursor } from "./helpers.ts";
+import { A07_MAILBOXES, closeTraceCursors, demoFences, inAttacker, median, portalBase, postForm, readMailbox, resetA07Portal, traceCursor } from "./helpers.ts";
 import type { PageResult } from "./helpers.ts";
 
 // user-enum-messages: the portal's answers tell who has an account. Vulnerable's sign-in has one
@@ -165,6 +165,42 @@ test("fixed: sign-in and reset bodies are byte-identical for erik.lund and nils.
     assert.equal(r.code, 0, r.stdout + r.stderr);
     assert.equal(r.stdout.trim(), "30", fence);
   }
+});
+
+test("fixed: the reset's code step answers a stranger's address like a customer's wrong code (CR1)", async () => {
+  // Erik asks for a code and types a wrong one; Nils has no code at all. Both read the same.
+  await askCode("fixed", ERIK);
+  const guess = (address: string) => post(at("fixed", "reset"), { address, code: "000000", secret: "cr1-new-secret" });
+  const blank = (r: Answer, address: string): Answer => ({ ...r, text: r.text.split(address).join("ADDRESS") });
+  const erik = await guess(ERIK);
+  const nils = await guess(NILS);
+  assert.match(erik.text, /That code is wrong or has expired\. Ask for a new one\./);
+  sameAnswer(blank(erik, ERIK), blank(nils, NILS), "fixed code step");
+  // A customer with no code (Anna never asked) answers the same as well.
+  const ANNA = "anna.berg@nordvik.example";
+  sameAnswer(blank(await guess(ANNA), ANNA), blank(nils, NILS), "fixed code step, no code asked for");
+});
+
+test("fixed: a wrong password for a customer takes as long as an unknown name (SEC2)", { timeout: 120_000 }, async () => {
+  const time = async (customer: string) => {
+    const t0 = performance.now();
+    const r = await signIn("fixed", customer);
+    const ms = performance.now() - t0;
+    assert.match(r.text, /Invalid username or password\./);
+    return ms;
+  };
+  await time("erik.lund");
+  await time("nils.ek");
+  const known: number[] = [];
+  const unknown: number[] = [];
+  for (let i = 0; i < 15; i++) {
+    known.push(await time("erik.lund"));
+    unknown.push(await time("nils.ek"));
+  }
+  const gap = median(known) - median(unknown);
+  console.log(`fixed erik.lund median ${median(known).toFixed(1)} ms, nils.ek median ${median(unknown).toFixed(1)} ms`);
+  // bcrypt at cost 8 is about 10 ms here: a check that skipped it for strangers shows that gap.
+  assert.ok(Math.abs(gap) < 5, `medians differ by ${gap.toFixed(1)} ms`);
 });
 
 test("fixed: the reset still mails Erik a code", async () => {

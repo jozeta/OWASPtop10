@@ -4,7 +4,6 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import type { Router } from "express";
 import type pg from "pg";
-import { LOGIN_SQL } from "../../targets/portal/src/account.ts";
 import { createPortal } from "../../targets/portal/src/account.ts";
 import type { ModeFactory, PortalDeps } from "../../targets/portal/src/variants/index.ts";
 import { VARIANTS } from "../../targets/portal/src/variants/index.ts";
@@ -26,9 +25,10 @@ const USERS: Record<string, { id: number; username: string; role: string }> = {
 function fakeDb(answer: Answer): pg.Pool {
   return {
     query: async (sql: string, params: unknown[] = []) => {
-      if (sql === LOGIN_SQL) {
+      // The shared password check (any password works here).
+      if (sql.includes("crypt($2, COALESCE(c.password_hash, $3))")) {
         const user = USERS[String(params[0])];
-        return { rows: user ? [user] : [], rowCount: user ? 1 : 0 };
+        return { rows: user ? [{ ...user, email: `${user.username}@nordvik.example` }] : [], rowCount: user ? 1 : 0 };
       }
       const rows = answer(sql, params);
       return { rows, rowCount: rows.length };

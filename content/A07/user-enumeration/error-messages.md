@@ -161,9 +161,11 @@ export const fixed: ModeFactory = (deps) => enumerationRouter(deps, {}).router;
   account.
 - **The same page, not only the same words.** Status, headers, cookies and length must match too;
   the stack test compares the whole answer, byte for byte, for `erik.lund` and `nils.ek`.
-- **Then mind the clock.** Fixed still answers a stranger faster: the default sign-in runs bcrypt
-  only when the username exists, so a stopwatch tells what the message no longer does. That is the
-  next lesson, timing-based enumeration.
+- **Then mind the clock.** The same page is not enough if a stranger's answer comes faster. The
+  default sign-in runs bcrypt for every name, against a dummy hash when nobody has it, so a stopwatch
+  learns nothing either (the stack test compares the medians). The next lesson, timing-based
+  enumeration, shows what an early return costs. The code step of the reset answers alike too: "That
+  code is wrong or has expired." for a wrong code, an expired one and an address with no code at all.
 - **Usernames are not secrets.** Uniform answers make enumeration slower and noisier, not
   impossible; account security still rests on rate limits, strong passwords and MFA.
 

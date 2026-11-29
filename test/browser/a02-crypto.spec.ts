@@ -17,6 +17,18 @@ const [CT_USER, CT_SECRET] = await demoFences(CLEARTEXT, "victim");
 const CT_TERMINAL = await demoFences(CLEARTEXT);
 const [MD5_USER, MD5_SECRET] = await demoFences("A02/password-storage/unsalted-md5.md", "victim");
 const [SHA1_USER, SHA1_SECRET] = await demoFences("A02/password-storage/static-salt-sha1.md", "victim");
+// ecb-prefs-cookie: the mode's own fences stash the forged cookie (Vulnerable: the splice, Naive: the flip,
+// Fixed: the same flip), then Anna signs in in the pane and the attacker's page lands: the back office for
+// Vulnerable and Naive (Naive's greeting is noise), the default preferences for Fixed.
+const ECB = "A02/encryption-mode/ecb-cookie.md";
+const [ECB_USER, ECB_SECRET] = await demoFences(ECB, "victim");
+const [ECB_SPLIT, ECB_C1, ECB_JOIN, ECB_NAIVE, ECB_FIXED] = await demoFences(ECB);
+const ECB_RUNS = { vulnerable: [ECB_SPLIT!, ECB_C1!, ECB_JOIN!], naive: [ECB_NAIVE!], fixed: [ECB_FIXED!] } as const;
+const ECB_LANDS = {
+  vulnerable: { path: "admin", shows: { selector: ".greeting", text: /^Hello, AAAAAAAAAA$/ } },
+  naive: { path: "admin", shows: { selector: ".greeting", text: /^Hello, (?!A{16}$)/ } },
+  fixed: { path: "preferences", shows: { selector: "h1", text: /^Hello, Anna Berg$/ } },
+} as const;
 const ERIK_IN = { selector: "h1", text: /Welcome back, Erik/ };
 const CT_SIGN_IN = { fill: { customer: CT_USER!, secret: CT_SECRET! }, submit: "button[type=submit]", shows: ERIK_IN };
 const CASES: Case[] = [
@@ -69,6 +81,24 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     test(`${c.variant} ${c.mode} lands where the lesson says and fits the Victim pane at ${width}×${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await play(page, c);
+    });
+  }
+  for (const [i, mode] of (["vulnerable", "naive", "fixed"] as const).entries()) {
+    test(`ecb-prefs-cookie ${mode}: the forged cookie lands where the lesson says at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const stash = await inAttacker([...ECB_RUNS[mode]]);
+      expect(stash.code, stash.stderr).toBe(0);
+      const land = ECB_LANDS[mode];
+      await play(page, {
+        variant: "ecb-prefs-cookie",
+        target: "portal",
+        mode,
+        steps: [
+          { fill: { customer: ECB_USER!, secret: ECB_SECRET! }, submit: "button[type=submit]", shows: { selector: "h1", text: /^Hello, Anna Berg$/ } },
+          { openAttacker: i, address: `${ORIGINS.portal}/v/ecb-prefs-cookie/${mode}/${land.path}`, shows: land.shows },
+        ],
+        landing: mode === "fixed" ? land.shows : { selector: ".people", text: /erik\.lund/ },
+      });
     });
   }
   test(`cleartext-login naive: the sniffed cookie opens Erik's Overview in the Victim pane at ${width}×${height}`, async ({ page }) => {

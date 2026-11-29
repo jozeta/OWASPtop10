@@ -56,6 +56,14 @@ All notable changes to OWASPtop10 are listed here, newest first.
   normal mode keep their layout. The pane
   layout buttons now wrap instead of running off a phone-width screen in projector mode.
 
+- **A02 lesson `ecb-prefs-cookie` (Cryptographic Failures): cookie blocks cut and pasted into the back
+  office.** The portal's preferences cookie holds the display name, the language and the role, and the back
+  office trusts the role. Vulnerable seals it with AES-128-ECB: a 32-letter name shows two identical blocks,
+  and two saved names splice into `role=admin`, which opens the back office in the Victim pane. Naive uses
+  AES-128-CBC with a random IV, which stops the splice but not a bit flip (the back office greets Anna by a
+  garbled name); Fixed seals with AES-256-GCM, so any change gives the default preferences. The portal's back
+  office can now greet by a lesson's display name, and the lesson's Overview greets from the cookie.
+
 - **A02 lesson `sha1-static-salt` (Cryptographic Failures): one salt for everyone, then too few rounds.**
   Vulnerable stores `sha1("nordvik" + password)`: Anna's own row (the attacker knows her password) gives the
   salt away to John's `dynamic_24` and a 30-word list, and `dynamic_25` with that salt cracks six of nine

@@ -610,3 +610,15 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   and the comparisons carry a bare "nosemgrep -- intentional demo vulnerability". The salt `nordvik` is the
 #   plan's fake value (secret-scan:allow). fixed.ts has its own argon2id call over the shared start-time pepper
 #   (a02/argon2-store.ts) and is clean; it uses ordinary, safe signin.ts.
+#
+# A02 ecb-prefs-cookie (Task 9):
+# - targets/portal/src/variants/ecb-prefs-cookie/{vulnerable,naive}.ts: how the portal seals the preferences
+#   cookie (display name, language and role), whose role the back office guard trusts: Vulnerable
+#   AES-128-ECB (identical blocks, blocks spliced into role=admin); Naive AES-128-CBC with a random IV and no
+#   authentication (a bit flip turns &role=customer into &role=admin) (A02 ecb-prefs-cookie, CWE-327,
+#   CWE-353). Both start with "VULNERABLE ON PURPOSE"; the createCipheriv/createDecipheriv lines carry a
+#   bare "nosemgrep -- intentional demo vulnerability" (Semgrep p/default --disable-nosem reports nothing
+#   there). The keys are random at every start in every mode (R8). fixed.ts (AES-256-GCM, a random 96-bit
+#   nonce per cookie, the scope as AAD) is clean. prefs-portal.ts is ordinary, safe code: the Overview, the
+#   back office landing (`backoffice`) and the trace notes; tampered cookies give the default preferences,
+#   never a 500.

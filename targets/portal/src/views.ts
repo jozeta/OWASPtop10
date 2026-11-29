@@ -289,10 +289,10 @@ export interface PortalCustomer {
 export const CUSTOMERS_SHOWN = 6;
 
 /** The back office's header bar: the brand, a lesson's back-office pages (`links`, hrefs as given) and who is signed in. */
-export const officeBar = (nav: PortalNav & { user: { username: string; role: string } }, links: Array<{ href: string; label: string }> = []): Safe =>
+export const officeBar = (nav: PortalNav & { user: { username: string; role: string } }, links: Array<{ href: string; label: string }> = [], hello?: string): Safe =>
   html`<header class="bar">
 <a class="brand" href="${at(nav, `${nav.base}/admin`)}">Nordvik</a><span class="tagline">Portal back office</span>
-${links.length ? html`<nav aria-label="Back office">${links.map((l) => html`<a href="${at(nav, l.href)}">${l.label}</a>`)}</nav>` : ""}<div class="who"><span class="greeting">Welcome back, ${nav.user.username}</span><span class="role">${nav.user.role}</span>
+${links.length ? html`<nav aria-label="Back office">${links.map((l) => html`<a href="${at(nav, l.href)}">${l.label}</a>`)}</nav>` : ""}<div class="who"><span class="greeting">${hello === undefined ? html`Welcome back, ${nav.user.username}` : html`Hello, ${hello}`}</span><span class="role">${nav.user.role}</span>
 <form method="post" action="${at(nav, `${nav.base}/logout`)}"><button type="submit" class="secondary">Sign out</button></form></div>
 </header>`;
 
@@ -302,10 +302,11 @@ export const adminPage = (
   customers: PortalCustomer[],
   total: number,
   links: Array<{ href: string; label: string }> = [],
+  hello?: string,
 ): string =>
   page(
     "Back office",
-    html`${officeBar(nav, links)}
+    html`${officeBar(nav, links, hello)}
 <main><h1 class="sr-only">Back office</h1>
 <div class="stats">
 <div><span class="stat-label">Open invoices</span><span class="stat-value">${stats.openCount}</span></div>

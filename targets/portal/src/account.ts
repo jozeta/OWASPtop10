@@ -142,6 +142,8 @@ export interface PortalOptions {
    * a cookie (a02/prefs.ts), which is its flaw.
    */
   roleOf?: (req: Request, sessionRole: Role) => Role;
+  /** The back office bar's greeting name for this request ("Hello, <name>"); without it, or when it gives none, "Welcome back, <username>". */
+  officeHello?: (req: Request) => string | undefined;
   /** Where this request's sign-in form posts, when it is not the page's own address (A02 cleartext-login: the HTTPS origin). */
   loginAction?: (req: Request) => string | undefined;
   /** A button or link in its own cell at the end of each row of "My invoices" (A02: Share with your accountant). */
@@ -425,6 +427,7 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
         customers,
         Number(count[0]?.n ?? 0),
         (opts.officeLinks ?? []).map((l) => ({ href: `${base}${l.href}`, label: l.label })),
+        opts.officeHello?.(req),
       ),
     );
   });

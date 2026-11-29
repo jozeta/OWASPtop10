@@ -843,3 +843,142 @@ test("a greeting helper gives the Overview the display name from the cookie", as
   const { greetingName } = await import("../../targets/portal/src/a02/prefs.ts");
   assert.equal(typeof greetingName, "function");
 });
+
+// ---- ecb-prefs-cookie: the three mode ciphers and the lesson's pages ---------------------------------
+
+const ECB_MODES = {
+  vulnerable: () => import("../../targets/portal/src/variants/ecb-prefs-cookie/vulnerable.ts"),
+  naive: () => import("../../targets/portal/src/variants/ecb-prefs-cookie/naive.ts"),
+  fixed: () => import("../../targets/portal/src/variants/ecb-prefs-cookie/fixed.ts"),
+} as const;
+type EcbMode = keyof typeof ECB_MODES;
+const ANNA_HEAD = "v=1&user=anna.berg&lang=sv&name=";
+const annaPlain = (name: string, role = "customer") => Buffer.from(`${ANNA_HEAD}${name}&role=${role}`, "latin1");
+const blocksOf = (b: Buffer) => Array.from({ length: Math.ceil(b.length / 16) }, (_, i) => b.subarray(i * 16, i * 16 + 16));
+
+async function ecbApp(mode: EcbMode, notes: Noted[] = []) {
+  const m = (await ECB_MODES[mode]()) as Record<string, unknown> & { cipher: PrefsCipher };
+  const factory = m[mode] as (d: PortalDeps) => Router;
+  const deps = { ...depsOf(fakeDb(), notes), mode };
+  return { url: await serve(factory(deps)), cipher: m.cipher, notes };
+}
+
+test("ecb vulnerable: a 32-A name gives two identical blocks, and the blocks of two cookies splice into role=admin", async () => {
+  const { cipher } = await import("../../targets/portal/src/variants/ecb-prefs-cookie/vulnerable.ts");
+  const same = blocksOf(cipher.seal(annaPlain("A".repeat(32))));
+  assert.equal(same.length, 5);
+  assert.deepEqual(same[2], same[3], "the same 16 bytes in give the same 16 bytes out");
+  const c1 = blocksOf(cipher.seal(annaPlain("AAAAAAAAAA")));
+  const c2 = blocksOf(cipher.seal(annaPlain("admin           xx")));
+  assert.equal(Buffer.byteLength(annaPlain("admin           xx")), 64, "the plaintext is exactly 64 bytes: block 4 is padding");
+  const spliced = Buffer.concat([...c1.slice(0, 3), c2[2]!, c2[4]!]);
+  assert.equal(cipher.open(spliced)!.toString("latin1"), `${ANNA_HEAD}AAAAAAAAAA&role=admin           `);
+});
+
+test("ecb naive: no block repeats, the splice does not give admin, and the flip turns customer into admin", async () => {
+  const { cipher } = await import("../../targets/portal/src/variants/ecb-prefs-cookie/naive.ts");
+  const sealed = cipher.seal(annaPlain("A".repeat(32)));
+  const bs = blocksOf(sealed).map((b) => b.toString("hex"));
+  assert.equal(new Set(bs).size, bs.length, "no two blocks are the same");
+  assert.notDeepEqual(cipher.seal(annaPlain("x")).subarray(0, 16), cipher.seal(annaPlain("x")).subarray(0, 16), "a random IV per cookie");
+  const c1 = blocksOf(cipher.seal(annaPlain("AAAAAAAAAA")));
+  const c2 = blocksOf(cipher.seal(annaPlain("admin           xx")));
+  const spliced = cipher.open(Buffer.concat([...c1.slice(0, 3), c2[2]!, c2[4]!]));
+  assert.ok(spliced === null || !/&role=admin/.test(spliced.toString("latin1")), "the splice decrypts to garbage, not admin");
+  // The flip, as ecb-blocks.py does it: XOR the padded difference into the block before the last.
+  const pad = (s: string) => Buffer.concat([Buffer.from(s), Buffer.alloc(16 - s.length, 16 - s.length)]);
+  const flipped = Buffer.from(cipher.seal(annaPlain("A".repeat(16))));
+  assert.equal(flipped.length, 80, "IV plus four blocks");
+  const delta = pad("&role=customer").map((b, i) => b ^ pad("&role=admin")[i]!);
+  for (let i = 0; i < 16; i++) flipped[48 + i]! ^= delta[i]!;
+  const opened = cipher.open(flipped)!.toString("latin1");
+  assert.ok(opened.startsWith(ANNA_HEAD) && opened.endsWith("&role=admin"), opened);
+  assert.notEqual(opened.slice(32, 48), "A".repeat(16), "the name block took the flip and is noise");
+});
+
+test("ecb fixed: AES-GCM opens its own cookie and refuses any change, a splice, a flip and another mode's cookie", async () => {
+  const { cipher } = await import("../../targets/portal/src/variants/ecb-prefs-cookie/fixed.ts");
+  const naive = (await import("../../targets/portal/src/variants/ecb-prefs-cookie/naive.ts")).cipher;
+  const plain = annaPlain("A".repeat(16));
+  const sealed = cipher.seal(plain);
+  assert.equal(sealed.length, 12 + plain.length + 16, "nonce, ciphertext, tag");
+  assert.deepEqual(cipher.open(sealed), plain);
+  assert.notDeepEqual(cipher.seal(plain), sealed, "a fresh nonce per cookie");
+  for (let i = 0; i < sealed.length; i++) {
+    const t = Buffer.from(sealed);
+    t[i]! ^= 1;
+    assert.equal(cipher.open(t), null, `byte ${i} flipped`);
+  }
+  assert.equal(cipher.open(Buffer.concat([sealed.subarray(0, 40), cipher.seal(annaPlain("admin")).subarray(40)])), null, "a splice");
+  assert.equal(cipher.open(naive.seal(plain)), null, "a naive cookie");
+});
+
+test("ecb: Review Focus 2 inputs open to nothing in every mode, and the pages answer 200 with the defaults", async () => {
+  const inputs = ["", "!!!", "AAAA", b64(Buffer.alloc(15, 1)), b64(Buffer.alloc(17, 2)), b64(randomBytes(64)), b64(randomBytes(90)), "%ZZ", "a".repeat(5000)];
+  for (const mode of Object.keys(ECB_MODES) as EcbMode[]) {
+    const { url, cipher } = await ecbApp(mode);
+    for (const bytes of [Buffer.alloc(0), Buffer.alloc(15), Buffer.alloc(17), Buffer.alloc(31), randomBytes(64)]) {
+      assert.doesNotThrow(() => cipher.open(bytes), mode);
+    }
+    const session = await signIn(url, "anna.berg");
+    for (const v of inputs) {
+      for (const path of ["preferences", "overview"]) {
+        const r = await fetch(`${url}/${path}`, { redirect: "manual", headers: { cookie: `${session}; nordvik_prefs=${v}` } });
+        assert.equal(r.status, 200, `${mode} ${path} ${v.slice(0, 12)}`);
+        assert.match(await r.text(), /Hello, Anna Berg/, `${mode} ${path}: the defaults`);
+      }
+      const b = await fetch(`${url}/backoffice`, { redirect: "manual", headers: { cookie: `${session}; nordvik_prefs=${v}` } });
+      assert.equal(b.status, 303, `${mode} backoffice ${v.slice(0, 12)}`);
+      assert.match(b.headers.get("location") ?? "", /\/preferences$/);
+    }
+  }
+});
+
+test("ecb: the backoffice landing sends an admin cookie to the back office, which greets by its display name", async () => {
+  for (const mode of Object.keys(ECB_MODES) as EcbMode[]) {
+    const notes: Noted[] = [];
+    const { url, cipher } = await ecbApp(mode, notes);
+    const session = await signIn(url, "anna.berg");
+    const own = b64(cipher.seal(annaPlain("Anna B", "admin           ")));
+    const b = await fetch(`${url}/backoffice`, { redirect: "manual", headers: { cookie: `${session}; nordvik_prefs=${own}` } });
+    assert.equal(b.status, 303);
+    assert.equal(b.headers.get("location"), `/v/test-variant/${mode}/admin`);
+    const office = await fetch(`${url}/admin`, { redirect: "manual", headers: { cookie: `${session}; nordvik_prefs=${own}` } });
+    assert.equal(office.status, 200, mode);
+    assert.match(await office.text(), /Hello, Anna B</);
+    assert.ok(notes.some((n) => n.kind === "note" && /decrypted role=admin$/.test(n.detail)), JSON.stringify(notes));
+    // `adminx` is not admin; another customer's cookie is ignored.
+    for (const v of [annaPlain("Anna", "adminx"), Buffer.from("v=1&user=erik.lund&lang=sv&name=Erik&role=admin")]) {
+      const r = await fetch(`${url}/backoffice`, { redirect: "manual", headers: { cookie: `${session}; nordvik_prefs=${b64(cipher.seal(v))}` } });
+      assert.match(r.headers.get("location") ?? "", /\/preferences$/, `${mode} ${v.toString().slice(32)}`);
+    }
+    // Without a session, the sign-in.
+    const anon = await fetch(`${url}/backoffice`, { redirect: "manual", headers: { cookie: `nordvik_prefs=${own}` } });
+    assert.equal(anon.status, 303);
+    assert.match(anon.headers.get("location") ?? "", /login/);
+  }
+});
+
+test("ecb: the Overview greets by the cookie's name, sign-in lands there, and the admin display name is saved as typed", async () => {
+  for (const mode of Object.keys(ECB_MODES) as EcbMode[]) {
+    const { url, cipher } = await ecbApp(mode);
+    const res = await fetch(`${url}/login`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ customer: "anna.berg", secret: PEOPLE["anna.berg"]!.secret }) });
+    assert.match(res.headers.get("location") ?? "", /overview$/, mode);
+    const session = res.headers.getSetCookie().map((c) => c.split(";")[0]!).join("; ");
+    const save = await fetch(`${url}/preferences`, { method: "POST", headers: { cookie: session, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ name: "admin           xx", lang: "sv" }) });
+    const value = cookieValue(save, "nordvik_prefs")!;
+    assert.equal(cipher.open(Buffer.from(value, "base64url"))!.toString("latin1"), `${ANNA_HEAD}admin           xx&role=customer`, mode);
+    const kept = await (await fetch(`${url}/overview`, { headers: { cookie: `${session}; nordvik_prefs=${value}` } })).text();
+    assert.match(kept, /Hello, admin {11}xx</, mode);
+  }
+});
+
+test("ecb fixed: a tampered cookie at the back office is traced as failed authentication", async () => {
+  const notes: Noted[] = [];
+  const { url, cipher } = await ecbApp("fixed", notes);
+  const session = await signIn(url, "anna.berg");
+  const t = Buffer.from(cipher.seal(annaPlain("A".repeat(16))));
+  t[40]! ^= 1;
+  await fetch(`${url}/backoffice`, { redirect: "manual", headers: { cookie: `${session}; nordvik_prefs=${b64(t)}` } });
+  assert.ok(notes.some((n) => n.detail === "fixed: prefs cookie failed authentication → defaults"), JSON.stringify(notes));
+});

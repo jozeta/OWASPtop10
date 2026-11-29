@@ -36,11 +36,11 @@ const toResult = async (res: Response): Promise<PageResult> => ({
 });
 
 /** POSTs a form without following redirects: the result is the first hop, as a browser sees it. */
-export async function postForm(url: string, fields: Record<string, string>, cookie?: string): Promise<PageResult> {
+export async function postForm(url: string, fields: Record<string, string>, cookie?: string, headers: Record<string, string> = {}): Promise<PageResult> {
   const res = await fetch(url, {
     method: "POST",
     redirect: "manual",
-    headers: { "content-type": "application/x-www-form-urlencoded", ...(cookie ? { cookie } : {}) },
+    headers: { "content-type": "application/x-www-form-urlencoded", ...(cookie ? { cookie } : {}), ...headers },
     body: new URLSearchParams(fields).toString(),
     signal: AbortSignal.timeout(10_000),
   });
@@ -54,11 +54,11 @@ export async function getPage(url: string, cookie?: string): Promise<PageResult>
 }
 
 /** POSTs a JSON body without following redirects. */
-export async function postJson(url: string, body: unknown, cookie?: string): Promise<PageResult> {
+export async function postJson(url: string, body: unknown, cookie?: string, headers: Record<string, string> = {}): Promise<PageResult> {
   const res = await fetch(url, {
     method: "POST",
     redirect: "manual",
-    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}), ...headers },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(10_000),
   });

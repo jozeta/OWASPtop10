@@ -128,7 +128,7 @@ const api = (id: string, mode: Mode, route: string, opts: { bearer?: string; coo
 const tokenOf = async (id: string, mode: Mode, who: { user: string; secret: string }): Promise<string> => {
   if (id === "token-in-localstorage" && mode === "fixed") {
     // Cookie mode has no token endpoint (the token only ever travels as the HttpOnly cookie): the sign-in sets it.
-    const r = await postJson(`${portalBase(id, mode)}/api/v2/session`, { username: who.user, password: who.secret });
+    const r = await postJson(`${portalBase(id, mode)}/api/v2/session`, { username: who.user, password: who.secret }, undefined, { origin: ORIGINS.portal });
     assert.equal(r.status, 200, `${id}/fixed: session for ${who.user}`);
     return r.setCookies.find((c) => c.startsWith(`${TOKEN_COOKIE}=`))!.split(";")[0]!.slice(TOKEN_COOKIE.length + 1);
   }
@@ -257,14 +257,14 @@ const PREFS = "nordvik_prefs";
 const ECB = "ecb-prefs-cookie";
 const ecbAt = (mode: Mode) => `http://10.68.0.12:3000/v/${ECB}/${mode}`;
 const ecbSignIn = (mode: Mode, jar: string) => `curl -s -o /dev/null -c ${jar} -d customer=anna.berg -d secret=midsommar-pole-7 ${ecbAt(mode)}/login`;
-const ecbSave = (mode: Mode, name: string, jar: string) => `curl -s -o /dev/null -b ${jar} -c ${jar} ${name.includes(" ") ? `--data-urlencode 'name=${name}'` : `-d name=${name}`} -d lang=sv ${ecbAt(mode)}/preferences`;
+const ecbSave = (mode: Mode, name: string, jar: string) => `curl -s -o /dev/null -b ${jar} -c ${jar}${mode === "fixed" ? " -H 'Origin: http://127.0.0.1:8082'" : ""} ${name.includes(" ") ? `--data-urlencode 'name=${name}'` : `-d name=${name}`} -d lang=sv ${ecbAt(mode)}/preferences`;
 const A16 = "A".repeat(16);
 
 /** Anna's own saved preferences cookie in a mode (a legitimate one), taken in node. */
 async function annaCookie(mode: Mode, name: string): Promise<{ session: string; prefs: string }> {
   const base = portalBase(ECB, mode);
   const session = await portalSignIn(base, ANNA.user, ANNA.secret);
-  const saved = await postForm(`${base}/preferences`, { name, lang: "sv" }, session);
+  const saved = await postForm(`${base}/preferences`, { name, lang: "sv" }, session, { origin: ORIGINS.portal });
   assert.equal(saved.status, 200);
   return { session, prefs: saved.setCookies.find((c) => c.startsWith(`${PREFS}=`))!.split(";")[0]!.slice(PREFS.length + 1) };
 }
@@ -503,7 +503,7 @@ test("hashes: both Fixed dumps crack in no John format, no stolen row or other m
 
 const SHARE = "random-share-link";
 const SHARES = (mode: Mode) =>
-  `curl -s -o /dev/null -c ~/m15-${mode}.jar -d customer=anna.berg -d secret=midsommar-pole-7 http://10.68.0.12:3000/v/${SHARE}/${mode}/login && T=$(for i in 1 2 3 4 5; do curl -s -b ~/m15-${mode}.jar -X POST http://10.68.0.12:3000/v/${SHARE}/${mode}/invoices/NV-2021-0192/share | grep -o 'share/[^"<]*' | cut -d/ -f2; done) && echo $T`;
+  `curl -s -o /dev/null -c ~/m15-${mode}.jar -d customer=anna.berg -d secret=midsommar-pole-7 http://10.68.0.12:3000/v/${SHARE}/${mode}/login && T=$(for i in 1 2 3 4 5; do curl -s -b ~/m15-${mode}.jar -X POST${mode === "fixed" ? " -H 'Origin: http://127.0.0.1:8082'" : ""} http://10.68.0.12:3000/v/${SHARE}/${mode}/invoices/NV-2021-0192/share | grep -o 'share/[^"<]*' | cut -d/ -f2; done) && echo $T`;
 const INVALID_LINK = /This link is not valid or has expired\./;
 
 test("predictions: Vulnerable's predicted and Naive's swept share links open nothing on Fixed, and Erik's real link does", { timeout: 400_000 }, async () => {

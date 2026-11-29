@@ -99,7 +99,7 @@ Erik's shared invoice again. A secure generator does not help when it is asked f
 **3. Fixed.** Switch to *Fixed* (press `3`). The same five shares and the predictor:
 
 ```attacker-terminal
-curl -s -o /dev/null -c ~/fixed.jar -d customer=anna.berg -d secret=midsommar-pole-7 http://10.68.0.12:3000/v/random-share-link/fixed/login && T=$(for i in 1 2 3 4 5; do curl -s -b ~/fixed.jar -X POST http://10.68.0.12:3000/v/random-share-link/fixed/invoices/NV-2021-0192/share | grep -o 'share/[^"<]*' | cut -d/ -f2; done) && echo $T && /opt/tools/v8-random.py $T
+curl -s -o /dev/null -c ~/fixed.jar -d customer=anna.berg -d secret=midsommar-pole-7 http://10.68.0.12:3000/v/random-share-link/fixed/login && T=$(for i in 1 2 3 4 5; do curl -s -b ~/fixed.jar -X POST -H 'Origin: http://127.0.0.1:8082' http://10.68.0.12:3000/v/random-share-link/fixed/invoices/NV-2021-0192/share | grep -o 'share/[^"<]*' | cut -d/ -f2; done) && echo $T && /opt/tools/v8-random.py $T
 ```
 
 Five 22-character tokens, and `no state found`. Erik shares:
@@ -108,7 +108,7 @@ Five 22-character tokens, and `no state found`. Erik shares:
 erik-shares-invoice
 ```
 
-His link is on the trace strip, 22 characters: the feature still works. The same sweep:
+The trace strip shows that a link was issued, `share link issued (randomBytes(16), token not logged)`, and never the token: the feature still works, and Erik's own page shows his 22-character link. The same sweep:
 
 ```attacker-terminal
 ffuf -s -w /opt/wordlists/hex4.txt -u http://10.68.0.12:3000/v/random-share-link/fixed/share/FUZZ -mr 'Erik Lund' | /opt/tools/use-cookie.py random-share-link/fixed
@@ -152,7 +152,7 @@ export const makeNext = (): TokenSource => () => randomBytes(16).toString("base6
 ```
 
 ```ts
-export const store: ShareStore = { key: sha256hex, source: "randomBytes(16)", ttlDays: 7 };
+export const store: ShareStore = { key: sha256hex, source: "randomBytes(16)", ttlDays: 7, logTokens: false };
 ```
 
 - **128 bits from `crypto.randomBytes`**, the operating system's cryptographic generator: nothing to solve,
@@ -160,6 +160,7 @@ export const store: ShareStore = { key: sha256hex, source: "randomBytes(16)", tt
 - **The table keeps the token's SHA-256.** A copy of the table, a backup or a log of its queries opens no link.
   A plain hash is enough here, because the token itself is random; passwords are another matter.
 - **Links expire after 7 days.** The accountant needs the invoice this week, not forever.
+- **The token is never logged.** Vulnerable and Naive write each link to the trace so the lesson can show it; Fixed notes only that one was issued or opened, because a log that holds a live link is a copy of the secret. The portal also refuses this POST without its own `Origin`, which is why the Fixed fence sends one.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

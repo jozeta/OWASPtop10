@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { ORIGINS, a02Base, closeTraceCursors, collectorLog, demoFences, getPage, inAttacker, portalSql, presenterApi, resetA02Portal, traceCursor } from "./helpers.ts";
+import { ORIGINS, a02Base, closeTraceCursors, collectorLog, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, postForm, presenterApi, resetA02Portal, traceCursor } from "./helpers.ts";
 import type { TraceCursor } from "./helpers.ts";
 
 // random-share-link: "Share with your accountant" makes a public link to one invoice. Vulnerable's token is
@@ -17,7 +17,7 @@ const ERIK_SHARED = "Shared invoice NV-2021-0187 · Erik Lund";
 const INVALID = /This link is not valid or has expired\./;
 
 const SHARES = (mode: Mode) =>
-  `curl -s -o /dev/null -c ~/${mode}.jar -d customer=anna.berg -d secret=midsommar-pole-7 http://10.68.0.12:3000/v/${ID}/${mode}/login && T=$(for i in 1 2 3 4 5; do curl -s -b ~/${mode}.jar -X POST http://10.68.0.12:3000/v/${ID}/${mode}/invoices/NV-2021-0192/share | grep -o 'share/[^"<]*' | cut -d/ -f2; done) && echo $T`;
+  `curl -s -o /dev/null -c ~/${mode}.jar -d customer=anna.berg -d secret=midsommar-pole-7 http://10.68.0.12:3000/v/${ID}/${mode}/login && T=$(for i in 1 2 3 4 5; do curl -s -b ~/${mode}.jar -X POST${mode === "fixed" ? " -H 'Origin: http://127.0.0.1:8082'" : ""} http://10.68.0.12:3000/v/${ID}/${mode}/invoices/NV-2021-0192/share | grep -o 'share/[^"<]*' | cut -d/ -f2; done) && echo $T`;
 const PREDICT = `P=$(/opt/tools/v8-random.py $T | head -1) && [ -n "$P" ] && echo "Erik's next share link: share/$P"`;
 const STASH = `/opt/tools/use-cookie.py ${ID}/vulnerable $P`;
 const SWEEP = (mode: Mode) => `ffuf -s -w /opt/wordlists/hex4.txt -u http://10.68.0.12:3000/v/${ID}/${mode}/share/FUZZ -mr 'Erik Lund'`;
@@ -124,6 +124,50 @@ test("naive: the predictor finds no state, and the ffuf sweep finds Erik's token
   assert.deepEqual(notes.slice(0, 5), tokensOf(run.out));
   const erik = notes[5]!;
   assert.match(erik, /^[0-9a-f]{4}$/);
+  const started = Date.now();
+  const sweep = await attacker(FFUF("naive"));
+  const ms = Date.now() - started;
+  assert.ok(ms < 90_000, `the sweep took ${ms} ms`);
+  assert.equal(sweep.code, 0, sweep.err);
+  assert.match(sweep.out, new RegExp(`^Stashed the share link share/${erik} for ${ID}/naive`));
+  assert.ok((await land("naive", erik)).includes(ERIK_SHARED));
+  await trace.next((e) => e["kind"] === "note" && e["detail"] === `share link opened: ${erik} → NV-2021-0187`, 15_000);
+  // ffuf on its own: Erik's is the only page that names him (Anna's five are hers).
+  const plain = await attacker(SWEEP("naive"));
+  assert.deepEqual(plain.out.split("\n"), [erik]);
+});
+
+test("fixed: no state, no match in the sweep, and Erik's real 22-character link opens his invoice; the trace never carries a token and the table holds only its SHA-256", { timeout: 300_000 }, async () => {
+  const trace = await traceCursor(ID, "portal", "fixed");
+  const run = await attacker(`${SHARES("fixed")} && /opt/tools/v8-random.py $T`);
+  assert.equal(run.code, 1);
+  const anna = tokensOf(run.out);
+  assert.equal(anna.length, 5, run.out);
+  for (const t of anna) assert.match(t, /^[A-Za-z0-9_-]{22}$/);
+  assert.equal(run.out.split("\n").at(-1), "no state found");
+  await erikShares("fixed", 2);
+  // Six links were issued (Anna's five, Erik's from the bot): the trace says so, and shows no token.
+  const ISSUED = "share link issued (randomBytes(16), token not logged)";
+  const seen: unknown[] = [];
+  for (let i = 0; i < 6; i++) seen.push(await trace.next((e) => e["kind"] === "note" && e["detail"] === ISSUED && !seen.includes(e), 15_000));
+  // The legitimate flow: Erik shares in his own browser session, the page shows his link, and the accountant opens it.
+  const base = portalBase(ID, "fixed");
+  const session = await portalSignIn(base, "erik.lund", "lingonberry-2021"); // secret-scan:allow
+  const shared = await postForm(`${base}/invoices/NV-2021-0187/share`, {}, session, { origin: ORIGINS.portal });
+  assert.equal(shared.status, 200);
+  const erik = /data-share-link>([A-Za-z0-9_-]{22})</.exec(shared.text)?.[1];
+  assert.ok(erik, "Erik's page shows his 22-character link");
+  const missing = await postForm(`${base}/invoices/NV-2021-0187/share`, {}, session);
+  assert.equal(missing.status, 403, "Fixed refuses a share POST with no Origin");
+  const opened = await getPage(`${a02Base(ID, "fixed")}share/${erik}`);
+  assert.equal(opened.status, 200);
+  assert.ok(opened.text.includes(ERIK_SHARED));
+  await trace.next((e) => e["kind"] === "note" && e["detail"] === "share link opened → NV-2021-0187");
+  const keys = (await portalSql(`SELECT token_key FROM share_links WHERE scope = '${ID}/fixed' ORDER BY created`)).trim().split("\n").map((k) => k.trim());
+  const hash = (t: string) => createHash("sha256").update(t).digest("hex");
+  assert.equal(keys.length, 7, "Anna's five, Erik's from the bot and Erik's own");
+  for (const t of [...anna, erik]) assert.ok(keys.includes(hash(t)), "the table holds the token's SHA-256");
+  assert.ok(!keys.includes(erik) && !anna.some((t) => keys.includes(t)), "only the hashes are kept");
   const started = Date.now();
   const sweep = await attacker(FFUF("naive"));
   const ms = Date.now() - started;

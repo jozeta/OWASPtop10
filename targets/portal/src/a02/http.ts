@@ -13,11 +13,12 @@ export function readCookie(req: Request, name: string): string | undefined {
 
 /**
  * Whether a request that changes something may go on: a browser sends an `Origin` on every POST, and it
- * must be the portal's own; a request with none (curl, a test) is not a browser's cross-site POST.
+ * must be the portal's own. Fixed refuses a request with none; Vulnerable and Naive let one through (curl,
+ * a test), since it is not a browser's cross-site POST.
  */
-export function ownOriginOrNone(req: Request): boolean {
+export function ownOriginOrNone(req: Request, deps: { mode: string }): boolean {
   const origin = req.get("origin");
-  return origin === undefined || origin === PORTAL_ORIGIN;
+  return origin === PORTAL_ORIGIN || (origin === undefined && deps.mode !== "fixed");
 }
 
 /** The mode's base (`/v/<variant>/<mode>`): where its cookies and links live. */

@@ -103,7 +103,7 @@ export function prefsPage(deps: PortalDeps, cipher: PrefsCipher): Router {
     if (req.method !== "GET" && req.method !== "POST") return next();
     const user = sessionUserOf(req);
     if (!user) return res.redirect(303, `${base}/login`);
-    if (req.method === "POST" && !ownOriginOrNone(req)) return res.status(403).type("text").send("Forbidden");
+    if (req.method === "POST" && !ownOriginOrNone(req, deps)) return res.status(403).type("text").send("Forbidden");
     traceSql(deps, NAME_SQL, [user.username]);
     const { rows } = await deps.db.query<{ full_name: string }>(NAME_SQL, [user.username]);
     const fullName = rows[0]?.full_name ?? user.username;

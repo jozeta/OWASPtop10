@@ -131,7 +131,7 @@ midsommar-pole-7
 and tries the same flip:
 
 ```attacker-terminal
-curl -s -o /dev/null -c ~/fixed.jar -d customer=anna.berg -d secret=midsommar-pole-7 http://10.68.0.12:3000/v/ecb-prefs-cookie/fixed/login && curl -s -o /dev/null -b ~/fixed.jar -c ~/fixed.jar -d name=AAAAAAAAAAAAAAAA -d lang=sv http://10.68.0.12:3000/v/ecb-prefs-cookie/fixed/preferences && /opt/tools/ecb-blocks.py flip ~/fixed.jar --from '&role=customer' --to '&role=admin' | /opt/tools/use-cookie.py ecb-prefs-cookie/fixed
+curl -s -o /dev/null -c ~/fixed.jar -d customer=anna.berg -d secret=midsommar-pole-7 http://10.68.0.12:3000/v/ecb-prefs-cookie/fixed/login && curl -s -o /dev/null -b ~/fixed.jar -c ~/fixed.jar -H 'Origin: http://127.0.0.1:8082' -d name=AAAAAAAAAAAAAAAA -d lang=sv http://10.68.0.12:3000/v/ecb-prefs-cookie/fixed/preferences && /opt/tools/ecb-blocks.py flip ~/fixed.jar --from '&role=customer' --to '&role=admin' | /opt/tools/use-cookie.py ecb-prefs-cookie/fixed
 ```
 
 The helper warns that a GCM cookie is not whole blocks (a nonce, the ciphertext and a tag) and flips the
@@ -186,9 +186,11 @@ d.setAuthTag(sealed.subarray(sealed.length - TAG_BYTES));
   that is random at start and never leaves the process.
 - **The additional data names the scope** (`ecb-prefs-cookie/fixed`), so a cookie sealed for another
   purpose does not open here even where a key is shared (here each mode also has its own key).
-  This lesson keeps the role in the authenticated cookie only to show the tag catching the tampering.
-- Better still, keep the role out of the cookie: the server already knows it from the session. Encrypt or
-  sign what has to travel, and decide on authority from the server's own records.
+- **The role comes from the session, not the cookie.** The server already knows it from the sign-in, so the
+  back office ignores any `role` in the cookie, even a validly sealed one. The cookie keeps the name and the
+  language. Fixed does both: the tag catches tampering, and nothing on authority is read from what travels.
+  Encrypt or sign what has to travel, and decide on authority from the server's own records. The portal
+  also refuses the Preferences POST without its own `Origin`, which is why the fence above sends one.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

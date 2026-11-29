@@ -15,7 +15,8 @@ const ANNA = { user: "anna.berg", secret: "midsommar-pole-7" }; // secret-scan:a
 const PREFS = "nordvik_prefs";
 const at = (mode: Mode) => `http://10.68.0.12:3000/v/${ID}/${mode}`;
 const signIn = (mode: Mode, jar = `~/${mode}.jar`) => `curl -s -o /dev/null -c ${jar} -d customer=anna.berg -d secret=midsommar-pole-7 ${at(mode)}/login`;
-const save = (mode: Mode, name: string, jar = `~/${mode}.jar`) => `curl -s -o /dev/null -b ${jar} -c ${jar} ${name.includes(" ") ? `--data-urlencode 'name=${name}'` : `-d name=${name}`} -d lang=sv ${at(mode)}/preferences`;
+const OWN = { origin: ORIGINS.portal };
+const save = (mode: Mode, name: string, jar = `~/${mode}.jar`) => `curl -s -o /dev/null -b ${jar} -c ${jar}${mode === "fixed" ? " -H 'Origin: http://127.0.0.1:8082'" : ""} ${name.includes(" ") ? `--data-urlencode 'name=${name}'` : `-d name=${name}`} -d lang=sv ${at(mode)}/preferences`;
 const A32 = "A".repeat(32);
 const A16 = "A".repeat(16);
 const FLIP = (mode: Mode) => `/opt/tools/ecb-blocks.py flip ~/${mode}.jar --from '&role=customer' --to '&role=admin' | /opt/tools/use-cookie.py ${ID}/${mode}`;
@@ -143,7 +144,7 @@ test("fixed: the flip and the splice each land on the default preferences, trace
 test("fixed: a display name and language saved in Preferences are kept on reload and on the Overview", async () => {
   const base = portalBase(ID, "fixed");
   const session = await portalSignIn(base, ANNA.user, ANNA.secret);
-  const saved = await postForm(`${base}/preferences`, { name: "Anna i Fjällstugan", lang: "en" }, session);
+  const saved = await postForm(`${base}/preferences`, { name: "Anna i Fjällstugan", lang: "en" }, session, OWN);
   assert.equal(saved.status, 200);
   assert.match(saved.text, /Your preferences are saved/);
   const prefs = saved.setCookies.find((c) => c.startsWith(`${PREFS}=`))!.split(";")[0]!;
@@ -157,7 +158,7 @@ test("the admin display name is saved as typed, spaces and all, in every mode", 
   for (const mode of ["vulnerable", "naive", "fixed"] as const) {
     const base = portalBase(ID, mode);
     const session = await portalSignIn(base, ANNA.user, ANNA.secret);
-    const saved = await postForm(`${base}/preferences`, { name: "admin           xx", lang: "sv" }, session);
+    const saved = await postForm(`${base}/preferences`, { name: "admin           xx", lang: "sv" }, session, OWN);
     assert.match(saved.text, /value="admin {11}xx"/, mode);
   }
 });
@@ -184,7 +185,7 @@ test("a cookie from another mode or another customer is ignored", async () => {
   const cookieOf = async (mode: Mode, user: string, secret: string) => {
     const base = portalBase(ID, mode);
     const session = await portalSignIn(base, user, secret);
-    const saved = await postForm(`${base}/preferences`, { name: "Someone Else", lang: "sv" }, session);
+    const saved = await postForm(`${base}/preferences`, { name: "Someone Else", lang: "sv" }, session, OWN);
     return saved.setCookies.find((c) => c.startsWith(`${PREFS}=`))!.split(";")[0]!;
   };
   for (const [from, to] of [["vulnerable", "naive"], ["naive", "fixed"], ["fixed", "vulnerable"], ["vulnerable", "fixed"]] as const) {

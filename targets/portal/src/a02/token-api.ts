@@ -113,7 +113,7 @@ export function tokenApi(deps: PortalDeps, scheme: TokenScheme, opts: { cookie?:
 
   if (cookieMode) {
     router.post("/api/v2/session", async (req, res) => {
-      if (!ownOriginOrNone(req)) return send(res, 403, { error: "forbidden" });
+      if (!ownOriginOrNone(req, deps)) return send(res, 403, { error: "forbidden" });
       const claims = await signIn(req);
       if (!claims) return send(res, 401, { error: "invalid credentials" });
       const token = await scheme.issue(claims);
@@ -122,7 +122,7 @@ export function tokenApi(deps: PortalDeps, scheme: TokenScheme, opts: { cookie?:
       send(res, 200, { ok: true, sub: claims.sub });
     });
     router.post("/api/v2/logout", (req, res) => {
-      if (!ownOriginOrNone(req)) return send(res, 403, { error: "forbidden" });
+      if (!ownOriginOrNone(req, deps)) return send(res, 403, { error: "forbidden" });
       res.clearCookie(APP_COOKIE, { path: `${base}/`, httpOnly: true, sameSite: "strict" });
       send(res, 200, { ok: true });
     });

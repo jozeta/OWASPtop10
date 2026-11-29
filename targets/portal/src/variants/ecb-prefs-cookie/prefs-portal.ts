@@ -1,6 +1,6 @@
 // The pages of the ecb-prefs-cookie lesson (A02): the portal with Preferences (a02/prefs.ts), an Overview
 // that greets the customer by the cookie's display name, and the back office, whose guard takes the role
-// from the preferences cookie (roleFromPrefs). Ordinary, safe code: what each mode decides is the
+// from the preferences cookie (roleFromPrefs) in Vulnerable and Naive, from the session in Fixed. Ordinary, safe code: what each mode decides is the
 // PrefsCipher its mode file passes in, the thing that seals and opens the cookie.
 import type { Request, Router } from "express";
 import { createPortal } from "../../account.ts";
@@ -35,13 +35,15 @@ function cookieNote(deps: PortalDeps, cipher: PrefsCipher, notes: CipherNotes, r
     plain = null;
   }
   if (!plain) return `${deps.mode === "fixed" ? "fixed: " : ""}prefs cookie ${notes.refused} → defaults`;
+  if (deps.mode === "fixed") return `prefs cookie: ${notes.label}, opened (the role comes from the session)`;
   const role = (new URLSearchParams(plain.toString("latin1")).get("role") ?? "").trim();
   return `prefs cookie: ${notes.label}, decrypted role=${role.slice(0, 20) || "(none)"}`;
 }
 
 /** A mode's portal for the lesson; `cipher` is the mode's, from its mode file. */
 export function prefsPortal(deps: PortalDeps, cipher: PrefsCipher, notes: CipherNotes): Router {
-  const roleOf = roleFromPrefs(cipher);
+  // Fixed decides on the session's role alone: the sealed cookie carries a name and a language, and a role in it is ignored.
+  const roleOf = deps.mode === "fixed" ? (_req: Request, sessionRole: Role): Role => sessionRole : roleFromPrefs(cipher);
   const p = createPortal(deps, {
     links: [
       { href: "/overview", label: "Overview" },
@@ -49,7 +51,7 @@ export function prefsPortal(deps: PortalDeps, cipher: PrefsCipher, notes: Cipher
     ],
     // Customers land on their Overview ("Hello, <display name>"); staff on the back office.
     loginNext: (_req, _next, landing) => (landing === "admin" ? landing : "overview"),
-    // The back office guard trusts the role in the preferences cookie: the lesson's target (the flaw is the cipher).
+    // Vulnerable and Naive: the back office guard trusts the role in the preferences cookie (the flaw is the cipher).
     roleOf,
     officeHello: (req) => greetingName(cipher, req),
   });

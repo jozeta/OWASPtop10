@@ -110,7 +110,7 @@ test("fixed: the sessionStorage link reports undefined, the console says nothing
 });
 
 test("fixed: Set-Cookie has HttpOnly, SameSite=Strict and the mode path; the sign-in answers no token in its body", async () => {
-  const r = await fetch(`${portalBase(ID, "fixed")}/api/v2/session`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ANNA) });
+  const r = await fetch(`${portalBase(ID, "fixed")}/api/v2/session`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGINS.portal }, body: JSON.stringify(ANNA) });
   assert.equal(r.status, 200);
   const set = r.headers.getSetCookie();
   assert.equal(set.length, 1);
@@ -123,7 +123,7 @@ test("fixed: Set-Cookie has HttpOnly, SameSite=Strict and the mode path; the sig
 
 /** Signs Anna in through the cookie flow; the cookie pair, and the token inside it (a test may read what a page may not). */
 async function cookieSignIn(): Promise<{ pair: string; token: string }> {
-  const r = await postJson(`${portalBase(ID, "fixed")}/api/v2/session`, ANNA);
+  const r = await postJson(`${portalBase(ID, "fixed")}/api/v2/session`, ANNA, undefined, { origin: ORIGINS.portal });
   assert.equal(r.status, 200, r.text);
   const pair = r.setCookies[0]!.split(";")[0]!;
   return { pair, token: pair.slice(APP_COOKIE.length + 1) };
@@ -156,7 +156,7 @@ test("fixed: after a cookie sign-in, app, app/login and the console contain no t
 
 test("the cookie sign-in exists only in Fixed, and the help page (the XSS vector) is in every mode", async () => {
   for (const mode of ["vulnerable", "naive"] as const) {
-    const r = await fetch(`${portalBase(ID, mode)}/api/v2/session`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ANNA) });
+    const r = await fetch(`${portalBase(ID, mode)}/api/v2/session`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGINS.portal }, body: JSON.stringify(ANNA) });
     assert.equal(r.status, 404, mode);
     assert.deepEqual(r.headers.getSetCookie(), [], mode);
   }

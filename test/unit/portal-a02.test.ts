@@ -17,6 +17,7 @@ import type { PrefsCipher } from "../../targets/portal/src/a02/prefs.ts";
 import { shareAction, shareFeature } from "../../targets/portal/src/a02/share.ts";
 import type { ShareStore } from "../../targets/portal/src/a02/share.ts";
 import { store as naiveShareStore } from "../../targets/portal/src/variants/random-share-link/naive.ts";
+import { store as fixedShareStore } from "../../targets/portal/src/variants/random-share-link/fixed.ts";
 import { tokenApi } from "../../targets/portal/src/a02/token-api.ts";
 import type { Claims, TokenScheme } from "../../targets/portal/src/a02/token-api.ts";
 import type { PortalDeps } from "../../targets/portal/src/variants/index.ts";
@@ -215,7 +216,7 @@ test("preferences: Anna's cookie has the lesson's layout, her name starts block 
 test("preferences: the name loses & and = and nothing else, is cut at 40 bytes, and the language is sv or en", async () => {
   const { url, cipher } = await prefsApp();
   const session = await signIn(url, "anna.berg");
-  const post = (body: Record<string, string>) => fetch(`${url}/preferences`, { method: "POST", headers: { cookie: session, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
+  const post = (body: Record<string, string>) => fetch(`${url}/preferences`, { method: "POST", headers: { cookie: session, origin: ORIGIN, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
   const open = (res: Response) => cipher.open(Buffer.from(cookieValue(res, "nordvik_prefs")!, "base64url"))!.toString("latin1");
   assert.equal(open(await post({ name: "A&B = C d", lang: "en" })), "v=1&user=anna.berg&lang=en&name=AB  C d&role=customer");
   const long = open(await post({ name: "x".repeat(60), lang: "sv" }));
@@ -377,7 +378,7 @@ test("token API: a scheme that throws is a 401, not a 500", async () => {
 
 test("token API with cookie: the session route sets an HttpOnly, SameSite=Strict cookie, and the API reads that, not a bearer", async () => {
   const { url } = await apiApp({ cookie: true });
-  const res = await json(`${url}/api/v2/session`, { username: "erik.lund", password: PEOPLE["erik.lund"]!.secret });
+  const res = await json(`${url}/api/v2/session`, { username: "erik.lund", password: PEOPLE["erik.lund"]!.secret }, { origin: ORIGIN });
   assert.equal(res.status, 200);
   const set = res.headers.getSetCookie().find((c) => c.startsWith("nordvik_app_token="))!;
   assert.ok(set);
@@ -393,7 +394,7 @@ test("token API with cookie: the session route sets an HttpOnly, SameSite=Strict
   const bearer = cookie.slice("nordvik_app_token=".length);
   assert.equal((await fetch(`${url}/api/v2/invoices`, { headers: { authorization: `Bearer ${bearer}` } })).status, 401, "a bearer is not read in cookie mode");
   assert.equal((await fetch(`${url}/api/v2/invoices`, { headers: { cookie: "nordvik_app_token=garbage" } })).status, 401);
-  const out = await fetch(`${url}/api/v2/logout`, { method: "POST", headers: { cookie } });
+  const out = await fetch(`${url}/api/v2/logout`, { method: "POST", headers: { cookie, origin: ORIGIN } });
   assert.match(out.headers.getSetCookie().join("\n"), /nordvik_app_token=;/);
   // Without the cookie flag there is no session route.
   const plain = await apiApp();
@@ -624,7 +625,7 @@ async function shareApp(opts: { next?: () => string; ttlDays?: number; store?: S
   return { url: await serve(p.router), fake };
 }
 
-const post = (url: string, cookie: string, extra: Record<string, string> = {}) => fetch(url, { method: "POST", redirect: "manual", headers: { cookie, ...extra } });
+const post = (url: string, cookie: string, extra: Record<string, string> = {}) => fetch(url, { method: "POST", redirect: "manual", headers: { cookie, origin: ORIGIN, ...extra } });
 
 test("share: the invoices page has a Share button in each row, and the button makes a link and notes it", async () => {
   const notes: Noted[] = [];
@@ -707,6 +708,19 @@ test("random-share-link naive: a token collision is drawn again, and the note na
   assert.equal(i, 3, "the repeat was drawn again once");
   assert.deepEqual([...fake.shares.values()].map((s) => s.key), ["0a0a", "b1b1"]);
   assert.deepEqual(notes.filter((n) => n.detail.startsWith("share link from")).map((n) => n.detail), ["share link from randomBytes(2): 0a0a", "share link from randomBytes(2): b1b1"]);
+});
+
+test("random-share-link fixed: the trace says a link was issued and opened, and never carries the token", async () => {
+  const notes: Noted[] = [];
+  const { url } = await shareApp({ next: () => "SECRETtokenSECRETtoken01", store: fixedShareStore }, notes);
+  const erik = await signIn(url, "erik.lund");
+  const page = await (await post(`${url}/invoices/NV-2021-0187/share`, erik)).text();
+  assert.match(page, /data-share-link>SECRETtokenSECRETtoken01</, "Erik's page still shows his link");
+  assert.equal((await fetch(`${url}/share/SECRETtokenSECRETtoken01`)).status, 200);
+  const details = notes.map((n) => n.detail);
+  assert.ok(details.includes("share link issued (randomBytes(16), token not logged)"), details.join("|"));
+  assert.ok(details.includes("share link opened → NV-2021-0187"), details.join("|"));
+  assert.ok(!details.some((d) => d.includes("SECRETtoken")), "no note carries the token");
 });
 
 test("share: the cap is per scope and customer, and each insert runs in a transaction under the customer's advisory lock", async () => {
@@ -842,6 +856,27 @@ test("cookie-mode session and logout refuse a foreign or null Origin; preference
   assert.equal((await post(`${share.url}/invoices/NV-2021-0187/share`, e, { origin: "null" })).status, 403);
 });
 
+test("Fixed requires the exact Origin on every state-changing A02 portal POST: none is a 403; Vulnerable and Naive let a missing one through", async () => {
+  const creds = { username: "erik.lund", password: PEOPLE["erik.lund"]!.secret };
+  const api = await apiApp({ cookie: true });
+  assert.equal((await json(`${api.url}/api/v2/session`, creds)).status, 403, "session without Origin");
+  assert.equal((await fetch(`${api.url}/api/v2/logout`, { method: "POST" })).status, 403, "logout without Origin");
+  const prefs = await prefsApp();
+  const s = await signIn(prefs.url, "anna.berg");
+  const noOrigin = await fetch(`${prefs.url}/preferences`, { method: "POST", headers: { cookie: s, "content-type": "application/x-www-form-urlencoded" }, body: "name=x&lang=en" });
+  assert.equal(noOrigin.status, 403, "preferences without Origin");
+  const share = await shareApp();
+  const e = await signIn(share.url, "erik.lund");
+  assert.equal((await fetch(`${share.url}/invoices/NV-2021-0187/share`, { method: "POST", headers: { cookie: e } })).status, 403, "share without Origin");
+  // Vulnerable and Naive keep their behaviour: no Origin is not a browser's cross-site POST.
+  for (const mode of ["vulnerable", "naive"] as const) {
+    const { url } = await ecbApp(mode);
+    const cookie = await signIn(url, "anna.berg");
+    const r = await fetch(`${url}/preferences`, { method: "POST", headers: { cookie, "content-type": "application/x-www-form-urlencoded" }, body: "name=x&lang=en" });
+    assert.equal(r.status, 200, `${mode} without Origin`);
+  }
+});
+
 test("Try it: a token with markup in sub is shown as text, server side and in the script", async () => {
   const { url } = await apiApp();
   const forged = `${b64(JSON.stringify({ alg: "none" }))}.${b64(JSON.stringify({ sub: "<script>alert(1)</script>", role: "admin" }))}.`;
@@ -865,7 +900,7 @@ test("preferences: saving only the language keeps a non-ASCII name's bytes intac
   const { url, cipher } = await prefsApp();
   const session = await signIn(url, "anna.berg");
   const own = b64(cipher.seal(Buffer.concat([Buffer.from("v=1&user=anna.berg&lang=sv&name="), Buffer.from("Åsa Öberg", "utf8"), Buffer.from("&role=customer")])));
-  const res = await fetch(`${url}/preferences`, { method: "POST", headers: { cookie: `${session}; nordvik_prefs=${own}`, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ lang: "en" }) });
+  const res = await fetch(`${url}/preferences`, { method: "POST", headers: { cookie: `${session}; nordvik_prefs=${own}`, origin: ORIGIN, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ lang: "en" }) });
   const plain = cipher.open(Buffer.from(cookieValue(res, "nordvik_prefs")!, "base64url"))!;
   assert.equal(plain.toString("utf8"), "v=1&user=anna.berg&lang=en&name=Åsa Öberg&role=customer");
   assert.match(await res.text(), /Hello, Åsa Öberg/);
@@ -1004,8 +1039,25 @@ test("ecb: Review Focus 2 inputs open to nothing in every mode, and the pages an
   }
 });
 
+test("ecb fixed: a validly sealed cookie that says role=admin opens nothing: the role comes from the session", async () => {
+  const notes: Noted[] = [];
+  const { url, cipher } = await ecbApp("fixed", notes);
+  const session = await signIn(url, "anna.berg");
+  const own = b64(cipher.seal(annaPlain("Anna B", "admin")));
+  const cookie = `${session}; nordvik_prefs=${own}`;
+  const b = await fetch(`${url}/backoffice`, { redirect: "manual", headers: { cookie } });
+  assert.equal(b.status, 303);
+  assert.match(b.headers.get("location") ?? "", /\/preferences$/, "not the back office");
+  assert.equal(await admin(url, cookie), 303, "the back office stays closed to a customer session");
+  // The cookie still carries the name.
+  assert.match(await (await fetch(`${url}/overview`, { headers: { cookie } })).text(), /Hello, Anna B</);
+  // And an admin session is an admin whatever the cookie says.
+  const staff = await signIn(url, "admin");
+  assert.equal(await admin(url, `${staff}; nordvik_prefs=${b64(cipher.seal(Buffer.from("v=1&user=admin&lang=sv&name=Admin&role=customer")))}`), 200);
+});
+
 test("ecb: the backoffice landing sends an admin cookie to the back office, which greets by its display name", async () => {
-  for (const mode of Object.keys(ECB_MODES) as EcbMode[]) {
+  for (const mode of (Object.keys(ECB_MODES) as EcbMode[]).filter((m) => m !== "fixed")) {
     const notes: Noted[] = [];
     const { url, cipher } = await ecbApp(mode, notes);
     const session = await signIn(url, "anna.berg");
@@ -1035,7 +1087,7 @@ test("ecb: the Overview greets by the cookie's name, sign-in lands there, and th
     const res = await fetch(`${url}/login`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ customer: "anna.berg", secret: PEOPLE["anna.berg"]!.secret }) });
     assert.match(res.headers.get("location") ?? "", /overview$/, mode);
     const session = res.headers.getSetCookie().map((c) => c.split(";")[0]!).join("; ");
-    const save = await fetch(`${url}/preferences`, { method: "POST", headers: { cookie: session, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ name: "admin           xx", lang: "sv" }) });
+    const save = await fetch(`${url}/preferences`, { method: "POST", headers: { cookie: session, origin: ORIGIN, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ name: "admin           xx", lang: "sv" }) });
     const value = cookieValue(save, "nordvik_prefs")!;
     assert.equal(cipher.open(Buffer.from(value, "base64url"))!.toString("latin1"), `${ANNA_HEAD}admin           xx&role=customer`, mode);
     const kept = await (await fetch(`${url}/overview`, { headers: { cookie: `${session}; nordvik_prefs=${value}` } })).text();

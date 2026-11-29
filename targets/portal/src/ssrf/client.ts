@@ -39,7 +39,7 @@ const JOB_CALL_TIMEOUT_MS = 11_000;
 const MAX_JOB_WAITS = 16;
 let jobWaits = 0;
 
-const LOGO_TYPES =["image/png", "image/jpeg", "image/gif"] as const;
+const LOGO_TYPES = ["image/png", "image/jpeg", "image/gif"] as const;
 
 /** The worker's answer if it has the shape the contract says, else undefined. Strings are clipped, never trusted. */
 export function parseResult(v: unknown): FetchResult | undefined {

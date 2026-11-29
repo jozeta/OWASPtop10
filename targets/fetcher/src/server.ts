@@ -26,7 +26,7 @@ const MAX_CUSTOMER = 64;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const JOB_ROUTE = /^\/job\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const JOB_WAIT_MS = 10_000;
-const ROUTE =/^\/v\/([a-z0-9-]{1,64})\/([a-z]{1,16})\/fetch$/;
+const ROUTE = /^\/v\/([a-z0-9-]{1,64})\/([a-z]{1,16})\/fetch$/;
 
 const send = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).end(JSON.stringify(body));

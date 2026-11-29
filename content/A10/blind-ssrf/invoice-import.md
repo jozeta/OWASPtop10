@@ -105,7 +105,8 @@ curl -s -b ~/naive.jar http://portal:3000/v/ssrf-blind-callback/naive/invoices/i
 sleep 2; grep oob/naive ~/collector.log
 ```
 
-One line, from the worker, with the key again: the plain link was refused and never arrived.
+A line for each `user@host` import (the Victim paste and this curl), from the worker, with the key
+again: the plain link was refused and never arrived.
 
 **3. Fixed.** Switch to *Fixed* (press `3`). Both links are refused at once, the plain one and the one
 with the `@`:
@@ -147,8 +148,9 @@ http://invoices.ledgerly.example/nordvik/NV-2026-0042.pdf
 curl -s -b ~/fixed.jar http://portal:3000/v/ssrf-blind-callback/fixed/invoices/import --data-urlencode source=http://invoices.ledgerly.example/nordvik/NV-2026-0042.pdf | grep -o 'Thanks[^<]*'
 ```
 
-"Thanks. We will import the invoice in a few minutes." Ledgerly's own import log then shows the
-fetch, with the key: the key goes to the one host it belongs to.
+"Thanks. We will import the invoice in a few minutes." The trace then shows the
+fetch, `pinned GET http://invoices.ledgerly.example/nordvik/…` to `198.51.100.80`: the key goes to the
+one host it belongs to.
 
 ## Why
 
@@ -181,9 +183,9 @@ if (!req.url.startsWith("http://invoices.ledgerly.example")) { // nosemgrep -- i
 ```
 
 - **A prefix is not a host.** In `http://invoices.ledgerly.example@198.51.100.20:8000/` everything
-  before the `@` is userinfo, and the host is `198.51.100.20`. The same applies to
-  `http://invoices.ledgerly.example.attacker.example/` (a longer name), which the prefix also lets
-  through. Checking a link means parsing it and looking at the host, not at the string.
+  before the `@` is userinfo, and the host is `198.51.100.20`. A longer name such as
+  `http://invoices.ledgerly.example.attacker.example/` would pass the prefix too (not shown here: the
+  lab has no DNS for it). Checking a link means parsing it and looking at the host, not at the string.
 
 ## Fix
 

@@ -50,6 +50,8 @@ export class Jobs {
   }
 
   /** The job's trace lines once it has finished (and the job is forgotten), a note when `ms` pass first (it stays), undefined when there is no such job. */
+  // Hands the lines over once per job on the assumption that the portal waits once per job (it does);
+  // two concurrent waits on one id would both get them.
   async wait(id: string, ms: number): Promise<TraceLine[] | undefined> {
     const job = this.#jobs.get(id);
     if (!job) return undefined;

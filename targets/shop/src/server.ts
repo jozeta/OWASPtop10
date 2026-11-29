@@ -15,8 +15,12 @@ const trace = createTracer({ service: "shop", endpoint: process.env["TRACE_ENDPO
 const db = await connectWithRetry(process.env);
 const { club } = await connectMongo(process.env);
 // A02: each hashing mode stores the demo passwords its own way. The shop listens (so healthz answers)
-// only once that is done.
-await seedPasswordStore(db, PASSWORD_SCHEMES);
+// only once that is done; a mode that fails to seed is reported and skipped.
+await seedPasswordStore(db, PASSWORD_SCHEMES, (variant, mode, err) => {
+  const detail = `password store for ${variant}/${mode} not seeded: ${(err as Error).message}`;
+  console.error(detail);
+  trace({ variant, mode, kind: "note", detail });
+});
 
 const app = express();
 app.disable("x-powered-by");

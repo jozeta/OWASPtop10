@@ -14,17 +14,27 @@ const text = (value: unknown, what: string): string => {
   return value;
 };
 
-/** Records a grant of `points` (a whole number) to `member` within `scope`. */
+/** One grant is at most this many points, and a member gets at most this many grants per scope. */
+export const MAX_GRANT_POINTS = 1_000_000;
+export const MAX_GRANTS_PER_MEMBER = 100;
+
+/** Records a grant of `points` (a whole number, 1 to MAX_GRANT_POINTS) to `member` within `scope`. */
 export async function grantPoints(club: Collection<Member>, scope: string, member: string, points: number, reason: string): Promise<void> {
-  if (!Number.isSafeInteger(points)) throw new TypeError("points must be a whole number");
-  await club.db.collection("points_grants").insertOne({ scope: text(scope, "scope"), member: text(member, "member"), points, reason: String(reason), at: new Date() });
+  if (!Number.isSafeInteger(points) || points < 1 || points > MAX_GRANT_POINTS) throw new RangeError(`points must be a whole number from 1 to ${MAX_GRANT_POINTS}`);
+  const where = { scope: text(scope, "scope"), member: text(member, "member") };
+  const grants = club.db.collection("points_grants");
+  if ((await grants.countDocuments(where, { limit: MAX_GRANTS_PER_MEMBER })) >= MAX_GRANTS_PER_MEMBER) throw new RangeError("too many grants for this member");
+  await grants.insertOne({ ...where, points, reason: String(reason).slice(0, 200), at: new Date() });
 }
 
 /** The member's base points plus the scope's grants, and the tier they make. Unknown members have none. */
 export async function pointsOf(club: Collection<Member>, scope: string, member: string): Promise<{ points: number; tier: ClubTier }> {
   const name = text(member, "member");
   const base = (await club.findOne({ member: name }))?.points ?? 0;
-  const grants = await club.db.collection("points_grants").find({ scope: text(scope, "scope"), member: name }).toArray();
-  const points = grants.reduce((sum, g) => sum + (typeof g["points"] === "number" ? g["points"] : 0), base);
+  const [sum] = await club.db
+    .collection("points_grants")
+    .aggregate<{ total: number }>([{ $match: { scope: text(scope, "scope"), member: name } }, { $group: { _id: null, total: { $sum: "$points" } } }])
+    .toArray();
+  const points = base + (sum?.total ?? 0);
   return { points, tier: tierOf(points) };
 }

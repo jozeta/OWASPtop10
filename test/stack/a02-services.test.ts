@@ -319,10 +319,18 @@ test("the victim's request to portal.nordvik.example through the proxy is relaye
 
 // --- The shop's A02 plumbing (Task 4): the password store and the Club ledger ---
 
-test("the password_store table exists and holds no rows for an unknown scope", async () => {
-  const columns = (await shopSql("SELECT column_name, column_type, column_key FROM information_schema.columns WHERE table_schema = database() AND table_name = 'password_store' ORDER BY ordinal_position")).trim().split("\n");
+test("the password_store table exists in nordvik_a02 and holds no rows for an unknown scope", async () => {
+  const columns = (await shopSql("SELECT column_name, column_type, column_key FROM information_schema.columns WHERE table_schema = 'nordvik_a02' AND table_name = 'password_store' ORDER BY ordinal_position")).trim().split("\n");
   assert.deepEqual(columns, ["scope\tvarchar(64)\tPRI", "username\tvarchar(64)\tPRI", "password_hash\tvarchar(255)"]);
-  assert.equal((await shopSql("SELECT COUNT(*) FROM password_store WHERE scope = 'no-such-variant/no-such-mode'")).trim(), "0");
+  assert.equal((await shopSql("SELECT COUNT(*) FROM nordvik_a02.password_store WHERE scope = 'no-such-variant/no-such-mode'")).trim(), "0");
+  assert.equal((await shopSql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'nordvik' AND table_name = 'password_store'")).trim(), "0", "not in the A03 schema");
+});
+
+test("the shop's database user has only SELECT, INSERT and DELETE on nordvik_a02", async () => {
+  const grants = await shopSql("SHOW GRANTS FOR 'shop'@'%'");
+  const a02 = grants.split("\n").filter((l) => l.includes("nordvik_a02"));
+  assert.equal(a02.length, 1, grants);
+  assert.match(a02[0]!, /^GRANT SELECT, INSERT, DELETE ON `nordvik_a02`\.\* TO `shop`@`%`$/);
 });
 
 test("resetA02Shop deletes every points grant and leaves the members alone", async () => {

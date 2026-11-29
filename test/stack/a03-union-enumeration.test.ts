@@ -52,8 +52,9 @@ test("vulnerable: UNION walks version, databases, tables, columns, hashes", asyn
   const dbs = rows((await search("vulnerable", DATABASES)).text).map((r) => r[0]);
   assert.ok(dbs.includes("nordvik") && dbs.includes("information_schema"), dbs.join());
 
-  // Seven tables since A02 added password_store: the list runs over two pages of six.
-  const tables = [...rows((await search("vulnerable", TABLES)).text), ...rows((await search("vulnerable", TABLES, "2")).text)].map((r) => r[0]);
+  const tables = rows((await search("vulnerable", TABLES)).text).map((r) => r[0]);
+  // The lesson's list is exactly these six on one page; A02's tables live in nordvik_a02, so a new table here is a deliberate change.
+  assert.deepEqual([...tables].sort(), ["categories", "orders", "products", "reviews", "support_messages", "users"]);
   for (const t of ["categories", "orders", "products", "users"]) assert.ok(tables.includes(t), `${t} in ${tables.join()}`);
 
   const cols = new Map(rows((await search("vulnerable", COLUMNS)).text).map((r) => [r[0], r[1]]));

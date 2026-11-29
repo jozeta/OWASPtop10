@@ -23,12 +23,17 @@ INSERT INTO users (username, email, password_hash, role) VALUES
 
 -- A02 (R4): one row per account for each hashing lesson's mode, scope = '<variant>/<mode>'. The shop
 -- fills it at start with the mode's own hash (targets/shop/src/a02/password-store.ts); a Reset re-fills it.
-CREATE TABLE IF NOT EXISTS password_store (
+-- It lives in its own schema so the A03 lessons' table listings (database() = nordvik) stay as they are.
+-- This script runs as root; the shop user gets only what the store needs there. SELECT is also what the
+-- A03 UNION search uses to read it (the hashing lessons' leak, R5).
+CREATE DATABASE IF NOT EXISTS nordvik_a02;
+CREATE TABLE IF NOT EXISTS nordvik_a02.password_store (
   scope VARCHAR(64) NOT NULL,
   username VARCHAR(64) NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
   PRIMARY KEY (scope, username)
 );
+GRANT SELECT, INSERT, DELETE ON nordvik_a02.* TO 'shop'@'%';
 
 CREATE TABLE IF NOT EXISTS categories (
   id INT PRIMARY KEY,

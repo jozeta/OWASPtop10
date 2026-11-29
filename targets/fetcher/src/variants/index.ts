@@ -27,6 +27,10 @@ import { fixed as fileReadFixed } from "./ssrf-file-read/fixed.ts";
 import { naive as fileReadNaive } from "./ssrf-file-read/naive.ts";
 import { vulnerable as fileReadVulnerable } from "./ssrf-file-read/vulnerable.ts";
 
+import { fixed as gopherRedisFixed } from "./ssrf-gopher-redis/fixed.ts";
+import { naive as gopherRedisNaive } from "./ssrf-gopher-redis/naive.ts";
+import { vulnerable as gopherRedisVulnerable } from "./ssrf-gopher-redis/vulnerable.ts";
+
 export const VARIANTS: Registry = {
   "ssrf-link-preview": { vulnerable: linkPreviewVulnerable, naive: linkPreviewNaive, fixed: linkPreviewFixed },
   "ssrf-cloud-metadata": { vulnerable: cloudMetadataVulnerable, naive: cloudMetadataNaive, fixed: cloudMetadataFixed },
@@ -35,4 +39,5 @@ export const VARIANTS: Registry = {
   "ssrf-ip-encoding": { vulnerable: ipEncodingVulnerable, naive: ipEncodingNaive, fixed: ipEncodingFixed },
   "ssrf-redirect": { vulnerable: redirectVulnerable, naive: redirectNaive, fixed: redirectFixed },
   "ssrf-file-read": { vulnerable: fileReadVulnerable, naive: fileReadNaive, fixed: fileReadFixed },
+  "ssrf-gopher-redis": { vulnerable: gopherRedisVulnerable, naive: gopherRedisNaive, fixed: gopherRedisFixed },
 };

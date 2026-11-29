@@ -4,6 +4,15 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A10 eighth lesson: `ssrf-gopher-redis`** (`content/A10/protocol-smuggling/gopher-redis.md`). The webhook test
+  hands the endpoint to curl with every protocol on and now shows the first 2 KB of the answer, so
+  `gopher://cache.nordvik.internal:6379/_...` sends Redis commands (`SCAN`, `GET ops:deploy-token`, and a `SET` of
+  the portal's service notice, which its real sign-in page then shows, escaped, to every customer). Naive refuses a
+  lower-case scheme list, and `GOPHER://` passes; fixed is the shared allowlist fetch, which refuses both before any
+  I/O. Redis's ACL (no `CONFIG`, `MODULE`, `REPLICAOF`, `SAVE`, scripting) is unchanged: the lesson names what an
+  unhardened Redis allows in prose only, and a stack test proves `CONFIG SET dir` answers `-NOPERM`. The portal's
+  webhook page says "answered without an HTTP status" for a non-HTTP answer, and the service-notice banner is more
+  compact so the sign-in page still fits the Victim pane.
 - **A10 seventh lesson: `ssrf-file-read`** (`content/A10/local-files/file-scheme.md`). The logo import hands the
   link to curl, which speaks `file://`: `file:///etc/passwd` and `file:///proc/self/environ` (the worker's
   environment, with the fake Ledgerly API key) appear on the logo page. Naive requires the link to end in an

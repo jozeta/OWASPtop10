@@ -56,6 +56,12 @@ test("the webhook page: Delivered with status, address and time, the body in a p
   assert.match(noIp, /Test event delivered \(HTTP 200\)\./);
   assert.doesNotMatch(noIp, /12 ms|Delivered:/, "without the address the page says nothing about timing");
   assert.doesNotMatch(noIp, /<pre/);
+  // A delivery over another protocol (gopher) has no HTTP status: the page says what answered, never "HTTP 0".
+  const other = webhookPage(NAV, { result: { kind: "webhook", delivered: { status: 0, ms: 4, remoteIp: "10.69.0.21 port 6379", body: "$26\r\n<b>x</b>\r\n" }, trace: [] } });
+  assert.match(other, /Delivered: answered without an HTTP status, from 10\.69\.0\.21 port 6379 in 4 ms/);
+  assert.doesNotMatch(other, /HTTP 0/);
+  assert.match(other, /<pre[^>]*>[^<]*&lt;b&gt;x&lt;\/b&gt;/);
+  noMarkup(other);
   const failed = webhookPage(NAV, { result: { kind: "webhook", failed: { error: HOSTILE }, trace: [] } });
   assert.match(failed, /Could not deliver: /);
   assert.match(failed, ESCAPED_IMG);

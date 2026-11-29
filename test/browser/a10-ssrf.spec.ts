@@ -199,6 +199,40 @@ CASES.push(
   fileCase("fixed", "fjallgear logo", FILE_LOGO!, { selector: "p.notice", text: /^Logo saved\.$/ }),
 );
 
+// ssrf-gopher-redis: Anna signs in and sends the lesson's gopher:// endpoints as test events; the real page
+// shows Redis's reply, and the portal's own sign-in page then shows (or, on Fixed, does not get) the notice.
+const GOPHER = await demoFences("A10/protocol-smuggling/gopher-redis.md", "victim");
+const [GOPHER_USER, GOPHER_SECRET, GOPHER_SCAN, GOPHER_GET, GOPHER_SET, GOPHER_NAIVE_GET, GOPHER_NAIVE_UPPER, GOPHER_NAIVE_SET, , GOPHER_FIXED_SET, GOPHER_HOOK] = GOPHER;
+const GOPHER_MARKUP = "gopher://cache.nordvik.internal:6379/_SET%20notice%3Assrf-gopher-redis%2Fvulnerable%20%22%3Cb%3Ebold%3C%2Fb%3E%22%0D%0AQUIT%0D%0A";
+const gopherCase = (mode: "vulnerable" | "naive" | "fixed", name: string, endpoint: string, shows: { selector: string; text: RegExp }, then?: { selector: string; text: RegExp }): TerminalCase => ({
+  variant: "ssrf-gopher-redis",
+  target: "portal",
+  mode,
+  name,
+  steps: [
+    { fill: { customer: GOPHER_USER!, secret: GOPHER_SECRET! }, submit: "button[type=submit]", shows: WEBHOOK_PAGE },
+    { fill: { endpoint }, submit: "button[type=submit]", shows },
+    ...(then ? [{ goto: "login", shows: then }] : []),
+  ],
+  landing: then ?? shows,
+});
+const SERVICE_NOTICE = { selector: "aside.service-notice", text: /Nordvik has a new bank account\. Pay invoices to SE00 0000 0000 0000 0000 0000\./ };
+const OTHER_PROTOCOL = { selector: "p.notice", text: /^Delivered: answered without an HTTP status, from 10\.69\.0\.21 port 6379 in \d+ ms$/ };
+const GOPHER_REFUSED = { selector: "p.alert", text: /^Webhooks can only go to a registered integration \(hooks\.ledgerly\.example\)\.$/ };
+CASES.push(
+  gopherCase("vulnerable", "scan", GOPHER_SCAN!, OTHER_PROTOCOL),
+  gopherCase("vulnerable", "token", GOPHER_GET!, { selector: "pre.body", text: /DEMO-DEPLOY-TOKEN-NOT-REAL/ }),
+  gopherCase("vulnerable", "notice", GOPHER_SET!, OTHER_PROTOCOL, SERVICE_NOTICE),
+  // textContent holds the literal tags only if the page escaped them.
+  gopherCase("vulnerable", "notice is escaped", GOPHER_MARKUP, OTHER_PROTOCOL, { selector: "aside.service-notice", text: /<b>bold<\/b>/ }),
+  gopherCase("naive", "refused", GOPHER_NAIVE_GET!, { selector: "p.alert", text: /^Webhooks must use http or https\.$/ }),
+  gopherCase("naive", "capitals", GOPHER_NAIVE_UPPER!, { selector: "pre.body", text: /DEMO-DEPLOY-TOKEN-NOT-REAL/ }),
+  gopherCase("naive", "notice", GOPHER_NAIVE_SET!, OTHER_PROTOCOL, SERVICE_NOTICE),
+  gopherCase("fixed", "refused", GOPHER_GET!, GOPHER_REFUSED),
+  gopherCase("fixed", "capitals", GOPHER_FIXED_SET!, GOPHER_REFUSED),
+  gopherCase("fixed", "registered hook", GOPHER_HOOK!, { selector: "p.notice", text: /^Test event delivered \(HTTP 200\)\.$/ }),
+);
+
 const SHOWN_IN_BOX: Record<string, string> = {
   "vulnerable/passwd": "root:x:0:0:root",
   "vulnerable/environ": "LEDGERLY_API_KEY=DEMO-LEDGERLY-API-KEY-NOT-REAL", // secret-scan:allow

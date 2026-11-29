@@ -539,6 +539,12 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   safe-fetch.ts now drops a request's headers and body on a redirect to another origin (even an allowed one).
 #   jobs.ts keeps the worker's fetch trace lines for the portal to collect after its blind page has gone out
 #   (64 jobs, 60 s, handed over once, only to the portal).
+# - variants/ssrf-gopher-redis/{vulnerable,naive}.ts (A10, CWE-918) are vulnerable on purpose: Vulnerable hands the
+#   webhook endpoint to curl with every protocol on and shows the first 2 KB of the answer, so gopher:// talks to the
+#   internal Redis (SCAN, GET, and a SET of the portal's service notice); Naive refuses a case-sensitive list of lower-case
+#   schemes, which GOPHER:// passes. Flawed lines carry a bare "nosemgrep -- intentional demo vulnerability". fixed.ts
+#   is ordinary scanned code (safe-fetch.ts, HTTP only, one host name). Redis keeps its ACL (-@dangerous -@scripting):
+#   no CONFIG, MODULE, REPLICAOF, SAVE or Lua, so nothing here writes a file or runs code; a stack test proves it.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

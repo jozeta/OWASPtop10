@@ -74,7 +74,8 @@ export function parseResult(v: unknown): FetchResult | undefined {
         if (!isObject(delivered)) return undefined;
         const status = count(delivered["status"]);
         const ms = delivered["ms"] === undefined ? undefined : count(delivered["ms"]);
-        if (status === undefined || status < 100 || status > 599 || (delivered["ms"] !== undefined && ms === undefined)) return undefined;
+        // 0: the other side did not speak HTTP (a gopher:// answer).
+        if (status === undefined || (status !== 0 && (status < 100 || status > 599)) || (delivered["ms"] !== undefined && ms === undefined)) return undefined;
         const remoteIp = delivered["remoteIp"] === undefined ? undefined : text(delivered["remoteIp"], 64);
         const body = delivered["body"] === undefined ? undefined : text(delivered["body"], SHOWN_TEXT);
         if ((delivered["remoteIp"] !== undefined && remoteIp === undefined) || (delivered["body"] !== undefined && body === undefined)) return undefined;

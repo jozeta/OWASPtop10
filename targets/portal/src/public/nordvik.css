@@ -123,7 +123,10 @@ textarea { min-height: 3.4rem; resize: none; }
   .stack-form.wide textarea { min-height: 2.8rem; }
 }
 .link-card .host { font-size: .75rem; color: var(--muted); text-transform: lowercase; }
-.service-notice { padding: .3rem 1rem; background: #fff6df; color: #5c4300; border-bottom: 1px solid #eadcae; font-size: .85rem; }
+.service-notice { padding: .15rem 1rem; background: #fff6df; color: #5c4300; border-bottom: 1px solid #eadcae; font-size: .8rem; line-height: 1.25; }
+/* The banner takes a line of the frame, so the page below it gives back as much: a smaller bar and less padding. */
+body:has(.service-notice) .bar { min-height: 2.6rem; }
+.service-notice + main { padding-top: .3rem; padding-bottom: .3rem; }
 .logo-row { margin: .4rem 0 0; }
 img.logo { max-height: 3.2rem; max-width: 12rem; border: 1px solid var(--line); border-radius: .4rem; padding: .2rem; }
 pre.body { margin: .3rem 0 0; padding: .3rem .6rem; max-height: 7rem; overflow: auto; background: var(--soft); border-radius: .4rem; font-size: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }

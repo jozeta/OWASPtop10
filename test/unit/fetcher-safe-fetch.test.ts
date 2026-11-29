@@ -293,6 +293,35 @@ test("a refusal says which request it was: 1 for the first URL, 2 and up for a r
   assert.equal(viaDns.kind === "refused" && viaDns.hop, 2);
   const over = await run("http://www.fjallgear.example/", rig((n) => (n <= 4 ? redirect(`/hop${n}`) : page())));
   assert.equal(over.kind === "refused" && over.hop, 5);
+  assert.equal(over.kind === "refused" && over.cause, "too-many-redirects");
   const bad = await run("http://www.fjallgear.example/", rig(() => redirect("http://[bad/")));
   assert.equal(bad.kind === "refused" && bad.hop, 2);
+  assert.equal(bad.kind === "refused" && bad.cause, "bad-location");
+});
+
+test("a fetch abandoned while queued for a slot never connects afterwards", async () => {
+  const { createServer } = await import("node:http");
+  const { slots } = await import("../../targets/fetcher/src/curl.ts");
+  const { getPinned, unsafePinForTests } = await import("../../targets/fetcher/src/guard.ts");
+  let hits = 0;
+  const server = createServer((_req, res) => {
+    hits++;
+    res.end("hi");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as { port: number }).port;
+  const busy = Array.from({ length: 4 }, () => slots.run(() => new Promise<void>((resolve) => setTimeout(resolve, 600))));
+  try {
+    const res = await safeFetch(new URL("http://www.fjallgear.example/"), { ...POLICY, timeoutMs: 200 }, {
+      resolve: async () => unsafePinForTests("127.0.0.1"),
+      get: (_url, pin, opts) => getPinned(new URL(`http://127.0.0.1:${port}/`), pin, opts),
+    });
+    assert.equal(res.kind === "failed" && res.error, "timeout");
+    assert.equal(slots.queued, 0, "the abandoned request left the queue");
+    await Promise.all(busy);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(hits, 0, "no connection after the slot was freed");
+  } finally {
+    server.close();
+  }
 });

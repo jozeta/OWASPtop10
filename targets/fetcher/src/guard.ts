@@ -7,7 +7,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import { request as httpRequest } from "node:http";
 import type { ClientRequest, IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
-import { slots } from "./curl.ts";
+import { AbandonedError, slots } from "./curl.ts";
 
 // R7, IPv4. Each range with the reason a refusal names. 198.51.100.0/24 (TEST-NET-2) is the lab's
 // stand-in internet and stays open; the other two documentation ranges hold nothing here and are
@@ -156,6 +156,8 @@ export interface PinnedOptions {
   method?: "GET" | "POST";
   headers?: Record<string, string>;
   body?: string;
+  /** Aborts the wait for a worker slot: a request that gave up while queued never connects (answer: timeout). */
+  signal?: AbortSignal;
 }
 
 /**
@@ -169,7 +171,12 @@ export async function getPinned(url: URL, pin: Pin, opts: PinnedOptions): Promis
   // A literal address connects without any lookup, so it has to be the pin itself.
   if (!issued.has(pin)) throw new TypeError("getPinned: the pin was not issued by resolveChecked");
   if (isIP(host) && host !== pin.address) throw new TypeError(`getPinned: ${host} is not the pinned ${pin.address}`);
-  return slots.run(() => pinnedRequest(url, host, pin, opts));
+  try {
+    return await slots.run(() => pinnedRequest(url, host, pin, opts), opts.signal);
+  } catch (err) {
+    if (err instanceof AbandonedError) return { error: "timeout" };
+    throw err;
+  }
 }
 
 function pinnedRequest(url: URL, host: string, pin: Pin, opts: PinnedOptions): Promise<PinnedResponse> {

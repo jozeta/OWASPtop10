@@ -22,6 +22,7 @@ const KEY = "DEMO-ACCESS-KEY-NOT-REAL"; // secret-scan:allow
 const NOT_PUBLIC = "That address is not on the public internet.";
 const ALLOWLIST_REFUSAL = "We show previews for links to www.fjallgear.example and www.ledgerly.example.";
 const REDIRECT_REFUSAL = "That link redirects to an address we do not preview.";
+const TOO_MANY_REDIRECTS = "That link redirects too many times.";
 const MODES = ["vulnerable", "naive", "fixed"] as const;
 type Mode = (typeof MODES)[number];
 
@@ -179,7 +180,7 @@ test("fixed: four redirects are refused (three are followed), whatever they lead
   assert.ok((card(three) ?? "").startsWith("Ledgerly"), three.text.slice(0, 400));
   for (const target of [LEDGERLY, CREDS]) {
     const four = await preview("fixed", chain(target, 4));
-    assert.ok(four.text.includes(REDIRECT_REFUSAL), `${target}: ${four.text.slice(0, 400)}`);
+    assert.ok(four.text.includes(TOO_MANY_REDIRECTS) && !four.text.includes(REDIRECT_REFUSAL), `${target}: ${four.text.slice(0, 400)}`);
     assert.ok(!hasCard(four) && !four.text.includes(KEY), target);
   }
   assert.equal(await standInCount("metadata"), before.metadata);

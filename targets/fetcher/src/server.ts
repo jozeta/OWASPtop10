@@ -118,6 +118,11 @@ export function createFetcher({ registry, clients }: { registry: Registry; clien
   });
 }
 
+/** Why the worker may not start without Nordvik's Ledgerly API key, or null: the import modes send it as a Bearer token. */
+export function requireLedgerlyKey(env: Record<string, string | undefined>): string | null {
+  return (env["LEDGERLY_API_KEY"] ?? "").trim() === "" ? "LEDGERLY_API_KEY must be set" : null;
+}
+
 function fail(message: string): never {
   console.error(`fetcher: ${message}; refusing to start.`);
   process.exit(1);
@@ -126,6 +131,8 @@ function fail(message: string): never {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const listen = /^(\d{1,3}(?:\.\d{1,3}){3}):(\d+)$/.exec(process.env["FETCHER_LISTEN"] ?? "");
   if (!listen || !isIPv4(listen[1]!) || listen[1] === "0.0.0.0" || listen[1]!.startsWith("127.")) fail("FETCHER_LISTEN must be <specific IPv4 address>:<port>");
+  const keyProblem = requireLedgerlyKey(process.env);
+  if (keyProblem) fail(keyProblem);
   const clients = new Set((process.env["FETCHER_CLIENTS"] ?? "").split(",").map((s) => s.trim()).filter(Boolean));
   if (!clients.size || [...clients].some((c) => !isIPv4(c))) fail("FETCHER_CLIENTS must be a comma-separated list of IPv4 addresses");
   const api = createFetcher({ registry: VARIANTS, clients });

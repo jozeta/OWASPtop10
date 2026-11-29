@@ -12,6 +12,14 @@ export class BusyError extends Error {
   }
 }
 
+/** Thrown by `Slots.run` when its signal aborted before the job started: the job never ran. */
+export class AbandonedError extends Error {
+  constructor() {
+    super("abandoned");
+    this.name = "AbandonedError";
+  }
+}
+
 /** At most `max` jobs at once, at most `maxQueued` waiting; past that `run` rejects with BusyError. */
 export class Slots {
   readonly #max: number;
@@ -25,12 +33,31 @@ export class Slots {
   get queued(): number {
     return this.#waiting.length;
   }
-  async run<T>(job: () => Promise<T>): Promise<T> {
+  /**
+   * Runs `job` in a slot. When `signal` aborts while the job is still queued, it leaves the queue and
+   * `run` rejects with AbandonedError: the job never starts (a caller that gave up must not connect later).
+   */
+  async run<T>(job: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (signal?.aborted) throw new AbandonedError();
     if (this.#active >= this.#max) {
       if (this.#waiting.length >= this.#maxQueued) throw new BusyError();
-      await new Promise<void>((resolve) => this.#waiting.push(resolve));
+      await new Promise<void>((resolve, reject) => {
+        const wake = () => {
+          signal?.removeEventListener("abort", leave);
+          resolve();
+        };
+        const leave = () => {
+          const i = this.#waiting.indexOf(wake);
+          if (i >= 0) this.#waiting.splice(i, 1);
+          reject(new AbandonedError());
+        };
+        this.#waiting.push(wake);
+        signal?.addEventListener("abort", leave, { once: true });
+      });
     } else this.#active++;
     try {
+      // Granted a slot at the moment the signal fired: hand it on without starting.
+      if (signal?.aborted) throw new AbandonedError();
       return await job();
     } finally {
       // Hand the slot straight to the next waiter, or give it back.

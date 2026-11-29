@@ -175,3 +175,11 @@ test("the status page shows the worker's configuration, at /internal/status only
     server.close();
   }
 });
+
+test("the Ledgerly key is required at start-up", async () => {
+  const { requireLedgerlyKey } = await import("../../targets/fetcher/src/server.ts");
+  assert.equal(requireLedgerlyKey({ LEDGERLY_API_KEY: "DEMO-LEDGERLY-API-KEY-NOT-REAL" }), null); // secret-scan:allow
+  for (const env of [{}, { LEDGERLY_API_KEY: "" }, { LEDGERLY_API_KEY: "   " }]) {
+    assert.match(requireLedgerlyKey(env) ?? "", /LEDGERLY_API_KEY/);
+  }
+});

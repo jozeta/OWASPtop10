@@ -1,5 +1,6 @@
 // The worker's own status page, for its operators: on 127.0.0.1:4001 inside the container only, so
-// nothing on any network reaches it. A Vulnerable mode that fetches http://127.0.0.1:4001/ reads it.
+// nothing on any network reaches it. A Vulnerable mode that fetches http://127.0.0.1:4001/internal/status
+// (that exact path; any other path answers 404) reads it.
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { slots } from "./curl.ts";

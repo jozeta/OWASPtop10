@@ -11,6 +11,8 @@ import type { FetchHandler } from "../../types.ts";
 const HOSTS = ["www.fjallgear.example", "www.ledgerly.example"];
 const REFUSED = "We show previews for links to www.fjallgear.example and www.ledgerly.example.";
 const REDIRECT_REFUSED = "That link redirects to an address we do not preview.";
+const TOO_MANY = "That link redirects too many times.";
+const BAD_LOCATION = "That link redirects somewhere we cannot preview.";
 
 export const fixed: FetchHandler = async ({ url }) => {
   let start: URL;
@@ -20,6 +22,8 @@ export const fixed: FetchHandler = async ({ url }) => {
     return { kind: "refused", message: REFUSED, trace: [{ kind: "note", detail: "fixed: the link is not a URL → refused" }] };
   }
   const result = await safeFetch(start, { hosts: HOSTS, maxBytes: 64 * 1024 });
+  // Refusals that are not about an address have their own text: too many redirects, a Location that is no URL.
+  if (result.kind === "refused" && result.cause) return { kind: "refused", message: result.cause === "too-many-redirects" ? TOO_MANY : BAD_LOCATION, trace: result.trace };
   if (result.kind === "refused") return { kind: "refused", message: result.hop > 1 ? REDIRECT_REFUSED : REFUSED, trace: result.trace };
   if (result.kind === "failed") return { kind: "refused", message: "That link could not be previewed.", trace: result.trace };
   const host = result.url.host;

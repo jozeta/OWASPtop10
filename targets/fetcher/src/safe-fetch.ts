@@ -36,8 +36,11 @@ export interface SafeFetchDeps {
 
 export type SafeFetchResult =
   | { kind: "ok"; url: URL; address: string; response: { status: number; headers: Record<string, string>; body: Buffer }; ms: number; trace: TraceLine[] }
-  /** `hop` is the request that was refused: 1 is the URL the caller gave, 2 and up a redirect Location. */
-  | { kind: "refused"; hop: number; trace: TraceLine[] }
+  /**
+   * `hop` is the request that was refused: 1 is the URL the caller gave, 2 and up a redirect Location.
+   * `cause` is set for the two refusals that are not about a host: more redirects than the cap, a Location that is no URL.
+   */
+  | { kind: "refused"; hop: number; cause?: "too-many-redirects" | "bad-location"; trace: TraceLine[] }
   | { kind: "failed"; error: "timeout" | "too-large" | "connect"; trace: TraceLine[] };
 
 /** A URL or header value as it goes into a trace line: no control characters, at most 120 characters. */
@@ -99,13 +102,17 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
     const t0 = Date.now();
     // getPinned arms its own timer only once it has a slot, so the wait for a slot is bounded here too:
     // one budget covers queue, connect and transfer.
+    const abandon = new AbortController();
     const answer = await within(remaining, get(url, pin, {
+      signal: abandon.signal,
       timeoutMs: remaining,
       maxBytes: policy.maxBytes,
       method: request.method,
       ...(request.body === undefined ? {} : { body: request.body }),
       headers: { "user-agent": "nordvik-fetch-worker", accept: "text/html,*/*;q=0.5", ...request.headers },
     }));
+    // Out of time while still queued for a slot: leave the queue, so the request never connects later.
+    if (answer === "timeout") abandon.abort();
     const res: PinnedResponse = answer === "timeout" ? { error: "timeout" } : answer;
     if ("error" in res) {
       trace.push({ kind: "fetch", detail: `pinned ${request.method} ${show(url.href)} → ${pin.address} → ${res.error}, ${Date.now() - t0} ms` });
@@ -117,7 +124,7 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
     }
     if (hop > maxHops) {
       note(`hop ${hop + 1} Location ${show(res.location)} → refused (more than ${maxHops} redirects)`);
-      return { kind: "refused", hop: hop + 1, trace };
+      return { kind: "refused", hop: hop + 1, cause: "too-many-redirects", trace };
     }
     // 301, 302 and 303 turn a POST into a GET without its body (what every client does); 307 and 308 repeat it.
     if (request.method === "POST" && ![307, 308].includes(res.status)) request = { method: "GET" };
@@ -126,7 +133,7 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
       next = new URL(res.location, url);
     } catch {
       note(`hop ${hop + 1} Location ${show(res.location)} → refused (not a URL)`);
-      return { kind: "refused", hop: hop + 1, trace };
+      return { kind: "refused", hop: hop + 1, cause: "bad-location", trace };
     }
     // Whatever the caller attached (an API key, a cookie, the event body) belongs to the origin it was
     // meant for: another origin, even another allowlisted one, gets a plain GET, and so does every later hop.

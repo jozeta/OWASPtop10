@@ -14,12 +14,16 @@ import { vulnerable as ecbVulnerable } from "../variants/ecb-prefs-cookie/vulner
 import { fixed as jwtNoneFixed } from "../variants/jwt-alg-none/fixed.ts";
 import { naive as jwtNoneNaive } from "../variants/jwt-alg-none/naive.ts";
 import { vulnerable as jwtNoneVulnerable } from "../variants/jwt-alg-none/vulnerable.ts";
+import { fixed as jwtSecretFixed } from "../variants/jwt-weak-secret/fixed.ts";
+import { naive as jwtSecretNaive } from "../variants/jwt-weak-secret/naive.ts";
+import { vulnerable as jwtSecretVulnerable } from "../variants/jwt-weak-secret/vulnerable.ts";
 import type { ModeFactory } from "../variants/index.ts";
 
 export const A02_VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "cleartext-login": { vulnerable: cleartextVulnerable, naive: cleartextNaive, fixed: cleartextFixed },
   "ecb-prefs-cookie": { vulnerable: ecbVulnerable, naive: ecbNaive, fixed: ecbFixed },
   "jwt-alg-none": { vulnerable: jwtNoneVulnerable, naive: jwtNoneNaive, fixed: jwtNoneFixed },
+  "jwt-weak-secret": { vulnerable: jwtSecretVulnerable, naive: jwtSecretNaive, fixed: jwtSecretFixed },
 };
 
 /**

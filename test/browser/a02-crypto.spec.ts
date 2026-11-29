@@ -61,6 +61,22 @@ const JWT_CASES: Array<{ name: string; mode: "vulnerable" | "naive" | "fixed"; r
   { name: "naive None reads Erik's invoices", mode: "naive", run: 2, steps: [jwtLand("naive", 2, "None"), { ...GET_INVOICES, shows: ERIKS }], landing: ERIKS },
   { name: "fixed None is refused, then Anna's own token works", mode: "fixed", run: 3, steps: [jwtLand("fixed", 3, "None"), { ...GET_INVOICES, shows: REFUSED }, JWT_ANNA, { ...GET_INVOICES, shows: ANNAS }], landing: ANNAS },
 ];
+// jwt-weak-secret: the same console. Each case replays the part's own terminal fences (Anna's token into $T, then the
+// forged one stashed), and the attacker's page lands it. Terminal fences: 0-2 Vulnerable (token, John, sign), 3-6 Naive
+// (token, old secret, John, new secret), 7-8 Fixed (token, sign); attacker-web fences 0 to 3 in the same order.
+const WS = "A02/jwt/weak-secret.md";
+const [WS_USER, WS_SECRET] = await demoFences(WS, "victim");
+const WS_FENCES = await demoFences(WS);
+const wsLand = (mode: string, fence: number): Step => ({ openAttacker: fence, address: `${ORIGINS.portal}/v/jwt-weak-secret/${mode}/api`, shows: { selector: "#jwt-header", text: /"alg": "(HS|ES)256"/ } });
+const GET_CUSTOMERS = { submit: "#get-customers" };
+const CUSTOMER_TABLE = { selector: "#result", text: /erik\.lund@nordvik\.example/ };
+const ADMINS_ONLY = { selector: "#result", text: /"error": "admins only"/ };
+const WS_CASES: Array<{ name: string; mode: "vulnerable" | "naive" | "fixed"; run: number[]; steps: Step[]; landing: { selector: string; text: RegExp } }> = [
+  { name: "vulnerable admin token lists the customers", mode: "vulnerable", run: [0, 2], steps: [wsLand("vulnerable", 0), { shows: { selector: "#jwt-claims", text: /"sub": "anna\.berg"[\s\S]*"role": "admin"/ } }, { ...GET_CUSTOMERS, shows: CUSTOMER_TABLE }], landing: CUSTOMER_TABLE },
+  { name: "naive nordvik2021 token is refused", mode: "naive", run: [3, 4], steps: [wsLand("naive", 1), { ...GET_CUSTOMERS, shows: REFUSED }], landing: REFUSED },
+  { name: "naive tutorial secret lists the customers", mode: "naive", run: [3, 6], steps: [wsLand("naive", 2), { ...GET_CUSTOMERS, shows: CUSTOMER_TABLE }], landing: CUSTOMER_TABLE },
+  { name: "fixed refuses the forged token, Anna's own works", mode: "fixed", run: [7, 8], steps: [wsLand("fixed", 3), { ...GET_CUSTOMERS, shows: REFUSED }, { fill: { customer: WS_USER!, secret: WS_SECRET! }, submit: "#token-form button", shows: { selector: "#jwt-header", text: /"alg": "ES256"/ } }, { ...GET_INVOICES, shows: ANNAS }, { ...GET_CUSTOMERS, shows: ADMINS_ONLY }], landing: ADMINS_ONLY },
+];
 const ERIK_IN = { selector: "h1", text: /Welcome back, Erik/ };
 const CT_SIGN_IN = { fill: { customer: CT_USER!, secret: CT_SECRET! }, submit: "button[type=submit]", shows: ERIK_IN };
 const CASES: Case[] = [
@@ -151,6 +167,14 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
       const run = await inAttacker([JWT_FENCES[c.run]!]);
       expect(run.code, run.stdout + run.stderr).toBe(0);
       await play(page, { variant: "jwt-alg-none", target: "portal", mode: c.mode, steps: c.steps, landing: c.landing });
+    });
+  }
+  for (const c of WS_CASES) {
+    test(`jwt-weak-secret ${c.name} at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const run = await inAttacker(c.run.map((i) => WS_FENCES[i]!));
+      expect(run.code, run.stdout + run.stderr).toBe(0);
+      await play(page, { variant: "jwt-weak-secret", target: "portal", mode: c.mode, steps: c.steps, landing: c.landing });
     });
   }
   test(`jwt-alg-none: the console says Not a JSON Web Token for a token that is not one at ${width}×${height}`, async ({ page }) => {

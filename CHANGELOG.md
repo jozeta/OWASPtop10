@@ -4,6 +4,14 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A02 lesson `jwt-weak-secret` (Cryptographic Failures): a signing secret from a wordlist.** The portal's HS256
+  token API signs with `nordvik2021`; Anna takes her own token, `jwt.py john` writes it in John's format, John finds
+  the secret in `a02-jwt-secrets.txt`, and a token signed with it and `role=admin` opens the customer table in the
+  Try it console. Naive swaps in a longer secret copied from a tutorial (`your-256-bit-secret`, jwt.io's sample): the
+  old token is refused, and John finds the new one in the same list. Fixed signs ES256 under a key pair made at
+  start and publishes only the public JWKS, so `jwt.py john` answers that there is no shared secret to crack.
+  `jwt.py john` now refuses any token that is not HS256, and the console's tables are a little more compact.
+
 - **A02 lesson `jwt-alg-none` (Cryptographic Failures): a token that says it needs no signature.** The portal's
   token API reads the token's own header to pick how it is checked. Vulnerable has a check for `none` that
   accepts anything, so Anna writes an unsigned token for `erik.lund` (`jwt.py forge --alg none`) and the Try it

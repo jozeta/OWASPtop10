@@ -9,7 +9,8 @@
     jwt.py sign --secret <secret> [--from <token>] <claim>=<value> ...
         prints an HS256 token signed with the secret
     jwt.py john <token>
-        prints "<header>.<claims>#<hex signature>", the line John's HMAC-SHA256 format reads
+        prints "<header>.<claims>#<hex signature>", the line John's HMAC-SHA256 format reads; a token that
+        is not HS256 is refused ("This token is ES256: there is no shared secret to crack.", exit 1)
 
 The claims start from --from's (decoded, never verified), else {"role":"customer","iss":"nordvik-portal",
 "aud":"nordvik-app"}; each <claim>=<value> adds or replaces one (digits become a number). "iat" and "exp"
@@ -97,9 +98,12 @@ def sign(secret, source, pairs):
 
 
 def john(token):
-    _, _, signature, head, body = split(token)
+    header, _, signature, head, body = split(token)
     if not signature:
         fail("the token has no signature: there is nothing to crack")
+    if header.get("alg") != "HS256":
+        alg = header.get("alg")
+        fail("This token is %s: there is no shared secret to crack." % (alg if isinstance(alg, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,16}", alg) else "not HS256"))
     print("%s.%s#%s" % (head, body, signature.hex()))
 
 

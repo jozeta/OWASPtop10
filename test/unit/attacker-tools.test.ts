@@ -191,6 +191,15 @@ test("jwt.py john prints the line John's HMAC-SHA256 format reads", { skip: !has
   assert.notEqual(py("jwt.py", ["john", `${parts(jwtFixture.token).slice(0, 2).join(".")}.`]).status, 0, "an unsigned token has nothing to crack");
 });
 
+test("jwt.py john refuses a token that is not HS256: there is no shared secret to crack", { skip: !hasPython && "python3 missing" }, () => {
+  const [, c, sig] = parts(jwtFixture.token) as [string, string, string];
+  const es = `${Buffer.from('{"alg":"ES256","typ":"JWT"}').toString("base64url")}.${c}.${sig}`;
+  const r = py("jwt.py", ["john", es]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /This token is ES256: there is no shared secret to crack\./);
+  assert.equal(r.stdout, "");
+});
+
 // --- john-dump.py ---
 
 const pageOf = (kind: string) => readFileSync(new URL(`../fixtures/a02/results-${kind}.html`, import.meta.url), "utf8");

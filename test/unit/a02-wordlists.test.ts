@@ -37,6 +37,7 @@ test("a02-jwt-secrets.txt is about 40 common default secrets, with nordvik2021",
   const list = lines("a02-jwt-secrets.txt");
   assert.ok(list.length >= 35 && list.length <= 50, `about 40 lines, got ${list.length}`);
   assert.ok(list.includes("nordvik2021"));
+  assert.ok(list.includes("your-256-bit-secret"), "jwt.io's sample secret: the jwt-weak-secret Naive mode's");
   // The Club's signing key and the share-link key must stay out of reach of a wordlist.
   assert.ok(!list.some((l) => /DEMO-CLUB-SIGNING-KEY/i.test(l)));
 });

@@ -650,3 +650,13 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 # - The Try it console (a02/views.ts, public/a02/try-it.js, nordvik.css `.try`) was re-laid out to fit the Victim
 #   pane at 1280x800 and 1920x950 with an answer table showing (its ids are unchanged); its token field now has a
 #   name (`token`) so the guided presentation can type into it.
+#
+# A02 jwt-weak-secret (Task 12):
+# - targets/portal/src/variants/jwt-weak-secret/{vulnerable,naive}.ts: the HS256 secret is a constant from a
+#   wordlist, `nordvik2021` (Vulnerable) and `your-256-bit-secret`, jwt.io's sample (Naive); the two files differ in
+#   that one line (A02 jwt-weak-secret, CWE-326). Both start with "VULNERABLE ON PURPOSE"; the secret line carries
+#   `secret-scan:allow` and every line that uses it a bare "nosemgrep -- intentional demo vulnerability"
+#   (Semgrep p/default --disable-nosem reports nothing there). fixed.ts signs ES256 under a key pair made at start
+#   (the private half never leaves the process; the public half is the JWKS at api/v2/jwks.json) and verifies with
+#   jose jwtVerify, algorithms ["ES256"], issuer, audience and the clock: it is clean.
+# - attacker/wordlists/a02-jwt-secrets.txt holds both secrets on purpose (self-authored, fake).

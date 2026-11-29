@@ -4,6 +4,15 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A02 lesson `jwt-alg-none` (Cryptographic Failures): a token that says it needs no signature.** The portal's
+  token API reads the token's own header to pick how it is checked. Vulnerable has a check for `none` that
+  accepts anything, so Anna writes an unsigned token for `erik.lund` (`jwt.py forge --alg none`) and the Try it
+  console shows Erik's invoices in the portal's table; Naive refuses `none` but looks the check up lower-cased,
+  so `None` still passes; Fixed verifies with `jose` and an explicit `algorithms` list, the issuer, the audience
+  and the clock, and still signs in Anna normally. The Recap names algorithm confusion as the next trap. The Try it
+  console was re-laid out to fit the Victim pane with its answer table showing, and its token field has a name
+  so the guided presentation can type into it.
+
 - **Guided presentation.** In projector mode, a lesson's Demo step has a *Guided presentation* button: Next runs
   one Demo command at a time through the lesson's own controls while a pointer shows which control it uses, Back
   shows the previous step without undoing anything, and *Reset and replay to here* resets the lab and replays the

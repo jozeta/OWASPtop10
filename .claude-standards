@@ -637,3 +637,16 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   `/v/key-in-bundle/`, via the optional `session` of createStorefront); every other variant keeps a session
 #   per mode and path. Grants stay per mode. Fixed's points route also needs `application/json` and the exact
 #   `Origin` (`http://<Host>`), since the staff session is a same-site cookie.
+#
+# A02 jwt-alg-none (Task 11):
+# - targets/portal/src/variants/jwt-alg-none/{vulnerable,naive}.ts: the token API's verifier lets the token's
+#   own header pick the check. Vulnerable has a check for `none` that accepts anything (VERIFIERS.none), Naive
+#   refuses the exact word `none` but looks the check up with `alg.toLowerCase()`, so `None` and `NONE` pass
+#   (A02 jwt-alg-none, CWE-347). Both start with "VULNERABLE ON PURPOSE"; the flawed lines carry a bare
+#   "nosemgrep -- intentional demo vulnerability" (Semgrep p/default --disable-nosem reports nothing there).
+#   The HS256 key is random at every start in every mode; the verifier tables have no prototype, so only the
+#   lesson's flaw is reachable. fixed.ts is jose jwtVerify with algorithms ["HS256"], issuer, audience, the
+#   clock and requiredClaims, and is clean. jwt-portal.ts is ordinary, safe code.
+# - The Try it console (a02/views.ts, public/a02/try-it.js, nordvik.css `.try`) was re-laid out to fit the Victim
+#   pane at 1280x800 and 1920x950 with an answer table showing (its ids are unchanged); its token field now has a
+#   name (`token`) so the guided presentation can type into it.

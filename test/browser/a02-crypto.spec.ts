@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { ORIGINS, demoFences, inAttacker, presenterApi, resetA02Portal, resetA02Shop } from "../stack/helpers.ts";
 import { play } from "./victim-cases.ts";
-import type { Case } from "./victim-cases.ts";
+import type { Case, Step } from "./victim-cases.ts";
 
 /**
  * One table for every A02 lesson: each lesson task adds its rows (Vulnerable, Naive and Fixed), played in
@@ -42,6 +42,25 @@ const KEY_CASES = {
   naive: { run: 1, steps: [{ openLink: 3, plain: true, shows: { selector: "body", text: /^const CLUB_CONFIG = \{\};/ } }, { openLink: 4, plain: true, shows: { selector: "body", text: /"signingKey":"DEMO-CLUB-SIGNING-KEY-NOT-REAL"/ } }, { openLink: 5, shows: { selector: "main", text: /Gold[\s\S]*104 120 points/ } }], landing: { selector: "main", text: /Gold[\s\S]*104 120 points/ } },
   fixed: { run: 2, steps: [{ openLink: 6, plain: true, shows: { selector: "body", text: /^const CLUB_CONFIG = \{\};/ } }, { openLink: 7, plain: true, shows: { selector: "body", text: /\S/ } }, { openLink: 8, shows: { selector: "main", text: /Silver[\s\S]*4 120 points/ } }], landing: { selector: "main", text: /Silver[\s\S]*4 120 points/ } },
 } as const;
+// jwt-alg-none: the portal's Try it console in the Victim pane. Anna gets her own token (decoded: HS256, anna.berg,
+// customer), then the mode's own fence forges one for erik.lund and the attacker's page lands it in the console.
+// Terminal and attacker-web fences in page order: 0 Vulnerable's none; 1 Naive's none, 2 Naive's None; 3 Fixed's None.
+const JWT = "A02/jwt/alg-none.md";
+const [JWT_USER, JWT_SECRET] = await demoFences(JWT, "victim");
+const JWT_FENCES = await demoFences(JWT);
+const JWT_ANNA: Step = { fill: { customer: JWT_USER!, secret: JWT_SECRET! }, submit: "#token-form button", shows: { selector: "#jwt-header", text: /"alg": "HS256"/ } };
+const JWT_ANNA_CLAIMS: Step = { shows: { selector: "#jwt-claims", text: /"sub": "anna\.berg"[\s\S]*"role": "customer"/ } };
+const jwtLand = (mode: string, fence: number, alg: string): Step => ({ openAttacker: fence, address: `${ORIGINS.portal}/v/jwt-alg-none/${mode}/api`, shows: { selector: "#jwt-header", text: new RegExp(`"alg": "${alg}"`) } });
+const GET_INVOICES = { submit: "#get-invoices" };
+const ERIKS = { selector: "#result", text: /NV-2021-0101[\s\S]*NV-2021-0144[\s\S]*NV-2021-0187|NV-2021-0187[\s\S]*NV-2021-0144[\s\S]*NV-2021-0101/ };
+const ANNAS = { selector: "#result", text: /NV-2021-0102/ };
+const REFUSED = { selector: "#result", text: /"error": "invalid token"/ };
+const JWT_CASES: Array<{ name: string; mode: "vulnerable" | "naive" | "fixed"; run: number; steps: Step[]; landing: { selector: string; text: RegExp } }> = [
+  { name: "vulnerable none reads Erik's invoices", mode: "vulnerable", run: 0, steps: [JWT_ANNA, JWT_ANNA_CLAIMS, jwtLand("vulnerable", 0, "none"), { ...GET_INVOICES, shows: ERIKS }], landing: ERIKS },
+  { name: "naive none is refused", mode: "naive", run: 1, steps: [jwtLand("naive", 1, "none"), { ...GET_INVOICES, shows: REFUSED }, { shows: { selector: "#api-status", text: /^401 Unauthorized$/ } }], landing: REFUSED },
+  { name: "naive None reads Erik's invoices", mode: "naive", run: 2, steps: [jwtLand("naive", 2, "None"), { ...GET_INVOICES, shows: ERIKS }], landing: ERIKS },
+  { name: "fixed None is refused, then Anna's own token works", mode: "fixed", run: 3, steps: [jwtLand("fixed", 3, "None"), { ...GET_INVOICES, shows: REFUSED }, JWT_ANNA, { ...GET_INVOICES, shows: ANNAS }], landing: ANNAS },
+];
 const ERIK_IN = { selector: "h1", text: /Welcome back, Erik/ };
 const CT_SIGN_IN = { fill: { customer: CT_USER!, secret: CT_SECRET! }, submit: "button[type=submit]", shows: ERIK_IN };
 const CASES: Case[] = [
@@ -126,6 +145,20 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
       if (mode === "fixed") expect((await page.request.get(`${ORIGINS.shop}/v/key-in-bundle/fixed/api/club/config`)).status()).toBe(404);
     });
   }
+  for (const c of JWT_CASES) {
+    test(`jwt-alg-none ${c.name} at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const run = await inAttacker([JWT_FENCES[c.run]!]);
+      expect(run.code, run.stdout + run.stderr).toBe(0);
+      await play(page, { variant: "jwt-alg-none", target: "portal", mode: c.mode, steps: c.steps, landing: c.landing });
+    });
+  }
+  test(`jwt-alg-none: the console says Not a JSON Web Token for a token that is not one at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const shows = { selector: "#jwt-header", text: /^Not a JSON Web Token$/ };
+    const notJson = `${Buffer.from("not json").toString("base64url")}.e30.`;
+    await play(page, { variant: "jwt-alg-none", target: "portal", mode: "fixed", steps: [{ fill: { token: notJson }, shows }, { fill: { token: "only.two" }, shows }], landing: shows });
+  });
   test(`cleartext-login naive: the sniffed cookie opens Erik's Overview in the Victim pane at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const run = await presenterApi("/api/victim/run", { variant: "cleartext-login", mode: "naive", step: 2, index: 1 });

@@ -11,21 +11,19 @@ export const tryItView = (nav: PortalNav, o: { api: string; token: string; sessi
   portal(
     "Try it",
     nav,
-    html`<h1>Try the API</h1>
-<div class="try">
-<div class="try-in">
-<label>Token<textarea id="token" rows="3" ${QUIET}>${o.token}</textarea></label>
+    html`<div class="try">
+<h1>Try the API</h1>
+<p id="api-status" class="muted" role="status"></p>
+<label class="try-token">Token<textarea id="token" name="token" rows="2" ${QUIET}>${o.token}</textarea></label>
+<div class="try-out"><pre id="jwt-header" aria-label="Token header"></pre><pre id="jwt-claims" aria-label="Token claims"></pre></div>
 <form id="token-form" class="row-form" autocomplete="off">
 <label>Username<input id="try-user" name="${FIELD_USER}" ${QUIET}></label>
 <label>Password<input id="try-secret" name="${FIELD_SECRET}" type="text" class="masked" ${QUIET}></label>
 <button type="submit">Get my token</button>
 </form>
 <p class="actions"><button type="button" id="get-invoices">Get invoices</button><button type="button" id="get-customers" class="secondary">Get customers (admins)</button></p>
-</div>
-<div class="try-out"><pre id="jwt-header" aria-label="Token header"></pre><pre id="jwt-claims" aria-label="Token claims"></pre></div>
-</div>
-<p id="api-status" class="muted small" role="status"></p>
 <div id="result"></div>
+</div>
 <script src="/static/a02/try-it.js" defer></script>`,
     { data: { api: o.api, token: o.token, "sign-in": o.session ? "session" : "token" } },
   );

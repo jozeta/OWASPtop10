@@ -173,7 +173,36 @@ CASES.push(
 );
 
 /** The same for the not-an-image box: the key has to be visible inside the scrolling text area, not scrolled out of it. */
+// ssrf-file-read: Anna signs in and imports a file: link on the Company logo page; the real page shows the
+// worker's account list or environment (Vulnerable, and Naive through "#.png"), the extension refusal,
+// the allowlist refusal and the saved Fjallgear logo.
+const FILE = await demoFences("A10/local-files/file-scheme.md", "victim");
+const [FILE_USER, FILE_SECRET, FILE_PASSWD, FILE_ENVIRON, , FILE_ENVIRON_PNG, , , FILE_UPPER, FILE_LOGO] = FILE;
+const fileCase = (mode: "vulnerable" | "naive" | "fixed", name: string, logo: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
+  variant: "ssrf-file-read",
+  target: "portal",
+  mode,
+  name,
+  steps: [
+    { fill: { customer: FILE_USER!, secret: FILE_SECRET! }, submit: "button[type=submit]", shows: LOGO_PAGE },
+    { fill: { logo }, submit: "button[type=submit]", shows },
+  ],
+  landing: shows,
+});
+CASES.push(
+  fileCase("vulnerable", "passwd", FILE_PASSWD!, NOT_IMAGE(/root:x:0:0:root/)),
+  fileCase("vulnerable", "environ", FILE_ENVIRON!, NOT_IMAGE(/LEDGERLY_API_KEY=DEMO-LEDGERLY-API-KEY-NOT-REAL/)),
+  fileCase("naive", "refused", FILE_ENVIRON!, { selector: "p.alert", text: /^Logos must be PNG, JPEG or GIF files\.$/ }),
+  fileCase("naive", "fragment", FILE_ENVIRON_PNG!, NOT_IMAGE(/LEDGERLY_API_KEY=DEMO-LEDGERLY-API-KEY-NOT-REAL/)),
+  fileCase("fixed", "upper case", FILE_UPPER!, LOGO_REFUSAL),
+  fileCase("fixed", "fragment", FILE_ENVIRON_PNG!, LOGO_REFUSAL),
+  fileCase("fixed", "fjallgear logo", FILE_LOGO!, { selector: "p.notice", text: /^Logo saved\.$/ }),
+);
+
 const SHOWN_IN_BOX: Record<string, string> = {
+  "vulnerable/passwd": "root:x:0:0:root",
+  "vulnerable/environ": "LEDGERLY_API_KEY=DEMO-LEDGERLY-API-KEY-NOT-REAL", // secret-scan:allow
+  "naive/fragment": "LEDGERLY_API_KEY=DEMO-LEDGERLY-API-KEY-NOT-REAL", // secret-scan:allow
   "vulnerable/credentials": "DEMO-ACCESS-KEY-NOT-REAL", // secret-scan:allow
   "naive/instance-data": "DEMO-ACCESS-KEY-NOT-REAL", // secret-scan:allow
 };

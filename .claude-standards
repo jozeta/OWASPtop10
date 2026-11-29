@@ -529,6 +529,13 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   ends at 169.254.169.254. Flawed lines carry a bare "nosemgrep -- intentional demo vulnerability". fixed.ts is
 #   ordinary scanned code (safe-fetch.ts checks every hop; its refusal result now carries `hop`, and fixed.ts
 #   gives a later hop its own text).
+# - variants/ssrf-file-read/{vulnerable,naive}.ts (A10, CWE-918) are vulnerable on purpose: Vulnerable hands the link
+#   to curl, which reads file:// (/etc/passwd, /proc/self/environ with the fake LEDGERLY_API_KEY); Naive only checks
+#   that the link ends in an image extension, which "#.png" satisfies and curl drops. Flawed lines carry a bare
+#   "nosemgrep -- intentional demo vulnerability". fixed.ts is ordinary scanned code (safe-fetch.ts refuses every
+#   scheme but http and https on the parsed URL). curl.ts now runs curl in the worker's own environment (curlEnv:
+#   minus proxy, CURL_*, LD_* and NODE_OPTIONS variables), so the lesson reads a real environment; it holds only
+#   compose values and DEMO-...-NOT-REAL secrets, and a stack test asserts it (names from compose or the image).
 #   safe-fetch.ts now drops a request's headers and body on a redirect to another origin (even an allowed one).
 #   jobs.ts keeps the worker's fetch trace lines for the portal to collect after its blind page has gone out
 #   (64 jobs, 60 s, handed over once, only to the portal).

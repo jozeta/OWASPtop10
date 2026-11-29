@@ -4,6 +4,12 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A10 seventh lesson: `ssrf-file-read`** (`content/A10/local-files/file-scheme.md`). The logo import hands the
+  link to curl, which speaks `file://`: `file:///etc/passwd` and `file:///proc/self/environ` (the worker's
+  environment, with the fake Ledgerly API key) appear on the logo page. Naive requires the link to end in an
+  image extension, and `#.png` satisfies it while curl drops the fragment; fixed is the shared allowlist fetch,
+  which refuses `file:` before any I/O. The Recap adds curl's `--proto =http,https` as a cheap extra layer. The
+  worker's curl now runs in the worker's own environment (without proxy, curl, loader and Node option variables).
 - **A10 sixth lesson: `ssrf-redirect`** (`content/A10/filter-bypass/open-redirect.md`). Naive checks the first
   link's address properly (resolve, refuse private, loopback and link-local), but curl follows redirects, and
   Fjallgear's forum has an open redirect (`/out?url=`), so a public, allowed link ends at the metadata service

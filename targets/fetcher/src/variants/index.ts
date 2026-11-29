@@ -23,6 +23,10 @@ import { fixed as redirectFixed } from "./ssrf-redirect/fixed.ts";
 import { naive as redirectNaive } from "./ssrf-redirect/naive.ts";
 import { vulnerable as redirectVulnerable } from "./ssrf-redirect/vulnerable.ts";
 
+import { fixed as fileReadFixed } from "./ssrf-file-read/fixed.ts";
+import { naive as fileReadNaive } from "./ssrf-file-read/naive.ts";
+import { vulnerable as fileReadVulnerable } from "./ssrf-file-read/vulnerable.ts";
+
 export const VARIANTS: Registry = {
   "ssrf-link-preview": { vulnerable: linkPreviewVulnerable, naive: linkPreviewNaive, fixed: linkPreviewFixed },
   "ssrf-cloud-metadata": { vulnerable: cloudMetadataVulnerable, naive: cloudMetadataNaive, fixed: cloudMetadataFixed },
@@ -30,4 +34,5 @@ export const VARIANTS: Registry = {
   "ssrf-blind-callback": { vulnerable: blindCallbackVulnerable, naive: blindCallbackNaive, fixed: blindCallbackFixed },
   "ssrf-ip-encoding": { vulnerable: ipEncodingVulnerable, naive: ipEncodingNaive, fixed: ipEncodingFixed },
   "ssrf-redirect": { vulnerable: redirectVulnerable, naive: redirectNaive, fixed: redirectFixed },
+  "ssrf-file-read": { vulnerable: fileReadVulnerable, naive: fileReadNaive, fixed: fileReadFixed },
 };

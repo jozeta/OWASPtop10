@@ -83,6 +83,21 @@ const EXIT: Record<number, string> = {
   56: "connection reset",
 };
 
+/**
+ * The environment curl runs in: the worker's own, as a child process of a real worker inherits it
+ * (the file-read lesson shows `/proc/self/environ`), minus what could change how curl behaves (proxy,
+ * curl and TLS-bundle variables, the dynamic loader's and Node's own options). Only fake values live
+ * in the lab worker's environment.
+ */
+export function curlEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  const out: Record<string, string> = { PATH: "/usr/local/bin:/usr/bin:/bin" };
+  for (const [name, value] of Object.entries(env)) {
+    if (value === undefined || /^(curl_|.*_proxy$|ssl_cert|ld_|node_options$|node_extra_ca_certs$)/i.test(name)) continue;
+    out[name] = value;
+  }
+  return out;
+}
+
 /** Runs curl on `url` with a mode's arguments, inside the worker's slots (BusyError when full). */
 export function runCurl(args: string[], url: string, opts: { follow?: boolean } = {}): Promise<CurlResult> {
   return slots.run(
@@ -92,8 +107,8 @@ export function runCurl(args: string[], url: string, opts: { follow?: boolean } 
         execFile(
           "curl",
           curlArgs(args, url, opts),
-          // A bare environment: no proxy variables, no CURL_HOME. The timeout backs up --max-time.
-          { encoding: "buffer", maxBuffer: MAX_OUTPUT, timeout: 7000, killSignal: "SIGKILL", env: { PATH: "/usr/local/bin:/usr/bin:/bin" } },
+          // The worker's environment without proxy or CURL_* variables (curlEnv). The timeout backs up --max-time.
+          { encoding: "buffer", maxBuffer: MAX_OUTPUT, timeout: 7000, killSignal: "SIGKILL", env: curlEnv(process.env) },
           (err, stdout, stderr) => {
             const ms = Math.round(performance.now() - started);
             const text = stderr.toString("utf8");

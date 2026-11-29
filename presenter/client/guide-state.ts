@@ -51,9 +51,12 @@ export function finished(s: GuideState, index: number, ok: boolean): GuideState 
   return { ...s, status };
 }
 
-/** After any Reset: the targets are back to their seed, so nothing counts as done. The view stays. */
+/**
+ * After any Reset: the targets are back to their seed, so nothing counts as done. The view stays. A
+ * step still running keeps running: only its own end (finished) may change it.
+ */
 export function cleared(s: GuideState): GuideState {
-  return { ...s, status: s.status.map(() => "todo") };
+  return { ...s, status: s.status.map((x) => (x === "running" ? x : "todo")) };
 }
 
 /** Starts a replay to the shown step: back to the intro, every status cleared. */

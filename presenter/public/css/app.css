@@ -716,6 +716,8 @@ figure.cmd button[data-flash="ok"]::before { animation: tick 260ms var(--lg-ease
 .deck-head .deck-title { margin-bottom: 0; }
 .btn.guide-start { display: none; }
 html[data-lesson-bar="split"] .deck-head .btn.guide-start { display: inline-flex; }
+.guide-start-status { flex-basis: 100%; margin: 0; font-size: var(--fs-s); color: var(--bad); overflow-wrap: anywhere; }
+.guide-start-status:empty { display: none; }
 .guide[hidden] { display: none; }
 .guide { display: grid; gap: 1rem; max-width: var(--measure); }
 .guide-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }

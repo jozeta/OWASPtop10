@@ -75,6 +75,19 @@ export function pageRect(frame: FillRect, r: FillRect): FillRect {
 }
 
 let counter = 0;
+/** The fills still waiting for their answer: stopFill ends them. */
+const pending = new Set<(result: { ok: false; reason: FillReason }) => void>();
+
+/**
+ * Stops a typing run in the Victim pane's page (the guide closed mid-step): the page types no
+ * further keys and presses no button, and every fill still waiting ends with no-answer.
+ */
+export function stopFill(): void {
+  const target = document.querySelector<HTMLIFrameElement>("iframe[data-victim]")?.contentWindow ?? null;
+  const origin = frameOrigin();
+  if (target && origin !== null) target.postMessage({ type: "nordvik:fill-stop" }, origin);
+  for (const end of [...pending]) end({ ok: false, reason: "no-answer" });
+}
 
 export interface FillRequest {
   field: string;
@@ -97,8 +110,10 @@ export function fillVictim(o: FillRequest): Promise<{ ok: true } | { ok: false; 
     const end = (result: { ok: true } | { ok: false; reason: FillReason }) => {
       window.removeEventListener("message", onMessage);
       clearTimeout(timer);
+      pending.delete(end);
       resolve(result);
     };
+    pending.add(end);
     const onMessage = (e: MessageEvent) => {
       if (e.source !== target || e.origin !== origin) return;
       const reply = acceptFillReply(e.data, id);

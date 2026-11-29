@@ -10,17 +10,22 @@ function sentence(text: string): string {
   return /[.!?]$/.test(t) ? t : `${t}.`;
 }
 
-/** The status line after a Run: the last line of the victim's log, or why it failed. */
-export function runResultText(status: number, body: unknown): string {
+/** A Run's outcome: whether the victim did it (the answer's own `ok`) and the status line (the log's last line, or why not). */
+export function runResult(status: number, body: unknown): { ok: boolean; text: string } {
   const o = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
   if (status === 200 && typeof o["ok"] === "boolean" && Array.isArray(o["log"])) {
     const last = o["log"].filter((l): l is string => typeof l === "string" && l.trim() !== "").at(-1);
-    if (o["ok"]) return last === undefined ? "Done." : `Done: ${sentence(last)}`;
-    return `The victim couldn't do that: ${sentence(last ?? "it gave up")}`;
+    if (o["ok"]) return { ok: true, text: last === undefined ? "Done." : `Done: ${sentence(last)}` };
+    return { ok: false, text: `The victim couldn't do that: ${sentence(last ?? "it gave up")}` };
   }
-  if (status === 403) return "The victim couldn't do that: the presenter refused it (open the presenter at 127.0.0.1).";
+  if (status === 403) return { ok: false, text: "The victim couldn't do that: the presenter refused it (open the presenter at 127.0.0.1)." };
   const error = typeof o["error"] === "string" && o["error"] !== "" ? o["error"] : `the presenter answered ${status}`;
-  return `The victim couldn't do that: ${sentence(error)}`;
+  return { ok: false, text: `The victim couldn't do that: ${sentence(error)}` };
+}
+
+/** The status line after a Run. */
+export function runResultText(status: number, body: unknown): string {
+  return runResult(status, body).text;
 }
 
 function statusLine(fig: HTMLElement): HTMLElement | null {
@@ -62,7 +67,7 @@ function allButtons(): HTMLButtonElement[] {
   return [...document.querySelectorAll<HTMLButtonElement>("button[data-run-victim]")];
 }
 
-/** Run: has the victim bot do the figure's action. True when it did (the result line starts "Done"). */
+/** Run: has the victim bot do the figure's action. True when it did (the victim's answer said ok). */
 export async function runFigure(fig: HTMLElement, button: HTMLButtonElement): Promise<boolean> {
   // aria-disabled, not disabled (as Send does): a disabled button would drop focus to <body>.
   if (button.dataset["running"] !== undefined) return false;
@@ -84,7 +89,7 @@ export async function runFigure(fig: HTMLElement, button: HTMLButtonElement): Pr
   button.dataset["running"] = "";
   button.setAttribute("aria-disabled", "true");
   if (status) status.textContent = `${actionLabel(fig)}…`;
-  let text: string;
+  let result: { ok: boolean; text: string };
   try {
     const r = await fetch("/api/victim/run", {
       method: "POST",
@@ -97,15 +102,15 @@ export async function runFigure(fig: HTMLElement, button: HTMLButtonElement): Pr
     } catch {
       body = null;
     }
-    text = runResultText(r.status, body);
+    result = runResult(r.status, body);
   } catch {
-    text = "The victim couldn't do that: the presenter didn't answer.";
+    result = { ok: false, text: "The victim couldn't do that: the presenter didn't answer." };
   } finally {
     delete button.dataset["running"];
     button.removeAttribute("aria-disabled");
   }
-  if (status) status.textContent = text;
-  return text.startsWith("Done");
+  if (status) status.textContent = result.text;
+  return result.ok;
 }
 
 export function initVictimRun(): void {

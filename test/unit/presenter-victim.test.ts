@@ -8,7 +8,7 @@ import { presenterProbes } from "../../presenter/src/health.ts";
 import type { VictimResult, VictimRun } from "../../packages/trace/src/victim.ts";
 import type { TraceEvent } from "../../packages/trace/src/types.ts";
 import { victimLinkUrl } from "../../presenter/client/victim-link.ts";
-import { runResultText } from "../../presenter/client/victim-run.ts";
+import { runResult, runResultText } from "../../presenter/client/victim-run.ts";
 import { listen, makeDeps, VARS } from "../helpers/presenter.ts";
 import type { Running } from "../helpers/presenter.ts";
 
@@ -243,6 +243,14 @@ test("victimLinkUrl builds the link under the current mode's base and refuses an
   for (const text of ["//evil.example/x", "/login", "../other/login", "../../xss-link/vulnerable/x", "%2e%2e/vulnerable/x", "http://127.0.0.1:8082/v/xss-link/naive/", "javascript:alert(1)", "http://[bad", " //evil.example/x", " /login", "\u0001//evil.example/x", "login "]) {
     assert.equal(victimLinkUrl(text, o, "xss-link", "naive"), null, text);
   }
+});
+
+test("runResult decides success from the answer's ok, not from the wording", () => {
+  assert.equal(runResult(200, { ok: true, log: ["started"] }).ok, true);
+  assert.equal(runResult(200, { ok: false, log: ["Done"] }).ok, false);
+  assert.equal(runResult(200, { ok: false, log: [] }).ok, false);
+  assert.equal(runResult(409, { error: "Done" }).ok, false);
+  assert.equal(runResult(200, { ok: true, log: ["x"] }).text, runResultText(200, { ok: true, log: ["x"] }));
 });
 
 test("runResultText shows the log's last line, or the error, as one sentence", () => {

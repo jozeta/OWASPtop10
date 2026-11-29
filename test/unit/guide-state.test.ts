@@ -63,6 +63,14 @@ test("cleared() after a Reset marks every step todo and keeps the view", () => {
   assert.deepEqual(c.status, ["todo", "todo", "todo"]);
 });
 
+test("cleared() keeps a step that is still running: a Reset's outcome never ends a step", () => {
+  const s = next(next(finished(next(initialState(3)).state, 0, true)).state).state;
+  assert.deepEqual(s.status, ["done", "running", "todo"]);
+  const c = cleared(s);
+  assert.deepEqual(c.status, ["todo", "running", "todo"]);
+  assert.equal(busy(c), true);
+});
+
 test("replay runs 0..n-1 without stopping and lands on n, not run", () => {
   let s = { ...initialState(5), index: 3 };
   s = startReplay(s);

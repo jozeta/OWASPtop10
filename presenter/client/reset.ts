@@ -103,6 +103,11 @@ function alreadyResetting(): void {
   announce("Already resetting");
 }
 
+/** Whether a reset is running now (the guide's Reset and replay says "already resetting" instead of asking). */
+export function resetRunning(): boolean {
+  return running;
+}
+
 /** R, or the Reset button: asks first; during a reset it only says so. */
 export function requestReset(): boolean {
   if (!parts) return false;

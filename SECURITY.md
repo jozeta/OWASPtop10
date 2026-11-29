@@ -87,7 +87,13 @@ Only the latest version on the `main` branch receives security fixes.
   checks run. Its answers (`nordvik:filling`, `nordvik:filled`, `nordvik:fill-refused` with one fixed
   reason) are untrusted on the presenter side: they are accepted only from that frame and its current
   origin, checked for shape and id, and the presenter shows its own sentence, never text from the frame.
-  The presenter posts with the frame's exact current origin as `targetOrigin`, never `"*"`.
+  The presenter posts with the frame's exact current origin as `targetOrigin`, never `"*"`. A
+  `nordvik:fill-stop` from the same sender (the guide closed mid-step) ends a typing run: no further
+  keys and no submit.
+  Accepted: `frame.js` runs deferred, so a lesson's injected script (an XSS payload on the same page)
+  runs first and can change `data-presenter-origin` or put an earlier input of the same name on the
+  page. It gains nothing it doesn't already have: the gateway's `frame-ancestors` lets only the
+  presenter frame the targets, and a fill carries only the lesson's own public text.
 
 ### Trust boundaries
 

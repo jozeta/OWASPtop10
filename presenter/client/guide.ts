@@ -7,6 +7,10 @@
 //
 // Rules (owner): Back undoes nothing; a done step is never run twice; "Reset and replay to here" uses
 // the existing Reset (its own confirmation) and then replays every step before the shown one.
+//
+// Every run (a step, a replay) carries the session's token. Closing the guide (Exit, Escape, P, a
+// narrow window, pagehide) or opening it again changes the token, so a run still in flight stops at
+// its next await: it acts on no target, moves no figure and no pointer, and its end is not recorded.
 import { announce } from "./announce.ts";
 import { openAttackerFigure } from "./attacker-page.ts";
 import { sendFigure } from "./copy.ts";
@@ -15,11 +19,11 @@ import type { GuideWhere, Move, Spot } from "./guide-plan.ts";
 import { hidePointer, pointTo } from "./guide-pointer.ts";
 import { back, busy, cleared, finished, initialState, next, replayNext, startReplay } from "./guide-state.ts";
 import type { GuideState } from "./guide-state.ts";
-import { requestReset } from "./reset.ts";
+import { requestReset, resetRunning } from "./reset.ts";
 import type { ResetOutcome } from "./reset.ts";
 import { setMode } from "./switch.ts";
 import { frameOrigin } from "./victim-address.ts";
-import { fillReasonText, fillVictim } from "./victim-fill.ts";
+import { fillReasonText, fillVictim, stopFill } from "./victim-fill.ts";
 import type { FillRect } from "./victim-fill.ts";
 import { openLinkFigure } from "./victim-link.ts";
 import { runFigure } from "./victim-run.ts";
@@ -40,6 +44,8 @@ interface StepData {
 interface Parts {
   root: HTMLElement;
   start: HTMLButtonElement;
+  /** Beside the button: why the guide can't open. */
+  startStatus: HTMLElement | null;
   deck: HTMLElement;
   intro: HTMLElement;
   count: HTMLElement;
@@ -62,6 +68,9 @@ let state: GuideState = initialState(0);
 const failures = new Map<number, string>();
 let isOpen = false;
 let replayAsked = false;
+/** The session's run token: open and close change it, so a run of an earlier session stops (see the top). */
+let session = 0;
+const NOT_LOADED = "Not done: the page in the Victim pane didn't load.";
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
@@ -115,7 +124,7 @@ function statusText(i: number): string {
 }
 
 function show(): void {
-  if (!parts) return;
+  if (!parts || !isOpen) return;
   const i = state.index;
   parts.intro.hidden = i !== -1;
   steps.forEach((s, j) => {
@@ -135,7 +144,7 @@ function show(): void {
 }
 
 function speak(): void {
-  if (!parts) return;
+  if (!parts || !isOpen) return;
   const s = steps[state.index];
   parts.live.textContent = s ? `Step ${state.index + 1} of ${steps.length}. ${s.section !== "" ? `${s.section}. ` : ""}${s.caption}` : `${steps.length} steps. Press Next to start.`;
 }
@@ -171,12 +180,18 @@ function spotRect(spot: Spot, s: StepData, fig: HTMLElement): DOMRect | null {
   }
 }
 
-/** Waits until the page in the Victim frame has said where it is (after a src change or a submit), at most 5 s. */
-async function pageReady(): Promise<void> {
+/**
+ * Waits until the page in the Victim frame has said where it is (after a src change or a submit), at
+ * most 5 s. False when it never did. A step that needs the page (a mode switch, typing) fails then;
+ * after a link or a submit the step has already acted, and a crafted link may open a raw response
+ * (JSON, a file) that has no frame.js, so there the wait only paces the next move.
+ */
+async function pageReady(): Promise<boolean> {
   const until = Date.now() + PAGE_WAIT_MS;
   // A navigation the page itself starts (a submit) clears the origin only at its next load: give it a moment.
   await wait(50);
   while (frameOrigin() === null && Date.now() < until) await wait(100);
+  return frameOrigin() !== null;
 }
 
 /** Waits for the next load of the Victim frame (a submit's answer), at most 5 s. */
@@ -195,16 +210,21 @@ function nextLoad(): Promise<void> {
 }
 
 async function move(m: Move, rect: DOMRect | FillRect | null, replay: boolean, ms?: number): Promise<void> {
-  if (!rect) return;
+  if (!rect || !isOpen) return;
   await pointTo(rect, m.gesture, { reducedMotion: reducedMotion(), ...(replay ? { travelMs: REPLAY_TRAVEL_MS } : {}), ...(ms !== undefined ? { typingMs: ms } : {}), ...(m.bubble !== undefined ? { bubble: m.bubble } : {}) });
 }
 
-/** Performs step i through the lesson's own controls. Returns whether it worked; a failure text is kept for the card. */
-async function perform(i: number, replay: boolean): Promise<boolean> {
+/**
+ * Performs step i through the lesson's own controls. Returns whether it worked, or null when the
+ * session ended meanwhile (the guide closed or opened again): then it stopped at that await and did
+ * nothing more. A failure text is kept for the card.
+ */
+async function perform(i: number, replay: boolean, token: number): Promise<boolean | null> {
   const s = steps[i];
   const fig = figures[i];
   if (!s || !fig) return false;
   failures.delete(i);
+  const gone = () => token !== session;
   const fail = (text: string): boolean => {
     failures.set(i, text);
     return false;
@@ -214,30 +234,39 @@ async function perform(i: number, replay: boolean): Promise<boolean> {
   for (const m of plan) {
     if (m.spot === "switch") {
       await move(m, spotRect("switch", s, fig), replay);
+      if (gone()) return null;
       if (!setMode(s.mode)) return fail("Couldn't switch the mode.");
-      await pageReady();
+      const ready = await pageReady();
+      if (gone()) return null;
+      if (!ready) return fail(NOT_LOADED);
       continue;
     }
     if (m.spot === "victim-field") {
-      await pageReady();
+      const ready = await pageReady();
+      if (gone()) return null;
+      if (!ready) return fail(NOT_LOADED);
       let filling: (r: { field: FillRect; submit: FillRect | null }) => void = () => {};
       const started = new Promise<{ field: FillRect; submit: FillRect | null }>((resolve) => (filling = resolve));
       const ms = typingMs(s.text, reducedMotion() || replay);
       const loaded = s.submit !== undefined ? nextLoad() : Promise.resolve();
       const result = fillVictim({ field: s.field ?? "", value: s.text, submit: s.submit, ms, onFilling: filling });
       const first = await Promise.race([started, result.then(() => null)]);
+      if (gone()) return null;
       if (first) {
         fillRects = first;
         await move(m, first.field, replay, ms);
       }
       const r = await result;
+      if (gone()) return null;
       if (!r.ok) return fail(fillReasonText(r.reason));
       if (s.submit !== undefined) await loaded;
+      if (gone()) return null;
       continue;
     }
     if (m.spot === "victim-submit") {
       await move(m, fillRects?.submit ?? null, replay);
-      await pageReady();
+      await pageReady(); // the submit already happened: this only paces the pointer
+      if (gone()) return null;
       continue;
     }
     if (m.gesture === "click") {
@@ -246,42 +275,58 @@ async function perform(i: number, replay: boolean): Promise<boolean> {
         const button = fig.querySelector<HTMLButtonElement>("button[data-send]");
         if (!button) return fail("This step has no Send button.");
         await move(m, rect, replay);
+        if (gone()) return null;
         const sent = sendFigure(fig, button, { moveFocus: false });
         const terminal = plan.find((x) => x.spot === "terminal");
         if (terminal) void move(terminal, spotRect("terminal", s, fig), replay, 800);
-        if (!(await sent)) return fail(button.textContent ?? "Not sent.");
+        const ok = await sent;
+        if (gone()) return null;
+        if (!ok) return fail(button.textContent ?? "Not sent.");
         continue;
       }
       if (m.spot === "open-link" || m.spot === "open-attacker") {
         const button = fig.querySelector<HTMLButtonElement>(m.spot === "open-link" ? "button[data-open-victim]" : "button[data-open-attacker]");
         if (!button) return fail("This step has no Open in Victim button.");
         await move(m, rect, replay);
+        if (gone()) return null;
         const opened = m.spot === "open-link" ? openLinkFigure(fig, button, { moveFocus: false }) : openAttackerFigure(fig, button, { moveFocus: false });
         if (!opened) return fail(button.textContent ?? "Not opened.");
-        await pageReady();
+        await pageReady(); // see pageReady: a raw response never reports, and the link is open
+        if (gone()) return null;
         continue;
       }
       if (m.spot === "run") {
         const button = fig.querySelector<HTMLButtonElement>("button[data-run-victim]");
         if (!button) return fail("This step has no Run button.");
         await move(m, rect, replay);
-        if (!(await runFigure(fig, button))) return fail(fig.querySelector("[data-run-status]")?.textContent ?? "The victim couldn't do that.");
+        if (gone()) return null;
+        const ran = await runFigure(fig, button);
+        if (gone()) return null;
+        if (!ran) return fail(fig.querySelector("[data-run-status]")?.textContent ?? "The victim couldn't do that.");
         continue;
       }
     }
     if (m.spot === "terminal") continue; // played alongside the Send
     await move(m, spotRect(m.spot, s, fig), replay);
+    if (gone()) return null;
   }
   return true;
 }
 
-async function runStep(i: number, replay: boolean): Promise<void> {
+/** Runs step i; false when the session ended meanwhile (nothing is recorded then). */
+async function runStep(i: number, replay: boolean, token: number): Promise<boolean> {
   show();
   speak();
-  const ok = await perform(i, replay);
+  const ok = await perform(i, replay, token);
+  if (ok === null || token !== session) return false;
   state = finished(state, i, ok);
   show();
-  parts?.next.focus({ preventScroll: true });
+  // The outcome, for screen readers too: the card's status line is inside the guide's own region.
+  if (parts) parts.live.textContent = `Step ${i + 1}: ${statusText(i)}`;
+  // Back to Next only when the presenter hasn't moved on meanwhile (focus on Next, or nowhere).
+  const active = document.activeElement;
+  if (parts && (active === null || active === document.body || active === parts.next)) parts.next.focus({ preventScroll: true });
+  return true;
 }
 
 // ---- Next, Back, replay ---------------------------------------------------------------------------
@@ -302,7 +347,7 @@ async function onNext(): Promise<void> {
     speak();
     return;
   }
-  await runStep(r.run, false);
+  await runStep(r.run, false, session);
 }
 
 function onBack(): void {
@@ -321,16 +366,24 @@ function onBack(): void {
 }
 
 async function replay(): Promise<void> {
+  const token = session;
   state = startReplay(state);
   for (;;) {
     const r = replayNext(state);
     state = r.state;
     if (r.run === null) break;
-    await runStep(r.run, true);
+    if (!(await runStep(r.run, true, token))) return; // the guide closed: the replay ends here
     if (state.replayTo === null) break; // a failed step stopped the replay
   }
   show();
   speak();
+}
+
+/** The shown step's status line and the live region say `why` (a replay that didn't start). */
+function sayOnCard(why: string): void {
+  const line = steps[state.index]?.li.querySelector<HTMLElement>("[data-guide-state]");
+  if (line) line.textContent = why;
+  announce(why);
 }
 
 function onReset(e: Event): void {
@@ -339,24 +392,33 @@ function onReset(e: Event): void {
   const asked = replayAsked;
   replayAsked = false;
   if (outcome === "done") {
+    // The targets are back to their seed: nothing counts as done, except a step still running,
+    // which only its own end may change (cleared keeps it). A replay never starts under a running step.
     state = cleared(state);
-    if (asked) void replay();
-    else show();
+    if (asked && !busy(state)) void replay();
+    else {
+      show();
+      if (asked) sayOnCard("Not replayed: a step was still running. Press Reset and replay again.");
+    }
     return;
   }
   if (!asked) return;
-  const line = steps[state.index]?.li.querySelector<HTMLElement>("[data-guide-state]");
-  const why = outcome === "cancelled" ? "Not replayed: the reset was cancelled." : outcome === "busy" ? "Not replayed: a reset is already running." : "Not replayed: the reset failed.";
-  if (line) line.textContent = why;
-  announce(why);
+  sayOnCard(outcome === "cancelled" ? "Not replayed: the reset was cancelled." : outcome === "busy" ? "Not replayed: a reset is already running." : "Not replayed: the reset failed.");
 }
 
 // ---- open and close -------------------------------------------------------------------------------
 
+function cannotOpen(why: string): void {
+  if (parts?.startStatus) parts.startStatus.textContent = why;
+}
+
 function open(): void {
   if (!parts || isOpen || document.documentElement.dataset["lessonBar"] !== "split") return;
   figures = [...parts.deck.querySelectorAll<HTMLElement>("figure.cmd")];
-  if (figures.length !== steps.length || steps.length === 0) return;
+  if (steps.length === 0) return cannotOpen("The guided presentation can't start: this demo has no steps.");
+  if (figures.length !== steps.length) return cannotOpen("The guided presentation can't start: the page's commands don't match its steps. Reload the page.");
+  if (parts.startStatus) parts.startStatus.textContent = "";
+  session += 1;
   isOpen = true;
   state = initialState(steps.length);
   failures.clear();
@@ -370,8 +432,11 @@ function open(): void {
 
 export function closeGuide(): void {
   if (!parts || !isOpen) return;
+  // Ends the session: a run in flight stops at its next await, and the page stops typing.
+  session += 1;
   isOpen = false;
   replayAsked = false;
+  stopFill();
   for (const fig of figures) returnHome(fig);
   for (const home of homes.values()) home.remove();
   homes.clear();
@@ -379,7 +444,7 @@ export function closeGuide(): void {
   parts.root.hidden = true;
   parts.deck.hidden = false;
   parts.start.setAttribute("aria-expanded", "false");
-  parts.live.textContent = "";
+  parts.live.textContent = "Guided presentation closed";
   parts.start.focus({ preventScroll: true });
 }
 
@@ -410,13 +475,15 @@ export function initGuide(): void {
   const q = <T extends HTMLElement>(sel: string) => root?.querySelector<T>(sel) ?? null;
   const intro = q<HTMLElement>("[data-guide-intro]");
   const count = q<HTMLElement>("[data-guide-count]");
-  const live = q<HTMLElement>("[data-guide-live]");
+  // Outside the guide's section, so it is still read when the section hides (Exit).
+  const live = document.querySelector<HTMLElement>("[data-guide-live]");
+  const startStatus = document.querySelector<HTMLElement>("[data-guide-start-status]");
   const nextB = q<HTMLButtonElement>("button[data-guide-next]");
   const backB = q<HTMLButtonElement>("button[data-guide-back]");
   const replayB = q<HTMLButtonElement>("button[data-guide-replay]");
   const exit = q<HTMLButtonElement>("button[data-guide-exit]");
   if (!root || !start || !deck || !intro || !count || !live || !nextB || !backB || !replayB || !exit) return;
-  parts = { root, start, deck, intro, count, live, next: nextB, back: backB, replay: replayB, exit };
+  parts = { root, start, startStatus, deck, intro, count, live, next: nextB, back: backB, replay: replayB, exit };
   steps = readSteps(root);
   // A step's text is its figure's code, as Copy and Send read it.
   const figs = [...deck.querySelectorAll<HTMLElement>("figure.cmd")];
@@ -432,6 +499,12 @@ export function initGuide(): void {
   });
   replayB.addEventListener("click", () => {
     if (replayB.getAttribute("aria-disabled") === "true") return;
+    // During a reset (one started from the Reset button, say) a press is not queued: the running
+    // reset's end would otherwise start a replay nobody confirmed. It says so; press again after.
+    if (resetRunning()) {
+      sayOnCard("Already resetting. Press Reset and replay again when it has finished.");
+      return;
+    }
     replayAsked = true;
     requestReset();
   });

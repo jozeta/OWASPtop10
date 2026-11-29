@@ -68,7 +68,8 @@ function page(fields: ReturnType<typeof makeField>[], presenterOrigin = PRESENTE
   const parent = { postMessage: (msg: Record<string, unknown>, origin: string) => sent.push({ msg: JSON.parse(JSON.stringify(msg)) as Record<string, unknown>, origin }) };
   const sibling = { postMessage: () => undefined };
   let handler: ((e: unknown) => void) | null = null;
-  const timers: (() => void)[] = [];
+  const timers = new Map<number, () => void>();
+  let nextTimer = 0;
   const window = { parent, addEventListener: (_t: string, h: (e: unknown) => void) => (handler = h) };
   const document = {
     documentElement: { dataset: { presenterOrigin } },
@@ -80,17 +81,25 @@ function page(fields: ReturnType<typeof makeField>[], presenterOrigin = PRESENTE
     location: { href: "http://127.0.0.1:8081/v/sqli-auth-bypass/vulnerable/login" },
     Event: FakeEvent,
     setTimeout: (fn: () => void) => {
-      timers.push(fn);
-      return timers.length;
+      timers.set(++nextTimer, fn);
+      return nextTimer;
     },
-    clearTimeout: () => undefined,
+    clearTimeout: (id: number) => timers.delete(id),
   });
   vm.runInContext(SOURCE, context);
   const post = (data: unknown, o: { origin?: string; source?: unknown } = {}) => handler!({ data, origin: o.origin ?? PRESENTER, source: o.source ?? parent });
-  const flush = () => {
-    while (timers.length > 0) timers.shift()!();
+  /** Runs the next pending timer; false when none is left. */
+  const tick = () => {
+    const first = timers.entries().next();
+    if (first.done) return false;
+    timers.delete(first.value[0]);
+    first.value[1]();
+    return true;
   };
-  return { sent, post, flush, sibling, types: () => sent.map((s) => s.msg["type"]) };
+  const flush = () => {
+    while (tick());
+  };
+  return { sent, post, flush, tick, sibling, types: () => sent.map((s) => s.msg["type"]) };
 }
 
 const fillMsg = (o: Record<string, unknown> = {}) => ({ type: "nordvik:fill", id: "g-1", field: "customer", value: "admin' -- -", ms: 0, ...o });
@@ -224,4 +233,28 @@ test("submit: default and a named button use requestSubmit with that button; an 
   p = page([makeField("customer")]);
   p.post(fillMsg({ submit: "default" }));
   assert.equal(p.sent.at(-1)!.msg["reason"], "no-submit");
+});
+
+test("nordvik:fill-stop from the presenter ends the typing: no further keys, no submit, no filled", () => {
+  const go = makeButton("go");
+  const f = makeField("customer");
+  const form = makeForm([f, go]);
+  f.form = form;
+  form.field = f;
+  const p = page([f]);
+  p.post(fillMsg({ ms: 900, submit: "default" }));
+  p.tick();
+  const typed = f.value;
+  assert.ok(typed.length > 0 && typed.length < "admin' -- -".length, "typing has started");
+  // From anyone else the stop is ignored ...
+  p.post({ type: "nordvik:fill-stop" }, { origin: "http://127.0.0.1:8091" });
+  p.post({ type: "nordvik:fill-stop" }, { source: p.sibling });
+  p.tick();
+  assert.ok(f.value.length > typed.length, "still typing");
+  // ... from the presenter it ends the run.
+  p.post({ type: "nordvik:fill-stop" });
+  p.flush();
+  assert.ok(f.value.length < "admin' -- -".length, "no further keys");
+  assert.deepEqual(form.submitted, []);
+  assert.ok(!p.types().includes("nordvik:filled"));
 });

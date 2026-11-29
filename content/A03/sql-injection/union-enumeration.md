@@ -73,7 +73,7 @@ with) in the description. Which databases are there?
 x' UNION SELECT schema_name, 0, 'database' FROM information_schema.schemata -- -
 ```
 
-`information_schema` is MySQL's own catalogue of everything it holds. Next, the tables of the shop's database:
+`information_schema` is MySQL's own catalogue of everything it holds. The shop's own database is `nordvik`, and `nordvik_a02` sits beside it, where the A02 lessons keep their password tables: a real server holds several schemas. Next, the tables of the shop's database:
 
 ```victim
 x' UNION SELECT table_name, 0, 'table' FROM information_schema.tables WHERE table_schema = database() -- -

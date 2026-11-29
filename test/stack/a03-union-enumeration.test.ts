@@ -50,7 +50,7 @@ test("vulnerable: UNION walks version, databases, tables, columns, hashes", asyn
   assert.match(version[0]![1]!, /^shop@10\.68\.0\./);
 
   const dbs = rows((await search("vulnerable", DATABASES)).text).map((r) => r[0]);
-  assert.ok(dbs.includes("nordvik") && dbs.includes("information_schema"), dbs.join());
+  assert.ok(dbs.includes("nordvik") && dbs.includes("information_schema") && dbs.includes("nordvik_a02"), dbs.join());
 
   const tables = rows((await search("vulnerable", TABLES)).text).map((r) => r[0]);
   // The lesson's list is exactly these six on one page; A02's tables live in nordvik_a02, so a new table here is a deliberate change.

@@ -242,7 +242,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
 - **A02 (Cryptographic Failures) code.** Shop: `targets/shop/src/a02/` (`seed-passwords.ts` the nine demo accounts,
   `password-store.ts` and `argon2-store.ts` the per-mode rows and Fixed's shared argon2id/pepper plumbing,
   `club-ledger.ts` the Club's per-mode grants); the rows live in the separate MySQL schema `nordvik_a02`
-  (`password_store`, so A03's UNION lesson's table list is unchanged; the A02 fences prefix it) and are
+  (`password_store`, so A03's UNION lesson's table list, `database()` = `nordvik`, is unchanged; its database list does show `nordvik_a02` and the lesson names it; the A02 fences prefix the table) and are
   re-filled at every shop start. The hashing variants mount A03's `sqli-union-enumeration` Vulnerable search at
   `search` in all three modes (the breach vector, imported not copied, so the dump shows in the shop's own
   results table). Portal: `targets/portal/src/a02/` (`token-api.ts` and `jwt-portal.ts` the token API at

@@ -501,6 +501,11 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   p/default, --disable-nosem, reports no rule there). Nordvik Ops has no sign-in on purpose (see above).
 #   fixed.ts is ordinary scanned code: its policy (two host names, 64 KiB) runs through safe-fetch.ts, the
 #   one hop loop every Fixed mode uses (3 redirects, 3 s in all, default port, no userinfo).
+# - variants/ssrf-cloud-metadata/{vulnerable,naive}.ts (A10, CWE-918) are vulnerable on purpose: Vulnerable
+#   hands the logo address to curl and shows a non-image's text; Naive refuses the string 169.254.169.254,
+#   which the second name instance-data gets past. Flawed lines carry a bare "nosemgrep -- intentional demo
+#   vulnerability". fixed.ts is ordinary scanned code (two host names, 512 KiB, image only when the magic
+#   bytes and the content type agree, no fetched text in any refusal). The metadata stand-in is IMDSv1 on purpose.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

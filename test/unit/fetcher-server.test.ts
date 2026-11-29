@@ -30,7 +30,7 @@ const post = (base: string, path: string, body: string, type = "application/json
 const ok = JSON.stringify({ feature: "preview", url: "http://www.fjallgear.example/", customer: "anna" });
 
 test("the registry holds the variants built so far, each with its three modes", () => {
-  assert.deepEqual(Object.keys(VARIANTS), ["ssrf-link-preview"]);
+  assert.deepEqual(Object.keys(VARIANTS), ["ssrf-link-preview", "ssrf-cloud-metadata"]);
   for (const handlers of Object.values(VARIANTS)) assert.deepEqual(Object.keys(handlers).sort(), ["fixed", "naive", "vulnerable"]);
 });
 

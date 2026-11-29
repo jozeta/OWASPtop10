@@ -4,6 +4,11 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A10 second lesson: `ssrf-cloud-metadata`** (`content/A10/cloud-metadata/`). The portal's logo import
+  says what came back when a link is not an image, so `http://169.254.169.254/latest/meta-data/iam/…`
+  shows the worker's role and its fake credentials; naive refuses the address string and the metadata
+  service's second name, `instance-data`, gets past it; fixed allows two sites through `safe-fetch.ts`
+  and accepts an image only when its bytes and its content type name the same type.
 - **A10 Server-Side Request Forgery, first lesson: `ssrf-link-preview`** (`content/A10/internal-services/`).
   A link pasted into a portal message is previewed by the fetch worker from inside Nordvik's network, so
   `http://admin.nordvik.internal/` previews the Ops console and its deploy token; naive refuses `.internal`

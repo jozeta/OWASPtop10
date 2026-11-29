@@ -37,6 +37,41 @@ CASES.push(
   previewCase("fixed", "allowed thread", THREAD!, { selector: ".link-card h2", text: /^Which winter boots for Abisko\?/ }),
 );
 
+// ssrf-cloud-metadata: Anna signs in, imports the lesson's address on the Company logo page and the real
+// page answers: the role name and the keys in the not-an-image box (Vulnerable, and Naive through
+// instance-data), the refusals, and the saved Ledgerly logo.
+const META = await demoFences("A10/cloud-metadata/logo-import.md", "victim");
+const [META_USER, META_SECRET, ROLES, CREDS, , META_NAME, , , , LEDGERLY] = META;
+const LOGO_PAGE = { selector: "h1", text: /Company logo/ };
+const logoCase = (mode: "vulnerable" | "naive" | "fixed", name: string, logo: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
+  variant: "ssrf-cloud-metadata",
+  target: "portal",
+  mode,
+  name,
+  steps: [
+    { fill: { customer: META_USER!, secret: META_SECRET! }, submit: "button[type=submit]", shows: LOGO_PAGE },
+    { fill: { logo }, submit: "button[type=submit]", shows },
+  ],
+  landing: shows,
+});
+const NOT_IMAGE = (text: RegExp) => ({ selector: ".alert", text });
+const LOGO_REFUSAL = { selector: "p.alert", text: /^We import logos from www\.fjallgear\.example and www\.ledgerly\.example\.$/ };
+CASES.push(
+  logoCase("vulnerable", "role name", ROLES!, NOT_IMAGE(/That link is not an image \(text\/plain, \d+ bytes\)\.[\s\S]*nordvik-fetch-worker/)),
+  logoCase("vulnerable", "credentials", CREDS!, NOT_IMAGE(/DEMO-ACCESS-KEY-NOT-REAL/)),
+  logoCase("naive", "refused", CREDS!, { selector: "p.alert", text: /^That address is not allowed\.$/ }),
+  logoCase("naive", "instance-data", META_NAME!, NOT_IMAGE(/DEMO-ACCESS-KEY-NOT-REAL/)),
+  logoCase("fixed", "role name", ROLES!, LOGO_REFUSAL),
+  logoCase("fixed", "instance-data", META_NAME!, LOGO_REFUSAL),
+  logoCase("fixed", "ledgerly logo", LEDGERLY!, { selector: "p.notice", text: /^Logo saved\.$/ }),
+);
+
+/** The same for the not-an-image box: the key has to be visible inside the scrolling text area, not scrolled out of it. */
+const SHOWN_IN_BOX: Record<string, string> = {
+  "vulnerable/credentials": "DEMO-ACCESS-KEY-NOT-REAL", // secret-scan:allow
+  "naive/instance-data": "DEMO-ACCESS-KEY-NOT-REAL", // secret-scan:allow
+};
+
 /** What the lesson says the card shows, by `mode/name`: it must be readable, not clipped away. */
 const SHOWN_IN_SNIPPET: Record<string, string> = {
   "vulnerable/console": "DEMO-DEPLOY-TOKEN-NOT-REAL", // secret-scan:allow
@@ -53,6 +88,22 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     test(`${c.variant} (${c.mode}${c.name ? `, ${c.name}` : ""}) lands where the lesson says and fits the Victim pane at ${width}×${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await play(page, c);
+      const boxed = SHOWN_IN_BOX[`${c.mode}/${c.name}`];
+      if (boxed) {
+        const box = page.frameLocator("iframe[data-victim]").locator(".alert pre.body");
+        await expect(box).toContainText(boxed);
+        const visible = await box.evaluate((pre, text) => {
+          const node = [...pre.childNodes].find((n) => n.nodeType === 3 && (n.textContent ?? "").includes(text));
+          if (!node) return false;
+          const at = (node.textContent ?? "").indexOf(text);
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + text.length);
+          const [r, area] = [range.getBoundingClientRect(), pre.getBoundingClientRect()];
+          return r.width > 0 && r.top >= area.top - 1 && r.bottom <= area.bottom + 1 && r.bottom <= window.innerHeight && r.right <= window.innerWidth;
+        }, boxed);
+        expect(visible, `${boxed} is visible inside the not-an-image box`).toBe(true);
+      }
       const needle = SHOWN_IN_SNIPPET[`${c.mode}/${c.name}`];
       if (needle) {
         // The snippet wraps within a six-line clamp: the text has to be in the page and inside the visible part of the paragraph.

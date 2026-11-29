@@ -2,6 +2,7 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { createStore } from "../../mail/src/store.ts";
 import { MAILBOXES } from "../../mail/src/mailboxes.ts";
+import { inboxPage, loginPage } from "../../mail/src/views.ts";
 
 const ANNA = "anna.berg@nordvik.example";
 const mail = (subject: string, to = ANNA) => ({ from: "no-reply@nordvik.example", to, subject, text: `Body of ${subject}` });
@@ -63,4 +64,13 @@ test("mail to an unknown recipient is dropped, and mailboxes are separate", () =
   // Addresses are matched without regard to case or surrounding spaces.
   assert.ok(store.add(mail("case", " Anna.Berg@Nordvik.Example ")));
   assert.deepEqual(store.inbox("ANNA.BERG@nordvik.example").map((m) => m.subject), ["case"]);
+});
+
+test("every form of the mail pages has autocomplete=\"off\" (CR6)", () => {
+  const pages = [loginPage(ANNA), inboxPage(ANNA, [], 8082)];
+  for (const p of pages) {
+    const forms = p.match(/<form\b[^>]*>/g) ?? [];
+    assert.ok(forms.length > 0);
+    for (const f of forms) assert.match(f, /autocomplete="off"/, f);
+  }
 });

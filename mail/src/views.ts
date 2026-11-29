@@ -75,7 +75,7 @@ ${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="
 export const inboxPage = (address: string, messages: Message[], portalPort: number): string =>
   page(
     "Inbox",
-    html`<form method="post" action="logout" class="who"><span>${address}</span><button type="submit" class="secondary">Sign out</button></form>`,
+    html`<form method="post" action="logout" autocomplete="off" class="who"><span>${address}</span><button type="submit" class="secondary">Sign out</button></form>`,
     html`<h1>Inbox</h1>
 ${
   messages.length

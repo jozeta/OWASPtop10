@@ -94,9 +94,20 @@ export interface FillRequest {
   field: string;
   value: string;
   submit?: string | undefined;
-  ms: number;
+  /** The whole typing run, spread over the value (frame.js caps it at 3000 ms); ignored with delays. */
+  ms?: number;
+  /** One wait per code point of the value, the human pace (frame.js's caps: 3000 ms first, 1000 ms each, 120 s in all). */
+  delays?: number[] | undefined;
+  /** The wait after the last key before the button is pressed (frame.js caps it at 3000 ms). */
+  submitDelay?: number | undefined;
   /** Where the field (and the submit button) are on the page, when the page starts typing. */
   onFilling?: (r: { field: FillRect; submit: FillRect | null }) => void;
+}
+
+/** How long to wait for the page's answer: the typing, the wait before the submit, and 3 s. */
+export function fillAnswerTimeoutMs(o: Pick<FillRequest, "ms" | "delays" | "submitDelay">): number {
+  const typing = (o.delays ?? [o.ms ?? 0]).reduce((s, n) => s + n, 0);
+  return typing + (o.submitDelay ?? 0) + 3000;
 }
 
 /** Types into the Victim pane's page. Resolves once the page has typed it (and pressed submit), or refused. */
@@ -125,10 +136,12 @@ export function fillVictim(o: FillRequest): Promise<{ ok: true } | { ok: false; 
       } else if (reply.type === "nordvik:filled") end({ ok: true });
       else end({ ok: false, reason: reply.reason });
     };
-    const timer = window.setTimeout(() => end({ ok: false, reason: "no-answer" }), o.ms + 3000);
+    const timer = window.setTimeout(() => end({ ok: false, reason: "no-answer" }), fillAnswerTimeoutMs(o));
     window.addEventListener("message", onMessage);
-    const msg: Record<string, unknown> = { type: "nordvik:fill", id, field: o.field, value: o.value, ms: o.ms };
+    const msg: Record<string, unknown> = { type: "nordvik:fill", id, field: o.field, value: o.value, ms: o.ms ?? 0 };
     if (o.submit !== undefined) msg["submit"] = o.submit;
+    if (o.delays !== undefined) msg["delays"] = o.delays;
+    if (o.submitDelay !== undefined) msg["submitDelay"] = o.submitDelay;
     target.postMessage(msg, origin);
   });
 }

@@ -208,7 +208,7 @@ ${terminalHint}
 <div class="panel-tools">${resetControl(meta.id, label)}${layoutControl()}</div>
 </div>`
     : ""}
-${withGuide ? html`<div class="guide-pointer" data-guide-pointer aria-hidden="true" hidden><span class="guide-pointer-bubble"></span></div>` : ""}
+${withGuide ? html`<div class="guide-pointer" data-guide-pointer aria-hidden="true" hidden></div>` : ""}
 </div>
 <div class="keys-bar">
 <p class="keys" aria-hidden="true"><span><kbd class="lg-kbd">←</kbd><kbd class="lg-kbd">→</kbd> step</span>${showVictim ? html`<span><kbd class="lg-kbd">1</kbd><kbd class="lg-kbd">2</kbd><kbd class="lg-kbd">3</kbd> mode</span><span><kbd class="lg-kbd">R</kbd> reset</span>` : ""}<span><kbd class="lg-kbd">P</kbd> projector</span><span><kbd class="lg-kbd">H</kbd> hint</span><span><kbd class="lg-kbd">C</kbd> copy</span></p>

@@ -6,7 +6,9 @@
 // lesson's own controls; Back only moves the view back. The server renders the stage as plain data
 // (views/variant.ts, stageView); this module moves the step's real figure.cmd into the narration, so
 // the real Send / Open in Victim / Run buttons are what acts (their figcaption is hidden by CSS), and
-// calls the functions behind them. A victim step types its text into the page (victim-fill.ts).
+// calls the functions behind them. A victim step types its text into the page (victim-fill.ts) at the
+// human pace (guide-pace.ts) while the pointer clicks the field and the button (guide-pointer.ts); a link
+// is typed into the address bar first (address-typing.ts), then opened by Open in Victim's own code.
 //
 // Rules (owner): Back undoes nothing; a done step is never run twice; "Reset and replay to here" uses
 // the existing Reset (its own confirmation) and then replays every step before the shown one.
@@ -14,12 +16,15 @@
 // Every run (a step, a replay) carries the session's token. Closing the stage (Exit, Escape, P,
 // pagehide) or opening it again changes the token, so a run still in flight stops at its next await:
 // it acts on no target, moves no figure, and its end is not recorded.
+import { splitAddress, typeAddress } from "./address-typing.ts";
 import { announce } from "./announce.ts";
-import { openAttackerFigure } from "./attacker-page.ts";
+import { figureAttackerUrl, openAttackerFigure } from "./attacker-page.ts";
 import { sendFigure, stopTerminalTyping } from "./copy.ts";
-import { perspectiveLabel, viewFor } from "./guide-plan.ts";
+import { PACE, leadInMs, pauses, travelMs, typingDelays } from "./guide-pace.ts";
+import { perspectiveLabel, stagePlan, viewFor } from "./guide-plan.ts";
 import type { GuideWhere, StageView } from "./guide-plan.ts";
-import { hidePointer } from "./guide-pointer.ts";
+import { distanceTo, hidePointer, pointTo } from "./guide-pointer.ts";
+import type { Rect } from "./guide-pointer.ts";
 import { back, busy, cleared, finished, initialState, next, replayNext, startReplay } from "./guide-state.ts";
 import type { GuideState } from "./guide-state.ts";
 import { stageLayout } from "./pane-layout.ts";
@@ -29,7 +34,7 @@ import { singleKeysOn } from "./shortcut-setting.ts";
 import { setMode } from "./switch.ts";
 import { frameOrigin } from "./victim-address.ts";
 import { fillReasonText, fillVictim, stopFill } from "./victim-fill.ts";
-import { openLinkFigure } from "./victim-link.ts";
+import { figureLinkUrl, openLinkFigure } from "./victim-link.ts";
 import { runFigure } from "./victim-run.ts";
 import { MODES } from "../../packages/trace/src/types.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
@@ -79,6 +84,10 @@ let replayAsked = false;
 let shownView: StageView | null = null;
 /** The session's run token: open and close change it, so a run of an earlier session stops (see the top). */
 let session = 0;
+/** The running step's own stop: closeGuide aborts it, so a pointer move or the address typing ends at once. */
+let stepAbort: AbortController | null = null;
+/** The Demo's payload step (the deck's data-copy-figure): typed entirely at the human pace. */
+let copyFigureIndex = -1;
 const NOT_LOADED = "Not done: the page in the Victim pane didn't load.";
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -142,6 +151,8 @@ function showView(view: StageView): void {
   if (!parts) return;
   parts.root.dataset["stageView"] = view;
   stageLayout(view);
+  // The pointer works in the Victim view only (the terminal types by itself).
+  if (view !== "victim") hidePointer();
   if (shownView !== null && shownView !== view && !reducedMotion()) {
     // Restarts the turn's animation (CSS: .stage.is-turning), even when the last one hasn't ended.
     parts.root.classList.remove("is-turning");
@@ -214,9 +225,26 @@ function nextLoad(): Promise<void> {
   });
 }
 
-/** How long the page types a victim step: 25 ms a character, 400 to 2500 ms; at once when reduced or replayed. */
-function fillMs(text: string, instant: boolean): number {
-  return instant ? 0 : Math.min(2500, Math.max(400, text.length * 25));
+/**
+ * A victim step's keys at the human pace (guide-pace.ts): the first waits for the pointer to reach the
+ * field and click it (leadInMs). frame.js refuses more than PACE.fillMaxTotalMs in all, so a payload
+ * that would take longer at the human pace falls back to the long-text rule.
+ */
+function victimDelays(text: string, human: boolean, reduced: boolean): number[] {
+  const make = (h: boolean) => {
+    const d = typingDelays(text, { human: h, reducedMotion: reduced });
+    if (d.length > 0) d[0] = leadInMs(reduced);
+    return d;
+  };
+  const d = make(human);
+  return d.reduce((s, n) => s + n, 0) <= PACE.fillMaxTotalMs ? d : make(false);
+}
+
+/** The visible part of the Victim pane's address bar, or null when it isn't shown (no target running). */
+function addressRect(): Rect | null {
+  const el = document.querySelector<HTMLElement>(".victim-address .address-url");
+  const r = el?.getBoundingClientRect();
+  return r && r.width > 0 && r.height > 0 ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
 }
 
 /**
@@ -229,7 +257,15 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
   const fig = figures[i];
   if (!s || !fig) return false;
   failures.delete(i);
-  const gone = () => token !== session;
+  stepAbort?.abort();
+  const stop = new AbortController();
+  stepAbort = stop;
+  const gone = () => token !== session || stop.signal.aborted;
+  // A replay (and reduced motion) runs at the reduced pace: the pointer jumps and the text appears at once.
+  const reduced = reducedMotion() || replay;
+  const pace = pauses(reduced);
+  const human = i === copyFigureIndex;
+  if (!stagePlan(s.where, s.submit !== undefined).some((m) => m.spot !== "terminal")) hidePointer();
   const fail = (text: string): boolean => {
     failures.set(i, text);
     return false;
@@ -246,7 +282,7 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
       const button = fig.querySelector<HTMLButtonElement>("button[data-send]");
       if (!button) return fail("This step has no Send button.");
       // Typed key by key and run (Enter), so the room sees the command and its output.
-      const ok = await sendFigure(fig, button, { moveFocus: false, type: true, instant: reducedMotion() || replay });
+      const ok = await sendFigure(fig, button, { moveFocus: false, type: true, instant: reduced });
       if (gone()) return null;
       return ok ? true : fail(button.textContent ?? "Not sent.");
     }
@@ -254,10 +290,22 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
     case "victim-mail": // its Open in Victim is a victim-link's button (data-open-victim)
     case "attacker-web": {
       const attacker = s.where === "attacker-web";
-      const button = fig.querySelector<HTMLButtonElement>(attacker ? "button[data-open-attacker]" : "button[data-open-victim]");
-      if (!button) return fail("This step has no Open in Victim button.");
-      const opened = attacker ? openAttackerFigure(fig, button, { moveFocus: false }) : openLinkFigure(fig, button, { moveFocus: false });
-      if (!opened) return fail(button.textContent ?? "Not opened.");
+      // As a person would: click the address bar and type the address (a visual only), then Enter,
+      // which is Open in Victim's own code (it checks the URL again and loads the frame).
+      const url = attacker ? figureAttackerUrl(fig) : figureLinkUrl(fig);
+      const address = url === null ? null : splitAddress(url);
+      const bar = address === null ? null : addressRect();
+      if (address && bar) {
+        await pointTo(bar, "click", { reducedMotion: reduced, travelMs: travelMs(distanceTo(bar), reduced), restMs: pace.restMs });
+        if (gone()) return null;
+        if (pace.clickToTypeMs > 0) await wait(pace.clickToTypeMs);
+        if (gone()) return null;
+        // False only when stopped (then gone() is true) or the bar went away: the link still opens.
+        await typeAddress({ ...address, delays: typingDelays(address.rest, { human, reducedMotion: reduced }), beforeEnterMs: pace.beforeEnterMs, signal: stop.signal });
+        if (gone()) return null;
+      }
+      const opened = attacker ? openAttackerFigure(fig, null, { moveFocus: false }) : openLinkFigure(fig, null, { moveFocus: false });
+      if (opened !== true) return fail(opened);
       await pageReady(); // see pageReady: a raw response never reports, and the link is open
       if (gone()) return null;
       return true;
@@ -274,7 +322,26 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
       if (gone()) return null;
       if (!ready) return fail(NOT_LOADED);
       const loaded = s.submit !== undefined ? nextLoad() : Promise.resolve();
-      const r = await fillVictim({ field: s.field ?? "", value: s.text, submit: s.submit, ms: fillMs(s.text, reducedMotion() || replay) });
+      // The page types the keys at the human pace and waits submitDelay before it presses the button;
+      // meanwhile the pointer goes to the field, clicks it, and after the last key goes to the button.
+      // The page sets the timing (frame.js), the pointer follows it: delays[0] covers the pointer's
+      // longest travel to the field, and submitDelay its longest travel to the button plus the rest.
+      const delays = victimDelays(s.text, human, reduced);
+      const typingMs = delays.reduce((sum, n) => sum + n, 0);
+      const toSubmitMs = travelMs(PACE.travelFarPx, reduced);
+      const submitDelay = s.submit !== undefined ? toSubmitMs + pace.restMs : undefined;
+      const onFilling = (at: { field: Rect; submit: Rect | null }) => {
+        const started = performance.now();
+        void (async () => {
+          await pointTo(at.field, "click", { reducedMotion: reduced, travelMs: travelMs(distanceTo(at.field), reduced), restMs: pace.restMs });
+          if (gone() || !at.submit || submitDelay === undefined) return;
+          const left = typingMs - (performance.now() - started);
+          if (left > 0) await wait(left);
+          if (gone()) return;
+          await pointTo(at.submit, "click", { reducedMotion: reduced, travelMs: toSubmitMs, restMs: pace.restMs });
+        })();
+      };
+      const r = await fillVictim({ field: s.field ?? "", value: s.text, submit: s.submit, delays, submitDelay, onFilling });
       if (gone()) return null;
       // Every refusal, a superseded fill included (its sentence is quiet), is a failed step with its sentence: Next is never blocked.
       if (!r.ok) return fail(fillReasonText(r.reason));
@@ -434,6 +501,8 @@ export function closeGuide(): void {
   session += 1;
   isOpen = false;
   replayAsked = false;
+  stepAbort?.abort();
+  stepAbort = null;
   stopFill();
   stopTerminalTyping();
   for (const fig of figures) returnHome(fig);
@@ -576,6 +645,8 @@ export function initGuide(): void {
   // A step's text is its figure's code, as Copy and Send read it.
   const figs = [...deck.querySelectorAll<HTMLElement>("figure.cmd")];
   steps.forEach((s, i) => (s.text = (figs[i]?.querySelector("code")?.textContent ?? "").replace(/\n+$/, "")));
+  const copyAt = deck.dataset["copyFigure"];
+  copyFigureIndex = copyAt !== undefined && /^\d+$/.test(copyAt) ? Number(copyAt) : -1;
 
   start.addEventListener("click", open);
   exit.addEventListener("click", closeGuide);

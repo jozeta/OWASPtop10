@@ -68,7 +68,7 @@ function page(fields: ReturnType<typeof makeField>[], presenterOrigin = PRESENTE
   const parent = { postMessage: (msg: Record<string, unknown>, origin: string) => sent.push({ msg: JSON.parse(JSON.stringify(msg)) as Record<string, unknown>, origin }) };
   const sibling = { postMessage: () => undefined };
   let handler: ((e: unknown) => void) | null = null;
-  const timers = new Map<number, () => void>();
+  const timers = new Map<number, { fn: () => void; ms: number }>();
   let nextTimer = 0;
   const window = { parent, addEventListener: (_t: string, h: (e: unknown) => void) => (handler = h) };
   const document = {
@@ -80,8 +80,8 @@ function page(fields: ReturnType<typeof makeField>[], presenterOrigin = PRESENTE
     document,
     location: { href: "http://127.0.0.1:8081/v/sqli-auth-bypass/vulnerable/login" },
     Event: FakeEvent,
-    setTimeout: (fn: () => void) => {
-      timers.set(++nextTimer, fn);
+    setTimeout: (fn: () => void, ms?: number) => {
+      timers.set(++nextTimer, { fn, ms: ms ?? 0 });
       return nextTimer;
     },
     clearTimeout: (id: number) => timers.delete(id),
@@ -93,13 +93,15 @@ function page(fields: ReturnType<typeof makeField>[], presenterOrigin = PRESENTE
     const first = timers.entries().next();
     if (first.done) return false;
     timers.delete(first.value[0]);
-    first.value[1]();
+    first.value[1].fn();
     return true;
   };
+  /** The delays of the timers still pending, oldest first. */
+  const pending = () => [...timers.values()].map((t) => t.ms);
   const flush = () => {
     while (tick());
   };
-  return { sent, post, flush, tick, sibling, types: () => sent.map((s) => s.msg["type"]) };
+  return { sent, post, flush, tick, pending, sibling, types: () => sent.map((s) => s.msg["type"]) };
 }
 
 const fillMsg = (o: Record<string, unknown> = {}) => ({ type: "nordvik:fill", id: "g-1", field: "customer", value: "admin' -- -", ms: 0, ...o });
@@ -271,4 +273,111 @@ test("a fill that replaces one still typing answers the old id with fill-refused
   p.flush();
   assert.ok(!replies.some((m) => m["type"] === "nordvik:filled" && m["id"] === "g-1"));
   assert.equal(f.value, "erik");
+});
+
+// ---- the human pace: one delay per code point, and a wait before the submit ------------------------
+
+test("delays type one code point per delay", () => {
+  const f = makeField("customer");
+  const p = page([f]);
+  const value = "aé\u{1F600}d";
+  p.post(fillMsg({ value, delays: [500, 100, 0, 200], ms: 3000 }));
+  assert.deepEqual(p.types().slice(1), ["nordvik:filling"]);
+  assert.equal(f.value, "", "nothing before delays[0]");
+  assert.deepEqual(p.pending(), [500], "the first key waits delays[0], ms is ignored");
+  p.tick();
+  assert.equal(f.value, "a");
+  assert.deepEqual(p.pending(), [100]);
+  p.tick();
+  // A zero delay types its key together with the one before it: no timer of 0 ms.
+  assert.equal(f.value, "aé\u{1F600}");
+  assert.deepEqual(p.pending(), [200]);
+  assert.ok(!p.types().includes("nordvik:filled"));
+  p.tick();
+  assert.equal(f.value, value);
+  assert.equal(f.events.at(-1), "change");
+  assert.deepEqual(p.types().slice(1), ["nordvik:filling", "nordvik:filled"]);
+  assert.deepEqual(p.pending(), []);
+});
+
+test("delays of all zeros set the value at once", () => {
+  const f = makeField("customer");
+  const p = page([f]);
+  p.post(fillMsg({ delays: Array.from("admin' -- -", () => 0) }));
+  assert.equal(f.value, "admin' -- -");
+  assert.deepEqual(f.events, ["input", "change"]);
+  assert.equal(p.types().at(-1), "nordvik:filled");
+});
+
+test("delays out of bounds are bad-message", () => {
+  const value = "abc";
+  const bad: unknown[] = [[0, 0], [0, 0, 0, 0], [0, -1, 0], [3001, 0, 0], [0, 1001, 0], [0, 0, 0.5], [0, "1", 0], [0, Number.NaN, 0], "000", { length: 3 }, null];
+  for (const delays of bad) {
+    const f = makeField("customer");
+    const p = page([f]);
+    p.post(fillMsg({ value, delays }));
+    p.flush();
+    assert.deepEqual(p.sent.at(-1)!.msg, { type: "nordvik:fill-refused", id: "g-1", reason: "bad-message" }, JSON.stringify(delays));
+    assert.equal(f.value, "");
+  }
+  // The sum: a first key of 1 ms and 120 keys of 1000 ms is 120 001 ms; with a first of 0 it is 120 000.
+  const long = "x".repeat(121);
+  let p = page([makeField("customer")]);
+  p.post(fillMsg({ value: long, delays: [1, ...Array<number>(120).fill(1000)] }));
+  assert.equal(p.sent.at(-1)!.msg["reason"], "bad-message", "sum 120 001");
+  p = page([makeField("customer")]);
+  p.post(fillMsg({ value: long, delays: [0, ...Array<number>(120).fill(1000)] }));
+  assert.equal(p.sent.at(-1)!.msg["type"], "nordvik:filling", "sum 120 000 is fine");
+  for (const submitDelay of [-1, 3001, 1.5, "10", null]) {
+    const q = page([makeField("customer")]);
+    q.post(fillMsg({ value, delays: [0, 0, 0], submitDelay }));
+    assert.equal(q.sent.at(-1)!.msg["reason"], "bad-message", `submitDelay ${JSON.stringify(submitDelay)}`);
+  }
+});
+
+test("submitDelay waits before requestSubmit, and fill-stop cancels it", () => {
+  const setup = () => {
+    const go = makeButton("go");
+    const f = makeField("customer");
+    const form = makeForm([f, go]);
+    f.form = form;
+    form.field = f;
+    return { f, form, p: page([f]) };
+  };
+  let { f, form, p } = setup();
+  p.post(fillMsg({ value: "ab", delays: [10, 10], submit: "default", submitDelay: 1200 }));
+  p.tick();
+  p.tick();
+  assert.equal(f.value, "ab");
+  assert.deepEqual(form.submitted, [], "not yet: the pointer is still on its way to the button");
+  assert.ok(!p.types().includes("nordvik:filled"));
+  assert.deepEqual(p.pending(), [1200]);
+  p.tick();
+  assert.equal(form.submitted.length, 1);
+  assert.equal(p.types().at(-1), "nordvik:filled");
+  ({ f, form, p } = setup());
+  p.post(fillMsg({ value: "ab", delays: [10, 10], submit: "default", submitDelay: 1200 }));
+  p.tick();
+  p.tick();
+  p.post({ type: "nordvik:fill-stop" });
+  p.flush();
+  assert.deepEqual(form.submitted, []);
+  assert.ok(!p.types().includes("nordvik:filled"));
+  // Without delays, a submitDelay still waits after the last key.
+  ({ f, form, p } = setup());
+  p.post(fillMsg({ value: "ab", ms: 0, submit: "default", submitDelay: 300 }));
+  assert.deepEqual(form.submitted, []);
+  assert.deepEqual(p.pending(), [300]);
+  p.flush();
+  assert.equal(form.submitted.length, 1);
+});
+
+test("without delays, ms works as before", () => {
+  const f = makeField("customer");
+  const p = page([f]);
+  p.post(fillMsg({ ms: 600 }));
+  assert.ok(f.value.length > 0 && f.value.length < "admin' -- -".length, "the first step types at once");
+  p.flush();
+  assert.equal(f.value, "admin' -- -");
+  assert.equal(p.types().at(-1), "nordvik:filled");
 });

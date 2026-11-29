@@ -935,7 +935,8 @@ html[data-stage] .pane-attacker {
   @keyframes stage-turn { from { opacity: 0; transform: translateX(1.5rem); } }
 }
 
-/* The pointer (client/guide-pointer.ts): decoration over the stage, hidden until it has a part. */
+/* The pointer (client/guide-pointer.ts): decoration over the stage, hidden until a step uses it. It
+   moves with element.animate along an eased curve (no CSS transition), so reduced motion is decided there. */
 .guide-pointer {
   position: fixed; left: 0; top: 0; z-index: 50; pointer-events: none;
   width: 2.25rem; height: 2.25rem; margin: -0.25rem 0 0 -0.4rem; transform: translate(-100px, -100px);
@@ -946,24 +947,19 @@ html[data-stage] .pane-attacker {
   -webkit-mask: url("/img/pointer.svg") left top / contain no-repeat; mask: url("/img/pointer.svg") left top / contain no-repeat;
   filter: drop-shadow(0 0 1.5px #ffffff) drop-shadow(0 1px 3px rgba(0, 0, 0, 0.35));
 }
-.guide-pointer-bubble {
-  position: absolute; left: 1.75rem; top: 1.5rem; padding: 0.125rem 0.5rem; border-radius: 999px; white-space: nowrap;
-  font-size: var(--fs-xs); font-weight: 600; color: var(--on-fjord); background: var(--fjord);
+/* The Victim pane's address bar while the stage types a link into it (client/address-typing.ts): a caret. */
+.victim-address.is-typing .address-text::after {
+  content: ""; display: inline-block; width: 1px; height: 1.1em; margin-left: 1px; vertical-align: text-bottom;
+  background: var(--ink);
 }
-.guide-pointer-bubble:empty { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .guide-pointer { transition: transform var(--guide-travel, 600ms) cubic-bezier(0.2, 0.7, 0.2, 1); }
   .guide-pointer.is-click::after {
     content: ""; position: absolute; left: 0.4rem; top: 0.25rem; width: 1.5rem; height: 1.5rem; margin: -0.75rem 0 0 -0.75rem;
     border: 2px solid var(--fjord); border-radius: 50%; animation: guide-ring 300ms var(--lg-ease-out) both;
   }
-  .guide-pointer.is-typing .guide-pointer-bubble { animation: guide-shimmer 900ms ease-in-out infinite; }
+  .victim-address.is-typing .address-text::after { animation: address-caret 1s steps(1) infinite; }
   @keyframes guide-ring { from { opacity: 1; transform: scale(0.4); } to { opacity: 0; transform: scale(1.6); } }
-  @keyframes guide-shimmer { 50% { opacity: 0.6; } }
-}
-/* Reduced motion: the pointer jumps (Låda's own rule would still give transitions a hair of time). */
-@media (prefers-reduced-motion: reduce) {
-  .guide-pointer { transition: none !important; }
+  @keyframes address-caret { 50% { opacity: 0; } }
 }
 
 /* ---- small screens ------------------------------------------------------------------------- */

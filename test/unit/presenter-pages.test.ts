@@ -166,7 +166,7 @@ test("the Demo step carries the stage: one hidden item per fence, in order, with
   assert.match(body, /<button type="button" class="stage-round stage-back" data-guide-back aria-label="Back"><svg class="lg-icon stage-arrow"[^>]*aria-hidden="true"/);
   assert.match(body, /<button type="button" class="stage-round stage-next" data-guide-next aria-label="Next"><svg class="lg-icon stage-arrow"[^>]*aria-hidden="true"/);
   assert.match(body, /<p class="lg-sr-only" data-guide-live aria-live="polite"><\/p>/);
-  assert.match(body, /<div class="guide-pointer" data-guide-pointer aria-hidden="true" hidden><span class="guide-pointer-bubble"><\/span><\/div>/);
+  assert.match(body, /<div class="guide-pointer" data-guide-pointer aria-hidden="true" hidden><\/div>/);
   // The title and the why are escaped text; the whole caption stays for the live region.
   assert.match(body, /data-caption="&lt;b&gt;bold&lt;\/b&gt; &amp; co"/);
   assert.match(body, /<p class="stage-kicker guide-perspective"><\/p><h3 class="guide-caption">&lt;b&gt;bold&lt;\/b&gt; &amp; co<\/h3><p class="guide-why">Log in as the admin without knowing the password\.<\/p>/);

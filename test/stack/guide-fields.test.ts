@@ -14,6 +14,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import type { Browser, Page } from "playwright";
+import { splitAddress } from "../../presenter/client/address-typing.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import type { Variant } from "../../presenter/src/content/parse.ts";
 import { ORIGINS, clearIntranetTmp, inAttacker, resetA01Portal, resetA02Portal, resetA02Shop, resetA07Portal, resetA10 } from "./helpers.ts";
@@ -62,7 +63,7 @@ async function fill(page: Page, field: string, value: string, submit?: string): 
         };
         const timer = window.setTimeout(() => end("no-answer"), 4000);
         window.addEventListener("message", on);
-        target.postMessage({ type: "nordvik:fill", id, field, value, ms: 0, ...(submit !== undefined ? { submit } : {}) }, "*");
+        target.postMessage({ type: "nordvik:fill", id, field, value, delays: Array.from(value, () => 0), ...(submit !== undefined ? { submit } : {}) }, "*");
       }),
     { field, value, submit, n: Math.floor(Math.random() * 1e9) },
   );
@@ -98,6 +99,9 @@ async function walk(v: Variant): Promise<string[]> {
       if (s.where === "victim-link" || s.where === "attacker-web") {
         const button = page.locator("article[data-deck] figure.cmd").nth(s.figure).locator(s.where === "victim-link" ? "button[data-open-victim]" : "button[data-open-attacker]");
         await navigates(page, () => button.click()).catch(() => problems.push(`${at}: the link didn't load`));
+        // The stage types this URL into the address bar before it opens it: it must split into an origin and a path.
+        const opened = (await page.locator("iframe[data-victim]").getAttribute("src")) ?? "";
+        if (splitAddress(opened) === null) problems.push(`${at}: the stage can't type ${JSON.stringify(opened)} into the address bar`);
         continue;
       }
       if (s.where === "attacker-terminal" && s.text.includes("/opt/tools/use-cookie.py")) {

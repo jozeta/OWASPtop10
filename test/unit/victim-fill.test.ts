@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FILL_REASONS, acceptFillReply, fillReasonText, pageRect } from "../../presenter/client/victim-fill.ts";
+import { FILL_REASONS, acceptFillReply, fillAnswerTimeoutMs, fillReasonText, pageRect } from "../../presenter/client/victim-fill.ts";
 
 const r = { x: 1, y: 2, width: 3, height: 4 };
 
@@ -58,4 +58,12 @@ test("guide.ts turns every fill refusal, superseded included, into a failed step
   const src = readFileSync(new URL("../../presenter/client/guide.ts", import.meta.url), "utf8");
   assert.match(src, /if \(!r\.ok\) return fail\(fillReasonText\(r\.reason\)\);/);
   assert.doesNotMatch(src, /superseded"\s*\?\s*null/);
+});
+
+test("the answer timeout covers the delays and the submit delay", () => {
+  assert.equal(fillAnswerTimeoutMs({ ms: 600 }), 3600);
+  assert.equal(fillAnswerTimeoutMs({}), 3000);
+  assert.equal(fillAnswerTimeoutMs({ ms: 600, delays: [1550, 110, 120] }), 1780 + 3000, "delays replace ms");
+  assert.equal(fillAnswerTimeoutMs({ delays: [1550, 110], submitDelay: 1100 }), 1660 + 1100 + 3000);
+  assert.equal(fillAnswerTimeoutMs({ ms: 0, submitDelay: 400 }), 3400);
 });

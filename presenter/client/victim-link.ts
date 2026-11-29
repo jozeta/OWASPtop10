@@ -64,18 +64,21 @@ export function figureLinkUrl(fig: HTMLElement): string | null {
   return victimLinkUrl(followMode(linkText(fig), hostOf(attackerOrigin), mode), origin, variant, mode);
 }
 
-/** Open in Victim for a victim-link or victim-mail figure. True when the link was loaded into the Victim frame. */
-export function openLinkFigure(fig: HTMLElement, button: HTMLButtonElement, opts: { moveFocus?: boolean } = {}): boolean {
+/** A refusal: the button (if any) shows it for a moment, and the caller gets the same sentence. */
+function refused(button: HTMLButtonElement | null, why: string): string {
+  if (button) flashLabel(button, why, 4000, "fail");
+  return why;
+}
+
+/**
+ * Open in Victim for a victim-link or victim-mail figure. True when the link was loaded into the Victim
+ * frame, else why not; the button (when there is one: the guided stage passes none) says so too.
+ */
+export function openLinkFigure(fig: HTMLElement, button: HTMLButtonElement | null, opts: { moveFocus?: boolean } = {}): true | string {
   const frame = victimFrame();
-  if (!frame) {
-    flashLabel(button, "Not opened: the Victim pane isn't running", 4000, "fail");
-    return false;
-  }
+  if (!frame) return refused(button, "Not opened: the Victim pane isn't running");
   const url = figureLinkUrl(fig);
-  if (url === null) {
-    flashLabel(button, fig.dataset["where"] === "victim-mail" ? "Not opened: that isn't one of the mailboxes" : "Not opened: that link leaves the lesson's pages", 4000, "fail");
-    return false;
-  }
+  if (url === null) return refused(button, fig.dataset["where"] === "victim-mail" ? "Not opened: that isn't one of the mailboxes" : "Not opened: that link leaves the lesson's pages");
   revealVictim();
   frame.src = url;
   // The frame is cross-origin, so focus goes to its heading: the next Tab reaches the pane's controls,

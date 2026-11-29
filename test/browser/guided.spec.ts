@@ -21,10 +21,10 @@ async function openGuide(page: Page, path = LESSON): Promise<void> {
 
 const next = (page: Page) => page.locator("button[data-guide-next]");
 const stateOf = (page: Page) => page.locator("li[data-guide-step]:not([hidden]) [data-guide-state]");
-/** Next, then wait until the step has finished (Done or a failure text). */
+/** Next, then wait until the step has finished (Done or a failure text); a payload typed at the human pace can take up to 2 minutes. */
 async function step(page: Page): Promise<void> {
   await next(page).click();
-  await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 20_000 });
+  await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 130_000 });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -325,15 +325,144 @@ test("a fill the page refuses shows the presenter's sentence and the step stays 
   await expect(next(page)).not.toHaveAttribute("aria-disabled", "true");
 });
 
-// The stage hides the pointer until its choreography lands (the guided-stage plan's Task 4).
-test.fixme("with reduced motion the pointer jumps and the action still happens", async ({ page }) => {
+test("with reduced motion the pointer jumps and the action still happens", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await projector(page);
   await openGuide(page);
   await step(page);
   await expect(page.locator("[data-guide-pointer]")).toBeVisible();
-  expect(await page.locator("[data-guide-pointer]").evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
+  // It jumped: no animation ran or is running, and it sits on the address bar.
+  expect(await page.locator("[data-guide-pointer]").evaluate((el) => el.getAnimations().length)).toBe(0);
+  const bar = (await page.locator(".victim-address .address-url").boundingBox())!;
+  const p = (await page.locator("[data-guide-pointer]").boundingBox())!;
+  expect(p.x + p.width / 2 >= bar.x && p.x + p.width / 2 <= bar.x + bar.width).toBe(true);
   await expect(page.locator("[data-victim-address]")).toHaveText(/doc=travel-policy\.txt$/);
+});
+
+// ---- the stage's choreography: the pointer, and typing at a person's pace ---------------------------
+
+test.describe("stage choreography", () => {
+  /** Samples `read` every 100 ms while `act` runs, until `done` says so; returns what it saw. */
+  async function sample<T>(page: Page, read: () => Promise<T>, done: (v: T) => boolean, ms = 60_000): Promise<T[]> {
+    const seen: T[] = [];
+    const until = Date.now() + ms;
+    while (Date.now() < until) {
+      const v = await read();
+      seen.push(v);
+      if (done(v)) break;
+      await page.waitForTimeout(100);
+    }
+    return seen;
+  }
+
+  const centre = (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+  const inside = (pt: { x: number; y: number }, b: { x: number; y: number; width: number; height: number }) => pt.x >= b.x && pt.x <= b.x + b.width && pt.y >= b.y && pt.y <= b.y + b.height;
+
+  test("a victim step: the pointer clicks the field, the payload appears key by key, then the form submits", async ({ page }) => {
+    test.setTimeout(120_000);
+    await resetTarget("sqli-auth-bypass");
+    await projector(page);
+    await openGuide(page, "/v/sqli-auth-bypass?step=2");
+    const li = page.locator("li[data-guide-step]").first();
+    const fieldName = (await li.getAttribute("data-field"))!;
+    const payload = ((await page.locator("[data-deck] figure.cmd code").first().textContent()) ?? "").replace(/\n+$/, "");
+    expect(payload).toBe("admin' -- -");
+    const field = page.frameLocator("iframe[data-victim]").locator(`[name="${fieldName}"]`);
+    let atFirstKey: boolean | null = null;
+    await next(page).click();
+    const values = await sample(
+      page,
+      async () => {
+        const v = await field.inputValue();
+        if (v !== "" && atFirstKey === null) {
+          const pointer = (await page.locator("[data-guide-pointer]").boundingBox())!;
+          const box = (await field.boundingBox())!;
+          atFirstKey = inside(centre(pointer), box);
+        }
+        return v;
+      },
+      (v) => v === payload,
+    );
+    const prefixes = new Set(values.filter((v) => v.length > 0 && v.length < payload.length && payload.startsWith(v)));
+    expect(prefixes.size, `typed key by key: ${JSON.stringify([...prefixes])}`).toBeGreaterThanOrEqual(3);
+    expect(atFirstKey, "the pointer is on the field when the first key appears").toBe(true);
+    await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
+    await expect(stateOf(page)).toHaveText("Done");
+    // Step 2: the password, then the pointer clicks Sign in and the page submits.
+    await step(page);
+    await expect(stateOf(page)).toHaveText("Done");
+    await expect(page.frameLocator("iframe[data-victim]").locator("body")).toContainText("Welcome back, admin");
+  });
+
+  test("a victim-link step types the path into the address bar, then loads it", async ({ page }) => {
+    test.setTimeout(120_000);
+    await resetTarget("path-traversal");
+    await projector(page);
+    await openGuide(page);
+    const address = page.locator("[data-victim-address]");
+    const row = page.locator(".victim-address");
+    await next(page).click();
+    const seen = await sample(
+      page,
+      async () => ({ text: (await address.textContent()) ?? "", typing: await row.evaluate((el) => el.classList.contains("is-typing")) }),
+      (v) => !v.typing && /doc=travel-policy\.txt$/.test(v.text),
+    );
+    expect(seen.some((v) => v.typing), "the bar showed a caret while typing").toBe(true);
+    await expect(address).toHaveText(/doc=travel-policy\.txt$/);
+    const final = (await address.textContent())!;
+    const partial = seen.filter((v) => v.typing && v.text.startsWith(ORIGINS.intranet) && v.text.length > ORIGINS.intranet.length && v.text.length < final.length && final.startsWith(v.text));
+    expect(partial.length, `a strict prefix of ${final} was shown: ${JSON.stringify(seen.map((v) => v.text))}`).toBeGreaterThan(0);
+    await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 20_000 });
+    await expect(stateOf(page)).toHaveText("Done");
+  });
+
+  test("an attacker-web step types the attacker's page into the address bar", async ({ page }) => {
+    test.setTimeout(120_000);
+    await resetTarget("csrf-get");
+    await clearLine();
+    await projector(page);
+    await openGuide(page, "/v/csrf-get?step=2");
+    for (let i = 0; i < 3; i++) await step(page);
+    await expect(page.locator("li[data-guide-step]").nth(3)).toHaveAttribute("data-where", "attacker-web");
+    const address = page.locator("[data-victim-address]");
+    await next(page).click();
+    const seen = await sample(
+      page,
+      async () => ({ text: (await address.textContent()) ?? "", typing: await page.locator(".victim-address").evaluate((el) => el.classList.contains("is-typing")) }),
+      (v) => !v.typing && v.text.includes("/csrf/"),
+    );
+    const typed = seen.filter((v) => v.typing);
+    expect(typed.length).toBeGreaterThan(0);
+    expect(typed.every((v) => v.text.startsWith(ORIGINS.collector)), JSON.stringify(typed)).toBe(true);
+    expect(typed.some((v) => v.text.length > ORIGINS.collector.length && !v.text.includes("/csrf/einvoice/")), "seen mid-way").toBe(true);
+    await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 20_000 });
+    await expect(stateOf(page)).toHaveText("Done");
+    expect(await page.locator("iframe[data-victim]").getAttribute("src")).toContain(`${ORIGINS.collector}/csrf/`);
+    await clearLine();
+  });
+
+  test("a victim-mail step opens the mailbox by typing its address", async ({ page }) => {
+    const lesson = GUIDED.find((v) => v.guide.some((s) => s.where === "victim-mail"));
+    test.skip(!lesson, "no lesson has a victim-mail step yet");
+    test.setTimeout(240_000);
+    await resetTarget(lesson!.meta.id);
+    await clearLine();
+    await projector(page);
+    await openGuide(page, `/v/${lesson!.meta.id}?step=2`);
+    const at = lesson!.guide.findIndex((s) => s.where === "victim-mail");
+    for (let i = 0; i < at; i++) await step(page);
+    const address = page.locator("[data-victim-address]");
+    await next(page).click();
+    const seen = await sample(
+      page,
+      async () => ({ text: (await address.textContent()) ?? "", typing: await page.locator(".victim-address").evaluate((el) => el.classList.contains("is-typing")) }),
+      (v) => !v.typing && v.text.includes("/login"),
+    );
+    expect(seen.some((v) => v.typing && v.text.startsWith(ORIGINS.mail))).toBe(true);
+    await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 20_000 });
+    await expect(stateOf(page)).toHaveText("Done");
+    await clearLine();
+  });
 });
 
 test("the live region announces each step, and arrows step while the guide is open", async ({ page }) => {

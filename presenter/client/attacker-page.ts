@@ -43,18 +43,21 @@ export function figureAttackerUrl(fig: HTMLElement): string | null {
   return attackerPageUrl(pageText(fig), attackerOrigin, mode);
 }
 
-/** Open in Victim for an attacker-web figure. True when the attacker's page was loaded into the Victim frame. */
-export function openAttackerFigure(fig: HTMLElement, button: HTMLButtonElement, opts: { moveFocus?: boolean } = {}): boolean {
+/** A refusal: the button (if any) shows it for a moment, and the caller gets the same sentence. */
+function refused(button: HTMLButtonElement | null, why: string): string {
+  if (button) flashLabel(button, why, 4000, "fail");
+  return why;
+}
+
+/**
+ * Open in Victim for an attacker-web figure. True when the attacker's page was loaded into the Victim
+ * frame, else why not; the button (when there is one: the guided stage passes none) says so too.
+ */
+export function openAttackerFigure(fig: HTMLElement, button: HTMLButtonElement | null, opts: { moveFocus?: boolean } = {}): true | string {
   const frame = victimFrame();
-  if (!frame) {
-    flashLabel(button, "Not opened: the Victim pane isn't running", 4000, "fail");
-    return false;
-  }
+  if (!frame) return refused(button, "Not opened: the Victim pane isn't running");
   const url = figureAttackerUrl(fig);
-  if (url === null) {
-    flashLabel(button, "Not opened: that isn't one of the attacker's pages", 4000, "fail");
-    return false;
-  }
+  if (url === null) return refused(button, "Not opened: that isn't one of the attacker's pages");
   revealVictim();
   frame.src = url;
   // As victim-link.ts: focus goes to the pane's heading, so the next Tab reaches its controls.

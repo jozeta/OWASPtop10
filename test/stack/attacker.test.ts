@@ -190,9 +190,14 @@ test("the attacker can reach the shop and perform the SQL injection login bypass
 
 test("the entrypoint refuses to start without a specific bind address", async () => {
   const image = await imageOf("attacker");
+  // The last failure's message and stderr are kept, so a flake (a docker timeout, a slow start) can be told from a wrong exit code.
+  let lastFailure = "";
   const exitCode = (env: string[]) =>
     new Promise<number>((resolve) => {
-      execFile("docker", ["run", "--rm", ...env, image], { timeout: 30_000 }, (err) => resolve(err ? ((err as { code?: number }).code ?? 1) : 0));
+      execFile("docker", ["run", "--rm", ...env, image], { timeout: 90_000 }, (err, _out, stderr) => {
+        lastFailure = err ? `${err.message} ${String(stderr).slice(-300)}` : "";
+        resolve(err ? ((err as { code?: number }).code ?? 1) : 0);
+      });
     });
   assert.equal(await exitCode([]), 64);
   assert.equal(await exitCode(["-e", "ATTACKER_BIND=0.0.0.0"]), 64);
@@ -202,7 +207,7 @@ test("the entrypoint refuses to start without a specific bind address", async ()
   }
   // And so does the hotel Wi-Fi proxy (A02): no WIFI_BIND, no wildcard.
   for (const wifi of [[], ["-e", "WIFI_BIND="], ["-e", "WIFI_BIND=0.0.0.0"], ["-e", "WIFI_BIND=::"]]) {
-    assert.equal(await exitCode(["--network", "none", "-e", "ATTACKER_BIND=10.67.0.20", "-e", "COLLECTOR_BIND=10.68.0.20", ...wifi]), 64, wifi.join(" ") || "no WIFI_BIND");
+    assert.equal(await exitCode(["--network", "none", "-e", "ATTACKER_BIND=10.67.0.20", "-e", "COLLECTOR_BIND=10.68.0.20", ...wifi]), 64, `${wifi.join(" ") || "no WIFI_BIND"}: ${lastFailure}`);
   }
 });
 

@@ -639,14 +639,14 @@ test("the Wi-Fi proxy adds no network, no capability and no published port to th
   assert.ok(!a.ports?.length, "the attacker publishes no port");
 });
 
-test("the attacker image copies wifi.py and tools/ read-only and installs John and z3 at pinned versions", () => {
+test("the attacker image copies wifi.py and tools/ read-only and installs John and z3", () => {
   const docker = readFileSync(new URL("../../attacker/Dockerfile", import.meta.url), "utf8");
   assert.match(docker, /^COPY wifi\.py \/opt\/wifi\.py$/m);
   assert.match(docker, /^COPY tools \/opt\/tools$/m);
   assert.match(docker, /chmod 0555 [^\n]*\/opt\/wifi\.py[^\n]*\/opt\/tools/, "wifi.py and tools are not writable");
   assert.match(docker, /chmod 0555 \/opt\/tools\/\*/);
-  assert.match(docker, /\bjohn=\d[^\s]*/, "john is pinned");
-  assert.match(docker, /\bpython3-z3=\d[^\s]*/, "python3-z3 is pinned");
+  // Not pinned (Kali's rolling repo drops old versions); test/stack/a02-wifi.test.ts checks what they provide.
+  assert.match(docker, /^\s+john python3-z3 \\$/m, "john and python3-z3 are installed");
   assert.doesNotMatch(docker, /hashcat/, "hashcat is not installed (R7)");
   const entry = readFileSync(new URL("../../attacker/entrypoint.sh", import.meta.url), "utf8");
   assert.match(entry, /WIFI_BIND must be set[^\n]*refusing to listen on every interface/, "the entrypoint refuses to start without WIFI_BIND");

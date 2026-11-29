@@ -31,6 +31,7 @@ CACHE = 64
 PREDICT = 5
 WINDOW = 5
 MIN_TOKENS = 5
+MAX_WINDOWS = 8  # z3 runs on at most this many starting positions: the worst case is bounded
 
 
 def step_int(s0, s1):
@@ -75,7 +76,7 @@ def solve_window(values):
     """The state before the first of `values` (consecutive outputs, oldest first), or None."""
     s0, s1 = z3.BitVecs("s0 s1", 64)
     solver = z3.Solver()
-    solver.set("timeout", 20000)
+    solver.set("timeout", 10000)
     a, b = s0, s1
     for v in values:
         a, b = step_sym(a, b)
@@ -118,7 +119,7 @@ def main(argv):
         sys.exit("usage: v8-random.py <hex-token> ... (at least %d, in the order issued)" % MIN_TOKENS)
     values = [parse(t) for t in argv]
     n = len(values)
-    for i in range(n - WINDOW + 1):
+    for i in range(min(n - WINDOW + 1, MAX_WINDOWS)):
         # Value i + WINDOW - 1 is the first output after the state, value i the WINDOW-th.
         state = solve_window(values[i:i + WINDOW][::-1])
         if state is None:

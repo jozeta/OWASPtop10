@@ -5,7 +5,7 @@
 FROM kalilinux/kali-rolling:latest@sha256:69a9a33d98a584a537bd0f7144d20c3b6d23f3bafa9ffcf0cadf4c5f186d02ff
 
 # john (A02 password cracking: Raw-MD5, dynamic_4/24/25, PBKDF2-HMAC-SHA1, Argon2, HMAC-SHA256 for a JWT)
-# and python3-z3 (the V8 Math.random predictor in tools/): pinned to the Kali repo's versions. Kali
+# and python3-z3 (the V8 Math.random predictor in tools/), from the Kali repo and not pinned (a rolling repo drops old versions; a stack test checks the formats and z3). Kali
 # ships no jwt2john.py; the lesson converts a token with a one-line python3 command. John is the only cracker (R7).
 # hydra (A07 brute force, stuffing, spraying): every lesson fence uses `hydra -I` and the success
 # condition form that `hydra -U http-post-form` (v9.7) documents, "<url>:<form>:S=<string>" ("you can
@@ -15,7 +15,7 @@ FROM kalilinux/kali-rolling:latest@sha256:69a9a33d98a584a537bd0f7144d20c3b6d23f3
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ttyd tmux netcat-traditional curl sqlmap ffuf hydra python3 iproute2 ca-certificates \
-      john=1.9.0-Jumbo-1+git20261011-0kali1 python3-z3=4.13.3-1.1 \
+      john python3-z3 \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home --uid 1000 --shell /bin/bash kali
 

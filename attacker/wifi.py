@@ -25,10 +25,13 @@ Containment (the attacker box is the only place this runs, and it is operator-co
   It starts afresh when the victim opens its first connection after 30 s of quiet.
 
 The capture holds, per connection, a line `--- <time> <source> → <host>:<port> (HTTP)` or
-`(CONNECT, encrypted)`, then the bytes in both directions as they were relayed, as text: control
-characters and bytes that are not UTF-8 are shown as "." (a payload of the victim's must not drive the
-presenter's terminal), and a line that begins with "---" is shown as "-.-" so a body cannot forge a
-connection line.
+`(CONNECT, encrypted)`, a line `[<id>] connection opened`, then the bytes in both directions as they
+were relayed, as text, every line starting with the connection's short id and the direction
+(`[3f2a] > ` from the victim, `[3f2a] < ` from the upstream), so connections that overlap stay
+readable and a body can never start a line with "---" (a forged connection line). Control characters,
+bidirectional marks and bytes that are not UTF-8 are shown as "." (a payload of the victim's must not
+drive the presenter's terminal), and a carriage return that is not followed by a line feed as the
+middle dot (it would overwrite the line).
 
 Environment: WIFI_BIND and WIFI_CLIENTS (comma-separated) and WIFI_UPSTREAM / WIFI_UPSTREAM_IP are
 required. WIFI_PORT (3128), WIFI_UPSTREAM_PORTS ("80,443") and WIFI_CAPTURE are for tests only.
@@ -36,6 +39,7 @@ required. WIFI_PORT (3128), WIFI_UPSTREAM_PORTS ("80,443") and WIFI_CAPTURE are 
 
 import codecs
 import ipaddress
+import itertools
 import os
 import re
 import select
@@ -60,9 +64,10 @@ CAPTURE_KEEP = 1024 * 1024
 QUIET_SECONDS = 30
 CHUNK = 16 * 1024
 # Control characters (tab, CR and LF kept), DEL, C1 controls, the Unicode line separators and the
-# bidirectional overrides: none reaches the capture as itself.
-CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f  ‪-‮⁦-⁩]")
-FORGED = re.compile(r"(?m)^---")
+# bidirectional marks, overrides and isolates: none reaches the capture as itself.
+_HIDDEN = (list(range(0x00, 0x09)) + [0x0B, 0x0C] + list(range(0x0E, 0x20)) + list(range(0x7F, 0xA0))
+           + [0x061C, 0x200E, 0x200F, 0x2028, 0x2029] + list(range(0x202A, 0x202F)) + list(range(0x2066, 0x206A)))
+CONTROL = re.compile("[" + "".join("\\x%02x" % c if c < 0x100 else "\\u%04x" % c for c in _HIDDEN) + "]")
 TOKEN = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 HEADER_VALUE = re.compile(r"[\t\x20-\x7e]*")
 HOP_BY_HOP = {"connection", "proxy-connection", "proxy-authorization", "keep-alive", "te", "trailer", "upgrade", "expect", "host"}
@@ -117,34 +122,52 @@ def config():
 
 
 class Capture:
-    """The capture file: appended to under a lock, opened for each write so that `: > capture.log` empties it."""
+    """The capture file: appended to under a lock, opened for each write so that `: > capture.log` empties it.
+
+    Every line is written whole: a connection line (`---`) or a line of relayed text with its prefix.
+    When one stream's line is unfinished and another writes, a line feed goes in first."""
 
     def __init__(self, path):
         self.path = path
         self.lock = threading.Lock()
         self.last_activity = float("-inf")
         self.at_line_start = True
+        self.owner = None
+        self.ids = itertools.count(1)
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+
+    def new_id(self):
+        with self.lock:
+            return "%04x" % (next(self.ids) & 0xFFFF)
 
     def touch(self, fresh):
         """Note activity; when `fresh` (a victim connection) and the last one is over QUIET_SECONDS ago,
-        start the file over. Returns nothing."""
+        start the file over."""
         with self.lock:
             now = time.monotonic()
             if fresh and now - self.last_activity > QUIET_SECONDS:
                 open(self.path, "wb").close()
                 self.at_line_start = True
+                self.owner = None
             self.last_activity = now
 
-    def write(self, text):
+    def write(self, owner, prefix, text):
+        """Append `text` for the stream `owner`, `prefix` at the start of each of its lines."""
         with self.lock:
-            if text.startswith("--- ") and not self.at_line_start:
-                text = "\n" + text  # the relayed bytes may end without a newline
-            if text:
-                self.at_line_start = text.endswith("\n")
-            data = text.encode("utf-8")
+            out = []
+            for segment in re.findall(r"[^\n]*\n|[^\n]+", text):
+                if not self.at_line_start and self.owner != owner:
+                    out.append("\n")
+                    self.at_line_start = True
+                if self.at_line_start:
+                    out.append(prefix)
+                out.append(segment)
+                self.at_line_start = segment.endswith("\n")
+                self.owner = owner
+            if not out:
+                return
             with open(self.path, "ab") as f:
-                f.write(data)
+                f.write("".join(out).encode("utf-8"))
                 size = f.tell()
             if size > CAPTURE_CAP:
                 with open(self.path, "r+b") as f:
@@ -156,10 +179,27 @@ class Capture:
             self.last_activity = time.monotonic()
 
 
-def clean_bytes(decoder, data, final=False):
-    """Bytes as capture text: UTF-8 (the invalid bytes as "."), control characters as "."."""
-    text = decoder.decode(data, final).replace("�", ".")
-    return FORGED.sub("-.-", CONTROL.sub(".", text))
+class Stream:
+    """One direction of one connection, as capture text: UTF-8 (invalid bytes as "."), hidden characters
+    as ".", a carriage return not followed by a line feed as the middle dot (held back until the next
+    byte says which), every line prefixed with the connection's id and the direction."""
+
+    def __init__(self, capture, owner, prefix):
+        self.capture = capture
+        self.owner = owner
+        self.prefix = prefix
+        self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        self.held_cr = False
+
+    def feed(self, data, final=False):
+        text = self.decoder.decode(data, final)
+        if self.held_cr:
+            text = "\r" + text
+            self.held_cr = False
+        if text.endswith("\r") and not final:
+            text, self.held_cr = text[:-1], True
+        text = re.sub(r"\r(?!\n)", "\u00b7", text)
+        self.capture.write(self.owner, self.prefix, CONTROL.sub(".", text.replace("\ufffd", ".")))
 
 
 class Refuse(Exception):
@@ -188,9 +228,8 @@ class Handler(socketserver.BaseRequestHandler):
         self.capture = self.server.capture
         self.src = self.client_address[0]
         self.deadline = time.monotonic() + MAX_LIFETIME
-        self.client_decoder = codecs.getincrementaldecoder("utf-8")("replace")
-        self.upstream_decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.counted = False
+        self.streams = []
 
     def handle(self):
         if self.src not in self.cfg["clients"]:
@@ -206,6 +245,9 @@ class Handler(socketserver.BaseRequestHandler):
             self.refuse(str(why))
         except (OSError, ValueError):
             pass
+        finally:
+            for stream in self.streams:
+                stream.feed(b"", final=True)
 
     def finish(self):
         if self.counted:
@@ -228,6 +270,8 @@ class Handler(socketserver.BaseRequestHandler):
         data = b""
         started = time.monotonic()
         while b"\r\n\r\n" not in data:
+            if re.search(rb"(?<!\r)\n", data):
+                raise Refuse("a bare line feed in the request head")
             if len(data) > HEAD_LIMIT or time.monotonic() - started > IDLE_SECONDS:
                 raise Refuse("request head too large or too slow")
             chunk = self.recv(self.request)
@@ -235,6 +279,8 @@ class Handler(socketserver.BaseRequestHandler):
                 raise Refuse("closed before the request was complete")
             data += chunk
         head, _, rest = data.partition(b"\r\n\r\n")
+        if re.search(rb"(?<!\r)\n", head):
+            raise Refuse("a bare line feed in the request head")
         if len(head) > HEAD_LIMIT:
             raise Refuse("request head too large")
         return head, rest, data[:len(head) + 4]
@@ -278,6 +324,15 @@ class Handler(socketserver.BaseRequestHandler):
         up.settimeout(IDLE_SECONDS)
         return up
 
+    def open_capture(self, kind):
+        """The connection's line and its streams; called once the upstream is reached."""
+        cid = self.capture.new_id()
+        self.client_stream = Stream(self.capture, (cid, "c"), "[%s] > " % cid)
+        self.upstream_stream = Stream(self.capture, (cid, "u"), "[%s] < " % cid)
+        self.streams = [self.client_stream, self.upstream_stream]
+        self.capture.write(None, "", self.header(kind))
+        self.capture.write(None, "", "[%s] connection opened\n" % cid)
+
     def header(self, kind):
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         port = self.cfg["http_port"] if kind == "HTTP" else self.cfg["tls_port"]
@@ -285,10 +340,10 @@ class Handler(socketserver.BaseRequestHandler):
         return "--- %s %s → %s:%d (%s)\n" % (stamp, self.src, self.cfg["upstream"], port, suffix)
 
     def log_client(self, data):
-        self.capture.write(clean_bytes(self.client_decoder, data))
+        self.client_stream.feed(data)
 
     def log_upstream(self, data):
-        self.capture.write(clean_bytes(self.upstream_decoder, data))
+        self.upstream_stream.feed(data)
 
     # --- plain HTTP -----------------------------------------------------------------------------
 
@@ -323,10 +378,10 @@ class Handler(socketserver.BaseRequestHandler):
             raise Refuse("a body on %s" % method)
         up = self.connect_upstream(self.cfg["http_port"])
         with up:
-            self.capture.write(self.header("HTTP"))
+            self.open_capture("HTTP")
             self.log_client(raw)
-            head = "%s %s HTTP/1.1\r\nHost: %s\r\n%s\r\nConnection: close\r\n\r\n" % (
-                method, path, authority, "\r\n".join(headers))
+            # One request: the head ends at the blank line, even when no header is left after the drops.
+            head = "\r\n".join(["%s %s HTTP/1.1" % (method, path), "Host: %s" % authority, *headers, "Connection: close", "", ""])
             up.sendall(head.encode("ascii") + rest[:length or 0])
             sent = min(len(rest), length or 0)
             if sent:
@@ -353,7 +408,7 @@ class Handler(socketserver.BaseRequestHandler):
             raise Refuse("CONNECT %s is not %s:%d" % (target[:80], self.cfg["upstream"], self.cfg["tls_port"]))
         up = self.connect_upstream(self.cfg["tls_port"])
         with up:
-            self.capture.write(self.header("CONNECT"))
+            self.open_capture("CONNECT")
             self.request.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
             if rest:
                 up.sendall(rest)

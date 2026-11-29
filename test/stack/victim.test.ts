@@ -233,12 +233,12 @@ try {
 } finally { await w.dispose(); }`,
   );
 
-/** Chromium processes and leftover per-run HOMEs in the victim, and its memory in MiB. */
+/** Chromium processes (the probe itself never counts) and leftover per-run HOMEs in the victim, and its peak memory in MiB. */
 async function victimFootprint(): Promise<{ chromes: number; homes: string[]; mib: number }> {
   const r = await compose(
     "exec", "-T", "victim", "node", "-e",
-    `const fs=require("fs");let n=0;for(const p of fs.readdirSync("/proc").filter(x=>/^\\d+$/.test(x))){try{if(fs.readFileSync("/proc/"+p+"/cmdline","utf8").includes("chrom"))n++}catch{}}
-console.log(JSON.stringify({chromes:n,homes:fs.readdirSync("/home/node").filter(x=>x.startsWith("wifi-")),mib:Number(fs.readFileSync("/sys/fs/cgroup/memory.current","utf8"))/1048576}))`,
+    `const fs=require("fs");let n=0;for(const p of fs.readdirSync("/proc").filter(x=>/^\\d+$/.test(x))){try{if(Number(p)!==process.pid&&fs.readFileSync("/proc/"+p+"/cmdline","utf8").includes("/ms-play"+"wright/"))n++}catch{}}
+console.log(JSON.stringify({chromes:n,homes:fs.readdirSync("/home/node").filter(x=>x.startsWith("wifi-")),mib:Number(fs.readFileSync(fs.existsSync("/sys/fs/cgroup/memory.peak")?"/sys/fs/cgroup/memory.peak":"/sys/fs/cgroup/memory.current","utf8"))/1048576}))`,
   );
   return JSON.parse(r.stdout) as { chromes: number; homes: string[]; mib: number };
 }
@@ -266,13 +266,53 @@ test("A02 review focus 5: three Wi-Fi sessions back to back leave no Chromium, n
   const after = await victimFootprint();
   assert.equal(after.chromes, before.chromes, `Chromium processes: ${JSON.stringify({ before, after })}`);
   assert.deepEqual(after.homes, [], "no per-run HOME is left");
-  assert.ok(after.mib < 900, `victim memory ${after.mib} MiB`);
+  assert.ok(after.mib < 900, `victim peak memory ${after.mib} MiB`);
+});
+
+test("A02: nothing of a Wi-Fi session goes around the proxy, not even to the victim's own loopback forwarders", { timeout: 90_000 }, async () => {
+  const portalPort = process.env["PORTAL_PORT"] ?? "8082";
+  // The control: straight from the victim, the same loopback address answers 200 (so a 403 below is the proxy's).
+  const direct = await compose("exec", "-T", "victim", "node", "-e", `fetch("http://127.0.0.1:${portalPort}/").then((r) => console.log("DIRECT " + r.status))`);
+  assert.match(direct.stdout, /DIRECT 200/, direct.stdout + direct.stderr);
+  const r = await wifiSession([`http://127.0.0.1:${portalPort}/`, "http://10.68.0.12:3000/", "http://10.68.0.20:8000/"]);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  // The proxy refuses every one of them (403) or the browser gives up: a 200 or a redirect would be the target answering directly.
+  const visits = r.stdout.split("\n").filter((l) => l.startsWith("VISIT "));
+  assert.equal(visits.length, 3, r.stdout);
+  for (const v of visits) assert.match(v, / (403|ERR .*)$/, v);
+});
+
+test("A02: a normal (non-Wi-Fi) Chromium does not trust the lab CA", { timeout: 60_000 }, async () => {
+  const r = await compose(
+    "exec", "-T", "victim", "node", "--input-type=module", "-e",
+    `const { chromium } = await import("playwright");
+const b = await chromium.launch({ args: ["--disable-dev-shm-usage"] });
+try { const p = await b.newPage(); console.log("RESULT " + await p.goto("https://portal.nordvik.example/").then((x) => "loaded " + x?.status(), (e) => String(e.message).split("\\n")[0])); } finally { await b.close(); }`,
+  );
+  assert.match(r.stdout, /^RESULT .*ERR_CERT_AUTHORITY_INVALID/m, r.stdout + r.stderr);
+});
+
+test("A02: a run that runs out of budget while its browser is still starting leaves no Chromium and no HOME", { timeout: 90_000 }, async () => {
+  const before = await victimFootprint();
+  const r = await compose(
+    "exec", "-T", "victim", "node", "--input-type=module", "-e",
+    `const { runAction } = await import("/app/victim/src/actions.ts");
+const res = await runAction(undefined, { action: "erik-signs-in-on-wifi", variant: "cleartext-login", mode: "vulnerable" }, () => {}, { shop: 8081, portal: 8082, intranet: 8083, collector: 8091 }, 30);
+console.log("RESULT " + JSON.stringify(res));`,
+  );
+  assert.match(r.stdout, /"ok":false/, r.stdout + r.stderr);
+  assert.match(r.stdout, /ran out of time after 0\.03 s/, r.stdout);
+  await new Promise((resolve) => setTimeout(resolve, 6000));
+  const after = await victimFootprint();
+  assert.equal(after.chromes, before.chromes, "no Chromium is left");
+  assert.deepEqual(after.homes, [], "no per-run HOME is left");
 });
 
 test("A02: a Wi-Fi run is ok:false when the proxy is down, and cleans up after itself", { timeout: 120_000 }, async () => {
   const before = await victimFootprint();
   // wifi.py is started by the attacker's entrypoint: stopped here, and brought back by restarting the box.
-  await inAttacker(["for p in /proc/[0-9]*; do grep -qaE '/opt/[w]ifi[.]py' $p/cmdline 2>/dev/null && kill ${p#/proc/}; done; sleep 1; ! (echo > /dev/tcp/10.68.0.20/3128) 2>/dev/null"]);
+  const stopped = await inAttacker(["for p in /proc/[0-9]*; do grep -qaE '/opt/[w]ifi[.]py' $p/cmdline 2>/dev/null && kill ${p#/proc/}; done; sleep 1; ! (echo > /dev/tcp/10.68.0.20/3128) 2>/dev/null"]);
+  assert.equal(stopped.code, 0, `wifi.py was stopped: ${stopped.stdout}${stopped.stderr}`);
   try {
     const r = await runFromPresenter({ action: "erik-signs-in-on-wifi", variant: "cleartext-login", mode: "vulnerable" });
     assert.match(r.stdout, /^STATUS 200$/m, r.stdout + r.stderr);
@@ -285,5 +325,7 @@ test("A02: a Wi-Fi run is ok:false when the proxy is down, and cleans up after i
   } finally {
     await compose("restart", "attacker");
     await waitHealthy("attacker");
+    const back = await inAttacker(["for i in $(seq 40); do (echo > /dev/tcp/10.68.0.20/3128) 2>/dev/null && exit 0; sleep 1; done; exit 1"], 60_000);
+    assert.equal(back.code, 0, "the proxy listens again on :3128");
   }
 });

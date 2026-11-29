@@ -18,32 +18,53 @@ const run = promisify(execFile);
 const PEM_CERT = /^-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+-----END CERTIFICATE-----\n?$/;
 const MAX_CA_BYTES = 4096;
 
+const CERTUTIL_MS = 5000;
+const CLOSE_MS = 3000;
+const CA_SUBJECT = "CN=Nordvik Demo Root CA (NOT REAL)";
+
 /**
- * A Chromium of its own for the hotel Wi-Fi run: all its traffic goes through the attacker's proxy, and
- * a fresh HOME (tmpfs) holds an NSS database that trusts the lab CA (as the hotel's guests were told to
- * install it). HSTS lives and dies with the browser. `dispose` closes it and removes the HOME.
+ * A Chromium of its own for the hotel Wi-Fi run: all its traffic goes through the attacker's proxy
+ * (`<-loopback>` lifts Chromium's built-in bypass for 127.0.0.0/8, so the victim's loopback forwarders
+ * are not a way around it), and a fresh HOME (tmpfs) holds an NSS database that trusts the lab CA (as
+ * the hotel's guests were told to install it). HSTS lives and dies with the browser. `dispose` closes it
+ * (giving up on it after CLOSE_MS) and removes the HOME. Every certutil call is bounded.
  */
 export async function launchWifiBrowser(
   caPem: string,
-  opts: { root?: string; proxy?: string } = {},
+  opts: { root?: string; proxy?: string; certutil?: string; certutilMs?: number } = {},
 ): Promise<{ browser: Browser; dispose(): Promise<void> }> {
   if (caPem.length > MAX_CA_BYTES || !PEM_CERT.test(caPem)) throw new Error("the CA is not one PEM certificate");
   const home = await mkdtemp(join(opts.root ?? "/home/node", "wifi-"));
   const removeHome = async () => {
     await rm(home, { recursive: true, force: true });
   };
+  const certutil = (args: string[]) => run(opts.certutil ?? "certutil", args, { timeout: opts.certutilMs ?? CERTUTIL_MS, killSignal: "SIGKILL" });
   try {
     const db = `sql:${join(home, ".pki", "nssdb")}`;
     await mkdir(join(home, ".pki", "nssdb"), { recursive: true });
     await writeFile(join(home, "ca.pem"), caPem);
-    await run("certutil", ["-d", db, "-N", "--empty-password"]);
-    await run("certutil", ["-d", db, "-A", "-n", "nordvik-demo-ca", "-t", "C,,", "-i", join(home, "ca.pem")]);
-    const browser = await chromium.launch({ args: CHROMIUM_ARGS, proxy: { server: opts.proxy ?? WIFI_PROXY }, env: { ...process.env, HOME: home } as Record<string, string> });
+    await certutil(["-d", db, "-N", "--empty-password"]);
+    await certutil(["-d", db, "-A", "-n", "nordvik-demo-ca", "-t", "C,,", "-i", join(home, "ca.pem")]);
+    // Only the lab CA, by its name, is trusted: not whatever the portal happened to serve.
+    const listed = await certutil(["-d", db, "-L", "-n", "nordvik-demo-ca"]);
+    if (!listed.stdout.includes(CA_SUBJECT)) throw new Error(`the CA is not "${CA_SUBJECT}"`);
+    const browser = await chromium.launch({
+      args: CHROMIUM_ARGS,
+      proxy: { server: opts.proxy ?? WIFI_PROXY, bypass: "<-loopback>" },
+      env: { ...process.env, HOME: home } as Record<string, string>,
+    });
     return {
       browser,
       async dispose() {
         try {
-          await browser.close();
+          let timer: NodeJS.Timeout | undefined;
+          const gaveUp = new Promise<void>((resolve) => {
+            timer = setTimeout(() => {
+              resolve();
+            }, CLOSE_MS);
+          });
+          await Promise.race([browser.close().catch(() => {}), gaveUp]);
+          clearTimeout(timer);
         } finally {
           await removeHome();
         }

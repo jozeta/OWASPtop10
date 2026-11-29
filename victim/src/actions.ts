@@ -214,13 +214,50 @@ function checkSignedIn(page: Page, who: string, target: VictimTarget, base: stri
   const url = new URL(page.url());
   log.push(`signed in → ${withQuery ? url.pathname + url.search : url.pathname}`);
   const landing = landingPath ?? LANDING[target][who];
-  if (landing === undefined || !landedOn(base, page.url(), landing)) throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — reset the ${target}`);
+  if (landing !== undefined && landedOn(base, page.url(), landing)) return;
+  // A landing named by the action itself is a guess about the lesson's page: say where it went when it was not a sign-in page.
+  if (landingPath !== undefined && !onPortalLogin(base, page.url())) {
+    throw new RunError(`${WHO_NAMES[who]} signed in but landed on ${oneLine(url.pathname)}, not ${landingPath} — check the lesson's landing page`);
+  }
+  throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — reset the ${target}`);
 }
 
 /** Opens a login page, and fails the run at once when it isn't there (no form to wait for). */
 async function openLogin(page: Page, url: string, who: string, target: VictimTarget): Promise<void> {
   const res = await page.goto(url);
   if (!res?.ok()) throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — the ${target}'s login page answered ${res?.status() ?? "nothing"}`);
+}
+
+const STEP_MS = 3000;
+const SHARE_INVOICE = "NV-2021-0187";
+const SHARE_BUTTON = "Share with your accountant";
+/** What the share link carries: the token, lower-case hex. */
+const SHARE_TOKEN = /[0-9a-f]{8,}/;
+
+/** Runs one wait for an element, and names it in the failure instead of Playwright's own text. */
+async function need<T>(what: string, wait: () => Promise<T>): Promise<T> {
+  try {
+    return await wait();
+  } catch (err) {
+    if (err instanceof RunError) throw err;
+    throw new RunError(`${what} did not show within ${STEP_MS / 1000} s`);
+  }
+}
+
+/** The share links on the page now (empty while the page is between loads). */
+async function shareLinks(page: Page): Promise<string[]> {
+  return (await page.locator("[data-share-link]").allTextContents().catch(() => [])).map((t) => t.trim()).filter(Boolean);
+}
+
+/** Waits for a share link that was not on the page before the click, and returns its text. */
+async function newShareLink(page: Page, before: string[]): Promise<string> {
+  const until = Date.now() + STEP_MS;
+  for (;;) {
+    const fresh = (await shareLinks(page)).filter((t) => !before.includes(t));
+    if (fresh.length > 0) return fresh.at(-1)!;
+    if (Date.now() > until) throw new RunError(`the new share link did not show within ${STEP_MS / 1000} s`);
+    await page.waitForTimeout(100);
+  }
 }
 
 /** Waits for the network to go quiet, at most IDLE_CAP_MS, then SETTLE_MS for payload beacons. */
@@ -283,6 +320,7 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
     // The second plain visit (a bookmark): the lessons on HSTS and cookies need it.
     const again = await page.goto(`${wifi}invoices`);
     log.push(`opened invoices → ${again?.status() ?? "no answer"}`);
+    if (!again?.ok() || !landedOn(wifi, page.url(), "invoices")) throw new RunError(`the second visit did not reach the invoices → ${again?.status() ?? "no answer"} ${oneLine(new URL(page.url()).pathname)}`);
     await page.waitForTimeout(SETTLE_MS);
     return;
   }
@@ -292,11 +330,14 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
     checkSignedIn(page, who, target, base, log, false, "invoices");
     const list = await page.goto(new URL("invoices", base).href);
     log.push(`opened invoices → ${list?.status() ?? "no answer"}`);
-    // His latest open invoice (NV-2021-0187): the first Share button on the page.
-    await page.getByRole("button", { name: "Share with your accountant" }).first().click();
-    const link = page.locator("[data-share-link]").first();
-    await link.waitFor();
-    log.push(`share link: ${oneLine((await link.textContent()) ?? "")}`);
+    // His latest open invoice, by its number: the Share button in that invoice's own row.
+    if (!list?.ok()) throw new RunError(`the invoices page answered ${list?.status() ?? "nothing"}`);
+    const row = page.locator("tr, li, article", { hasText: SHARE_INVOICE }).filter({ has: page.getByRole("button", { name: SHARE_BUTTON }) }).last();
+    const before = await shareLinks(page);
+    await need(`the "${SHARE_BUTTON}" button of invoice ${SHARE_INVOICE}`, () => row.getByRole("button", { name: SHARE_BUTTON }).click({ timeout: STEP_MS }));
+    const link = await newShareLink(page, before);
+    if (!SHARE_TOKEN.test(link)) throw new RunError("the share link carries no token");
+    log.push(`share link: ${oneLine(link)}`);
     return;
   }
   if (run.action === "erik-opens-help-link") {
@@ -306,8 +347,10 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
     await openLogin(page, new URL("app/login", base).href, who, target);
     await signIn(page, who, false, target);
     checkSignedIn(page, who, target, base, log, false, "app");
-    await page.goto(help);
-    log.push(`opened help → ${new URL(page.url()).pathname}`);
+    const opened = await page.goto(help);
+    log.push(`opened help → ${opened?.status() ?? "no answer"} ${new URL(page.url()).pathname}`);
+    if (!opened?.ok()) throw new RunError(`the help page answered ${opened?.status() ?? "nothing"}`);
+    if (!landedOn(base, page.url(), "help") || !page.url().includes("#q=")) throw new RunError(`the help link landed on ${oneLine(new URL(page.url()).pathname)}, not help`);
     await settle(page);
     return;
   }
@@ -339,11 +382,13 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
   await page.waitForTimeout(SETTLE_MS);
 }
 
+const CLEANUP_MS = 4000;
+
 /** The actions that run in a Chromium of their own, on the hotel's Wi-Fi. */
 const WIFI_ACTIONS: readonly string[] = ["erik-signs-in-on-wifi"];
 
 /** Runs one action in a fresh context (no session outlives a run), within RUN_BUDGET_MS. */
-export async function runAction(browser: Browser, run: VictimRun, trace: Tracer, ports: Ports): Promise<VictimResult> {
+export async function runAction(browser: Browser, run: VictimRun, trace: Tracer, ports: Ports, budgetMs = RUN_BUDGET_MS): Promise<VictimResult> {
   const { who, target } = VICTIM_ACTIONS[run.action];
   const base = modeBase(ports[target], run.variant, run.mode);
   const event = (kind: TraceKind, detail: string) => trace({ variant: run.variant, mode: run.mode, kind, detail: oneLine(detail) });
@@ -354,7 +399,7 @@ export async function runAction(browser: Browser, run: VictimRun, trace: Tracer,
   let timer: NodeJS.Timeout | undefined;
   try {
     const budget = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new RunError(`ran out of time after ${RUN_BUDGET_MS / 1000} s`)), RUN_BUDGET_MS);
+      timer = setTimeout(() => reject(new RunError(`ran out of time after ${budgetMs / 1000} s`)), budgetMs);
     });
     const work = async () => {
       let b = browser;
@@ -394,7 +439,13 @@ export async function runAction(browser: Browser, run: VictimRun, trace: Tracer,
     return { ok: false, log };
   } finally {
     clearTimeout(timer);
-    await (context as BrowserContext | undefined)?.close().catch(() => {});
-    if (wifi) await (await wifi.catch(() => undefined))?.dispose().catch(() => {});
+    // Bounded: a hang in the cleanup must not hold the run lock past the budget (it carries on in the background).
+    const cleanup = (async () => {
+      await (context as BrowserContext | undefined)?.close().catch(() => {});
+      if (wifi) await (await wifi.catch(() => undefined))?.dispose().catch(() => {});
+    })();
+    let giveUp: NodeJS.Timeout | undefined;
+    await Promise.race([cleanup, new Promise<void>((resolve) => (giveUp = setTimeout(resolve, CLEANUP_MS)))]);
+    clearTimeout(giveUp);
   }
 }

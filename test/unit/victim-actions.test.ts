@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { IDENTITIES, LANDING, SIGN_IN_FIELDS, attackerPageUrl, landedOn, linkUrl, modeBase, offPortal, onPortalLogin, onSignInPage, parseRun, RunError, wifiBase } from "../../victim/src/actions.ts";
 import { launchWifiBrowser } from "../../victim/src/browser.ts";
 import { VICTIM_ACTIONS, VictimCommandError, parseVictimCommand } from "../../packages/trace/src/victim.ts";
@@ -229,4 +232,41 @@ test("A02: launchWifiBrowser refuses anything that is not one PEM certificate, b
   for (const bad of ["", "hello", "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n", "-----BEGIN CERTIFICATE-----\n" + "A".repeat(20_000) + "\n-----END CERTIFICATE-----\n"]) { // secret-scan:allow (a made-up non-certificate PEM header)
     await assert.rejects(() => launchWifiBrowser(bad), /certificate/i);
   }
+});
+
+const FAKE_CA = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
+
+async function withFakeCertutil(script: string, check: (certutil: string, root: string) => Promise<void>): Promise<void> {
+  const dir = await mkdtemp(join(tmpdir(), "fake-certutil-"));
+  try {
+    const bin = join(dir, "certutil");
+    await writeFile(bin, `#!/bin/sh\n${script}\n`);
+    await chmod(bin, 0o755);
+    const root = join(dir, "home");
+    await mkdir(root);
+    await check(bin, root);
+    assert.deepEqual(await readdir(root), [], "no per-run HOME is left");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+test("A02: a certutil that fails is an error, and the run's HOME is removed", async () => {
+  await withFakeCertutil("echo broken >&2; exit 3", async (certutil, root) => {
+    await assert.rejects(() => launchWifiBrowser(FAKE_CA, { root, certutil }));
+  });
+});
+
+test("A02: a certutil that hangs is killed after its bound, and the run's HOME is removed", async () => {
+  await withFakeCertutil("sleep 30", async (certutil, root) => {
+    const t0 = Date.now();
+    await assert.rejects(() => launchWifiBrowser(FAKE_CA, { root, certutil, certutilMs: 300 }));
+    assert.ok(Date.now() - t0 < 5000, `took ${Date.now() - t0} ms`);
+  });
+});
+
+test("A02: a CA with another subject is refused even when certutil accepts it", async () => {
+  await withFakeCertutil('case "$*" in *-L*) echo "Subject: CN=Some Other CA";; esac', async (certutil, root) => {
+    await assert.rejects(() => launchWifiBrowser(FAKE_CA, { root, certutil }), /Nordvik Demo Root CA/);
+  });
 });

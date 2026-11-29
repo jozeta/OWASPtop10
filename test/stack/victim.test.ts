@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { clearIntranetTmp, collectorLog, compose, inAttacker, portalSql, resetA01Portal, shopSql, traceCursor } from "./helpers.ts";
+import { clearIntranetTmp, collectorLog, compose, inAttacker, portalSql, resetA01Portal, shopSql, traceCursor, waitHealthy } from "./helpers.ts";
 
 /**
  * POSTs a run to the victim from inside the presenter's container, so the source is the presenter's
@@ -214,4 +214,76 @@ test("an attacker link that leads anywhere but the mode's sign-in page fails the
   assert.equal(result.log.length, 1, r.stdout);
   const portal = `http://127.0.0.1:${process.env["PORTAL_PORT"] ?? "8082"}`;
   assert.ok(result.log[0]!.startsWith(`failed: the link did not lead to the sign-in page → ${portal}/v/session-id-in-url/fixed/login?sid=`), r.stdout);
+});
+
+// A02: the hotel Wi-Fi run. Before the cleartext lesson exists, a session is driven in the victim itself
+// with the same launcher the action uses, against the portal's own names (home page and the lab CA).
+const wifiSession = (urls: string[]) =>
+  compose(
+    "exec", "-T", "victim", "node", "--input-type=module", "-e",
+    `const { launchWifiBrowser } = await import("/app/victim/src/browser.ts");
+const ca = await (await fetch("http://10.68.0.12:3000/__tls/ca.crt")).text();
+const w = await launchWifiBrowser(ca);
+try {
+  const page = await (await w.browser.newContext()).newPage();
+  for (const u of ${JSON.stringify(urls)}) {
+    const r = await page.goto(u).then((x) => String(x?.status()), (e) => "ERR " + String(e.message).split("\\n")[0]);
+    console.log("VISIT " + u + " " + r);
+  }
+} finally { await w.dispose(); }`,
+  );
+
+/** Chromium processes and leftover per-run HOMEs in the victim, and its memory in MiB. */
+async function victimFootprint(): Promise<{ chromes: number; homes: string[]; mib: number }> {
+  const r = await compose(
+    "exec", "-T", "victim", "node", "-e",
+    `const fs=require("fs");let n=0;for(const p of fs.readdirSync("/proc").filter(x=>/^\\d+$/.test(x))){try{if(fs.readFileSync("/proc/"+p+"/cmdline","utf8").includes("chrom"))n++}catch{}}
+console.log(JSON.stringify({chromes:n,homes:fs.readdirSync("/home/node").filter(x=>x.startsWith("wifi-")),mib:Number(fs.readFileSync("/sys/fs/cgroup/memory.current","utf8"))/1048576}))`,
+  );
+  return JSON.parse(r.stdout) as { chromes: number; homes: string[]; mib: number };
+}
+
+test("A02: a Wi-Fi session leaves its plain requests in the attacker's capture, and HTTPS only as a tunnel", { timeout: 90_000 }, async () => {
+  const plain = randomUUID();
+  const secure = randomUUID();
+  const r = await wifiSession([`http://portal.nordvik.example/?m=${plain}`, `https://portal.nordvik.example/?m=${secure}`]);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  // The lab CA is trusted (the HTTPS page loads with no certificate error) and the proxy is the only way out.
+  assert.match(r.stdout, new RegExp(`VISIT http://portal.nordvik.example/\\?m=${plain} \\d{3}`), r.stdout);
+  assert.match(r.stdout, new RegExp(`VISIT https://portal.nordvik.example/\\?m=${secure} \\d{3}`), r.stdout);
+  const cap = (await inAttacker(["cat /tmp/wifi/capture.log"])).stdout;
+  assert.match(cap, new RegExp(`> GET http://portal.nordvik.example/\\?m=${plain} HTTP/1.1`), "the plain request is in the capture");
+  assert.match(cap, /^--- \S+ 10\.68\.0\.14 → portal\.nordvik\.example:443 \(CONNECT, encrypted\)$/m, "the HTTPS request is a tunnel");
+  assert.ok(!cap.includes(secure), "nothing of the tunnelled request is readable");
+});
+
+test("A02 review focus 5: three Wi-Fi sessions back to back leave no Chromium, no HOME, and the victim under 900 MiB", { timeout: 180_000 }, async () => {
+  const before = await victimFootprint();
+  for (let i = 0; i < 3; i++) {
+    const r = await wifiSession([`http://portal.nordvik.example/?run=${i}`]);
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+  }
+  const after = await victimFootprint();
+  assert.equal(after.chromes, before.chromes, `Chromium processes: ${JSON.stringify({ before, after })}`);
+  assert.deepEqual(after.homes, [], "no per-run HOME is left");
+  assert.ok(after.mib < 900, `victim memory ${after.mib} MiB`);
+});
+
+test("A02: a Wi-Fi run is ok:false when the proxy is down, and cleans up after itself", { timeout: 120_000 }, async () => {
+  const before = await victimFootprint();
+  // wifi.py is started by the attacker's entrypoint: stopped here, and brought back by restarting the box.
+  await inAttacker(["for p in /proc/[0-9]*; do grep -qaE '/opt/[w]ifi[.]py' $p/cmdline 2>/dev/null && kill ${p#/proc/}; done; sleep 1; ! (echo > /dev/tcp/10.68.0.20/3128) 2>/dev/null"]);
+  try {
+    const r = await runFromPresenter({ action: "erik-signs-in-on-wifi", variant: "cleartext-login", mode: "vulnerable" });
+    assert.match(r.stdout, /^STATUS 200$/m, r.stdout + r.stderr);
+    const result = parseResult(r.stdout);
+    assert.equal(result.ok, false, r.stdout);
+    assert.match(result.log.at(-1)!, /^failed: the hotel Wi-Fi did not answer — /, r.stdout);
+    const after = await victimFootprint();
+    assert.equal(after.chromes, before.chromes, "no Chromium is left");
+    assert.deepEqual(after.homes, [], "no per-run HOME is left");
+  } finally {
+    await compose("restart", "attacker");
+    await waitHealthy("attacker");
+  }
 });

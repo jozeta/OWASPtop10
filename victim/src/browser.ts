@@ -3,10 +3,57 @@
 // namespaces or a setuid helper, which Docker's default seccomp profile and no-new-privileges refuse.
 // The container is the boundary (see SECURITY.md). --disable-dev-shm-usage keeps its shared memory
 // in /tmp (tmpfs) instead of the 64 MB /dev/shm, so the service needs no shm_size or ipc setting.
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { chromium } from "playwright";
 import type { Browser } from "playwright";
 
 export const CHROMIUM_ARGS = ["--disable-dev-shm-usage"];
+
+/** The hotel's Wi-Fi: the attacker's logging proxy (attacker/wifi.py), on `nordvik`. */
+export const WIFI_PROXY = "http://10.68.0.20:3128";
+const run = promisify(execFile);
+const PEM_CERT = /^-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+-----END CERTIFICATE-----\n?$/;
+const MAX_CA_BYTES = 4096;
+
+/**
+ * A Chromium of its own for the hotel Wi-Fi run: all its traffic goes through the attacker's proxy, and
+ * a fresh HOME (tmpfs) holds an NSS database that trusts the lab CA (as the hotel's guests were told to
+ * install it). HSTS lives and dies with the browser. `dispose` closes it and removes the HOME.
+ */
+export async function launchWifiBrowser(
+  caPem: string,
+  opts: { root?: string; proxy?: string } = {},
+): Promise<{ browser: Browser; dispose(): Promise<void> }> {
+  if (caPem.length > MAX_CA_BYTES || !PEM_CERT.test(caPem)) throw new Error("the CA is not one PEM certificate");
+  const home = await mkdtemp(join(opts.root ?? "/home/node", "wifi-"));
+  const removeHome = async () => {
+    await rm(home, { recursive: true, force: true });
+  };
+  try {
+    const db = `sql:${join(home, ".pki", "nssdb")}`;
+    await mkdir(join(home, ".pki", "nssdb"), { recursive: true });
+    await writeFile(join(home, "ca.pem"), caPem);
+    await run("certutil", ["-d", db, "-N", "--empty-password"]);
+    await run("certutil", ["-d", db, "-A", "-n", "nordvik-demo-ca", "-t", "C,,", "-i", join(home, "ca.pem")]);
+    const browser = await chromium.launch({ args: CHROMIUM_ARGS, proxy: { server: opts.proxy ?? WIFI_PROXY }, env: { ...process.env, HOME: home } as Record<string, string> });
+    return {
+      browser,
+      async dispose() {
+        try {
+          await browser.close();
+        } finally {
+          await removeHome();
+        }
+      },
+    };
+  } catch (err) {
+    await removeHome();
+    throw err;
+  }
+}
 
 export interface BrowserKeeper {
   /** The running browser, launching a new one if the last one disconnected or failed to start. */

@@ -1,9 +1,10 @@
 // What the victim bot does: sign in as a seeded Nordvik user and do one thing a lesson asks for,
 // in a fresh browser context, then close it. The pages it visits run attacker-written JavaScript.
-import type { Browser, Page } from "playwright";
+import type { Browser, BrowserContext, Page } from "playwright";
 import { MODES } from "../../packages/trace/src/types.ts";
 import type { Mode, TraceKind } from "../../packages/trace/src/types.ts";
 import type { Tracer } from "../../packages/trace/src/client.ts";
+import { launchWifiBrowser } from "./browser.ts";
 import { isVictimAction, parseVictimCommand, VICTIM_ACTIONS, VictimCommandError } from "../../packages/trace/src/victim.ts";
 import type { VictimResult, VictimRun, VictimTarget } from "../../packages/trace/src/victim.ts";
 
@@ -140,11 +141,24 @@ export function onSignInPage(base: string, url: string, target: VictimTarget): b
 
 /** Whether `url` is the page `path` names under `base` (any query). */
 export function landedOn(base: string, url: string, path: string): boolean {
+  const bare = (p: string) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
   try {
-    return new URL(url).pathname === new URL(path, base).pathname;
+    return bare(new URL(url).pathname) === bare(new URL(path, base).pathname);
   } catch {
     return false;
   }
+}
+
+/** The portal as the hotel's guests reach it: by its own name, over plain HTTP, through the Wi-Fi proxy. */
+export const wifiBase = (variant: string, mode: Mode): string => `http://portal.nordvik.example/v/${variant}/${mode}/`;
+/** Where the lab CA is served (the portal's own address, not through the proxy). */
+const CA_URL = "http://10.68.0.12:3000/__tls/ca.crt";
+
+/** The lab CA, from the portal directly: what the hotel hands its guests to install. */
+async function fetchCa(): Promise<string> {
+  const res = await fetch(CA_URL, { signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new RunError(`the lab CA is not there — the portal answered ${res.status}`);
+  return res.text();
 }
 
 /** Who signs in, as the bot's failure messages name them. */
@@ -196,10 +210,10 @@ async function signIn(page: Page, who: string, typed: boolean, target: VictimTar
  * Logs where the sign-in landed (the path, with the query when `withQuery`), and fails the run unless
  * that is `who`'s own page on `target` (CR1).
  */
-function checkSignedIn(page: Page, who: string, target: VictimTarget, base: string, log: string[], withQuery = false): void {
+function checkSignedIn(page: Page, who: string, target: VictimTarget, base: string, log: string[], withQuery = false, landingPath?: string): void {
   const url = new URL(page.url());
   log.push(`signed in → ${withQuery ? url.pathname + url.search : url.pathname}`);
-  const landing = LANDING[target][who];
+  const landing = landingPath ?? LANDING[target][who];
   if (landing === undefined || !landedOn(base, page.url(), landing)) throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — reset the ${target}`);
 }
 
@@ -257,6 +271,46 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
     await page.waitForTimeout(SETTLE_MS);
     return;
   }
+  if (run.action === "erik-signs-in-on-wifi") {
+    // Every request of this run goes through the attacker's proxy, in the clear until the portal says otherwise.
+    const wifi = wifiBase(run.variant, run.mode);
+    const res = await page.goto(`${wifi}login`).catch((err: unknown) => {
+      throw new RunError(`the hotel Wi-Fi did not answer — ${oneLine(err instanceof Error ? (err.message.split("\n")[0] ?? "") : String(err)).slice(0, 160)}`);
+    });
+    if (!res?.ok()) throw new RunError(`${WHO_NAMES[who]}'s sign-in failed — the portal's login page answered ${res?.status() ?? "nothing"}`);
+    await signIn(page, who, true, target);
+    checkSignedIn(page, who, target, wifi, log, false, "overview");
+    // The second plain visit (a bookmark): the lessons on HSTS and cookies need it.
+    const again = await page.goto(`${wifi}invoices`);
+    log.push(`opened invoices → ${again?.status() ?? "no answer"}`);
+    await page.waitForTimeout(SETTLE_MS);
+    return;
+  }
+  if (run.action === "erik-shares-invoice") {
+    await openLogin(page, new URL("login", base).href, who, target);
+    await signIn(page, who, false, target);
+    checkSignedIn(page, who, target, base, log, false, "invoices");
+    const list = await page.goto(new URL("invoices", base).href);
+    log.push(`opened invoices → ${list?.status() ?? "no answer"}`);
+    // His latest open invoice (NV-2021-0187): the first Share button on the page.
+    await page.getByRole("button", { name: "Share with your accountant" }).first().click();
+    const link = page.locator("[data-share-link]").first();
+    await link.waitFor();
+    log.push(`share link: ${oneLine((await link.textContent()) ?? "")}`);
+    return;
+  }
+  if (run.action === "erik-opens-help-link") {
+    // The plain app's own sign-in page and its account page; then the help link, in the same page.
+    const help = new URL(run.path ?? "", base).href;
+    if (!help.startsWith(`${base}help#q=`)) throw new RunError("the link leaves the app's help page");
+    await openLogin(page, new URL("app/login", base).href, who, target);
+    await signIn(page, who, false, target);
+    checkSignedIn(page, who, target, base, log, false, "app");
+    await page.goto(help);
+    log.push(`opened help → ${new URL(page.url()).pathname}`);
+    await settle(page);
+    return;
+  }
   // erik-follows-link and erik-follows-portal-link: the link must stay on the mode's login page.
   const url = linkUrl(base, run.path ?? "");
   if (url === null) throw new RunError("the link leaves the mode's login page");
@@ -285,36 +339,53 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
   await page.waitForTimeout(SETTLE_MS);
 }
 
+/** The actions that run in a Chromium of their own, on the hotel's Wi-Fi. */
+const WIFI_ACTIONS: readonly string[] = ["erik-signs-in-on-wifi"];
+
 /** Runs one action in a fresh context (no session outlives a run), within RUN_BUDGET_MS. */
 export async function runAction(browser: Browser, run: VictimRun, trace: Tracer, ports: Ports): Promise<VictimResult> {
   const { who, target } = VICTIM_ACTIONS[run.action];
   const base = modeBase(ports[target], run.variant, run.mode);
   const event = (kind: TraceKind, detail: string) => trace({ variant: run.variant, mode: run.mode, kind, detail: oneLine(detail) });
   const log: string[] = [];
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  // The Wi-Fi run's own browser: launched inside the budget, and always disposed (even after a timeout).
+  let wifi: Promise<Awaited<ReturnType<typeof launchWifiBrowser>>> | undefined;
+  let context: BrowserContext | undefined;
   let timer: NodeJS.Timeout | undefined;
   try {
-    context.setDefaultTimeout(RUN_BUDGET_MS);
-    const page = await context.newPage();
-    page.on("response", (res) => {
-      const req = res.request();
-      let port = "";
-      try {
-        port = new URL(res.url()).port;
-      } catch {
-        return;
-      }
-      if (req.resourceType() === "document" || port === String(ports.collector)) {
-        event("browser", `${who}'s browser: ${req.method()} ${res.url()} → ${res.status()}`);
-      }
-    });
-    page.on("console", (msg) => {
-      if (msg.type() === "error" && /Content Security Policy/i.test(msg.text())) event("note", `blocked by CSP: ${msg.text()}`);
-    });
     const budget = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => reject(new RunError(`ran out of time after ${RUN_BUDGET_MS / 1000} s`)), RUN_BUDGET_MS);
     });
-    await Promise.race([steps(page, run, base, ports, log), budget]);
+    const work = async () => {
+      let b = browser;
+      if (WIFI_ACTIONS.includes(run.action)) {
+        wifi = fetchCa().then((ca) => launchWifiBrowser(ca));
+        b = (await wifi).browser;
+      }
+      const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+      context = ctx;
+      ctx.setDefaultTimeout(RUN_BUDGET_MS);
+      const page = await ctx.newPage();
+      page.on("response", (res) => {
+        const req = res.request();
+        let port = "";
+        try {
+          port = new URL(res.url()).port;
+        } catch {
+          return;
+        }
+        if (req.resourceType() === "document" || port === String(ports.collector)) {
+          event("browser", `${who}'s browser: ${req.method()} ${res.url()} → ${res.status()}`);
+        }
+      });
+      page.on("console", (msg) => {
+        if (msg.type() === "error" && /Content Security Policy/i.test(msg.text())) event("note", `blocked by CSP: ${msg.text()}`);
+      });
+      await steps(page, run, base, ports, log);
+    };
+    const working = work();
+    working.catch(() => {}); // a run that timed out may still fail later; the race has answered already
+    await Promise.race([working, budget]);
     return { ok: true, log };
   } catch (err) {
     // Playwright's messages can quote the page: one short line, shown as text by the presenter.
@@ -323,6 +394,7 @@ export async function runAction(browser: Browser, run: VictimRun, trace: Tracer,
     return { ok: false, log };
   } finally {
     clearTimeout(timer);
-    await context.close().catch(() => {});
+    await (context as BrowserContext | undefined)?.close().catch(() => {});
+    if (wifi) await (await wifi.catch(() => undefined))?.dispose().catch(() => {});
   }
 }

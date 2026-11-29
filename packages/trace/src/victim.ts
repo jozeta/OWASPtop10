@@ -17,6 +17,9 @@ export const VICTIM_ACTIONS = {
   "erik-follows-portal-link": { who: "erik.lund", target: "portal", label: "Erik opens the link, signs in, and carries on", path: /^login\?next=[^\s#&+]{1,500}$/ },
   "erik-follows-attacker-link": { who: "erik.lund", target: "portal", label: "Erik opens the attacker's link and signs in where it takes him", path: pagesMatching("phish/portal-sid") },
   "henrik-follows-attacker-link": { who: "henrik.dahl", target: "intranet", label: "Henrik opens the attacker's link and signs in to the intranet", path: pagesMatching("phish/sso") },
+  "erik-signs-in-on-wifi": { who: "erik.lund", target: "portal", label: "Erik signs in to the portal from the hotel Wi-Fi", path: null },
+  "erik-shares-invoice": { who: "erik.lund", target: "portal", label: "Erik shares his latest invoice with his accountant", path: null },
+  "erik-opens-help-link": { who: "erik.lund", target: "portal", label: "Erik, signed in to the Nordvik app, opens a help link", path: /^help#q=[^\s]{1,1500}$/ },
 } as const;
 
 export type VictimTarget = (typeof VICTIM_ACTIONS)[keyof typeof VICTIM_ACTIONS]["target"];

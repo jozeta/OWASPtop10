@@ -19,6 +19,8 @@ COPY mail/package.json mail/
 RUN npm ci -w victim --omit=dev --ignore-scripts
 # Chromium and the system libraries it needs, as root at build time only.
 RUN npx playwright install --with-deps chromium && rm -rf /var/lib/apt/lists/*
+# certutil, to trust the lab CA in the hotel Wi-Fi run's own NSS database (A02); nothing else is added.
+RUN apt-get update && apt-get install -y --no-install-recommends libnss3-tools && rm -rf /var/lib/apt/lists/*
 COPY packages/trace packages/trace
 COPY victim/src victim/src
 USER node

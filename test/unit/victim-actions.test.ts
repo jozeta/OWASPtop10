@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { IDENTITIES, LANDING, SIGN_IN_FIELDS, attackerPageUrl, landedOn, linkUrl, modeBase, offPortal, onPortalLogin, onSignInPage, parseRun, RunError } from "../../victim/src/actions.ts";
+import { IDENTITIES, LANDING, SIGN_IN_FIELDS, attackerPageUrl, landedOn, linkUrl, modeBase, offPortal, onPortalLogin, onSignInPage, parseRun, RunError, wifiBase } from "../../victim/src/actions.ts";
+import { launchWifiBrowser } from "../../victim/src/browser.ts";
+import { VICTIM_ACTIONS, VictimCommandError, parseVictimCommand } from "../../packages/trace/src/victim.ts";
 
 const base = modeBase(8081, "xss-keylogger", "naive");
 
@@ -179,5 +181,52 @@ test("parseRun takes the fixation actions", () => {
     { action: "erik-follows-attacker-link", path: "csrf/refund", variant: "session-id-in-url", mode: "vulnerable" },
   ]) {
     assert.throws(() => parseRun(body), RunError, JSON.stringify(body));
+  }
+});
+
+test("A02: the three portal actions parse, with the paths their patterns allow", () => {
+  assert.equal(VICTIM_ACTIONS["erik-signs-in-on-wifi"].label, "Erik signs in to the portal from the hotel Wi-Fi");
+  assert.equal(VICTIM_ACTIONS["erik-shares-invoice"].label, "Erik shares his latest invoice with his accountant");
+  assert.equal(VICTIM_ACTIONS["erik-opens-help-link"].label, "Erik, signed in to the Nordvik app, opens a help link");
+  for (const a of ["erik-signs-in-on-wifi", "erik-shares-invoice", "erik-opens-help-link"] as const) {
+    assert.equal(VICTIM_ACTIONS[a].who, "erik.lund");
+    assert.equal(VICTIM_ACTIONS[a].target, "portal");
+  }
+  assert.deepEqual(parseVictimCommand("erik-signs-in-on-wifi"), { action: "erik-signs-in-on-wifi" });
+  assert.deepEqual(parseVictimCommand("erik-shares-invoice"), { action: "erik-shares-invoice" });
+  assert.deepEqual(parseVictimCommand("erik-opens-help-link help#q=%3Cb%3E"), { action: "erik-opens-help-link", path: "help#q=%3Cb%3E" });
+  assert.deepEqual(parseVictimCommand(`erik-opens-help-link help#q=${"a".repeat(1500)}`).path?.length, 1507);
+});
+
+test("A02: the three portal actions refuse bad paths", () => {
+  for (const text of [
+    "erik-signs-in-on-wifi help",
+    "erik-shares-invoice x",
+    "erik-opens-help-link",
+    "erik-opens-help-link help#q=a b",
+    `erik-opens-help-link help#q=${"a".repeat(1501)}`,
+    "erik-opens-help-link help#q=",
+    "erik-opens-help-link help?q=x",
+    "erik-opens-help-link login#q=x",
+    "erik-opens-help-link help",
+    "erik-opens-help-link ../help#q=x",
+  ]) {
+    assert.throws(() => parseVictimCommand(text), VictimCommandError, text);
+  }
+  assert.throws(() => parseRun({ action: "erik-opens-help-link", path: "help#q=a b", variant: "token-in-localstorage", mode: "fixed" }), RunError);
+  assert.deepEqual(parseRun({ action: "erik-signs-in-on-wifi", variant: "cleartext-login", mode: "naive" }), { action: "erik-signs-in-on-wifi", variant: "cleartext-login", mode: "naive" });
+});
+
+test("A02: the Wi-Fi base is the portal's own name over plain HTTP, and a landing may end in a slash", () => {
+  assert.equal(wifiBase("cleartext-login", "fixed"), "http://portal.nordvik.example/v/cleartext-login/fixed/");
+  const b = modeBase(8082, "token-in-localstorage", "fixed");
+  assert.equal(landedOn(b, `${b}app/`, "app"), true);
+  assert.equal(landedOn(b, `${b}app`, "app"), true);
+  assert.equal(landedOn(b, `${b}apple`, "app"), false);
+});
+
+test("A02: launchWifiBrowser refuses anything that is not one PEM certificate, before it launches", async () => {
+  for (const bad of ["", "hello", "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n", "-----BEGIN CERTIFICATE-----\n" + "A".repeat(20_000) + "\n-----END CERTIFICATE-----\n"]) { // secret-scan:allow (a made-up non-certificate PEM header)
+    await assert.rejects(() => launchWifiBrowser(bad), /certificate/i);
   }
 });

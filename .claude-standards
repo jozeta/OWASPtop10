@@ -518,6 +518,11 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   so the attacker's collector receives the key; Naive requires the prefix http://invoices.ledgerly.example,
 #   which user@host keeps. Flawed lines carry a bare "nosemgrep -- intentional demo vulnerability". fixed.ts is
 #   ordinary scanned code (one host name, checked before queueing; the key goes only to the pinned host).
+# - variants/ssrf-ip-encoding/{vulnerable,naive}.ts (A10, CWE-918) are vulnerable on purpose: Vulnerable hands the
+#   link to curl unchecked, so the worker's loopback status page (fake Ledgerly key) is readable; Naive tests the
+#   link text with a regular expression of dotted private ranges, which decimal, hex and octal spellings of
+#   127.0.0.1 get past. Flawed lines carry a bare "nosemgrep -- intentional demo vulnerability". fixed.ts is
+#   ordinary scanned code (two host names, 64 KiB, through safe-fetch.ts, deciding on the parsed host name).
 #   safe-fetch.ts now drops a request's headers and body on a redirect to another origin (even an allowed one).
 #   jobs.ts keeps the worker's fetch trace lines for the portal to collect after its blind page has gone out
 #   (64 jobs, 60 s, handed over once, only to the portal).

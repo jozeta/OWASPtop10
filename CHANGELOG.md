@@ -4,6 +4,11 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A10 fifth lesson: `ssrf-ip-encoding`** (`content/A10/filter-bypass/`). A regular expression over the preview
+  link refuses `127.`, `10.` and the other dotted private ranges, but curl reads numbers: `2130706433`,
+  `0x7f000001` and `0177.0.0.1` are all `127.0.0.1` and reach the worker's loopback status page and its
+  Ledgerly key; the pattern's `\[` branch keeps the IPv6 forms out of naive; fixed parses the link first and
+  decides on the parsed host name through `safe-fetch.ts`, so every spelling shows as `127.0.0.1` in the trace.
 - **A10 fourth lesson: `ssrf-blind-callback`** (`content/A10/blind-ssrf/`). The portal's invoice import
   answers "Thanks" whatever the link is and fetches later with the Ledgerly API key, so a link to the
   attacker's collector (`198.51.100.20:8000/oob/…`) delivers the key out of band; naive requires the prefix

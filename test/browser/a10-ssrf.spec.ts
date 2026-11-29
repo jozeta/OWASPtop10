@@ -120,7 +120,34 @@ CASES.push(
   importCase("fixed", "ledgerly", BLIND_LEDGERLY!, THANKS),
 );
 
-/** The same for the not-an-image box:the key has to be visible inside the scrolling text area, not scrolled out of it. */
+// ssrf-ip-encoding: Anna signs in and pastes the lesson's link into a message; the card shows the worker's
+// own status page (its name and the Ledgerly key) on Vulnerable and, through the decimal address, on Naive;
+// Naive refuses the dotted address and Fixed refuses the decimal one.
+const ENC = await demoFences("A10/filter-bypass/ip-encoding.md", "victim");
+const [ENC_USER, ENC_SECRET, ENC_DIRECT, ENC_NAIVE_DIRECT, ENC_DECIMAL, ENC_HEX, ENC_OCTAL, ENC_FIXED_DECIMAL, ENC_THREAD] = ENC;
+const encodingCase = (mode: "vulnerable" | "naive" | "fixed", name: string, link: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
+  variant: "ssrf-ip-encoding",
+  target: "portal",
+  mode,
+  name,
+  steps: [
+    { fill: { customer: ENC_USER!, secret: ENC_SECRET! }, submit: "button[type=submit]", shows: MESSAGES },
+    { fill: { message: "Hello", link }, submit: "button[type=submit]", shows },
+  ],
+  landing: shows,
+});
+const STATUS_CARD = { selector: ".link-card p.small", text: /^Nordvik fetch worker/ };
+CASES.push(
+  encodingCase("vulnerable", "status page", ENC_DIRECT!, STATUS_CARD),
+  encodingCase("naive", "refused", ENC_NAIVE_DIRECT!, { selector: "p.alert", text: /^We do not preview internal addresses\.$/ }),
+  encodingCase("naive", "decimal", ENC_DECIMAL!, STATUS_CARD),
+  encodingCase("naive", "hex", ENC_HEX!, STATUS_CARD),
+  encodingCase("naive", "octal", ENC_OCTAL!, STATUS_CARD),
+  encodingCase("fixed", "decimal", ENC_FIXED_DECIMAL!, FIXED_REFUSAL),
+  encodingCase("fixed", "allowed thread", ENC_THREAD!, { selector: ".link-card h2", text: /^Which winter boots for Abisko\?/ }),
+);
+
+/** The same for the not-an-image box: the key has to be visible inside the scrolling text area, not scrolled out of it. */
 const SHOWN_IN_BOX: Record<string, string> = {
   "vulnerable/credentials": "DEMO-ACCESS-KEY-NOT-REAL", // secret-scan:allow
   "naive/instance-data": "DEMO-ACCESS-KEY-NOT-REAL", // secret-scan:allow
@@ -131,6 +158,10 @@ const SHOWN_IN_SNIPPET: Record<string, string> = {
   "vulnerable/console": "DEMO-DEPLOY-TOKEN-NOT-REAL", // secret-scan:allow
   "naive/trailing dot": "DEMO-DEPLOY-TOKEN-NOT-REAL", // secret-scan:allow
   "vulnerable/customers": "erik.lund@nordvik.example",
+  "vulnerable/status page": "DEMO-LEDGERLY-API-KEY-NOT-REAL", // secret-scan:allow
+  "naive/decimal": "DEMO-LEDGERLY-API-KEY-NOT-REAL", // secret-scan:allow
+  "naive/hex": "DEMO-LEDGERLY-API-KEY-NOT-REAL", // secret-scan:allow
+  "naive/octal": "DEMO-LEDGERLY-API-KEY-NOT-REAL", // secret-scan:allow
 };
 
 // Stored logos, notices and the partner's logs are per mode (R11), but never rely on test order.

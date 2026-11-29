@@ -29,9 +29,9 @@ The breach is not this lesson's. The shop's search page is the injectable one fr
 query already reads any table, so the attacker has the shop's password table. This lesson is about what
 that stolen table is worth. The shop stores `sha1("nordvik" + password)`.
 
-There is a second twist. The attacker does not know the salt. But Anna Berg is a customer, the attacker
-**knows her own password** (it is their own account at the shop), and one salt for everyone means her row
-gives the salt away: John guesses the salt that turns her password into her hash, from a list of thirty words.
+There is a second twist. The attacker does not know the salt. But the attacker has a shop account of their
+own (here, Anna Berg's) and so **knows its password**, and one salt for everyone means her row
+gives the salt away: John guesses the salt that turns her password into her hash, from a list of about thirty words.
 Then the salt cracks the whole table.
 
 ## Demo
@@ -49,7 +49,7 @@ search?q=x' UNION SELECT username, 0, password_hash FROM nordvik_a02.password_st
 
 Nine rows in the shop's own results table: eight customers and the stock room's `lager.1`. Forty hex digits
 each, SHA-1, and again `maja.ek` and `lager.1` have **the same hash**: a salt that is the same for everyone
-does not tell two equal passwords apart. The attacker knows one password, their own, Anna's. The helper
+does not tell two equal passwords apart. The attacker knows one password: the one for their own account, Anna's. The helper
 writes only Anna's row in John's format `sha1(guess + known password)`, where the guess is the salt, and John
 tries a short list of salt guesses (the company name, the shop name and its relatives):
 
@@ -119,7 +119,7 @@ one core, with the lab's own parameters, by John itself:
 /opt/tools/hash-speed.py
 ```
 
-Four rows, each slower than the last: MD5 and SHA-1 at the top, PBKDF2 with 1000 rounds far below them, and
+Four rows: MD5 and SHA-1 at the top, PBKDF2 with 1000 rounds far below them, and
 argon2id at the bottom. Now the same dump from Fixed:
 
 ```victim-link

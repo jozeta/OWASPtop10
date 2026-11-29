@@ -123,12 +123,13 @@ test("naive: PBKDF2-1000 rows with one salt, dynamic_25 loads nothing, pbkdf2-hm
   assert.equal((await signIn("naive", "erik.lund", "wrong")).status, 200);
 });
 
-test("fixed: hash-speed.py prints four rows, each slower than the last, and argon2id is below 1000", async () => {
+test("fixed: hash-speed.py prints four rows, MD5 and SHA-1 at the top, then PBKDF2 and argon2id below, and argon2id is below 1000", async () => {
   const run = await attacker(fence(/^\/opt\/tools\/hash-speed\.py$/));
   assert.equal(run.code, 0, run.out);
   const rates = run.out.split("\n").slice(1).filter((l) => l.trim() !== "").map((l) => Number(l.slice(32).replace(/ /g, "")));
   assert.equal(rates.length, 4, run.out);
-  for (let i = 1; i < 4; i++) assert.ok(rates[i]! < rates[i - 1]!, `row ${i}: ${rates.join(", ")}`);
+  // MD5 against SHA-1 depends on the CPU and the John build; only the slow schemes are ordered.
+  for (let i = 2; i < 4; i++) assert.ok(rates[i]! < rates[i - 1]!, `row ${i}: ${rates.join(", ")}`);
   assert.ok(rates[0]! >= 10_000_000, `MD5 in the millions: ${rates[0]}`);
   assert.ok(rates[1]! >= 10_000_000, `SHA-1 in the millions: ${rates[1]}`);
   assert.ok(rates[2]! >= 1_000 && rates[2]! < 1_000_000, `PBKDF2-1000: ${rates[2]}`);

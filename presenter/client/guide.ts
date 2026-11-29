@@ -258,7 +258,8 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
       }
       const r = await result;
       if (gone()) return null;
-      if (!r.ok) return fail(fillReasonText(r.reason));
+      // A newer fill replaced this one: that run speaks for itself, and this one ends quietly.
+      if (!r.ok) return r.reason === "superseded" ? null : fail(fillReasonText(r.reason));
       if (s.submit !== undefined) await loaded;
       if (gone()) return null;
       continue;

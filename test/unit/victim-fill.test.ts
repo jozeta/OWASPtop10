@@ -45,3 +45,10 @@ test("pageRect puts a frame-relative rect on the page, clamped to the frame", ()
   // Past the frame's right and bottom edges: cut to the frame.
   assert.deepEqual(pageRect(frame, { x: 350, y: 290, width: 100, height: 30 }), { x: 850, y: 390, width: 50, height: 10 });
 });
+
+test("a superseded refusal is accepted, and its sentence is quiet: it does not say the page failed to answer", () => {
+  assert.deepEqual(acceptFillReply({ type: "nordvik:fill-refused", id: "g-1", reason: "superseded" }, "g-1"), { type: "nordvik:fill-refused", id: "g-1", reason: "superseded" });
+  assert.ok(FILL_REASONS.includes("superseded"));
+  assert.doesNotMatch(fillReasonText("superseded"), /answer/);
+  assert.equal(fillReasonText("superseded"), "Not typed: a newer request replaced it.");
+});

@@ -4,7 +4,7 @@
 // its own sentence for a refusal, never text from the frame.
 import { frameOrigin } from "./victim-address.ts";
 
-export const FILL_REASONS = ["bad-message", "no-field", "not-editable", "too-long", "no-submit", "invalid", "no-answer", "no-page"] as const;
+export const FILL_REASONS = ["bad-message", "no-field", "not-editable", "too-long", "no-submit", "invalid", "superseded", "no-answer", "no-page"] as const;
 export type FillReason = (typeof FILL_REASONS)[number];
 type PageReason = Exclude<FillReason, "no-answer" | "no-page">;
 const PAGE_REASONS: readonly string[] = FILL_REASONS.filter((r) => r !== "no-answer" && r !== "no-page");
@@ -57,6 +57,7 @@ const REASON_TEXT: Record<FillReason, string> = {
   "too-long": "Not typed: the text is too long for the page.",
   "no-submit": "Not typed: that page's form has no such button.",
   invalid: "Not typed: the form wouldn't accept it (another field is still empty).",
+  superseded: "Not typed: a newer request replaced it.",
   "no-answer": "Not typed: the page in the Victim pane didn't answer.",
   "no-page": "Not typed: the Victim pane isn't showing a lab page yet.",
 };

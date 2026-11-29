@@ -258,3 +258,17 @@ test("nordvik:fill-stop from the presenter ends the typing: no further keys, no 
   assert.deepEqual(form.submitted, []);
   assert.ok(!p.types().includes("nordvik:filled"));
 });
+
+test("a fill that replaces one still typing answers the old id with fill-refused superseded, and the new one types", () => {
+  const f = makeField("customer");
+  const p = page([f]);
+  p.post(fillMsg({ id: "g-1", ms: 900 }));
+  p.tick();
+  p.post(fillMsg({ id: "g-2", value: "erik", ms: 0 }));
+  const replies = p.sent.map((s) => s.msg).filter((m) => m["id"] !== undefined);
+  assert.ok(replies.some((m) => m["type"] === "nordvik:fill-refused" && m["id"] === "g-1" && m["reason"] === "superseded"), JSON.stringify(replies));
+  assert.ok(replies.some((m) => m["type"] === "nordvik:filled" && m["id"] === "g-2"));
+  p.flush();
+  assert.ok(!replies.some((m) => m["type"] === "nordvik:filled" && m["id"] === "g-1"));
+  assert.equal(f.value, "erik");
+});

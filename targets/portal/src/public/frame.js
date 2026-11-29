@@ -21,6 +21,7 @@
   const MAX = 4096;
   const TEXT_TYPES = ["text", "search", "url", "email", "tel", "number", ""];
   let typing = null;
+  let typingId = "";
 
   const answer = (msg) => window.parent.postMessage(msg, origin);
   const refuse = (id, reason) => answer({ type: "nordvik:fill-refused", id, reason });
@@ -65,8 +66,13 @@
       el.value = before;
       if (!valid) return refuse(id, "invalid");
     }
-    if (typing) clearTimeout(typing);
+    if (typing) {
+      // A fill still typing is replaced: tell its sender, so it does not wait for an answer that never comes.
+      clearTimeout(typing);
+      refuse(typingId, "superseded");
+    }
     typing = null;
+    typingId = id;
     answer({ type: "nordvik:filling", id, field: rect(el), submit: button ? rect(button) : null });
     const done = () => {
       typing = null;

@@ -74,7 +74,7 @@ def main(argv):
         with OPENER.open(request, timeout=TIMEOUT):
             pass
     except urllib.error.HTTPError as e:
-        reasons = {400: "the value is not a cookie value (letters, digits and . _ ~ + / = % - only, at most 4096 characters)", 403: "only the attacker's own shell may stash"}
+        reasons = {400: "the value is not a cookie value (letters, digits and . _ ~ + / = % - only, at most 1024 characters)", 403: "only the attacker's own shell may stash"}
         fail("use-cookie.py: the collector refused it (%d): %s" % (e.code, reasons.get(e.code, "unexpected answer")))
     except (urllib.error.URLError, OSError) as e:
         fail("use-cookie.py: could not reach the collector: %s" % getattr(e, "reason", e))

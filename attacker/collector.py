@@ -115,7 +115,7 @@ USE_COOKIE_SUBPATH = {"nosqli-login-bypass": "club"}
 # A share token as the portal checks it: nothing that could step out of share/ (no "/", ".", "%").
 SHARE_TOKEN = re.compile(r"[A-Za-z0-9_-]{1,128}")
 STASH_ROUTE = re.compile(r"^/use-cookie/([a-z0-9-]{1,40})/([a-z]+)$")
-STASH_VALUE = re.compile(r"[A-Za-z0-9._~+/=%-]{1,4096}")
+STASH_VALUE = re.compile(r"[A-Za-z0-9._~+/=%-]{1,1024}")
 STASH_SECONDS = 600
 PAGE_ROUTE = re.compile(r"^/(csrf|phish)/([a-z0-9-]{1,40})/([a-z]+)$")
 LOG = "/home/kali/collector.log"

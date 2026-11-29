@@ -216,7 +216,7 @@ checks both a listener on the test machine and one in the Docker host's network 
   show in the shop's own results table. The rows are the demo accounts' hashes in the `nordvik_a02` schema,
   scoped by `<variant>/<mode>`; Fixed's rows are argon2id over a pepper that exists only in the shop's memory.
 - **The use-cookie stash (A02).** The collector's `POST /use-cookie/<variant>/<mode>` accepts only the attacker's
-  own address (`10.68.0.20`; any other source gets a 403 and nothing is stored), a body of at most 4096
+  own address (`10.68.0.20`; any other source gets a 403 and nothing is stored), a body of at most 1024
   characters matching `^[A-Za-z0-9._~+/=%-]+$`, and a variant from a fixed list; it keeps one value per variant and mode in
   memory for 10 minutes and never logs it. `GET /phish/use-cookie-<variant>/<mode>` is under `/phish/`, so the existing
   framing rule (only the presenter may frame it) is unchanged, and a static test asserts that the gateway

@@ -247,15 +247,15 @@ test("without a stash it is 404", { timeout: 180_000 }, async () => {
   assert.equal((await landing("no-such-variant", "vulnerable")).status, 404, "an unknown variant");
 });
 
-test("a stash is refused for an unknown variant, a bad mode, a value with a space, and 4097 characters", async () => {
+test("a stash is refused for an unknown variant, a bad mode, a value with a space, and 1025 characters", async () => {
   const ok = "printf %s abc";
   assert.equal(await stashRaw("/use-cookie/no-such-variant/vulnerable", ok), 400);
   assert.equal(await stashRaw("/use-cookie/ecb-prefs-cookie/odd", ok), 400);
   assert.equal(await stashRaw("/use-cookie/ecb-prefs-cookie/vulnerable", "printf 'a b'"), 400);
   assert.equal(await stashRaw("/use-cookie/ecb-prefs-cookie/vulnerable", "printf 'a;b'"), 400, "no cookie attribute can ride along");
   assert.equal(await stashRaw("/use-cookie/ecb-prefs-cookie/vulnerable", "printf ''"), 400, "empty");
-  assert.equal(await stashRaw("/use-cookie/ecb-prefs-cookie/vulnerable", "head -c 4097 /dev/zero | tr '\\0' a"), 400);
-  assert.equal(await stashRaw("/use-cookie/ecb-prefs-cookie/vulnerable", "head -c 4096 /dev/zero | tr '\\0' a"), 204, "control: 4096 is the limit");
+  assert.equal(await stashRaw("/use-cookie/ecb-prefs-cookie/vulnerable", "head -c 1025 /dev/zero | tr '\\0' a"), 400);
+  assert.equal(await stashRaw("/use-cookie/ecb-prefs-cookie/vulnerable", "head -c 1024 /dev/zero | tr '\\0' a"), 204, "control: 1024 is the limit");
 });
 
 for (const { variant, cookie, landing: page } of USE_COOKIE) {
@@ -371,14 +371,23 @@ test("a stash for one of the new lessons does not land on another's page", async
   assert.deepEqual((await landing("nosqli-login-bypass", "vulnerable")).headers.getSetCookie(), ["nordvik_club=clubvalue; Path=/v/nosqli-login-bypass/vulnerable/club; HttpOnly; SameSite=Lax"]);
 });
 
-test("the new entries refuse the same bad values as the old ones, and 4096 characters is the limit", async () => {
+test("the new entries refuse the same bad values as the old ones, and 1024 characters is the limit", async () => {
   for (const variant of ["nosqli-login-bypass", "xss-cookie-theft", "mfa-code-brute-force"]) {
     assert.equal(await stashRaw(`/use-cookie/${variant}/odd`, "printf abc"), 400, `${variant}: a bad mode`);
     assert.equal(await stashRaw(`/use-cookie/${variant}/fixed`, "printf 'a b'"), 400, `${variant}: a space`);
     assert.equal(await stashRaw(`/use-cookie/${variant}/fixed`, "printf 'a;b'"), 400, `${variant}: a semicolon`);
     assert.equal(await stashRaw(`/use-cookie/${variant}/fixed`, "printf 'a\\rb'"), 400, `${variant}: a CR`);
-    assert.equal(await stashRaw(`/use-cookie/${variant}/fixed`, "head -c 4097 /dev/zero | tr '\\0' a"), 400, `${variant}: 4097`);
-    assert.equal(await stashRaw(`/use-cookie/${variant}/fixed`, "head -c 4096 /dev/zero | tr '\\0' a"), 204, `${variant}: 4096`);
+    assert.equal(await stashRaw(`/use-cookie/${variant}/fixed`, "head -c 1025 /dev/zero | tr '\\0' a"), 400, `${variant}: 1025`);
+    assert.equal(await stashRaw(`/use-cookie/${variant}/fixed`, "head -c 1024 /dev/zero | tr '\\0' a"), 204, `${variant}: 1024`);
   }
-  await freshCollector(); // the 4096-character stashes are too big for a Set-Cookie header through the gateway: leave none behind
+});
+
+test("two 1024-character session-logout stashes (the longest allowed) still land with a 303 through the gateway, both cookies set", async () => {
+  await freshCollector();
+  await attackerTool("use-cookie.py", "session-logout/vulnerable", `nordvik_portal_session=${"a".repeat(1024)}`);
+  await attackerTool("use-cookie.py", "session-logout/vulnerable", `nordvik_portal_remember=${"b".repeat(1024)}`);
+  const res = await landing("session-logout", "vulnerable");
+  assert.equal(res.status, 303, "a demo must never answer 502");
+  assert.equal(res.headers.getSetCookie().length, 2);
+  assert.equal(res.headers.get("location"), `${ORIGINS.portal}/v/session-logout/vulnerable/invoices`);
 });

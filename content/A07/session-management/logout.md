@@ -35,7 +35,14 @@ Anna's own copy of her cookies stands in for a stolen one. The attacker box sign
 *Keep me signed in*, copies the cookie jar, signs out with the original and replays the copy in the
 Victim pane, which is the attacker's own browser here.
 
-**1. Vulnerable.** Sign in as Anna with *Keep me signed in*:
+**1. Vulnerable.** First look at the portal as the Victim pane sees it: nobody is signed in, so Anna's
+invoices ask for a sign-in.
+
+```victim-link
+invoices
+```
+
+Now the attacker box signs in as Anna with *Keep me signed in*:
 
 ```attacker-terminal
 curl -s -c ~/vulnerable.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/vulnerable/login -d customer=anna.berg -d secret=midsommar-pole-7 -d remember=on

@@ -44,7 +44,7 @@ const guess = (mode: Mode, cookie: string, code: string) => postForm(at(mode, "l
 async function fences() {
   const f = await demoFences(LESSON);
   assert.equal(f.length, 11, f.join("\n"));
-  const [vSignIn, vFfuf, vStash, nSignIn, nFfuf, nLoop, nStash, fSignIn, fFfuf, fLoop, fStash] = f as [string, string, string, string, string, string, string, string, string, string, string];
+  const [vSignIn, vFfuf, vStash, nSignIn, nFfuf, nLoop, nStash, fSignIn, fFfuf, fStash, fLoop] = f as [string, string, string, string, string, string, string, string, string, string, string];
   const out = {
     vulnerable: { signIn: vSignIn, ffuf: vFfuf, stash: vStash },
     naive: { signIn: nSignIn, ffuf: nFfuf, loop: nLoop, stash: nStash },
@@ -231,7 +231,20 @@ test("fixed: the code has six digits", { timeout: 120_000 }, async () => {
   assert.match((await shell([f.stash]))[0]!, STASHED);
   const refused = await landing("fixed");
   assert.equal(refused.status, 303);
-  assert.ok(!refused.location.endsWith("/invoices"), refused.location);
+  assert.equal(refused.location, `/v/${ID}/fixed/login`, "the used-up sign-in sends the session back to the sign-in page, as the lesson says");
+});
+
+test("fixed: the lesson's fences in the lesson's order: sign in, ffuf, hand over and open, then the loop", { timeout: 240_000 }, async () => {
+  const f = (await fences()).fixed;
+  const all = await demoFences(LESSON);
+  assert.deepEqual(all.slice(-4), [f.signIn, f.ffuf, f.stash, f.loop], "the lesson orders the Fixed fences this way");
+  assert.deepEqual(await shell([f.signIn]), [`303 -> http://portal:3000/v/${ID}/fixed/login/code`]);
+  assert.deepEqual(await shell([f.ffuf], 100_000), []);
+  assert.match((await shell([f.stash]))[0]!, STASHED, "the jar still holds the session, so there is something to hand over");
+  const refused = await landing("fixed");
+  assert.equal(refused.status, 303);
+  assert.equal(refused.location, `/v/${ID}/fixed/login`);
+  assert.deepEqual(await shell([f.loop], 220_000), []);
 });
 
 test("fixed: after five wrong codes the right one (from Postgres) is refused", async () => {

@@ -63,6 +63,7 @@ async function fences(): Promise<Record<Mode, string[]>> {
   }
   assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(5).fill(`phish/use-cookie-${ID}`));
   assert.equal((await demoFences(LESSON, "victim")).length, 0);
+  assert.deepEqual(await demoFences(LESSON, "victim-link"), ["invoices"]);
   return out;
 }
 

@@ -2,7 +2,7 @@
 
 ## What counts as a security problem here
 
-OWASPtop10 is **intentionally vulnerable**. The Nordvik targets (`targets/**`) contain real,
+The Broken Lab (this repository, OWASPtop10) is **intentionally vulnerable**. The Nordvik targets (`targets/**`) contain real,
 exploitable flaws in their `vulnerable` and `naive` modes, and that is the point of the project.
 Those flaws are not security bugs.
 

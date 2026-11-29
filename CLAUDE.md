@@ -4,9 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A presenter app for teaching the OWASP Top 10 (2021) to developers with **real attacks** on
-"Nordvik", a fictional Nordic company running as intentionally vulnerable Docker containers. The
-approved design is
+**The Broken Lab** (repo and package name `OWASPtop10`): a presenter app for teaching secure coding to
+developers with **real attacks** on "Nordvik", a fictional Nordic company running as intentionally vulnerable Docker containers. Its first
+lab is the **OWASP Top 10 lab** (2021 edition); labs are a registry in `presenter/src/catalog/labs.ts`
+(`APP_NAME`, `LABS`), and the home page renders one section per lab (a "More labs are on the way." note
+while there is one). The approved design is
 [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md)
 (variant catalogue, architecture, containment rules, build order); the foundation plan is in
 `docs/superpowers/plans/`. Read the spec before planning a new category.

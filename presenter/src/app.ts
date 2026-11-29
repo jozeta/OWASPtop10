@@ -117,7 +117,7 @@ export function createPublicApp(deps: Deps): express.Express {
   app.use("/vendor", express.static(VENDOR_DIR, STATIC_OPTIONS));
   for (const dir of ["css", "icons", "img", "js"]) app.use(`/${dir}`, express.static(join(PUBLIC_DIR, dir), STATIC_OPTIONS));
 
-  app.get("/", (_req, res) => page(res, 200, "Categories", homeView(catalog), config.version));
+  app.get("/", (_req, res) => page(res, 200, "Home", homeView(catalog), config.version));
 
   app.get("/c/:category", (req, res) => {
     const c = catalog.find((x) => x.id === req.params["category"]);

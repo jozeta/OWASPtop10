@@ -2,7 +2,7 @@
   "name": "owasptop10",
   "version": "0.2.0",
   "private": true,
-  "description": "A presenter app that teaches the OWASP Top 10 (2021) to developers with real attacks on a contained, intentionally vulnerable Docker company.",
+  "description": "The Broken Lab: a presenter app that teaches secure coding, starting with the OWASP Top 10 (2021), to developers with real attacks on a contained, intentionally vulnerable Docker company.",
   "type": "module",
   "engines": {
     "node": ">=24"

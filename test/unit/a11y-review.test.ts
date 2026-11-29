@@ -142,7 +142,7 @@ test("A6: each step has its own page title", async () => {
   const names = ["What", "Demo", "Why", "Fix", "Recap"];
   for (const [i, name] of names.entries()) {
     const body = await page(`/v/sqli-auth-bypass?step=${i + 1}`);
-    assert.match(body, new RegExp(`<title>${i + 1}\\. ${name} · Logging in without a password · OWASP Top 10 lab</title>`), name);
+    assert.match(body, new RegExp(`<title>${i + 1}\\. ${name} · Logging in without a password · The Broken Lab</title>`), name);
   }
 });
 

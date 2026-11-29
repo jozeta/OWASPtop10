@@ -8,6 +8,8 @@ import type { Deps } from "../../presenter/src/app.ts";
 import { CATEGORIES } from "../../presenter/src/catalog/categories.ts";
 import { victimUrl } from "../../presenter/shared/urls.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
+import { APP_NAME, LABS } from "../../presenter/src/catalog/labs.ts";
+import { homeView } from "../../presenter/src/views/home.ts";
 import { listen, makeDeps, VARS } from "../helpers/presenter.ts";
 import type { Running } from "../helpers/presenter.ts";
 
@@ -52,6 +54,39 @@ test("home lists all ten categories, A03 live, the rest coming soon", async () =
   assert.match(body, /<script type="module" src="\/js\/presenter\/client\/main.js">/);
   assert.ok(!/<script(?![^>]*\bsrc=)/.test(body), "no inline scripts");
   assert.ok(!/ style=/.test(body), "no inline styles");
+});
+
+test("the app is The Broken Lab: brand, page titles and footer; the OWASP Top 10 lab is one section of the home page", async () => {
+  const { body } = await get(srv.base, "/");
+  assert.match(body, /<span class="brand-name">The Broken Lab<\/span>/);
+  assert.doesNotMatch(body, /brand-sub/);
+  assert.match(body, /<title>Home · The Broken Lab<\/title>/);
+  assert.match(body, new RegExp(`<footer class="site-footer"><span>The Broken Lab · v${deps.config.version.replace(/\./g, "\\.")}</span>`));
+  assert.doesNotMatch(body, /OWASP Top 10 \(2021\) lab|OWASP Top 10 lab ·/);
+  // One section per lab: its heading and edition above its own list of categories.
+  const section = /<section class="lab" id="lab-owasp-top10-2021" aria-labelledby="lab-owasp-top10-2021-title">([\s\S]*?)<\/section>/.exec(body);
+  assert.ok(section, "the OWASP lab's section");
+  assert.match(section[1]!, /<h2 class="lab-title" id="lab-owasp-top10-2021-title">OWASP Top 10 lab<\/h2>/);
+  assert.match(section[1]!, /<p class="lab-edition">2021 edition<\/p>/);
+  assert.ok(section[1]!.indexOf("lab-title") < section[1]!.indexOf('<ol class="cats"'), "the heading is above its grid");
+  assert.equal(section[1]!.match(/<li class="cat /g)?.length, 10);
+  // Cards are now under the lab's h2.
+  assert.match(section[1]!, /<h3 class="cat-name">/);
+  // The more-labs slot comes after the grid, as an empty state, not a card.
+  assert.match(body, /<\/section>\s*<div class="lg-state lg-state-empty more-labs"[^>]*><p class="lg-state-text">More labs are on the way\.<\/p><\/div>/);
+  const about = await get(srv.base, "/about");
+  assert.match(about.body, /The Broken Lab/);
+  assert.match(about.body, /OWASP Top 10 \(2021\)/);
+});
+
+test("the labs registry: one lab now, its categories are the ten of the OWASP Top 10 (2021), and the home page renders a section per lab", async () => {
+  assert.equal(APP_NAME, "The Broken Lab");
+  assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021"]);
+  assert.deepEqual(LABS[0]!.categories, CATEGORIES.map((c) => c.id));
+  const catalog = await loadCatalog(deps.config.contentDir, VARS);
+  const two = homeView(catalog, [...LABS, { id: "next-lab", title: "Next lab", edition: "2027 edition", summary: "Later.", categories: ["A01"] }]).__html;
+  assert.equal(two.match(/<section class="lab"/g)?.length, 2);
+  assert.doesNotMatch(two, /more-labs/, "no slot once a second lab exists");
 });
 
 test("category page lists its variants; coming-soon categories still render", async () => {

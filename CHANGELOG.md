@@ -4,6 +4,13 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Renamed the app to The Broken Lab; the OWASP Top 10 (2021) lab is its first lab.** The top bar (also in
+  projector mode), the page titles ("… · The Broken Lab"), the footer, the About page and the home page's hero
+  now name the app. The home page has one section per lab from a small registry (`presenter/src/catalog/labs.ts`):
+  "OWASP Top 10 lab", "2021 edition", above its ten categories, and a quiet "More labs are on the way." note
+  under it until a second lab exists. Every URL (`/c/A01`, `/v/<variant>`) is unchanged. The home page's title is
+  now "Home".
+
 - **Projector mode lays a lesson out for the room.** At 900 px and wider, the lesson's header (category,
   vulnerability, title, CWE and cheat sheet links) moves into the fixed top bar beside the brand, cut with an
   ellipsis when long (hover, or focus one of its links, for the whole title). The Victim/Attacker column is

@@ -1,13 +1,14 @@
-# OWASPtop10
+# The Broken Lab
 
-A presenter app for **teaching the OWASP Top 10 (2021) to developers** with live, real attacks.
+A presenter app for **teaching secure coding to developers** with live, real attacks. Its first lab,
+the **OWASP Top 10 lab**, teaches the OWASP Top 10 (2021); more labs and categories will follow.
 You run it on your own machine with Docker and walk a room through each category. The attacks
 break into **Nordvik**, a fictional Nordic company whose web shop, customer portal and intranet
 run as genuinely vulnerable containers. Each attack is then explained at code level and fixed on
 screen: the real vulnerable line, the real diff, the naive fix that gets bypassed live.
 
 It is for whoever teaches secure coding: a class, a conference talk, a team session. It is the
-presenter's companion to owasp-lab, a separate self-study hacking lab. OWASPtop10 is built
+presenter's companion to owasp-lab, a separate self-study hacking lab. The Broken Lab is built
 for explaining attacks in front of an audience, not for working through alone.
 
 > ⚠️ **Intentionally vulnerable.** The Nordvik containers contain real, exploitable

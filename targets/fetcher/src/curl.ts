@@ -1,5 +1,5 @@
 // The curl harness the Vulnerable and Naive modes fetch with (R8). Its bounds are the lab's safety,
-// not the lesson: no .curlrc (-q), the URL can never become an option (--url), 5 s in all, 1 s to
+// not the lesson: no .curlrc (-q), the URL can never become an option (--url) nor a glob (--globoff), 5 s in all, 1 s to
 // connect, 5 redirects at most when a mode follows them, 1 MiB of output (the child is killed past
 // it), and at most 4 fetches at once with 32 waiting. What a mode lets through is the lesson.
 import { execFile } from "node:child_process";
@@ -44,7 +44,9 @@ export class Slots {
 /** The worker's fetch slots, shared by runCurl and the pinned client (guard.ts). */
 export const slots = new Slots(4, 32);
 
-export const CURL_BOUNDS: readonly string[] = ["--max-time", "5", "--connect-timeout", "1"];
+// --globoff: curl's own URL globbing ({a,b} sets, [1-9] ranges) would turn one URL a check saw into
+// other hosts (http://{x,127.0.0.1}/ is a host name to WHATWG URL) or thousands of requests.
+export const CURL_BOUNDS: readonly string[] = ["--globoff", "--max-time", "5", "--connect-timeout", "1"];
 const FOLLOW = ["-L", "--max-redirs", "5"];
 export const MAX_OUTPUT = 1024 * 1024;
 // The status, type and remote address go to stderr on a line of their own, after any error message,

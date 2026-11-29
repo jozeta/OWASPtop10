@@ -8,14 +8,25 @@ import { BusyError, CURL_BOUNDS, Slots, curlArgs, parseWriteOut, runCurl } from 
 test("the argument list starts with -q, carries the lab's bounds and ends with --url <value>", () => {
   const args = curlArgs(["-s", "-H", "Accept: text/html"], "http://www.fjallgear.example/");
   assert.equal(args[0], "-q", "no .curlrc");
-  assert.deepEqual(CURL_BOUNDS, ["--max-time", "5", "--connect-timeout", "1"]);
-  for (let i = 0; i < CURL_BOUNDS.length; i += 2) {
+  assert.deepEqual(CURL_BOUNDS, ["--globoff", "--max-time", "5", "--connect-timeout", "1"]);
+  assert.ok(args.indexOf("--globoff") > 0, "URL globbing off");
+  for (let i = 1; i < CURL_BOUNDS.length; i += 2) {
     const at = args.indexOf(CURL_BOUNDS[i]!);
     assert.ok(at > 0, `${CURL_BOUNDS[i]} present`);
     assert.equal(args[at + 1], CURL_BOUNDS[i + 1]);
   }
   assert.deepEqual(args.slice(-2), ["--url", "http://www.fjallgear.example/"]);
   assert.ok(args.includes("Accept: text/html"), "the mode's own arguments are kept");
+});
+
+test("the bounds come after the mode's own arguments, so a mode cannot lift them", () => {
+  const args = curlArgs(["--no-globoff", "--max-time", "60", "--connect-timeout", "30"], "http://a.example/");
+  for (const bound of CURL_BOUNDS) {
+    if (bound.startsWith("-")) assert.ok(args.lastIndexOf(bound) > args.indexOf("--no-globoff"), `${bound} after the mode's arguments`);
+  }
+  assert.ok(args.lastIndexOf("--globoff") > args.indexOf("--no-globoff"));
+  assert.equal(args[args.lastIndexOf("--max-time") + 1], "5");
+  assert.equal(args[args.lastIndexOf("--connect-timeout") + 1], "1");
 });
 
 test("a URL that starts with - stays a URL", () => {
@@ -123,6 +134,32 @@ test("runCurl kills the child past 1 MiB", { skip: !hasCurl && "no curl here" },
     assert.ok(r.body.length <= 1024 * 1024, `${r.body.length}`);
   } finally {
     server.closeAllConnections();
+    server.close();
+  }
+});
+
+test("URL globbing is off: {x,127.0.0.1} and [1-5] make one literal attempt, even when a mode asks for --no-globoff", { skip: !hasCurl && "no curl here" }, async () => {
+  const paths: string[] = [];
+  const server = createServer((req, res) => {
+    paths.push(req.url ?? "");
+    res.end("ok");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    for (const extra of [[], ["--no-globoff"]]) {
+      paths.length = 0;
+      // With globbing on, curl would expand the set and fetch 127.0.0.1; off, the host is the literal text.
+      const set = await runCurl(["-s", ...extra], `http://{x,127.0.0.1}:${port}/set`);
+      assert.equal(set.ok, false, JSON.stringify(set));
+      assert.deepEqual(paths, [], `no request for the set (${extra.join(" ")})`);
+      // A range would be five requests; off, it is one, with the brackets in the path.
+      const range = await runCurl(["-s", ...extra], `http://127.0.0.1:${port}/n[1-5]`);
+      assert.equal(range.ok, true, JSON.stringify(range));
+      assert.equal(paths.length, 1, `one request for the range: ${paths.join(" ")}`);
+      assert.match(paths[0]!, /^\/n(\[|%5B)1-5(\]|%5D)$/);
+    }
+  } finally {
     server.close();
   }
 });

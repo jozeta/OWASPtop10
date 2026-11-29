@@ -5,7 +5,7 @@ import { BlockList, isIP, isIPv4, isIPv6 } from "node:net";
 import type { LookupAddress } from "node:dns";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { request as httpRequest } from "node:http";
-import type { IncomingMessage } from "node:http";
+import type { ClientRequest, IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { slots } from "./curl.ts";
 
@@ -92,7 +92,20 @@ export function blockedReason(ip: string): string | null {
   return null;
 }
 
-export interface Pin { address: string; family: 4 | 6 }
+export interface Pin { readonly address: string; readonly family: 4 | 6 }
+// Every pin resolveChecked issued. getPinned takes no other, so no caller can hand it an address that
+// skipped the checks; pins are frozen, so none can be changed after the check either.
+const issued = new WeakSet<Pin>();
+function issue(address: string): Pin {
+  const pin = Object.freeze({ address, family: isIP(address) as 4 | 6 });
+  issued.add(pin);
+  return pin;
+}
+/** A pin for any address, unchecked: for the unit tests' loopback servers only (a unit test keeps it out of every other file). */
+export function unsafePinForTests(address: string): Pin {
+  if (!isIP(address)) throw new TypeError(`unsafePinForTests: ${address} is not an address`);
+  return issue(address);
+}
 /** Every address a name resolves to (`dns.lookup` with `all: true`), in the resolver's order. */
 export type LookupAll = (host: string) => Promise<{ address: string; family: number }[]>;
 const systemLookup: LookupAll = (host) => dnsLookup(host, { all: true, order: "verbatim" });
@@ -105,7 +118,7 @@ export async function resolveChecked(host: string, lookup: LookupAll = systemLoo
   const literal = /^\[.*\]$/.test(host) ? host.slice(1, -1) : host;
   if (isIP(literal)) {
     const reason = blockedReason(literal);
-    return reason ? { refused: `${literal} is ${reason}` } : { address: literal, family: isIP(literal) as 4 | 6 };
+    return reason ? { refused: `${literal} is ${reason}` } : issue(literal);
   }
   let answers: { address: string; family: number }[];
   try {
@@ -118,8 +131,7 @@ export async function resolveChecked(host: string, lookup: LookupAll = systemLoo
     const reason = blockedReason(address);
     if (reason) return { refused: `${host} resolves to ${address}, which is ${reason}` };
   }
-  const first = answers[0]!.address;
-  return { address: first, family: isIP(first) as 4 | 6 };
+  return issue(answers[0]!.address);
 }
 
 type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
@@ -154,6 +166,7 @@ export async function getPinned(url: URL, pin: Pin, opts: PinnedOptions): Promis
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new TypeError(`getPinned: the scheme ${url.protocol} is not http or https`);
   const host = url.hostname.replace(/^\[(.*)\]$/, "$1");
   // A literal address connects without any lookup, so it has to be the pin itself.
+  if (!issued.has(pin)) throw new TypeError("getPinned: the pin was not issued by resolveChecked");
   if (isIP(host) && host !== pin.address) throw new TypeError(`getPinned: ${host} is not the pinned ${pin.address}`);
   return slots.run(() => pinnedRequest(url, host, pin, opts));
 }
@@ -162,50 +175,58 @@ function pinnedRequest(url: URL, host: string, pin: Pin, opts: PinnedOptions): P
   return new Promise((resolve) => {
     let settled = false;
     let res: IncomingMessage | undefined;
+    let req: ClientRequest | undefined;
+    let timer: NodeJS.Timeout | undefined;
     const finish = (r: PinnedResponse) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      req.destroy();
+      req?.destroy();
       res?.destroy();
       resolve(r);
     };
-    const timer = setTimeout(() => finish({ error: "timeout" }), opts.timeoutMs);
     const request = url.protocol === "https:" ? httpsRequest : httpRequest;
     const body = opts.body === undefined ? undefined : Buffer.from(opts.body);
-    const req = request(
-      {
-        protocol: url.protocol,
-        hostname: host,
-        port: url.port || (url.protocol === "https:" ? 443 : 80),
-        path: `${url.pathname}${url.search}`,
-        method: opts.method ?? "GET",
-        headers: { ...opts.headers, host: url.host, ...(body ? { "content-length": String(body.length) } : {}) },
-        agent: false,
-        lookup: pinnedLookup(pin),
-        ...(url.protocol === "https:" && !isIP(host) ? { servername: host } : {}),
-      },
-      (response) => {
-        res = response;
-        const declared = Number(response.headers["content-length"]);
-        if (Number.isFinite(declared) && declared > opts.maxBytes) return finish({ error: "too-large" });
-        const chunks: Buffer[] = [];
-        let size = 0;
-        response.on("data", (chunk: Buffer) => {
-          size += chunk.length;
-          if (size > opts.maxBytes) return finish({ error: "too-large" });
-          chunks.push(chunk);
-        });
-        response.on("end", () => {
-          const headers: Record<string, string> = {};
-          for (const [k, v] of Object.entries(response.headers)) if (v !== undefined) headers[k] = Array.isArray(v) ? v.join(", ") : v;
-          finish({ status: response.statusCode ?? 0, headers, ...(headers["location"] !== undefined ? { location: headers["location"] } : {}), body: Buffer.concat(chunks) });
-        });
-        response.on("error", () => finish({ error: "connect" }));
-        response.on("aborted", () => finish({ error: "connect" }));
-      },
-    );
-    req.on("error", () => finish({ error: "connect" }));
-    req.end(body);
+    // request() throws synchronously on what Node refuses to send (a header value outside Latin-1, a
+    // bad method): that is an answer, not a crash, and no timer is armed for a request never made.
+    try {
+      req = request(
+        {
+          protocol: url.protocol,
+          hostname: host,
+          port: url.port || (url.protocol === "https:" ? 443 : 80),
+          path: `${url.pathname}${url.search}`,
+          method: opts.method ?? "GET",
+          headers: { ...opts.headers, host: url.host, ...(body ? { "content-length": String(body.length) } : {}) },
+          agent: false,
+          lookup: pinnedLookup(pin),
+          ...(url.protocol === "https:" && !isIP(host) ? { servername: host } : {}),
+        },
+        (response) => {
+          res = response;
+          const declared = Number(response.headers["content-length"]);
+          if (Number.isFinite(declared) && declared > opts.maxBytes) return finish({ error: "too-large" });
+          const chunks: Buffer[] = [];
+          let size = 0;
+          response.on("data", (chunk: Buffer) => {
+            size += chunk.length;
+            if (size > opts.maxBytes) return finish({ error: "too-large" });
+            chunks.push(chunk);
+          });
+          response.on("end", () => {
+            const headers: Record<string, string> = {};
+            for (const [k, v] of Object.entries(response.headers)) if (v !== undefined) headers[k] = Array.isArray(v) ? v.join(", ") : v;
+            finish({ status: response.statusCode ?? 0, headers, ...(headers["location"] !== undefined ? { location: headers["location"] } : {}), body: Buffer.concat(chunks) });
+          });
+          response.on("error", () => finish({ error: "connect" }));
+          response.on("aborted", () => finish({ error: "connect" }));
+        },
+      );
+      req.on("error", () => finish({ error: "connect" }));
+      timer = setTimeout(() => finish({ error: "timeout" }), opts.timeoutMs);
+      req.end(body);
+    } catch {
+      finish({ error: "connect" });
+    }
   });
 }

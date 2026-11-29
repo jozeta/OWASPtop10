@@ -482,6 +482,20 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   published port; the containment tests (static and runtime) cover them. `/__count` answers only on
 #   127.0.0.1 inside each container (a second listener), for the Fixed stack tests.
 #
+# A10, the fetch worker (targets/fetcher):
+# - guard.ts's blocked ranges are R7's plus, accepted by the controller as stricter: 192.0.2.0/24 and
+#   203.0.113.0/24 (TEST-NET-1 and -3: nothing in the lab lives there), 2001:db8::/32 (IPv6
+#   documentation) and ::ffff:0:0:0/96 (IPv4-translated). Only TEST-NET-2 (198.51.100.0/24) stays open,
+#   because the lab's stand-in internet is there. A production list follows the IANA special-purpose
+#   registry and blocks every documentation range.
+# - getPinned takes only a frozen pin that resolveChecked issued (a WeakSet); unsafePinForTests mints one
+#   for the unit tests' loopback servers and a unit test keeps it out of every other file.
+# - curl.ts's bounds (-q, --url, --globoff, 5 s, 1 s connect, 5 redirects, 1 MiB, 4 at once and 32
+#   queued) are the lab's safety, placed after a mode's own arguments so no mode can lift them; they are
+#   not part of any lesson's Fix.
+# - LEDGERLY_API_KEY (DEMO-LEDGERLY-API-KEY-NOT-REAL, secret-scan:allow) is a fake key, shown on the
+#   worker's loopback-only status page on purpose.
+#
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64
 #   and amd64); Dependabot bumps it monthly. Its apt packages (ttyd, tmux, sqlmap, hydra, curl, netcat)

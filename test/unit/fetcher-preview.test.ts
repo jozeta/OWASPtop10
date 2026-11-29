@@ -55,9 +55,9 @@ test("long titles and descriptions are capped, and numeric entities decode", () 
   const p = extractPreview(page(`<title>${"T".repeat(500)}</title><meta name="description" content="${"D".repeat(900)}">`, "<p>&#72;&#x69; &nbsp;there &lt;b&gt; &#xD800;&#1114112;.</p>"), "h");
   assert.equal(p.title.length, 200);
   assert.equal(p.description.length, 300);
-  // Entities decode after the tags are gone, so an escaped tag is text (the portal escapes it again);
-  // a code point that is not a character decodes to nothing.
-  assert.equal(p.snippet, "Hi there <b> .");
+  // An escaped tag decodes to text, and its < and > are dropped too: no markup survives in any field.
+  // A code point that is not a character decodes to nothing.
+  assert.equal(p.snippet, "Hi there b .");
 });
 
 test("a page with no title falls back to the host; control characters are removed", () => {
@@ -79,4 +79,17 @@ test("unclosed tags, comments and blocks drop the rest of the page and stay fast
     const ms = performance.now() - started;
     assert.ok(ms < 200, `${JSON.stringify(unit)} × ${hostile.length / unit.length}: ${ms.toFixed(0)} ms`);
   }
+});
+
+test("no < or > survives in any field, escaped or not", () => {
+  const p = extractPreview(
+    page(
+      `<title>&lt;script&gt;alert(1)&lt;/script&gt; Boots</title><meta name="description" content="&lt;img src=x onerror=alert(1)&gt; &#60;b&#62;">`,
+      `<p>a &lt;svg onload=alert(1)&gt; b &#x3c;i&#x3e; c 1 < 2 > 0</p>`,
+    ),
+    "h",
+  );
+  for (const v of Object.values(p)) assert.doesNotMatch(v, /[<>]/, JSON.stringify(v));
+  assert.equal(p.title, "script alert(1) /script Boots");
+  assert.equal(p.snippet, "a svg onload=alert(1) b i c 1 2 0");
 });

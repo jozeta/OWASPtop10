@@ -92,6 +92,8 @@ function stripTags(s: string): string {
 /** Entities decoded, control characters and runs of white space made one space. */
 const clean = (s: string) =>
   decode(s)
+    // Decoded text may spell a tag (&lt;script&gt;): no < or > is ever kept, so no field carries markup.
+    .replace(/[<>]/g, " ")
     // eslint-disable-next-line no-control-regex -- the point is to remove control characters
     .replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")
     .replace(/\s+/g, " ")

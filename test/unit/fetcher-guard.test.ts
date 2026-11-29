@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { readFileSync, readdirSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { blockedReason, getPinned, pinnedLookup, resolveChecked } from "../../targets/fetcher/src/guard.ts";
+import { blockedReason, getPinned, pinnedLookup, resolveChecked, unsafePinForTests } from "../../targets/fetcher/src/guard.ts";
 import type { LookupAll } from "../../targets/fetcher/src/guard.ts";
 
 // Every address a Fixed mode must never connect to (R7), with the reason it is refused.
@@ -144,6 +145,44 @@ const close = (server: Server) => {
   return new Promise<void>((resolve) => server.close(() => resolve()));
 };
 const OPTS = { timeoutMs: 3000, maxBytes: 64 * 1024 };
+// The local test servers live on loopback, which resolveChecked never pins: a pin minted for tests only.
+const LOCAL = unsafePinForTests("127.0.0.1");
+
+test("getPinned accepts only a pin resolveChecked issued, and an issued pin cannot be changed", async () => {
+  await assert.rejects(getPinned(new URL("http://x.invalid/"), { address: "127.0.0.1", family: 4 }, OPTS), /pin/);
+  await assert.rejects(getPinned(new URL("http://x.invalid/"), { ...LOCAL }, OPTS), /pin/, "a copy is not the issued pin");
+  const pin = await resolveChecked("www.fjallgear.example", stub(["198.51.100.80"]));
+  assert.ok("address" in pin);
+  assert.throws(() => {
+    (pin as { address: string }).address = "127.0.0.1";
+  }, TypeError);
+  assert.equal(pin.address, "198.51.100.80");
+});
+
+test("only guard.ts and the tests use unsafePinForTests", () => {
+  const dir = new URL("../../targets/fetcher/src/", import.meta.url);
+  const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
+  assert.ok(files.length > 3);
+  for (const f of files) {
+    if (f === "guard.ts") continue;
+    assert.doesNotMatch(readFileSync(new URL(f, dir), "utf8"), /unsafePinForTests/, f);
+  }
+});
+
+test("a header Node refuses is an error answer, and nothing throws later (the worker survives)", async () => {
+  const uncaught: unknown[] = [];
+  const onUncaught = (e: unknown) => uncaught.push(e);
+  process.on("uncaughtException", onUncaught);
+  try {
+    const r = await getPinned(new URL("http://hooks.invalid:9/"), LOCAL, { ...OPTS, timeoutMs: 200, headers: { "x-customer": "Žofia 😀" } });
+    assert.deepEqual(r, { error: "connect" });
+    // Past the timeout: the timer must not fire on a request that was never made.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.deepEqual(uncaught, []);
+  } finally {
+    process.off("uncaughtException", onUncaught);
+  }
+});
 
 test("a rebinding resolver is asked once per hop and the socket connects to the pinned address", async () => {
   // The name answers a public address first and a private one after: a DNS rebinding attempt.
@@ -162,7 +201,7 @@ test("a rebinding resolver is asked once per hop and the socket connects to the 
     res.end(JSON.stringify({ local: req.socket.localAddress, host: req.headers.host }));
   });
   try {
-    const r = await getPinned(new URL(`http://rebind.invalid:${port}/x`), { address: "127.0.0.1", family: 4 }, OPTS);
+    const r = await getPinned(new URL(`http://rebind.invalid:${port}/x`), LOCAL, OPTS);
     assert.ok("status" in r, JSON.stringify(r));
     assert.equal(r.status, 200);
     const seen = JSON.parse(r.body.toString()) as { local: string; host: string };
@@ -197,7 +236,7 @@ test("getPinned returns a redirect's Location and never follows it", async () =>
     res.end("landed");
   });
   try {
-    const r = await getPinned(new URL(`http://partner.invalid:${port}/go`), { address: "127.0.0.1", family: 4 }, OPTS);
+    const r = await getPinned(new URL(`http://partner.invalid:${port}/go`), LOCAL, OPTS);
     assert.ok("status" in r, JSON.stringify(r));
     assert.equal(r.status, 302);
     assert.equal(r.location, `http://127.0.0.1:${port}/landed`);
@@ -214,7 +253,7 @@ test("getPinned sends a POST with its headers and body", async () => {
     req.on("end", () => res.end(JSON.stringify({ method: req.method, type: req.headers["content-type"], body })));
   });
   try {
-    const r = await getPinned(new URL(`http://hooks.invalid:${port}/nordvik`), { address: "127.0.0.1", family: 4 }, {
+    const r = await getPinned(new URL(`http://hooks.invalid:${port}/nordvik`), LOCAL, {
       ...OPTS,
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -231,7 +270,7 @@ test("getPinned times out within 3.5 s on a server that never answers", async ()
   const { server, port } = await serve(() => undefined);
   try {
     const started = Date.now();
-    const r = await getPinned(new URL(`http://slow.invalid:${port}/`), { address: "127.0.0.1", family: 4 }, OPTS);
+    const r = await getPinned(new URL(`http://slow.invalid:${port}/`), LOCAL, OPTS);
     const ms = Date.now() - started;
     assert.deepEqual(r, { error: "timeout" });
     assert.ok(ms >= 2900 && ms < 3500, `${ms} ms`);
@@ -248,7 +287,7 @@ test("getPinned times out on a body that trickles past the deadline", async () =
   });
   try {
     const started = Date.now();
-    const r = await getPinned(new URL(`http://trickle.invalid:${port}/`), { address: "127.0.0.1", family: 4 }, { ...OPTS, timeoutMs: 1000 });
+    const r = await getPinned(new URL(`http://trickle.invalid:${port}/`), LOCAL, { ...OPTS, timeoutMs: 1000 });
     assert.deepEqual(r, { error: "timeout" });
     assert.ok(Date.now() - started < 1500);
   } finally {
@@ -264,7 +303,7 @@ test("getPinned answers too-large for 2 MiB with a 64 KiB cap, with or without a
       res.end(big);
     });
     try {
-      const r = await getPinned(new URL(`http://huge.invalid:${port}/`), { address: "127.0.0.1", family: 4 }, OPTS);
+      const r = await getPinned(new URL(`http://huge.invalid:${port}/`), LOCAL, OPTS);
       assert.deepEqual(r, { error: "too-large" }, `Content-Length ${withLength}`);
     } finally {
       await close(server);
@@ -273,7 +312,7 @@ test("getPinned answers too-large for 2 MiB with a 64 KiB cap, with or without a
   // Exactly at the cap is fine.
   const { server, port } = await serve((_req, res) => res.end(Buffer.alloc(64 * 1024, 0x62)));
   try {
-    const r = await getPinned(new URL(`http://fits.invalid:${port}/`), { address: "127.0.0.1", family: 4 }, OPTS);
+    const r = await getPinned(new URL(`http://fits.invalid:${port}/`), LOCAL, OPTS);
     assert.ok("status" in r && r.body.length === 64 * 1024, JSON.stringify("status" in r ? r.body.length : r));
   } finally {
     await close(server);
@@ -283,15 +322,15 @@ test("getPinned answers too-large for 2 MiB with a 64 KiB cap, with or without a
 test("getPinned answers connect when nothing listens", async () => {
   const { server, port } = await serve(() => undefined);
   await close(server);
-  assert.deepEqual(await getPinned(new URL(`http://gone.invalid:${port}/`), { address: "127.0.0.1", family: 4 }, OPTS), { error: "connect" });
+  assert.deepEqual(await getPinned(new URL(`http://gone.invalid:${port}/`), LOCAL, OPTS), { error: "connect" });
 });
 
 test("getPinned refuses a scheme other than http and https, and userinfo is never sent", async () => {
-  await assert.rejects(getPinned(new URL("file:///etc/passwd"), { address: "127.0.0.1", family: 4 }, OPTS), /scheme/);
-  await assert.rejects(getPinned(new URL("gopher://x.invalid:6379/_PING"), { address: "127.0.0.1", family: 4 }, OPTS), /scheme/);
+  await assert.rejects(getPinned(new URL("file:///etc/passwd"), LOCAL, OPTS), /scheme/);
+  await assert.rejects(getPinned(new URL("gopher://x.invalid:6379/_PING"), LOCAL, OPTS), /scheme/);
   const { server, port } = await serve((req, res) => res.end(String(req.headers.authorization ?? "none")));
   try {
-    const r = await getPinned(new URL(`http://user:pw@creds.invalid:${port}/`), { address: "127.0.0.1", family: 4 }, OPTS);
+    const r = await getPinned(new URL(`http://user:pw@creds.invalid:${port}/`), LOCAL, OPTS);
     assert.ok("status" in r);
     assert.equal(r.body.toString(), "none");
   } finally {

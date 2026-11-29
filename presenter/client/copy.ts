@@ -46,7 +46,7 @@ async function copyFigure(fig: HTMLElement): Promise<void> {
   } catch {
     // Clipboard refused (permission, or the page isn't focused): select the text for a manual copy.
     selectCode(fig);
-    flashLabel(button, IS_MAC ? "Press ⌘C" : "Press Ctrl+C", 6000);
+    flashLabel(button, IS_MAC ? "Press ⌘C" : "Press Ctrl+C", 6000, "info");
   }
 }
 
@@ -72,10 +72,10 @@ async function sendFigure(fig: HTMLElement, button: HTMLButtonElement): Promise<
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ text: commandText(fig) }),
     });
-    flashLabel(button, sendResultText(r.status), 4000);
+    flashLabel(button, sendResultText(r.status), 4000, r.status === 204 ? "ok" : "fail");
     if (r.status === 204) sent = true;
   } catch {
-    flashLabel(button, "Not sent: the presenter didn't answer", 4000);
+    flashLabel(button, "Not sent: the presenter didn't answer", 4000, "fail");
   } finally {
     button.removeAttribute("aria-disabled");
   }

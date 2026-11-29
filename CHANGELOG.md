@@ -4,6 +4,16 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Micro-animations**, short (120 to 300 ms) and decorative: the action always happens at once, and all of
+  them are off under reduced motion. The home page's category cards and a category's lesson rows rise in once,
+  one after another; a live card's icon lifts and a lesson row's title leans in on hover and keyboard focus;
+  the hero's fjord line draws in. On a lesson, each step's content comes in, the current step's number pops,
+  and the chosen mode's pill comes in. Command buttons press in; a success (Copied, Sent) pops the check mark,
+  and a failure (Not sent, Not opened) shakes the button and no longer shows a check mark. The Reset
+  confirmation pops in. A new trace row slides in with a short glow. While the presenter loads a page into the
+  Victim pane (mode switch, Open in Victim, an attacker page, Reset), a thin bar runs under its head
+  (`client/frame-progress.ts`).
+
 - **Severity stars on every lesson.** Each lesson's front matter now carries `severity` (1 to 5, required; the
   presenter refuses to start on a missing or out-of-range value) and a one-line `severity_reason`. The category
   page shows five yellow star slots under each row's CWE, as many filled as the rating, and the lesson header

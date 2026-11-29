@@ -46,12 +46,12 @@ export function figureAttackerUrl(fig: HTMLElement): string | null {
 function openFigure(fig: HTMLElement, button: HTMLButtonElement): void {
   const frame = victimFrame();
   if (!frame) {
-    flashLabel(button, "Not opened: the Victim pane isn't running", 4000);
+    flashLabel(button, "Not opened: the Victim pane isn't running", 4000, "fail");
     return;
   }
   const url = figureAttackerUrl(fig);
   if (url === null) {
-    flashLabel(button, "Not opened: that isn't one of the attacker's pages", 4000);
+    flashLabel(button, "Not opened: that isn't one of the attacker's pages", 4000, "fail");
     return;
   }
   revealVictim();

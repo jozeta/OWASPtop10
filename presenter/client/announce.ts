@@ -27,12 +27,18 @@ export function announce(text: string): void {
   }, 30);
 }
 
+/** How an action went: the CSS gives "ok" a check mark and a small pop, "fail" a short shake. */
+export type Outcome = "ok" | "fail" | "info";
+
 /** Shows `text` on a button for a while, then puts its own label back. */
-export function flashLabel(button: HTMLButtonElement, text: string, ms = 2200): void {
+export function flashLabel(button: HTMLButtonElement, text: string, ms = 2200, outcome: Outcome = "ok"): void {
   const original = button.dataset["label"] ?? button.textContent ?? "";
   button.dataset["label"] = original;
   button.textContent = text;
-  button.dataset["flash"] = "";
+  // Set afresh, so the outcome's animation runs again on a repeated press.
+  delete button.dataset["flash"];
+  void button.offsetWidth;
+  button.dataset["flash"] = outcome;
   announce(text);
   const timer = Number(button.dataset["timer"] ?? "0");
   if (timer) clearTimeout(timer);

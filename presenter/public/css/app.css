@@ -344,7 +344,7 @@ figure.cmd button::before, .btn-reset::before {
 }
 figure.cmd button[data-copy] { --icon: url("/vendor/lada-glass/2.5.0/icons/copy.svg"); }
 figure.cmd button[data-send] { --icon: url("/vendor/lada-glass/2.5.0/icons/terminal.svg"); background: var(--term-bg); color: var(--term-ink); }
-figure.cmd button[data-flash] { --icon: url("/vendor/lada-glass/2.5.0/icons/check.svg"); }
+figure.cmd button[data-flash="ok"] { --icon: url("/vendor/lada-glass/2.5.0/icons/check.svg"); }
 figure.cmd button:hover, .btn:hover { filter: brightness(1.08); }
 figure.cmd button:disabled, figure.cmd button[aria-disabled="true"] { opacity: 0.6; cursor: progress; }
 figure.cmd button[data-victim-down] { cursor: not-allowed; }
@@ -628,6 +628,65 @@ html[data-lesson-bar="split"] .victim-panel .trace-rows { max-height: 3.5rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .severity[data-stars] .star-on { opacity: 1; transform: none; animation: none; }
+}
+
+/* ---- motion: short, decorative, never in the way ------------------------------------------- */
+/* Every effect here is decoration on top of an action that has already happened (a page that has
+   loaded, a mode that is set, a command that is sent). Transform and opacity (the hero's line also
+   clips in), 120 to 300 ms, no loop but the Victim pane's loading bar, and all of it off under
+   prefers-reduced-motion (the rule at the end of this file). The frames' contents are never animated. */
+@keyframes rise-in { from { opacity: 0; transform: translateY(0.375rem); } }
+@keyframes step-in { from { opacity: 0; transform: translateY(0.25rem); } }
+@keyframes mode-in { from { opacity: 0.4; transform: scale(0.94); } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-0.25rem) scale(0.98); } }
+@keyframes row-in { from { opacity: 0; transform: translateY(-0.375rem); } }
+@keyframes row-glow { from { opacity: 1; } to { opacity: 0; } }
+@keyframes tick { 0% { transform: scale(0.5); } 60% { transform: scale(1.2); } 100% { transform: none; } }
+@keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(-3px); } 45% { transform: translateX(3px); } 70% { transform: translateX(-2px); } }
+@keyframes draw-in { from { opacity: 0.2; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0); } }
+@keyframes loading { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+
+/* Home and category pages: the cards and lesson rows rise in once, one after another. */
+.cats > .cat, .variants > .variant-row { animation: rise-in 220ms var(--lg-ease-out) backwards; }
+.cats > .cat:nth-child(2), .variants > .variant-row:nth-child(2) { animation-delay: 25ms; }
+.cats > .cat:nth-child(3), .variants > .variant-row:nth-child(3) { animation-delay: 50ms; }
+.cats > .cat:nth-child(4), .variants > .variant-row:nth-child(4) { animation-delay: 75ms; }
+.cats > .cat:nth-child(5), .variants > .variant-row:nth-child(5) { animation-delay: 100ms; }
+.cats > .cat:nth-child(6), .variants > .variant-row:nth-child(6) { animation-delay: 125ms; }
+.cats > .cat:nth-child(7), .variants > .variant-row:nth-child(7) { animation-delay: 150ms; }
+.cats > .cat:nth-child(8), .variants > .variant-row:nth-child(8) { animation-delay: 175ms; }
+.cats > .cat:nth-child(9), .variants > .variant-row:nth-child(9) { animation-delay: 200ms; }
+.cats > .cat:nth-child(n+10), .variants > .variant-row:nth-child(n+10) { animation-delay: 225ms; }
+/* Hover and keyboard focus: a live card's icon lifts, a lesson row's title leans in. */
+.cat > .cat-icon, .variant-row h2 { transition: transform 180ms var(--lg-ease-out); }
+.cat-live:hover > .cat-icon, .cat-live:focus-within > .cat-icon { transform: translateY(-3px); }
+.variant-row:hover h2, .variant-row:focus-within h2 { transform: translateX(0.25rem); }
+.hero-art { animation: draw-in 300ms 60ms var(--lg-ease-out) both; }
+
+/* A lesson: each step's content comes in, the current step's number pops, the chosen mode's pill comes in. */
+article[data-deck] { animation: step-in 220ms var(--lg-ease-out) backwards; }
+.steps a[aria-current="step"] .step-n { animation: tick 260ms var(--lg-ease-out); }
+.lg .switch a[aria-current="true"] { animation: mode-in 200ms var(--lg-ease-out); }
+
+/* Buttons: a pressed state, then a small tick for success or a short shake for failure. */
+figure.cmd button, .btn, .toggle-button { transition: transform 120ms var(--lg-ease-out); }
+figure.cmd button:active:not([aria-disabled="true"]), .btn:active:not([aria-disabled="true"]), .toggle-button:active { transform: scale(0.97); }
+figure.cmd button[data-flash="ok"]::before { animation: tick 260ms var(--lg-ease-out); }
+[data-flash="fail"] { animation: shake 280ms var(--lg-ease-out); }
+.reset-confirm:not([hidden]) { animation: pop-in 180ms var(--lg-ease-out); }
+
+/* The trace strip: a new row slides in with a short glow. */
+.trace-row { position: relative; animation: row-in 200ms var(--lg-ease-out) backwards; }
+.trace-row::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: color-mix(in srgb, #8fb8dc 16%, transparent); animation: row-glow 300ms 200ms ease-out both;
+}
+
+/* The Victim pane: a thin bar under its head while the presenter loads a page into the frame. */
+.pane-victim .pane-head { position: relative; }
+.pane-victim[data-loading] .pane-head::after {
+  content: ""; position: absolute; left: 0; bottom: -1px; width: 40%; height: 2px;
+  background: var(--fjord); animation: loading 900ms linear infinite;
 }
 
 /* ---- small screens ------------------------------------------------------------------------- */

@@ -110,6 +110,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   it moves the lesson's header (`[data-lesson-title]`) into the fixed top bar and sets
   `<html data-lesson-bar="split|single">`; the CSS fixes the Victim/Attacker column under the bar and makes
   `body` the only scroller (`test/browser/projector-layout.spec.ts`).
+  Micro-animations are CSS in app.css's "motion" section (transform/opacity, 120 to 300 ms, decoration on
+  an action that already happened, off under reduced motion; `test/browser/motion.spec.ts`); `flashLabel`'s
+  outcome (`ok`, `fail`, `info`) picks the tick or the shake; `client/frame-progress.ts` is the Victim pane's loading bar.
 - `packages/trace/`: the trace event types, validation and the fire-and-forget client targets use.
 - `targets/<system>/`: Nordvik. `shop` (Express + MySQL, `db/init.sql` seed, and MongoDB `mongo` for the club, `db/club-init.js`),
   `portal` (Express + Postgres; shared plumbing in `account.ts`, `session.ts`, `views.ts`, `trace.ts`),

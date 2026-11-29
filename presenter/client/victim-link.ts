@@ -50,12 +50,12 @@ export function figureLinkUrl(fig: HTMLElement): string | null {
 function openFigure(fig: HTMLElement, button: HTMLButtonElement): void {
   const frame = victimFrame();
   if (!frame) {
-    flashLabel(button, "Not opened: the Victim pane isn't running", 4000);
+    flashLabel(button, "Not opened: the Victim pane isn't running", 4000, "fail");
     return;
   }
   const url = figureLinkUrl(fig);
   if (url === null) {
-    flashLabel(button, "Not opened: that link leaves the lesson's pages", 4000);
+    flashLabel(button, "Not opened: that link leaves the lesson's pages", 4000, "fail");
     return;
   }
   revealVictim();

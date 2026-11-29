@@ -4,6 +4,11 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A10 third lesson: `ssrf-port-scan`** (`content/A10/port-scanning/`). The portal's webhook test reports
+  what happened (status, address and port, curl's error), so `ffuf` through it finds the four live hosts of
+  the backend network and then Ops, Redis and the fetch worker by their ports; naive hides the text but
+  still says delivered or not, which maps every HTTP service; fixed sends only to the registered Ledgerly
+  hook, with one refusal text for everything else, and `safe-fetch.ts` takes a POST request in its policy.
 - **A10 second lesson: `ssrf-cloud-metadata`** (`content/A10/cloud-metadata/`). The portal's logo import
   says what came back when a link is not an image, so `http://169.254.169.254/latest/meta-data/iam/…`
   shows the worker's role and its fake credentials; naive refuses the address string and the metadata

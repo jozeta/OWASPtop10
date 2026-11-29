@@ -48,12 +48,13 @@ test("the logo page: saved shows the stored image, a non-image shows its type, s
 });
 
 test("the webhook page: Delivered with status, address and time, the body in a pre; or Could not deliver", () => {
-  const delivered = webhookPage(NAV, { result: { kind: "webhook", delivered: { status: 404, ms: 3, remoteIp: "10.69.0.20", body: HOSTILE }, trace: [] } });
-  assert.match(delivered, /Delivered: HTTP 404 from 10\.69\.0\.20 in 3 ms/);
+  const delivered = webhookPage(NAV, { result: { kind: "webhook", delivered: { status: 404, ms: 3, remoteIp: "10.69.0.20 port 80", body: HOSTILE }, trace: [] } });
+  assert.match(delivered, /Delivered: HTTP 404 from 10\.69\.0\.20 port 80 in 3 ms/);
   assert.match(delivered, /<pre[^>]*>[^<]*&lt;img/);
   noMarkup(delivered);
   const noIp = webhookPage(NAV, { result: { kind: "webhook", delivered: { status: 200, ms: 12 }, trace: [] } });
-  assert.match(noIp, /Delivered: HTTP 200 in 12 ms/);
+  assert.match(noIp, /Test event delivered \(HTTP 200\)\./);
+  assert.doesNotMatch(noIp, /12 ms|Delivered:/, "without the address the page says nothing about timing");
   assert.doesNotMatch(noIp, /<pre/);
   const failed = webhookPage(NAV, { result: { kind: "webhook", failed: { error: HOSTILE }, trace: [] } });
   assert.match(failed, /Could not deliver: /);

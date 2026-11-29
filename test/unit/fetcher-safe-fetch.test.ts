@@ -197,3 +197,49 @@ test("allowlist names are compared lower-case, whatever case the policy spells t
   assert.equal((await safeFetch(new URL("http://www.fjallgear.example/"), { hosts, maxBytes: 1000 }, rig(() => page()).deps as never)).kind, "ok");
   assert.equal((await safeFetch(new URL("http://www.ledgerly.example/"), { hosts, maxBytes: 1000 }, rig(() => page()).deps as never)).kind, "refused");
 });
+
+// The webhook features POST: the request (method, headers, body) is part of the policy, and a redirect
+// is followed by the HTTP rules (301/302/303 become a GET without the body, 307/308 repeat the POST),
+// every hop through the same checks.
+const POST_POLICY: SafeFetchPolicy = { hosts: ["hooks.ledgerly.example"], maxBytes: 16384, request: { method: "POST", headers: { "content-type": "application/json" }, body: '{"event":"test"}' } };
+const POST_ANSWERS = { "hooks.ledgerly.example": "198.51.100.80" };
+
+test("a policy with a POST request sends the method, headers and body to the pinned address", async () => {
+  const r = rig(() => page("{}"), POST_ANSWERS);
+  const res = await run("http://hooks.ledgerly.example/nordvik", r, POST_POLICY);
+  assert.equal(res.kind, "ok");
+  const { opts } = r.requests[0]!;
+  assert.equal(opts.method, "POST");
+  assert.equal(opts.body, '{"event":"test"}');
+  assert.equal(opts.headers?.["content-type"], "application/json");
+  assert.equal(opts.headers?.["user-agent"], "nordvik-fetch-worker", "the worker's own headers stay");
+});
+
+test("without a request in the policy a fetch is still a plain GET without a body", async () => {
+  const r = rig(() => page());
+  await run("http://www.fjallgear.example/", r);
+  assert.equal(r.requests[0]!.opts.method ?? "GET", "GET");
+  assert.equal(r.requests[0]!.opts.body, undefined);
+});
+
+test("a POST refused by the allowlist sends nothing", async () => {
+  const r = rig(() => page(), POST_ANSWERS);
+  for (const u of ["http://169.254.169.254/", "http://hooks.ledgerly.example:8080/", "http://hooks.ledgerly.example@10.69.0.20/", "http://10.69.0.20:80/"]) {
+    assert.equal((await run(u, r, POST_POLICY)).kind, "refused", u);
+  }
+  assert.equal(r.requests.length, 0);
+});
+
+test("a 302 after a POST is followed as a GET without the body, a 307 repeats the POST, and every hop is checked", async () => {
+  const a = rig((n) => (n === 1 ? redirect("http://hooks.ledgerly.example/done", 302) : page()), POST_ANSWERS);
+  assert.equal((await run("http://hooks.ledgerly.example/nordvik", a, POST_POLICY)).kind, "ok");
+  assert.deepEqual(a.requests.map((q) => q.opts.method ?? "GET"), ["POST", "GET"]);
+  assert.equal(a.requests[1]!.opts.body, undefined);
+  assert.equal(a.requests[1]!.opts.headers?.["content-type"], undefined);
+  const b = rig((n) => (n === 1 ? redirect("http://hooks.ledgerly.example/again", 307) : page()), POST_ANSWERS);
+  assert.equal((await run("http://hooks.ledgerly.example/nordvik", b, POST_POLICY)).kind, "ok");
+  assert.deepEqual(b.requests.map((q) => [q.opts.method, q.opts.body]), [["POST", '{"event":"test"}'], ["POST", '{"event":"test"}']]);
+  const c = rig((n) => (n === 1 ? redirect("http://10.69.0.20/", 307) : page()), POST_ANSWERS);
+  assert.equal((await run("http://hooks.ledgerly.example/nordvik", c, POST_POLICY)).kind, "refused");
+  assert.equal(c.requests.length, 1, "the second hop sent nothing");
+});

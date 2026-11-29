@@ -49,10 +49,10 @@ export const slots = new Slots(4, 32);
 export const CURL_BOUNDS: readonly string[] = ["--globoff", "--max-time", "5", "--connect-timeout", "1"];
 const FOLLOW = ["-L", "--max-redirs", "5"];
 export const MAX_OUTPUT = 1024 * 1024;
-// The status, type and remote address go to stderr on a line of their own, after any error message,
+// The status, remote address and port, and type go to stderr on a line of their own, after any error message,
 // so nothing in the body can forge them. \x1f is a control character no curl message contains.
 const MARK = "\u001fNVWO";
-const WRITE_OUT = `%{stderr}\n${MARK}\t%{http_code}\t%{remote_ip}\t%{content_type}\n`;
+const WRITE_OUT = `%{stderr}\n${MARK}\t%{http_code}\t%{remote_ip}\t%{remote_port}\t%{content_type}\n`;
 
 /**
  * curl's argument list: `-q` first, the mode's own arguments, then the bounds (after the mode's, so
@@ -63,14 +63,14 @@ export function curlArgs(args: readonly string[], url: string, opts: { follow?: 
 }
 
 /** The last write-out line on stderr: status (000 is none), remote address and content type. */
-export function parseWriteOut(stderr: string): { status?: number; remoteIp?: string; contentType?: string } {
+export function parseWriteOut(stderr: string): { status?: number; remoteIp?: string; remotePort?: number; contentType?: string } {
   const line = stderr.split("\n").filter((l) => l.startsWith(`${MARK}\t`)).at(-1);
-  const [, code, ip, type] = (line ?? "").split("\t");
-  const status = Number(code);
-  return { status: status > 0 ? status : undefined, remoteIp: ip || undefined, contentType: type || undefined };
+  const [, code, ip, port, type] = (line ?? "").split("\t");
+  const [status, remotePort] = [Number(code), Number(port)];
+  return { status: status > 0 ? status : undefined, remoteIp: ip || undefined, remotePort: remotePort > 0 ? remotePort : undefined, contentType: type || undefined };
 }
 
-export interface CurlResult { ok: boolean; status?: number; contentType?: string; remoteIp?: string; body: Buffer; error?: string; ms: number }
+export interface CurlResult { ok: boolean; status?: number; contentType?: string; remoteIp?: string; remotePort?: number; body: Buffer; error?: string; ms: number }
 
 const EXIT: Record<number, string> = {
   1: "unsupported protocol",

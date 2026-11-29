@@ -8,7 +8,12 @@ import { fixed as linkPreviewFixed } from "./ssrf-link-preview/fixed.ts";
 import { naive as linkPreviewNaive } from "./ssrf-link-preview/naive.ts";
 import { vulnerable as linkPreviewVulnerable } from "./ssrf-link-preview/vulnerable.ts";
 
+import { fixed as portScanFixed } from "./ssrf-port-scan/fixed.ts";
+import { naive as portScanNaive } from "./ssrf-port-scan/naive.ts";
+import { vulnerable as portScanVulnerable } from "./ssrf-port-scan/vulnerable.ts";
+
 export const VARIANTS: Registry = {
   "ssrf-link-preview": { vulnerable: linkPreviewVulnerable, naive: linkPreviewNaive, fixed: linkPreviewFixed },
   "ssrf-cloud-metadata": { vulnerable: cloudMetadataVulnerable, naive: cloudMetadataNaive, fixed: cloudMetadataFixed },
+  "ssrf-port-scan": { vulnerable: portScanVulnerable, naive: portScanNaive, fixed: portScanFixed },
 };

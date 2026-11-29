@@ -506,6 +506,13 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   which the second name instance-data gets past. Flawed lines carry a bare "nosemgrep -- intentional demo
 #   vulnerability". fixed.ts is ordinary scanned code (two host names, 512 KiB, image only when the magic
 #   bytes and the content type agree, no fetched text in any refusal). The metadata stand-in is IMDSv1 on purpose.
+# - variants/ssrf-port-scan/{vulnerable,naive}.ts (A10, CWE-918) are vulnerable on purpose: Vulnerable POSTs
+#   a test event to any address and reports curl's error text, the status and the address and port that
+#   answered; Naive hides the text and the address but still reports delivered or not. Flawed lines carry a
+#   bare "nosemgrep -- intentional demo vulnerability". fixed.ts is ordinary scanned code (one host name,
+#   16 KiB, one refusal text, no address, timing or body in a delivery) and uses safe-fetch.ts, which now
+#   takes a POST request in its policy (301/302/303 continue as a GET without the body, 307/308 repeat it).
+#   The portal still serves only on its nordvik address, so its backend address is live but has no open port.
 #
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64

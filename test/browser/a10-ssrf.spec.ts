@@ -66,7 +66,34 @@ CASES.push(
   logoCase("fixed", "ledgerly logo", LEDGERLY!, { selector: "p.notice", text: /^Logo saved\.$/ }),
 );
 
-/** The same for the not-an-image box: the key has to be visible inside the scrolling text area, not scrolled out of it. */
+// ssrf-port-scan: Anna signs in, sends the lesson's endpoint as a test event and the real page answers:
+// the status and address (or curl's error) on Vulnerable, one failure text on Naive, the one refusal on
+// Fixed, and the delivery to the registered Ledgerly hook.
+const SCAN = await demoFences("A10/port-scanning/webhook-test.md", "victim");
+const [SCAN_USER, SCAN_SECRET, SCAN_OPS, SCAN_CLOSED, , SCAN_REDIS, , , , SCAN_HOOK] = SCAN;
+const WEBHOOK_PAGE = { selector: "h1", text: /Send a test event/ };
+const scanCase = (mode: "vulnerable" | "naive" | "fixed", name: string, endpoint: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
+  variant: "ssrf-port-scan",
+  target: "portal",
+  mode,
+  name,
+  steps: [
+    { fill: { customer: SCAN_USER!, secret: SCAN_SECRET! }, submit: "button[type=submit]", shows: WEBHOOK_PAGE },
+    { fill: { endpoint }, submit: "button[type=submit]", shows },
+  ],
+  landing: shows,
+});
+CASES.push(
+  scanCase("vulnerable", "ops", SCAN_OPS!, { selector: "p.notice", text: /^Delivered: HTTP 404 from 10\.69\.0\.20 port 80 in \d+ ms$/ }),
+  scanCase("vulnerable", "closed port", SCAN_CLOSED!, { selector: "p.alert", text: /^Could not deliver: \(7\) Failed to connect to 10\.69\.0\.20 port 81 after \d+ ms/ }),
+  scanCase("vulnerable", "redis", SCAN_REDIS!, { selector: "p.alert", text: /^Could not deliver: \(52\) Empty reply from server$/ }),
+  scanCase("naive", "delivered", SCAN_OPS!, { selector: "p.notice", text: /^Test event delivered \(HTTP 404\)\.$/ }),
+  scanCase("naive", "closed port", SCAN_CLOSED!, { selector: "p.alert", text: /^Could not deliver: We could not deliver the test event\.$/ }),
+  scanCase("fixed", "refused", SCAN_OPS!, { selector: "p.alert", text: /^Webhooks can only go to a registered integration \(hooks\.ledgerly\.example\)\.$/ }),
+  scanCase("fixed", "registered hook", SCAN_HOOK!, { selector: "p.notice", text: /^Test event delivered \(HTTP 200\)\.$/ }),
+);
+
+/** The same for the not-an-image box:the key has to be visible inside the scrolling text area, not scrolled out of it. */
 const SHOWN_IN_BOX: Record<string, string> = {
   "vulnerable/credentials": "DEMO-ACCESS-KEY-NOT-REAL", // secret-scan:allow
   "naive/instance-data": "DEMO-ACCESS-KEY-NOT-REAL", // secret-scan:allow

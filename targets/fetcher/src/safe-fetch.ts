@@ -21,6 +21,12 @@ export interface SafeFetchPolicy {
   maxBytes: number;
   maxHops?: number;
   timeoutMs?: number;
+  /**
+   * The request to send: a GET without a body by default, or a POST with the caller's headers and body.
+   * A redirect is followed by the HTTP rules: 301, 302 and 303 become a GET without the body (and without
+   * its content-type), 307 and 308 repeat the request. Every hop goes through the same checks.
+   */
+  request?: { method: "GET" | "POST"; headers?: Record<string, string>; body?: string };
 }
 
 export interface SafeFetchDeps {
@@ -70,6 +76,7 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
   const trace: TraceLine[] = [];
   const note = (detail: string) => trace.push({ kind: "note", detail: `fixed: ${detail}` });
   let url = start;
+  let request: NonNullable<SafeFetchPolicy["request"]> = policy.request ?? { method: "GET" };
   for (let hop = 1; ; hop++) {
     const label = hop === 1 ? "" : `hop ${hop} Location ${show(url.href)} `;
     const why = urlRefusal(url, hosts);
@@ -91,7 +98,13 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
     const t0 = Date.now();
     // getPinned arms its own timer only once it has a slot, so the wait for a slot is bounded here too:
     // one budget covers queue, connect and transfer.
-    const answer = await within(remaining, get(url, pin, { timeoutMs: remaining, maxBytes: policy.maxBytes, headers: { "user-agent": "nordvik-fetch-worker", accept: "text/html,*/*;q=0.5" } }));
+    const answer = await within(remaining, get(url, pin, {
+      timeoutMs: remaining,
+      maxBytes: policy.maxBytes,
+      method: request.method,
+      ...(request.body === undefined ? {} : { body: request.body }),
+      headers: { "user-agent": "nordvik-fetch-worker", accept: "text/html,*/*;q=0.5", ...request.headers },
+    }));
     const res: PinnedResponse = answer === "timeout" ? { error: "timeout" } : answer;
     if ("error" in res) {
       trace.push({ kind: "fetch", detail: `pinned GET ${show(url.href)} → ${pin.address} → ${res.error}, ${Date.now() - t0} ms` });
@@ -105,6 +118,8 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
       note(`hop ${hop + 1} Location ${show(res.location)} → refused (more than ${maxHops} redirects)`);
       return { kind: "refused", trace };
     }
+    // 301, 302 and 303 turn a POST into a GET without its body (what every client does); 307 and 308 repeat it.
+    if (request.method === "POST" && ![307, 308].includes(res.status)) request = { method: "GET" };
     try {
       url = new URL(res.location, url);
     } catch {

@@ -73,7 +73,7 @@ export function webhookPage(nav: PortalNav, s: { result?: Result; endpoint?: str
       : r.kind === "refused"
         ? refusal(r)
         : r.kind === "webhook" && r.delivered
-          ? html`<p class="notice" role="status">Delivered: HTTP ${r.delivered.status}${r.delivered.remoteIp ? ` from ${oneLine(r.delivered.remoteIp)}` : ""} in ${r.delivered.ms} ms</p>${pre(r.delivered.body)}`
+          ? html`<p class="notice" role="status">${r.delivered.remoteIp ? `Delivered: HTTP ${r.delivered.status} from ${oneLine(r.delivered.remoteIp)} in ${r.delivered.ms} ms` : `Test event delivered (HTTP ${r.delivered.status}).`}</p>${pre(r.delivered.body)}`
           : r.kind === "webhook" && r.failed
             ? html`<p class="alert" role="alert">Could not deliver: ${oneLine(r.failed.error)}</p>`
             : unexpected;

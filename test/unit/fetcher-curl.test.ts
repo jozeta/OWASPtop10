@@ -45,14 +45,15 @@ test("-L --max-redirs 5 only with follow", () => {
 });
 
 test("the status, type and remote address come from the write-out line on stderr, not the body", () => {
-  assert.deepEqual(parseWriteOut("curl: (7) Failed\n\u001fNVWO\t000\t\t\n"), { status: undefined, remoteIp: undefined, contentType: undefined });
-  assert.deepEqual(parseWriteOut("\u001fNVWO\t200\t198.51.100.80\ttext/html; charset=utf-8\n"), {
+  assert.deepEqual(parseWriteOut("curl: (7) Failed\n\u001fNVWO\t000\t\t0\t\n"), { status: undefined, remoteIp: undefined, remotePort: undefined, contentType: undefined });
+  assert.deepEqual(parseWriteOut("\u001fNVWO\t200\t198.51.100.80\t80\ttext/html; charset=utf-8\n"), {
     status: 200,
     remoteIp: "198.51.100.80",
+    remotePort: 80,
     contentType: "text/html; charset=utf-8",
   });
   // A write-out-looking line in an error message before the real one does not win: the last line does.
-  assert.equal(parseWriteOut("\u001fNVWO\t500\t1.1.1.1\tx\n\u001fNVWO\t204\t198.51.100.80\t\n").status, 204);
+  assert.equal(parseWriteOut("\u001fNVWO\t500\t1.1.1.1\t80\tx\n\u001fNVWO\t204\t198.51.100.80\t80\t\n").status, 204);
 });
 
 test("Slots runs at most 4 at once, queues 32 and refuses the next with BusyError", async () => {
@@ -107,6 +108,7 @@ test("runCurl returns the body, status, type and remote address of a real reques
     assert.equal(r.status, 200);
     assert.equal(r.contentType, "text/plain");
     assert.equal(r.remoteIp, "127.0.0.1");
+    assert.equal(r.remotePort, (server.address() as AddressInfo).port);
     assert.equal(r.body.toString(), "NVWO-looking body\n\u001fNVWO\t999\t6.6.6.6\tlies\n", "the body is untouched");
   } finally {
     server.close();

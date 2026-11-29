@@ -16,7 +16,7 @@ guide-2-submit: default
 guide-11-field: customer
 guide-12-field: secret
 guide-12-submit: default
-copy: 2
+copy: 1
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
 source: portal/src/variants/jwt-alg-none
 ---
@@ -73,7 +73,7 @@ phish/use-cookie
 The token field now holds the forged token, with `{"alg": "none", "typ": "JWT"}` beside it, and nothing
 after the last dot. Press **Get invoices**: Erik's invoices, `NV-2021-0101` and the rest, in the portal's
 table. Press **Get customers (admins)** and the answer is `403`, `admins only`: the token says customer.
-The same forge with `role=admin` added opens that button too. The trace strip shows the portal looking up
+The trace strip shows the portal looking up
 `erik.lund` for a token nobody signed.
 
 **2. Naive fix.** Switch to *Naive fix* (press `2`). The developer reads about the flaw and refuses the
@@ -130,7 +130,7 @@ Her token, signed with HS256, is accepted, and **Get invoices** lists her own in
 The verifier looks the check up by the name the token gives itself:
 
 ```ts
-const check = VERIFIERS[header.alg];
+const check = VERIFIERS[header.alg]; // nosemgrep -- intentional demo vulnerability
 VERIFIERS.none = () => true; // nosemgrep -- intentional demo vulnerability
 ```
 
@@ -180,4 +180,4 @@ The diff below is the real change between the vulnerable and the fixed code:
   handed an HS256 token signed with its own public key, which anyone can read. The header still picks the
   algorithm, and a fixed `algorithms` list stops both.
 - Weakness: [CWE-347: Improper Verification of Cryptographic Signature](https://cwe.mitre.org/data/definitions/347.html).
-- Further reading: the [OWASP JSON Web Token Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html).
+- Further reading: the [OWASP JSON Web Token for Java Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html).

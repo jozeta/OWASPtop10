@@ -29,7 +29,7 @@ export const scheme: TokenScheme = {
     const [head, body, signature] = parts as [string, string, string];
     const header = JSON.parse(Buffer.from(head, "base64url").toString()) as { alg?: unknown };
     if (typeof header?.alg !== "string") return null;
-    const check = VERIFIERS[header.alg];
+    const check = VERIFIERS[header.alg]; // nosemgrep -- intentional demo vulnerability
     if (!check || !check(`${head}.${body}`, signature)) return null;
     const claims = JSON.parse(Buffer.from(body, "base64url").toString()) as unknown;
     return typeof claims === "object" && claims !== null && !Array.isArray(claims) ? (claims as Claims) : null;

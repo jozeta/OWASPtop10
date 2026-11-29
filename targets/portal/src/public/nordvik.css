@@ -182,7 +182,7 @@ th { font-size: .7rem; font-weight: 600; letter-spacing: .05em; text-transform: 
 #result { grid-area: res; }
 .try input, .try textarea, .try button { min-height: 2rem; }
 .try input { width: 100%; min-width: 0; }
-main:has(> .try) { padding-top: .4rem; padding-bottom: .4rem; }
+main:has(> .try) { padding-top: .25rem; padding-bottom: .15rem; }
 .try textarea { width: 100%; min-height: 2.3rem; font: .72rem/1.25 ui-monospace, monospace; overflow-wrap: anywhere; resize: none; }
 .try .row-form label { flex: 1 1 4rem; min-width: 0; }
 .try .row-form { flex-wrap: nowrap; }

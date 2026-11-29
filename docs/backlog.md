@@ -163,6 +163,8 @@ These are about the portal's password-reset feature.
 - **Guided presentation:**
   - A fill into the collector's own pages (the phishing look-alike) is unit-tested (the four `frame.js`
     copies are identical) but no lesson's walk types into one yet, so no browser test does.
+  - A guided step cannot press a non-submit button (the Try it console's *Get invoices*): the presenter presses
+    it. A click action, or a `frame.js` "settled" message, would let the guide do it.
   - A step that needs a checkbox (session-logout's *Keep me signed in*) is typed but not submitted: the
     presenter ticks the box and signs in.
 

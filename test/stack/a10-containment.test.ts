@@ -467,3 +467,17 @@ test("the portal's backend interface gives it no route to the host, the internet
     host.server.close();
   }
 });
+
+test("the attacker's processes run as uid 1000 with no effective capability and no-new-privileges, so NET_ADMIN and NET_RAW (cap_add) are not usable", async () => {
+  // Every process in the box (ttyd, the tmux server and clients, the shells, keys.py), read from /proc.
+  const loop = 'for p in /proc/[0-9]*; do awk -v c="$(cat $p/comm)" \'/^Uid/{u=$2} /^CapEff/{e=$2} /^CapPrm/{m=$2} /^CapAmb/{a=$2} /^NoNewPrivs/{n=$2} END{print c, u, e, m, a, n}\' $p/status; done';
+  const r = await inAttacker([loop]);
+  const rows = r.stdout.split("\n").filter(Boolean);
+  assert.ok(rows.length >= 3, r.stdout);
+  for (const row of rows) assert.match(row, / 1000 0+ 0+ 0+ 1$/, `a process with privileges: ${row}`);
+  // And the two things those capabilities would allow, refused for the shell.
+  const raw = await inAttacker(['python3 -c "import socket; socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)" 2>&1 | tail -1']);
+  assert.match(raw.stdout, /PermissionError|Operation not permitted/, raw.stdout);
+  const link = await inAttacker(["ip link add nvtest0 type dummy 2>&1 | tail -1"]);
+  assert.match(link.stdout, /Operation not permitted|Permission denied|RTNETLINK/, link.stdout);
+});

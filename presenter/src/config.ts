@@ -70,7 +70,9 @@ export function loadConfig(env: Record<string, string | undefined>, rootPackageJ
     // (resetAllAlso), last, after the shop it visits. The mail catcher restarts with the portal, whose
     // emails it holds (an empty mailbox after the portal's Reset), so Reset everything covers it too.
     // So do the A10 services (R11: Redis with the service notice, Ops, the metadata and partner stand-ins
-    // and the fetch worker); the resetter orders them by depends_on.
+    // and the fetch worker). The resetter restarts a named list in request order, so the order of
+    // resetWith is the restart order: the database and the cache before what reads them (Redis before Ops),
+    // the stand-ins before the worker, and the worker before the portal itself (the presenter appends it).
     services: [
       { name: "shop", label: "shop", healthUrl: "http://shop:3000/healthz", resetWith: ["mysql", "mongo"] },
       { name: "portal", label: "customer portal", healthUrl: "http://portal:3000/healthz", resetWith: ["postgres", "mail", "redis", "ops", "metadata", "partner", "fetcher"] },

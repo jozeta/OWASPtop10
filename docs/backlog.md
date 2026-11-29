@@ -95,6 +95,22 @@ These are about the portal's password-reset feature.
 - **First nightly `stack.yml` run on GitHub.** Its Linux-only parts have never run on a GitHub x86
   runner: the Docker socket group (`DOCKER_SOCKET_GID`) and blocking host access through the bridge
   gateway. They need a remote to run.
+- **A10 containment facts a live check on other hosts must confirm** (the security review could not verify
+  them from the code alone):
+  - The attacker's shell has no effective `NET_ADMIN` or `NET_RAW`: it runs as uid 1000 under
+    `no-new-privileges`, so `cap_add` only fills the bounding set. `a10-containment` now asserts it at runtime
+    (every process has `CapEff`/`CapPrm`/`CapAmb` 0 and `NoNewPrivs` 1; a raw ICMP socket and `ip link add`
+    are refused). Re-run it on the Linux CI runner.
+  - Docker's embedded DNS on the internal networks must not forward outside names. `a10-containment` ("the
+    worker reaches no internet and resolves no outside name") tests it at runtime; it passed on the owner's
+    Engine, but another Engine version or a host resolver setting could differ.
+  - `/etc/resolv.conf` and the DMI files on a Linux or cloud host (the worker's `file://` reads, see A10
+    leftovers): on a real host they can name real resolvers and the provider. Check what they show before
+    presenting A10 on a cloud VM.
+  - The `169.254.169.0/24` `imds` bridge against a cloud host's own metadata route: `inhibit_ipv4` keeps the
+    host off the bridge, so the host's route to `169.254.169.254` should never be involved, but only a run on
+    a real cloud VM (the nightly `stack.yml` on a GitHub runner) shows it. Check that the worker's metadata
+    answers come from the stand-in, not the runner's own service.
 - **`/security-review`.** It needs a GitHub remote, so a substitute review ran instead. Run the real
   one once the remote exists.
 
@@ -201,9 +217,13 @@ These are about the portal's password-reset feature.
 - **`ssrf-link-preview` Naive has a second bypass** (a parser differential, named in the lesson's Why):
   `http://x\@admin.nordvik.internal/` is host `x` to WHATWG `URL` and host `admin.nordvik.internal` to curl.
   Naive's code stays as it is; Fixed refuses it (host `x` is not on the list).
-- **`safeFetch` and the slot queue:** the 3 s budget now covers the wait for a worker slot, but a request
-  that gave up while queued still runs when it gets a slot (bounded by its own remaining time). Passing an
-  abort signal through `getPinned` would drop it from the queue.
+- **`/sys/class/dmi` can't be masked in the worker.** On Vulnerable, `file://` reads `/sys/class/dmi/id/*`
+  (vendor, product, BIOS version) wherever the host has DMI data (not on this Docker Desktop VM, where the
+  directory is absent). A `tmpfs` over `/sys/class/dmi` (and `/sys/devices/virtual/dmi`) was tried:
+  `docker run --read-only --tmpfs /sys/class/dmi` fails with "make mountpoint ... read-only file system"
+  (runc can't create the mount point under sysfs), and a mount that works only where DMI exists would break
+  the stack elsewhere. Docker's own masked paths don't include it, and `systempaths=unconfined` would loosen
+  containment. Accepted in SECURITY.md (host fingerprinting only).
 - **`ssrf-file-read` shows `/etc/resolv.conf` on Vulnerable.** Docker writes comment lines into it (`ExtServers: [host(...)]`) that name the host's DNS servers: a private Desktop VM address here, but on a Linux host they could be real resolvers. The stack test asserts no `search` line and only `127.0.0.11` as the nameserver, and does not assert the comment lines. Nothing else of the host is in the worker.
 - **`ssrf-gopher-redis` Vulnerable and Naive can write any Redis key.** The ACL allows `SET` and `DEL` on
   every key, so a gopher `SET notice:<other-variant>/<mode>` puts a service notice on another lesson's page,

@@ -270,9 +270,15 @@ checks both a listener on the test machine and one in the Docker host's network 
   (Fixed included) or change the seeded `ops:*` keys. Lesson integrity only, inside one `tmpfs`
   container; Reset restarts Redis and the test reset deletes every `notice:*`. Reset before presenting
   another A10 lesson after this one.
-- **`/etc/resolv.conf` on the worker shows Docker's comment lines** (the file-read lesson on Vulnerable): on
-  Docker Desktop they name a private VM resolver; on a Linux host they could name the host's real DNS
-  servers. Nothing else of the host is in the worker.
+- **The file-read lesson on Vulnerable shows host details the worker can read** (`ssrf-file-read`, `file://`
+  through curl): `/etc/resolv.conf` (Docker's comment lines: on Docker Desktop a private VM resolver, on a Linux
+  host possibly the host's real DNS servers), and the kernel's own files `/proc/version`, `/proc/cpuinfo`,
+  `/proc/meminfo`, `/proc/self/mountinfo` and, where the host has them, `/sys/class/dmi/id/*` (vendor, product
+  and BIOS version). On Docker Desktop these describe its Linux VM; on a bare-metal Linux host they fingerprint
+  the machine (and a cloud host's DMI names the provider). Accepted: this is host fingerprinting only, with no
+  credential, key or file of the host in the worker (no volumes, no Docker socket), and the read is the lesson.
+  Masking `/sys/class/dmi` with a `tmpfs` was tried: Docker refuses a mount point under the read-only `/sys`
+  (docs/backlog.md).
 
 ### Top risks
 

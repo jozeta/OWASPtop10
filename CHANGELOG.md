@@ -4,6 +4,14 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A10 fix wave** (from the whole-branch review): the portal refuses to start on an unset, empty, wildcard
+  or unparsable `PORTAL_BIND` (no `0.0.0.0` default); the fetch worker refuses to start without
+  `LEDGERLY_API_KEY`; a fetch that gave up while queued for a worker slot leaves the queue and never connects
+  later; Fixed's `ssrf-redirect` answers "That link redirects too many times." past three redirects (and
+  "That link redirects somewhere we cannot preview." for a Location that is no URL), not the allowlist text;
+  the service notice is cut without splitting a surrogate pair; SECURITY.md lists the host files the worker's
+  `file://` reads on Vulnerable; `a10-containment` asserts the attacker's shell has no usable capability.
+
 - **A10 Server-Side Request Forgery: 8 lessons** on the customer portal, each with Vulnerable, Naive fix and
   Fixed modes, stack tests, a browser row and a matrix that runs 100 URLs against each Fixed (`ssrf-link-preview`,
   `ssrf-cloud-metadata`, `ssrf-port-scan`, `ssrf-blind-callback`, `ssrf-ip-encoding`, `ssrf-redirect`,

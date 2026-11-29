@@ -673,6 +673,11 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 # - attacker/collector.py's use-cookie stash takes a share token for random-share-link (no cookie: the page 303s to
 #   the mode's share/<token>; the token must be [A-Za-z0-9_-]{1,128}, so it cannot leave share/). No gateway or CSP
 #   change. attacker/tools/mt-clone.py and its fixture are removed (the Naive part is a short token, not MT19937).
+# Waiver (Semgrep typescript.react.security.react-insecure-request.react-insecure-request), victim/src/actions.ts
+#   fetchCa(): the victim bot fetches the lab CA over plain HTTP from the portal's fixed nordvik address
+#   (10.68.0.12:3000), never through the Wi-Fi proxy. Only the attacker box could tamper with that path, and it
+#   cannot spoof the portal's address: its shell has no effective NET_RAW/NET_ADMIN (the A10 runtime test asserts
+#   CapEff 0). The CA is a lab stand-in trusted only by the bot (SECURITY.md).
 # A02 token-in-localstorage (Task 14):
 # - targets/portal/src/variants/token-in-localstorage/vulnerable.ts and naive.ts: the app keeps its API token in
 #   localStorage (Vulnerable) or sessionStorage (Naive), where the help page's DOM XSS (R11, a02/help.ts and

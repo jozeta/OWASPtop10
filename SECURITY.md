@@ -183,6 +183,8 @@ checks both a listener on the test machine and one in the Docker host's network 
   CA key is in no shipped layer. It does persist in the host's Docker build cache, and the stage is cached, so
   the CA and the 397-day leaf are renewed only by `docker compose build --no-cache portal`. The CA is a lab
   stand-in for a device's trust store, trusted only by the victim bot; never import it anywhere else.
+  The bot fetches it over plain HTTP straight from the portal's fixed `nordvik` address, never through the
+  Wi-Fi proxy; the attacker box has no effective raw-socket capability, so it cannot spoof that address.
 - **The stand-ins.** `ops` (Nordvik Ops, no sign-in on purpose: it trusts the network), `metadata` (IMDSv1
   style, fake role credentials) and `partner` (the third parties' sites, one container routing by `Host`) are
   hardened like targets, have no published port and are resettable. Partner's logs of deliveries and

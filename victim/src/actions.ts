@@ -156,7 +156,7 @@ const CA_URL = "http://10.68.0.12:3000/__tls/ca.crt";
 
 /** The lab CA, from the portal directly: what the hotel hands its guests to install. */
 async function fetchCa(): Promise<string> {
-  const res = await fetch(CA_URL, { signal: AbortSignal.timeout(5000) });
+  const res = await fetch(CA_URL, { signal: AbortSignal.timeout(5000) }); // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request -- the lab CA, fetched directly from the portal's fixed nordvik address, never through the Wi-Fi proxy; the attacker box has no effective raw-socket capability
   if (!res.ok) throw new RunError(`the lab CA is not there — the portal answered ${res.status}`);
   return res.text();
 }

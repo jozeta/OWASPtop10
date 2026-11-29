@@ -48,21 +48,27 @@ interface Fake {
   /** What ran on a pooled client (db.connect()), in order, and whether each client was released. */
   client: Array<{ sql: string; params: unknown[] }>;
   released: number;
+  /** What each release() was given (an error: the pool destroys that client instead of reusing it). */
+  releasedWith: unknown[];
+  /** When set, a pooled client's statement starting with this throws. */
+  failOn?: string;
 }
 
 function fakeDb(): Fake {
   const shares = new Map<string, { scope: string; key: string; invoice_id: number }>();
   const reply = (rows: unknown[]) => ({ rows, rowCount: rows.length });
   const ownerOf = (invoiceId: number) => INVOICES.find((i) => i.id === invoiceId)?.customer_id;
-  const fake: Fake = { db: undefined as unknown as pg.Pool, shares, client: [], released: 0 };
+  const fake: Fake = { db: undefined as unknown as pg.Pool, shares, client: [], released: 0, releasedWith: [] };
   const db = {
     connect: async () => ({
       query: async (sql: string, params: unknown[] = []) => {
         fake.client.push({ sql, params });
+        if (fake.failOn && sql.startsWith(fake.failOn)) throw new Error("connection lost");
         return db.query(sql, params);
       },
-      release: () => {
+      release: (err?: unknown) => {
         fake.released++;
+        fake.releasedWith.push(err);
       },
     }),
     query: async (sql: string, params: unknown[] = []) => {
@@ -712,9 +718,23 @@ test("share: the cap is per scope and customer, and each insert runs in a transa
   const anna = await signIn(url, "anna.berg");
   const res = await post(`${url}/invoices/NV-2021-0192/share`, anna);
   assert.equal(res.status, 200);
-  assert.deepEqual(fake.client.map((c) => c.sql.split(/\s+/).slice(0, 2).join(" ")), ["BEGIN", "SELECT pg_advisory_xact_lock(hashtext($1::text),", "INSERT INTO", "COMMIT"]);
-  assert.deepEqual(fake.client[1]!.params, ["test-variant/fixed", 3], "the lock is the scope and the customer");
+  assert.deepEqual(fake.client.map((c) => c.sql.split(/\s+/).slice(0, 2).join(" ")), ["BEGIN", "SET LOCAL", "SELECT pg_advisory_xact_lock(hashtext($1::text),", "INSERT INTO", "COMMIT"]);
+  assert.deepEqual(fake.client[2]!.params, ["test-variant/fixed", 3], "the lock is the scope and the customer");
   assert.equal(fake.released, 2, "every client goes back to the pool");
+  assert.deepEqual(fake.releasedWith, [undefined, undefined], "a healthy client is reused");
+});
+
+test("share: a failed statement rolls back and releases the client with the error, so the pool drops it; the answer is a 500", async () => {
+  const { url, fake } = await shareApp();
+  fake.failOn = "INSERT INTO share_links";
+  const anna = await signIn(url, "anna.berg");
+  const res = await post(`${url}/invoices/NV-2021-0192/share`, anna);
+  assert.equal(res.status, 500);
+  assert.deepEqual(fake.client.map((c) => c.sql.split(/\s+/)[0]), ["BEGIN", "SET", "SELECT", "INSERT", "ROLLBACK"]);
+  assert.equal(fake.client[1]!.sql, "SET LOCAL lock_timeout = '5s'");
+  assert.equal(fake.releasedWith.length, 1);
+  assert.ok(fake.releasedWith[0] instanceof Error, "release(err)");
+  assert.equal(fake.shares.size, 0);
 });
 
 // ---- the app page, the help page, the registry ---------------------------------------------------------------

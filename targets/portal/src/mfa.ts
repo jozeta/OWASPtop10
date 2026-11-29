@@ -52,6 +52,7 @@ RETURNING id`;
  */
 export async function issueCappedCode(deps: PortalDeps, user: PortalUser, code: string): Promise<boolean> {
   const client = await deps.db.connect();
+  let broken: Error | undefined;
   try {
     await client.query("BEGIN");
     await client.query(LOCK_SQL, [scopeOf(deps), user.id]);
@@ -60,10 +61,12 @@ export async function issueCappedCode(deps: PortalDeps, user: PortalUser, code: 
     await client.query("COMMIT");
     return issued;
   } catch (err) {
+    broken = err instanceof Error ? err : new Error(String(err));
     await client.query("ROLLBACK").catch(() => undefined);
     throw err;
   } finally {
-    client.release();
+    // A client whose statement failed is destroyed by the pool, never handed to the next request.
+    client.release(broken);
   }
 }
 

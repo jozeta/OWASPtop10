@@ -55,8 +55,11 @@ const OPEN_SQL = `SELECT i.number, i.description, i.amount_sek, i.status, i.issu
  */
 async function addLink(deps: PortalDeps, scope: string, customer: number, invoice: number, next: TokenSource, store: ShareStore): Promise<string | undefined> {
   const client = await deps.db.connect();
+  let broken: Error | undefined;
   try {
     await client.query("BEGIN");
+    // A share that waits on another one gives up after 5 s (the answer is then a 500) instead of hanging.
+    await client.query("SET LOCAL lock_timeout = '5s'");
     await client.query(LOCK_SQL, [scope, customer]);
     let added: string | undefined;
     for (let draw = 0; draw < DRAWS && added === undefined; draw++) {
@@ -68,10 +71,12 @@ async function addLink(deps: PortalDeps, scope: string, customer: number, invoic
     await client.query("COMMIT");
     return added;
   } catch (err) {
+    broken = err instanceof Error ? err : new Error(String(err));
     await client.query("ROLLBACK").catch(() => undefined);
     throw err;
   } finally {
-    client.release();
+    // A client whose statement failed is destroyed by the pool, never handed to the next request.
+    client.release(broken);
   }
 }
 

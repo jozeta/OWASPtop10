@@ -4,21 +4,29 @@
 // step's field with nordvik:fill and no submit. The page must answer nordvik:filled, never no-field:
 // a lesson whose victim step names a field its page at that moment doesn't have fails here.
 //
-// Attacker-terminal and victim-bot steps are not run (they don't move the Victim pane). Each lesson
-// gets a fresh browser context, so no session of an earlier run skips a sign-in page.
+// Victim-bot steps and most attacker-terminal steps are not run (they don't move the Victim pane). The
+// exception is a terminal fence that stashes a value with use-cookie.py: the collector's
+// phish/use-cookie-<variant> page it feeds is where the next attacker-web step lands, and without a
+// fresh stash for that variant and mode it is a plain-text 404 with no frame.js (the stash lives in the
+// collector's memory for 10 minutes and is gone after an attacker restart). Each lesson gets a fresh
+// browser context, so no session of an earlier run skips a sign-in page.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import type { Browser, Page } from "playwright";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import type { Variant } from "../../presenter/src/content/parse.ts";
-import { ORIGINS, resetA01Portal, resetA02Portal, resetA02Shop, resetA07Portal, resetA10 } from "./helpers.ts";
+import { ORIGINS, clearIntranetTmp, inAttacker, resetA01Portal, resetA02Portal, resetA02Shop, resetA07Portal, resetA10 } from "./helpers.ts";
 
 const CONTENT = new URL("../../content", import.meta.url).pathname;
 const VARS = { collector: new URL(ORIGINS.collector).host };
 
 let browser: Browser;
 before(async () => {
+  // session-fixation's walk has the collector toss the attacker's fixed NORDVIK_SSO id and then signs
+  // Henrik in with it (Vulnerable keeps the id), so a run leaves that id signed in until the intranet's
+  // session store is cleared, and the next walk's sso/login redirects past the form: start clean.
+  await clearIntranetTmp();
   browser = await chromium.launch({ args: ["--disable-dev-shm-usage"] });
 });
 after(async () => {
@@ -29,6 +37,7 @@ after(async () => {
   await resetA10();
   await resetA02Shop();
   await resetA02Portal();
+  await clearIntranetTmp();
 });
 
 /** Posts nordvik:fill to the Victim frame (from the presenter's window, its parent) and returns the answer. */
@@ -91,10 +100,17 @@ async function walk(v: Variant): Promise<string[]> {
         await navigates(page, () => button.click()).catch(() => problems.push(`${at}: the link didn't load`));
         continue;
       }
+      if (s.where === "attacker-terminal" && s.text.includes("/opt/tools/use-cookie.py")) {
+        // Run as the lesson's Send would; a fence that has nothing to stash here (its capture or loot
+        // comes from steps the walk doesn't run) leaves the stash as it was, and its own stack test covers it.
+        await inAttacker([s.text]);
+        continue;
+      }
       if (s.where !== "victim") continue;
       const typed = await fillWhenReady(page, s.field!, s.text);
       if (typed !== "filled") {
-        problems.push(`${at}: ${s.field} answered ${typed}`);
+        const shown = await (await page.locator("iframe[data-victim]").elementHandle())?.contentFrame();
+        problems.push(`${at}: ${s.field} answered ${typed} (the Victim pane shows ${shown?.url() ?? "no page"})`);
         continue;
       }
       if (s.submit !== undefined) {

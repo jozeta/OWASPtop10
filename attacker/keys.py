@@ -8,8 +8,11 @@ POST /send, one JSON body, anything else -> 404. Listens on ATTACKER_BIND:7001 o
   {"text": "...", "type": true,
    "instant"?: bool}                         types it key by key, waits, presses Enter     -> 204
   {"stop": true}                             stops a type run before its Enter             -> 204
-While a type run is in progress every send or type is refused with 409 {"error": "busy"}; a type
-run that was stopped answers 409 {"error": "stopped"} and never presses Enter.
+                                             (200 {"entered": true} when Enter was already pressed)
+While any send or type run is in progress (a plain Send takes a moment too, so overlapping Sends can
+get this as well) every send or type is refused with 409 {"error": "busy"}; a type run that was
+stopped, or that ran past its wall-clock deadline, answers 409 {"error": "stopped"} and never presses
+Enter. A stop that arrives after the run began but before its first key is kept.
 The text rules are the same as presenter/src/terminal.ts (validateTerminalText). The presenter lets
 only a lesson's own command through in type mode; this service still bounds the run on its own
 (one line, 4096 characters, the whole run within about 10.4 s) and never logs the text.
@@ -47,6 +50,7 @@ BUDGET_MS = 10000
 BEFORE_ENTER_MS = 400
 BEFORE_ENTER_INSTANT_MS = 150
 PUNCT = re.compile(r"[ \t.,;:!?]")
+DEADLINE_S = 15  # wall clock for one run: the schedule is bounded by BUDGET_MS, the rest is slack for tmux
 JOIN_UNDER_MS = 10  # a key due sooner than this joins the previous send-keys call
 
 
@@ -101,21 +105,43 @@ def parse_body(body):
 
 
 class Typist:
-    """Types a line key by key, then presses Enter; stop() ends the run before its Enter."""
+    """Types a line key by key, then presses Enter; stop() ends the run before its Enter.
 
-    def __init__(self, send_keys, press_enter, sleep, rand=random.random):
+    begin() marks a run started (the handler calls it right after taking RUN_LOCK), so a stop that
+    arrives before the first key is kept; finish() ends it. run() begins by itself when nobody did.
+    stop() answers "stopped" (a run was stopped), "idle" (nothing runs) or "late" (Enter was already
+    pressed): the Enter and the final stop check happen under one lock, so exactly one of them wins.
+    A run that outlives its wall-clock deadline never presses Enter.
+    """
+
+    def __init__(self, send_keys, press_enter, sleep, rand=random.random, clock=time.monotonic, deadline_s=DEADLINE_S):
         self._send_keys = send_keys
         self._press_enter = press_enter
         self._sleep = sleep
         self._rand = rand
+        self._clock = clock
+        self._deadline_s = deadline_s
         self._guard = threading.Lock()
         self._running = False
         self._stopped = False
+        self._entered = False
+
+    def begin(self):
+        with self._guard:
+            self._running, self._stopped, self._entered = True, False, False
+
+    def finish(self):
+        with self._guard:
+            self._running = self._stopped = self._entered = False
 
     def stop(self):
         with self._guard:
-            if self._running:
-                self._stopped = True
+            if not self._running:
+                return "idle"
+            if self._entered:
+                return "late"
+            self._stopped = True
+            return "stopped"
 
     def _is_stopped(self):
         with self._guard:
@@ -123,14 +149,18 @@ class Typist:
 
     def run(self, text, instant):
         with self._guard:
-            self._running, self._stopped = True, False
+            started = self._running
+        if not started:
+            self.begin()
         try:
-            return self._run(text, instant)
+            return self._run(text, instant, self._clock() + self._deadline_s)
         finally:
-            with self._guard:
-                self._running = False
+            if not started:
+                self.finish()
 
-    def _run(self, text, instant):
+    def _run(self, text, instant, deadline):
+        if self._is_stopped():
+            return "stopped"
         if instant:
             self._send_keys(text)
             wait = BEFORE_ENTER_INSTANT_MS
@@ -144,16 +174,18 @@ class Typist:
                     self._send_keys(pending)
                     pending = ""
                 self._sleep(delay / 1000)
-                if self._is_stopped():
+                if self._is_stopped() or self._clock() > deadline:
                     return "stopped"
                 pending = ch
             if pending:
                 self._send_keys(pending)
             wait = BEFORE_ENTER_MS
         self._sleep(wait / 1000)
-        if self._is_stopped():
-            return "stopped"
-        self._press_enter()
+        with self._guard:
+            if self._stopped or self._clock() > deadline:
+                return "stopped"
+            self._press_enter()
+            self._entered = True
         return "done"
 
 
@@ -222,10 +254,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": "invalid text"})
         kind, text, instant = parsed
         if kind == "stop":
-            TYPIST.stop()
+            if TYPIST.stop() == "late":
+                return self.reply(200, {"entered": True})
             return self.reply(204)
         if not RUN_LOCK.acquire(blocking=False):
             return self.reply(409, {"error": "busy"})
+        TYPIST.begin()  # from here a stop is kept, even before the first key
         try:
             ensure_session()
             if kind == "send":
@@ -235,6 +269,7 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, subprocess.TimeoutExpired):
             return self.reply(502, {"error": "tmux failed"})
         finally:
+            TYPIST.finish()
             RUN_LOCK.release()
         self.reply(204)
 

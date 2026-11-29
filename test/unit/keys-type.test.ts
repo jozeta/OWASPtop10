@@ -110,3 +110,64 @@ print(json.dumps({
   assert.deepEqual(out.v, [null, null, null, null, "a\tb"]);
   assert.deepEqual(out.p, [null, null, null, null, null, null, null, ["send", "x", false], ["type", "x", false], ["type", "x", true], ["stop", null, false]]);
 });
+
+test("a stop that arrives after begin() but before the first key is kept", { skip }, () => {
+  const out = py(`${RUN}
+t = make()
+t.begin()
+early = t.stop()
+res = t.run("ls -la", False)
+t.finish()
+res2 = t.run("id", True)
+print(json.dumps({"early": early, "res": res, "res2": res2, "calls": calls}))`) as { early: string; res: string; res2: string; calls: string[][] };
+  assert.equal(out.early, "stopped");
+  assert.equal(out.res, "stopped");
+  assert.equal(out.res2, "done", "finish() clears the stop");
+  assert.deepEqual(out.calls, [["keys", "id"], ["enter"]], "the stopped run typed nothing and pressed no Enter");
+});
+
+test("stop answers idle with nothing running, and late once Enter was pressed", { skip }, () => {
+  const out = py(`${RUN}
+t = make()
+idle = t.stop()
+t.begin()
+t.run("id", True)
+late = t.stop()
+t.finish()
+print(json.dumps({"idle": idle, "late": late, "enters": sum(1 for c in calls if c[0] == "enter")}))`) as { idle: string; late: string; enters: number };
+  assert.equal(out.idle, "idle");
+  assert.equal(out.late, "late");
+  assert.equal(out.enters, 1);
+});
+
+test("Enter and the last stop check are one step: a stop during Enter waits and is late", { skip }, () => {
+  const out = py(`${RUN}
+import threading
+answers = []
+t = None
+def slow_enter():
+    th = threading.Thread(target=lambda: answers.append(t.stop()))
+    th.start()
+    import time; time.sleep(0.05)
+    answers.append("enter-done")
+    calls.append(["enter"])
+    slow_enter.th = th
+t = keys.Typist(lambda s: calls.append(["keys", s]), slow_enter, lambda s: None, lambda: 0.5)
+t.begin()
+res = t.run("id", True)
+slow_enter.th.join()
+print(json.dumps({"res": res, "answers": answers}))`) as { res: string; answers: string[] };
+  assert.equal(out.res, "done");
+  assert.deepEqual(out.answers, ["enter-done", "late"]);
+});
+
+test("a run past its wall-clock deadline never presses Enter", { skip }, () => {
+  const out = py(`${RUN}
+now = [0.0]
+def sleep(s): now[0] += s
+t = keys.Typist(lambda s: calls.append(["keys", s]), lambda: calls.append(["enter"]), sleep, lambda: 0.5, lambda: now[0], 0.3)
+res = t.run("ls -la", False)
+print(json.dumps({"res": res, "calls": calls}))`) as { res: string; calls: string[][] };
+  assert.equal(out.res, "stopped");
+  assert.ok(!out.calls.some((c) => c[0] === "enter"));
+});

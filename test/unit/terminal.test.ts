@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { loadCatalog } from "../../presenter/src/content/load.ts";
+import { renderMarkdown } from "../../presenter/src/content/render.ts";
 import { TerminalBusyError, TerminalTextError, createKeysClient, validateTerminalText } from "../../presenter/src/terminal.ts";
 
 test("validateTerminalText accepts ordinary commands, tabs and non-ASCII text", () => {
@@ -66,4 +68,37 @@ test("a 409 from keys is TerminalBusyError", async () => {
   await assert.rejects(createKeysClient("http://k", busy).type("id", { instant: false }), (e: Error) => e instanceof TerminalBusyError && /busy typing/.test(e.message));
   await assert.rejects(createKeysClient("http://k", busy).send("id"), TerminalBusyError);
   await assert.rejects(createKeysClient("http://k", stopped).type("id", { instant: false }), (e: Error) => e instanceof TerminalBusyError && /stopped/.test(e.message));
+});
+
+test("a type request that is not answered is followed by a stop", async () => {
+  const bodies: unknown[] = [];
+  const fake = (async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(init.body as string) as { type?: boolean };
+    bodies.push(body);
+    if (body.type) throw new DOMException("timed out", "TimeoutError");
+    return new Response(null, { status: 204 });
+  }) as unknown as typeof fetch;
+  await assert.rejects(createKeysClient("http://k", fake).type("id", { instant: false }), /keys service/i);
+  assert.deepEqual(bodies, [{ text: "id", type: true, instant: false }, { stop: true }]);
+});
+
+test("stop treats 200 { entered: true } (too late) as fine", async () => {
+  const late = (async () => new Response('{"entered":true}', { status: 200 })) as unknown as typeof fetch;
+  await createKeysClient("http://k", late).stop();
+});
+
+// The allowlist key of type mode is a guide step's text; the figure the viewer sees must say the same.
+test("every lesson's rendered terminal figure text equals its guide step's text exactly", async () => {
+  const catalog = await loadCatalog(new URL("../../content", import.meta.url).pathname, { collector: "127.0.0.1:8091" });
+  const unescape = (s: string): string => s.replace(/&(amp|lt|gt|quot|#39);/g, (_m, e: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" })[e]!);
+  let checked = 0;
+  for (const v of catalog.flatMap((c) => c.variants)) {
+    const demo = v.steps.find((s) => s.name === "Demo")!;
+    const html = renderMarkdown(demo.markdown).__html;
+    const shown = [...html.matchAll(/<figure class="cmd" data-where="attacker-terminal"[^>]*><pre><code>([\s\S]*?)<\/code><\/pre>/g)].map((m) => unescape(m[1]!));
+    const guided = v.guide.filter((g) => g.where === "attacker-terminal").map((g) => g.text);
+    assert.deepEqual(shown, guided, v.meta.id);
+    checked += shown.length;
+  }
+  assert.ok(checked > 20, `checked ${checked} terminal figures`);
 });

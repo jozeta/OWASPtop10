@@ -334,6 +334,10 @@ test("a second send while typing is busy (409), and stop prevents the Enter", { 
   const CMD = (await demoFences("A01/path-traversal/file-read.md"))[0]!;
   await clearLine();
   const outputs = async () => (await joinedLines()).join("\n").split("root:x:0:0").length - 1;
+  const tmux = (...a: string[]) => compose("exec", "-T", "attacker", "tmux", ...a);
+  await tmux("send-keys", "-t", "attack", "C-l");
+  await tmux("clear-history", "-t", "attack");
+  await wait(300);
   const outputsBefore = await outputs();
   const request = typeRequest({ text: CMD, type: true });
   await wait(500);
@@ -342,7 +346,7 @@ test("a second send while typing is busy (409), and stop prevents the Enter", { 
   assert.equal((await request).status, 409, "the stopped run answers 409");
   await wait(1000);
   const lines = await joinedLines();
-  assert.ok(typedPrefix(lines.at(-1) ?? "", CMD) >= 1, `the line holds a prefix of the command: ${lines.at(-1)}`);
+  assert.ok(typedPrefix(lines.at(-1) ?? "", CMD) >= 3, `the line holds a prefix of the command: ${lines.at(-1)}`);
   assert.equal(await outputs(), outputsBefore, "and nothing ran");
   assert.equal((await typeRequest({ stop: true })).status, 204, "a stop with nothing running is fine");
   await clearLine();

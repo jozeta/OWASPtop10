@@ -51,7 +51,17 @@ export function createKeysClient(keysUrl: string, fetchImpl: typeof fetch = fetc
   }
   return {
     send: async (text) => post({ text: validateTerminalText(text) }, SEND_TIMEOUT_MS),
-    type: async (text, o) => post({ text: validateTerminalText(text), type: true, instant: o.instant }, TYPE_TIMEOUT_MS),
+    type: async (text, o) => {
+      const body = { text: validateTerminalText(text), type: true, instant: o.instant };
+      try {
+        await post(body, TYPE_TIMEOUT_MS);
+      } catch (err) {
+        // Not heard back (timeout, abort, a broken connection): the run may still be going, so stop it
+        // before its Enter. A busy or stopped answer needs none.
+        if (!(err instanceof TerminalBusyError)) await post({ stop: true }, SEND_TIMEOUT_MS).catch(() => {});
+        throw err;
+      }
+    },
     stop: () => post({ stop: true }, SEND_TIMEOUT_MS),
   };
 }

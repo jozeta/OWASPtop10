@@ -9,7 +9,7 @@ export function aboutView(version: string): SafeHtml {
 <p>Its first lab is the OWASP Top 10 lab: the ten categories of the OWASP Top 10 (2021). More labs will follow.</p>
 <p>The vulnerable systems run only in local Docker containers, bound to this computer. Do not expose them to a network.</p>
 <h2 id="shortcuts">Keyboard shortcuts</h2>
-<p>The single-key shortcuts (R, P, H, C, 1, 2 and 3) can be turned off, for example for speech input; the arrow keys always work. This browser remembers the choice.</p>
+<p>The single-key shortcuts (R, P, H, C, G, 1, 2 and 3) can be turned off, for example for speech input; the arrow keys always work. This browser remembers the choice.</p>
 <p class="shortcuts-switch">${shortcutsToggle()}</p>
 <dl class="shortcuts">
 <dt><kbd class="lg-kbd">←</kbd> <kbd class="lg-kbd">→</kbd></dt><dd>Previous or next step</dd>
@@ -18,6 +18,7 @@ export function aboutView(version: string): SafeHtml {
 <dt><kbd class="lg-kbd">P</kbd></dt><dd>Projector mode: larger type</dd>
 <dt><kbd class="lg-kbd">H</kbd></dt><dd>Show the payload hint for this step</dd>
 <dt><kbd class="lg-kbd">C</kbd></dt><dd>Copy the current command</dd>
+<dt><kbd class="lg-kbd">G</kbd></dt><dd>Open the guided presentation (on a lesson's Demo step)</dd>
 <dt><kbd class="lg-kbd">←</kbd> <kbd class="lg-kbd">→</kbd></dt><dd>Guided presentation: previous or next step (while it is open)</dd>
 <dt><kbd class="lg-kbd">Space</kbd></dt><dd>Guided presentation: next step (single-key shortcuts on)</dd>
 <dt><kbd class="lg-kbd">Shift</kbd> <kbd class="lg-kbd">R</kbd></dt><dd>Guided presentation: Reset and replay to here (single-key shortcuts on)</dd>

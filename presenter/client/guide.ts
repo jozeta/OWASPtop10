@@ -107,6 +107,13 @@ export function guideOpen(): boolean {
   return isOpen;
 }
 
+/** G: opens the stage as its button does; false where there is none (not the Demo step) or it is already open. */
+export function openGuide(): boolean {
+  if (!parts || isOpen) return false;
+  open();
+  return isOpen;
+}
+
 // ---- figures: moved into the shown step's slot, put back before their placeholder ------------------
 
 function returnHome(fig: HTMLElement): void {

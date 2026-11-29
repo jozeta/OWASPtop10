@@ -128,7 +128,7 @@ function resetControl(variantId: string, label: string): SafeHtml {
 </div>`;
 }
 
-/** The switch for the single-key shortcuts (R P H C 1 2 3); the client keeps it in step with localStorage. */
+/** The switch for the single-key shortcuts (R P H C G 1 2 3); the client keeps it in step with localStorage. */
 export function shortcutsToggle(): SafeHtml {
   return html`<button type="button" class="toggle-button" data-shortcuts-toggle aria-pressed="true">Single-key shortcuts</button>`;
 }
@@ -186,7 +186,7 @@ export function variantView(d: VariantViewData): SafeHtml {
 <nav class="steps-nav" aria-label="Lesson steps"><ol class="steps">${stepLinks}</ol></nav>
 <div class="lesson-body${showVictim ? " with-victim" : ""}">
 <article class="deck" data-deck${copy !== undefined ? html` data-copy-figure="${copy}"` : ""}>
-<div class="deck-head"><h2 class="deck-title"><span class="deck-n">${step}</span>${current.name}</h2>${withGuide ? html`<button type="button" class="btn guide-start" data-guide-start aria-controls="guide" aria-expanded="false">Guided presentation</button><p class="guide-start-status" data-guide-start-status role="status"></p>` : ""}</div>
+<div class="deck-head"><h2 class="deck-title"><span class="deck-n">${step}</span>${current.name}</h2>${withGuide ? html`<button type="button" class="btn guide-start" data-guide-start aria-controls="guide" aria-expanded="false"${keyShortcut("G")} title="Guided presentation (G)">Guided presentation</button><p class="guide-start-status" data-guide-start-status role="status"></p>` : ""}</div>
 <div class="prose">
 ${renderMarkdown(current.markdown)}
 </div>

@@ -1,4 +1,4 @@
-// Whether the single-key shortcuts (R P H C 1 2 3) are on: one setting per viewer, in this
+// Whether the single-key shortcuts (R P H C G 1 2 3) are on: one setting per viewer, in this
 // browser's localStorage, on by default. Storage may be missing or throw (private windows, blocked
 // site data), so every access is guarded and the default applies. Pure, so it is unit-tested in Node.
 

@@ -150,7 +150,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   terminal step never shows it). A victim-bot step shows no pointer, only the `[data-stage-bot]` status
   ("<the fence's label>…" and a pulsing dot; unhidden before its text is set so a screen reader announces it).
   Below 900 px the narration stacks above the view; at 480 px and below the pills give way to `Vulnerable · 1/3`.
-  `Space` (next) and `Shift+R` (replay) follow the single-key switch, `←` `→` and `Esc` (menu, then Reset
+  `G` (shortcuts.ts, `openGuideByKey` in main.ts) opens the stage from the Demo step at any width, turning projector
+  mode on first, and does nothing while it is open; `data-keyshortcuts="G"` is on the start button.
+  `G`, `Space` (next) and `Shift+R` (replay) follow the single-key switch, `←` `→` and `Esc` (menu, then Reset
   confirmation, then the stage) always work. **Back undoes nothing** (a done step is never run twice);
   **"Reset and replay to here"** uses the existing Reset (`presenter:reset` event) and replays the steps before
   the shown one at the reduced pace. A fill the page refused or replaced never gets its button clicked by the

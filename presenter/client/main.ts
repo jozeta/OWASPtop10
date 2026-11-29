@@ -5,7 +5,7 @@ import { initAttackerPage } from "./attacker-page.ts";
 import { copyCurrent, initCopy, toggleHint } from "./copy.ts";
 import { goStep } from "./deck.ts";
 import { initFrameProgress } from "./frame-progress.ts";
-import { guideOpen, guideStep, initGuide } from "./guide.ts";
+import { guideOpen, guideStep, initGuide, openGuide } from "./guide.ts";
 import { initLessonBar, syncLessonBar } from "./lesson-bar.ts";
 import { initReset, requestReset } from "./reset.ts";
 import { readShortcutsOn, setSingleKeysOn, singleKeysOn, viewerStorage, writeShortcutsOn } from "./shortcut-setting.ts";
@@ -53,6 +53,13 @@ function toggleProjector(): boolean {
   return true;
 }
 
+/** G: the guided presentation, as its button opens it; projector mode comes on first, since the stage needs it. Nothing while it is open. */
+function openGuideByKey(): boolean {
+  if (guideOpen() || !document.querySelector("[data-guide-start]")) return false;
+  if (!document.documentElement.hasAttribute("data-projector")) setProjector(true);
+  return openGuide();
+}
+
 /** Turns the single-key shortcuts on or off: every switch follows, and aria-keyshortcuts only names live keys. */
 function setSingleKeys(on: boolean, remember: boolean): void {
   setSingleKeysOn(on);
@@ -95,6 +102,8 @@ function run(action: ShortcutAction): boolean {
       return toggleHint();
     case "copy":
       return copyCurrent();
+    case "guide":
+      return openGuideByKey();
   }
 }
 

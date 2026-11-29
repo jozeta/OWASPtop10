@@ -153,7 +153,7 @@ test("the Demo step carries the stage: one hidden item per fence, in order, with
     ["1", "victim", "0", "vulnerable"],
     ["2", "attacker-terminal", "1", "vulnerable"],
   ]);
-  assert.match(body, /<button type="button" class="btn guide-start" data-guide-start aria-controls="guide" aria-expanded="false">Guided presentation<\/button>/);
+  assert.match(body, /<button type="button" class="btn guide-start" data-guide-start aria-controls="guide" aria-expanded="false" aria-keyshortcuts="G" data-keyshortcuts="G" title="Guided presentation \(G\)">Guided presentation<\/button>/);
   assert.match(body, /<div class="stage" id="guide" data-guide data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>/);
   assert.match(body, /<div class="stage-intro" data-guide-intro><p class="stage-kicker">Guided presentation<\/p><h2 class="stage-title" id="stage-title">Logging in without a password<\/h2><p class="stage-lead">2 steps\. Press → to start\.<\/p><\/div>/);
   assert.match(body, /<div class="stage-view" data-stage-box><\/div>/);

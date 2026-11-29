@@ -45,3 +45,17 @@ test("maps keys to actions, letters case-insensitively", () => {
   assert.equal(actionFor("Enter"), undefined);
   assert.equal(actionFor("toString"), undefined);
 });
+
+test("G opens the guided presentation, either case", () => {
+  assert.equal(actionFor("g"), "guide");
+  assert.equal(actionFor("G"), "guide");
+});
+
+test("G follows the single-key switch and is never taken from a text field", () => {
+  assert.equal(shouldHandleShortcut(key({ key: "g" })), true);
+  assert.equal(shouldHandleShortcut(key({ key: "g" }), { singleKeys: false }), false);
+  assert.equal(shouldHandleShortcut(key({ key: "G" }), { singleKeys: false }), false);
+  assert.equal(shouldHandleShortcut(key({ key: "g", target: { tagName: "INPUT" } })), false);
+  assert.equal(shouldHandleShortcut(key({ key: "g", target: { tagName: "DIV", isContentEditable: true } })), false);
+  assert.equal(shouldHandleShortcut(key({ key: "g", metaKey: true })), false);
+});

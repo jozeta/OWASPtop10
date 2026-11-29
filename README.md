@@ -739,7 +739,8 @@ and the panes beside or under the text.
 
 In projector mode, a lesson's Demo step has a **Guided presentation** button next to its title. It
 opens the **stage**: a full-window, dark slide deck laid over the lesson, one slide per command of the
-Demo, in order. The stage is dark by design (the presenter's dark tokens), so it reads from the back of
+Demo, in order. `G` opens it too, from the Demo step at any width (it turns projector mode on if it
+is off). The stage is dark by design (the presenter's dark tokens), so it reads from the back of
 a room and never looks like the white Victim pane in it. It works at any window width: from 900 px up the
 narration sits on the left and the live view on the right; below that the narration is above the view.
 
@@ -791,12 +792,13 @@ How to present with it:
   Victim pane stops typing and submits nothing, and the terminal types no further key and no Enter.
 - **The stage never changes your pane layout.** Showing one view at a time is the stage's own; the
   remembered layout (Both, Victim only, Attacker only) is neither read back nor written, and comes back
-  when you exit. The terminal stays connected behind the stage so its size and output are always real.
+  when you exit. The terminal stays connected behind the stage while the tab is visible (a hidden tab
+  disconnects it), so its size and output are always real.
 - If the stage can't start (the page's commands don't match its steps), a line under the button says why.
 
 **Settings.** There is nothing to configure for the stage itself. It follows two switches you already
-have: **projector mode** (`P`, needed to show the button) and the **single-key shortcuts** switch
-(`Space` and `Shift+R` need it on; `←`, `→` and `Esc` always work). Under **reduced motion** (the
+have: **projector mode** (`P`, needed to show the button; `G` turns it on) and the **single-key shortcuts**
+switch (`G`, `Space` and `Shift+R` need it on; `←`, `→` and `Esc` always work). Under **reduced motion** (the
 operating system's setting) the pointer jumps instead of travelling, text appears at once, the slide is
 an instant swap and the pauses are shorter; every action still happens. The pace (travel time, typing
 speed, pauses) is one table in `presenter/client/guide-pace.ts`, for developers.
@@ -808,7 +810,7 @@ Victim or Attacker pane stay there: click the lesson text first to use the short
 terminal never takes the keys by itself, see
 [Run a command in the attacker terminal](#run-a-command-in-the-attacker-terminal)).
 
-The single-key shortcuts (`R`, `P`, `H`, `C`, `1`, `2`, `3`) can be turned off, for example for
+The single-key shortcuts (`R`, `P`, `H`, `C`, `G`, `1`, `2`, `3`) can be turned off, for example for
 speech input or to avoid stray key presses: click **Single-key shortcuts** next to the shortcut
 legend under a lesson, or on the About page. It is on by default and remembered per browser
 (`localStorage`); the arrow keys always work. Reset, Projector and the mode switch announce their
@@ -822,6 +824,7 @@ keys to screen readers (`aria-keyshortcuts`) while the shortcuts are on.
 | `P` | Projector mode: larger type, and on a lesson the header in the top bar with a fixed Victim/Attacker column |
 | `H` | Highlight the payload hint for this step |
 | `C` | Copy the current command |
+| `G` (Demo step) | Open the guided presentation (projector mode comes on first); nothing while it is open |
 | `←` `→` (stage open) | Previous or next step of the guided presentation |
 | `Space` (stage open, single-key shortcuts on) | Next step |
 | `Shift` `R` (stage open, single-key shortcuts on) | Reset and replay to here (asks first) |

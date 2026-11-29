@@ -15,6 +15,8 @@ All notable changes to OWASPtop10 are listed here, newest first.
   the remembered pane layout, works at every width (the narration stacks above the view below 900 px), and under
   reduced motion the pointer jumps and the text appears at once. A lesson with no terminal step never shows the
   terminal. A fill the page refuses no longer gets its button clicked by the pointer.
+- **`G` opens the guided presentation** from a lesson's Demo step at any width (projector mode comes on first);
+  it follows the single-key shortcuts switch and does nothing while the stage is open.
 - **Terminal type mode.** `POST /api/terminal/send` takes `{ "type": true }`: the attacker's keys service types a
   lesson's command key by key at the stage's pace and presses Enter, `{ "stop": true }` ends a run before Enter,
   and a second send while one runs is a 409. The presenter allows it only for a command a lesson contains

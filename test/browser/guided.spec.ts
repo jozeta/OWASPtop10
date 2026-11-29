@@ -65,6 +65,37 @@ test("stage: the button shows only in projector mode on the Demo step, at any wi
   await expect(page.locator("html")).toHaveAttribute("data-stage", "");
 });
 
+test("G opens the stage from the lesson page, projector mode or not, with focus on Next; G on the stage does nothing", async ({ page }) => {
+  await page.goto(LESSON);
+  await page.locator("[data-deck]").click({ position: { x: 4, y: 4 } });
+  await expect(page.locator("[data-guide-start]")).toHaveAttribute("data-keyshortcuts", "G");
+  // In a text field G is the field's.
+  await page.locator("html").evaluate(() => {
+    const input = document.createElement("input");
+    input.id = "g-probe";
+    document.body.append(input);
+  });
+  await page.locator("#g-probe").focus();
+  await page.keyboard.press("g");
+  await expect(page.locator("#guide")).toBeHidden();
+  await page.locator("#g-probe").evaluate((el) => el.remove());
+  // The single-key switch off: G is off too.
+  await page.locator("[data-shortcuts-toggle]").first().click();
+  await page.keyboard.press("g");
+  await expect(page.locator("#guide")).toBeHidden();
+  await page.locator("[data-shortcuts-toggle]").first().click();
+  await page.locator("[data-deck]").click({ position: { x: 4, y: 4 } });
+  await page.keyboard.press("g");
+  await expect(page.locator("#guide")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-projector", "");
+  await expect(count(page)).toHaveText("Step 0 / 7");
+  await expect(next(page)).toBeFocused();
+  await page.keyboard.press("G");
+  await expect(page.locator("#guide")).toBeVisible();
+  await expect(count(page)).toHaveText("Step 0 / 7");
+  await expect(next(page)).toBeFocused();
+});
+
 test("the stage covers the window: only the narration, one view and the bar", async ({ page }) => {
   await openStage(page);
   for (const sel of [".site-header", "[data-deck]", ".trace", ".panel-tools", ".keys-bar", ".site-footer", ".steps-nav"]) {

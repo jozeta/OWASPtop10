@@ -1,6 +1,9 @@
 import express from "express";
 import type { Request, Response } from "express";
+import https from "node:https";
 import { fileURLToPath } from "node:url";
+import { loadTls } from "./a02/tls.ts";
+import type { TlsFiles } from "./a02/tls.ts";
 import { createTracer } from "../../../packages/trace/src/client.ts";
 import { MODES } from "../../../packages/trace/src/types.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
@@ -18,7 +21,22 @@ try {
   console.error(`portal: ${(err as Error).message}; refusing to start.`);
   process.exit(1);
 }
-const presenterOrigin = process.env["PRESENTER_ORIGIN"] ?? "http://127.0.0.1:8080";
+// A02: portal.nordvik.example, HTTP on :80 and HTTPS on :443, on PORTAL_TLS_BIND (the same refusals).
+let tlsBinds: string[];
+try {
+  tlsBinds = parseBind(process.env["PORTAL_TLS_BIND"], "PORTAL_TLS_BIND");
+} catch (err) {
+  console.error(`portal: ${(err as Error).message}; refusing to start.`);
+  process.exit(1);
+}
+let tls: TlsFiles;
+try {
+  tls = loadTls();
+} catch (err) {
+  console.error(`portal: ${(err as Error).message}; refusing to start.`);
+  process.exit(1);
+}
+const presenterOrigin =process.env["PRESENTER_ORIGIN"] ?? "http://127.0.0.1:8080";
 const trace = createTracer({ service: "portal", endpoint: process.env["TRACE_ENDPOINT"] });
 const db = await connectWithRetry(process.env);
 /** The plain portal, outside any lesson: sign-in, invoices, back office, password reset. */
@@ -36,6 +54,12 @@ app.use("/static", express.static(fileURLToPath(new URL("./public", import.meta.
 
 app.get("/healthz", (_req, res) => {
   res.type("text").send("ok");
+});
+
+// The lab CA's certificate (public), on every listener: a stand-in for a device's preinstalled trust store.
+app.get("/__tls/ca.crt", (_req, res) => {
+  res.type("application/x-pem-file").setHeader("cache-control", "no-store");
+  res.send(tls.ca);
 });
 
 // The tests' reset of the A10 logo stores: answers only the container's own loopback (ssrf/index.ts).
@@ -73,4 +97,8 @@ app.use((req: Request, res: Response) => {
 // refuses to start (parseBind, above).
 for (const host of binds) {
   app.listen(3000, host, () => console.log(`Nordvik customer portal on ${host}:3000`));
+}
+for (const host of tlsBinds) {
+  app.listen(80, host, () => console.log(`Nordvik customer portal on ${host}:80`));
+  https.createServer({ key: tls.key, cert: tls.cert, minVersion: "TLSv1.2" }, app).listen(443, host, () => console.log(`Nordvik customer portal on ${host}:443 (TLS)`));
 }

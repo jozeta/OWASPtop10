@@ -305,13 +305,14 @@ test("the attacker shell still has no effective capabilities", async () => {
   for (const row of rows) assert.match(row, / 1000 0+ 0+ 0+ 1$/, `a process with privileges: ${row}`);
 });
 
-test("the victim's request to portal.nordvik.example through the proxy is relayed and captured (needs Task 2's portal alias)", async (t) => {
+test("the victim's request to portal.nordvik.example through the proxy is relayed to the real portal and captured", async () => {
   const resolves = await inAttacker(["getent hosts portal.nordvik.example"]);
-  if (resolves.code !== 0) return t.skip("portal.nordvik.example does not resolve yet: the portal's alias and :80/:443 listeners come with Task 2");
+  assert.match(resolves.stdout, /^10\.68\.0\.12\s/, "the portal's alias resolves to its nordvik address");
   await inAttacker([": > /tmp/wifi/capture.log"]);
   const marker = `portal-relay-${Date.now()}`;
   const [a] = await askFrom("victim", [request(`GET http://portal.nordvik.example/app/login?${marker} HTTP/1.1`, ["Host: portal.nordvik.example"])], 6000);
   assert.match(a!.text, /^HTTP\/1\.[01] (200|30\d|404) /);
+  assert.match(a!.text, /Nordvik/, "the answer is the real portal's page");
   const cap = await inAttacker([`grep -c ${marker} /tmp/wifi/capture.log`]);
   assert.ok(Number(cap.stdout.trim()) >= 1, "the marker is in the capture");
 });

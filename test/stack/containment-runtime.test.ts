@@ -579,3 +579,64 @@ test("every container on more than one network has IPv4 forwarding off (no pivot
     assert.equal(r.stdout.trim(), "0", `${service}: ${r.stdout}${r.stderr}`);
   }
 });
+
+// A02: the portal's second face, portal.nordvik.example on :80 and :443 (R2, R3).
+test("the portal answers on portal.nordvik.example:80 and :443 from nordvik, and the certificate chains to /__tls/ca.crt for that name", async () => {
+  const r = await inAttacker([
+    "D=$(mktemp -d)",
+    "curl -s -m 5 -o $D/ca.crt -w 'ca %{http_code} %{content_type}\\n' http://portal.nordvik.example/__tls/ca.crt",
+    "curl -s -m 5 -o $D/ca2.crt -w 'ca-direct %{http_code} %{content_type}\\n' http://10.68.0.12:3000/__tls/ca.crt",
+    "cmp $D/ca.crt $D/ca2.crt && echo same-ca",
+    "openssl x509 -in $D/ca.crt -noout -subject",
+    "echo | openssl s_client -connect portal.nordvik.example:443 -servername portal.nordvik.example -CAfile $D/ca.crt -verify_return_error -verify_hostname portal.nordvik.example 2>&1 | grep -E 'Verification|Verify return code|^New,'",
+    "echo | openssl s_client -connect portal.nordvik.example:443 -servername portal.nordvik.example -CAfile $D/ca.crt -verify_return_error -verify_hostname other.nordvik.example >/dev/null 2>&1 && echo wrong-name-accepted || echo wrong-name-refused",
+    "echo | openssl s_client -connect portal.nordvik.example:443 -servername portal.nordvik.example -verify_return_error >/dev/null 2>&1 && echo no-ca-accepted || echo no-ca-refused",
+    "echo | openssl s_client -connect portal.nordvik.example:443 -tls1_1 >/dev/null 2>&1 && echo tls11-accepted || echo tls11-refused",
+    "curl -s -m 5 -o /dev/null -w 'http %{http_code}\\n' http://portal.nordvik.example/healthz",
+    "curl -s -m 5 --cacert $D/ca.crt -o /dev/null -w 'https %{http_code} %{ssl_verify_result}\\n' https://portal.nordvik.example/healthz",
+    "curl -s -m 5 --cacert $D/ca.crt -D - -o /dev/null https://portal.nordvik.example/__tls/ca.crt | tr -d '\\r' | grep -i '^content-type'",
+    "rm -rf $D",
+  ]);
+  assert.equal(r.code, 0, `${r.stdout}${r.stderr}`);
+  assert.match(r.stdout, /^ca 200 application\/x-pem-file/m);
+  assert.match(r.stdout, /^ca-direct 200 application\/x-pem-file/m);
+  assert.match(r.stdout, /^same-ca$/m);
+  assert.match(r.stdout, /Nordvik Demo Root CA \(NOT REAL\)/);
+  assert.match(r.stdout, /Verification: OK|Verify return code: 0 \(ok\)/);
+  assert.match(r.stdout, /^wrong-name-refused$/m);
+  assert.match(r.stdout, /^no-ca-refused$/m);
+  assert.match(r.stdout, /^tls11-refused$/m);
+  assert.match(r.stdout, /^http 200$/m);
+  assert.match(r.stdout, /^https 200 0$/m);
+  assert.match(r.stdout, /content-type: application\/x-pem-file/i);
+});
+
+test("the portal's leaf key is 0400 node and no CA key is in the image", async () => {
+  const found = await compose("exec", "-T", "portal", "find", "/", "-xdev", "-name", "*.key");
+  assert.equal(found.stdout.trim(), "/opt/portal-tls/leaf.key", `${found.stdout}${found.stderr}`);
+  const mode = await compose("exec", "-T", "portal", "stat", "-c", "%a %U %n", "/opt/portal-tls/leaf.key", "/opt/portal-tls/leaf.crt", "/opt/portal-tls/ca.crt");
+  const lines = mode.stdout.trim().split("\n");
+  assert.equal(lines[0], "400 node /opt/portal-tls/leaf.key");
+  // Nothing else of the CA is shipped: the directory holds exactly these three files.
+  const ls = await compose("exec", "-T", "portal", "ls", "/opt/portal-tls");
+  assert.equal(ls.stdout.trim().split("\n").sort().join(","), "ca.crt,leaf.crt,leaf.key");
+  // No private key block in any file of the image outside the leaf key.
+  const grep = await compose("exec", "-T", "portal", "sh", "-c", "grep -rIl -e 'PRIVATE KEY-----' /opt /app /home /root /etc /tmp /var 2>/dev/null | sort");
+  assert.equal(grep.stdout.trim(), "/opt/portal-tls/leaf.key", grep.stdout);
+});
+
+test("the portal's backend address still serves nothing: 10.69.0.12 :80, :443 and :3000 are refused from the fetch worker", async () => {
+  const script = `Promise.all(["http://10.69.0.12/", "https://10.69.0.12/", "http://10.69.0.12:3000/healthz"].map((u) => fetch(u, { signal: AbortSignal.timeout(3000) }).then((r) => "STATUS " + r.status + " " + u, (e) => "FAILED " + (e.cause?.code ?? e.name) + " " + u))).then((l) => console.log(l.join("\\n")))`;
+  const r = await compose("exec", "-T", "fetcher", "node", "-e", script);
+  const lines = r.stdout.trim().split("\n");
+  assert.equal(lines.length, 3, `${r.stdout}${r.stderr}`);
+  for (const line of lines) assert.match(line, /^FAILED ECONNREFUSED /, line);
+});
+
+test("the portal listens on exactly 10.68.0.12:80, :443 and :3000 and 127.0.0.1:3000, and nothing on 10.69.0.12", async () => {
+  const code = `const t = require("node:fs").readFileSync("/proc/net/tcp", "utf8").split("\\n").slice(1).filter(Boolean).map((l) => l.trim().split(/\\s+/)).filter((c) => c[3] === "0A").map((c) => { const [a, p] = c[1].split(":"); return a.match(/../g).reverse().map((h) => parseInt(h, 16)).join(".") + ":" + parseInt(p, 16); }); console.log(JSON.stringify(t.sort()))`;
+  const r = await compose("exec", "-T", "portal", "node", "-e", code);
+  assert.equal(r.code, 0, `${r.stdout}${r.stderr}`);
+  const listeners = (JSON.parse(r.stdout.trim()) as string[]).filter((a) => !a.startsWith("127.0.0.11:"));
+  assert.deepEqual(listeners, ["10.68.0.12:3000", "10.68.0.12:443", "10.68.0.12:80", "127.0.0.1:3000"].sort(), listeners.join(", "));
+});

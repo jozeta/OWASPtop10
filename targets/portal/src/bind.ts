@@ -13,10 +13,10 @@ function isWildcard(host: string): boolean {
   return canonical === "[::]" || canonical === "[::ffff:0:0]";
 }
 
-/** The addresses in a PORTAL_BIND value; throws when it is unset, has an empty entry, a wildcard or a non-address. */
-export function parseBind(value: string | undefined): string[] {
+/** The addresses in a PORTAL_BIND value (or another variable's, named for the message); throws when it is unset, has an empty entry, a wildcard or a non-address. */
+export function parseBind(value: string | undefined, name = "PORTAL_BIND"): string[] {
   const fail = (why: string): never => {
-    throw new Error(`PORTAL_BIND ${why}`);
+    throw new Error(`${name} ${why}`);
   };
   if (value === undefined || value.trim() === "") return fail("must list the addresses to listen on");
   const hosts = value.split(",").map((h) => h.trim());

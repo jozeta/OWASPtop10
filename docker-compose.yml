@@ -197,6 +197,9 @@ services:
       nordvik:
         # Fixed: the gateway proxies to this literal address (no DNS, see gateway/nginx.conf).
         ipv4_address: 10.68.0.12
+        # A02: Nordvik's name for the portal on the hotel Wi-Fi and in the victim's browser (HTTP on :80,
+        # HTTPS on :443, PORTAL_TLS_BIND below). Nordvik only: not on backend.
+        aliases: [portal.nordvik.example]
       # A10: the portal calls the fetch worker and reads the service notice from Redis on backend. It
       # takes the worker's FETCHER_CLIENTS address; backend is internal with no host route (the
       # runtime containment tests probe it from here), and the portal is still never on front or control.
@@ -208,6 +211,10 @@ services:
       PORTAL_ORIGIN: http://127.0.0.1:${PORTAL_PORT:-8082}
       # Serves on nordvik and loopback only: nothing on backend (where the fetch worker is) can open its pages.
       PORTAL_BIND: 10.68.0.12,127.0.0.1
+      # A02: where portal.nordvik.example's HTTP (:80) and HTTPS (:443) listeners bind: its nordvik address only
+      # (no default, no wildcard; never its backend address). Ports below 1024 as node rely on the container's
+      # net.ipv4.ip_unprivileged_port_start=0 (Docker's default).
+      PORTAL_TLS_BIND: 10.68.0.12
       DB_HOST: postgres
       DB_NAME: nordvik
       DB_USER: portal

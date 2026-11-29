@@ -522,6 +522,25 @@ test("the portal is on nordvik and backend only (never front, control or edge), 
   assert.deepEqual(p.ports ?? [], [], "the portal publishes nothing: only the gateway does");
 });
 
+test("the portal's alias portal.nordvik.example is on nordvik only, and it serves :80 and :443 on its nordvik address only (A02)", () => {
+  const p = svc("portal");
+  assert.deepEqual((netEntry(p, "nordvik") as { aliases?: string[] } | null)?.aliases, ["portal.nordvik.example"]);
+  assert.equal((netEntry(p, "backend") as { aliases?: string[] } | null)?.aliases, undefined, "no alias on backend");
+  assert.equal(p.environment?.["PORTAL_TLS_BIND"], "10.68.0.12", "the TLS face listens on its nordvik address, never a wildcard or its backend address");
+  assert.ok(!/10\.68\.0\.12:(80|443)\b/.test(nginx), "nginx proxies to no portal :80 or :443");
+});
+
+test("no key, certificate or PEM file is tracked, and the portal's build keeps the lab CA key in a discarded stage (A02)", () => {
+  const tracked = execFileSync("git", ["ls-files"], { cwd: new URL("../..", import.meta.url), encoding: "utf8" }).split("\n").filter(Boolean);
+  assert.deepEqual(tracked.filter((f) => /\.(pem|key|crt)$/.test(f)), []);
+  const docker = readFileSync(new URL("../../targets/portal/Dockerfile", import.meta.url), "utf8");
+  const stages = docker.split(/^FROM /m).slice(1);
+  const last = stages[stages.length - 1]!;
+  assert.ok(stages.length >= 3, "a CA build stage exists");
+  assert.ok(!/ca\.key/.test(last), "the final stage never names the CA key");
+  assert.match(last, /COPY --from=\w+ --chown=node:node --chmod=0400 \/out\/leaf\.key \/opt\/portal-tls\/leaf\.key/);
+});
+
 test("nginx proxies to no A10 address", () => {
   for (const prefix of ["10.69.", "169.254.", "198.51.100."]) assert.ok(!nginx.includes(prefix), `nginx.conf mentions ${prefix}`);
 });

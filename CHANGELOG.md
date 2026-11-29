@@ -4,6 +4,12 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A02 groundwork: the portal's second face.** The portal also answers as `portal.nordvik.example` on the
+  nordvik network: HTTP on :80 and HTTPS on :443 (`PORTAL_TLS_BIND`, parsed like `PORTAL_BIND`: no default, no
+  wildcard). Its certificate comes from a lab CA ("Nordvik Demo Root CA (NOT REAL)") made at image build; the
+  CA key stays in the discarded build stage, and `GET /__tls/ca.crt` serves the CA certificate. Its backend
+  address still serves nothing.
+
 - **A10 fix wave** (from the whole-branch review): the portal refuses to start on an unset, empty, wildcard
   or unparsable `PORTAL_BIND` (no `0.0.0.0` default); the fetch worker refuses to start without
   `LEDGERLY_API_KEY`; a fetch that gave up while queued for a worker slot leaves the queue and never connects

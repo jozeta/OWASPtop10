@@ -156,8 +156,9 @@ test("the Demo step carries the stage: one hidden item per fence, in order, with
   assert.match(body, /<button type="button" class="btn guide-start" data-guide-start aria-controls="guide" aria-expanded="false">Guided presentation<\/button>/);
   assert.match(body, /<div class="stage" id="guide" data-guide data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>/);
   assert.match(body, /<div class="stage-intro" data-guide-intro><p class="stage-kicker">Guided presentation<\/p><h2 class="stage-title" id="stage-title">Logging in without a password<\/h2><p class="stage-lead">2 steps\. Press → to start\.<\/p><\/div>/);
-  assert.match(body, /<div class="stage-view" data-stage-box><div class="stage-bot" data-stage-bot hidden><\/div><\/div>/);
-  assert.match(body, /<nav class="stage-bar" aria-label="Guided presentation">/);
+  assert.match(body, /<div class="stage-view" data-stage-box><\/div>/);
+  // The bot's status sits outside the card, so it can lie over the live view (the card's stacking context is below it).
+  assert.match(body, /<\/div>\n<p class="stage-bot" data-stage-bot role="status" hidden><\/p>\n<nav class="stage-bar" aria-label="Guided presentation">/);
   assert.match(body, /<p class="stage-count" data-guide-count>Step 0 \/ 2<\/p>/);
   const pills = [...body.matchAll(/<li class="stage-pill" data-stage-pill="([a-z]+)"( aria-current="step")?><span class="stage-pill-n">(\d)<\/span> <span class="stage-pill-name">([^<]+)<\/span><\/li>/g)].map((m) => [m[1], m[2] !== undefined, m[3], m[4]]);
   assert.deepEqual(pills, [["vulnerable", true, "1", "Vulnerable"], ["naive", false, "2", "Naive fix"], ["fixed", false, "3", "Fixed"]]);

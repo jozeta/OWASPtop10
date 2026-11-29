@@ -33,7 +33,7 @@ function statusLine(fig: HTMLElement): HTMLElement | null {
 }
 
 /** The action's label as the figure shows it (the text before an optional path). */
-function actionLabel(fig: HTMLElement): string {
+export function actionLabel(fig: HTMLElement): string {
   return fig.querySelector(".cmd-bot")?.firstChild?.textContent?.trim() || "The victim is at work";
 }
 

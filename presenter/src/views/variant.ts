@@ -83,8 +83,9 @@ function stageView(variant: Variant): SafeHtml {
 <div class="stage-intro" data-guide-intro><p class="stage-kicker">Guided presentation</p><h2 class="stage-title" id="stage-title">${variant.meta.title}</h2><p class="stage-lead">${steps.length} steps. Press → to start.</p></div>
 <ol class="guide-steps">${items}</ol>
 </section>
-<div class="stage-view" data-stage-box><div class="stage-bot" data-stage-bot hidden></div></div>
+<div class="stage-view" data-stage-box></div>
 </div>
+<p class="stage-bot" data-stage-bot role="status" hidden></p>
 <nav class="stage-bar" aria-label="Guided presentation">
 <ol class="stage-pills">${pills}</ol>
 <p class="stage-count" data-guide-count>Step 0 / ${steps.length}</p>

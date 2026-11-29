@@ -166,9 +166,13 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   a loop around `tmux new-session -A -s attack` per connection, so `exit` in the shell starts a new
   session on the same connection (no "Press ⏎ to Reconnect"); keys.py recreates the session too.
   ttyd runs with `disableResizeOverlay` and `disableLeaveAlert`; `tmux.conf` sets
-  `window-size smallest`, a blank `fill-character` and `escape-time 0`. Every terminal page shares
-  one window, so anything that attaches a small client (a hidden frame, a phone tab) shrinks it for
-  all: pane-layout.ts disconnects the terminal frame under "Victim only" for that reason.
+  `window-size largest`, a blank `fill-character` and `escape-time 0`. Every terminal page shares
+  one window, and the largest attached client sets its size, so the presenter's (projector) terminal
+  always fills its pane; a smaller client (a second tab, a phone, a test browser) sees a cropped view.
+  With `smallest` any such client shrank the presenter's window to part of its pane (owner bug,
+  2026-11-29). No hidden client stays attached: pane-layout.ts disconnects the terminal frame under
+  "Victim only", and terminal-frame.ts disconnects it while the tab is hidden (`visibilitychange`) and
+  reconnects it when shown, so with several presenter tabs only those in view set the size.
 - `mail/`: Fjordpost Mail, the customers' mail provider (Node, `src/server.ts`, `mailboxes.ts`, `store.ts`,
   `views.ts`): a mail catcher with one mailbox per customer and its own sign-in (fake demo passwords).
 - `resetter/`: the only service with the Docker socket.

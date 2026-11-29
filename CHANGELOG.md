@@ -4,6 +4,16 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **The guided stage's terminal and victim-bot steps.** On a terminal step the pointer moves to the terminal and
+  clicks it, then the command is typed key by key at the stage's pace and run; Esc stops it before Enter. A
+  victim-bot step shows a calm status line saying what the victim's browser is doing until the run ends. A change
+  between the Victim view and the terminal is a short slide (instant under reduced motion), and each step pauses
+  a moment after its action so the result is seen.
+- **The attacker terminal always fills its pane.** The largest open terminal now sets the shared window's size
+  (tmux `window-size largest`): a second, smaller terminal (another tab, a phone, a test browser) no longer
+  shrinks the presenter's terminal to part of its pane. A presenter tab in the background disconnects its terminal
+  and reconnects when shown again.
+
 - **Fjordpost Mail in the Victim pane.** A lesson's new `victim-mail` fence (one of the five `@nordvik.example`
   mailboxes) gets Open in Victim, which opens that customer's mailbox sign-in in the Victim pane; the address bar
   follows it. The gateway publishes the mail on its own loopback port, `MAIL_PORT` (default 8092), framed by the

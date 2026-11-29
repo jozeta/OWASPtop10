@@ -1,14 +1,18 @@
 // The guided stage (projector mode, the Demo step, any width): a full-window walkthrough of the Demo,
 // like a simple slide deck. Each slide is one Demo fence: the narration on the left (who acts, the
 // step's title, why, and the command as a read-only block) and one live view on the right, the Victim
-// pane or the attacker terminal, never both (pane-layout.ts's stageLayout, so the terminal is
-// disconnected rather than hidden while the Victim view shows). Next performs one step through the
+// pane or the attacker terminal, never both (pane-layout.ts's stageLayout: both stay laid out, the
+// other one hidden and inert, so the terminal stays connected), and a change of view is a short slide
+// transition (changeView). Next performs one step through the
 // lesson's own controls; Back only moves the view back. The server renders the stage as plain data
 // (views/variant.ts, stageView); this module moves the step's real figure.cmd into the narration, so
 // the real Send / Open in Victim / Run buttons are what acts (their figcaption is hidden by CSS), and
 // calls the functions behind them. A victim step types its text into the page (victim-fill.ts) at the
 // human pace (guide-pace.ts) while the pointer clicks the field and the button (guide-pointer.ts); a link
 // is typed into the address bar first (address-typing.ts), then opened by Open in Victim's own code.
+// A terminal step waits for the terminal's page (terminalReady), the pointer clicks into it, and Send's
+// type mode types the command at the same pace and runs it; Esc (closeGuide) stops it before Enter. A
+// victim-bot step shows no pointer, only a status line saying what the victim's browser does.
 //
 // Rules (owner): Back undoes nothing; a done step is never run twice; "Reset and replay to here" uses
 // the existing Reset (its own confirmation) and then replays every step before the shown one.
@@ -35,7 +39,8 @@ import { setMode } from "./switch.ts";
 import { frameOrigin } from "./victim-address.ts";
 import { fillReasonText, fillVictim, stopFill } from "./victim-fill.ts";
 import { figureLinkUrl, openLinkFigure } from "./victim-link.ts";
-import { runFigure } from "./victim-run.ts";
+import { actionLabel, runFigure } from "./victim-run.ts";
+import { terminalReady } from "./terminal-frame.ts";
 import { MODES } from "../../packages/trace/src/types.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
 
@@ -80,8 +85,8 @@ let state: GuideState = initialState(0);
 const failures = new Map<number, string>();
 let isOpen = false;
 let replayAsked = false;
-/** The view the stage shows now, so a change of perspective plays the slide transition. */
-let shownView: StageView | null = null;
+/** Counts view changes: a newer one supersedes a transition still running (see changeView). */
+let turn = 0;
 /** The session's run token: open and close change it, so a run of an earlier session stops (see the top). */
 let session = 0;
 /** The running step's own stop: closeGuide aborts it, so a pointer move or the address typing ends at once. */
@@ -146,20 +151,68 @@ function shownStep(): StepData | undefined {
   return steps[state.index] ?? steps[0];
 }
 
-/** One view at a time: the panel's layout follows the step, and a change of perspective is a slide turn. */
-function showView(view: StageView): void {
+const TRANSITION = "data-stage-transition";
+
+/** One view at a time: the panel's layout follows the step. A new view starts with no pointer on it. */
+function applyView(view: StageView): void {
   if (!parts) return;
+  if (parts.root.dataset["stageView"] !== view) hidePointer();
   parts.root.dataset["stageView"] = view;
   stageLayout(view);
-  // The pointer works in the Victim view only (the terminal types by itself).
-  if (view !== "victim") hidePointer();
-  if (shownView !== null && shownView !== view && !reducedMotion()) {
-    // Restarts the turn's animation (CSS: .stage.is-turning), even when the last one hasn't ended.
-    parts.root.classList.remove("is-turning");
-    void parts.root.offsetWidth;
-    parts.root.classList.add("is-turning");
+}
+
+/**
+ * A change of perspective is a slide transition (about 300 ms): <html data-stage-transition="out">
+ * fades the card and the live view out to the left, then the view (and, with `swap`, the narration)
+ * changes, then "in" brings them in from the right, and the attribute goes. The same view changes
+ * nothing but calls `swap`; under reduced motion the change is instant, with no attribute. A newer
+ * call supersedes a transition still running: the older one stops at its next wait.
+ */
+export async function changeView(to: StageView, reduced: boolean, swap?: () => void): Promise<void> {
+  if (!parts) return;
+  const html = document.documentElement;
+  const mine = ++turn;
+  if (parts.root.dataset["stageView"] === to || reduced) {
+    html.removeAttribute(TRANSITION);
+    applyView(to);
+    swap?.();
+    return;
   }
-  shownView = view;
+  html.setAttribute(TRANSITION, "out");
+  await wait(PACE.transitionMs / 2);
+  if (mine !== turn || !isOpen) return;
+  applyView(to);
+  swap?.();
+  html.setAttribute(TRANSITION, "in");
+  await wait(PACE.transitionMs / 2);
+  if (mine !== turn) return;
+  html.removeAttribute(TRANSITION);
+}
+
+/** Shows the current step: its narration, and its view (a slide transition when the view changes). */
+async function present(reduced = reducedMotion()): Promise<void> {
+  const s = shownStep();
+  showControls();
+  if (s) await changeView(viewFor(s.where), reduced, show);
+  else show();
+}
+
+/** The count and the bar's buttons, at once (the narration may wait for a transition's middle). */
+function showControls(): void {
+  if (!parts) return;
+  const i = state.index;
+  parts.count.textContent = `Step ${i + 1} / ${steps.length}`;
+  parts.back.setAttribute("aria-disabled", String(busy(state) || i < 0));
+  parts.next.setAttribute("aria-disabled", String(busy(state)));
+  parts.replay.setAttribute("aria-disabled", String(busy(state) || i < 0));
+}
+
+/** The victim bot's status over the Victim view: what the victim's browser is doing, until the run ends. */
+function botStatus(text: string | null): void {
+  const bot = parts?.root.querySelector<HTMLElement>("[data-stage-bot]");
+  if (!bot) return;
+  bot.textContent = text ?? "";
+  bot.hidden = text === null;
 }
 
 function show(): void {
@@ -177,15 +230,11 @@ function show(): void {
   if (i >= 0) placeFigure(i);
   else figures.forEach(returnHome);
   const s = shownStep();
-  if (s) showView(viewFor(s.where));
   for (const pill of parts.pills) {
     if (s && pill.dataset["stagePill"] === s.mode) pill.setAttribute("aria-current", "step");
     else pill.removeAttribute("aria-current");
   }
-  parts.count.textContent = `Step ${i + 1} / ${steps.length}`;
-  parts.back.setAttribute("aria-disabled", String(busy(state) || i < 0));
-  parts.next.setAttribute("aria-disabled", String(busy(state)));
-  parts.replay.setAttribute("aria-disabled", String(busy(state) || i < 0));
+  showControls();
 }
 
 function speak(): void {
@@ -247,6 +296,12 @@ function addressRect(): Rect | null {
   return r && r.width > 0 && r.height > 0 ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
 }
 
+/** The terminal's box in the attacker view, or null when it isn't laid out. */
+function terminalRect(): Rect | null {
+  const r = document.querySelector<HTMLElement>(".pane-attacker .terminal-frame")?.getBoundingClientRect();
+  return r && r.width > 0 && r.height > 0 ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+}
+
 /**
  * Performs step i through the lesson's own controls. Returns whether it worked, or null when the
  * session ended meanwhile (the stage closed or opened again): then it stopped at that await and did
@@ -265,7 +320,8 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
   const reduced = reducedMotion() || replay;
   const pace = pauses(reduced);
   const human = i === copyFigureIndex;
-  if (!stagePlan(s.where, s.submit !== undefined).some((m) => m.spot !== "terminal")) hidePointer();
+  // A step with nothing to click (the victim bot) shows no pointer.
+  if (stagePlan(s.where, s.submit !== undefined).length === 0) hidePointer();
   const fail = (text: string): boolean => {
     failures.set(i, text);
     return false;
@@ -281,6 +337,19 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
     case "attacker-terminal": {
       const button = fig.querySelector<HTMLButtonElement>("button[data-send]");
       if (!button) return fail("This step has no Send button.");
+      // The terminal shows every key only once its page has loaded (it stays connected after that).
+      const ready = await terminalReady();
+      if (gone()) return null;
+      if (!ready) return fail("Not done: the terminal didn't connect.");
+      // As a person would: click into the terminal, then type. The click is a visual only; the keys
+      // reach the shell through Send's type mode (keys.py types at the same pace as guide-pace.ts).
+      const box = terminalRect();
+      if (box) {
+        await pointTo(box, "click", { reducedMotion: reduced, travelMs: travelMs(distanceTo(box), reduced), restMs: pace.restMs });
+        if (gone()) return null;
+        if (pace.clickToTypeMs > 0) await wait(pace.clickToTypeMs);
+        if (gone()) return null;
+      }
       // Typed key by key and run (Enter), so the room sees the command and its output.
       const ok = await sendFigure(fig, button, { moveFocus: false, type: true, instant: reduced });
       if (gone()) return null;
@@ -313,7 +382,15 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
     case "victim-bot": {
       const button = fig.querySelector<HTMLButtonElement>("button[data-run-victim]");
       if (!button) return fail("This step has no Run button.");
-      const ran = await runFigure(fig, button);
+      // Nothing to click: a calm status says what the victim's browser is doing until the run ends.
+      hidePointer();
+      botStatus(`${actionLabel(fig)}…`);
+      let ran: boolean;
+      try {
+        ran = await runFigure(fig, button);
+      } finally {
+        if (!gone()) botStatus(null);
+      }
       if (gone()) return null;
       return ran ? true : fail(fig.querySelector("[data-run-status]")?.textContent ?? "The victim couldn't do that.");
     }
@@ -354,10 +431,15 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
 
 /** Runs step i; false when the session ended meanwhile (nothing is recorded then). */
 async function runStep(i: number, replay: boolean, token: number): Promise<boolean> {
-  show();
+  const reduced = reducedMotion() || replay;
+  await present(reduced);
+  if (token !== session) return false;
   speak();
   const ok = await perform(i, replay, token);
   if (ok === null || token !== session) return false;
+  // A short pause before the step reports its end (and the next slide may turn), so the result is seen.
+  await wait(pauses(reduced).afterActionMs);
+  if (token !== session) return false;
   state = finished(state, i, ok);
   show();
   // The outcome, for screen readers too: the card's status line is inside the stage's own region.
@@ -382,18 +464,19 @@ async function onNext(): Promise<void> {
   const r = next(state);
   state = r.state;
   if (r.run === null) {
-    show();
+    void present();
     speak();
     return;
   }
   await runStep(r.run, false, session);
 }
 
+/** Back only moves: onto a step of the other view the slide turns too, and nothing runs. */
 function onBack(): void {
   const before = state;
   state = back(state);
   if (state === before) return;
-  show();
+  void present();
   speak();
 }
 
@@ -412,7 +495,8 @@ async function replay(): Promise<void> {
     if (!(await runStep(r.run, true, token))) return; // the stage closed: the replay ends here
     if (state.replayTo === null) break; // a failed step stopped the replay
   }
-  show();
+  // The step it lands on may use the other view: a replay turns at once.
+  void present(true);
   speak();
 }
 
@@ -484,12 +568,16 @@ function open(): void {
   isOpen = true;
   state = initialState(steps.length);
   failures.clear();
-  shownView = null;
+  turn += 1;
+  document.documentElement.removeAttribute(TRANSITION);
+  botStatus(null);
   setMenu(false);
   document.documentElement.setAttribute("data-stage", "");
   parts.deck.hidden = true;
   parts.root.hidden = false;
   parts.start.setAttribute("aria-expanded", "true");
+  const first = shownStep();
+  if (first) applyView(viewFor(first.where));
   show();
   speak();
   parts.next.focus({ preventScroll: true });
@@ -509,12 +597,13 @@ export function closeGuide(): void {
   for (const home of homes.values()) home.remove();
   homes.clear();
   hidePointer();
+  botStatus(null);
   setMenu(false);
-  parts.root.classList.remove("is-turning");
+  turn += 1;
+  document.documentElement.removeAttribute(TRANSITION);
   parts.root.hidden = true;
   document.documentElement.removeAttribute("data-stage");
   stageLayout(null);
-  shownView = null;
   parts.deck.hidden = false;
   parts.start.setAttribute("aria-expanded", "false");
   parts.live.textContent = "Guided presentation closed";

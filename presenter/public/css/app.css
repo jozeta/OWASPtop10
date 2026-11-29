@@ -823,6 +823,23 @@ li[data-where^="attacker"] .guide-perspective { color: var(--lingon); }
 
 /* The right-hand box: empty on its own, the live pane lies over it. */
 .stage-view { position: relative; min-width: 0; min-height: 0; }
+/* The victim bot's status (client/guide.ts): a calm line over the Victim view while the bot's run lasts.
+   It lies where the live view does (the same insets as the panel below), at the bar's layer: the card's
+   stacking context is under the panel, so it sits outside the card. Text only (textContent). */
+.stage-bot {
+  position: fixed; z-index: 32; box-sizing: border-box; margin: 0; pointer-events: none;
+  bottom: calc(var(--stage-bar-h) + var(--stage-pad) + var(--stage-inner) + 1.25rem);
+  left: calc(var(--stage-pad) + (100% - 2 * var(--stage-pad)) * var(--stage-narr) + var(--stage-inner) + 1.25rem);
+  right: calc(var(--stage-pad) + var(--stage-inner) + 1.25rem);
+  width: max-content; max-width: calc(100% - 2.5rem); margin-inline: auto;
+  display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.25rem;
+  border-radius: 999px; background: rgba(15, 18, 23, .88); color: #f4f6f8;
+  border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
+  font-size: var(--fs-l); font-weight: 500; line-height: 1.3; overflow-wrap: anywhere;
+}
+.stage-bot::before {
+  content: ""; flex: none; width: 0.625rem; height: 0.625rem; border-radius: 50%; background: var(--fjord);
+}
 .stage-bot[hidden] { display: none; }
 
 /* The bar: the section's pills on the left, the count, the menu and the two round arrows on the right. */
@@ -916,23 +933,36 @@ html[data-stage] .pane-attacker {
     top: calc(var(--stage-pad) + var(--stage-narr-h) + var(--stage-inner));
     left: calc(var(--stage-pad) + var(--stage-inner));
   }
+  .stage-bot { left: calc(var(--stage-pad) + var(--stage-inner) + 1.25rem); font-size: var(--fs-m); }
 }
 @media (max-width: 640px) {
   .stage-pill { padding-right: 0.25rem; }
   .stage-pill-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
-/* Motion: a new slide's narration comes in; a change of perspective turns the whole slide (300 ms). */
+/* Motion: a new slide's narration comes in; a change of perspective slides the whole slide (300 ms in
+   all, client/guide.ts's changeView): <html data-stage-transition="out"> fades the card and the live view
+   out 24 px to the left (a transition), "in" brings them in from 24 px right (an animation; the out
+   transition is not set then, so it doesn't run back). The card keeps stage-in first in its list, so
+   that one is not restarted when the attribute goes. Transform and opacity only; the frames' contents
+   are not animated. Under reduced motion guide.ts sets no attribute. */
 @media (prefers-reduced-motion: no-preference) {
   .stage:not([hidden]) > .stage-card { animation: stage-in 300ms var(--lg-ease-out) both; }
   .stage-intro:not([hidden]), .guide-steps > li:not([hidden]) { animation: stage-rise 260ms var(--lg-ease-out) both; }
-  .stage.is-turning .stage-card, .stage.is-turning ~ .victim-panel { animation: stage-turn 300ms var(--lg-ease-out) both; }
+  html[data-stage-transition="out"] .stage-card, html[data-stage-transition="out"] .lesson-body > .victim-panel {
+    opacity: 0; transform: translateX(-24px); transition: opacity 150ms var(--lg-ease), transform 150ms var(--lg-ease);
+  }
+  html[data-stage-transition="in"] .stage:not([hidden]) > .stage-card { animation: stage-in 300ms var(--lg-ease-out) both, stage-turn 150ms var(--lg-ease-out) both; }
+  html[data-stage-transition="in"] .lesson-body > .victim-panel { animation: stage-turn 150ms var(--lg-ease-out) both; }
+  .stage-bot:not([hidden]) { animation: stage-rise 260ms var(--lg-ease-out) both; }
+  .stage-bot::before { animation: stage-bot-pulse 1.6s ease-in-out infinite; }
+  @keyframes stage-bot-pulse { 50% { opacity: 0.35; transform: scale(0.7); } }
   .stage-pill { transition: background-color 200ms var(--lg-ease-out), color 200ms var(--lg-ease-out); }
   .stage-round { transition: transform 120ms var(--lg-ease-out); }
   .stage-round:active:not([aria-disabled="true"]) { transform: scale(0.94); }
   @keyframes stage-in { from { opacity: 0; transform: scale(0.985); } }
   @keyframes stage-rise { from { opacity: 0; transform: translateY(0.5rem); } }
-  @keyframes stage-turn { from { opacity: 0; transform: translateX(1.5rem); } }
+  @keyframes stage-turn { from { opacity: 0; transform: translateX(24px); } }
 }
 
 /* The pointer (client/guide-pointer.ts): decoration over the stage, hidden until a step uses it. It
@@ -947,6 +977,8 @@ html[data-stage] .pane-attacker {
   -webkit-mask: url("/img/pointer.svg") left top / contain no-repeat; mask: url("/img/pointer.svg") left top / contain no-repeat;
   filter: drop-shadow(0 0 1.5px #ffffff) drop-shadow(0 1px 3px rgba(0, 0, 0, 0.35));
 }
+/* Over the dark terminal the pointer is light, so the room sees it click there. */
+html:has(#guide[data-stage-view="attacker"]) .guide-pointer::before { background: var(--term-ink); }
 /* The Victim pane's address bar while the stage types a link into it (client/address-typing.ts): a caret. */
 .victim-address.is-typing .address-text::after {
   content: ""; display: inline-block; width: 1px; height: 1.1em; margin-left: 1px; vertical-align: text-bottom;

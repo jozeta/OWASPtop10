@@ -19,6 +19,30 @@ let loading: HTMLElement | null = null;
 let chosen = false;
 let pointerOnFrame = false;
 const SELF_FOCUS_WATCH_MS = 5000;
+/** True once the frame has loaded the terminal since its src was last set (a src change clears it). */
+let termLoaded = false;
+const loadWaiters = new Set<() => void>();
+
+/**
+ * Resolves true at the terminal frame's next load after its src was set to the terminal, or at once
+ * when it has already loaded it; false after `timeoutMs` (or when the page has no terminal frame).
+ * The guided stage waits for it before it types a command, so the room sees every key.
+ */
+export function terminalReady(timeoutMs = 5000): Promise<boolean> {
+  const f = frame;
+  if (!f) return Promise.resolve(false);
+  if (termLoaded && f.getAttribute("src") === f.dataset["src"]) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const done = (ok: boolean) => {
+      loadWaiters.delete(onLoad);
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    const onLoad = () => done(true);
+    const timer = window.setTimeout(() => done(false), timeoutMs);
+    loadWaiters.add(onLoad);
+  });
+}
 
 /** Takes focus back from the frame to the page, unless the presenter chose the terminal. */
 function keepFocusOnPage(): void {
@@ -49,8 +73,14 @@ export function initTerminalFrame(): void {
   // The terminal focuses itself a moment after "load" (when its connection opens). That only blurs
   // this window when the window had focus, so for a few seconds after each load the page also checks.
   let watch = 0;
+  // Any src set (the same value too, which reloads the frame) waits for its own load again.
+  new MutationObserver(() => {
+    termLoaded = false;
+  }).observe(f, { attributes: true, attributeFilter: ["src"] });
   f.addEventListener("load", () => {
     if (loading) loading.hidden = true;
+    termLoaded = f.getAttribute("src") === src;
+    if (termLoaded) for (const w of [...loadWaiters]) w();
     keepFocusOnPage();
     clearInterval(watch);
     const until = Date.now() + SELF_FOCUS_WATCH_MS;
@@ -82,6 +112,24 @@ export function initTerminalFrame(): void {
     if (document.activeElement !== frame) chosen = false;
   });
   document.querySelector<HTMLButtonElement>("button[data-terminal-focus]")?.addEventListener("click", () => focusTerminal());
+  // A tab nobody looks at lets go of the terminal: every open terminal is a client of the one shared
+  // tmux window (attacker/tmux.conf), so only the tabs in view stay attached. Shown again, it
+  // reconnects (the same shell), unless the frame was already disconnected (Victim only).
+  let parked = false;
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      if (f.getAttribute("src") !== "about:blank") {
+        parked = true;
+        f.src = "about:blank";
+      }
+    } else if (parked) {
+      parked = false;
+      if (f.getAttribute("src") === "about:blank") {
+        if (loading) loading.hidden = false;
+        f.src = src;
+      }
+    }
+  });
   // "Victim only" keeps the terminal disconnected (pane-layout.ts connects it when it is shown).
   f.src = f.closest<HTMLElement>(".victim-panel")?.dataset["layout"] === "victim" ? "about:blank" : src;
 }

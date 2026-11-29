@@ -574,10 +574,11 @@ real shell (user `kali`) on the Nordvik network, so it reaches the targets by na
 app on the `front` network: it is the presenter's tool, and [SECURITY.md](SECURITY.md) says what
 that allows.
 
-Every open terminal page shares one shell, and the smallest of them sets its size (so a second tab
-never makes the terminal jump or flicker). If the terminal only fills part of its pane, with blank
-space around it, another terminal is open somewhere: a lesson tab on a phone, or a second browser
-tab. Close it and the terminal grows back.
+Every open terminal page shares one shell, and the largest of them sets its size, so the terminal on
+the projector always fills its pane and a second tab never makes it jump or flicker. A smaller
+terminal open at the same time (a lesson tab on a phone, a second browser tab) shows a cropped view
+that follows the cursor. A tab in the background lets go of the terminal and reconnects to the same
+shell when you switch back to it, so only the tabs you can see count.
 
 If you end the shell (`exit` or Ctrl-D), a new one starts at once in the same terminal; Send also
 starts a new shell when there is none. If the terminal still doesn't come back, run

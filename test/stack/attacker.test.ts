@@ -151,8 +151,10 @@ test("ttyd and the keys service listen only on the attacker's front address", as
 test("several terminal pages never fight over the window size, and Escape is not delayed", async () => {
   // With tmux's default (latest), every client that connects or types resizes the shared window, so
   // the presenter's pane reflows and flickers whenever a second tab, a test or a screenshot attaches.
+  // With smallest, any smaller terminal (a second tab, a phone, a test) shrank the presenter's window
+  // to part of its pane. The largest client sets it: the presenter's own terminal is always filled.
   const opt = async (name: string) => (await compose("exec", "-T", "attacker", "tmux", "show-options", "-gv", name)).stdout.trim();
-  assert.equal(await opt("window-size"), "smallest");
+  assert.equal(await opt("window-size"), "largest");
   assert.equal(await opt("escape-time"), "0");
   // Where the window is smaller than a pane, tmux pads it: blank, not a grid of dots.
   const fill = (await compose("exec", "-T", "attacker", "tmux", "show-options", "-g", "fill-character")).stdout;

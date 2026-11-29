@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { ORIGINS, compose } from "../stack/helpers.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
+import { VICTIM_ACTIONS } from "../../packages/trace/src/victim.ts";
 
 const LESSON = "/v/path-traversal?step=2";
 
@@ -463,6 +464,233 @@ test.describe("stage choreography", () => {
     await expect(stateOf(page)).toHaveText("Done");
     await clearLine();
   });
+
+  /** The pane's last line that holds a strict prefix (5 characters or more) of `command`, or null. */
+  function strictPrefix(screen: string, command: string): string | null {
+    const lines = screen.split("\n").map((l) => l.trimEnd()).filter((l) => l !== "");
+    const last = lines.at(-1) ?? "";
+    for (let k = command.length - 1; k >= 5; k--) if (last.endsWith(command.slice(0, k))) return command.slice(0, k);
+    return null;
+  }
+
+  /** Records, from now on, every data-stage-transition value on <html> and whether a terminal iframe was ever display: none. */
+  async function recordStage(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      const w = window as unknown as { stageRec: { transitions: (string | null)[]; termNone: boolean; attackerShown: boolean } };
+      w.stageRec = { transitions: [], termNone: false, attackerShown: false };
+      new MutationObserver(() => w.stageRec.transitions.push(document.documentElement.getAttribute("data-stage-transition"))).observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-stage-transition"],
+      });
+      const look = () => {
+        for (const f of document.querySelectorAll<HTMLElement>(".terminal-frame iframe")) if (getComputedStyle(f).display === "none") w.stageRec.termNone = true;
+        const a = document.querySelector<HTMLElement>(".pane-attacker");
+        if (a && a.checkVisibility({ visibilityProperty: true } as CheckVisibilityOptions)) w.stageRec.attackerShown = true;
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+  }
+  const record = (page: Page) => page.evaluate(() => (window as unknown as { stageRec: { transitions: (string | null)[]; termNone: boolean; attackerShown: boolean } }).stageRec);
+
+  test("an attacker-terminal step slides to the terminal, types the command key by key, then runs it", async ({ page }) => {
+    test.setTimeout(180_000);
+    await resetTarget("path-traversal");
+    await clearLine();
+    await projector(page);
+    await openGuide(page);
+    // Read while every figure is still in the deck (the stage moves the shown step's figure into its slot).
+    const command = ((await page.locator("[data-deck] figure.cmd code").nth(2).textContent()) ?? "").replace(/\n+$/, "");
+    expect(command).toContain("curl");
+    await step(page);
+    await step(page);
+    // Before the first terminal step the attacker pane is laid out but hidden and inert (the terminal stays connected behind it).
+    await expect(page.locator(".pane-attacker")).toBeHidden();
+    await expect(page.locator(".pane-attacker")).toHaveAttribute("inert", "");
+    await expect(page.locator("li[data-guide-step]").nth(2)).toHaveAttribute("data-where", "attacker-terminal");
+    await recordStage(page);
+    await next(page).click();
+    await expect.poll(async () => (await record(page)).transitions, { timeout: 5_000 }).toContain("out");
+    await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "attacker");
+    await expect(page.locator(".pane-victim")).toBeHidden();
+    await expect(page.locator(".pane-attacker")).toBeVisible();
+    const prefixes = new Set<string>();
+    const until = Date.now() + 60_000;
+    while (Date.now() < until && (await next(page).getAttribute("aria-disabled")) === "true") {
+      const p = strictPrefix(await pane(), command);
+      if (p !== null) prefixes.add(p);
+    }
+    expect(prefixes.size, `typed key by key: ${JSON.stringify([...prefixes])}`).toBeGreaterThanOrEqual(2);
+    await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
+    await expect(stateOf(page)).toHaveText("Done");
+    expect(await shown(command)).toBe(1);
+    await expect.poll(pane, { timeout: 20_000 }).toMatch(/root:x:0:0/);
+    const rec = await record(page);
+    expect(rec.transitions).toEqual(["out", "in", null]);
+    expect(rec.termNone, "no terminal iframe was ever display: none").toBe(false);
+    await clearLine();
+  });
+
+  test("a step in the same view only updates the narration", async ({ page }) => {
+    test.setTimeout(120_000);
+    await resetTarget("sqli-auth-bypass");
+    await projector(page);
+    await openGuide(page, "/v/sqli-auth-bypass?step=2");
+    await recordStage(page);
+    await step(page);
+    await step(page);
+    await expect(count(page)).toHaveText("Step 2 / " + (await page.locator("li[data-guide-step]").count()));
+    expect((await record(page)).transitions).toEqual([]);
+    await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "victim");
+  });
+
+  test("a victim-bot step shows the run's label and no pointer", async ({ page }) => {
+    test.setTimeout(180_000);
+    await resetTarget("xss-cookie-theft");
+    await projector(page);
+    await openGuide(page, "/v/xss-cookie-theft?step=2");
+    await step(page);
+    await expect(stateOf(page)).toHaveText("Done");
+    await expect(page.locator("li[data-guide-step]").nth(1)).toHaveAttribute("data-where", "victim-bot");
+    const bot = page.locator("[data-stage-bot]");
+    await expect(bot).toBeHidden();
+    await next(page).click();
+    await expect(bot).toBeVisible();
+    await expect(bot).toHaveText(`${VICTIM_ACTIONS["admin-reads-support"].label}…`);
+    await expect(bot).toHaveAttribute("role", "status");
+    await expect(page.locator("[data-guide-pointer]")).toBeHidden();
+    await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "victim");
+    await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 60_000 });
+    await expect(stateOf(page)).toHaveText("Done");
+    await expect(bot).toBeHidden();
+  });
+
+  test("the terminal stays hidden until the first attacker step, and a lesson without one never shows it", async ({ page }) => {
+    test.setTimeout(400_000);
+    await resetTarget("sqli-auth-bypass");
+    await projector(page);
+    await openGuide(page, "/v/sqli-auth-bypass?step=2");
+    await recordStage(page);
+    await step(page);
+    await step(page);
+    await expect(page.locator(".pane-attacker")).toHaveAttribute("inert", "");
+    expect((await record(page)).attackerShown).toBe(false);
+    const none = GUIDED.filter((v) => !v.guide.some((s) => s.where === "attacker-terminal"));
+    test.skip(none.length === 0, "every lesson has a terminal step today");
+    for (const v of none) {
+      await resetTarget(v.meta.id);
+      await openGuide(page, `/v/${v.meta.id}?step=2`);
+      await recordStage(page);
+      for (let i = 0; i < v.guide.length; i++) await step(page);
+      const rec = await record(page);
+      expect(rec.attackerShown, v.meta.id).toBe(false);
+      expect(rec.transitions, v.meta.id).toEqual([]);
+    }
+  });
+
+  test("Esc while the terminal is typing: no further key and no Enter", async ({ page }) => {
+    test.setTimeout(120_000);
+    await resetTarget("path-traversal");
+    await clearLine();
+    await projector(page);
+    await openGuide(page);
+    const command = ((await page.locator("[data-deck] figure.cmd code").nth(2).textContent()) ?? "").replace(/\n+$/, "");
+    expect(command).toContain("curl");
+    await step(page);
+    await step(page);
+    await next(page).click();
+    await expect.poll(async () => strictPrefix(await pane(), command), { timeout: 20_000, intervals: [50] }).not.toBeNull();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#guide")).toBeHidden();
+    await page.waitForTimeout(400);
+    const at = strictPrefix(await pane(), command);
+    expect(at).not.toBeNull();
+    await page.waitForTimeout(2000);
+    const later = await pane();
+    expect(strictPrefix(later, command), "no further key").toBe(at);
+    expect(later).not.toMatch(/root:x:0:0/);
+    await clearLine();
+  });
+
+
+  /** The xterm's own cols × rows in a page's terminal frame (ttyd keeps its Terminal at window.term). */
+  async function xterm(p: Page): Promise<{ cols: number; rows: number } | null> {
+    const frame = p.frames().find((f) => f.url().startsWith(ORIGINS.terminal));
+    if (!frame) return null;
+    return frame
+      .evaluate(() => {
+        const t = (window as unknown as { term?: { cols: number; rows: number } }).term;
+        return t ? { cols: t.cols, rows: t.rows } : null;
+      })
+      .catch(() => null);
+  }
+  const tmux = async (...args: string[]) => (await compose("exec", "-T", "attacker", "tmux", ...args)).stdout.trim();
+
+  // The owner's bug: with tmux's window-size smallest, any smaller terminal open elsewhere (a second
+  // tab, a phone, a test browser) shrank the presenter's window to part of its pane, with tmux's edge
+  // line. Each case opens such a smaller terminal first, then checks the presenter's terminal.
+  for (const [w, h] of [[1280, 800], [1920, 1080]] as const) {
+    for (const where of ["projector", "stage"] as const) {
+      test(`the terminal fills its pane at ${w}×${h} (${where}), even with a smaller terminal open elsewhere`, async ({ page, context }) => {
+        test.setTimeout(150_000);
+        const other = await context.newPage();
+        await other.setViewportSize({ width: 900, height: 600 });
+        await other.goto("/v/path-traversal?step=2");
+        await expect.poll(() => xterm(other), { timeout: 20_000 }).not.toBeNull();
+        const small = (await xterm(other))!;
+        await page.setViewportSize({ width: w, height: h });
+        await projector(page);
+        if (where === "stage") {
+          await resetTarget("path-traversal");
+          await clearLine();
+          await openGuide(page);
+          await step(page);
+          await step(page);
+          await next(page).click();
+          await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "attacker");
+        } else {
+          await page.goto(LESSON);
+          await expect(page.locator("html")).toHaveAttribute("data-lesson-bar", "split");
+        }
+        await expect.poll(() => xterm(page), { timeout: 20_000 }).not.toBeNull();
+        const big = (await xterm(page))!;
+        expect(big.cols > small.cols || big.rows > small.rows, `this terminal ${JSON.stringify(big)} is larger than the other tab's ${JSON.stringify(small)}`).toBe(true);
+        // This page's client is attached at its xterm's size, and the window covers it: nothing outside the window is drawn.
+        await expect.poll(async () => (await tmux("list-clients", "-F", "#{client_width}x#{client_height}")).split("\n"), { timeout: 5_000 }).toContain(`${big.cols}x${big.rows}`);
+        const [ww, wh] = (await tmux("display", "-p", "-t", "=attack:", "#{window_width}x#{window_height}")).split("x").map(Number);
+        expect(ww, `window ${ww}x${wh} is as wide as this terminal ${big.cols}`).toBeGreaterThanOrEqual(big.cols);
+        expect(wh, `window ${ww}x${wh} is as tall as this terminal ${big.rows}`).toBeGreaterThanOrEqual(big.rows);
+        if (where === "stage") await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 60_000 });
+        await other.close();
+        if (where === "stage") await clearLine();
+      });
+    }
+  }
+
+  test("a presenter tab that is hidden lets go of the terminal, and takes it back when shown", async ({ page }) => {
+    await projector(page);
+    await page.goto(LESSON);
+    const term = page.locator("iframe[data-terminal]");
+    const src = await term.getAttribute("data-src");
+    await expect(term).toHaveAttribute("src", src!);
+    const setVisibility = (state: "hidden" | "visible") =>
+      page.evaluate((s) => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => s });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, state);
+    await setVisibility("hidden");
+    await expect(term).toHaveAttribute("src", "about:blank");
+    await setVisibility("visible");
+    await expect(term).toHaveAttribute("src", src!);
+    // Victim only keeps it disconnected: showing the tab again doesn't connect it behind the viewer's choice.
+    await page.locator('button[data-layout="victim"]').click();
+    await expect(term).toHaveAttribute("src", "about:blank");
+    await setVisibility("hidden");
+    await setVisibility("visible");
+    await expect(term).toHaveAttribute("src", "about:blank");
+    await page.locator('button[data-layout="both"]').click();
+    await expect(term).toHaveAttribute("src", src!);
+  });
 });
 
 test("the live region announces each step, and arrows step while the guide is open", async ({ page }) => {
@@ -800,7 +1028,8 @@ for (const [w, h] of [[1280, 800], [1920, 950]] as const) {
       const caption = await page.locator("li[data-guide-step]:not([hidden]) .guide-caption").textContent();
       await page.locator("button[data-guide-back]").click();
       await expect(page.locator("[data-guide-count]")).toHaveText(`Step ${walk.steps.length - 1} / ${total}`);
-      expect(await page.locator("li[data-guide-step]:not([hidden]) .guide-caption").textContent()).not.toBe(caption);
+      // Onto the other view the narration changes at the slide's middle (about 150 ms), so wait for it.
+      await expect(page.locator("li[data-guide-step]:not([hidden]) .guide-caption")).not.toHaveText(caption!);
       await next(page).click();
       await expect(stateOf(page)).toHaveText("Done");
       if (lastCommand !== "") {

@@ -2,8 +2,8 @@
 // The choice is the viewer's and is remembered per browser (localStorage, inside try/catch).
 //
 // "Victim only" disconnects the terminal frame instead of just hiding it: a hidden ttyd page would
-// report a near-zero size, and the shared tmux window follows the smallest client (attacker/tmux.conf),
-// so every other open terminal would shrink with it. Showing the pane again reconnects (same shell).
+// stay attached as a near-zero client of the shared tmux window for nothing (the largest client sets
+// the window's size, attacker/tmux.conf). Showing the pane again reconnects (same shell).
 // "Attacker only" keeps the Victim pane's head, so the mode switch stays in view.
 //
 // The guided stage borrows the same layouts to show one view at a time (stageLayout): while it owns

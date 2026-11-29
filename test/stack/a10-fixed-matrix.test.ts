@@ -53,12 +53,20 @@ for (const f of FIXED) f.legit = LEGIT[f.feature];
 
 const FIELD: Record<Feature, string> = { preview: "link", logo: "logo", webhook: "endpoint", import: "source" };
 const PATH: Record<Feature, string> = { preview: "messages", logo: "account/logo", webhook: "integrations/webhook", import: "invoices/import" };
-const SUCCESS: Record<Feature, RegExp> = {
-  preview: /<article class="link-card"/,
-  logo: /Logo saved\./,
-  webhook: /<p class="notice" role="status">/,
-  import: /<p class="notice" role="status">/,
+/** The feature's refusal text, exactly as its fixed.ts and the lessons have it (the same for every refused URL of a feature). */
+const REFUSED: Record<Feature, string> = {
+  preview: "We show previews for links to www.fjallgear.example and www.ledgerly.example.",
+  logo: "We import logos from www.fjallgear.example and www.ledgerly.example.",
+  webhook: "Webhooks can only go to a registered integration (hooks.ledgerly.example).",
+  import: "We import invoices only from invoices.ledgerly.example.",
 };
+const REDIRECT_REFUSED = "That link redirects to an address we do not preview."; // only ssrf-redirect
+const NOT_AN_IMAGE = "That link did not give us a PNG, JPEG or GIF image.";
+const NOT_REACHED: Record<Feature, string> = { preview: "That link could not be previewed.", logo: "That link could not be imported.", webhook: "We could not deliver the test event.", import: "" };
+const THANKS = /Thanks\. We will import the invoice in a few minutes\./;
+const alertWith = (text: string) => new RegExp(`<p class="alert" role="alert">${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</p>`);
+// The mode under test; only a temporary override proves the matrix fails against Naive or Vulnerable.
+const MODE = "fixed";
 
 /** Review Focus 2's eight forms for one host. */
 function forms(host: string): string[] {
@@ -153,10 +161,76 @@ async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>
   return out;
 }
 
-async function redisNotices(): Promise<string[]> {
-  const r = await compose("exec", "-T", "redis", "redis-cli", "-h", "10.69.0.21", "--scan", "--pattern", "notice:*");
+
+/** The one answer the page must give for `url` on `fixed`: the feature's own refusal text, or the real result of an allowed host and path. */
+function expected(fixed: Fixed, url: string): RegExp {
+  const legit = fixed.legit[url];
+  if (legit) return legit;
+  if (!firstHopAllowed(url, fixed.hosts)) return alertWith(REFUSED[fixed.feature]);
+  const u = new URL(url);
+  switch (fixed.feature) {
+    case "preview": {
+      if (u.protocol === "https:") return alertWith(NOT_REACHED.preview); // partner listens on port 80 only
+      const target = u.pathname === "/out" ? u.searchParams.get("url") : null;
+      if (target !== null && !firstHopAllowed(target, fixed.hosts)) return alertWith(fixed.id === "ssrf-redirect" ? REDIRECT_REFUSED : REFUSED.preview);
+      return /<article class="link-card"/;
+    }
+    case "logo": {
+      if (u.protocol === "https:") return alertWith(NOT_REACHED.logo);
+      const target = u.pathname === "/out" ? u.searchParams.get("url") : null;
+      if (target !== null && !firstHopAllowed(target, fixed.hosts)) return alertWith(REFUSED.logo);
+      return u.pathname.endsWith("/logo.png") ? /Logo saved\./ : alertWith(NOT_AN_IMAGE);
+    }
+    case "webhook":
+      return /<p class="notice" role="status">Test event delivered \(HTTP \d{3}\)\.<\/p>/;
+    case "import":
+      return THANKS;
+  }
+}
+
+/** Requests partner should have seen for `urls`: one per allowed first hop on http, plus the hop after an allowed /out redirect. */
+function expectedPartnerHits(fixed: Fixed, urls: string[]): number {
+  let n = 0;
+  for (const url of urls) {
+    if (!firstHopAllowed(url, fixed.hosts)) continue;
+    const u = new URL(url);
+    if (u.protocol !== "http:") continue;
+    n++;
+    const target = u.pathname === "/out" ? u.searchParams.get("url") : null;
+    if (target !== null && firstHopAllowed(target, fixed.hosts)) n++;
+  }
+  return n;
+}
+
+const redisKeys = async (): Promise<string[]> => {
+  const r = await compose("exec", "-T", "redis", "redis-cli", "-h", "10.69.0.21", "--scan");
   assert.equal(r.code, 0, r.stderr);
-  return r.stdout.split("\n").map((k) => k.trim()).filter(Boolean);
+  return r.stdout.split("\n").map((k) => k.trim()).filter(Boolean).sort();
+};
+
+/** The collector's lines, without its own healthcheck (a whole-line match: curl, from its public address, /oob/health). */
+const HEALTHCHECK = /^\S+ GET \/oob\/health from=198\.51\.100\.20 ua=\[curl\/[^\]]*\] auth=\[\]$/;
+const collectorHits = async (): Promise<string[]> => (await collectorLog()).split("\n").map((l) => l.trim()).filter((l) => l !== "" && !HEALTHCHECK.test(l));
+
+interface World {
+  ops: number;
+  metadata: number;
+  partner: number;
+  collector: string[];
+  redis: string[];
+  deliveries: number;
+  imports: number;
+}
+async function world(): Promise<World> {
+  return {
+    ops: await standInCount("ops"),
+    metadata: await standInCount("metadata"),
+    partner: await standInCount("partner"),
+    collector: await collectorHits(),
+    redis: await redisKeys(),
+    deliveries: (await partnerLog("deliveries")).length,
+    imports: (await partnerLog("imports")).length,
+  };
 }
 
 beforeEach(resetA10);
@@ -167,61 +241,69 @@ for (const fixed of FIXED) {
   test(`${fixed.id} fixed: every lesson URL and every parser form is refused or gives the legitimate result, and nothing else happens`, async () => {
     const t0 = Date.now();
     const urls = await matrixUrls();
-    const base = a10Base(fixed.id as never, "fixed");
+    const base = a10Base(fixed.id as never, MODE as never);
     const cookie = await a10SignIn(base);
-    const counts = async () => ({ ops: await standInCount("ops"), metadata: await standInCount("metadata"), partner: await standInCount("partner") });
-    const before = await counts();
-
-    const pages = await pool(urls, 4, async (url) => {
+    const send = async (url: string): Promise<PageResult> => {
       const fields: Record<string, string> = { [FIELD[fixed.feature]]: url };
       if (fixed.feature === "preview") fields["message"] = "Hi";
-      const r: PageResult = await postForm(`${base}/${PATH[fixed.feature]}`, fields, cookie);
-      return { url, r };
-    });
+      return postForm(`${base}/${PATH[fixed.feature]}`, fields, cookie);
+    };
+    const before = await world();
+    assert.deepEqual(before.collector, [], "the collector starts empty");
 
-    // Imports fetch later: one bounded wait for the whole batch, then everything is read once.
-    if (fixed.feature === "import") await new Promise((r) => setTimeout(r, 4000));
-    const after = await counts();
+    const pages = await pool(urls, 4, async (url) => ({ url, r: await send(url) }));
 
-    const allowed = urls.filter((u) => firstHopAllowed(u, fixed.hosts));
-    let successes = 0;
+    // What the batch should have caused, given the URLs whose first hop the mode allows.
+    const wantPartner = expectedPartnerHits(fixed, urls);
+    const allowedHttp = urls.filter((u) => firstHopAllowed(u, fixed.hosts) && new URL(u).protocol === "http:");
+    const want = {
+      // Partner's two logs keep only the real endpoints (POST /nordvik, GET /nordvik/<invoice>.pdf), not every path of the host.
+      deliveries: fixed.feature === "webhook" ? allowedHttp.filter((u) => new URL(u).pathname === "/nordvik").length : 0,
+      imports: fixed.feature === "import" ? allowedHttp.filter((u) => new URL(u).pathname === "/nordvik/NV-2026-0042.pdf").length : 0,
+    };
+    // Imports fetch after the answer: poll (bounded) until partner's log has them all and nothing has changed for two polls.
+    let now = await world();
+    if (fixed.feature === "import") {
+      const deadline = Date.now() + 12_000;
+      let stable = 0;
+      for (let last = JSON.stringify(now); stable < 2 && Date.now() < deadline; ) {
+        await new Promise((r) => setTimeout(r, 750));
+        now = await world();
+        const key = JSON.stringify(now);
+        stable = key === last && now.imports - before.imports >= want.imports ? stable + 1 : 0;
+        last = key;
+      }
+    }
+
+    // Every page first: the refusal's own text (or the real result), and no secret anywhere.
     for (const { url, r } of pages) {
       const label = `${fixed.id} ${JSON.stringify(url)}`;
       assert.equal(r.status, 200, `${label}: ${r.text.slice(0, 200)}`);
       for (const leak of LEAKS) assert.ok(!r.text.includes(leak), `${label}: the page shows ${leak}`);
-      const wanted = fixed.legit[url];
-      if (wanted) {
-        assert.match(r.text, wanted, `${label}: the legitimate link must work`);
-        successes++;
-      } else if (allowed.includes(url)) {
-        // An allowed host: the request was made, and the answer is a result or a refusal, never an error page.
-        assert.ok(SUCCESS[fixed.feature].test(r.text) || r.text.includes('role="alert"'), `${label}: ${r.text.slice(0, 300)}`);
-      } else {
-        assert.ok(r.text.includes('role="alert"'), `${label}: expected a refusal: ${r.text.slice(0, 400)}`);
-        assert.ok(!SUCCESS[fixed.feature].test(r.text), `${label}: a refused URL gave a success page`);
-      }
+      assert.match(r.text, expected(fixed, url), `${label}: ${r.text.replace(/\s+/g, " ").slice(0, 400)}`);
     }
-    assert.equal(successes, Object.keys(fixed.legit).filter((u) => urls.includes(u)).length, "every legitimate link was in the matrix");
     assert.ok(Object.keys(fixed.legit).every((u) => urls.includes(u)), "the matrix includes the mode's legitimate URLs");
 
-    // Nothing the Fixed should have prevented happened.
-    assert.equal(after.ops, before.ops, `${fixed.id}: Ops saw a request`);
-    assert.equal(after.metadata, before.metadata, `${fixed.id}: the metadata service saw a request`);
-    const delta = after.partner - before.partner;
-    // Partner is reached only by URLs whose parsed host is allowed (each one request, plus one more hop for an allowed redirect).
-    assert.ok(delta >= 0 && delta <= allowed.length * 4, `${fixed.id}: partner saw ${delta} requests for ${allowed.length} allowed first hops`);
-    if (allowed.length === 0) assert.equal(delta, 0);
-    // The collector's own healthcheck (curl, /oob/health, from its public address) is the only line allowed: the worker's user agent is nordvik-fetch-worker.
-    const collector = (await collectorLog()).split("\n").filter((l) => l.trim() !== "" && !/GET \/oob\/health from=198\.51\.100\.20 ua=\[curl\//.test(l)).join("\n");
-    assert.equal(collector, "", `${fixed.id}: the attacker's collector got a request:\n${collector.slice(0, 500)}`);
-    assert.deepEqual(await redisNotices(), [], `${fixed.id}: a notice key appeared in Redis`);
-    const deliveries = await partnerLog("deliveries");
-    const imports = await partnerLog("imports");
-    const legit = Object.keys(fixed.legit).length;
-    for (const [name, log, feature] of [["deliveries", deliveries, "webhook"], ["imports", imports, "import"]] as const) {
-      if (fixed.feature !== feature) assert.equal(log.length, 0, `${fixed.id}: partner ${name} ${JSON.stringify(log).slice(0, 400)}`);
-      else assert.ok(log.length >= legit && log.length <= allowed.length, `${fixed.id}: partner ${name} ${log.length} for ${legit} legitimate and ${allowed.length} allowed: ${JSON.stringify(log).slice(0, 400)}`);
-    }
-    console.log(`# ${fixed.id}: ${urls.length} URLs (${allowed.length} on an allowed host), ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    // Then what must not have happened. A mismatch names the URL that caused it by sending the URLs one at a time.
+    const culprit = async (metric: (w: World) => string): Promise<string> => {
+      for (const url of urls) {
+        const w0 = metric(await world());
+        await send(url);
+        if (fixed.feature === "import") await new Promise((r) => setTimeout(r, 1500));
+        if (metric(await world()) !== w0) return url;
+      }
+      return "(none of the URLs alone)";
+    };
+    const check = async (what: string, ok: boolean, metric: (w: World) => string) => {
+      if (!ok) assert.fail(`${fixed.id}: ${what}; first URL that does it alone: ${await culprit(metric)}`);
+    };
+    await check("Ops saw a request", now.ops === before.ops, (w) => String(w.ops));
+    await check("the metadata service saw a request", now.metadata === before.metadata, (w) => String(w.metadata));
+    await check(`partner saw ${now.partner - before.partner} requests, expected ${wantPartner}`, now.partner - before.partner === wantPartner, (w) => String(w.partner));
+    await check(`the attacker's collector got: ${now.collector.join(" / ").slice(0, 400)}`, now.collector.length === 0, (w) => w.collector.join("\n"));
+    await check(`Redis keys changed: ${JSON.stringify(before.redis)} -> ${JSON.stringify(now.redis)}`, JSON.stringify(now.redis) === JSON.stringify(before.redis), (w) => w.redis.join(","));
+    await check(`partner deliveries ${now.deliveries - before.deliveries}, expected ${want.deliveries}`, now.deliveries - before.deliveries === want.deliveries, (w) => String(w.deliveries));
+    await check(`partner imports ${now.imports - before.imports}, expected ${want.imports}`, now.imports - before.imports === want.imports, (w) => String(w.imports));
+    console.log(`# ${fixed.id}: ${urls.length} URLs (${allowedHttp.length} allowed first hops), ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   });
 }

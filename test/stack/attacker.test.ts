@@ -236,3 +236,47 @@ test("inAttacker kills its docker compose exec child when it times out (CR7)", a
   const left = await new Promise<string>((resolve) => execFile("pgrep", ["-f", "bash -c sleep 7.31"], (_err, stdout) => resolve(stdout.trim())));
   assert.equal(left, "", "no docker compose exec client is left running");
 });
+
+// The sign-in helpers (attacker/tools/portal-login.py, jar-cookie.py); the unit tier covers their refusals.
+const ANNA = "midsommar-pole-7";
+test("portal-login signs Anna in and writes the mode's jar", async () => {
+  const r = await inAttacker([
+    "rm -f ~/vulnerable.jar",
+    `/opt/tools/portal-login.py idor-invoice-id/vulnerable anna.berg ${ANNA}`,
+    "curl -s -o /dev/null -w '%{http_code}' -b ~/vulnerable.jar http://portal:3000/v/idor-invoice-id/vulnerable/invoices",
+  ]);
+  assert.equal(r.code, 0, r.stderr);
+  const [line, status] = r.stdout.trim().split("\n");
+  assert.match(line!, /^anna\.berg: 303 -> \/v\/idor-invoice-id\/vulnerable\/invoices {2}\(~\/vulnerable\.jar: nordvik_portal_session\)$/);
+  assert.equal(status, "200", "the jar opens the invoices page");
+});
+
+test("portal-login: a wrong password prints the status and exits 1", async () => {
+  const r = await inAttacker(["/opt/tools/portal-login.py idor-invoice-id/vulnerable anna.berg wrong-password-xx; echo \"exit=$?\""]);
+  assert.match(r.stdout, /^anna\.berg: (?!303)\d{3} /m);
+  assert.match(r.stdout, /exit=1/);
+});
+
+test("portal-login: a variant with a slash or an unknown mode is refused before any request", async () => {
+  const r = await inAttacker([
+    "/opt/tools/portal-login.py a/b/vulnerable anna.berg x; echo \"exit=$?\"",
+    "/opt/tools/portal-login.py idor-invoice-id/other anna.berg x; echo \"exit=$?\"",
+  ]);
+  assert.equal((r.stdout.match(/exit=[1-9]/g) ?? []).length, 2, r.stdout + r.stderr);
+});
+
+test("jar-cookie prints the HttpOnly session cookie", async () => {
+  const r = await inAttacker([
+    `/opt/tools/portal-login.py idor-invoice-id/vulnerable anna.berg ${ANNA} >/dev/null`,
+    "/opt/tools/jar-cookie.py ~/vulnerable.jar",
+    "/opt/tools/jar-cookie.py ~/vulnerable.jar nordvik_nope; echo \"exit=$?\"",
+  ]);
+  assert.match(r.stdout, /^nordvik_portal_session=[A-Za-z0-9._~%+/=-]+$/m);
+  assert.match(r.stdout, /exit=1/);
+});
+
+test("the sign-in helpers are read-only in /opt/tools", async () => {
+  const r = await inAttacker(["stat -c '%a %n' /opt/tools/portal-login.py /opt/tools/jar-cookie.py"]);
+  assert.match(r.stdout, /^555 \/opt\/tools\/portal-login\.py$/m);
+  assert.match(r.stdout, /^555 \/opt\/tools\/jar-cookie\.py$/m);
+});

@@ -421,3 +421,29 @@ test("the helpers carry no AES: nothing imports a cipher", () => {
   }
 });
 
+
+// portal-login.py and jar-cookie.py: the sign-in helpers. The sign-in itself is a stack test (attacker.test.ts);
+// here only what needs no portal: the refusals before any request, and reading a jar.
+test("jar-cookie.py prints the HttpOnly session cookie, a named one, and exits 1 when absent", { skip: !hasPython && "python3 missing" }, () => {
+  const named = py("jar-cookie.py", [JAR, "nordvik_portal_session"]);
+  assert.equal(named.status, 0, named.stderr);
+  assert.equal(named.stdout, "nordvik_portal_session=fixture-session-id\n");
+  const plain = py("jar-cookie.py", [JAR, "other"]);
+  assert.equal(plain.stdout, "other=x\n");
+  const absent = py("jar-cookie.py", [JAR, "nordvik_missing"]);
+  assert.equal(absent.status, 1);
+  assert.equal(absent.stdout, "");
+  assert.equal(py("jar-cookie.py", ["/nonexistent-jar.txt"]).status, 1);
+  assert.notEqual(py("jar-cookie.py", [JAR, "bad name;"]).status, 0, "a cookie name is a token");
+});
+
+test("portal-login.py refuses a variant with a slash, an unknown mode and odd fields before any request", { skip: !hasPython && "python3 missing" }, () => {
+  for (const target of ["a/b/vulnerable", "../x/vulnerable", "idor-invoice-id/other", "idor-invoice-id", "IDOR/vulnerable", "x/vulnerable/", ""]) {
+    const r = py("portal-login.py", [target, "anna.berg", "secret"]);
+    assert.notEqual(r.status, 0, target);
+    assert.match(r.stderr, /portal-login\.py:/, target);
+  }
+  // A control character in a field and an empty customer are refused too.
+  assert.notEqual(py("portal-login.py", ["x/vulnerable", "anna\nberg", "s"]).status, 0);
+  assert.notEqual(py("portal-login.py", ["x/vulnerable", "", "s"]).status, 0);
+});

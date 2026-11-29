@@ -4,6 +4,9 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Attacker box: sign-in helpers.** `/opt/tools/portal-login.py <variant>/<mode> <customer> <secret>` signs in to a
+  lesson's portal page, keeps the session in `~/<mode>.jar` and prints one line; `/opt/tools/jar-cookie.py <jar> [name]`
+  prints a cookie from a jar as `name=value`.
 - **Attacker box: fewer tells.** A new shell prints no Kali login banner. The CSRF decoy pages are laid out one
   attribute per line, the collector strips the repo's scan markers from what it serves, and the three CSRF lessons
   show a page's attack element with `curl … | grep -A<n>` instead of `cat`.

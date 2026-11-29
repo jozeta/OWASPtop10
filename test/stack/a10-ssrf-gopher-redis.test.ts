@@ -60,6 +60,14 @@ async function noticeOn(mode: Mode): Promise<string | undefined> {
 const redis = async (...args: string[]) => (await compose("exec", "-T", "redis", "redis-cli", "-h", "10.69.0.21", ...args)).stdout.trim();
 const noticeKeys = async () => (await redis("--scan", "--pattern", "notice:*")).split("\n").filter(Boolean);
 
+function percentDecoded(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text.replace(/%([0-9a-f]{2})/gi, (_m, h: string) => String.fromCharCode(parseInt(h, 16)));
+  }
+}
+
 async function fences(): Promise<Record<Mode, string[]>> {
   const f = await demoFences(LESSON);
   assert.equal(f.length, 16, f.join("\n"));
@@ -69,7 +77,10 @@ async function fences(): Promise<Record<Mode, string[]>> {
       assert.ok(fence.includes(`/v/${ID}/${mode}/`), `${mode}: ${fence}`);
       for (const other of MODES) if (other !== mode) assert.ok(!fence.includes(`/${other}/`) && !fence.includes(`~/${other}.jar`), `${mode}: ${fence}`);
       assert.ok(!/\s(-K|--config|--next|-:|--url|--proto)/.test(fence), `no curl option that changes the target: ${fence}`);
-      assert.ok(!/CONFIG|MODULE|REPLICAOF|SLAVEOF|EVAL|FLUSH|SAVE|DEBUG|SHUTDOWN|KEYS/i.test(fence.replace(/COUNT/g, "")), `R5: only SCAN, GET and SET are fenced: ${fence}`);
+      // A command can hide in percent-encoding (CONFIG%20SET, even %43ONFIG), so look at the fence as written and decoded.
+      for (const seen of [fence, percentDecoded(fence), percentDecoded(percentDecoded(fence))]) {
+        assert.ok(!/CONFIG|MODULE|REPLICAOF|SLAVEOF|EVAL|FLUSH|SAVE|DEBUG|SHUTDOWN|KEYS|SCRIPT|FUNCTION/i.test(seen.replace(/COUNT/g, "")), `R5: only SCAN, GET and SET are fenced: ${fence}`);
+      }
     }
     assert.ok(out[mode][0]!.includes(`-c ~/${mode}.jar`), out[mode][0]);
   }

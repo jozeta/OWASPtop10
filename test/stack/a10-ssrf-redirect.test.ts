@@ -156,6 +156,7 @@ test("fixed: a redirect from an allowed site to an allowed site still previews (
 });
 
 test("fixed: a relative Location is resolved against the current URL and checked like any other", async () => {
+  const trace = await traceCursor(ID, "portal", "fixed");
   const before = { metadata: await standInCount("metadata"), ops: await standInCount("ops") };
   // A path-relative Location stays on the allowed site and previews.
   const ok = await preview("fixed", `${OUT}/forum/winter-boots`);
@@ -166,6 +167,8 @@ test("fixed: a relative Location is resolved against the current URL and checked
     assert.ok(r.text.includes(REDIRECT_REFUSAL), `${location}: ${r.text.slice(0, 400)}`);
     assert.ok(!hasCard(r) && !r.text.includes(KEY), location);
   }
+  // The decimal host parses to 127.0.0.1: the guard refuses the hop by name, before any connection.
+  await trace.next((e) => e["mode"] === "fixed" && e["detail"] === "fixed: hop 2 Location http://127.0.0.1:4001/internal/status → refused (127.0.0.1 is not an allowed host)");
   assert.equal(await standInCount("metadata"), before.metadata);
   assert.equal(await standInCount("ops"), before.ops);
 });
@@ -217,13 +220,14 @@ test("fixed: file, gopher and other schemes are refused, as the first URL and be
 });
 
 test("fixed: an allowed host on another port is refused, as the first URL and behind the redirect", async () => {
-  const before = await standInCount("partner");
+  const trace = await traceCursor(ID, "portal", "fixed");
   const direct = await preview("fixed", "http://www.ledgerly.example:6379/");
   assert.ok(direct.text.includes(ALLOWLIST_REFUSAL) && !hasCard(direct));
-  assert.equal(await standInCount("partner"), before, "no request reached the partner for the first URL");
+  // The refusal is the guard's own, before any connection: its trace line says why. (The partner counts port 80 only, so its count proves nothing about 6379.)
+  await trace.next((e) => e["mode"] === "fixed" && e["detail"] === "fixed: port 6379 is not allowed → refused");
   const behind = await preview("fixed", `${OUT}${encodeURIComponent("http://www.ledgerly.example:6379/")}`);
   assert.ok(behind.text.includes(REDIRECT_REFUSAL) && !hasCard(behind));
-  assert.equal((await standInCount("partner")) - before, 1, "only the /out request arrived, nothing on port 6379");
+  await trace.next((e) => e["mode"] === "fixed" && e["detail"] === "fixed: hop 2 Location http://www.ledgerly.example:6379/ → refused (port 6379 is not allowed)");
 });
 
 test("the lesson's attacker fences: the keys on Vulnerable, the refusal and the redirect on Naive, the two refusals and the allowed hop on Fixed", async () => {

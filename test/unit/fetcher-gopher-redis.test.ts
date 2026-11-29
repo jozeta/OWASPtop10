@@ -13,6 +13,8 @@ test("fixed: gopher:// and GOPHER:// get the one refusal, before any connection"
   for (const url of [`gopher://cache.nordvik.internal:6379/_GET%20ops%3Adeploy-token${CRLF}QUIT${CRLF}`, `GOPHER://cache.nordvik.internal:6379/_GET%20ops%3Adeploy-token${CRLF}QUIT${CRLF}`, "dict://10.69.0.21:6379/info", "file:///etc/passwd"]) {
     const r = await fixed(req(url, "fixed"));
     assert.deepEqual([r.kind, r.kind === "refused" && r.message], ["refused", REFUSAL], url);
+    const scheme = new URL(url).protocol;
+    assert.ok(r.trace.some((l) => l.detail.includes(`the scheme ${scheme} is not allowed`)), `the trace names the scheme ${scheme}: ${JSON.stringify(r.trace)}`);
   }
 });
 

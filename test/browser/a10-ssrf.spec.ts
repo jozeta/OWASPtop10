@@ -172,7 +172,6 @@ CASES.push(
   redirectCase("fixed", "allowed hop", REDIR_FIXED_LEDGERLY!, { selector: ".link-card h2", text: /^Ledgerly/ }),
 );
 
-/** The same for the not-an-image box: the key has to be visible inside the scrolling text area, not scrolled out of it. */
 // ssrf-file-read: Anna signs in and imports a file: link on the Company logo page; the real page shows the
 // worker's account list or environment (Vulnerable, and Naive through "#.png"), the extension refusal,
 // the allowlist refusal and the saved Fjallgear logo.
@@ -233,6 +232,7 @@ CASES.push(
   gopherCase("fixed", "registered hook", GOPHER_HOOK!, { selector: "p.notice", text: /^Test event delivered \(HTTP 200\)\.$/ }),
 );
 
+/** What the lesson says the not-an-image box shows, by `mode/name`: the text has to be visible inside the scrolling area, not scrolled out of it. */
 const SHOWN_IN_BOX: Record<string, string> = {
   "vulnerable/passwd": "root:x:0:0:root",
   "vulnerable/environ": "LEDGERLY_API_KEY=DEMO-LEDGERLY-API-KEY-NOT-REAL", // secret-scan:allow
@@ -253,6 +253,9 @@ const SHOWN_IN_SNIPPET: Record<string, string> = {
   "vulnerable/keys": "DEMO-ACCESS-KEY-NOT-REAL", // secret-scan:allow
   "naive/through the redirect": "DEMO-ACCESS-KEY-NOT-REAL", // secret-scan:allow
 };
+
+/** Cases whose saved logo must be on the page as an image that loaded (the `img` points at account/logo/image). */
+const SAVED_LOGO = new Set(["ssrf-cloud-metadata/fixed/ledgerly logo", "ssrf-file-read/fixed/fjallgear logo"]);
 
 // Stored logos, notices and the partner's logs are per mode (R11), but never rely on test order.
 test.beforeEach(resetA10);
@@ -278,6 +281,11 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
           return r.width > 0 && r.top >= area.top - 1 && r.bottom <= area.bottom + 1 && r.bottom <= window.innerHeight && r.right <= window.innerWidth;
         }, boxed);
         expect(visible, `${boxed} is visible inside the not-an-image box`).toBe(true);
+      }
+      if (SAVED_LOGO.has(`${c.variant}/${c.mode}/${c.name}`)) {
+        const logo = page.frameLocator("iframe[data-victim]").locator("img.logo");
+        await expect(logo).toHaveAttribute("src", /\/account\/logo\/image$/);
+        await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth), { message: "the saved logo loads" }).toBeGreaterThan(0);
       }
       const needle = SHOWN_IN_SNIPPET[`${c.mode}/${c.name}`];
       if (needle) {

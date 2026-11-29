@@ -9,6 +9,8 @@ import type { PortalDeps } from "../variants/index.ts";
 /** The whole call, connect to last byte. */
 export const CALL_TIMEOUT_MS = 5500;
 const MAX_ANSWER = 1_500_000;
+/** Fetched text the portal shows (a logo's text, a webhook's body): 2 KB at most. */
+export const SHOWN_TEXT = 2048;
 export const NOT_ANSWERING = "The link service is not answering.";
 export const BUSY = "The link service is busy. Please try again in a moment.";
 
@@ -56,7 +58,7 @@ export function parseResult(v: unknown): FetchResult | undefined {
       if (!isObject(notImage)) return undefined;
       const [contentType, bytes] = [text(notImage["contentType"], 100), count(notImage["bytes"])];
       if (contentType === undefined || bytes === undefined) return undefined;
-      const body = notImage["text"] === undefined ? undefined : text(notImage["text"], 4096);
+      const body = notImage["text"] === undefined ? undefined : text(notImage["text"], SHOWN_TEXT);
       if (notImage["text"] !== undefined && body === undefined) return undefined;
       return { kind: "logo", notImage: { contentType, bytes, ...(body === undefined ? {} : { text: body }) }, trace };
     }
@@ -68,7 +70,7 @@ export function parseResult(v: unknown): FetchResult | undefined {
         const ms = count(delivered["ms"]);
         if (status === undefined || status < 100 || status > 599 || ms === undefined) return undefined;
         const remoteIp = delivered["remoteIp"] === undefined ? undefined : text(delivered["remoteIp"], 64);
-        const body = delivered["body"] === undefined ? undefined : text(delivered["body"], 16384);
+        const body = delivered["body"] === undefined ? undefined : text(delivered["body"], SHOWN_TEXT);
         if ((delivered["remoteIp"] !== undefined && remoteIp === undefined) || (delivered["body"] !== undefined && body === undefined)) return undefined;
         return { kind: "webhook", delivered: { status, ms, ...(remoteIp === undefined ? {} : { remoteIp }), ...(body === undefined ? {} : { body }) }, trace };
       }

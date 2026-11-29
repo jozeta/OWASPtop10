@@ -12,7 +12,7 @@ const MAX_NOTICE = 400;
 const open = (url: string) =>
   // No offline queue: while the cache is away a read fails at once instead of waiting for it.
   createClient({ url, disableOfflineQueue: true, socket: { connectTimeout: 1000, reconnectStrategy: (n) => Math.min(n * 200, 2000) } });
-let cache: { client: ReturnType<typeof open>; connected: Promise<unknown>; waited: boolean } | undefined;
+let cache: { client: ReturnType<typeof open>; connected: Promise<unknown>; settled: boolean } | undefined;
 
 function connection(): typeof cache {
   const url = process.env["REDIS_URL"];
@@ -22,7 +22,11 @@ function connection(): typeof cache {
     client.on("error", () => {
       // Every read already falls back to "no notice".
     });
-    cache = { client, connected: client.connect().catch(() => {}), waited: false };
+    const entry = { client, connected: Promise.resolve<unknown>(undefined), settled: false };
+    entry.connected = client.connect().catch(() => {}).then(() => {
+      entry.settled = true;
+    });
+    cache = entry;
   }
   return cache;
 }
@@ -33,12 +37,15 @@ export async function readNotice(variant: string, mode: Mode): Promise<string | 
   if (!c) return undefined;
   let timer: NodeJS.Timeout | undefined;
   try {
-    // Only the first read waits for the first connection (a fresh process); with the cache down, later
-    // reads answer at once and no waiter piles up behind a connect that never finishes.
-    const first = !c.waited;
-    c.waited = true;
+    // A read that arrives while the first connection is still being made waits for it (within this call's
+    // own 200 ms: the wait is released then, so a cache that never answers leaves nothing pending); once the
+    // connection has settled, a read with the cache down answers at once.
     const read = (async () => {
-      if (first) await c.connected;
+      if (!c.settled) {
+        let wait: NodeJS.Timeout | undefined;
+        await Promise.race([c.connected, new Promise((resolve) => (wait = setTimeout(resolve, READ_TIMEOUT_MS)))]);
+        clearTimeout(wait);
+      }
       return c.client.isReady ? await c.client.get(`notice:${variant}/${mode}`) : null;
     })();
     read.catch(() => {});
@@ -52,4 +59,11 @@ export async function readNotice(variant: string, mode: Mode): Promise<string | 
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Closes the cache connection (the tests', so a process can end). */
+export async function closeNotice(): Promise<void> {
+  const c = cache;
+  cache = undefined;
+  if (c?.client.isOpen) await c.client.quit().catch(() => c.client.destroy());
 }

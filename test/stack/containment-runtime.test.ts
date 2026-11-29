@@ -528,3 +528,14 @@ test("the gateway publishes only on 127.0.0.1", async () => {
   const c = await compose("port", "gateway", "8091");
   assert.equal(c.stdout.trim(), `127.0.0.1:${process.env["COLLECTOR_PORT"] ?? "8091"}`, "the collector's port");
 });
+
+test("every container on more than one network has IPv4 forwarding off (no pivot between its networks)", async () => {
+  const ids = (await compose("ps", "-q")).stdout.trim().split("\n").filter(Boolean);
+  const all = JSON.parse((await run("docker", ["inspect", ...ids])).stdout) as { Config: { Labels: Record<string, string> }; NetworkSettings: { Networks: Record<string, unknown> } }[];
+  const multi = all.filter((c) => Object.keys(c.NetworkSettings.Networks).length > 1).map((c) => c.Config.Labels["com.docker.compose.service"]!);
+  assert.deepEqual(multi.sort(), ["attacker", "fetcher", "gateway", "portal", "presenter"], "the multi-homed services");
+  for (const service of multi) {
+    const r = await compose("exec", "-T", service, "cat", "/proc/sys/net/ipv4/ip_forward");
+    assert.equal(r.stdout.trim(), "0", `${service}: ${r.stdout}${r.stderr}`);
+  }
+});

@@ -29,6 +29,7 @@ interface Service {
   healthcheck?: { test?: string[] };
   shm_size?: unknown;
   mem_limit?: unknown;
+  sysctls?: Record<string, string | number> | string[];
   pids_limit?: unknown;
 }
 interface Net { internal?: boolean; driver_opts?: Record<string, string>; ipam?: { config?: { subnet?: string; ip_range?: string }[] } }
@@ -650,4 +651,14 @@ test("the mail catcher is contained like a target: no ports, nordvik only below 
   const portal = svc("portal") as Service & { depends_on?: Record<string, { condition?: string }> };
   assert.equal(portal.environment?.["MAIL_URL"], "http://10.68.0.15:8025/api/messages");
   assert.equal(portal.depends_on?.["mail"]?.condition, "service_healthy", "the portal waits for its mail (and a reset restarts mail first)");
+});
+
+test("every service on more than one network turns IPv4 forwarding off, so it never routes between them", () => {
+  // A multi-homed container with ip_forward on is a pivot: anyone who can add a route through it (the attacker
+  // box has NET_ADMIN) reaches the networks behind it without any SSRF. Generic: a future multi-homed service fails too.
+  for (const [name, s] of entries) {
+    if (netNames(s).length < 2) continue;
+    const value = Array.isArray(s.sysctls) ? s.sysctls.find((x) => x.startsWith("net.ipv4.ip_forward="))?.split("=")[1] : s.sysctls?.["net.ipv4.ip_forward"];
+    assert.equal(String(value), "0", `${name} (on ${netNames(s).join(", ")}) sets net.ipv4.ip_forward to 0`);
+  }
 });

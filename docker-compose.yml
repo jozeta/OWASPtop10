@@ -28,6 +28,9 @@ x-health: &health
 
 services:
   gateway:
+    # On more than one network: it must never route between them (a pivot for anyone who can add a route through it).
+    sysctls:
+      net.ipv4.ip_forward: "0"
     image: nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
     <<: *locked
     user: "101:101"
@@ -60,6 +63,9 @@ services:
         condition: service_healthy
 
   presenter:
+    # On more than one network: it must never route between them (a pivot for anyone who can add a route through it).
+    sysctls:
+      net.ipv4.ip_forward: "0"
     build:
       context: .
       dockerfile: presenter/Dockerfile
@@ -177,6 +183,9 @@ services:
       start_period: 10s
 
   portal:
+    # On more than one network: it must never route between them (a pivot for anyone who can add a route through it).
+    sysctls:
+      net.ipv4.ip_forward: "0"
     build:
       context: .
       dockerfile: targets/portal/Dockerfile
@@ -455,6 +464,9 @@ services:
   # Its API listens on its backend address only and answers the portal (FETCHER_CLIENTS) only; its
   # status page listens on 127.0.0.1:4001 inside the container. No volumes: no Docker socket, no host path.
   fetcher:
+    # On more than one network: it must never route between them (a pivot for anyone who can add a route through it).
+    sysctls:
+      net.ipv4.ip_forward: "0"
     build:
       context: .
       dockerfile: targets/fetcher/Dockerfile

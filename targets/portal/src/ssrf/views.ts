@@ -3,6 +3,7 @@
 // is untrusted text, so it goes through the auto-escaping `html` tag, control characters become a
 // middle dot, and nothing is put in an attribute but the escaped, quoted form values. A refusal shows
 // its message over an empty form (nothing typed is echoed) and never carries a token.
+import { SHOWN_TEXT } from "./client.ts";
 import type { FetchResult } from "../../../fetcher/src/types.ts";
 import { QUIET, html, multiLine, oneLine, portal } from "../views.ts";
 import type { PortalNav, Safe } from "../views.ts";
@@ -12,7 +13,7 @@ const at = (nav: PortalNav, path: string) => `${nav.base}/${path}`;
 
 const refusal = (r: FetchResult & { kind: "refused" }) => html`<p class="alert" role="alert">${oneLine(r.message)}</p>`;
 const unexpected = html`<p class="alert" role="alert">The link service sent an unexpected answer.</p>`;
-const pre = (body: string | undefined): Safe => (body ? html`<pre class="body">${multiLine(body)}</pre>` : html``);
+const pre = (body: string | undefined): Safe => (body ? html`<pre class="body">${multiLine(body.slice(0, SHOWN_TEXT))}</pre>` : html``);
 
 /** The echo of a field's value: only when the answer was not a refusal, so a refusal leaves the form empty. */
 const echo = (result: Result, value: string | undefined): string => (result?.kind === "refused" ? "" : (value ?? ""));

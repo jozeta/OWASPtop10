@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { createServer as createTcp } from "node:net";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
@@ -396,5 +397,59 @@ test("every A10 page shows the service notice read from the cache, and keeps wor
     assert.doesNotMatch(await (await m.get("/messages", cookie)).text(), /Service notice/);
   } finally {
     m.close();
+  }
+});
+
+test("fetched text shown in a logo's text and a webhook's pre is clipped to 2 KB, in the client and in the view", async () => {
+  const long = "x".repeat(5000);
+  const hook = webhookPage(NAV, { result: { kind: "webhook", delivered: { status: 200, ms: 1, body: long }, trace: [] } });
+  assert.equal(hook.match(/x+/g)!.sort((a, b) => b.length - a.length)[0]!.length, 2048);
+  const logo = logoPage(NAV, { result: { kind: "logo", notImage: { contentType: "text/plain", bytes: 5000, text: long }, trace: [] }, hasLogo: false });
+  assert.equal(logo.match(/x+/g)!.sort((a, b) => b.length - a.length)[0]!.length, 2048);
+  let answer: unknown;
+  const w = await worker((_req, res) => json(res, 200, answer));
+  try {
+    answer = { kind: "webhook", delivered: { status: 200, ms: 1, body: long }, trace: [] };
+    const a = (await callFetcher(deps().d, "webhook", "http://x.test/", "anna.berg")) as { delivered: { body: string } };
+    assert.equal(a.delivered.body.length, 2048);
+    answer = { kind: "logo", notImage: { contentType: "text/plain", bytes: 5000, text: long }, trace: [] };
+    const b = (await callFetcher(deps().d, "logo", "http://x.test/", "anna.berg")) as { notImage: { text: string } };
+    assert.equal(b.notImage.text.length, 2048);
+  } finally {
+    w.close();
+  }
+});
+
+test("reads that arrive while the first connection is still being made wait for it and show the notice", async () => {
+  // A minimal RESP server: GET answers "hello", every other command +OK.
+  const sockets = new Set<import("node:net").Socket>();
+  const tcp = createTcp((socket) => {
+    sockets.add(socket);
+    let buf = "";
+    socket.on("data", (d) => {
+      buf += d.toString("latin1");
+      for (let m = /^\*\d+\r\n((?:\$\d+\r\n[^\r]*\r\n)+)/.exec(buf); m; m = /^\*\d+\r\n((?:\$\d+\r\n[^\r]*\r\n)+)/.exec(buf)) {
+        buf = buf.slice(m[0].length);
+        const cmd = /\$\d+\r\n([^\r]*)/.exec(m[1]!)![1]!.toUpperCase();
+        setTimeout(() => socket.write(cmd === "GET" ? "$5\r\nhello\r\n" : "+OK\r\n"), 20);
+      }
+    });
+  });
+  await new Promise<void>((r) => tcp.listen(0, "127.0.0.1", r));
+  const saved = process.env["REDIS_URL"];
+  process.env["REDIS_URL"] = `redis://127.0.0.1:${(tcp.address() as AddressInfo).port}`;
+  let fresh: typeof import("../../targets/portal/src/ssrf/notice.ts") | undefined;
+  try {
+    const url = "../../targets/portal/src/ssrf/notice.ts?first-connect"; // a fresh module: its own, unconnected cache
+    // eslint-disable-next-line no-unsanitized/method -- a constant path in a test
+    fresh = (await import(url)) as typeof fresh;
+    const reads = await Promise.all([fresh!.readNotice("ssrf-link-preview", "fixed"), fresh!.readNotice("ssrf-link-preview", "fixed"), fresh!.readNotice("ssrf-link-preview", "fixed")]);
+    assert.deepEqual(reads, ["hello", "hello", "hello"]);
+  } finally {
+    if (saved === undefined) delete process.env["REDIS_URL"];
+    else process.env["REDIS_URL"] = saved;
+    await fresh?.closeNotice();
+    tcp.close();
+    for (const socket of sockets) socket.destroy();
   }
 });

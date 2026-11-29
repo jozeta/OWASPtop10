@@ -1,6 +1,8 @@
 import express from "express";
 import type { Request, Response } from "express";
+import http from "node:http";
 import https from "node:https";
+import { listenOrExit } from "./listen.ts";
 import { fileURLToPath } from "node:url";
 import { loadTls } from "./a02/tls.ts";
 import type { TlsFiles } from "./a02/tls.ts";
@@ -36,7 +38,7 @@ try {
   console.error(`portal: ${(err as Error).message}; refusing to start.`);
   process.exit(1);
 }
-const presenterOrigin =process.env["PRESENTER_ORIGIN"] ?? "http://127.0.0.1:8080";
+const presenterOrigin = process.env["PRESENTER_ORIGIN"] ?? "http://127.0.0.1:8080";
 const trace = createTracer({ service: "portal", endpoint: process.env["TRACE_ENDPOINT"] });
 const db = await connectWithRetry(process.env);
 /** The plain portal, outside any lesson: sign-in, invoices, back office, password reset. */
@@ -95,10 +97,11 @@ app.use((req: Request, res: Response) => {
 // whatever an SSRF makes it fetch can't open the portal's pages there.
 // It has no default: an unset, empty or wildcard value would serve the backend address too, so the portal
 // refuses to start (parseBind, above).
+// A listener that fails to bind (EACCES, EADDRINUSE) ends the process: never run with one missing.
 for (const host of binds) {
-  app.listen(3000, host, () => console.log(`Nordvik customer portal on ${host}:3000`));
+  listenOrExit(http.createServer(app), 3000, host, "Nordvik customer portal");
 }
 for (const host of tlsBinds) {
-  app.listen(80, host, () => console.log(`Nordvik customer portal on ${host}:80`));
-  https.createServer({ key: tls.key, cert: tls.cert, minVersion: "TLSv1.2" }, app).listen(443, host, () => console.log(`Nordvik customer portal on ${host}:443 (TLS)`));
+  listenOrExit(http.createServer(app), 80, host, "Nordvik customer portal");
+  listenOrExit(https.createServer({ key: tls.key, cert: tls.cert, minVersion: "TLSv1.2" }, app), 443, host, "Nordvik customer portal (TLS)");
 }

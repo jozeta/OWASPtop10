@@ -527,7 +527,7 @@ test("the portal's alias portal.nordvik.example is on nordvik only, and it serve
   assert.deepEqual((netEntry(p, "nordvik") as { aliases?: string[] } | null)?.aliases, ["portal.nordvik.example"]);
   assert.equal((netEntry(p, "backend") as { aliases?: string[] } | null)?.aliases, undefined, "no alias on backend");
   assert.equal(p.environment?.["PORTAL_TLS_BIND"], "10.68.0.12", "the TLS face listens on its nordvik address, never a wildcard or its backend address");
-  assert.ok(!/10\.68\.0\.12:(80|443)\b/.test(nginx), "nginx proxies to no portal :80 or :443");
+  assert.ok(!/10\.68\.0\.12(:(80|443)\b|\s*;)|https:\/\/|portal\.nordvik\.example/.test(nginx), "nginx proxies to no portal :80 or :443 (no bare address, no https upstream, no name)");
 });
 
 test("no key, certificate or PEM file is tracked, and the portal's build keeps the lab CA key in a discarded stage (A02)", () => {
@@ -538,6 +538,8 @@ test("no key, certificate or PEM file is tracked, and the portal's build keeps t
   const last = stages[stages.length - 1]!;
   assert.ok(stages.length >= 3, "a CA build stage exists");
   assert.ok(!/ca\.key/.test(last), "the final stage never names the CA key");
+  const sources = [...last.matchAll(/^COPY --from=tls\b[^\n]*$/gm)].flatMap((m) => m[0].split(/\s+/).filter((t) => t.startsWith("/out/")));
+  assert.deepEqual(sources.sort(), ["/out/ca.crt", "/out/leaf.crt", "/out/leaf.key"], "the final stage copies exactly the leaf key and the two certificates");
   assert.match(last, /COPY --from=\w+ --chown=node:node --chmod=0400 \/out\/leaf\.key \/opt\/portal-tls\/leaf\.key/);
 });
 

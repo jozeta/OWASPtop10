@@ -162,6 +162,11 @@ checks both a listener on the test machine and one in the Docker host's network 
 - **The portal is on `backend` but does not listen there** (`PORTAL_BIND`: its `nordvik` address and
   loopback), so nothing the worker can reach opens the portal's pages. The port-scan lesson therefore finds
   Ops `10.69.0.20:80`, the worker `10.69.0.10:4000` and Redis `10.69.0.21:6379`, not the portal.
+- **The portal's lab CA (A02).** `portal.nordvik.example` (`PORTAL_TLS_BIND`, :80 and :443 on its `nordvik`
+  address) uses a certificate from a lab CA made in a discarded build stage of `targets/portal/Dockerfile`: the
+  CA key is in no shipped layer. It does persist in the host's Docker build cache, and the stage is cached, so
+  the CA and the 397-day leaf are renewed only by `docker compose build --no-cache portal`. The CA is a lab
+  stand-in for a device's trust store, trusted only by the victim bot; never import it anywhere else.
 - **The stand-ins.** `ops` (Nordvik Ops, no sign-in on purpose: it trusts the network), `metadata` (IMDSv1
   style, fake role credentials) and `partner` (the third parties' sites, one container routing by `Host`) are
   hardened like targets, have no published port and are resettable. Partner's logs of deliveries and

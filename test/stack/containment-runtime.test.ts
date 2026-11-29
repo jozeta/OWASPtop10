@@ -591,7 +591,12 @@ test("the portal answers on portal.nordvik.example:80 and :443 from nordvik, and
     "echo | openssl s_client -connect portal.nordvik.example:443 -servername portal.nordvik.example -CAfile $D/ca.crt -verify_return_error -verify_hostname portal.nordvik.example 2>&1 | grep -E 'Verification|Verify return code|^New,'",
     "echo | openssl s_client -connect portal.nordvik.example:443 -servername portal.nordvik.example -CAfile $D/ca.crt -verify_return_error -verify_hostname other.nordvik.example >/dev/null 2>&1 && echo wrong-name-accepted || echo wrong-name-refused",
     "echo | openssl s_client -connect portal.nordvik.example:443 -servername portal.nordvik.example -verify_return_error >/dev/null 2>&1 && echo no-ca-accepted || echo no-ca-refused",
-    "echo | openssl s_client -connect portal.nordvik.example:443 -tls1_1 >/dev/null 2>&1 && echo tls11-accepted || echo tls11-refused",
+    "echo | openssl s_client -connect portal.nordvik.example:443 -tls1_1 -cipher 'DEFAULT@SECLEVEL=0' 2>&1 | grep -qi 'protocol version' && echo tls11-refused-by-server || echo tls11-not-refused-by-server",
+    "echo | openssl s_client -connect portal.nordvik.example:443 -tls1_2 -CAfile $D/ca.crt 2>&1 | grep -q 'Protocol *: TLSv1.2' && echo tls12-works || echo tls12-broken",
+    "echo | openssl s_client -connect portal.nordvik.example:443 -servername portal.nordvik.example 2>/dev/null | sed -n '/BEGIN CERT/,/END CERT/p' > $D/leaf.crt",
+    "openssl x509 -in $D/leaf.crt -noout -text | grep -E 'ASN1 OID|TLS Web Server Authentication|DNS:portal.nordvik.example|CA:FALSE' | sed 's/^ *//'",
+    "openssl x509 -in $D/ca.crt -noout -text | grep -E 'CA:TRUE' | sed 's/^ *//'",
+    "openssl x509 -in $D/leaf.crt -noout -startdate -enddate | cut -d= -f2 | while read d; do date -d \"$d\" +%s; done | paste -sd' ' | awk '{print \"leaf-days \" int(($2-$1)/86400+0.5)}'",
     "curl -s -m 5 -o /dev/null -w 'http %{http_code}\\n' http://portal.nordvik.example/healthz",
     "curl -s -m 5 --cacert $D/ca.crt -o /dev/null -w 'https %{http_code} %{ssl_verify_result}\\n' https://portal.nordvik.example/healthz",
     "curl -s -m 5 --cacert $D/ca.crt -D - -o /dev/null https://portal.nordvik.example/__tls/ca.crt | tr -d '\\r' | grep -i '^content-type'",
@@ -605,7 +610,14 @@ test("the portal answers on portal.nordvik.example:80 and :443 from nordvik, and
   assert.match(r.stdout, /Verification: OK|Verify return code: 0 \(ok\)/);
   assert.match(r.stdout, /^wrong-name-refused$/m);
   assert.match(r.stdout, /^no-ca-refused$/m);
-  assert.match(r.stdout, /^tls11-refused$/m);
+  assert.match(r.stdout, /^tls11-refused-by-server$/m, "the server, not the client, refuses TLS 1.1");
+  assert.match(r.stdout, /^tls12-works$/m);
+  assert.match(r.stdout, /ASN1 OID: prime256v1/);
+  assert.match(r.stdout, /TLS Web Server Authentication/);
+  assert.match(r.stdout, /DNS:portal\.nordvik\.example/);
+  assert.match(r.stdout, /CA:FALSE/);
+  assert.match(r.stdout, /CA:TRUE/);
+  assert.match(r.stdout, /^leaf-days 397$/m);
   assert.match(r.stdout, /^http 200$/m);
   assert.match(r.stdout, /^https 200 0$/m);
   assert.match(r.stdout, /content-type: application\/x-pem-file/i);

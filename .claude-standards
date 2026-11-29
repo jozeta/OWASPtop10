@@ -633,3 +633,7 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   club.ts and public/club/app.js are ordinary, safe code. The variant's three modes share one session store
 #   and cookie path (`/v/key-in-bundle/`), so one Victim-pane sign-in serves the lesson; the points ledger is
 #   still per mode (`scope`).
+# - RULING: key-in-bundle is the one variant whose three modes share a sign-in (one session store, cookie path
+#   `/v/key-in-bundle/`, via the optional `session` of createStorefront); every other variant keeps a session
+#   per mode and path. Grants stay per mode. Fixed's points route also needs `application/json` and the exact
+#   `Origin` (`http://<Host>`), since the staff session is a same-site cookie.

@@ -60,7 +60,7 @@ the browser to the file's hashed name, as a CDN does). Open it in the Victim pan
 club/app.js
 ```
 
-The first line of the file is the build's configuration: `{"signingKey":"DEMO-CLUB-SIGNING-KEY-NOT-REAL"}`,
+The first line holds the build's configuration (`const CLUB_CONFIG = {"signingKey":"DEMO-CLUB-SIGNING-KEY-NOT-REAL"};`),
 the key in plain sight, for every visitor, signed in or not. The attacker's terminal reads the same
 file, picks the key out, and signs and sends a grant of 100 000 points (the body, its signature and the
 server's answer are printed):
@@ -159,10 +159,12 @@ configApi: () => ({ signingKey: SIGNING_KEY }), // nosemgrep -- intentional demo
 
 ## Fix
 
-The key never reaches a client. The server decides who may change points, from the session it already has:
+The key never reaches a client. The staff session is the only authority: the server decides who may
+change points from the session it already has, and no signature is asked for or accepted as proof:
 
 ```ts
-authorize: ({ user }) => user.role === "admin",
+authorize: ({ user, contentType, origin, host }) =>
+    user.role === "admin" && /^application\/json\s*(;|$)/i.test(contentType ?? "") && origin !== undefined && host !== undefined && origin === `http://${host}`,
 ```
 
 and says so when the answer is no:
@@ -179,6 +181,9 @@ refusal: "Only Nordvik staff can change points.",
   an environment the client never sees, is a long random value (`randomBytes(32)`), is **rotated**, and is
   one key per purpose. A key that has been in a script, a repository or a log is burned: replace it.
 - **Least privilege on the route**, checked on the server for every request: here, the staff role.
+- **A cookie alone is not enough for a state change.** Every 127.0.0.1 port is the same site, so another
+  page could make a signed-in admin's browser send a form. The route also needs a JSON body (a form cannot
+  send one without a preflight) from this shop's exact `Origin`.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

@@ -20,6 +20,10 @@ export interface PointsRequest {
   signature: string | undefined;
   /** The signed-in shop user. */
   user: SessionUser;
+  /** The request's `Content-Type`, `Origin` and `Host` headers (for a guard that rests on the session cookie). */
+  contentType?: string | undefined;
+  origin?: string | undefined;
+  host?: string | undefined;
 }
 
 export interface ClubMode {
@@ -96,7 +100,7 @@ export function keyClub(deps: ShopDeps, mode: ClubMode): Router {
     const raw: unknown = req.body;
     if (!Buffer.isBuffer(raw)) return json(res, 400, { error: "Send the request as a JSON body." });
     const signature = req.header("x-nordvik-signature");
-    if (!mode.authorize({ raw, signature, user })) {
+    if (!mode.authorize({ raw, signature, user, contentType: req.header("content-type"), origin: req.header("origin"), host: req.header("host") })) {
       note(`club points refused for ${user.username}`);
       return json(res, 403, { error: mode.refusal });
     }

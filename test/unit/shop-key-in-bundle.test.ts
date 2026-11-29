@@ -44,7 +44,16 @@ test("fixed has no client key and no config route; only staff may change points,
   assert.equal(fixed.configApi, undefined);
   assert.equal(fixed.authorize({ raw: body, signature: sign(KEY, body), user: member }), false);
   assert.equal(fixed.authorize({ raw: body, signature: undefined, user: member }), false);
-  assert.equal(fixed.authorize({ raw: body, signature: undefined, user: staff }), true);
+  assert.equal(fixed.authorize({ raw: body, signature: undefined, user: staff }), false, "no Origin, no content type");
+  const ok = { raw: body, signature: undefined, user: staff, contentType: "application/json", origin: "http://127.0.0.1:8081", host: "127.0.0.1:8081" };
+  assert.equal(fixed.authorize(ok), true);
+  assert.equal(fixed.authorize({ ...ok, contentType: "application/json; charset=utf-8" }), true);
+  assert.equal(fixed.authorize({ ...ok, contentType: "text/plain" }), false, "a form-reachable content type");
+  assert.equal(fixed.authorize({ ...ok, contentType: undefined }), false);
+  assert.equal(fixed.authorize({ ...ok, origin: "http://127.0.0.1:8091" }), false, "another port is another origin");
+  assert.equal(fixed.authorize({ ...ok, origin: undefined }), false);
+  assert.equal(fixed.authorize({ ...ok, origin: "null" }), false);
+  assert.equal(fixed.authorize({ ...ok, user: member }), false);
   assert.equal(fixed.refusal, "Only Nordvik staff can change points.");
 });
 

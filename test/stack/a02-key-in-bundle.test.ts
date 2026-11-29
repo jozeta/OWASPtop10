@@ -43,6 +43,7 @@ const clubText = async (mode: Mode, cookie: string): Promise<string> => {
   return r.text;
 };
 const signed = (text: string) => ({ tier: /<span class="badge">(\w+)<\/span>/.exec(text)?.[1], points: /([\d ]+) points/.exec(text)?.[1] });
+const SHOP_ORIGIN = ORIGINS.shop;
 const post = async (mode: Mode, cookie: string | undefined, body: string, headers: Record<string, string> = {}) => {
   const res = await fetch(`${base(mode)}/api/club/points`, { method: "POST", headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}), ...headers }, body, redirect: "manual" });
   return { status: res.status, text: await res.text() };
@@ -138,10 +139,35 @@ test("fixed: no key anywhere, no config route, the old key is refused with 403 a
 
 test("fixed: a staff session changes points without any signature, and the member sees them (the legitimate flow)", async () => {
   const staff = await signIn("fixed", STAFF);
-  const r = await post("fixed", staff, '{"member":"anna.berg","points":6000,"reason":"order bonus"}');
+  const r = await post("fixed", staff, '{"member":"anna.berg","points":6000,"reason":"order bonus"}', { origin: SHOP_ORIGIN });
   assert.equal(r.status, 200, r.text);
   assert.deepEqual(JSON.parse(r.text), { ok: true, member: "anna.berg", points: 10120, tier: "Gold" });
   assert.deepEqual(signed(await clubText("fixed", await signIn("fixed"))), { tier: "Gold", points: "10 120" });
+});
+
+test("fixed: a cross-site form post cannot make a signed-in admin grant points (content type and exact Origin)", async () => {
+  const staff = await signIn("fixed", STAFF);
+  const body = '{"member":"anna.berg","points":6000,"reason":"csrf"}';
+  const refused = { status: 403, text: '{"error":"Only Nordvik staff can change points."}' };
+  // a text/plain form from the attacker's collector (same site, another port) with the admin's cookie
+  assert.deepEqual(await post("fixed", staff, body, { "content-type": "text/plain", origin: ORIGINS.collector }), refused);
+  assert.deepEqual(await post("fixed", staff, body, { "content-type": "text/plain", origin: SHOP_ORIGIN }), refused, "right Origin, wrong content type");
+  assert.deepEqual(await post("fixed", staff, body, { origin: ORIGINS.collector }), refused, "JSON from a foreign Origin");
+  assert.deepEqual(await post("fixed", staff, body, { origin: "null" }), refused);
+  assert.deepEqual(await post("fixed", staff, body), refused, "no Origin");
+  assert.deepEqual(signed(await clubText("fixed", await signIn("fixed"))), { tier: "Silver", points: "4 120" });
+  assert.equal((await post("fixed", staff, body, { origin: SHOP_ORIGIN })).status, 200, "the right Origin and JSON work");
+});
+
+test("the session cookie is scoped to the lesson's path, and another shop variant's session is not accepted here", async () => {
+  const r = await postForm(`${base("fixed")}/login`, ANNA);
+  assert.match(r.setCookies[0]!, /; Path=\/v\/key-in-bundle\/;/);
+  const other = await postForm(`${ORIGINS.shop}/v/md5-unsalted/vulnerable/login`, ANNA);
+  const foreign = other.setCookies.map((c) => c.split(";")[0]!).find((c) => c.startsWith("nordvik_session="))!;
+  for (const mode of ["vulnerable", "naive", "fixed"] as const) {
+    assert.equal((await getPage(`${base(mode)}/club`, foreign)).status, 303, mode);
+    assert.equal((await post(mode, foreign, "{}")).status, 401, mode);
+  }
 });
 
 test("a grant in one mode never shows in another, and the shared sign-in works for every mode's Club page", async () => {

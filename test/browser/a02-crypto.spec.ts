@@ -40,7 +40,7 @@ const KEY_SIGN_IN = { fill: { customer: KEY_USER!, secret: KEY_SECRET! }, submit
 const KEY_CASES = {
   vulnerable: { run: 0, steps: [{ openLink: 1, plain: true, shows: { selector: "body", text: /"signingKey":"DEMO-CLUB-SIGNING-KEY-NOT-REAL"/ } }, { openLink: 2, shows: { selector: "main", text: /Gold[\s\S]*104 120 points/ } }], landing: { selector: "main", text: /Gold[\s\S]*104 120 points/ } },
   naive: { run: 1, steps: [{ openLink: 3, plain: true, shows: { selector: "body", text: /^const CLUB_CONFIG = \{\};/ } }, { openLink: 4, plain: true, shows: { selector: "body", text: /"signingKey":"DEMO-CLUB-SIGNING-KEY-NOT-REAL"/ } }, { openLink: 5, shows: { selector: "main", text: /Gold[\s\S]*104 120 points/ } }], landing: { selector: "main", text: /Gold[\s\S]*104 120 points/ } },
-  fixed: { run: 2, steps: [{ openLink: 6, plain: true, shows: { selector: "body", text: /^const CLUB_CONFIG = \{\};/ } }, { openLink: 7, plain: true, shows: { selector: "body", text: /Cannot GET/ } }, { openLink: 8, shows: { selector: "main", text: /Silver[\s\S]*4 120 points/ } }], landing: { selector: "main", text: /Silver[\s\S]*4 120 points/ } },
+  fixed: { run: 2, steps: [{ openLink: 6, plain: true, shows: { selector: "body", text: /^const CLUB_CONFIG = \{\};/ } }, { openLink: 7, plain: true, shows: { selector: "body", text: /\S/ } }, { openLink: 8, shows: { selector: "main", text: /Silver[\s\S]*4 120 points/ } }], landing: { selector: "main", text: /Silver[\s\S]*4 120 points/ } },
 } as const;
 const ERIK_IN = { selector: "h1", text: /Welcome back, Erik/ };
 const CT_SIGN_IN = { fill: { customer: CT_USER!, secret: CT_SECRET! }, submit: "button[type=submit]", shows: ERIK_IN };
@@ -122,6 +122,8 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
       const run = await inAttacker([KEY_FENCES[k.run]!]);
       expect(run.code, run.stdout + run.stderr).toBe(0);
       await play(page, { variant: "key-in-bundle", target: "shop", mode, steps: [KEY_SIGN_IN, ...k.steps], landing: k.landing });
+      // Fixed's config link is a real 404 (no route), not a page that happens to say so.
+      if (mode === "fixed") expect((await page.request.get(`${ORIGINS.shop}/v/key-in-bundle/fixed/api/club/config`)).status()).toBe(404);
     });
   }
   test(`cleartext-login naive: the sniffed cookie opens Erik's Overview in the Victim pane at ${width}×${height}`, async ({ page }) => {

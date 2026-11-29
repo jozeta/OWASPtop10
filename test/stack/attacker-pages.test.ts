@@ -29,7 +29,7 @@ test("an attacker page is served for a known page and mode, with the portal's mo
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("content-type"), "text/html; charset=utf-8");
   const csp = res.headers.get("content-security-policy") ?? "";
-  assert.match(csp, /default-src 'none'; script-src 'self'; style-src 'self' http:\/\/127\.0\.0\.1:8082; img-src 'self' http:\/\/127\.0\.0\.1:8082; form-action 'self' http:\/\/127\.0\.0\.1:8082; frame-src 'self' http:\/\/127\.0\.0\.1:8082; base-uri 'none'(?:,|$)/);
+  assert.match(csp, /default-src 'none'; script-src 'self'; style-src 'self' http:\/\/127\.0\.0\.1:8082; font-src data:; img-src 'self' http:\/\/127\.0\.0\.1:8082; form-action 'self' http:\/\/127\.0\.0\.1:8082; frame-src 'self' http:\/\/127\.0\.0\.1:8082; base-uri 'none'(?:,|$)/);
   const page = await res.text();
   assert.ok(page.includes('action="http://127.0.0.1:8082/v/csrf-auto-post/naive/account/refund"'), "the mode's refund URL");
   assert.ok(page.includes(`data-presenter-origin="${ORIGINS.presenter}"`), "the presenter's origin");

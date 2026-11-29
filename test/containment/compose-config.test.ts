@@ -53,6 +53,9 @@ const ALLOWED_CAP_ADD: Record<string, string[]> = {
   victim: [],
   mail: [],
   redis: [],
+  ops: [],
+  metadata: [],
+  partner: [],
 };
 
 // Exact network membership per service.
@@ -70,6 +73,9 @@ const MEMBERSHIP: Record<string, string[]> = {
   victim: ["nordvik"],
   mail: ["nordvik"],
   redis: ["backend"],
+  ops: ["backend"],
+  metadata: ["imds"],
+  partner: ["internet"],
 };
 const FIXED_IPS: Record<string, Record<string, string>> = {
   gateway: { front: "10.67.0.2" },
@@ -82,6 +88,9 @@ const FIXED_IPS: Record<string, Record<string, string>> = {
   victim: { nordvik: "10.68.0.14" },
   mail: { nordvik: "10.68.0.15" },
   redis: { backend: "10.69.0.21" },
+  ops: { backend: "10.69.0.20" },
+  metadata: { imds: "169.254.169.254" },
+  partner: { internet: "198.51.100.80" },
 };
 // What each gateway port proxies to: the service, its network and its port there (S1).
 const UPSTREAMS: Record<string, [service: string, net: string, port: number]> = {
@@ -260,7 +269,7 @@ test("every base image is pinned by digest (S4)", () => {
   const pinned = /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/;
   for (const [name, s] of entries) if (s.image) assert.match(s.image, pinned, `${name} image ${s.image}`);
   const root = new URL("../../", import.meta.url);
-  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "victim", "mail"]) {
+  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "targets/services", "victim", "mail"]) {
     const file = readFileSync(new URL(`${dir}/Dockerfile`, root), "utf8");
     const froms = [...file.matchAll(/^FROM\s+(\S+)/gm)].map((m) => m[1]!).filter((f) => f !== "manifests");
     assert.ok(froms.length > 0, `${dir} has a FROM`);
@@ -324,7 +333,9 @@ test("the new internal networks give the host no address and have their subnets"
 // Membership of the A10 networks, written against the final topology (R2). A service that doesn't
 // exist yet passes as absent; the task that adds it makes its line strict (the portal joins backend in Task 5).
 test("only the fetcher is on imds (with the metadata service it reaches there)", () => {
-  subsetOf(membersOf("imds"), ["fetcher", "metadata"], "imds");
+  const members = membersOf("imds");
+  subsetOf(members, ["fetcher", "metadata"], "imds");
+  assert.ok(members.includes("metadata"), "metadata is on imds");
 });
 
 test("backend members are exactly fetcher, portal, ops and redis", () => {
@@ -334,7 +345,22 @@ test("backend members are exactly fetcher, portal, ops and redis", () => {
 });
 
 test("internet members are at most the fetcher, the attacker and the partner sites", () => {
-  subsetOf(membersOf("internet"), ["fetcher", "attacker", "partner"], "internet");
+  const members = membersOf("internet");
+  subsetOf(members, ["fetcher", "attacker", "partner"], "internet");
+  assert.ok(members.includes("partner"), "partner is on internet");
+});
+
+test("every member of backend, imds and internet has a fixed address there (no ip_range: nothing is dynamic)", () => {
+  // The A10 networks have no ip_range, so a member without ipv4_address could take any address,
+  // a fixed one included (the metadata service's 169.254.169.254, say). Every member is pinned instead.
+  for (const n of A10_NETWORKS) {
+    assert.equal(declared[n]?.ipam?.config?.[0]?.ip_range, undefined, `${n} has no dynamic range`);
+    for (const name of membersOf(n)) {
+      const ip = netEntry(svc(name), n)?.ipv4_address;
+      assert.ok(ip, `${name} has a fixed address on ${n}`);
+      assert.equal(ip, FIXED_IPS[name]?.[n], `${name} on ${n} is at its planned address`);
+    }
+  }
 });
 
 test("the attacker is never on backend or imds", () => {
@@ -399,6 +425,49 @@ test("redis is locked, resettable, user 999:1000, mem 64m, pids 32, tmpfs /data,
     "user default on nopass ~* &* +@all -@dangerous -@scripting",
   ]) assert.ok(conf.includes(line), `redis.conf: ${line}`);
   assert.equal(conf.filter((l) => l.startsWith("user ")).length, 1, "one ACL user, the default");
+});
+
+// The stand-in services (Task 2): one image, one command each, on their own network only (R2, R4).
+const STAND_INS: Record<string, { net: string; ip: string; aliases: string[] }> = {
+  ops: { net: "backend", ip: "10.69.0.20", aliases: ["admin.nordvik.internal"] },
+  metadata: { net: "imds", ip: "169.254.169.254", aliases: ["instance-data"] },
+  partner: { net: "internet", ip: "198.51.100.80", aliases: ["www.fjallgear.example", "www.ledgerly.example", "hooks.ledgerly.example", "invoices.ledgerly.example"] },
+};
+
+test("ops, metadata and partner are locked, resettable, node, bounded, on their own network at their address, with no ports", () => {
+  for (const [name, { net, ip, aliases }] of Object.entries(STAND_INS)) {
+    const s = svc(name) as Service & {
+      tmpfs?: string[];
+      command?: string[];
+      build?: { context?: string; dockerfile?: string };
+      networks?: Record<string, { ipv4_address?: string; aliases?: string[] } | null>;
+      depends_on?: Record<string, { condition?: string }>;
+    };
+    assert.equal(s.read_only, true, `${name} read_only`);
+    assert.ok(s.security_opt?.includes("no-new-privileges:true"), `${name} no-new-privileges`);
+    assert.deepEqual(caps(s.cap_drop), ["ALL"], `${name} cap_drop`);
+    assert.ok(!s.cap_add?.length, `${name} adds no capabilities`);
+    assert.equal(s.labels?.["nordvik.resettable"], "true", `${name} resettable`);
+    assert.equal(s.user, "node", `${name} user`);
+    const [mem, pids] = NEW_LIMITS[name]!;
+    assert.equal(String(s.mem_limit), bytes(mem), `${name} mem_limit ${mem}`);
+    assert.equal(s.pids_limit, pids, `${name} pids_limit ${pids}`);
+    assert.ok(!s.ports?.length, `${name} publishes nothing`);
+    assert.ok(!s.volumes?.length, `${name} mounts nothing`);
+    assert.ok((s.tmpfs ?? []).some((t) => t.split(":")[0] === "/tmp"), `${name} /tmp on tmpfs`);
+    assert.deepEqual(netNames(s), [net], `${name} is on ${net} only`);
+    const entry = netEntry(s, net) as { ipv4_address?: string; aliases?: string[] } | null;
+    assert.equal(entry?.ipv4_address, ip, `${name} at ${ip}`);
+    assert.deepEqual([...(entry?.aliases ?? [])].sort(), [...aliases].sort(), `${name} aliases`);
+    assert.ok(s.build?.dockerfile?.endsWith("targets/services/Dockerfile") ?? false, `${name} builds targets/services/Dockerfile: ${s.build?.dockerfile}`);
+    assert.deepEqual(s.command, ["node", `targets/services/src/${name}.ts`], `${name} command`);
+    assert.equal(s.environment?.["LISTEN"], `${ip}:80`, `${name} LISTEN`);
+    assert.match((s.healthcheck?.test ?? []).join(" "), /http:\/\/127\.0\.0\.1:80\/healthz/, `${name} healthcheck on its loopback listener`);
+  }
+  const ops = svc("ops") as Service & { depends_on?: Record<string, { condition?: string }> };
+  assert.equal(ops.depends_on?.["redis"]?.condition, "service_healthy", "ops waits for redis (it seeds it)");
+  assert.equal(ops.environment?.["REDIS_URL"], "redis://10.69.0.21:6379");
+  assert.doesNotMatch(nginx, /10\.69\.0\.20|169\.254\.169\.254|198\.51\.100\.80/, "the gateway proxies to none of them");
 });
 
 test("nginx proxies to no A10 address", () => {

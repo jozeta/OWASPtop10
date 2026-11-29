@@ -478,3 +478,15 @@ export async function traceCursor(variant: string, service = "portal", mode = "f
   }
   return cursor;
 }
+
+/**
+ * Requests an A10 stand-in service has seen on its network address since it started, read from its
+ * loopback-only `/__count` (a second listener on 127.0.0.1, so the read itself is not counted). A Fixed
+ * test reads it before and after: unchanged means that no request arrived.
+ */
+export async function standInCount(service: "ops" | "metadata" | "partner"): Promise<number> {
+  const r = await compose("exec", "-T", service, "node", "-e", "fetch('http://127.0.0.1:80/__count').then(r=>r.text()).then(t=>console.log(t),()=>process.exit(1))");
+  const n = Number(r.stdout.trim());
+  if (r.code !== 0 || r.stdout.trim() === "" || !Number.isInteger(n)) throw new Error(`standInCount(${service}) failed: ${r.stdout}${r.stderr}`);
+  return n;
+}

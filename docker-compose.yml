@@ -360,6 +360,80 @@ services:
       test: ["CMD", "redis-cli", "-h", "10.69.0.21", "ping"]
       <<: *health
 
+  # The A10 stand-ins, one image (targets/services). Each listens on its own address on its own
+  # network and, for its healthcheck and the tests' request count (/__count), on 127.0.0.1 inside its
+  # container. Nothing on nordvik reaches them: only the fetch worker will (R1, R2).
+  # Nordvik Ops (the spec's internal-api): the internal console, no sign-in; seeds Redis at start.
+  ops:
+    build:
+      context: .
+      dockerfile: targets/services/Dockerfile
+    command: ["node", "targets/services/src/ops.ts"]
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    mem_limit: 128m
+    pids_limit: 32
+    environment:
+      LISTEN: 10.69.0.20:80
+      REDIS_URL: redis://10.69.0.21:6379
+    networks:
+      backend:
+        ipv4_address: 10.69.0.20
+        aliases: [admin.nordvik.internal]
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:80/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  # The instance's cloud metadata service (IMDSv1-style) at its real address, with fake credentials.
+  metadata:
+    build:
+      context: .
+      dockerfile: targets/services/Dockerfile
+    command: ["node", "targets/services/src/metadata.ts"]
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    mem_limit: 96m
+    pids_limit: 32
+    environment:
+      LISTEN: 169.254.169.254:80
+    networks:
+      imds:
+        ipv4_address: 169.254.169.254
+        aliases: [instance-data]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:80/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  # The partner sites on the stand-in internet (Fjallgear's forum, Ledgerly and its hooks and invoices),
+  # chosen by Host.
+  partner:
+    build:
+      context: .
+      dockerfile: targets/services/Dockerfile
+    command: ["node", "targets/services/src/partner.ts"]
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    mem_limit: 96m
+    pids_limit: 32
+    environment:
+      LISTEN: 198.51.100.80:80
+    networks:
+      internet:
+        ipv4_address: 198.51.100.80
+        aliases: [www.fjallgear.example, www.ledgerly.example, hooks.ledgerly.example, invoices.ledgerly.example]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:80/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
   attacker:
     build:
       context: attacker

@@ -25,6 +25,7 @@ updates:
       - /targets/shop
       - /targets/portal
       - /targets/intranet
+      - /targets/services
       - /victim
       - /mail
     schedule:

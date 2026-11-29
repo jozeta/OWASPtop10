@@ -1,0 +1,40 @@
+/* The partner sites on the stand-in internet: Fjallgear (forum) and Ledgerly (accounting). Light only. */
+:root {
+  color-scheme: light;
+  --ink: #1f2522;
+  --muted: #5f6763;
+  --line: #e1e4e2;
+  --paper: #fbfbf9;
+  --accent: #2e6b4a;
+}
+.ledgerly { --accent: #23407a; --paper: #f7f8fb; --line: #dfe3ec; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+header.site {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem max(1rem, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+}
+.brand { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; color: var(--accent); font-weight: 700; font-size: 1.15rem; text-decoration: none; }
+.tag { color: var(--muted); font-size: 0.9rem; }
+main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 2rem; }
+h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 1rem; }
+a { color: var(--accent); }
+.crumbs { margin: 0 0 0.5rem; color: var(--muted); font-size: 0.9rem; }
+.threads { list-style: none; padding: 0; margin: 0; }
+.threads li { display: flex; flex-direction: column; padding: 0.75rem 0; border-bottom: 1px solid var(--line); }
+.threads a { font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
+.meta { color: var(--muted); font-size: 0.85rem; margin: 0; }
+.post { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; margin: 0 0 0.75rem; }
+.post p:last-child { margin: 0.35rem 0 0; }
+.features { padding-left: 1.2rem; }
+footer.site { max-width: 46rem; margin: 0 auto; padding: 1rem; color: var(--muted); font-size: 0.85rem; }

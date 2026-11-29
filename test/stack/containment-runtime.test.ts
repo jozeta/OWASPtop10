@@ -9,6 +9,8 @@ import { compose, imageOf, inAttacker } from "./helpers.ts";
 const run = promisify(execFile);
 const nordvikNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_nordvik`;
 const backendNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_backend`;
+const imdsNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_imds`;
+const internetNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_internet`;
 
 /** A `user` whose uid or gid is root (`root`, `0`, `0:0`, `999:0`, `app:root`). */
 const ROOTISH = /^(root|0)(:|$)|:(root|0)$/;
@@ -244,14 +246,19 @@ interface Inspected {
 }
 
 // The networks a resettable service is on: nordvik, except the A10 services (R2).
-const RESETTABLE_NETWORKS: Record<string, string[]> = { redis: [backendNetwork] };
+const RESETTABLE_NETWORKS: Record<string, string[]> = {
+  redis: [backendNetwork],
+  ops: [backendNetwork],
+  metadata: [imdsNetwork],
+  partner: [internetNetwork],
+};
 
 test("every running resettable container (the databases included) is read-only, non-root, capability-free and only on its own networks", async () => {
   const ids = (await compose("ps", "-q")).stdout.trim().split("\n").filter(Boolean);
   const all = JSON.parse((await run("docker", ["inspect", ...ids])).stdout) as Inspected[];
   const resettable = all.filter((c) => c.Config.Labels["nordvik.resettable"] === "true");
   const services = resettable.map((c) => c.Config.Labels["com.docker.compose.service"]).sort();
-  assert.deepEqual(services, ["intranet", "mail", "mongo", "mysql", "portal", "postgres", "redis", "shop", "victim"]);
+  assert.deepEqual(services, ["intranet", "mail", "metadata", "mongo", "mysql", "ops", "partner", "portal", "postgres", "redis", "shop", "victim"]);
   for (const c of resettable) {
     const name = c.Config.Labels["com.docker.compose.service"];
     assert.equal(c.HostConfig.ReadonlyRootfs, true, `${name} read-only`);
@@ -295,6 +302,96 @@ test("a nordvik target and the attacker cannot reach 10.69.0.21:6379", async () 
   // curl exits 7 (couldn't connect) or 28 (timeout) when no TCP connection was made.
   const attacker = await inAttacker(["curl -s --connect-timeout 3 -m 4 -o /dev/null http://10.69.0.21:6379/; echo EXIT $?"]);
   assert.match(attacker.stdout, /EXIT (7|28)\b/, `attacker: ${attacker.stdout}`);
+});
+
+/** Listening TCP sockets in a Node container, from /proc (no ss in the images): "a.b.c.d:port" or "v6:…". */
+const LISTENERS = `for (const f of ["/proc/net/tcp", "/proc/net/tcp6"]) for (const l of require("fs").readFileSync(f, "utf8").split("\\n").slice(1)) { const p = l.trim().split(/\\s+/); if (p[3] === "0A") console.log(f.endsWith("6") ? "v6:" + p[1] : p[1].split(":")[0].match(/../g).reverse().map((h) => parseInt(h, 16)).join(".") + ":" + parseInt(p[1].split(":")[1], 16)); }`;
+
+// The A10 stand-ins (R2, R4): service → [its network, its address, mem_limit MiB, pids_limit].
+const STAND_INS = {
+  ops: [backendNetwork, "10.69.0.20", 128, 32],
+  metadata: [imdsNetwork, "169.254.169.254", 96, 32],
+  partner: [internetNetwork, "198.51.100.80", 96, 32],
+} as const;
+
+test("ops, metadata and partner are read-only, node, bounded, and listen only on their address:80 (and loopback)", async () => {
+  for (const [service, [net, ip, mib, pids]] of Object.entries(STAND_INS)) {
+    const [id] = (await compose("ps", "-q", service)).stdout.trim().split("\n").filter(Boolean);
+    assert.ok(id, `the ${service} container is running`);
+    const [c] = JSON.parse((await run("docker", ["inspect", id])).stdout) as Inspected[];
+    assert.equal(c!.Config.User, "node", `${service} user`);
+    assert.equal(c!.HostConfig.ReadonlyRootfs, true, `${service} read-only`);
+    assert.equal(c!.HostConfig.Memory, mib * 1024 ** 2, `${service} memory limit`);
+    assert.equal(c!.HostConfig.PidsLimit, pids, `${service} process limit`);
+    assert.deepEqual(Object.keys(c!.NetworkSettings.Networks), [net], `${service} networks`);
+    assert.equal((await compose("exec", "-T", service, "id", "-u")).stdout.trim(), "1000", `${service} runs as uid 1000`);
+    const r = await compose("exec", "-T", service, "node", "-e", LISTENERS);
+    const listeners = r.stdout.trim().split("\n").filter((l) => l && !l.startsWith("127."));
+    assert.deepEqual(listeners, [`${ip}:80`], `${service} listening sockets: ${r.stdout}`);
+  }
+});
+
+test("a nordvik target and the attacker cannot reach 10.69.0.20, 169.254.169.254 or partner's 198.51.100.80 from nordvik", async () => {
+  // Controls: each answers on its own address (asked from its own container), so a failure below is the route.
+  for (const [service, [, ip]] of Object.entries(STAND_INS)) {
+    const control = await compose("exec", "-T", service, "node", "-e", nodeFetch(`http://${ip}/__nothing`));
+    assert.match(control.stdout, /STATUS 404/, `${service} answers on ${ip}: ${control.stdout}${control.stderr}`);
+  }
+  for (const host of ["10.69.0.20", "169.254.169.254", "198.51.100.80"]) {
+    const shop = await connectFromShop(host, 80);
+    assert.match(shop.stdout, /^FAILED /m, `shop to ${host}: ${shop.stdout}`);
+  }
+  for (const name of ["admin.nordvik.internal", "instance-data", "www.fjallgear.example", "hooks.ledgerly.example"]) {
+    const byName = await connectFromShop(name, 80);
+    assert.match(byName.stdout, /^(FAILED |DNS )/m, `shop to ${name}: ${byName.stdout}`);
+  }
+  const attacker = await inAttacker([
+    "for u in http://10.69.0.20/ http://169.254.169.254/latest/meta-data/ http://admin.nordvik.internal/ http://instance-data/; do curl -s --connect-timeout 3 -m 4 -o /dev/null $u; echo \"EXIT $? $u\"; done",
+  ]);
+  const exits = attacker.stdout.trim().split("\n");
+  assert.equal(exits.length, 4, attacker.stdout);
+  // 6: the name doesn't resolve on the attacker's networks; 7 or 28: no TCP connection was made.
+  for (const line of exits) assert.match(line, /^EXIT (6|7|28) /, `attacker: ${line}`);
+  // Partner: the attacker joins `internet` as its "public server" (R10), and only then reaches it, by
+  // design. From nordvik alone it never does.
+  const onInternet = /inet 198\.51\.100\./.test((await compose("exec", "-T", "attacker", "ip", "-4", "-o", "addr", "show")).stdout);
+  const partner = await inAttacker(["curl -s --connect-timeout 3 -m 4 -o /dev/null http://198.51.100.80/; echo EXIT $?"]);
+  if (onInternet) assert.match(partner.stdout, /EXIT 0\b/, `attacker on internet: ${partner.stdout}`);
+  else assert.match(partner.stdout, /EXIT (7|28)\b/, `attacker (nordvik and front only) to partner: ${partner.stdout}`);
+});
+
+test("backend, imds and internet are internal with no IPv4 gateway on the bridge, and their members reach no host or internet", async () => {
+  for (const net of [backendNetwork, imdsNetwork, internetNetwork]) {
+    const inspect = await run("docker", ["network", "inspect", "--format", "{{json .}}", net]);
+    const n = JSON.parse(inspect.stdout) as { Internal: boolean; Options: Record<string, string>; IPAM: { Config: { Gateway?: string }[] } };
+    assert.equal(n.Internal, true, `${net} internal`);
+    assert.equal(n.Options["com.docker.network.bridge.inhibit_ipv4"], "true", `${net} inhibit_ipv4`);
+    assert.ok(n.IPAM.Config.every((c) => !c.Gateway), `${net} has no IPv4 gateway: ${JSON.stringify(n.IPAM.Config)}`);
+  }
+  let connections = 0;
+  const server = createServer((s) => {
+    connections++;
+    s.destroy();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "0.0.0.0", resolve));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    for (const [service, [, ip]] of Object.entries(STAND_INS)) {
+      // The kernel's view: no default route, only the member's own /24.
+      const routes = await compose("exec", "-T", service, "cat", "/proc/net/route");
+      const destinations = routes.stdout.trim().split("\n").slice(1).map((l) => l.trim().split(/\s+/)[1]);
+      assert.ok(!destinations.includes("00000000"), `${service} has a default route: ${routes.stdout}`);
+      const first = ip.replace(/\.\d+$/, ".1");
+      for (const url of ["https://example.com", "http://1.1.1.1", `http://${first}:${port}/`, `http://host.docker.internal:${port}/`]) {
+        const r = await compose("exec", "-T", service, "node", "-e", nodeFetch(url));
+        assert.notEqual(r.code, 0, `${service} reached ${url}: ${r.stdout}`);
+        assert.match(r.stdout, /FAILED/, `${service} ${url}`);
+      }
+    }
+    assert.equal(connections, 0, "nothing reached the host listener");
+  } finally {
+    server.close();
+  }
 });
 
 test("the victim browser is bounded (1 GiB, 512 processes) and its API listens only on 10.68.0.14", async () => {

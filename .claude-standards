@@ -466,6 +466,22 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 # - attacker/wordlists/a07-*.txt, fjallgear-leak.txt and codes-3.txt are self-authored with fake names
 #   and passwords (no real leak data); each is small enough for the lessons to finish in seconds.
 #
+# A10 (Server-Side Request Forgery), the stand-in services (targets/services):
+# - ops.ts (Nordvik Ops, admin.nordvik.internal) has no sign-in on purpose: it trusts the `backend`
+#   network, as the lesson's internal tool does; it shows a fake deploy token
+#   (DEMO-DEPLOY-TOKEN-NOT-REAL, secret-scan:allow) and the portal customers with fictional phone
+#   numbers (Sweden's fiction range 070-174 06 xx). seed.ts writes its Redis keys at start.
+# - metadata.ts answers IMDSv1-style (no session token) with obviously fake role credentials
+#   (DEMO-ACCESS-KEY-NOT-REAL, DEMO-SECRET-KEY-NOT-REAL, DEMO-SESSION-TOKEN-NOT-REAL, secret-scan:allow).
+# - partner.ts: Fjallgear's /out?url= is an open redirect on purpose (A10 ssrf-redirect, CWE-601: a third
+#   party's flaw the lesson's Naive check is bypassed with). The file starts with "VULNERABLE ON
+#   PURPOSE" (naming only that route) and the redirect line carries a bare "nosemgrep -- intentional
+#   demo vulnerability": Semgrep (p/default, --disable-nosem) reports no rule there. Everything else
+#   in targets/services is ordinary, safe code (escaped views, bounded bodies and logs).
+# - All three are hardened and resettable like targets, each on its own A10 network only, with no
+#   published port; the containment tests (static and runtime) cover them. `/__count` answers only on
+#   127.0.0.1 inside each container (a second listener), for the Fixed stack tests.
+#
 # Supply chain:
 # - attacker/Dockerfile pins kalilinux/kali-rolling by its multi-arch manifest-list digest (arm64
 #   and amd64); Dependabot bumps it monthly. Its apt packages (ttyd, tmux, sqlmap, hydra, curl, netcat)

@@ -12,7 +12,7 @@ return static function (Request $req): Response {
     if (!is_string($host)) {
         return cmdi_network_page($req, null, null);
     }
-    // Input hygiene, not the flaw: a NUL byte makes shell_exec() throw, and the page would be a bare 500.
+    // Input hygiene, not the flaw: a NUL byte makes exec() throw, and the page would be a bare 500.
     if (str_contains($host, "\0")) {
         return cmdi_network_page($req, null, CMDI_NETWORK_FAILED);
     }

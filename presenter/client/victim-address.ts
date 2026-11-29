@@ -100,6 +100,17 @@ export function acceptMessage(eventOrigin: string, data: unknown, ctx: FrameCont
   return null;
 }
 
+let currentOrigin: string | null = null;
+
+/**
+ * The origin of the page the Victim frame shows now: the origin of the last accepted
+ * `nordvik:location` (the target's or the collector's), or null before any, and again from the moment
+ * the frame's src changes until the new page reports. victim-fill.ts posts only to this origin.
+ */
+export function frameOrigin(): string | null {
+  return currentOrigin;
+}
+
 export function initVictimAddress(): void {
   const frame = document.querySelector<HTMLIFrameElement>("iframe[data-victim]");
   const bar = document.querySelector<HTMLElement>("[data-victim-address]");
@@ -116,6 +127,7 @@ export function initVictimAddress(): void {
   // A new src (the mode switch, a reset) shows the page being loaded until it reports in.
   const showSrc = () => {
     lastReported = null;
+    currentOrigin = null;
     bar.textContent = frame.src;
   };
   new MutationObserver(showSrc).observe(frame, { attributes: true, attributeFilter: ["src"] });
@@ -126,6 +138,7 @@ export function initVictimAddress(): void {
     if (!href) return;
     bar.textContent = href;
     lastReported = href;
+    currentOrigin = e.origin;
     reported = true;
   });
 
@@ -139,6 +152,7 @@ export function initVictimAddress(): void {
   };
   frame.addEventListener("load", () => {
     reported = false;
+    currentOrigin = null;
     ask();
     clearTimeout(timer);
     timer = window.setTimeout(() => {

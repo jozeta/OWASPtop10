@@ -14,6 +14,14 @@ test("frame.js is the shop's frame.js, byte for byte", () => {
   assert.equal(read("frame.js"), readFileSync(new URL("../../targets/shop/src/public/frame.js", import.meta.url), "utf8"));
 });
 
+test("frame.js is the same file in the shop, the portal, the intranet and the attacker pages", () => {
+  const copies = ["targets/shop/src/public/frame.js", "targets/portal/src/public/frame.js", "targets/intranet/www/static/frame.js", "attacker/pages/frame.js"].map((p) =>
+    readFileSync(new URL(`../../${p}`, import.meta.url), "utf8"),
+  );
+  for (const c of copies) assert.equal(c, copies[0]);
+  assert.match(copies[0]!, /nordvik:fill/);
+});
+
 test("every page the collector serves exists", () => {
   for (const name of [
     "csrf-einvoice.html",

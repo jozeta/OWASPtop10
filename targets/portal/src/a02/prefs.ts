@@ -82,15 +82,21 @@ export function greetingName(cipher: PrefsCipher, req: Request): string | undefi
  * spaces"), when the cookie is the signed-in user's and says `customer` or `admin`; else the session's.
  */
 export function roleFromPrefs(cipher: PrefsCipher): (req: Request, sessionRole: Role) => Role {
-  return (req, sessionRole) => {
+  const fromCookie = cookieRole(cipher);
+  return (req, sessionRole) => fromCookie(req) ?? sessionRole;
+}
+
+/** The `role` the signed-in user's own preferences cookie says (`customer` or `admin`, trimmed), or undefined. Never throws. */
+export function cookieRole(cipher: PrefsCipher): (req: Request) => Role | undefined {
+  return (req) => {
     try {
       const opened = openPrefs(cipher, req);
       const user = sessionUserOf(req);
-      if (!opened || !user || opened.fields.get("user") !== user.username) return sessionRole;
+      if (!opened || !user || opened.fields.get("user") !== user.username) return undefined;
       const role = (opened.fields.get("role") ?? "").trim();
-      return role === "customer" || role === "admin" ? role : sessionRole;
+      return role === "customer" || role === "admin" ? role : undefined;
     } catch {
-      return sessionRole;
+      return undefined;
     }
   };
 }

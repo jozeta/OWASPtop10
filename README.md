@@ -183,7 +183,7 @@ How the lessons work, and what is new for them:
   portal image is built. The CA's key is discarded with the build stage; the victim bot trusts the CA for a Wi-Fi run
   only, fetched from the portal before the run (a stand-in for a device's trust store). Never import that CA anywhere.
   The leaf lasts 397 days and a cached build keeps shipping it: when it has expired or ends within 7 days the portal logs
-  the reason, starts no :80 or :443 listener and answers `/healthz` with 503, until `docker compose build --no-cache portal`.
+  the reason, starts no :80 or :443 listener and answers `/healthz` with 503, until `docker compose build --no-cache portal`. Because the victim bot waits for a healthy portal, it will not start either until then.
 - **The hashing lessons start from A03's breach.** Their dump is A03's Vulnerable UNION search, mounted in all three
   modes, so it shows in the shop's results table; the A02 lesson is about what the stolen table is worth. The
   rows live in the schema `nordvik_a02`, filled at every shop start by each mode's own hash code.
@@ -473,7 +473,7 @@ Settings are environment variables, read by `docker compose`. Set them in your s
 | --- | --- | --- |
 | `PRESENTER_PORT` | `8080` | Host port of the presenter app (`http://127.0.0.1:8080`). |
 | `SHOP_PORT` | `8081` | Host port of the Nordvik shop (shown in the Victim pane). |
-| `PORTAL_PORT` | `8082` | Host port of the Nordvik customer portal. The victim bot and the attacker's pages use it too (they send Erik back to the portal on this port), so change it only through this setting. |
+| `PORTAL_PORT` | `8082` | Host port of the Nordvik customer portal. The victim bot and the attacker's pages use it too (they send Erik back to the portal on this port), so change it only through this setting. The A02 lessons' Fixed fences that POST to the portal send `Origin: http://127.0.0.1:8082`: with another port, change it in those fences (random-share-link, ecb-prefs-cookie). |
 | `INTRANET_PORT` | `8083` | Host port of the Nordvik intranet. The victim bot and the attacker's session-fixation pages use it too (they send Henrik back to the intranet on this port), so change it only through this setting. |
 | `TERMINAL_PORT` | `8090` | Host port of the attacker's web terminal (shown in the Attacker pane). |
 | `COLLECTOR_PORT` | `8091` | Host port of the attacker's collector (its Loot page: `http://127.0.0.1:8091`), where the XSS lessons' payloads send what they steal. Add `COLLECTOR_PORT=8091` to `.env.example` by hand. |

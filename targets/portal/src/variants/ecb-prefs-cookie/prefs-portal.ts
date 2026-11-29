@@ -6,11 +6,14 @@ import type { Request, Router } from "express";
 import { createPortal } from "../../account.ts";
 import type { Role } from "../../account.ts";
 import { readCookie } from "../../a02/http.ts";
-import { PREFS_COOKIE, cleanName, greetingName, prefsPage, roleFromPrefs } from "../../a02/prefs.ts";
+import { PREFS_COOKIE, cleanName, cookieRole, greetingName, prefsPage } from "../../a02/prefs.ts";
 import type { PrefsCipher } from "../../a02/prefs.ts";
 import { html, invoicesTable, portal } from "../../views.ts";
 import type { Invoice } from "../../views.ts";
 import type { PortalDeps } from "../index.ts";
+
+/** Where the back office role comes from: the session's, and the one the preferences cookie says (undefined when it says none). A mode file decides which wins. */
+export type RoleSource = (sessionRole: Role, cookieRole: Role | undefined) => Role;
 
 /** How a mode's cipher is named in the trace, and what the trace calls a cookie that does not open. */
 export interface CipherNotes {
@@ -40,10 +43,10 @@ function cookieNote(deps: PortalDeps, cipher: PrefsCipher, notes: CipherNotes, r
   return `prefs cookie: ${notes.label}, decrypted role=${role.slice(0, 20) || "(none)"}`;
 }
 
-/** A mode's portal for the lesson; `cipher` is the mode's, from its mode file. */
-export function prefsPortal(deps: PortalDeps, cipher: PrefsCipher, notes: CipherNotes): Router {
-  // Fixed decides on the session's role alone: the sealed cookie carries a name and a language, and a role in it is ignored.
-  const roleOf = deps.mode === "fixed" ? (_req: Request, sessionRole: Role): Role => sessionRole : roleFromPrefs(cipher);
+/** A mode's portal for the lesson; `cipher` and `roleSource` are the mode's, from its mode file. */
+export function prefsPortal(deps: PortalDeps, cipher: PrefsCipher, notes: CipherNotes, roleSource: RoleSource): Router {
+  const readCookieRole = cookieRole(cipher);
+  const roleOf = (req: Request, sessionRole: Role): Role => roleSource(sessionRole, readCookieRole(req));
   const p = createPortal(deps, {
     links: [
       { href: "/overview", label: "Overview" },

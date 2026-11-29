@@ -179,6 +179,12 @@ c.setAAD(AAD);
 d.setAuthTag(sealed.subarray(sealed.length - TAG_BYTES));
 ```
 
+and it decides the back office role on the session alone:
+
+```ts
+export const roleOf: RoleSource = (session) => session;
+```
+
 - **An authentication tag over every byte.** GCM computes a 16-byte tag over the ciphertext and the
   additional data. A flipped bit or a pasted block fails `final()`, and the
   portal answers with the default preferences, never an error page (no padding oracle either).
@@ -186,11 +192,11 @@ d.setAuthTag(sealed.subarray(sealed.length - TAG_BYTES));
   that is random at start and never leaves the process.
 - **The additional data names the scope** (`ecb-prefs-cookie/fixed`), so a cookie sealed for another
   purpose does not open here even where a key is shared (here each mode also has its own key).
-- **The role comes from the session, not the cookie.** The server already knows it from the sign-in, so the
+- **The role comes from the session, not the cookie** (the `roleOf` line above; Vulnerable and Naive return the cookie's role instead). The server already knows it from the sign-in, so the
   back office ignores any `role` in the cookie, even a validly sealed one. The cookie keeps the name and the
   language. Fixed does both: the tag catches tampering, and nothing on authority is read from what travels.
   Encrypt or sign what has to travel, and decide on authority from the server's own records. The portal
-  also refuses the Preferences POST without its own `Origin`, which is why the fence above sends one.
+  also refuses the Preferences POST without its own `Origin`, which is why the fence above sends one. The fence writes the portal's default address, `http://127.0.0.1:8082`: with another `PORTAL_PORT`, change the `Origin` in it.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

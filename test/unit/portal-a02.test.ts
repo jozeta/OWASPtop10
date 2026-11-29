@@ -1104,3 +1104,14 @@ test("ecb fixed: a tampered cookie at the back office is traced as failed authen
   await fetch(`${url}/backoffice`, { redirect: "manual", headers: { cookie: `${session}; nordvik_prefs=${b64(t)}` } });
   assert.ok(notes.some((n) => n.detail === "fixed: prefs cookie failed authentication → defaults"), JSON.stringify(notes));
 });
+
+test("ecb: each mode file says where the back-office role comes from: the cookie in Vulnerable and Naive, the session in Fixed", async () => {
+  const { roleOf: v } = await import("../../targets/portal/src/variants/ecb-prefs-cookie/vulnerable.ts");
+  const { roleOf: n } = await import("../../targets/portal/src/variants/ecb-prefs-cookie/naive.ts");
+  const { roleOf: f } = await import("../../targets/portal/src/variants/ecb-prefs-cookie/fixed.ts");
+  assert.equal(v("customer", "admin"), "admin");
+  assert.equal(n("customer", "admin"), "admin");
+  assert.equal(v("customer", undefined), "customer");
+  assert.equal(f("customer", "admin"), "customer");
+  assert.equal(f("admin", "customer"), "admin");
+});

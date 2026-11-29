@@ -340,7 +340,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   build stage of `targets/portal/Dockerfile`: the shipped image has only the leaf key (`0400`, owner `node`), the
   leaf and the CA certificate in `/opt/portal-tls/`; `GET /__tls/ca.crt` serves the public CA certificate. The stage
   is layer-cached, so a new CA needs `docker compose build --no-cache portal`; the leaf lasts 397 days, and at start the
-  portal checks its notAfter (`leafProblem`, `a02/tls.ts`): expired or under 7 days left, it logs the rebuild command, starts no TLS listener and `/healthz` answers 503. `*.pem` and `*.key` stay
+  portal checks its notAfter (`leafProblem`, `a02/tls.ts`): expired or under 7 days left, it logs the rebuild command, starts no TLS listener and `/healthz` answers 503, so the victim bot (`depends_on` portal healthy) does not start until `docker compose build --no-cache portal`. `*.pem` and `*.key` stay
   gitignored and a static test asserts `git ls-files` lists none. Requests through the gateway are never
   redirected to HTTPS: the Victim pane is the lab's own channel, not the hotel's network.
 - `control` (internal, `10.66.0.0/24`): presenter `10.66.0.10` and resetter `10.66.0.20:7000` only.

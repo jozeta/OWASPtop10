@@ -52,3 +52,10 @@ test("a superseded refusal is accepted, and its sentence is quiet: it does not s
   assert.doesNotMatch(fillReasonText("superseded"), /answer/);
   assert.equal(fillReasonText("superseded"), "Not typed: a newer request replaced it.");
 });
+
+test("guide.ts turns every fill refusal, superseded included, into a failed step with its sentence (never a silent end that could block Next)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../../presenter/client/guide.ts", import.meta.url), "utf8");
+  assert.match(src, /if \(!r\.ok\) return fail\(fillReasonText\(r\.reason\)\);/);
+  assert.doesNotMatch(src, /superseded"\s*\?\s*null/);
+});

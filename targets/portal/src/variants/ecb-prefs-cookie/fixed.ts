@@ -4,6 +4,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { PrefsCipher } from "../../a02/prefs.ts";
 import type { ModeFactory } from "../index.ts";
+import type { RoleSource } from "./prefs-portal.ts";
 import { prefsPortal } from "./prefs-portal.ts";
 
 // Random at every start, and it never leaves the process.
@@ -33,4 +34,7 @@ export const cipher: PrefsCipher = {
   },
 };
 
-export const fixed: ModeFactory = (deps) => prefsPortal(deps, cipher, { label: "AES-256-GCM", refused: "failed authentication" });
+// The back office decides on the session's role; a role in the cookie is ignored.
+export const roleOf: RoleSource = (session) => session;
+
+export const fixed: ModeFactory = (deps) => prefsPortal(deps, cipher, { label: "AES-256-GCM", refused: "failed authentication" }, roleOf);

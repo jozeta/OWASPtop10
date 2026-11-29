@@ -160,7 +160,7 @@ export const store: ShareStore = { key: sha256hex, source: "randomBytes(16)", tt
 - **The table keeps the token's SHA-256.** A copy of the table, a backup or a log of its queries opens no link.
   A plain hash is enough here, because the token itself is random; passwords are another matter.
 - **Links expire after 7 days.** The accountant needs the invoice this week, not forever.
-- **The token is never logged.** Vulnerable and Naive write each link to the trace so the lesson can show it; Fixed notes only that one was issued or opened, because a log that holds a live link is a copy of the secret. The portal also refuses this POST without its own `Origin`, which is why the Fixed fence sends one.
+- **The token is never logged.** Vulnerable and Naive write each link to the trace so the lesson can show it; Fixed notes only that one was issued or opened, because a log that holds a live link is a copy of the secret. The portal also refuses this POST without its own `Origin`, which is why the Fixed fence sends one. The fence writes the portal's default address, `http://127.0.0.1:8082`: with another `PORTAL_PORT`, change the `Origin` in it.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

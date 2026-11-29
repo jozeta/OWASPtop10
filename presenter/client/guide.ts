@@ -258,8 +258,8 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
       }
       const r = await result;
       if (gone()) return null;
-      // A newer fill replaced this one: that run speaks for itself, and this one ends quietly.
-      if (!r.ok) return r.reason === "superseded" ? null : fail(fillReasonText(r.reason));
+      // Every refusal, a superseded fill included (its sentence is quiet), is a failed step with its sentence: Next is never blocked.
+      if (!r.ok) return fail(fillReasonText(r.reason));
       if (s.submit !== undefined) await loaded;
       if (gone()) return null;
       continue;

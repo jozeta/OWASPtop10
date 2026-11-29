@@ -10,6 +10,12 @@ order: 10
 cwe: CWE-89
 severity: 5
 severity_reason: Signs in as the admin without a password
+guide-1-field: customer
+guide-2-field: secret
+guide-2-submit: default
+guide-5-field: customer
+guide-6-field: secret
+guide-6-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-auth-bypass
 ---
@@ -28,11 +34,16 @@ forms, search boxes, report filters, "sort by" parameters.
 
 ## Demo
 
-**1. Vulnerable.** In the Victim pane, type this as the username, anything as the password, and
-sign in:
+**1. Vulnerable.** In the Victim pane, type this as the username:
 
 ```victim
 admin' -- -
+```
+
+then `x` (any password) as the password, and sign in:
+
+```victim
+x
 ```
 
 The shop takes you straight into its **back office**: "Welcome back, admin", the revenue, the
@@ -55,10 +66,16 @@ curl -s -b ~/shop.jar http://shop:3000/v/sqli-auth-bypass/vulnerable/admin | gre
 
 **3. Naive fix.** Switch to *Naive fix* (press `2`) and try the first payload again: the shop now
 says your input contains forbidden characters. Someone added a blocklist for `--`. MySQL has
-another comment syntax, though:
+another comment syntax, though. Type it as the username:
 
 ```victim
 admin' #
+```
+
+and any password again, and sign in:
+
+```victim
+x
 ```
 
 You're in the back office again.

@@ -10,6 +10,12 @@ order: 180
 cwe: CWE-95
 severity: 5
 severity_reason: Runs any PHP code on the intranet server
+guide-1-field: expr
+guide-1-submit: default
+guide-2-field: expr
+guide-2-submit: default
+guide-4-field: expr
+guide-4-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html
 source: intranet/src/variants/cmdi-eval
 ---

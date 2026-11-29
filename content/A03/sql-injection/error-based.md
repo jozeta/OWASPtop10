@@ -10,6 +10,12 @@ order: 20
 cwe: CWE-89
 severity: 4
 severity_reason: Reads the database, one error message at a time
+guide-1-field: order
+guide-1-submit: default
+guide-2-field: order
+guide-2-submit: default
+guide-5-field: order
+guide-5-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-error-based
 ---

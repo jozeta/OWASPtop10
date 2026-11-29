@@ -10,6 +10,9 @@ order: 80
 cwe: CWE-598
 severity: 3
 severity_reason: A shared link carries one customer's session, and the account with it
+guide-2-field: customer
+guide-3-field: secret
+guide-3-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 source: portal/src/variants/session-id-in-url
 ---

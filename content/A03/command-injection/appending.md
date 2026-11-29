@@ -10,6 +10,16 @@ order: 160
 cwe: CWE-78
 severity: 5
 severity_reason: Runs any command on the intranet server
+guide-1-field: host
+guide-1-submit: default
+guide-2-field: host
+guide-2-submit: default
+guide-3-field: host
+guide-3-submit: default
+guide-4-field: host
+guide-4-submit: default
+guide-6-field: host
+guide-6-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
 source: intranet/src/variants/cmdi-append
 ---

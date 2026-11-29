@@ -10,6 +10,16 @@ order: 40
 cwe: CWE-204
 severity: 1
 severity_reason: Tells which usernames have an account
+guide-1-field: customer
+guide-2-field: secret
+guide-2-submit: default
+guide-3-field: customer
+guide-4-field: secret
+guide-4-submit: default
+guide-8-field: address
+guide-8-submit: default
+guide-9-field: address
+guide-9-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#authentication-and-error-messages
 source: portal/src/variants/user-enum-messages
 ---
@@ -39,10 +49,16 @@ and any password:
 x
 ```
 
-"No customer with that username." Now try a customer's username with the same password:
+"No customer with that username." Now try a customer's username:
 
 ```victim
 erik.lund
+```
+
+with the same password:
+
+```victim
+x
 ```
 
 "Wrong password for that customer." Two messages, two answers to the question "is this a customer?".
@@ -64,8 +80,13 @@ ffuf -s -w /opt/wordlists/a07-customers.txt -u http://portal:3000/v/user-enum-me
 ```
 
 Nothing: every name gets "Invalid username or password.". But the sign-in is not the only form that
-knows who is a customer. Open "Forgot your password?" in the Victim pane and ask for a code for a
-stranger:
+knows who is a customer. Open "Forgot your password?" in the Victim pane:
+
+```victim-link
+reset
+```
+
+and ask for a code for a stranger:
 
 ```victim
 nils.ek@nordvik.example

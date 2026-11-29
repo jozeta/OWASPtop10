@@ -10,6 +10,31 @@ order: 20
 cwe: CWE-918
 severity: 5
 severity_reason: Hands out the cloud role's credentials: a way into the whole cloud account
+guide-1-field: customer
+guide-2-field: secret
+guide-2-submit: default
+guide-3-field: logo
+guide-3-submit: default
+guide-4-field: logo
+guide-4-submit: default
+guide-8-field: customer
+guide-9-field: secret
+guide-9-submit: default
+guide-10-field: logo
+guide-10-submit: default
+guide-11-field: logo
+guide-11-submit: default
+guide-15-field: customer
+guide-16-field: secret
+guide-16-submit: default
+guide-17-field: logo
+guide-17-submit: default
+guide-18-field: logo
+guide-18-submit: default
+guide-19-field: logo
+guide-19-submit: default
+guide-20-field: logo
+guide-20-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-cloud-metadata
 ---
@@ -76,7 +101,20 @@ curl -s -b ~/vulnerable.jar http://portal:3000/v/ssrf-cloud-metadata/vulnerable/
 The role name and then the access key print. The trace strip shows the worker's `curl GET` of the
 metadata address.
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`). The developer refuses the metadata address.
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and sign in as Anna again: each mode has its own
+sign-in. Her username:
+
+```victim
+anna.berg
+```
+
+and her password:
+
+```victim
+midsommar-pole-7
+```
+
+The developer refuses the metadata address.
 Paste the credentials address again:
 
 ```victim
@@ -105,7 +143,20 @@ curl -s -b ~/naive.jar http://portal:3000/v/ssrf-cloud-metadata/naive/account/lo
 curl -s -b ~/naive.jar http://portal:3000/v/ssrf-cloud-metadata/naive/account/logo --data-urlencode logo=http://instance-data/latest/meta-data/iam/security-credentials/nordvik-fetch-worker | grep -o 'DEMO-ACCESS-KEY-NOT-REAL' | head -1
 ```
 
-**3. Fixed.** Switch to *Fixed* (press `3`). Every metadata address gets the same answer: the role
+**3. Fixed.** Switch to *Fixed* (press `3`) and sign in as Anna again: each mode has its own
+sign-in. Her username:
+
+```victim
+anna.berg
+```
+
+and her password:
+
+```victim
+midsommar-pole-7
+```
+
+Every metadata address gets the same answer: the role
 list, the credentials, and the second name:
 
 ```victim

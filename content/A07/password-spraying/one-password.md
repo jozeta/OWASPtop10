@@ -10,6 +10,9 @@ order: 30
 cwe: CWE-307
 severity: 4
 severity_reason: One common password opens several staff accounts
+guide-3-field: staff
+guide-4-field: secret
+guide-4-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
 source: intranet/src/variants/password-spraying
 ---

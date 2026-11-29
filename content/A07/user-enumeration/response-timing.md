@@ -10,6 +10,12 @@ order: 50
 cwe: CWE-208
 severity: 1
 severity_reason: Tells which usernames have an account, from response times
+guide-1-field: customer
+guide-2-field: secret
+guide-2-submit: default
+guide-3-field: customer
+guide-4-field: secret
+guide-4-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#authentication-and-error-messages
 source: portal/src/variants/user-enum-timing
 ---
@@ -39,10 +45,16 @@ and a wrong password:
 wrong-guess
 ```
 
-"Invalid username or password." Now the same password for a customer:
+"Invalid username or password." Now a customer's username:
 
 ```victim
 erik.lund
+```
+
+with the same password:
+
+```victim
+wrong-guess
 ```
 
 The same message, the same page. The browser shows nothing more, but the attacker box has a clock.

@@ -10,6 +10,9 @@ order: 50
 cwe: CWE-285
 severity: 4
 severity_reason: A customer downloads the export of every customer's details
+guide-1-field: customer
+guide-2-field: secret
+guide-2-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
 source: portal/src/variants/missing-function-check
 ---

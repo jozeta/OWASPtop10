@@ -10,6 +10,18 @@ order: 60
 cwe: CWE-89
 severity: 5
 severity_reason: Changes the admin's password and takes the account over
+guide-1-field: customer
+guide-2-field: address
+guide-3-field: secret
+guide-3-submit: default
+guide-8-field: customer
+guide-9-field: address
+guide-10-field: secret
+guide-10-submit: default
+guide-11-field: customer
+guide-12-field: address
+guide-13-field: secret
+guide-13-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-second-order
 ---
@@ -31,11 +43,22 @@ All three modes share the shop's users, so every step below uses its own hostile
 new password: each step proves itself, whatever the steps before it did. Repeating the demo? Press
 **Reset** (`R`) first: the names from the last run are still taken.
 
-**1. Vulnerable.** Open *Sign up* and register with this username, any email address and any
-password:
+**1. Vulnerable.** Open *Sign up* and register with this username:
 
 ```victim
 admin' -- -
+```
+
+any email address:
+
+```victim
+mallory@example.org
+```
+
+and any password, then sign up:
+
+```victim
+x
 ```
 
 The shop signs you in and shows your account: nothing odd has happened yet. Now open *Change
@@ -78,6 +101,16 @@ is false, so the `WHERE` still matches only the admin:
 admin' OR 'a'='b
 ```
 
+with any email address and password again:
+
+```victim
+mallory@example.org
+```
+
+```victim
+x
+```
+
 Register with it, change the password to `taken-over-naive`, sign out and sign in as `admin` with
 `taken-over-naive`: the back office again.
 
@@ -86,6 +119,14 @@ Register with it, change the password to `taken-over-naive`, sign out and sign i
 
 ```victim
 admin' -- -4
+```
+
+```victim
+mallory@example.org
+```
+
+```victim
+taken-over-fixed
 ```
 
 The hostile name is stored and "Your password has been changed", but signing in as `admin` with

@@ -10,6 +10,9 @@ order: 60
 cwe: CWE-384
 severity: 3
 severity_reason: Takes over one staff member's session after they sign in
+guide-2-field: staff
+guide-3-field: secret
+guide-3-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 source: intranet/src/variants/session-fixation
 ---

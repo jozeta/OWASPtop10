@@ -10,6 +10,31 @@ order: 70
 cwe: CWE-918
 severity: 4
 severity_reason: Reads the fetch worker's own files
+guide-1-field: customer
+guide-2-field: secret
+guide-2-submit: default
+guide-3-field: logo
+guide-3-submit: default
+guide-4-field: logo
+guide-4-submit: default
+guide-8-field: customer
+guide-9-field: secret
+guide-9-submit: default
+guide-10-field: logo
+guide-10-submit: default
+guide-11-field: logo
+guide-11-submit: default
+guide-15-field: customer
+guide-16-field: secret
+guide-16-submit: default
+guide-17-field: logo
+guide-17-submit: default
+guide-18-field: logo
+guide-18-submit: default
+guide-19-field: logo
+guide-19-submit: default
+guide-20-field: logo
+guide-20-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-file-read
 ---
@@ -75,7 +100,20 @@ curl -s -b ~/vulnerable.jar http://portal:3000/v/ssrf-file-read/vulnerable/accou
 
 The passwd line and then the key print. The trace strip shows the worker's `curl GET file:///…`.
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`). The developer's check: a logo has to be a PNG,
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and sign in as Anna again: each mode has its own
+sign-in. Her username:
+
+```victim
+anna.berg
+```
+
+and her password:
+
+```victim
+midsommar-pole-7
+```
+
+The developer's check: a logo has to be a PNG,
 JPEG or GIF file, so the link has to end in one of those extensions. Paste the environment again:
 
 ```victim
@@ -107,7 +145,20 @@ curl -s -b ~/naive.jar http://portal:3000/v/ssrf-file-read/naive/account/logo --
 curl -s -b ~/naive.jar http://portal:3000/v/ssrf-file-read/naive/account/logo --data-urlencode 'logo=file:///proc/self/environ#.png' | grep -o 'LEDGERLY_API_KEY=DEMO-LEDGERLY-API-KEY-NOT-REAL' | head -1
 ```
 
-**3. Fixed.** Switch to *Fixed* (press `3`). The file links, in lower and upper case, and the
+**3. Fixed.** Switch to *Fixed* (press `3`) and sign in as Anna again: each mode has its own
+sign-in. Her username:
+
+```victim
+anna.berg
+```
+
+and her password:
+
+```victim
+midsommar-pole-7
+```
+
+The file links, in lower and upper case, and the
 fragment trick all get the same answer:
 
 ```victim

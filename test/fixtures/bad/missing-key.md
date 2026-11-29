@@ -6,6 +6,7 @@ title: Logging in without a password
 target: shop
 entry: /login
 modes: vulnerable, naive, fixed
+guide-1-field: customer
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-auth-bypass
 ---

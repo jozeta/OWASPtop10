@@ -72,7 +72,7 @@ beforeEach(resetA07Portal);
 afterEach(() => closeTraceCursors());
 
 test("the lesson's fences: the two usernames and the password in the Victim pane, the brief's curl loops", async () => {
-  assert.deepEqual(await demoFences(LESSON, "victim"), ["nils.ek", "wrong-guess", "erik.lund"]);
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["nils.ek", "wrong-guess", "erik.lund", "wrong-guess"]);
   assert.deepEqual(await demoFences(LESSON), [loop("vulnerable"), loop("naive"), average("naive"), loop("fixed"), average("fixed")]);
 });
 

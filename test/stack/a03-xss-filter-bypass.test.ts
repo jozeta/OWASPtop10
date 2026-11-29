@@ -13,7 +13,7 @@ const REFUSED = "Your message contains HTML we don&#39;t allow.";
 const card = (mode: string, note: string, extra: Record<string, string> = {}) => getQuery(`${base(mode)}/giftcard`, { to: "Anna", amount: "500", note, ...extra });
 
 test("the lesson's fences are the payloads the tests use", async () => {
-  assert.deepEqual(await demoFences("A03/xss/filter-bypass.md", "victim"), [SCRIPT, IMG, SVG]);
+  assert.deepEqual(await demoFences("A03/xss/filter-bypass.md", "victim"), ["Anna", SCRIPT, "Anna", IMG, "Anna", SVG]);
   assert.equal(
     (await demoFences("A03/xss/filter-bypass.md"))[0],
     `curl -s -G http://shop:3000/v/xss-filter-bypass/naive/giftcard -d to=Anna -d amount=500 --data-urlencode "note=<svg/onload=\\"${MOVED}\\">" | grep -o '<svg[^>]*>'`,

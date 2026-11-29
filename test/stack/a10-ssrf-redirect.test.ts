@@ -86,7 +86,7 @@ async function redisGet(key: string): Promise<string> {
 
 test("the lesson's victim fences are Anna's sign-in, then the links the Demo pastes", async () => {
   const v = await demoFences(LESSON, "victim");
-  assert.deepEqual(v, ["anna.berg", "midsommar-pole-7", CREDS, CREDS, VIA_OUT, VIA_OUT, VIA_OUT_LEDGERLY]);
+  assert.deepEqual(v, ["anna.berg", "midsommar-pole-7", CREDS, "anna.berg", "midsommar-pole-7", CREDS, VIA_OUT, "anna.berg", "midsommar-pole-7", VIA_OUT, VIA_OUT_LEDGERLY]);
 });
 
 test("vulnerable: the preview shows the instance's access keys", async () => {

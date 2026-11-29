@@ -67,8 +67,10 @@ test("loadCatalog returns all ten categories; only A03 is live", async () => {
   assert.deepEqual(cat.filter((c) => c.live).map((c) => c.id), ["A03"]);
 });
 
-const lesson = (modes: string, body: string) =>
-  `---\nid: x\ncategory: A03\nvulnerability: v\ntitle: t\ntarget: shop\nentry: /login\nmodes: ${modes}\ncwe: CWE-89\nseverity: 3\nseverity_reason: One other customer's data\ncheatsheet: https://example.org\nsource: shop/src/variants/x\n---\n${body}`;
+const lesson = (modes: string, body: string, extra = "") =>
+  `---\nid: x\ncategory: A03\nvulnerability: v\ntitle: t\ntarget: shop\nentry: /login\nmodes: ${modes}\ncwe: CWE-89\nseverity: 3\nseverity_reason: One other customer's data\ncheatsheet: https://example.org\nsource: shop/src/variants/x\n${extra}---\n${body}`;
+/** Every victim step names the field the guided presentation types into (presenter/src/content/guide.ts). */
+const F1 = "guide-1-field: customer\n";
 const FIVE = "## What\n\n## Demo\n\n## Why\n\n## Fix\n\n## Recap\n";
 
 // CR6: the app opens on vulnerable and the Fix step diffs vulnerable against fixed.
@@ -126,7 +128,7 @@ test("fences indented by up to three spaces hide ## lines and carry commands", (
     "## Fix",
     "## Recap",
   ].join("\n");
-  const v = parseVariant(lesson("vulnerable, naive, fixed", body), "f.md");
+  const v = parseVariant(lesson("vulnerable, naive, fixed", body, F1), "f.md");
   assert.deepEqual(v.steps.map((s) => s.name), ["What", "Demo", "Why", "Fix", "Recap"]);
   assert.deepEqual(v.steps[1]!.commands, [
     { where: "victim", text: "admin' -- -" },
@@ -145,7 +147,7 @@ test("an attacker-terminal command must be one line; other targets may span line
       fence,
     );
   }
-  assert.equal(parseVariant(lesson("vulnerable, fixed", demo("```victim\na\nb\n```")), "v.md").steps[1]!.commands[0]!.text, "a\nb");
+  assert.equal(parseVariant(lesson("vulnerable, fixed", demo("```victim\na\nb\n```"), F1), "v.md").steps[1]!.commands[0]!.text, "a\nb");
 });
 
 test("an attacker-terminal command must pass Send's check: not empty, no control characters, not too long", () => {
@@ -161,12 +163,13 @@ test("an attacker-terminal command must pass Send's check: not empty, no control
 
 test("a fence closes only with the same character, at least as long, and nothing after it", () => {
   const body = ["## What", "## Demo", "```victim", "a", "~~~", "``", "b", "``` x", "```", "## Why", "## Fix", "## Recap"].join("\n");
-  const v = parseVariant(lesson("vulnerable, fixed", body), "g.md");
+  const v = parseVariant(lesson("vulnerable, fixed", body, F1), "g.md");
   assert.deepEqual(v.steps[1]!.commands, [{ where: "victim", text: "a\n~~~\n``\nb\n``` x" }]);
 });
 
 const demoWith = (fence: string) => ["## What", "## Demo", fence, "## Why", "## Fix", "## Recap"].join("\n");
-const parseDemo = (fence: string, vars?: { collector: string }) => parseVariant(lesson("vulnerable, fixed", demoWith(fence)), "x.md", vars);
+// The demos here have at most one victim fence, always the first command.
+const parseDemo = (fence: string, vars?: { collector: string }) => parseVariant(lesson("vulnerable, fixed", demoWith(fence), fence.includes("```victim\n") ? F1 : ""), "x.md", vars);
 const contentError = (re: RegExp) => (e: unknown) => e instanceof ContentError && re.test(e.message) && e.message.includes("x.md");
 
 test("victim-bot and victim-link fences are commands, checked when the lesson is parsed", () => {

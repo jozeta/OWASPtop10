@@ -8,10 +8,13 @@ import type { TerminalCase } from "./victim-cases.ts";
 // The portal's pages (preview card, logo, webhook answer, import thanks) are the same in every lesson.
 const CASES: TerminalCase[] = [];
 
+/** A lesson's victim fences with the sign-in only once: Naive and Fixed repeat Anna's sign-in (each mode has its own). */
+const signInOnce = (f: string[]): string[] => [f[0]!, f[1]!, ...f.slice(2).filter((x) => x !== f[0] && x !== f[1])];
+
 // ssrf-link-preview: Anna signs in, pastes the lesson's link into a message and the preview card (or the
 // refusal) is the real portal page. Vulnerable previews Nordvik Ops, Naive refuses .internal and previews it
 // through the trailing dot, Fixed refuses both and previews the Fjallgear thread.
-const PREVIEW = await demoFences("A10/internal-services/link-preview.md", "victim");
+const PREVIEW = signInOnce(await demoFences("A10/internal-services/link-preview.md", "victim"));
 const [PREVIEW_USER, PREVIEW_SECRET, OPS, OPS_CUSTOMERS, , OPS_DOT, , THREAD] = PREVIEW;
 const MESSAGES = { selector: "h1", text: /Message customer service/ };
 const previewCase = (mode: "vulnerable" | "naive" | "fixed", name: string, link: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
@@ -40,7 +43,7 @@ CASES.push(
 // ssrf-cloud-metadata: Anna signs in, imports the lesson's address on the Company logo page and the real
 // page answers: the role name and the keys in the not-an-image box (Vulnerable, and Naive through
 // instance-data), the refusals, and the saved Ledgerly logo.
-const META = await demoFences("A10/cloud-metadata/logo-import.md", "victim");
+const META = signInOnce(await demoFences("A10/cloud-metadata/logo-import.md", "victim"));
 const [META_USER, META_SECRET, ROLES, CREDS, , META_NAME, , , , LEDGERLY] = META;
 const LOGO_PAGE = { selector: "h1", text: /Company logo/ };
 const logoCase = (mode: "vulnerable" | "naive" | "fixed", name: string, logo: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
@@ -69,7 +72,7 @@ CASES.push(
 // ssrf-port-scan: Anna signs in, sends the lesson's endpoint as a test event and the real page answers:
 // the status and address (or curl's error) on Vulnerable, one failure text on Naive, the one refusal on
 // Fixed, and the delivery to the registered Ledgerly hook.
-const SCAN = await demoFences("A10/port-scanning/webhook-test.md", "victim");
+const SCAN = signInOnce(await demoFences("A10/port-scanning/webhook-test.md", "victim"));
 const [SCAN_USER, SCAN_SECRET, SCAN_OPS, SCAN_CLOSED, , SCAN_REDIS, , , , SCAN_HOOK] = SCAN;
 const WEBHOOK_PAGE = { selector: "h1", text: /Send a test event/ };
 const scanCase = (mode: "vulnerable" | "naive" | "fixed", name: string, endpoint: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
@@ -95,7 +98,7 @@ CASES.push(
 
 // ssrf-blind-callback: Anna signs in and imports the lesson's link on Import invoice; the real page answers
 // "Thanks" on Vulnerable and on Naive's user@host link, and the refusals on Naive's plain link and on Fixed.
-const BLIND = await demoFences("A10/blind-ssrf/invoice-import.md", "victim");
+const BLIND = signInOnce(await demoFences("A10/blind-ssrf/invoice-import.md", "victim"));
 const [BLIND_USER, BLIND_SECRET, BLIND_VULN, BLIND_NAIVE, BLIND_NAIVE_AT, BLIND_FIXED, BLIND_FIXED_AT, BLIND_LEDGERLY] = BLIND;
 const IMPORT_PAGE = { selector: "h1", text: /Import a supplier invoice/ };
 const importCase = (mode: "vulnerable" | "naive" | "fixed", name: string, source: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
@@ -123,7 +126,7 @@ CASES.push(
 // ssrf-ip-encoding: Anna signs in and pastes the lesson's link into a message; the card shows the worker's
 // own status page (its name and the Ledgerly key) on Vulnerable and, through the decimal address, on Naive;
 // Naive refuses the dotted address and Fixed refuses the decimal one.
-const ENC = await demoFences("A10/filter-bypass/ip-encoding.md", "victim");
+const ENC = signInOnce(await demoFences("A10/filter-bypass/ip-encoding.md", "victim"));
 const [ENC_USER, ENC_SECRET, ENC_DIRECT, ENC_NAIVE_DIRECT, ENC_DECIMAL, ENC_HEX, ENC_OCTAL, ENC_FIXED_DECIMAL, ENC_THREAD] = ENC;
 const encodingCase = (mode: "vulnerable" | "naive" | "fixed", name: string, link: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
   variant: "ssrf-ip-encoding",
@@ -150,7 +153,7 @@ CASES.push(
 // ssrf-redirect: Anna pastes the metadata link, then the forum's redirector with the same address after url=.
 // The card shows the access keys on Vulnerable and, through the redirect, on Naive; Naive refuses the direct
 // link; Fixed refuses the redirect with its own text and still previews a redirect to an allowed site.
-const REDIR = await demoFences("A10/filter-bypass/open-redirect.md", "victim");
+const REDIR = signInOnce(await demoFences("A10/filter-bypass/open-redirect.md", "victim"));
 const [REDIR_USER, REDIR_SECRET, REDIR_VULN, REDIR_NAIVE_DIRECT, REDIR_NAIVE_OUT, REDIR_FIXED_OUT, REDIR_FIXED_LEDGERLY] = REDIR;
 const redirectCase = (mode: "vulnerable" | "naive" | "fixed", name: string, link: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
   variant: "ssrf-redirect",
@@ -175,7 +178,7 @@ CASES.push(
 // ssrf-file-read: Anna signs in and imports a file: link on the Company logo page; the real page shows the
 // worker's account list or environment (Vulnerable, and Naive through "#.png"), the extension refusal,
 // the allowlist refusal and the saved Fjallgear logo.
-const FILE = await demoFences("A10/local-files/file-scheme.md", "victim");
+const FILE = signInOnce(await demoFences("A10/local-files/file-scheme.md", "victim"));
 const [FILE_USER, FILE_SECRET, FILE_PASSWD, FILE_ENVIRON, , FILE_ENVIRON_PNG, , , FILE_UPPER, FILE_LOGO] = FILE;
 const fileCase = (mode: "vulnerable" | "naive" | "fixed", name: string, logo: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
   variant: "ssrf-file-read",
@@ -200,7 +203,7 @@ CASES.push(
 
 // ssrf-gopher-redis: Anna signs in and sends the lesson's gopher:// endpoints as test events; the real page
 // shows Redis's reply, and the portal's own sign-in page then shows (or, on Fixed, does not get) the notice.
-const GOPHER = await demoFences("A10/protocol-smuggling/gopher-redis.md", "victim");
+const GOPHER = signInOnce(await demoFences("A10/protocol-smuggling/gopher-redis.md", "victim"));
 const [GOPHER_USER, GOPHER_SECRET, GOPHER_SCAN, GOPHER_GET, GOPHER_SET, GOPHER_NAIVE_GET, GOPHER_NAIVE_UPPER, GOPHER_NAIVE_SET, , GOPHER_FIXED_SET, GOPHER_HOOK] = GOPHER;
 const GOPHER_MARKUP = "gopher://cache.nordvik.internal:6379/_SET%20notice%3Assrf-gopher-redis%2Fvulnerable%20%22%3Cb%3Ebold%3C%2Fb%3E%22%0D%0AQUIT%0D%0A";
 const gopherCase = (mode: "vulnerable" | "naive" | "fixed", name: string, endpoint: string, shows: { selector: string; text: RegExp }, then?: { selector: string; text: RegExp }): TerminalCase => ({

@@ -10,6 +10,27 @@ order: 40
 cwe: CWE-918
 severity: 4
 severity_reason: Sends the partner API key to the attacker's server
+guide-1-field: customer
+guide-2-field: secret
+guide-2-submit: default
+guide-3-field: source
+guide-3-submit: default
+guide-7-field: customer
+guide-8-field: secret
+guide-8-submit: default
+guide-9-field: source
+guide-9-submit: default
+guide-12-field: source
+guide-12-submit: default
+guide-15-field: customer
+guide-16-field: secret
+guide-16-submit: default
+guide-17-field: source
+guide-17-submit: default
+guide-18-field: source
+guide-18-submit: default
+guide-23-field: source
+guide-23-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-blind-callback
 ---
@@ -73,7 +94,20 @@ The line comes from `198.51.100.10`, the worker's address on the stand-in intern
 attacker reads (and in a real account changes) Nordvik's books. The collector's page at
 `http://{{collector}}/` shows the same line.
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`). The developer insists that a link must start with
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and sign in as Anna again: each mode has its own
+sign-in. Her username:
+
+```victim
+anna.berg
+```
+
+and her password:
+
+```victim
+midsommar-pole-7
+```
+
+The developer insists that a link must start with
 Ledgerly's invoice address. The same link to the collector:
 
 ```victim
@@ -110,7 +144,20 @@ sleep 2; grep oob/naive ~/collector.log
 A line for each `user@host` import (the Victim paste and this curl), from the worker, with the key
 again: the plain link was refused and never arrived.
 
-**3. Fixed.** Switch to *Fixed* (press `3`). Both links are refused at once, the plain one and the one
+**3. Fixed.** Switch to *Fixed* (press `3`) and sign in as Anna again: each mode has its own
+sign-in. Her username:
+
+```victim
+anna.berg
+```
+
+and her password:
+
+```victim
+midsommar-pole-7
+```
+
+Both links are refused at once, the plain one and the one
 with the `@`:
 
 ```victim

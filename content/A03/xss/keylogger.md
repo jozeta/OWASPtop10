@@ -10,6 +10,7 @@ order: 140
 cwe: CWE-79
 severity: 3
 severity_reason: Records one victim's password as they type it
+guide-1-field: customer
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-keylogger
 ---

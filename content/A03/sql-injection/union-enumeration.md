@@ -10,6 +10,24 @@ order: 30
 cwe: CWE-89
 severity: 4
 severity_reason: Dumps the whole database through the search page
+guide-1-field: q
+guide-1-submit: default
+guide-2-field: q
+guide-2-submit: default
+guide-3-field: q
+guide-3-submit: default
+guide-4-field: q
+guide-4-submit: default
+guide-5-field: q
+guide-5-submit: default
+guide-6-field: q
+guide-6-submit: default
+guide-7-field: q
+guide-7-submit: default
+guide-9-field: q
+guide-9-submit: default
+guide-10-field: q
+guide-10-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-union-enumeration
 ---

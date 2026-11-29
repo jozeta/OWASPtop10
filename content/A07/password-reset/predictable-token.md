@@ -10,6 +10,8 @@ order: 90
 cwe: CWE-640
 severity: 5
 severity_reason: Builds a valid reset link and takes over any customer's account
+guide-1-field: customer
+guide-1-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
 source: portal/src/variants/predictable-reset-token
 ---

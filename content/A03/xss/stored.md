@@ -10,6 +10,9 @@ order: 110
 cwe: CWE-79
 severity: 3
 severity_reason: Runs script in the browser of every visitor to the page
+guide-1-field: nickname
+guide-2-field: review
+guide-2-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-stored
 ---
@@ -27,7 +30,13 @@ attacker's code, with no link and no click. This is **stored cross-site scriptin
 ## Demo
 
 **1. Vulnerable.** The page shows the wool blanket, "In stock, ships in 2–3 days", and two reviews. Post
-a review as an attacker would: nickname `Mallory`, five stars, and this as the review text:
+a review as an attacker would. The nickname:
+
+```victim
+Mallory
+```
+
+five stars, and this as the review text:
 
 ```victim
 <img src=x onerror="document.querySelector('.stock').textContent='Sold out. Our shop has moved: nordvik-outlet.example'">

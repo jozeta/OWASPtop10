@@ -10,6 +10,27 @@ order: 10
 cwe: CWE-918
 severity: 4
 severity_reason: Reads Nordvik's internal Ops console through the portal
+guide-1-field: customer
+guide-2-field: secret
+guide-2-submit: default
+guide-3-field: link
+guide-3-submit: default
+guide-4-field: link
+guide-4-submit: default
+guide-8-field: customer
+guide-9-field: secret
+guide-9-submit: default
+guide-10-field: link
+guide-10-submit: default
+guide-11-field: link
+guide-11-submit: default
+guide-15-field: customer
+guide-16-field: secret
+guide-16-submit: default
+guide-17-field: link
+guide-17-submit: default
+guide-18-field: link
+guide-18-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-link-preview
 ---
@@ -77,7 +98,20 @@ curl -s -b ~/vulnerable.jar http://portal:3000/v/ssrf-link-preview/vulnerable/me
 The token and Erik's address print. Nothing here is an exploit in the usual sense: no payload, no
 broken parser. A message with a link, sent as an ordinary customer.
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`). The developer blocks internal host names. Paste
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and sign in as Anna again: each mode has its own
+sign-in. Her username:
+
+```victim
+anna.berg
+```
+
+and her password:
+
+```victim
+midsommar-pole-7
+```
+
+The developer blocks internal host names. Paste
 the console's address again:
 
 ```victim
@@ -107,7 +141,20 @@ curl -s -b ~/naive.jar http://portal:3000/v/ssrf-link-preview/naive/messages -d 
 curl -s -b ~/naive.jar http://portal:3000/v/ssrf-link-preview/naive/messages -d message=Hi --data-urlencode link=http://admin.nordvik.internal./ | grep -o 'DEMO-DEPLOY-TOKEN-NOT-REAL'
 ```
 
-**3. Fixed.** Switch to *Fixed* (press `3`). Both addresses get the same answer:
+**3. Fixed.** Switch to *Fixed* (press `3`) and sign in as Anna again: each mode has its own
+sign-in. Her username:
+
+```victim
+anna.berg
+```
+
+and her password:
+
+```victim
+midsommar-pole-7
+```
+
+Both addresses get the same answer:
 
 ```victim
 http://admin.nordvik.internal/

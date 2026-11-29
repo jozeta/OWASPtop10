@@ -10,6 +10,31 @@ order: 30
 cwe: CWE-918
 severity: 2
 severity_reason: Maps the internal network's services: reconnaissance only, and noisy
+guide-1-field: customer
+guide-2-field: secret
+guide-2-submit: default
+guide-3-field: endpoint
+guide-3-submit: default
+guide-4-field: endpoint
+guide-4-submit: default
+guide-5-field: endpoint
+guide-5-submit: default
+guide-6-field: endpoint
+guide-6-submit: default
+guide-11-field: customer
+guide-12-field: secret
+guide-12-submit: default
+guide-13-field: endpoint
+guide-13-submit: default
+guide-14-field: endpoint
+guide-14-submit: default
+guide-20-field: customer
+guide-21-field: secret
+guide-21-submit: default
+guide-22-field: endpoint
+guide-22-submit: default
+guide-23-field: endpoint
+guide-23-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-port-scan
 ---
@@ -110,7 +135,20 @@ listens on none of the twelve ports: the portal serves only on its customer-faci
 this side there is nothing to find. The attacker now knows which internal services exist and where to
 send the next request.
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`). The developer stops showing curl's error text
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and sign in as Anna again: each mode has its own
+sign-in. Her username:
+
+```victim
+anna.berg
+```
+
+and her password:
+
+```victim
+midsommar-pole-7
+```
+
+The developer stops showing curl's error text
 and the address. Run two of the same addresses (the first is Ops, the second a closed port):
 
 ```victim
@@ -159,7 +197,20 @@ ffuf -s -w ~/live.txt:HOST -w /opt/wordlists/a10-ports.txt:PORT -mode clusterbom
 speak HTTP, is hidden by this fix, but the attacker knows the rest of the network now, and Redis is
 one `gopher://` lesson away.
 
-**3. Fixed.** Switch to *Fixed* (press `3`). Ops, by its internal name:
+**3. Fixed.** Switch to *Fixed* (press `3`) and sign in as Anna again: each mode has its own
+sign-in. Her username:
+
+```victim
+anna.berg
+```
+
+and her password:
+
+```victim
+midsommar-pole-7
+```
+
+Ops, by its internal name:
 
 ```victim
 http://admin.nordvik.internal/

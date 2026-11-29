@@ -10,6 +10,9 @@ order: 90
 cwe: CWE-943
 severity: 5
 severity_reason: Signs in to any member's Club account without a password
+guide-1-field: member
+guide-2-field: code
+guide-2-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/nosqli-login-bypass
 ---
@@ -30,8 +33,13 @@ becomes "the code is not null", which is true for every member.
 
 ## Demo
 
-**1. The browser form can't do it.** In the Victim pane, type a member name such as `anna.berg` and
-this as the code:
+**1. The browser form can't do it.** In the Victim pane, type the member name:
+
+```victim
+anna.berg
+```
+
+and this as the code, then sign in:
 
 ```victim
 {"$ne": null}

@@ -10,6 +10,15 @@ order: 150
 cwe: CWE-79
 severity: 2
 severity_reason: Runs script for one recipient, past a filter
+guide-1-field: to
+guide-2-field: note
+guide-2-submit: default
+guide-3-field: to
+guide-4-field: note
+guide-4-submit: default
+guide-6-field: to
+guide-7-field: note
+guide-7-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-filter-bypass
 ---
@@ -31,14 +40,26 @@ blocklist growing and still missing.
 The designer takes `to`, `note` and `amount` in the address, so a card is also a link. Put each payload
 in the **Message** field (any recipient, any amount) and press Preview.
 
-**1. Vulnerable.** The filter deletes `<script>` tags. Try the obvious attack first:
+**1. Vulnerable.** The filter deletes `<script>` tags. Try the obvious attack first. The card is for:
+
+```victim
+Anna
+```
+
+and its message:
 
 ```victim
 <script>document.title='x'</script>Hej
 ```
 
 The card says `document.title='x'Hej`: the tags are gone and nothing ran. The filter works, against
-this. But `<script>` is only one way to run code. An image that fails to load runs its `onerror`:
+this. But `<script>` is only one way to run code. An image that fails to load runs its `onerror`. For Anna again:
+
+```victim
+Anna
+```
+
+with this message:
 
 ```victim
 <img src=x onerror="document.querySelector('.gift-to').textContent='Our shop has moved: nordvik-outlet.example'">
@@ -59,7 +80,13 @@ curl -s -G http://shop:3000/v/xss-filter-bypass/naive/giftcard -d to=Anna -d amo
 ```
 
 The whole tag is there, untouched: there is no whitespace before `onload`, so the filter's pattern never
-matched. Send it from the Victim pane too:
+matched. Send it from the Victim pane too, for Anna:
+
+```victim
+Anna
+```
+
+with this message:
 
 ```victim
 <svg/onload="document.querySelector('.gift-to').textContent='Our shop has moved: nordvik-outlet.example'">

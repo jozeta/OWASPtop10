@@ -65,7 +65,7 @@ async function run(line: string): Promise<string[]> {
 }
 
 test("the lesson's victim fences are Anna's sign-in, then each part's two links and the real invoice", async () => {
-  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", oob("vulnerable"), oob("naive"), atLink("naive"), oob("fixed"), atLink("fixed"), LEDGERLY]);
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", oob("vulnerable"), "anna.berg", "midsommar-pole-7", oob("naive"), atLink("naive"), "anna.berg", "midsommar-pole-7", oob("fixed"), atLink("fixed"), LEDGERLY]);
 });
 
 test("vulnerable: the import answers thanks at once, shows nothing of the fetch, and the collector gets the request with the API key", async () => {

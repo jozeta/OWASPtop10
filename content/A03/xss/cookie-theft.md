@@ -10,6 +10,12 @@ order: 130
 cwe: CWE-79
 severity: 5
 severity_reason: Steals the admin's session and takes the back office over
+guide-1-field: message
+guide-1-submit: default
+guide-6-field: message
+guide-6-submit: default
+guide-9-field: message
+guide-9-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-cookie-theft
 ---

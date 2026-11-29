@@ -152,6 +152,8 @@ export function guideSteps(variant: Variant, file: string): GuideStep[] {
     }
     if (meta.submit !== undefined && meta.field === undefined) throw new ContentError(file, `guide-${n}-submit needs guide-${n}-field`);
     if (f.where === "victim" && demo.commands[i]!.text.length > FILL_MAX) throw new ContentError(file, `step ${n}: a victim fence is longer than ${FILL_MAX} characters`);
+    // The guide types a victim step into the page: it has to know which field.
+    if (f.where === "victim" && meta.field === undefined) throw new ContentError(file, `guide-${n}-field: a victim step must name the field it types into`);
     const caption = meta.caption !== undefined ? shortCaption(meta.caption) : f.prose !== null ? shortCaption(f.prose) : DEFAULT_CAPTION[f.where];
     const captionFrom = meta.caption !== undefined ? "front-matter" : f.prose !== null ? "prose" : "default";
     return {

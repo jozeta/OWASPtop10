@@ -63,7 +63,7 @@ async function runFences(lines: string[]): Promise<string[]> {
 
 test("the lesson's victim fences are Anna's sign-in, then the links the Demo pastes", async () => {
   const v = await demoFences(LESSON, "victim");
-  assert.deepEqual(v, ["anna.berg", "midsommar-pole-7", OPS, OPS_CUSTOMERS, OPS, OPS_DOT, OPS, THREAD]);
+  assert.deepEqual(v, ["anna.berg", "midsommar-pole-7", OPS, OPS_CUSTOMERS, "anna.berg", "midsommar-pole-7", OPS, OPS_DOT, "anna.berg", "midsommar-pole-7", OPS, THREAD]);
 });
 
 test("vulnerable: the preview shows Nordvik Ops and its deploy token", async () => {

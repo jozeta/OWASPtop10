@@ -10,6 +10,18 @@ order: 40
 cwe: CWE-89
 severity: 4
 severity_reason: Reads the whole database one bit at a time; slow but complete
+guide-1-field: customer
+guide-1-submit: default
+guide-2-field: customer
+guide-2-submit: default
+guide-3-field: customer
+guide-3-submit: default
+guide-4-field: customer
+guide-4-submit: default
+guide-6-field: customer
+guide-6-submit: default
+guide-7-field: customer
+guide-7-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-boolean-blind
 ---

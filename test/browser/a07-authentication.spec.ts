@@ -33,7 +33,7 @@ const MATTIAS_IN = { selector: ".who", text: /mattias\.holmgren/ };
 // pane: the sign-in's two messages (Vulnerable), the reset's "No customer uses" (Naive), and the
 // neutral answer for a stranger and a customer alike (Fixed).
 const ENUM = await demoFences("A07/user-enumeration/error-messages.md");
-const [ENUM_STRANGER, ENUM_SECRET, ENUM_CUSTOMER, ENUM_STRANGER_ADDRESS, ENUM_CUSTOMER_ADDRESS] = await demoFences("A07/user-enumeration/error-messages.md", "victim");
+const [ENUM_STRANGER, ENUM_SECRET, ENUM_CUSTOMER, , ENUM_STRANGER_ADDRESS, ENUM_CUSTOMER_ADDRESS] = await demoFences("A07/user-enumeration/error-messages.md", "victim");
 const enumSignIn = (customer: string, shows: Shows): Step => ({ fill: { customer, secret: ENUM_SECRET! }, submit: "button[type=submit]", shows });
 const enumAskCode = (address: string, shows: Shows): Step[] => [
   { goto: "reset", shows: { selector: "h1", text: /Reset your password/ } },

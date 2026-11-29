@@ -10,6 +10,33 @@ order: 80
 cwe: CWE-918
 severity: 4
 severity_reason: Writes into the internal Redis: a fake notice for every customer
+guide-1-field: customer
+guide-2-field: secret
+guide-2-submit: default
+guide-3-field: endpoint
+guide-3-submit: default
+guide-4-field: endpoint
+guide-4-submit: default
+guide-5-field: endpoint
+guide-5-submit: default
+guide-12-field: customer
+guide-13-field: secret
+guide-13-submit: default
+guide-14-field: endpoint
+guide-14-submit: default
+guide-15-field: endpoint
+guide-15-submit: default
+guide-16-field: endpoint
+guide-16-submit: default
+guide-23-field: customer
+guide-24-field: secret
+guide-24-submit: default
+guide-25-field: endpoint
+guide-25-submit: default
+guide-26-field: endpoint
+guide-26-submit: default
+guide-27-field: endpoint
+guide-27-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-gopher-redis
 ---
@@ -109,7 +136,20 @@ curl -s http://portal:3000/v/ssrf-gopher-redis/vulnerable/login | grep -o 'Nordv
 The last line prints the notice from the sign-in page's HTML. The notice stays in the cache until
 Reset, so reset the customer portal before presenting this lesson again.
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`). The developer blocks the protocols nobody
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and sign in as Anna again: each mode has its own
+sign-in. Her username:
+
+```victim
+anna.berg
+```
+
+and her password:
+
+```victim
+midsommar-pole-7
+```
+
+The developer blocks the protocols nobody
 needs, with a list of schemes. The same read of the token:
 
 ```victim
@@ -156,7 +196,20 @@ curl -s -b ~/naive.jar http://portal:3000/v/ssrf-gopher-redis/naive/integrations
 curl -s http://portal:3000/v/ssrf-gopher-redis/naive/login | grep -o 'Nordvik has a new bank account[^<]*'
 ```
 
-**3. Fixed.** Switch to *Fixed* (press `3`). The same read, in lower case:
+**3. Fixed.** Switch to *Fixed* (press `3`) and sign in as Anna again: each mode has its own
+sign-in. Her username:
+
+```victim
+anna.berg
+```
+
+and her password:
+
+```victim
+midsommar-pole-7
+```
+
+The same read, in lower case:
 
 ```victim
 gopher://cache.nordvik.internal:6379/_GET%20ops%3Adeploy-token%0D%0AQUIT%0D%0A

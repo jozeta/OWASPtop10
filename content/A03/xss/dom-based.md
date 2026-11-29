@@ -10,6 +10,10 @@ order: 120
 cwe: CWE-79
 severity: 2
 severity_reason: Runs script in one victim's browser, if they open a crafted link
+guide-1-field: city
+guide-1-submit: default
+guide-3-field: city
+guide-3-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-dom
 ---

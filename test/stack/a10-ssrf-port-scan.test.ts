@@ -73,7 +73,7 @@ async function run(line: string): Promise<string[]> {
 }
 
 test("the lesson's victim fences are Anna's sign-in, then the endpoints the Demo pastes", async () => {
-  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", OPS, CLOSED, DEAD, REDIS, OPS, CLOSED, OPS, HOOK]);
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", OPS, CLOSED, DEAD, REDIS, "anna.berg", "midsommar-pole-7", OPS, CLOSED, "anna.berg", "midsommar-pole-7", OPS, HOOK]);
 });
 
 test("vulnerable: the page says what happened, the status and address, or curl's error", async () => {

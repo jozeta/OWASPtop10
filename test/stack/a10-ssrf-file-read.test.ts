@@ -70,7 +70,7 @@ async function runFences(lines: string[]): Promise<string[]> {
 }
 
 test("the lesson's victim fences are Anna's sign-in, then the links the Demo pastes", async () => {
-  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", PASSWD, ENVIRON, ENVIRON, ENVIRON_PNG, PASSWD, ENVIRON_PNG, UPPER, LOGO]);
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", PASSWD, ENVIRON, "anna.berg", "midsommar-pole-7", ENVIRON, ENVIRON_PNG, "anna.berg", "midsommar-pole-7", PASSWD, ENVIRON_PNG, UPPER, LOGO]);
 });
 
 test("vulnerable: /etc/passwd and the worker's environment, with the key inside the 2 KB shown", async () => {

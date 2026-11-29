@@ -10,6 +10,9 @@ order: 30
 cwe: CWE-639
 severity: 5
 severity_reason: Any customer can set another customer's password and take the account over
+guide-1-field: customer
+guide-2-field: secret
+guide-2-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html
 source: portal/src/variants/horizontal-password
 ---

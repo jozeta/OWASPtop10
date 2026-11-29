@@ -60,7 +60,7 @@ async function runFences(lines: string[]): Promise<string[]> {
 }
 
 test("the lesson's victim fences are Anna's sign-in, then the addresses the Demo pastes", async () => {
-  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", ROLES, CREDS, CREDS, CREDS_BY_NAME, ROLES, CREDS, CREDS_BY_NAME, LOGO]);
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", ROLES, CREDS, "anna.berg", "midsommar-pole-7", CREDS, CREDS_BY_NAME, "anna.berg", "midsommar-pole-7", ROLES, CREDS, CREDS_BY_NAME, LOGO]);
 });
 
 test("instance-data resolves, from the worker, to the metadata service's address (the imds alias)", async () => {

@@ -94,7 +94,7 @@ async function run(line: string): Promise<string[]> {
 }
 
 test("the lesson's victim fences are Anna's sign-in, then the endpoints the Demo pastes", async () => {
-  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", SCAN, GET, set("vulnerable"), GET, upper(GET), upper(set("naive")), GET, upper(set("fixed")), HOOK]);
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", SCAN, GET, set("vulnerable"), "anna.berg", "midsommar-pole-7", GET, upper(GET), upper(set("naive")), "anna.berg", "midsommar-pole-7", GET, upper(set("fixed")), HOOK]);
   assert.deepEqual(await demoFences(LESSON, "victim-link"), ["login", "login", "login"]);
 });
 

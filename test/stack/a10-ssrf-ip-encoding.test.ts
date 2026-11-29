@@ -72,7 +72,7 @@ async function runFences(lines: string[]): Promise<string[]> {
 
 test("the lesson's victim fences are Anna's sign-in, then the links the Demo pastes", async () => {
   const v = await demoFences(LESSON, "victim");
-  assert.deepEqual(v, ["anna.berg", "midsommar-pole-7", DIRECT, DIRECT, DECIMAL, HEX, OCTAL, DECIMAL, THREAD]);
+  assert.deepEqual(v, ["anna.berg", "midsommar-pole-7", DIRECT, "anna.berg", "midsommar-pole-7", DIRECT, DECIMAL, HEX, OCTAL, "anna.berg", "midsommar-pole-7", DECIMAL, THREAD]);
 });
 
 test("the fetcher image's curl reads decimal, hex and octal as 127.0.0.1 (and the mapped IPv6 form too)", async () => {

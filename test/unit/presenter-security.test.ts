@@ -3,15 +3,17 @@ import assert from "node:assert/strict";
 import { createInternalApp, createPublicApp } from "../../presenter/src/app.ts";
 import type { Deps } from "../../presenter/src/app.ts";
 import type { TraceEvent } from "../../packages/trace/src/types.ts";
-import { listen, makeDeps } from "../helpers/presenter.ts";
+import { listen, makeDeps, noKeys } from "../helpers/presenter.ts";
 import type { Running } from "../helpers/presenter.ts";
-import { TerminalTextError } from "../../presenter/src/terminal.ts";
+import { TerminalBusyError, TerminalTextError } from "../../presenter/src/terminal.ts";
 
 let deps: Deps;
 let pub: Running;
 let internal: Running;
 const resets: unknown[] = [];
 const keys: string[] = [];
+const typed: { text: string; instant: boolean }[] = [];
+const stops: number[] = [];
 
 const event: TraceEvent = { service: "shop", variant: "sqli-auth-bypass", mode: "vulnerable", kind: "sql", detail: "SELECT 1", at: 1 };
 
@@ -21,9 +23,17 @@ before(async () => {
       resets.push(scope);
       return { restarted: ["shop"] };
     },
-    sendKeys: async (t) => {
-      keys.push(t);
-    },
+    keys: noKeys({
+      send: async (t) => {
+        keys.push(t);
+      },
+      type: async (t, o) => {
+        typed.push({ text: t, instant: o.instant });
+      },
+      stop: async () => {
+        stops.push(1);
+      },
+    }),
   });
   pub = await listen(createPublicApp(deps));
   internal = await listen(createInternalApp(deps));
@@ -95,9 +105,11 @@ test("bad bodies are 400 and dep failures are 502", async () => {
   const failing = await listen(
     createPublicApp({
       ...deps,
-      sendKeys: async () => {
-        throw new Error("not available yet");
-      },
+      keys: noKeys({
+        send: async () => {
+          throw new Error("not available yet");
+        },
+      }),
     }),
   );
   try {
@@ -183,7 +195,7 @@ test("SSE for an unknown variant is 404", async () => {
 
 test("a TerminalTextError from the keys client is a 400, not a 502", async () => {
   const origin = { origin: deps.config.presenterOrigin };
-  const rejecting = await listen(createPublicApp({ ...deps, sendKeys: async () => { throw new TerminalTextError("bad text"); } }));
+  const rejecting = await listen(createPublicApp({ ...deps, keys: noKeys({ send: async () => { throw new TerminalTextError("bad text"); } }) }));
   try {
     assert.equal((await post(rejecting.base, "/api/terminal/send", { text: "a" }, origin)).status, 400);
   } finally {
@@ -217,4 +229,66 @@ test("Send takes a 4096-character text, quote-heavy or multi-byte", async () => 
     assert.equal(keys.at(-1), text, what);
   }
   assert.equal((await post(pub.base, "/api/terminal/send", JSON.stringify({ text: "x".repeat(40_000) }), origin)).status, 413);
+});
+
+// Type mode (the guided presentation): the terminal types a lesson's own command key by key and runs it.
+const lessonFence = (): string => deps.catalog.flatMap((c) => c.variants).flatMap((v) => v.guide).find((g) => g.where === "attacker-terminal")!.text;
+
+test("type mode needs the presenter's exact Origin", async () => {
+  const text = lessonFence();
+  assert.equal((await post(pub.base, "/api/terminal/send", { text, type: true })).status, 403);
+  assert.equal((await post(pub.base, "/api/terminal/send", { text, type: true }, { origin: deps.config.origins.collector })).status, 403);
+  assert.equal((await post(pub.base, "/api/terminal/send", { stop: true })).status, 403);
+  assert.deepEqual(typed, []);
+  assert.deepEqual(stops, []);
+});
+
+test("type mode types only a lesson's own command", async () => {
+  const origin = { origin: deps.config.presenterOrigin };
+  const r = await post(pub.base, "/api/terminal/send", { text: "id", type: true }, origin);
+  assert.equal(r.status, 400);
+  assert.deepEqual(await r.json(), { error: "only a lesson's own command can be typed and run" });
+  assert.deepEqual(typed, []);
+  const text = lessonFence();
+  assert.equal((await post(pub.base, "/api/terminal/send", { text, type: true }, origin)).status, 204);
+  assert.deepEqual(typed, [{ text, instant: false }]);
+  assert.equal((await post(pub.base, "/api/terminal/send", { text, type: true, instant: true }, origin)).status, 204);
+  assert.deepEqual(typed.at(-1), { text, instant: true });
+  typed.length = 0;
+});
+
+test("type mode keeps the one-line refusal and the 4096 cap", async () => {
+  const origin = { origin: deps.config.presenterOrigin };
+  const before = typed.length;
+  assert.equal((await post(pub.base, "/api/terminal/send", { text: "id\n", type: true }, origin)).status, 400);
+  assert.equal((await post(pub.base, "/api/terminal/send", { text: "x".repeat(4097), type: true }, origin)).status, 400);
+  assert.equal((await post(pub.base, "/api/terminal/send", { text: lessonFence(), type: "yes" }, origin)).status, 400);
+  assert.equal((await post(pub.base, "/api/terminal/send", { text: lessonFence(), type: true, instant: 1 }, origin)).status, 400);
+  assert.equal(typed.length, before);
+});
+
+test("stop is { stop: true } only", async () => {
+  const origin = { origin: deps.config.presenterOrigin };
+  assert.equal((await post(pub.base, "/api/terminal/send", { stop: true }, origin)).status, 204);
+  assert.equal(stops.length, 1);
+  for (const body of [{ stop: "yes" }, { stop: false }, { stop: true, text: "id" }, { stop: true, type: true }]) {
+    assert.equal((await post(pub.base, "/api/terminal/send", body, origin)).status, 400, JSON.stringify(body));
+  }
+  assert.equal(stops.length, 1);
+});
+
+test("a busy keys service is a 409", async () => {
+  const origin = { origin: deps.config.presenterOrigin };
+  const busyError = (): never => {
+    throw new TerminalBusyError("the terminal is busy typing");
+  };
+  const busy = await listen(createPublicApp({ ...deps, keys: noKeys({ send: async () => busyError(), type: async () => busyError() }) }));
+  try {
+    const r = await post(busy.base, "/api/terminal/send", { text: lessonFence(), type: true }, origin);
+    assert.equal(r.status, 409);
+    assert.match(((await r.json()) as { error: string }).error, /busy typing/);
+    assert.equal((await post(busy.base, "/api/terminal/send", { text: "id" }, origin)).status, 409);
+  } finally {
+    await busy.close();
+  }
 });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TerminalTextError, createKeysClient, validateTerminalText } from "../../presenter/src/terminal.ts";
+import { TerminalBusyError, TerminalTextError, createKeysClient, validateTerminalText } from "../../presenter/src/terminal.ts";
 
 test("validateTerminalText accepts ordinary commands, tabs and non-ASCII text", () => {
   assert.equal(validateTerminalText("ls -la"), "ls -la");
@@ -23,7 +23,7 @@ test("the keys client POSTs { text } as JSON to /send", async () => {
     calls.push({ url, init });
     return new Response(null, { status: 204 });
   }) as unknown as typeof fetch;
-  await createKeysClient("http://10.67.0.20:7001", fake)("id");
+  await createKeysClient("http://10.67.0.20:7001", fake).send("id");
   assert.equal(calls.length, 1);
   assert.equal(calls[0]!.url, "http://10.67.0.20:7001/send");
   assert.equal(calls[0]!.init.method, "POST");
@@ -37,12 +37,33 @@ test("the keys client validates before sending and reports a failing service", a
     called = true;
     return new Response(null, { status: 204 });
   }) as unknown as typeof fetch;
-  await assert.rejects(createKeysClient("http://k", ok)("a\nb"), TerminalTextError);
+  await assert.rejects(createKeysClient("http://k", ok).send("a\nb"), TerminalTextError);
   assert.equal(called, false);
   const down = (async () => new Response("no", { status: 500 })) as unknown as typeof fetch;
-  await assert.rejects(createKeysClient("http://k", down)("id"), (e: Error) => !(e instanceof TerminalTextError) && /500/.test(e.message));
+  await assert.rejects(createKeysClient("http://k", down).send("id"), (e: Error) => !(e instanceof TerminalTextError) && /500/.test(e.message));
   const refused = (async () => {
     throw new TypeError("fetch failed");
   }) as unknown as typeof fetch;
-  await assert.rejects(createKeysClient("http://k", refused)("id"), /keys service/i);
+  await assert.rejects(createKeysClient("http://k", refused).send("id"), /keys service/i);
+});
+
+test("the keys client posts type and stop bodies", async () => {
+  const bodies: unknown[] = [];
+  const fake = (async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(init.body as string));
+    return new Response(null, { status: 204 });
+  }) as unknown as typeof fetch;
+  const keys = createKeysClient("http://k", fake);
+  await keys.type("id", { instant: false });
+  await keys.stop();
+  assert.deepEqual(bodies, [{ text: "id", type: true, instant: false }, { stop: true }]);
+  await assert.rejects(keys.type("a\nb", { instant: false }), TerminalTextError);
+});
+
+test("a 409 from keys is TerminalBusyError", async () => {
+  const busy = (async () => new Response('{"error":"busy"}', { status: 409 })) as unknown as typeof fetch;
+  const stopped = (async () => new Response('{"error":"stopped"}', { status: 409 })) as unknown as typeof fetch;
+  await assert.rejects(createKeysClient("http://k", busy).type("id", { instant: false }), (e: Error) => e instanceof TerminalBusyError && /busy typing/.test(e.message));
+  await assert.rejects(createKeysClient("http://k", busy).send("id"), TerminalBusyError);
+  await assert.rejects(createKeysClient("http://k", stopped).type("id", { instant: false }), (e: Error) => e instanceof TerminalBusyError && /stopped/.test(e.message));
 });

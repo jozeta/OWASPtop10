@@ -21,7 +21,7 @@ import { sendResultText } from "../../presenter/client/send-status.ts";
 import { parseTraceData } from "../../presenter/client/trace-panel.ts";
 import { createDockerApi } from "../../resetter/src/docker.ts";
 import type { TraceEvent } from "../../packages/trace/src/types.ts";
-import { FIXTURE_CONTENT, ROOT_PACKAGE_JSON, VARS, listen, makeDeps } from "../helpers/presenter.ts";
+import { FIXTURE_CONTENT, ROOT_PACKAGE_JSON, VARS, listen, makeDeps, noKeys } from "../helpers/presenter.ts";
 
 const config = loadConfig({}, ROOT_PACKAGE_JSON);
 const catalog = await loadCatalog(FIXTURE_CONTENT, VARS);
@@ -101,6 +101,7 @@ test("POST /api/reset passes a 504 through", async () => {
 test("each Send outcome has its own message", () => {
   assert.match(sendResultText(204), /^Sent/);
   assert.equal(sendResultText(400), "Not sent: that text can't be sent to the terminal");
+  assert.equal(sendResultText(409), "Not sent: the terminal is busy typing");
   assert.equal(sendResultText(502), "Not sent: the attacker terminal isn't reachable");
   assert.match(sendResultText(403), /^Not sent: the presenter refused/);
   assert.notEqual(sendResultText(403), sendResultText(502));
@@ -109,7 +110,7 @@ test("each Send outcome has its own message", () => {
 
 test("the Send route accepts exactly MAX_TERMINAL_TEXT characters", async () => {
   const sent: string[] = [];
-  const deps = await makeDeps({ sendKeys: async (t) => void sent.push(t) });
+  const deps = await makeDeps({ keys: noKeys({ send: async (t) => void sent.push(t) }) });
   const app = await listen(createPublicApp(deps));
   try {
     assert.equal((await json(app.base, "/api/terminal/send", { text: "x".repeat(MAX_TERMINAL_TEXT) })).status, 204);

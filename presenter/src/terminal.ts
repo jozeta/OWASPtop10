@@ -1,5 +1,6 @@
 // "Send to terminal": validates a lesson command and hands it to the attacker's keys service, which
-// types it into the tmux session without pressing Enter.
+// types it into the tmux session. Send never presses Enter; type mode (the guided presentation) types
+// the command key by key and then presses Enter, and the route allows it for a lesson's own command only.
 
 export const MAX_TERMINAL_TEXT = 4096;
 
@@ -17,16 +18,40 @@ export function validateTerminalText(text: unknown): string {
   return text;
 }
 
-export function createKeysClient(keysUrl: string, fetchImpl: typeof fetch = fetch): (text: string) => Promise<void> {
+/** The keys service is busy typing (or the typing was stopped before its Enter): nothing was sent. */
+export class TerminalBusyError extends Error {}
+
+export interface KeysClient {
+  /** Types the text into the terminal; no Enter. */
+  send(text: string): Promise<void>;
+  /** Types the text key by key, then presses Enter (the guided presentation). The caller checks it is a lesson's own command. */
+  type(text: string, o: { instant: boolean }): Promise<void>;
+  /** Stops a type run before its Enter; fine when nothing runs. */
+  stop(): Promise<void>;
+}
+
+const SEND_TIMEOUT_MS = 5000;
+// A type run is bounded by keys.py at about 10.4 s plus the tmux calls.
+const TYPE_TIMEOUT_MS = 20_000;
+
+export function createKeysClient(keysUrl: string, fetchImpl: typeof fetch = fetch): KeysClient {
   const url = new URL("/send", keysUrl).toString();
-  return async (text) => {
-    const body = JSON.stringify({ text: validateTerminalText(text) });
+  async function post(body: unknown, timeoutMs: number): Promise<void> {
     let res: Response;
     try {
-      res = await fetchImpl(url, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(5000) });
+      res = await fetchImpl(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
     } catch {
       throw new Error("the keys service isn't reachable");
     }
+    if (res.status === 409) {
+      const stopped = ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error === "stopped";
+      throw new TerminalBusyError(stopped ? "the typing was stopped" : "the terminal is busy typing");
+    }
     if (!res.ok) throw new Error(`the keys service answered ${res.status}`);
+  }
+  return {
+    send: async (text) => post({ text: validateTerminalText(text) }, SEND_TIMEOUT_MS),
+    type: async (text, o) => post({ text: validateTerminalText(text), type: true, instant: o.instant }, TYPE_TIMEOUT_MS),
+    stop: () => post({ stop: true }, SEND_TIMEOUT_MS),
   };
 }

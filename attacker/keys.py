@@ -1,18 +1,31 @@
-"""Send-to-terminal service: types text into the `attack` tmux session without pressing Enter.
+"""Send-to-terminal service: types text into the `attack` tmux session.
 
 If the session is gone (the shell in it was ended), it is created again first, the same way the
 terminal's `tmux new-session -A` does, so Send keeps working and the next reconnect shows the text.
 
-POST /send {"text": "..."} -> 204. Anything else -> 404. Listens on ATTACKER_BIND:7001 only.
-The text rules are the same as presenter/src/terminal.ts (validateTerminalText).
+POST /send, one JSON body, anything else -> 404. Listens on ATTACKER_BIND:7001 only.
+  {"text": "..."}                            types the text, no Enter (Send)                -> 204
+  {"text": "...", "type": true,
+   "instant"?: bool}                         types it key by key, waits, presses Enter     -> 204
+  {"stop": true}                             stops a type run before its Enter             -> 204
+While a type run is in progress every send or type is refused with 409 {"error": "busy"}; a type
+run that was stopped answers 409 {"error": "stopped"} and never presses Enter.
+The text rules are the same as presenter/src/terminal.ts (validateTerminalText). The presenter lets
+only a lesson's own command through in type mode; this service still bounds the run on its own
+(one line, 4096 characters, the whole run within about 10.4 s) and never logs the text.
+The schedule is presenter/client/guide-pace.ts's long-text rule (test/unit/keys-type.test.ts).
 """
 
 import json
+import math
 import os
+import random
 import re
 import subprocess
 import sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 7001
 MAX_TEXT = 4096
@@ -23,11 +36,154 @@ TARGET = "=" + SESSION + ":"
 # C0 controls except tab, DEL, C1 controls, and lone surrogates (JSON "\ud800" escapes decode to them).
 CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f\ud800-\udfff]")
 
+# The pace (the same numbers as PACE in presenter/client/guide-pace.ts).
+HUMAN_MS_NUM = 1000
+HUMAN_CPS = 9
+JITTER = 0.3
+PUNCT_PAUSE_MS = 120
+HUMAN_CHARS = 40
+FAST_CPS = 25
+BUDGET_MS = 10000
+BEFORE_ENTER_MS = 400
+BEFORE_ENTER_INSTANT_MS = 150
+PUNCT = re.compile(r"[ \t.,;:!?]")
+JOIN_UNDER_MS = 10  # a key due sooner than this joins the previous send-keys call
+
 
 def validate(text):
     if not isinstance(text, str) or not 1 <= len(text) <= MAX_TEXT or CONTROL.search(text):
         return None
     return text
+
+
+def _round(x):
+    return math.floor(x + 0.5)
+
+
+def _human_delays(chars, rand):
+    base = HUMAN_MS_NUM / HUMAN_CPS
+    out = []
+    for i, _ in enumerate(chars):
+        jitter = 1 + JITTER * (2 * rand() - 1)
+        pause = PUNCT_PAUSE_MS if i > 0 and PUNCT.match(chars[i - 1]) else 0
+        out.append(_round(base * jitter) + pause)
+    return out
+
+
+def schedule(text, rand):
+    """One delay in ms per character: the wait before that key (a long text types fast after its head)."""
+    chars = list(text)
+    head = _human_delays(chars[:HUMAN_CHARS], rand)
+    tail_count = len(chars) - len(head)
+    if tail_count <= 0:
+        return head
+    fast_ms = _round(HUMAN_MS_NUM / FAST_CPS)
+    tail = max(0, min(fast_ms, (BUDGET_MS - sum(head)) // tail_count))
+    return head + [tail] * tail_count
+
+
+def parse_body(body):
+    """-> (kind, text, instant) for kind "send", "type" or "stop", or None for a body that isn't one."""
+    if not isinstance(body, dict):
+        return None
+    if "stop" in body:
+        return ("stop", None, False) if body == {"stop": True} else None
+    text = validate(body.get("text"))
+    if text is None:
+        return None
+    flags = {}
+    for key in ("type", "instant"):
+        value = body.get(key, False)
+        if not isinstance(value, bool):
+            return None
+        flags[key] = value
+    return ("type" if flags["type"] else "send", text, flags["instant"])
+
+
+class Typist:
+    """Types a line key by key, then presses Enter; stop() ends the run before its Enter."""
+
+    def __init__(self, send_keys, press_enter, sleep, rand=random.random):
+        self._send_keys = send_keys
+        self._press_enter = press_enter
+        self._sleep = sleep
+        self._rand = rand
+        self._guard = threading.Lock()
+        self._running = False
+        self._stopped = False
+
+    def stop(self):
+        with self._guard:
+            if self._running:
+                self._stopped = True
+
+    def _is_stopped(self):
+        with self._guard:
+            return self._stopped
+
+    def run(self, text, instant):
+        with self._guard:
+            self._running, self._stopped = True, False
+        try:
+            return self._run(text, instant)
+        finally:
+            with self._guard:
+                self._running = False
+
+    def _run(self, text, instant):
+        if instant:
+            self._send_keys(text)
+            wait = BEFORE_ENTER_INSTANT_MS
+        else:
+            pending = ""  # keys already waited for, sent when the next key has its own wait
+            for ch, delay in zip(text, schedule(text, self._rand)):
+                if delay < JOIN_UNDER_MS and pending:
+                    pending += ch
+                    continue
+                if pending:
+                    self._send_keys(pending)
+                    pending = ""
+                self._sleep(delay / 1000)
+                if self._is_stopped():
+                    return "stopped"
+                pending = ch
+            if pending:
+                self._send_keys(pending)
+            wait = BEFORE_ENTER_MS
+        self._sleep(wait / 1000)
+        if self._is_stopped():
+            return "stopped"
+        self._press_enter()
+        return "done"
+
+
+# At most one send or type run at a time; stop() does not take it, so it can arrive while typing.
+RUN_LOCK = threading.Lock()
+
+
+def tmux(*args):
+    if subprocess.run(["tmux", *args], capture_output=True, timeout=5).returncode != 0:
+        raise OSError("tmux failed")
+
+
+def ensure_session():
+    if subprocess.run(["tmux", "has-session", "-t", "=" + SESSION], capture_output=True, timeout=5).returncode != 0:
+        subprocess.run(
+            ["tmux", "-u", "new-session", "-d", "-s", SESSION, "-x", "120", "-y", "30"],
+            capture_output=True,
+            timeout=5,
+        )
+
+
+def send_keys(text):
+    tmux("send-keys", "-t", TARGET, "-l", "--", text)
+
+
+def press_enter():
+    tmux("send-keys", "-t", TARGET, "Enter")
+
+
+TYPIST = Typist(send_keys, press_enter, time.sleep)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -61,25 +217,25 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length))
         except ValueError:
             return self.reply(400, {"error": "invalid JSON"})
-        text = validate(body.get("text") if isinstance(body, dict) else None)
-        if text is None:
+        parsed = parse_body(body)
+        if parsed is None:
             return self.reply(400, {"error": "invalid text"})
+        kind, text, instant = parsed
+        if kind == "stop":
+            TYPIST.stop()
+            return self.reply(204)
+        if not RUN_LOCK.acquire(blocking=False):
+            return self.reply(409, {"error": "busy"})
         try:
-            if subprocess.run(["tmux", "has-session", "-t", "=" + SESSION], capture_output=True, timeout=5).returncode != 0:
-                subprocess.run(
-                    ["tmux", "-u", "new-session", "-d", "-s", SESSION, "-x", "120", "-y", "30"],
-                    capture_output=True,
-                    timeout=5,
-                )
-            result = subprocess.run(
-                ["tmux", "send-keys", "-t", TARGET, "-l", "--", text],
-                capture_output=True,
-                timeout=5,
-            )
+            ensure_session()
+            if kind == "send":
+                send_keys(text)
+            elif TYPIST.run(text, instant) == "stopped":
+                return self.reply(409, {"error": "stopped"})
         except (OSError, subprocess.TimeoutExpired):
             return self.reply(502, {"error": "tmux failed"})
-        if result.returncode != 0:
-            return self.reply(502, {"error": "tmux failed"})
+        finally:
+            RUN_LOCK.release()
         self.reply(204)
 
     def log_message(self, fmt, *args):
@@ -91,7 +247,9 @@ def main():
     bind = os.environ.get("ATTACKER_BIND", "")
     if bind in ("", "0.0.0.0", "::", "*"):
         sys.exit("keys: ATTACKER_BIND must be a specific address")
-    HTTPServer((bind, PORT), Handler).serve_forever()
+    server = ThreadingHTTPServer((bind, PORT), Handler)
+    server.daemon_threads = True
+    server.serve_forever()
 
 
 if __name__ == "__main__":

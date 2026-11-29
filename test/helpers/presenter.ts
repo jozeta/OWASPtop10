@@ -6,11 +6,19 @@ import type { Config } from "../../presenter/src/config.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { TraceStore } from "../../presenter/src/trace/store.ts";
 import type { Deps } from "../../presenter/src/app.ts";
+import type { createKeysClient } from "../../presenter/src/terminal.ts";
 
 export const ROOT_PACKAGE_JSON = new URL("../../package.json", import.meta.url).pathname;
 /** The lesson placeholders the unit tests load content with. */
 export const VARS = { collector: "127.0.0.1:8091" };
 export const FIXTURE_CONTENT = new URL("../fixtures/content", import.meta.url).pathname;
+
+type KeysClient = ReturnType<typeof createKeysClient>;
+
+/** A keys-client double that accepts everything; override what a test watches. */
+export function noKeys(over: Partial<KeysClient> = {}): KeysClient {
+  return { send: async () => {}, type: async () => {}, stop: async () => {}, ...over };
+}
 
 export async function makeDeps(over: Partial<Deps> & { env?: Record<string, string>; targetsDir?: string } = {}): Promise<Deps> {
   const { env, targetsDir, ...depsOver } = over;
@@ -22,7 +30,7 @@ export async function makeDeps(over: Partial<Deps> & { env?: Record<string, stri
     traces: new TraceStore(),
     health: async () => ({ shop: true, portal: true, intranet: true }),
     reset: async () => ({ restarted: [] }),
-    sendKeys: async () => {},
+    keys: noKeys(),
     runVictim: async () => ({ ok: true, log: [] }),
     ...depsOver,
   };

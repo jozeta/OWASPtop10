@@ -15,7 +15,8 @@ import type { DiffLine } from "./diff.ts";
 import type { SafeHtml } from "./html.ts";
 import type { ResetResult, ResetScope } from "./reset.ts";
 import { requirePresenterOrigin, securityHeaders } from "./security.ts";
-import { TerminalTextError, validateTerminalText } from "./terminal.ts";
+import { TerminalBusyError, TerminalTextError, validateTerminalText } from "./terminal.ts";
+import type { createKeysClient } from "./terminal.ts";
 import { traceIngest, traceStream } from "./trace/routes.ts";
 import type { TraceStore } from "./trace/store.ts";
 import { LABS } from "./catalog/labs.ts";
@@ -33,7 +34,8 @@ export interface Deps {
   /** Probes the services named (all of them without `names`): name → answered its health check. */
   health: (names?: readonly string[]) => Promise<Record<string, boolean>>;
   reset: (scope: ResetScope) => Promise<ResetResult>;
-  sendKeys: (text: string) => Promise<void>;
+  /** The attacker terminal: Send (no Enter), type mode (key by key, then Enter) and stop. */
+  keys: ReturnType<typeof createKeysClient>;
   /** Has the victim bot do one action (presenter/src/victim.ts). An error with `status: 409` means busy. */
   runVictim: (run: VictimRun) => Promise<VictimResult>;
 }
@@ -183,19 +185,33 @@ export function createPublicApp(deps: Deps): express.Express {
     }
   });
 
+  // Type mode runs a command, so it takes a lesson's own attacker-terminal fence only, never free text.
+  const lessonCommands = new Set(catalog.flatMap((c) => c.variants).flatMap((v) => v.guide).filter((g) => g.where === "attacker-terminal").map((g) => g.text));
+
   app.post("/api/terminal/send", ...guarded, async (req, res) => {
-    let text: string;
-    try {
-      text = validateTerminalText((req.body as { text?: unknown } | undefined)?.text);
-    } catch (err) {
-      return void res.status(400).json({ error: err instanceof Error ? err.message : "invalid text" });
+    const body: unknown = req.body;
+    const { stop, text: rawText, type, instant } = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+    const isStop = stop !== undefined;
+    if (isStop && !(stop === true && Object.keys(body as object).length === 1)) return void res.status(400).json({ error: "invalid stop request" });
+    let text = "";
+    if (!isStop) {
+      try {
+        text = validateTerminalText(rawText);
+      } catch (err) {
+        return void res.status(400).json({ error: err instanceof Error ? err.message : "invalid text" });
+      }
+      if ((type !== undefined && typeof type !== "boolean") || (instant !== undefined && typeof instant !== "boolean")) return void res.status(400).json({ error: "invalid type request" });
+      if (type === true && !lessonCommands.has(text)) return void res.status(400).json({ error: "only a lesson's own command can be typed and run" });
     }
     try {
-      await deps.sendKeys(text);
+      if (isStop) await deps.keys.stop();
+      else if (type === true) await deps.keys.type(text, { instant: instant === true });
+      else await deps.keys.send(text);
       res.status(204).end();
     } catch (err) {
-      // 400: the text can't be typed; 502: the keys service failed.
-      res.status(err instanceof TerminalTextError ? 400 : 502).json({ error: err instanceof Error ? err.message : "send failed" });
+      // 400: the text can't be typed; 409: the terminal is busy typing or the typing was stopped; 502: the keys service failed.
+      const status = err instanceof TerminalTextError ? 400 : err instanceof TerminalBusyError ? 409 : 502;
+      res.status(status).json({ error: err instanceof Error ? err.message : "send failed" });
     }
   });
 

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { typingDelays } from "../../presenter/client/guide-pace.ts";
 import { ORIGINS, compose, demoFences, imageOf, inAttacker } from "./helpers.ts";
 
 const send = (text: string, origin = ORIGINS.presenter) =>
@@ -283,4 +284,86 @@ test("the sign-in helpers are read-only in /opt/tools", async () => {
   const r = await inAttacker(["stat -c '%a %n' /opt/tools/portal-login.py /opt/tools/jar-cookie.py"]);
   assert.match(r.stdout, /^555 \/opt\/tools\/portal-login\.py$/m);
   assert.match(r.stdout, /^555 \/opt\/tools\/jar-cookie\.py$/m);
+});
+
+// Type mode (the guided presentation): a lesson's own command, typed key by key, then run.
+const typeRequest = (body: unknown, origin = ORIGINS.presenter) =>
+  fetch(`${ORIGINS.presenter}/api/terminal/send`, {
+    method: "POST",
+    headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30_000),
+  });
+// -J joins the lines tmux wrapped, so a long command is one line again.
+const joinedLines = async () =>
+  (await compose("exec", "-T", "attacker", "tmux", "capture-pane", "-p", "-J", "-t", "attack")).stdout.split("\n").map((l) => l.trimEnd()).filter((l) => l !== "");
+/** The length of the longest strict prefix of cmd the line ends with (0: none). */
+const typedPrefix = (line: string, cmd: string): number => {
+  for (let n = cmd.length - 1; n >= 1; n--) if (line.endsWith(cmd.slice(0, n))) return n;
+  return 0;
+};
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+test("type mode types the command one key at a time, then runs it", { timeout: 60_000 }, async () => {
+  const CMD = (await demoFences("A01/path-traversal/file-read.md"))[0]!;
+  const expectedMs = typingDelays(CMD, { human: false, reducedMotion: false }, () => 0).reduce((a, b) => a + b, 0);
+  await clearLine();
+  const started = Date.now();
+  const request = typeRequest({ text: CMD, type: true });
+  let partial = false;
+  let done = false;
+  void request.then(() => (done = true));
+  while (!done) {
+    const last = (await joinedLines()).at(-1) ?? "";
+    if (typedPrefix(last, CMD) >= 3) partial = true;
+    await wait(150);
+  }
+  const res = await request;
+  const took = Date.now() - started;
+  assert.equal(res.status, 204);
+  assert.ok(partial, "the pane showed a strict prefix of the command while it was typed");
+  assert.ok(took >= 0.7 * expectedMs, `typed over ${took} ms, expected at least ${0.7 * expectedMs}`);
+  await wait(1500);
+  const shown = (await joinedLines()).join("\n");
+  assert.equal(shown.split(CMD).length - 1, 1, "the command is on screen once");
+  assert.match(shown.slice(shown.indexOf(CMD) + CMD.length), /root:x:[^\n]*\n[^\n]*\$ ?$/, "followed by its output and a fresh prompt");
+  await clearLine();
+});
+
+test("a second send while typing is busy (409), and stop prevents the Enter", { timeout: 60_000 }, async () => {
+  const CMD = (await demoFences("A01/path-traversal/file-read.md"))[0]!;
+  await clearLine();
+  const outputs = async () => (await joinedLines()).join("\n").split("root:x:0:0").length - 1;
+  const outputsBefore = await outputs();
+  const request = typeRequest({ text: CMD, type: true });
+  await wait(500);
+  assert.equal((await send("echo while-typing")).status, 409);
+  assert.equal((await typeRequest({ stop: true })).status, 204);
+  assert.equal((await request).status, 409, "the stopped run answers 409");
+  await wait(1000);
+  const lines = await joinedLines();
+  assert.ok(typedPrefix(lines.at(-1) ?? "", CMD) >= 1, `the line holds a prefix of the command: ${lines.at(-1)}`);
+  assert.equal(await outputs(), outputsBefore, "and nothing ran");
+  assert.equal((await typeRequest({ stop: true })).status, 204, "a stop with nothing running is fine");
+  await clearLine();
+});
+
+test("type mode through the keys service keeps its rules", async () => {
+  const post = (body: string) => `curl -s -o /dev/null -w '%{http_code}\\n' -X POST -H 'content-type: application/json' --data '${body}' http://10.67.0.20:7001/send`;
+  const r = await inAttacker([
+    post('{"text":"a\\nb","type":true}'),
+    `python3 -c 'import json; print(json.dumps({"text": "a" * 4097, "type": True}))' > /tmp/long.json`,
+    "curl -s -o /dev/null -w '%{http_code}\\n' -X POST -H 'content-type: application/json' --data @/tmp/long.json http://10.67.0.20:7001/send",
+    post('{"text":"x","type":"yes"}'),
+    post('{"stop":true,"text":"x"}'),
+  ]);
+  assert.deepEqual(r.stdout.trim().split("\n"), ["400", "400", "400", "400"], r.stderr);
+});
+
+test("the presenter refuses to type text that is not a lesson's own command", async () => {
+  await clearLine();
+  assert.equal((await typeRequest({ text: "echo not-a-lesson", type: true })).status, 400);
+  assert.equal((await typeRequest({ text: "echo not-a-lesson", type: true }, ORIGINS.collector)).status, 403);
+  await wait(300);
+  assert.doesNotMatch((await joinedLines()).join("\n"), /not-a-lesson/);
 });

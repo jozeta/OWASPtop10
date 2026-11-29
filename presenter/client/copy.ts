@@ -63,6 +63,23 @@ function focusTerminalButton(): void {
 export interface ActOptions {
   /** Default true: move focus as the button's own click does. */
   moveFocus?: boolean;
+  /** Send: type the command key by key and run it (a lesson's own command only; the guided stage). */
+  type?: boolean;
+  /** With `type`: skip the typing pace (reduced motion). */
+  instant?: boolean;
+}
+
+/** How many type requests of this page are still in flight, so Stop can reach the keys service. */
+let typing = 0;
+
+/** Stops a type run of this page before its Enter. Does nothing when no type request is in flight. */
+export function stopTerminalTyping(): void {
+  if (typing === 0) return;
+  void fetch("/api/terminal/send", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ stop: true }),
+  }).catch(() => {});
 }
 
 /** Send: types the figure's command into the attacker terminal. True when the presenter took it (204). */
@@ -73,17 +90,19 @@ export async function sendFigure(fig: HTMLElement, button: HTMLButtonElement, op
   current = fig;
   button.setAttribute("aria-disabled", "true");
   let sent = false;
+  if (opts.type) typing++;
   try {
     const r = await fetch("/api/terminal/send", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text: commandText(fig) }),
+      body: JSON.stringify(opts.type ? { text: commandText(fig), type: true, instant: opts.instant === true } : { text: commandText(fig) }),
     });
     flashLabel(button, sendResultText(r.status), 4000, r.status === 204 ? "ok" : "fail");
     if (r.status === 204) sent = true;
   } catch {
     flashLabel(button, "Not sent: the presenter didn't answer", 4000, "fail");
   } finally {
+    if (opts.type) typing--;
     button.removeAttribute("aria-disabled");
   }
   if (sent) {

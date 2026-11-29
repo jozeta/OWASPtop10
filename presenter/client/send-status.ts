@@ -8,6 +8,8 @@ export function sendResultText(status: number): string {
       return "Not sent: that text can't be sent to the terminal";
     case 403:
       return "Not sent: the presenter refused it (open the presenter at 127.0.0.1)";
+    case 409:
+      return "Not sent: the terminal is busy typing";
     case 502:
       return "Not sent: the attacker terminal isn't reachable";
     default:

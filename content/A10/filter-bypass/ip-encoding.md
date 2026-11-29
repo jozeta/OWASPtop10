@@ -175,7 +175,7 @@ if (/^https?:\/\/(localhost|127\.|0\.0\.0\.0|10\.|169\.254\.|192\.168\.|172\.(1[
   and a client that runs on the *address* disagree, and the attacker picks the text where they differ.
   IPv6 has its own spellings (`::1`, `::ffff:127.0.0.1`, which the parser writes as `[::ffff:7f00:1]`):
   this pattern refuses them only because of its `\[` branch, which also refuses every legitimate
-  bracketed link. Take that branch out and the mapped form gets through too.
+  bracketed link. Without that branch the mapped form would reach the worker, as it does on Vulnerable.
 - **A deny list is a list of the spellings its author thought of.** Adding `2130706433`, `0x7f` and
   `0177` to the pattern just moves the gap: `0x7f.1` and `0`, DNS names that resolve to `127.0.0.1`, and
   redirects are the next spellings.
@@ -216,7 +216,7 @@ The diff below is the real change between the vulnerable and the fixed code:
 ## Recap
 
 - Filter by text and the attacker chooses the text: decimal, hexadecimal and octal numbers, short forms
-  (`0x7f.1`, `0`), IPv6 forms, trailing dots and DNS names are all the same address to the client.
+  (`0x7f.1`, `0`), IPv6 forms, trailing dots and DNS names all reach loopback or this machine, whatever the text says.
 - Parse the link with the same URL parser as the client and decide on the parsed result. Better, allow
   what the feature needs (exact host names) instead of blocking what you can think of.
 - Then resolve the name yourself, check every answer against the reserved ranges, and connect to the

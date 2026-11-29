@@ -76,7 +76,7 @@ test("the lesson's victim fences are Anna's sign-in, then the links the Demo pas
 });
 
 test("the fetcher image's curl reads decimal, hex and octal as 127.0.0.1 (and the mapped IPv6 form too)", async () => {
-  for (const link of [DIRECT, DECIMAL, HEX, OCTAL, MAPPED]) {
+  for (const link of [DIRECT, DECIMAL, HEX, OCTAL, MAPPED, "http://0x7f.1:4001/internal/status", "http://0:4001/internal/status"]) {
     const r = await preview("vulnerable", link);
     assertStatusCard(r, link);
   }
@@ -100,10 +100,10 @@ test("naive: the dotted address is refused; decimal, hex and octal get the same 
   assert.ok(refused.text.includes(INTERNAL_REFUSAL));
   assert.ok(!hasCard(refused) && !refused.text.includes(KEY));
   await trace.next((e) => e["mode"] === "naive" && e["detail"] === "naive filter: http://127.0.0.1 matches the internal-address pattern → refused");
-  for (const [name, link] of [["decimal", DECIMAL], ["hex", HEX], ["octal", OCTAL]] as const) {
+  for (const [name, link, written] of [["decimal", DECIMAL, "http://2130706433"], ["hex", HEX, "http://0x7f000001"], ["octal", OCTAL, "http://0177.0.0.1"]] as const) {
     assertStatusCard(await preview("naive", link), name);
+    await trace.next((e) => e["mode"] === "naive" && e["detail"] === `naive filter: ${written} does not match the internal-address pattern → allowed`);
   }
-  await trace.next((e) => e["mode"] === "naive" && e["detail"] === "naive filter: http://0x7f000001 does not match the internal-address pattern → allowed");
   // The pattern's "[" rule refuses every IPv6 spelling, the mapped one included.
   const mapped = await preview("naive", MAPPED);
   assert.ok(mapped.text.includes(INTERNAL_REFUSAL) && !hasCard(mapped));
@@ -112,20 +112,29 @@ test("naive: the dotted address is refused; decimal, hex and octal get the same 
 });
 
 test("fixed: every spelling is refused before any request, and the trace says the parsed hostname is 127.0.0.1", async () => {
-  const trace = await traceCursor(ID, "portal", "fixed");
   const before = { ops: await standInCount("ops"), metadata: await standInCount("metadata") };
-  for (const link of [DIRECT, DECIMAL, HEX, OCTAL, MAPPED, "http://0x7f.1:4001/internal/status", "http://127.1:4001/internal/status", "http://[::1]:4001/internal/status", "http://0:4001/internal/status"]) {
+  const spellings: [string, string][] = [
+    [DIRECT, "127.0.0.1"],
+    [DECIMAL, "127.0.0.1"],
+    [HEX, "127.0.0.1"],
+    [OCTAL, "127.0.0.1"],
+    ["http://0x7f.1:4001/internal/status", "127.0.0.1"],
+    ["http://127.1:4001/internal/status", "127.0.0.1"],
+    ["http://0:4001/internal/status", "0.0.0.0"],
+    ["http://[::1]:4001/internal/status", "[::1]"],
+    [MAPPED, "[::ffff:7f00:1]"],
+  ];
+  for (const [link, host] of spellings) {
+    // A fresh cursor per link: only this link's note can satisfy the assertion.
+    const trace = await traceCursor(ID, "portal", "fixed");
     const r = await preview("fixed", link);
     assert.ok(r.text.includes(ALLOWLIST_REFUSAL), `${link}: ${r.text.slice(0, 400)}`);
     assert.ok(!hasCard(r) && !r.text.includes(KEY), link);
     assert.ok(!r.text.includes("4001") && !r.text.includes("2130706433"), `${link}: the refusal page does not echo the link`);
+    const note = await trace.next((e) => e["mode"] === "fixed" && e["kind"] === "note");
+    assert.equal(note["detail"], `fixed: ${host} is not an allowed host → refused`, link);
+    await closeTraceCursors();
   }
-  for (const link of [DECIMAL, HEX, OCTAL]) {
-    await preview("fixed", link);
-    await trace.next((e) => e["mode"] === "fixed" && e["detail"] === "fixed: 127.0.0.1 is not an allowed host → refused");
-  }
-  await preview("fixed", MAPPED);
-  await trace.next((e) => e["mode"] === "fixed" && e["detail"] === "fixed: [::ffff:7f00:1] is not an allowed host → refused");
   assert.equal(await standInCount("ops"), before.ops);
   assert.equal(await standInCount("metadata"), before.metadata);
 });

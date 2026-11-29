@@ -123,3 +123,21 @@ what is happening.
 
 The exact type sizes, spacing and colours, within the presenter's tokens and the Beredskap feel, and
 the wording of the bot-run labels.
+
+## Back shows the step as it was (owner, 2026-11-29)
+
+Back moves to the previous slide **and shows the view as it looked when that step ended**, as a still picture. Nothing
+re-runs and nothing is undone; Next on the newest done step returns to the live view. A small "As it was" tag sits
+on the still view so the room knows it is a picture, not the live page.
+
+- **Terminal:** at the end of every terminal step the presenter asks the key service for the pane's text (a read-only
+  `tmux capture-pane -p -e`, bounded size, on the existing internal endpoint and origin rules). The still view is that
+  text drawn in the terminal's look (colours from the ANSI codes, via a small parser that only produces text nodes).
+- **Victim pane:** at the end of every victim step, frame.js answers a new `nordvik:snapshot` request (only from the
+  parent at the page's presenter origin, like `nordvik:fill`) with the page's serialised DOM plus its computed styles
+  inlined, scripts, event handlers and forms' values removed, capped in size. The presenter stores it and serves it
+  from its own origin at `/api/snapshot/<id>` with `Content-Security-Policy: sandbox; default-src 'none';
+  style-src 'unsafe-inline'; img-src data:` (an opaque origin with no scripts), shown in an iframe with
+  `sandbox=""`. The presenter never inserts that HTML into its own page.
+- Snapshots live in memory for the session (a step's newest one wins), are cleared by Reset, and are never logged.
+- If a snapshot is missing (an older step, a refused request), Back shows the live view as today, with no tag.

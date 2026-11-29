@@ -66,8 +66,9 @@ These are about the portal's password-reset feature.
 ## Owner decisions (A07)
 
 - **Should ports 8081 to 8083 refuse `front` and `nordvik` sources?** 8080 and 8090 do. The attacker box
-  (on `front`) and any target can reach the gateway's target ports, so a spray from the box can lock out
-  every browser behind the gateway's shared address in `password-spraying`. Refusing them is a gateway
+  (on `front`) and every `nordvik` container (a target, the victim bot, an intranet command injection
+  payload) can reach the gateway's target ports, so a spray from any of them can lock out every browser
+  behind the gateway's shared address in `password-spraying` (SECURITY.md, Known costs). Refusing them is a gateway
   change; the lessons use `nordvik` addresses for server-side requests, so check them first.
 - **Mail in the Victim pane** (see the `mail` item under the XSS leftovers): needs a published port.
 - **A01/A04 and A02 overlaps (R10).** Reset-token randomness and rate limits touch A04 (insecure design);

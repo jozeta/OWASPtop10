@@ -230,9 +230,19 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 # A07 (Identification and Authentication Failures):
 # - targets/portal/src/{account,session,views,mailer,mfa}.ts are the A07 lessons' shared plumbing and
 #   ordinary, safe code in every mode. account.ts's seams (signIn, gate, transport, builtin,
-#   loginFields, resetNotice) default to today's safe behaviour; a lesson's flaw is what its mode files
-#   pass in, so the diff shows it. LOGIN_SQL is unchanged (the A01 lessons quote it); check() adds the
-#   email by id. session.ts adds anonymous sessions, adopt/issued/promote and the SessionTransport
+#   loginFields, resetNotice, onPasswordChange) default to today's safe behaviour; a lesson's flaw is
+#   what its mode files pass in, so the diff shows it. LOGIN_SQL is unchanged (A01's password change
+#   uses it); check() runs CHECK_SQL instead, which runs bcrypt exactly once per sign-in, against the
+#   customer's hash or DUMMY_HASH for a name nobody has, and returns the email, so the default
+#   sign-in costs the same for a stranger as for a wrong password (the user-enum-messages stack test
+#   compares the medians). The user-enum-timing lesson's Vulnerable and Naive keep their flaw: they
+#   call lookup() first and return early for a stranger, before check(). A sign-in that throws after
+#   starting a session destroys that session and clears its cookie. The built-in reset's code step
+#   answers "That code is wrong or has expired." for a wrong code, an expired or used one and an
+#   address with no code alike (MESSAGES.badCode), so a Fixed mode's code step tells nothing about
+#   who is registered; its codes and the 3-per-15-minutes cap are per mount (`password_resets.scope`,
+#   `plain/fixed` for /app), so no lesson uses up another's. onPasswordChange runs after a reset
+#   changed a password (session-logout deletes the customer's remember-me tokens there). session.ts adds anonymous sessions, adopt/issued/promote and the SessionTransport
 #   (the cookie by default; a URL `carry` the views append to in-portal links only, never to another
 #   origin). mfa.ts stores sign-in codes per mode (`scope` = `<variant>/<mode>`).
 # - targets/portal/src/mailer.ts posts to the mail catcher (MAIL_URL), which trusts any mail from the
@@ -240,15 +250,16 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   from the database (the built-in reset takes it from the INSERT's RETURNING, the MFA code from the
 #   signed-in customer's row), never request input. test/unit/portal-signin.test.ts checks that a
 #   request's address is not used. It awaits the post (1 s timeout) and never throws. The built-in
-#   reset sends after its answer has gone out (`res.once("finish")`), so a registered address answers
+#   reset sends after its answer has gone out (`afterResponse`: on finish, or on close when the client
+#   left first; the reset-link and breach-notice mails use it too), so a registered address answers
 #   as fast as an unknown one (portal-app.test.ts compares the medians); resetNotice, which says
 #   whether an address is registered, is a seam for Vulnerable and Naive modes only. issueCode traces
 #   its code as "•••".
 # - Routes use Portal.admitted(req) or signedIn (transport and gate), never sessions.get(tokenOf(req)).
 # - targets/portal/db/init.sql: for the `portal` role, mfa_codes is SELECT, INSERT, UPDATE (attempts,
 #   used_at); reset_tokens SELECT, INSERT, UPDATE (used_at); password_resets narrowed to UPDATE
-#   (attempts, used_at) the same way; remember_tokens SELECT, INSERT, DELETE. A code's value, owner
-#   and scope never change, and none is deleted. Empty in the seed.
+#   (attempts, used_at) the same way (it has a `scope` too); remember_tokens SELECT, INSERT, DELETE.
+#   A code's value, owner and scope never change, and none is deleted. Empty in the seed.
 # - targets/intranet/src/sso.php is the intranet A07 lessons' staff single sign-on and ordinary, safe
 #   code: bcrypt (cost 10) with a dummy hash for unknown staff IDs, PHP sessions with strict mode and
 #   a new id at sign-in (nordvik_sso_begin/complete), the cookie HttpOnly, SameSite=Lax, on the mode's
@@ -343,15 +354,15 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   reset finds the five addresses (A07 user-enum-messages, CWE-204). Semgrep reports none on these
 #   lines, so the nosemgrep comments are bare. fixed.ts uses the default sign-in and the neutral
 #   reset: byte-identical answers for a known and an unknown name or address (the reset echoes the
-#   typed address only). The response-time difference (bcrypt runs only for a known username) is
-#   left in on purpose for the timing lesson. The lesson's reset ffuf runs use up the per-customer
-#   cap (3 codes in 15 minutes, across modes), so later reset-code lessons start with "Reset the
-#   customer portal".
+#   typed address only), the same code-step answer for every address, and the same response time
+#   (the shared check runs bcrypt for every name). The lesson's reset ffuf runs use up the
+#   per-customer cap of their own mode only (3 codes in 15 minutes per mount).
 # - Waiver (Semgrep generic.secrets.security.detected-bcrypt-hash): targets/intranet/data/
 #   staff-accounts.php holds the twelve staff's bcrypt hashes of published demo passwords, and sso.php
 #   the dummy hash of a random value; each line carries the rule's nosemgrep and secret-scan:allow.
-#   The same waiver covers DUMMY_HASH in targets/portal/src/variants/user-enum-timing/fixed.ts (a
-#   bcrypt cost-8 hash of a random value, so an unknown name costs what a wrong password costs).
+#   The same waiver covers DUMMY_HASH in targets/portal/src/account.ts (a bcrypt cost-8 hash of a
+#   random value, so an unknown name costs what a wrong password costs; user-enum-timing's fixed.ts
+#   imports it).
 # - targets/portal/src/variants/user-enum-timing/{vulnerable,naive}.ts: every refusal reads "Invalid
 #   username or password.", but vulnerable refuses an unknown name at once and a customer's wrong
 #   password after bcrypt and a 200 ms delay; naive waits a random 0 to 200 ms for an unknown name
@@ -368,7 +379,8 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   comments are bare. remember.ts is safe plumbing: "Keep me signed in" issues 32 random bytes as
 #   an HttpOnly, SameSite=Lax cookie on the mode's path (Max-Age 30 days), stores only the SHA-256 in
 #   remember_tokens (scope per mode, at most 10 per customer, older than 30 days pruned), and a token
-#   that starts a session is deleted in the same statement and replaced (single use). fixed.ts
+#   that starts a session is deleted in the same statement and replaced (single use); a password
+#   reset deletes every token of the customer in the mode (onPasswordChange). fixed.ts
 #   destroys the session, deletes this browser's token row and expires both cookies; other devices
 #   keep theirs (no "Sign out everywhere", which the lesson names).
 # - targets/portal/src/variants/session-id-in-url/{vulnerable,naive}.ts: the session travels in the
@@ -391,9 +403,11 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   in the statement that checks it, a change through one link uses up the customer's other links
 #   in the mode, a dead, used or made-up token gets the same page, the link page sends
 #   Referrer-Policy: no-referrer, and the trace tags a stored value only by 8 hex digits of its
-#   SHA-256 (never a piece of the token). There is no per-customer cap on reset links (the lessons'
-#   sandwich needs three requests in a row; the lesson says a real app limits them); each request
-#   sends one mail to the customer's own mailbox. fixed.ts sends 32 random bytes
+#   SHA-256 (never a piece of the token). ISSUE_SQL caps live links at three per customer and mode
+#   in 15 minutes, counted in the INSERT (the same answer past it; parallel requests can slip one or
+#   two past, accepted like the built-in reset's cap); the lessons' sandwich needs two of Anna's and
+#   one of Erik's, so it fits, and each issued link sends one mail to the customer's own mailbox. No
+#   per-source limit (the lesson says a real app has one). fixed.ts sends 32 random bytes
 #   and stores only their SHA-256.
 # - targets/portal/src/variants/mfa-code-brute-force/{vulnerable,naive}.ts: the emailed sign-in code
 #   has three digits (plan R6: the lab's brute force stays at a thousand requests); vulnerable
@@ -407,7 +421,8 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   only. fixed.ts sends a new six-digit code per sign-in, counts guesses in the UPDATE that reads
 #   the code (five per code, so parallel guesses can't share a check), compares with
 #   timingSafeEqual, uses a right code up at once, and issues at most three codes per customer in 15
-#   minutes under a transaction-level advisory lock. Only the right password issues a code, so no
+#   minutes under a transaction-level advisory lock (mfa.ts issueCappedCode, shared with
+#   mfa-step-skipped's Fixed). Only the right password issues a code, so no
 #   stranger can use up a customer's codes or guesses; whoever has the password can (accepted: it is
 #   the second factor's purpose to stop them, and fifteen guesses per quarter hour against a million
 #   codes does). Also accepted in fixed.ts, and said in the lesson's Fix: a used or expired code gets
@@ -428,9 +443,11 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   back to the code page. fixed.ts starts no session before the code: a separate pending record
 #   (HttpOnly cookie nordvik_portal_pending on the mode's path, 32 random bytes, in memory, capped at
 #   1000, living as long as the code) that only the code page reads; the session is created with the
-#   right code, and the default gate admits only a session with no step pending. There is no
-#   per-customer cap on codes here (the code-brute-force lesson has it); whoever has the password
-#   can ask for new codes, each with five guesses.
+#   right code, and the default gate admits only a session with no step pending. fixed.ts also passes
+#   `capCodes: true`: at most three codes per customer in 15 minutes (mfa.ts issueCappedCode, the
+#   code-brute-force Fixed's advisory-lock issue), and a fourth sign-in gets "Too many sign-in
+#   attempts. Try again in 15 minutes." with no pending record. Vulnerable and Naive have no cap
+#   (their flaw is the gate; the lesson's demo signs in at most twice per mode).
 # - mail/ (Fjordpost Mail, A07) is ordinary, safe code with no intentional flaw: it takes mail from
 #   MAIL_SENDERS only (the portal), caps sessions, messages and field sizes, and compares mailbox
 #   passwords in constant time. Its five mailbox passwords (mail/src/mailboxes.ts) are published demo

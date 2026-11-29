@@ -33,6 +33,14 @@ All notable changes to OWASPtop10 are listed here, newest first.
   and a forwarder for `127.0.0.1:<INTRANET_PORT>`.
 - **Portal plumbing:** sign-in and gate seams, `Portal.admitted`, session transport in the URL, the reset mail
   sent after the answer (a client that leaves early still gets it) and sign-in codes masked in the trace.
+  The shared password check runs bcrypt for every name (a dummy hash for strangers), so a Fixed sign-in
+  costs the same for a stranger as for a wrong password; the reset's code step gives one answer, "That
+  code is wrong or has expired.", whether the code is wrong, expired or was never asked for; reset codes
+  and their cap are kept per lesson mode; a password reset also ends session-logout's remember-me tokens;
+  a sign-in that fails half-way leaves no session behind.
+- **Limits:** `mfa-step-skipped` Fixed caps sign-in codes at three per customer in 15 minutes, like
+  `mfa-code-brute-force` Fixed; `predictable-reset-token` caps live reset links at three per customer in
+  15 minutes in every mode.
 - **Tests:** `resetA07Portal` for the A07 stack tests, and the stack lock convention (run stack tests one
   at a time, one agent or session at a time).
 

@@ -187,12 +187,24 @@ checks both a listener on the test machine and one in the Docker host's network 
 
 ### Known costs
 
-- **The attacker box can lock out every browser at the shared address (A07 password spraying).** The box
-  reaches the gateway on `front` (`10.67.0.2`), and the gateway makes every browser request look like one
-  source to the intranet's per-source limit. A spray from the box can therefore trip that limit and refuse
-  sign-ins from the presenter's own browser until the window ends or Reset. Accepted: the box is
-  operator-controlled, and Reset clears it. Whether ports 8081 to 8083 should refuse `front` and `nordvik`
-  sources, like 8080 and 8090 do, is the owner's decision (docs/backlog.md).
+- **Any `front` or `nordvik` source can lock out every browser at the shared address (A07 password
+  spraying).** The gateway makes every browser request look like one source to the intranet's per-source
+  limit, and its target ports 8081 to 8083 have no `deny` for `front` and `nordvik` (8080, 8090 and 8091
+  do). So not only the attacker box (on `front`, `10.67.0.2`) but any container on `nordvik` that reaches
+  the gateway (a target, the victim bot, a payload run by the intranet's command injection lessons) can
+  send a spray through it, trip that limit and refuse sign-ins from the presenter's own browser until the
+  window ends or Reset. Accepted: those sources are the lab's own containers, driven by the presenter's
+  lessons, and Reset clears it. Whether ports 8081 to 8083 should refuse `front` and `nordvik` sources,
+  like 8080 and 8090 do, is the owner's decision (docs/backlog.md).
+- **The intranet's command injection can tamper with the A07 sign-on state (lesson integrity only).** The
+  intentional RCE of the A03 command injection lessons runs as `www-data`, the same user as `sso.php`,
+  whose state lives in the same container's `/tmp`: the failure counters (`/tmp/nordvik-sso/`), the PHP
+  sessions (`/tmp/nordvik-sso-sessions/`). A payload can therefore reset a lockout
+  counter, read or forge a session of a session-fixation mode (Fixed included) and read the staff
+  accounts' bcrypt hashes (`data/staff-accounts.php`, published demo passwords). This touches only the
+  lessons' own demo state in one container, never another container or the host, and Reset (which
+  restarts the intranet with a fresh `tmpfs`) clears it. Accepted: separating the users would need a
+  second PHP runtime for the A07 pages.
 
 ### Top risks
 

@@ -145,7 +145,7 @@ const [rows] = await db.execute(SQL, [name]);
 - in a numeric context (`WHERE id = ${id}`) there is no quote to escape at all.
 
 Never escape by hand; bind. An aside: a page that shows nothing at all can still be read through
-time. MySQL's `SLEEP()` makes the answer arrive late instead of different, which is the next lesson.
+time. MySQL's `SLEEP()` makes the answer arrive late instead of different, which a later lesson does by hand.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

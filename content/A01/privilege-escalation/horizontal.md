@@ -118,11 +118,26 @@ curl -s -b ~/erik-naive.jar http://portal:3000/v/horizontal-password/naive/invoi
 
 "Welcome back, erik.lund": the check asked the right question about the wrong customer.
 
-**3. Fixed.** Switch to *Fixed* (press `3`) and send both requests again (with `fixed` in the
-addresses and a fresh sign-in). Without `current`: "Enter your current password." With Anna's: "Your
-password has been changed.", but it is **Anna's** password that changed, as she asked, and this
-request leaves Erik's password as it was. The trace strip shows the update keyed on `id = $1` with customer 3,
-the session's; the `customer` field isn't read at all.
+**3. Fixed.** Switch to *Fixed* (press `3`), sign in as Anna and send both requests again:
+
+```attacker-terminal
+curl -s -c ~/fixed.jar -o /dev/null -X POST http://portal:3000/v/horizontal-password/fixed/login -d customer=anna.berg -d secret=midsommar-pole-7
+```
+
+```attacker-terminal
+curl -s -b ~/fixed.jar -X POST http://portal:3000/v/horizontal-password/fixed/account/password -d customer=erik.lund -d secret=taken-over-2 | grep -o 'Enter your current password\.'
+```
+
+```attacker-terminal
+curl -s -b ~/fixed.jar -X POST http://portal:3000/v/horizontal-password/fixed/account/password -d customer=erik.lund -d current=midsommar-pole-7 -d secret=taken-over-2 | grep -o 'Your password has been changed\.'
+```
+
+Without `current`: "Enter your current password." With Anna's: "Your password has been changed.", but it
+is **Anna's** password that changed, as she asked, and this request leaves Erik's password as it was.
+The trace strip shows the update keyed on `id = $1` with customer 3, the session's; the `customer`
+field isn't read at all.
+
+Reset the customer portal to put Anna's password back: the next lessons sign in with it.
 
 ## Why
 

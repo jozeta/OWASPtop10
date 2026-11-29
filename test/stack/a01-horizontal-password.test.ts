@@ -5,6 +5,7 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, postForm, readTrace, resetA01Portal } from "./helpers.ts";
 
 const ID = "horizontal-password";
@@ -155,13 +156,30 @@ test("the page needs a session of its own mode, and a new password is required",
 
 test("the lesson's fences end in Welcome back, erik.lund", async () => {
   const fences = await demoFences("A01/privilege-escalation/horizontal.md");
-  assert.equal(fences.length, 10);
+  assert.equal(fences.length, 13);
   for (const f of fences) assert.ok(!f.includes("\n"), "one line");
   const r = await inAttacker(fences);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /^303 -> .*\/v\/horizontal-password\/vulnerable\/invoices$/m);
   assert.match(r.stdout, /^<input type="hidden" name="customer" value="anna\.berg">$/m);
-  assert.equal(r.stdout.match(/^Enter your current password\.$/gm)?.length, 1, "naive refuses the change without the current password");
-  assert.equal(r.stdout.match(/^Your password has been changed\.$/gm)?.length, 2, "once on vulnerable, once on naive");
+  assert.equal(r.stdout.match(/^Enter your current password\.$/gm)?.length, 2, "naive and fixed refuse the change without the current password");
+  assert.equal(r.stdout.match(/^Your password has been changed\.$/gm)?.length, 3, "on vulnerable, naive and fixed");
   assert.equal(r.stdout.match(/^Welcome back, erik\.lund$/gm)?.length, 2, "Erik's account, on vulnerable and on naive");
+});
+
+test("fixed: the lesson's Fixed fences change Anna's own password, and the lesson resets afterwards", async () => {
+  const fixed = (await demoFences("A01/privilege-escalation/horizontal.md")).filter((f) => f.includes("/horizontal-password/fixed/"));
+  assert.equal(fixed.length, 3, fixed.join("\n"));
+  const r = await inAttacker(fixed);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^Enter your current password\.$/m);
+  assert.match(r.stdout, /^Your password has been changed\.$/m);
+  assert.ok(r.stdout.indexOf("Enter your current") < r.stdout.indexOf("Your password has been changed"), "refused first, then changed");
+  assert.equal((await erikSignsIn("fixed", "lingonberry-2021")).status, 303, "Erik still signs in with his seeded password");
+  assert.notEqual((await erikSignsIn("fixed", "taken-over-2")).status, 303, "Erik's password was not changed to the request's");
+  // Anna's own password is what changed, so the lesson tells the presenter to reset the portal.
+  const text = await readFile(new URL("../../content/A01/privilege-escalation/horizontal.md", import.meta.url), "utf8");
+  const fixedPart = text.slice(text.indexOf("**3. Fixed.**"), text.indexOf("## Why"));
+  const last = fixedPart.trim().split(/\n\n/).pop()!;
+  assert.match(last, /Reset the customer portal/);
 });

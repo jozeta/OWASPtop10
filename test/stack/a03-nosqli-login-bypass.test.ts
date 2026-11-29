@@ -139,3 +139,22 @@ test("the lesson's commands open Anna's club page from the attacker box", { time
   const r3 = await inAttacker([bypass, open.replace("/vulnerable/", "/naive/")]);
   assert.match(r3.stdout, /Welcome back, Anna Berg/);
 });
+
+test("the two other operator bodies are fences, and each signs in", { timeout: 90_000 }, async () => {
+  const fences = await demoFences(LESSON);
+  const open = fences.find((c) => c.includes("/vulnerable/club |"));
+  assert.ok(open, "the page fence");
+  const cases = [
+    { body: '"$ne":null},"code"', welcome: /Welcome back, [A-Z][a-z]+ [A-Z][a-z]+/ },
+    { body: '"$regex":"^"', welcome: /STAFF-40/ },
+  ];
+  for (const { body, welcome } of cases) {
+    const fence = fences.find((c) => c.includes("/vulnerable/club/login") && c.includes(body));
+    assert.ok(fence, `a fence with ${body}`);
+    assert.ok(!fence.includes("\n"), "one line");
+    const r = await inAttacker([fence, open]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, /^303 -> .*\/vulnerable\/club$/m, body);
+    assert.match(r.stdout, welcome, body);
+  }
+});

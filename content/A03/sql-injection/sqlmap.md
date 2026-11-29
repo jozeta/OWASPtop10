@@ -36,8 +36,8 @@ sqlmap -u 'http://shop:3000/v/sqli-sqlmap/vulnerable/products?category=2' --batc
 ```
 
 `--batch` answers sqlmap's questions with the defaults, `--flush-session` forgets earlier runs and
-`--technique=BEU` limits it to boolean, error and UNION payloads (the slow time-based tests are
-what the time-blind lesson does by hand). Within a minute it reports `Parameter: category (GET)`,
+`--technique=BEU` limits it to boolean, error and UNION payloads (the slow time-based tests would
+add minutes and find nothing new here). Within a minute it reports `Parameter: category (GET)`,
 the injection types it found, `back-end DBMS: MySQL` and the exact version as the banner.
 Now what does the database hold?
 

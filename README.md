@@ -54,7 +54,7 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/club.png" alt="NoSQL lesson: the Nordvik Club member page for Anna Berg, with her tier, points and two vouchers"><br>NoSQL injection: the Nordvik Club's member page, the real page the sign-in lands on (here Anna Berg, with two vouchers).</td>
-    <td width="50%"><img src="docs/screenshots/portal.png" alt="The Nordvik customer portal's back office: Welcome back, admin, with open invoices, outstanding amount and the customer list"><br>The customer portal's back office, a real app that later lessons attack (no lesson uses it yet).</td>
+    <td width="50%"><img src="docs/screenshots/portal.png" alt="The Nordvik customer portal's back office: Welcome back, admin, with open invoices, outstanding amount and the customer list"><br>The customer portal's back office, where the A01, A07 and A10 lessons land.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/xss-reflected.png" alt="Reflected XSS lesson: the shop's search page in the Victim pane, whose heading now reads Our shop has moved: nordvik-outlet.example"><br>Reflected XSS: the search term ran as code and rewrote the page's heading (the proof is a changed page, never <code>alert()</code>).</td>

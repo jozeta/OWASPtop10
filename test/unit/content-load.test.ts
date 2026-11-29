@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -80,6 +80,19 @@ test("the OWASP lab owns the ten categories and its link label", () => {
   assert.equal(owasp.infoLinkLabel, "Read about it on owasp.org");
   assert.deepEqual(owasp.categories.map((c) => c.id), ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10"]);
   assert.deepEqual(ALL_CATEGORIES.map((c) => c.id), owasp.categories.map((c) => c.id));
+});
+
+// docs/backlog.md lists the paused lessons; a live lesson must not send the reader to one.
+test("no live lesson points to a paused lesson", async () => {
+  const PAUSED = ["sqli-time-blind", "sqli-stacked-rce", "ssti-twig", "cmdi-reverse-shell"];
+  const BANNED = [...PAUSED, "time-blind lesson", "which is the next lesson"];
+  const root = fileURLToPath(new URL("../../content/", import.meta.url));
+  const files = (await readdir(root, { recursive: true })).filter((f) => f.endsWith(".md"));
+  assert.ok(files.length > 50, "found the lessons");
+  for (const f of files) {
+    const text = await readFile(join(root, f), "utf8");
+    for (const b of BANNED) assert.ok(!text.includes(b), `${f} mentions "${b}"`);
+  }
 });
 
 test("a missing content directory is a ContentError naming it, not a raw ENOENT and not ten empty categories", async () => {

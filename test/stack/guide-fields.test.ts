@@ -12,7 +12,7 @@ import { chromium } from "playwright";
 import type { Browser, Page } from "playwright";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import type { Variant } from "../../presenter/src/content/parse.ts";
-import { ORIGINS } from "./helpers.ts";
+import { ORIGINS, resetA01Portal, resetA02Portal, resetA02Shop, resetA07Portal, resetA10 } from "./helpers.ts";
 
 const CONTENT = new URL("../../content", import.meta.url).pathname;
 const VARS = { collector: new URL(ORIGINS.collector).host };
@@ -23,6 +23,12 @@ before(async () => {
 });
 after(async () => {
   await browser.close();
+  // The walk types into every lesson's forms (A07's MFA, reset and remember-me among them): leave no rows behind.
+  await resetA01Portal();
+  await resetA07Portal();
+  await resetA10();
+  await resetA02Shop();
+  await resetA02Portal();
 });
 
 /** Posts nordvik:fill to the Victim frame (from the presenter's window, its parent) and returns the answer. */

@@ -88,7 +88,7 @@ attacker's page sets it and opens the back office:
 phish/use-cookie
 ```
 
-The back office, "Hello, AAAAAAAAAA", with every customer and their addresses. The trace strip shows
+The back office, "Hello, AAAAAAAAAA", with the customer list. The trace strip shows
 `prefs cookie: AES-128-ECB, decrypted role=admin`.
 
 **2. Naive fix.** Switch to *Naive fix* (press `2`). The developer reads that ECB is bad and switches to
@@ -180,12 +180,13 @@ d.setAuthTag(sealed.subarray(sealed.length - TAG_BYTES));
 ```
 
 - **An authentication tag over every byte.** GCM computes a 16-byte tag over the ciphertext and the
-  additional data. A flipped bit, a pasted block or a cookie from another mode fails `final()`, and the
+  additional data. A flipped bit or a pasted block fails `final()`, and the
   portal answers with the default preferences, never an error page (no padding oracle either).
 - **A random 96-bit nonce per cookie** (`randomBytes(12)`), never reused with the same key, and a 256-bit key
   that is random at start and never leaves the process.
 - **The additional data names the scope** (`ecb-prefs-cookie/fixed`), so a cookie sealed for another
-  purpose does not open here.
+  purpose does not open here even where a key is shared (here each mode also has its own key).
+  This lesson keeps the role in the authenticated cookie only to show the tag catching the tampering.
 - Better still, keep the role out of the cookie: the server already knows it from the session. Encrypt or
   sign what has to travel, and decide on authority from the server's own records.
 

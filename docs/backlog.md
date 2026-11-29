@@ -170,8 +170,6 @@ cost of each is one lesson part reworked.
   placeholder instead.
 - **`csrf-get` Fixed:** a customer's own typo (400) shows Account without the e-invoice form; add a
   "Try again" link.
-- **`followMode` can lengthen a fence** (naive → vulnerable adds 5 characters); the parser checks only the
-  text as written. Validate each fence under every mode.
 
 ## Presenter
 

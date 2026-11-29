@@ -297,6 +297,17 @@ export async function demoFences(lesson: string, where = "attacker-terminal"): P
   return demo.commands.filter((c) => c.where === where).map((c) => c.text);
 }
 
+/**
+ * The one Demo fence of kind `where` in `content/<lesson>` whose text matches (a RegExp, or a string
+ * the text must contain). Picking by content keeps a stack test on the right fence when a lesson's
+ * fences are reordered or cut; it throws when none or several match.
+ */
+export async function demoFence(lesson: string, where: string, match: RegExp | string): Promise<string> {
+  const hits = (await demoFences(lesson, where)).filter((t) => (typeof match === "string" ? t.includes(match) : new RegExp(match.source, match.flags.replace(/[gy]/g, "")).test(t)));
+  if (hits.length !== 1) throw new Error(`${lesson}: expected one ${where} Demo fence matching ${String(match)}, found ${hits.length}`);
+  return hits[0]!;
+}
+
 /** Runs the lines in the attacker box's shell, from / (read-only; the jar lives in the home directory). */
 export async function inAttacker(lines: string[], timeoutMs = 60_000): Promise<{ code: number; stdout: string; stderr: string }> {
   // On timeout the abort kills the `docker compose exec` child; the timer is cleared either way.

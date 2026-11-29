@@ -62,22 +62,23 @@ function allButtons(): HTMLButtonElement[] {
   return [...document.querySelectorAll<HTMLButtonElement>("button[data-run-victim]")];
 }
 
-async function runFigure(fig: HTMLElement, button: HTMLButtonElement): Promise<void> {
+/** Run: has the victim bot do the figure's action. True when it did (the result line starts "Done"). */
+export async function runFigure(fig: HTMLElement, button: HTMLButtonElement): Promise<boolean> {
   // aria-disabled, not disabled (as Send does): a disabled button would drop focus to <body>.
-  if (button.dataset["running"] !== undefined) return;
+  if (button.dataset["running"] !== undefined) return false;
   const status = statusLine(fig);
   if (button.dataset["victimDown"] !== undefined) {
     // It may have been started since the page loaded.
     const up = await victimRunning();
     markDown(allButtons(), !up);
-    if (!up) return;
+    if (!up) return false;
   }
   const variant = document.querySelector<HTMLElement>("ol[data-trace][data-variant]")?.dataset["variant"];
   const mode = document.querySelector<HTMLElement>(".victim-panel[data-current-mode]")?.dataset["currentMode"];
   const index = Number(button.dataset["index"]);
   if (!variant || !mode || !Number.isInteger(index)) {
     if (status) status.textContent = "Couldn't start the victim: this page doesn't say which variant or mode it is showing.";
-    return;
+    return false;
   }
 
   button.dataset["running"] = "";
@@ -104,6 +105,7 @@ async function runFigure(fig: HTMLElement, button: HTMLButtonElement): Promise<v
     button.removeAttribute("aria-disabled");
   }
   if (status) status.textContent = text;
+  return text.startsWith("Done");
 }
 
 export function initVictimRun(): void {

@@ -344,4 +344,23 @@ test.describe("variant page", () => {
       await waitHealthy("shop", 90_000);
     }
   });
+
+  test("Reset dispatches presenter:reset with its state: done after a reset, cancelled on Cancel and Escape", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto(`${PAGE}?step=2`);
+    await page.evaluate(() => {
+      (window as unknown as { resets: string[] }).resets = [];
+      document.addEventListener("presenter:reset", (e) => (window as unknown as { resets: string[] }).resets.push((e as CustomEvent<{ state: string }>).detail.state));
+    });
+    const resets = () => page.evaluate(() => (window as unknown as { resets: string[] }).resets);
+    await page.locator("[data-reset]").click();
+    await page.locator("[data-reset-cancel]").click();
+    await expect.poll(resets).toEqual(["cancelled"]);
+    await page.locator("[data-reset]").click();
+    await page.keyboard.press("Escape");
+    await expect.poll(resets).toEqual(["cancelled", "cancelled"]);
+    await page.locator("[data-reset]").click();
+    await page.locator("[data-reset-yes]").click();
+    await expect.poll(resets, { timeout: 90_000 }).toEqual(["cancelled", "cancelled", "done"]);
+  });
 });

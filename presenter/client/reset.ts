@@ -17,6 +17,13 @@ interface Parts {
 let parts: Parts | null = null;
 let running = false;
 
+/** What a Reset ended in; the guided presentation listens for it (document event "presenter:reset"). */
+export type ResetOutcome = "done" | "busy" | "error" | "cancelled";
+
+function outcome(state: ResetOutcome): void {
+  document.dispatchEvent(new CustomEvent("presenter:reset", { detail: { state } }));
+}
+
 function setStatus(state: "running" | "done" | "busy" | "error", text: string): void {
   if (!parts) return;
   parts.status.dataset["state"] = state;
@@ -51,6 +58,7 @@ async function errorText(r: Response): Promise<string> {
 async function post(): Promise<void> {
   if (!parts || running) return;
   running = true;
+  let ended: ResetOutcome = "error";
   parts.button.setAttribute("aria-busy", "true");
   setStatus("running", "Resetting… the containers are restarting.");
   try {
@@ -62,10 +70,12 @@ async function post(): Promise<void> {
     if (r.status === 409) {
       setStatus("busy", "Already resetting. It finishes in a moment.");
       announce("Already resetting");
+      ended = "busy";
       return;
     }
     if (r.status === 504) {
       setStatus("busy", "The reset is taking longer than expected; it may still finish.");
+      ended = "busy";
       return;
     }
     if (!r.ok) {
@@ -73,6 +83,7 @@ async function post(): Promise<void> {
       return;
     }
     setStatus("done", "Reset done. The lab is back to its starting state.");
+    ended = "done";
     clearTrace();
     const frame = document.querySelector<HTMLIFrameElement>("iframe[data-victim]");
     if (frame) frame.setAttribute("src", frame.src); // setting src again reloads the frame
@@ -82,6 +93,7 @@ async function post(): Promise<void> {
   } finally {
     running = false;
     parts.button.removeAttribute("aria-busy");
+    outcome(ended);
   }
 }
 
@@ -116,7 +128,10 @@ export function initReset(): void {
   button.setAttribute("aria-expanded", "false");
 
   button.addEventListener("click", () => requestReset());
-  cancel.addEventListener("click", () => closeConfirm(true));
+  cancel.addEventListener("click", () => {
+    closeConfirm(true);
+    outcome("cancelled");
+  });
   yes.addEventListener("click", () => {
     closeConfirm(true);
     void post();
@@ -128,5 +143,6 @@ export function initReset(): void {
     e.preventDefault();
     const active = document.activeElement;
     closeConfirm(active === null || active === document.body || confirm.contains(active));
+    outcome("cancelled");
   });
 }

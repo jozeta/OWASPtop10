@@ -43,32 +43,34 @@ export function figureAttackerUrl(fig: HTMLElement): string | null {
   return attackerPageUrl(pageText(fig), attackerOrigin, mode);
 }
 
-function openFigure(fig: HTMLElement, button: HTMLButtonElement): void {
+/** Open in Victim for an attacker-web figure. True when the attacker's page was loaded into the Victim frame. */
+export function openAttackerFigure(fig: HTMLElement, button: HTMLButtonElement, opts: { moveFocus?: boolean } = {}): boolean {
   const frame = victimFrame();
   if (!frame) {
     flashLabel(button, "Not opened: the Victim pane isn't running", 4000, "fail");
-    return;
+    return false;
   }
   const url = figureAttackerUrl(fig);
   if (url === null) {
     flashLabel(button, "Not opened: that isn't one of the attacker's pages", 4000, "fail");
-    return;
+    return false;
   }
   revealVictim();
   frame.src = url;
   // As victim-link.ts: focus goes to the pane's heading, so the next Tab reaches its controls.
-  const heading = document.getElementById("victim-title");
+  const heading = opts.moveFocus === false ? null : document.getElementById("victim-title");
   if (heading) {
     heading.tabIndex = -1;
     heading.focus();
   }
   announce("Opened the attacker's page in the Victim pane");
+  return true;
 }
 
 export function initAttackerPage(): void {
   document.addEventListener("click", (e) => {
     const button = (e.target as Element | null)?.closest<HTMLButtonElement>("button[data-open-attacker]");
     const fig = button?.closest<HTMLElement>("figure.cmd[data-where='attacker-web']");
-    if (button && fig) openFigure(fig, button);
+    if (button && fig) openAttackerFigure(fig, button);
   });
 }

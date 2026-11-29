@@ -47,33 +47,35 @@ export function figureLinkUrl(fig: HTMLElement): string | null {
   return victimLinkUrl(followMode(linkText(fig), hostOf(attackerOrigin), mode), origin, variant, mode);
 }
 
-function openFigure(fig: HTMLElement, button: HTMLButtonElement): void {
+/** Open in Victim for a victim-link figure. True when the link was loaded into the Victim frame. */
+export function openLinkFigure(fig: HTMLElement, button: HTMLButtonElement, opts: { moveFocus?: boolean } = {}): boolean {
   const frame = victimFrame();
   if (!frame) {
     flashLabel(button, "Not opened: the Victim pane isn't running", 4000, "fail");
-    return;
+    return false;
   }
   const url = figureLinkUrl(fig);
   if (url === null) {
     flashLabel(button, "Not opened: that link leaves the lesson's pages", 4000, "fail");
-    return;
+    return false;
   }
   revealVictim();
   frame.src = url;
   // The frame is cross-origin, so focus goes to its heading: the next Tab reaches the pane's controls,
   // and a screen reader hears where the page went.
-  const heading = document.getElementById("victim-title");
+  const heading = opts.moveFocus === false ? null : document.getElementById("victim-title");
   if (heading) {
     heading.tabIndex = -1;
     heading.focus();
   }
   announce("Opened in the Victim pane");
+  return true;
 }
 
 export function initVictimLink(): void {
   document.addEventListener("click", (e) => {
     const button = (e.target as Element | null)?.closest<HTMLButtonElement>("button[data-open-victim]");
     const fig = button?.closest<HTMLElement>("figure.cmd[data-where='victim-link']");
-    if (button && fig) openFigure(fig, button);
+    if (button && fig) openLinkFigure(fig, button);
   });
 }

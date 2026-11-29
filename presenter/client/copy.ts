@@ -59,10 +59,17 @@ function focusTerminalButton(): void {
   document.querySelector<HTMLButtonElement>("button[data-terminal-focus]")?.focus();
 }
 
-async function sendFigure(fig: HTMLElement, button: HTMLButtonElement): Promise<void> {
+/** How a control's action may treat focus: the guided presentation keeps it on its own Next. */
+export interface ActOptions {
+  /** Default true: move focus as the button's own click does. */
+  moveFocus?: boolean;
+}
+
+/** Send: types the figure's command into the attacker terminal. True when the presenter took it (204). */
+export async function sendFigure(fig: HTMLElement, button: HTMLButtonElement, opts: ActOptions = {}): Promise<boolean> {
   // aria-disabled, not disabled: a disabled button drops its focus to <body>, and a keyboard user
   // would start again from the top of the page when the Send fails.
-  if (button.getAttribute("aria-disabled") === "true") return;
+  if (button.getAttribute("aria-disabled") === "true") return false;
   current = fig;
   button.setAttribute("aria-disabled", "true");
   let sent = false;
@@ -82,8 +89,9 @@ async function sendFigure(fig: HTMLElement, button: HTMLButtonElement): Promise<
   if (sent) {
     // The text is in the terminal now: show it, even if the viewer had chosen "Victim only".
     revealAttacker();
-    focusTerminalButton();
+    if (opts.moveFocus !== false) focusTerminalButton();
   }
+  return sent;
 }
 
 function figures(): HTMLElement[] {

@@ -189,8 +189,15 @@ const USE_COOKIE = [
   { variant: "jwt-alg-none", cookie: "nordvik_try_token", landing: "api" },
   { variant: "jwt-weak-secret", cookie: "nordvik_try_token", landing: "api" },
   { variant: "token-in-localstorage", cookie: "nordvik_try_token", landing: "api" },
+  { variant: "mfa-code-brute-force", cookie: "nordvik_portal_session", landing: "invoices" },
 ] as const;
-const VARIANTS = [...USE_COOKIE.map((u) => u.variant), "random-share-link"] as const;
+// Task 5: the shop's lessons (the shop's origin, and the Club's cookie sits on its own sub-path).
+const SHOP_USE_COOKIE = [
+  { variant: "nosqli-login-bypass", cookie: "nordvik_club", landing: "club", cookiePath: (mode: string) => `/v/nosqli-login-bypass/${mode}/club` },
+  { variant: "xss-cookie-theft", cookie: "nordvik_session", landing: "admin", cookiePath: (mode: string) => `/v/xss-cookie-theft/${mode}/` },
+] as const;
+const LOGOUT = ["nordvik_portal_session", "nordvik_portal_remember"] as const;
+const VARIANTS = [...USE_COOKIE.map((u) => u.variant), ...SHOP_USE_COOKIE.map((u) => u.variant), "session-logout", "random-share-link"] as const;
 const MODES = ["vulnerable", "naive", "fixed"] as const;
 const STASHED = "Zm9vYmFy.YmF6_-+/=%7E"; // fake, in the stash's alphabet
 
@@ -316,4 +323,62 @@ test("the use-cookie page keeps the collector's /phish/ framing rules, and the s
   const res = await landing("ecb-prefs-cookie", "fixed");
   assert.match(res.headers.get("content-security-policy") ?? "", /frame-ancestors http:\/\/127\.0\.0\.1:\d+/);
   assert.equal((await get("/use-cookie/ecb-prefs-cookie/fixed", { redirect: "manual" })).status, 404);
+});
+
+for (const { variant, cookie, landing: page, cookiePath } of SHOP_USE_COOKIE) {
+  test(`phish/use-cookie-${variant}/<mode> sets ${cookie} on ${cookiePath("<mode>")} and 303s to the shop's ${page}`, async () => {
+    for (const mode of MODES) await attackerTool("use-cookie.py", `${variant}/${mode}`, `${cookie}=${STASHED}-${mode}`);
+    for (const mode of MODES) {
+      const res = await landing(variant, mode);
+      assert.equal(res.status, 303, mode);
+      assert.deepEqual(res.headers.getSetCookie(), [`${cookie}=${STASHED}-${mode}; Path=${cookiePath(mode)}; HttpOnly; SameSite=Lax`]);
+      assert.equal(res.headers.get("location"), `${ORIGINS.shop}/v/${variant}/${mode}/${page}`, "the shop's origin, not the portal's");
+      assert.equal(res.headers.get("cache-control"), "no-store");
+    }
+  });
+}
+
+test("session-logout: two stashes (session, then remember-me) become two cookies on one page; the prefix is required and picks the name", async () => {
+  await freshCollector();
+  const [session, remember] = LOGOUT;
+  assert.equal(await stashRaw("/use-cookie/session-logout/naive", "printf 'abc'"), 400, "no name= prefix");
+  assert.equal(await stashRaw("/use-cookie/session-logout/naive", "printf 'nordvik_prefs=abc'"), 400, "a name the lesson does not set");
+  assert.equal(await stashRaw("/use-cookie/session-logout/naive", `printf '${session}=a;b'`), 400, "no attribute rides along");
+  assert.equal((await landing("session-logout", "naive")).status, 404, "refusals stash nothing");
+  await attackerTool("use-cookie.py", "session-logout/naive", `${session}=sess-1`);
+  const first = await landing("session-logout", "naive");
+  assert.deepEqual(first.headers.getSetCookie(), [`${session}=sess-1; Path=/v/session-logout/naive/; HttpOnly; SameSite=Lax`]);
+  assert.equal(first.headers.get("location"), `${ORIGINS.portal}/v/session-logout/naive/invoices`);
+  await attackerTool("use-cookie.py", "session-logout/naive", `${remember}=rem-1`);
+  assert.deepEqual((await landing("session-logout", "naive")).headers.getSetCookie(), [
+    `${session}=sess-1; Path=/v/session-logout/naive/; HttpOnly; SameSite=Lax`,
+    `${remember}=rem-1; Path=/v/session-logout/naive/; HttpOnly; SameSite=Lax`,
+  ]);
+  assert.equal((await landing("session-logout", "fixed")).status, 404, "per mode");
+  await attackerTool("use-cookie.py", "session-logout/naive", `${session}=sess-2`);
+  assert.match((await landing("session-logout", "naive")).headers.getSetCookie()[0]!, /=sess-2;/, "the last stash of a cookie wins");
+  const log = await collectorLog();
+  assert.match(log, /use-cookie: session-logout\/naive nordvik_portal_remember \(5 chars\)$/m);
+  assert.doesNotMatch(log, /sess-1|rem-1|sess-2/);
+});
+
+test("a stash for one of the new lessons does not land on another's page", async () => {
+  await freshCollector();
+  await attackerTool("use-cookie.py", "xss-cookie-theft/vulnerable", "nordvik_session=shopvalue");
+  await attackerTool("use-cookie.py", "nosqli-login-bypass/vulnerable", "clubvalue");
+  for (const other of ["mfa-code-brute-force", "session-logout", "cleartext-login"]) assert.equal((await landing(other, "vulnerable")).status, 404, other);
+  assert.deepEqual((await landing("xss-cookie-theft", "vulnerable")).headers.getSetCookie(), ["nordvik_session=shopvalue; Path=/v/xss-cookie-theft/vulnerable/; HttpOnly; SameSite=Lax"]);
+  assert.deepEqual((await landing("nosqli-login-bypass", "vulnerable")).headers.getSetCookie(), ["nordvik_club=clubvalue; Path=/v/nosqli-login-bypass/vulnerable/club; HttpOnly; SameSite=Lax"]);
+});
+
+test("the new entries refuse the same bad values as the old ones, and 4096 characters is the limit", async () => {
+  for (const variant of ["nosqli-login-bypass", "xss-cookie-theft", "mfa-code-brute-force"]) {
+    assert.equal(await stashRaw(`/use-cookie/${variant}/odd`, "printf abc"), 400, `${variant}: a bad mode`);
+    assert.equal(await stashRaw(`/use-cookie/${variant}/fixed`, "printf 'a b'"), 400, `${variant}: a space`);
+    assert.equal(await stashRaw(`/use-cookie/${variant}/fixed`, "printf 'a;b'"), 400, `${variant}: a semicolon`);
+    assert.equal(await stashRaw(`/use-cookie/${variant}/fixed`, "printf 'a\\rb'"), 400, `${variant}: a CR`);
+    assert.equal(await stashRaw(`/use-cookie/${variant}/fixed`, "head -c 4097 /dev/zero | tr '\\0' a"), 400, `${variant}: 4097`);
+    assert.equal(await stashRaw(`/use-cookie/${variant}/fixed`, "head -c 4096 /dev/zero | tr '\\0' a"), 204, `${variant}: 4096`);
+  }
+  await freshCollector(); // the 4096-character stashes are too big for a Set-Cookie header through the gateway: leave none behind
 });

@@ -1,6 +1,6 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, clearCollector, collectorLog, demoFences, getPage, inAttacker, postForm, presenterApi, readTrace, resetXssRows } from "./helpers.ts";
+import { ORIGINS, clearCollector, collectorLog, demoFences, getPage, inAttacker, postForm, presenterApi, readTrace, replayUseCookie, resetXssRows } from "./helpers.ts";
 
 const variant = "xss-cookie-theft";
 const base = (mode: string) => `${ORIGINS.shop}/v/${variant}/${mode}`;
@@ -130,17 +130,57 @@ test("a payload that beacons for ever still lets the run finish", { timeout: 60_
   await waitFor(/POST \/c tick/);
 });
 
-test("the lesson's commands replay the stolen cookie", { timeout: 90_000 }, async () => {
-  const [victim] = await demoFences("A03/xss/cookie-theft.md", "victim");
+const LESSON = "A03/xss/cookie-theft.md";
+const TAIL = "tail -n 3 ~/collector.log";
+const STASH = (mode: string) => `grep -o 'nordvik_session=[0-9a-f]*' ~/collector.log | tail -1 | /opt/tools/use-cookie.py ${variant}/${mode}`;
+
+test("the lesson's fences are the ones these tests replay", async () => {
+  assert.deepEqual(await demoFences(LESSON), [TAIL, STASH("vulnerable"), TAIL, TAIL, TAIL]);
+  assert.deepEqual(await demoFences(LESSON, "attacker-web"), [`phish/use-cookie-${variant}`]);
+  assert.deepEqual(await demoFences(LESSON, "victim-bot"), Array(4).fill("admin-reads-support"));
+});
+
+test("vulnerable: the stolen cookie is replayed in the Victim pane and the back office greets the admin", { timeout: 90_000 }, async () => {
+  const [victim] = await demoFences(LESSON, "victim");
   assert.equal(victim, COOKIE_PAYLOAD, "the first victim fence is the cookie payload");
   assert.equal((await post("vulnerable", victim)).status, 200);
   await botReadsInbox("vulnerable");
   await waitFor(STOLEN);
-  const [tail, sid, replay] = await demoFences("A03/xss/cookie-theft.md");
-  const out = await inAttacker([tail!, sid!, replay!]);
+  const out = await inAttacker([TAIL, STASH("vulnerable")]);
   assert.equal(out.code, 0, out.stderr);
-  assert.match(out.stdout, /^[0-9a-f]{64}$/m);
-  assert.match(out.stdout, /Welcome back, admin/);
-  const fences = await demoFences("A03/xss/cookie-theft.md", "victim");
-  assert.equal(fences[2], FETCH_PAYLOAD, "the naive step's fetch payload");
+  assert.match(out.stdout, /Stashed nordvik_session for xss-cookie-theft\/vulnerable/);
+  const r = await replayUseCookie(variant, "vulnerable");
+  assert.equal(r.status, 303);
+  assert.match(r.setCookies[0]!, /^nordvik_session=[0-9a-f]{64}; Path=\/v\/xss-cookie-theft\/vulnerable\/; HttpOnly; SameSite=Lax$/);
+  assert.equal(r.location, `${ORIGINS.shop}/v/${variant}/vulnerable/admin`);
+  assert.equal(r.landing.status, 200);
+  assert.match(r.landing.text, /Welcome back, admin/);
+});
+
+test("naive: HttpOnly leaves no cookie to hand over, and the vulnerable mode's session is no use here", { timeout: 90_000 }, async () => {
+  assert.equal((await post("naive", COOKIE_PAYLOAD)).status, 200);
+  await botReadsInbox("naive");
+  await waitFor(/GET \/c\?$/m);
+  const none = await inAttacker([STASH("naive")]);
+  assert.notEqual(none.code, 0, "nothing in the log to stash");
+  // The cookie the vulnerable mode lost does not open the naive back office: each mode has its own sessions.
+  const stolen = (await adminCookie("vulnerable")).split("=")[1]!;
+  assert.equal((await getPage(`${base("naive")}/admin`, `nordvik_session=${stolen}`)).status, 303);
+  assert.equal((await post("naive", FETCH_PAYLOAD)).status, 200);
+  await botReadsInbox("naive");
+  await waitFor(/POST \/c admin@nordvik\.example/);
+});
+
+test("fixed: the same message reaches no collector and leaves no cookie to hand over", { timeout: 90_000 }, async () => {
+  assert.equal((await post("fixed", COOKIE_PAYLOAD)).status, 200);
+  await botReadsInbox("fixed");
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.doesNotMatch(await collectorLog(), /GET \/c\?/);
+  const none = await inAttacker([STASH("fixed")]);
+  assert.notEqual(none.code, 0);
+});
+
+test("the lesson's victim fences are the two payloads, the cookie one three times", async () => {
+  const fences = await demoFences(LESSON, "victim");
+  assert.deepEqual(fences, [COOKIE_PAYLOAD, COOKIE_PAYLOAD, FETCH_PAYLOAD, COOKIE_PAYLOAD]);
 });

@@ -32,6 +32,10 @@ export const ATTACKER_PAGES = [
   "phish/use-cookie-jwt-weak-secret",
   "phish/use-cookie-random-share-link",
   "phish/use-cookie-token-in-localstorage",
+  "phish/use-cookie-nosqli-login-bypass",
+  "phish/use-cookie-xss-cookie-theft",
+  "phish/use-cookie-session-logout",
+  "phish/use-cookie-mfa-code-brute-force",
 ] as const;
 
 export type AttackerPage = (typeof ATTACKER_PAGES)[number];

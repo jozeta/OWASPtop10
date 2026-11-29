@@ -1,7 +1,7 @@
 import { after, afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { closeTraceCursors, demoFences, getPage, inAttacker, portalBase, portalSql, postForm, resetA07Portal, traceCursor } from "./helpers.ts";
+import { ORIGINS, closeTraceCursors, demoFences, getPage, inAttacker, portalBase, portalSql, postForm, replayUseCookie, resetA07Portal, traceCursor } from "./helpers.ts";
 import type { PageResult } from "./helpers.ts";
 
 // session-logout: "Keep me signed in" sets a 30-day remember-me cookie next to the session cookie.
@@ -45,20 +45,35 @@ const invoices = (mode: Mode, cookie: string) => getPage(at(mode, "invoices"), c
 const welcomed = (r: PageResult) => r.status === 200 && r.text.includes(`<h1>${WELCOME}</h1>`);
 const refused = (r: PageResult, mode: Mode) => r.status === 303 && r.location === `/v/${ID}/${mode}/login`;
 
-/** The lesson's eleven attacker fences: per mode the sign-in, the Sign out (with a copy of the jar), then the replays. */
+/** The lesson's eleven attacker fences: per mode the sign-in, the Sign out (with a copy of the jar), then what the thief hands to the attacker's page. */
 async function fences(): Promise<Record<Mode, string[]>> {
   const f = await demoFences(LESSON);
   assert.equal(f.length, 11, f.join("\n"));
   const out = { vulnerable: f.slice(0, 3), naive: f.slice(3, 7), fixed: f.slice(7, 11) };
   for (const mode of MODES) {
     for (const fence of out[mode]) {
-      assert.ok(fence.includes(`/v/${ID}/${mode}/`), `${mode}: ${fence}`);
+      assert.ok(fence.includes(`/v/${ID}/${mode}/`) || fence.endsWith(`use-cookie.py ${ID}/${mode}`), `${mode}: ${fence}`);
       for (const other of MODES) if (other !== mode) assert.ok(!fence.includes(`/${other}/`) && !fence.includes(`~/${other}.jar`) && !fence.includes(`stolen-${other}`), `${mode}: ${fence}`);
     }
     assert.ok(out[mode][0]!.includes("-d remember=on") && out[mode][0]!.includes(`-c ~/${mode}.jar`), out[mode][0]);
     assert.ok(out[mode][1]!.startsWith(`cp ~/${mode}.jar ~/stolen-${mode}.jar && `), out[mode][1]);
+    // The stolen jar's cookies go to the attacker's page one by one: the session, then (Naive and Fixed) the remember-me token.
+    assert.equal(out[mode][2], `/opt/tools/jar-cookie.py ~/stolen-${mode}.jar ${SESSION} | /opt/tools/use-cookie.py ${ID}/${mode}`);
+    if (mode !== "vulnerable") assert.equal(out[mode][3], `/opt/tools/jar-cookie.py ~/stolen-${mode}.jar ${REMEMBER} | /opt/tools/use-cookie.py ${ID}/${mode}`);
   }
+  assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(5).fill(`phish/use-cookie-${ID}`));
+  assert.equal((await demoFences(LESSON, "victim")).length, 0);
   return out;
+}
+
+/** The Victim pane's side: the attacker's page sets the stashed cookies on the mode's path and lands on the invoices. */
+async function land(mode: Mode, names: string[]): Promise<PageResult> {
+  const r = await replayUseCookie(ID, mode);
+  assert.equal(r.status, 303, `${mode}: something is stashed`);
+  assert.deepEqual(r.setCookies.map((c) => c.split("=")[0]), names);
+  for (const c of r.setCookies) assert.match(c, new RegExp(`; Path=/v/${ID}/${mode}/; HttpOnly; SameSite=Lax$`));
+  assert.equal(r.location, `${ORIGINS.portal}/v/${ID}/${mode}/invoices`);
+  return r.landing;
 }
 
 /** Runs the sign-in and Sign out fences of a mode: both print the 303 and where it goes. */
@@ -134,9 +149,10 @@ test("vulnerable: a copied session cookie still works after Sign out", async () 
 
   const f = (await fences()).vulnerable;
   await signInAndOutInAttacker("vulnerable", f);
-  const replay = await inAttacker([f[2]!]);
-  assert.equal(replay.code, 0, replay.stdout + replay.stderr);
-  assert.equal(replay.stdout.trim(), WELCOME);
+  const stash = await inAttacker([f[2]!]);
+  assert.equal(stash.code, 0, stash.stdout + stash.stderr);
+  assert.match(stash.stdout, /Stashed nordvik_portal_session for session-logout\/vulnerable/);
+  assert.ok(welcomed(await land("vulnerable", [SESSION])), "the stolen session lands on Anna's invoices in the Victim pane");
 });
 
 test("naive: the session cookie dies at Sign out, the remember-me cookie brings it back", async () => {
@@ -153,10 +169,10 @@ test("naive: the session cookie dies at Sign out, the remember-me cookie brings 
   await signInAndOutInAttacker("naive", f);
   const plain = await inAttacker([f[2]!]);
   assert.equal(plain.code, 0, plain.stdout + plain.stderr);
-  assert.equal(plain.stdout.trim(), `303 -> http://portal:3000/v/${ID}/naive/login`);
+  assert.ok(refused(await land("naive", [SESSION]), "naive"), "the session alone lands on the sign-in page");
   const whole = await inAttacker([f[3]!]);
   assert.equal(whole.code, 0, whole.stdout + whole.stderr);
-  assert.equal(whole.stdout.trim(), WELCOME);
+  assert.ok(welcomed(await land("naive", [SESSION, REMEMBER])), "the whole jar lands on Anna's invoices");
 });
 
 test("fixed: neither works, and the remember-me row is gone", async () => {
@@ -177,9 +193,10 @@ test("fixed: neither works, and the remember-me row is gone", async () => {
   assert.equal(await rememberRows("fixed"), 0);
   const plain = await inAttacker([f[2]!]);
   assert.equal(plain.code, 0, plain.stdout + plain.stderr);
-  assert.equal(plain.stdout.trim(), `303 -> http://portal:3000/v/${ID}/fixed/login`);
-  const whole = await inAttacker([f[3]!, 'echo "grep exit $?"']);
-  assert.equal(whole.stdout.trim(), "grep exit 1", whole.stdout + whole.stderr);
+  assert.ok(refused(await land("fixed", [SESSION]), "fixed"), "the session alone lands on the sign-in page");
+  const whole = await inAttacker([f[3]!]);
+  assert.equal(whole.code, 0, whole.stdout + whole.stderr);
+  assert.ok(refused(await land("fixed", [SESSION, REMEMBER]), "fixed"), "the whole jar too: the token is revoked");
 });
 
 test("fixed: Sign out on one device does not sign out another session", async () => {

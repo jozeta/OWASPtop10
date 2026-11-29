@@ -221,7 +221,13 @@ checks both a listener on the test machine and one in the Docker host's network 
   memory for 10 minutes and never logs it. `GET /phish/use-cookie-<variant>/<mode>` is under `/phish/`, so the existing
   framing rule (only the presenter may frame it) is unchanged, and a static test asserts that the gateway
   and the presenter's CSP did not change. The cookie it sets is `HttpOnly; SameSite=Lax` on the lesson's own
-  path; for `random-share-link` it sets nothing and redirects to the mode's `share/<token>`.
+  path; for `random-share-link` it sets nothing and redirects to the mode's `share/<token>`. Four A03 and A07 lessons
+  use it too (`nosqli-login-bypass` and `xss-cookie-theft` on the **shop's** origin, `session-logout` and
+  `mfa-code-brute-force` on the portal's): the page then redirects to the shop's `127.0.0.1` port, the same
+  port-agnostic cookie mechanism as the fixation pages, and the Club's cookie is set on its own sub-path
+  (`<mode>/club`) so it replaces the one the Club sets. `session-logout` sets two cookies (the session and the
+  remember-me token), each stashed on its own with its `<name>=` prefix, which names the cookie; any other name is a 400.
+  Nothing in the gateway, the frame sources or the frame ancestors changed.
 - **The stand-ins.** `ops` (Nordvik Ops, no sign-in on purpose: it trusts the network), `metadata` (IMDSv1
   style, fake role credentials) and `partner` (the third parties' sites, one container routing by `Host`) are
   hardened like targets, have no published port and are resettable. Partner's logs of deliveries and

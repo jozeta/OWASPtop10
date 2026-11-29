@@ -1,6 +1,6 @@
 import { after, afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { A07_MAILBOXES, closeTraceCursors, demoFences, getPage, inAttacker, portalBase, portalSql, postForm, readMailbox, resetA07Portal, traceCursor } from "./helpers.ts";
+import { A07_MAILBOXES, ORIGINS, closeTraceCursors, demoFences, getPage, inAttacker, portalBase, portalSql, postForm, readMailbox, replayUseCookie, resetA07Portal, traceCursor } from "./helpers.ts";
 import type { PageResult } from "./helpers.ts";
 
 // mfa-code-brute-force: after the password the portal emails a sign-in code. Vulnerable's has three
@@ -40,26 +40,38 @@ const codeRows = async (mode: Mode) => Number((await portalSql(`SELECT count(*) 
 const another = (code: string, n = 1) => String((Number(code) + n) % 10 ** code.length).padStart(code.length, "0");
 const guess = (mode: Mode, cookie: string, code: string) => postForm(at(mode, "login/code"), { code }, cookie);
 
-/** The lesson's ten attacker fences, each aimed at its own mode and jar. */
+/** The lesson's eleven attacker fences, each aimed at its own mode and jar; the stash fences hand the jar's session to the attacker's page. */
 async function fences() {
   const f = await demoFences(LESSON);
-  assert.equal(f.length, 10, f.join("\n"));
-  const [vSignIn, vFfuf, vWelcome, nSignIn, nFfuf, nLoop, nWelcome, fSignIn, fFfuf, fLoop] = f as [string, string, string, string, string, string, string, string, string, string];
+  assert.equal(f.length, 11, f.join("\n"));
+  const [vSignIn, vFfuf, vStash, nSignIn, nFfuf, nLoop, nStash, fSignIn, fFfuf, fLoop, fStash] = f as [string, string, string, string, string, string, string, string, string, string, string];
   const out = {
-    vulnerable: { signIn: vSignIn, ffuf: vFfuf, welcome: vWelcome },
-    naive: { signIn: nSignIn, ffuf: nFfuf, loop: nLoop, welcome: nWelcome },
-    fixed: { signIn: fSignIn, ffuf: fFfuf, loop: fLoop },
+    vulnerable: { signIn: vSignIn, ffuf: vFfuf, stash: vStash },
+    naive: { signIn: nSignIn, ffuf: nFfuf, loop: nLoop, stash: nStash },
+    fixed: { signIn: fSignIn, ffuf: fFfuf, loop: fLoop, stash: fStash },
   };
+  assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(3).fill(`phish/use-cookie-${ID}`));
   for (const mode of MODES) {
     for (const fence of Object.values(out[mode])) {
-      assert.ok(fence.includes(`/${ID}/${mode}/`), `${mode}: ${fence}`);
+      assert.ok(fence.includes(`${ID}/${mode}`), `${mode}: ${fence}`);
       assert.ok(fence.includes(`~/${mode}.jar`), `${mode}: ${fence}`);
-      for (const other of MODES) if (other !== mode) assert.ok(!fence.includes(`/${other}/`) && !fence.includes(`~/${other}.jar`), `${mode}: ${fence}`);
+      for (const other of MODES) if (other !== mode) assert.ok(!fence.includes(`/${other}/`) && !fence.includes(`~/${other}.jar`) && !fence.endsWith(`/${other}`), `${mode}: ${fence}`);
     }
+    assert.equal(out[mode].stash, `/opt/tools/jar-cookie.py ~/${mode}.jar nordvik_portal_session | /opt/tools/use-cookie.py ${ID}/${mode}`);
     assert.match(out[mode].ffuf, /^ffuf -s -t 4 -w \/opt\/wordlists\/codes-3\.txt /, "ffuf stays gentle: four threads, a thousand words");
   }
   return out;
 }
+
+/** The Victim pane's side of a stash: the attacker's page sets the session on the mode's path and lands on the invoices. */
+async function landing(mode: Mode): Promise<PageResult> {
+  const r = await replayUseCookie(ID, mode);
+  assert.equal(r.status, 303, `${mode}: the session is stashed`);
+  assert.match(r.setCookies[0]!, new RegExp(`^nordvik_portal_session=[0-9a-f]{64}; Path=/v/${ID}/${mode}/; HttpOnly; SameSite=Lax$`));
+  assert.equal(r.location, `${ORIGINS.portal}/v/${ID}/${mode}/invoices`);
+  return r.landing;
+}
+const STASHED = /^Stashed nordvik_portal_session for mfa-code-brute-force\/[a-z]+ \(64 chars\)\./;
 
 /** Fence output (stdout lines), the lines in one shell. */
 async function shell(run: string[], timeoutMs = 60_000): Promise<string[]> {
@@ -128,9 +140,14 @@ test("vulnerable: ffuf finds the code and the session is Erik's", { timeout: 120
   const trace = await traceCursor(ID, "portal", "vulnerable");
   assert.deepEqual(await shell([f.signIn]), [`303 -> http://portal:3000/v/${ID}/vulnerable/login/code`]);
   const code = await latestCode("vulnerable");
-  assert.deepEqual(await shell([f.welcome, "true"]), [], "before the code: no invoices");
-  const out = await shell([f.ffuf, f.welcome], 100_000);
-  assert.deepEqual(out, [code, WELCOME]);
+  assert.match((await shell([f.stash]))[0]!, STASHED);
+  assert.equal((await landing("vulnerable")).status, 303, "before the code: the session is sent to the code page, not the invoices");
+  const out = await shell([f.ffuf, f.stash], 100_000);
+  assert.equal(out[0], code);
+  assert.match(out[1]!, STASHED);
+  const welcomed = await landing("vulnerable");
+  assert.equal(welcomed.status, 200);
+  assert.ok(welcomed.text.includes(WELCOME), "the Victim pane shows Erik's invoices");
   await trace.next((e) => e["kind"] === "session" && e["detail"] === "sign-in code accepted for erik.lund");
   // Nothing counted the thousand guesses.
   assert.equal((await portalSql(`SELECT attempts FROM mfa_codes WHERE scope = ${scope("vulnerable")}`)).trim(), "0");
@@ -173,7 +190,8 @@ test("naive: ffuf stops after five, and ten parallel wrong codes count five", as
   const f = (await fences()).naive;
   await signInAwayFromStart("naive", f.signIn);
   assert.deepEqual(await shell([f.ffuf], 100_000), [], "ffuf finds nothing");
-  assert.deepEqual(await shell([f.welcome, "true"]), []);
+  assert.match((await shell([f.stash]))[0]!, STASHED);
+  assert.equal((await landing("naive")).status, 303, "no code found: the stashed session never reaches the invoices");
 
   const cookie = await signIn("naive");
   const code = await latestCode("naive");
@@ -194,8 +212,12 @@ test("naive: signing in again keeps the same code, and the loop finds it", { tim
   assert.equal(await codeRows("naive"), 1, "one code row");
 
   const f = (await fences()).naive;
-  const out = await shell([f.loop, f.welcome], 220_000);
-  assert.deepEqual(out, [`303 ${code}`, WELCOME]);
+  const out = await shell([f.loop, f.stash], 220_000);
+  assert.equal(out[0], `303 ${code}`);
+  assert.match(out[1]!, STASHED);
+  const welcomed = await landing("naive");
+  assert.equal(welcomed.status, 200);
+  assert.ok(welcomed.text.includes(WELCOME), "the Victim pane shows Erik's invoices");
 });
 
 test("fixed: the code has six digits", { timeout: 120_000 }, async () => {
@@ -205,6 +227,11 @@ test("fixed: the code has six digits", { timeout: 120_000 }, async () => {
   // No three-digit word is a six-digit code, and the first five use this one up.
   assert.deepEqual(await shell([f.ffuf], 100_000), [], "nothing found");
   assert.equal((await portalSql(`SELECT attempts FROM mfa_codes WHERE scope = ${scope("fixed")}`)).trim(), "5");
+  // The jar's session is still waiting for a code: handed to the attacker's page, it lands nowhere near the invoices.
+  assert.match((await shell([f.stash]))[0]!, STASHED);
+  const refused = await landing("fixed");
+  assert.equal(refused.status, 303);
+  assert.ok(!refused.location.endsWith("/invoices"), refused.location);
 });
 
 test("fixed: after five wrong codes the right one (from Postgres) is refused", async () => {

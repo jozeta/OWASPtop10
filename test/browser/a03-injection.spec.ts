@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { demoFences, inAttacker, shopSql } from "../stack/helpers.ts";
+import { ORIGINS, demoFences, inAttacker, shopSql } from "../stack/helpers.ts";
 import { play } from "./victim-cases.ts";
 import type { Case } from "./victim-cases.ts";
 
@@ -238,6 +238,27 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
   for (const c of CASES) {
     test(`${c.variant} (${c.mode}) lands where the lesson says and fits the Victim pane at ${width}×${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await play(page, c);
+    });
+  }
+
+  // nosqli-login-bypass: the JSON body signs in from the attacker box, the session goes to the attacker's page
+  // (the lesson's fences), and the Victim pane opens the Club as the member it names.
+  const NOSQLI = await demoFences("A03/nosql-injection/login-bypass.md");
+  const nosqliLands = (mode: "vulnerable" | "naive", run: string[], web: number, shows: { selector: string; text: RegExp }): Case & { run: string[] } => ({
+    variant: "nosqli-login-bypass", target: "shop", mode, run,
+    steps: [{ openAttacker: web, address: `${ORIGINS.shop}/v/nosqli-login-bypass/${mode}/club`, shows }], landing: shows,
+  });
+  for (const c of [
+    nosqliLands("vulnerable", NOSQLI.slice(0, 2), 0, { selector: "h1", text: /Welcome back, Anna Berg/ }),
+    nosqliLands("vulnerable", NOSQLI.slice(3, 5), 1, { selector: "main", text: /STAFF-40/ }),
+    nosqliLands("naive", NOSQLI.slice(6, 8), 2, { selector: "h1", text: /Welcome back, Anna Berg/ }),
+  ]) {
+    test(`nosqli-login-bypass (${c.mode}): the stolen Club session opens the member's page in the Victim pane at ${width}×${height} (${c.steps[0]!.shows!.text})`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const r = await inAttacker(c.run);
+      expect(r.code, r.stdout + r.stderr).toBe(0);
+      expect(r.stdout).toMatch(/Stashed nordvik_club for nosqli-login-bypass\//);
       await play(page, c);
     });
   }

@@ -607,7 +607,10 @@ to fifteen fences.
   `hash-speed.py` takes about ten seconds.
 - **Landing a stolen value:** `use-cookie.py <variant>/<mode> <value>` stashes it at the collector (accepted only from the
   attacker's shell, kept ten minutes), then **Open in Victim** on the `phish/use-cookie-<variant>` fence sets the cookie in
-  the Victim pane and lands on the target's page.
+  the Victim pane and lands on the target's page. The A03 and A07 lessons that steal a session use it the same way
+  (`nosqli-login-bypass`, `xss-cookie-theft`, `session-logout`, `mfa-code-brute-force`): `jar-cookie.py <jar> <name> |
+  use-cookie.py <variant>/<mode>` hands over a cookie from the attacker's jar, and `session-logout` sets two (the value
+  starts with the cookie's name and `=`, one stash each).
 - **The share-link lesson:** `v8-random.py` needs five of Anna's links and prints Erik's next one; the trace
   strip shows Erik's real link when the victim bot shares. The `ffuf` sweep of the naive part tries 65 536 links.
 - **Reset** the lesson's system (the shop, or the portal with its Postgres) between parts when the data changed;

@@ -4,6 +4,12 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A stolen session in the Victim pane (A03, A07).** The collector's `phish/use-cookie-<variant>` pages now also serve
+  `nosqli-login-bypass` and `xss-cookie-theft` (the shop's origin; the Club's cookie sits on `<mode>/club`),
+  `session-logout` (two cookies, session and remember-me, one stash each) and `mfa-code-brute-force`. The four lessons'
+  Demo steps hand the attacker's jar or the stolen cookie to the page and open it in the Victim pane, so the result is the
+  target's own page (Anna's Club, the admin's back office, Anna's invoices, Erik's invoices). The attacker gets
+  `SHOP_PORT` for the shop's origin.
 - **Attacker box: sign-in helpers.** `/opt/tools/portal-login.py <variant>/<mode> <customer> <secret>` signs in to a
   lesson's portal page, keeps the session in `~/<mode>.jar` and prints one line; `/opt/tools/jar-cookie.py <jar> [name]`
   prints a cookie from a jar as `name=value`.

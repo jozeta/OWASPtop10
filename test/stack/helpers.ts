@@ -289,6 +289,20 @@ export async function portalSignIn(base: string, user: string, secret: string): 
   return pair;
 }
 
+/**
+ * The Victim pane's side of a use-cookie page: GET the collector's `phish/use-cookie-<variant>/<mode>`, take
+ * the cookies it sets (their Path is checked by the caller through `setCookies`) and the page it redirects to, and
+ * fetch that page with them. `landing` is the target's own page, as the browser then shows it.
+ */
+export async function replayUseCookie(variant: string, mode: string): Promise<{ status: number; setCookies: string[]; location: string; landing: PageResult }> {
+  const res = await fetch(`${ORIGINS.collector}/phish/use-cookie-${variant}/${mode}`, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
+  const setCookies = res.headers.getSetCookie();
+  const location = res.headers.get("location") ?? "";
+  const cookie = setCookies.map((c) => c.split(";")[0]).join("; ");
+  const landing: PageResult = res.status === 303 ? await getPage(location, cookie) : { status: res.status, text: "", location: "", setCookies: [] };
+  return { status: res.status, setCookies, location, landing };
+}
+
 /** The Demo step's fences of one kind from `content/<lesson>`, in order, as the content parser reads them. */
 export async function demoFences(lesson: string, where = "attacker-terminal"): Promise<string[]> {
   const file = new URL(`../../content/${lesson}`, import.meta.url);

@@ -416,13 +416,15 @@ src = open(${JSON.stringify(tool("../collector.py"))}).read().replace('PAGES_DIR
 ns = {"__name__": "collector_under_test"}
 exec(compile(src, "collector.py", "exec"), ns)
 now = time.monotonic()
-ns["STASH"][("ecb-prefs-cookie", "vulnerable")] = ("abc", now - 599)
-ns["STASH"][("ecb-prefs-cookie", "naive")] = ("abc", now - 601)
-print(ns["stashed"]("ecb-prefs-cookie", "vulnerable"), ns["stashed"]("ecb-prefs-cookie", "naive"), ("ecb-prefs-cookie", "naive") in ns["STASH"], ns["stashed"]("jwt-alg-none", "vulnerable"))
+ns["STASH"][("ecb-prefs-cookie", "vulnerable", "nordvik_prefs")] = ("abc", now - 599)
+ns["STASH"][("ecb-prefs-cookie", "naive", "nordvik_prefs")] = ("abc", now - 601)
+ns["STASH"][("session-logout", "naive", "nordvik_portal_session")] = ("old", now - 601)
+ns["STASH"][("session-logout", "naive", "nordvik_portal_remember")] = ("new", now - 5)
+print(ns["stashed"]("ecb-prefs-cookie", "vulnerable"), ns["stashed"]("ecb-prefs-cookie", "naive"), ("ecb-prefs-cookie", "naive", "nordvik_prefs") in ns["STASH"], ns["stashed"]("jwt-alg-none", "vulnerable"), ns["stashed"]("session-logout", "naive"))
 `;
   const r = spawnSync("python3", ["-I", "-c", code], { encoding: "utf8", env: { COLLECTOR_BIND: "127.0.0.1" } });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout.trim(), "abc None False None");
+  assert.equal(r.stdout.trim(), "[('nordvik_prefs', 'abc')] [] False [] [('nordvik_portal_remember', 'new')]", "each cookie of a lesson expires on its own");
 });
 
 test("the helpers carry no AES: nothing imports a cipher", () => {

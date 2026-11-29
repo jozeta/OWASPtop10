@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ORIGINS, clearCollector, demoFences, inAttacker, resetXssRows } from "../stack/helpers.ts";
+import { ORIGINS, clearCollector, collectorLog, demoFences, inAttacker, presenterApi, resetXssRows } from "../stack/helpers.ts";
 import { play } from "./victim-cases.ts";
 import type { Case } from "./victim-cases.ts";
 
@@ -113,6 +113,26 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toMatch(/^303 -> /);
     await play(page, NAIVE_NICKNAME);
+  });
+}
+
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
+  test(`xss-cookie-theft (vulnerable): the stolen session opens the admin's back office in the Victim pane at ${width}×${height}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width, height });
+    const message = await fetch(`${ORIGINS.shop}/v/xss-cookie-theft/vulnerable/support`, {
+      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ topic: "Order", order: "", message: COOKIE_MSG }), signal: AbortSignal.timeout(10_000),
+    });
+    expect(message.status).toBe(200);
+    const run = await presenterApi("/api/victim/run", { variant: "xss-cookie-theft", mode: "vulnerable", step: 2, index: 0 });
+    expect(JSON.parse(run.text).ok, run.text).toBe(true);
+    await expect.poll(async () => /GET \/c\?nordvik_session=[0-9a-f]{64}/.test(await collectorLog()), { timeout: 10_000 }).toBe(true);
+    const fences = await demoFences("A03/xss/cookie-theft.md");
+    const stash = await inAttacker([fences[1]!]);
+    expect(stash.code, stash.stdout + stash.stderr).toBe(0);
+    expect(stash.stdout).toMatch(/Stashed nordvik_session for xss-cookie-theft\/vulnerable/);
+    const shows = { selector: "body", text: /Welcome back, admin/ };
+    await play(page, { variant: "xss-cookie-theft", target: "shop", mode: "vulnerable", steps: [{ openAttacker: 0, address: `${ORIGINS.shop}/v/xss-cookie-theft/vulnerable/admin`, shows }], landing: shows });
   });
 }
 

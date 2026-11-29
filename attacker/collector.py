@@ -78,6 +78,10 @@ PAGES = {
     ("phish", "use-cookie-jwt-weak-secret"): (REDIRECT, "jwt-weak-secret"),
     ("phish", "use-cookie-random-share-link"): (REDIRECT, "random-share-link"),
     ("phish", "use-cookie-token-in-localstorage"): (REDIRECT, "token-in-localstorage"),
+    ("phish", "use-cookie-nosqli-login-bypass"): (REDIRECT, "nosqli-login-bypass"),
+    ("phish", "use-cookie-xss-cookie-theft"): (REDIRECT, "xss-cookie-theft"),
+    ("phish", "use-cookie-session-logout"): (REDIRECT, "session-logout"),
+    ("phish", "use-cookie-mfa-code-brute-force"): (REDIRECT, "mfa-code-brute-force"),
 }
 MODES = ("vulnerable", "naive", "fixed")
 # /pages/<file> -> its content type.
@@ -86,18 +90,28 @@ STATIC = {
     "frame.js": "text/javascript; charset=utf-8",
     "outlet.css": "text/css; charset=utf-8",
 }
-# A02's use-cookie stash (R15): the variants whose stolen or forged value lands in the Victim pane as a
-# cookie: variant -> (cookie name, the target's page under /v/<variant>/<mode>/ it lands on). The helper
+# The use-cookie stash (A02's R15, extended by the A03 and A07 lessons that replay a stolen session): the variants
+# whose stolen or forged value lands in the Victim pane as a cookie: variant -> (the cookie names it sets, the
+# target's page under /v/<variant>/<mode>/ it lands on). A lesson with two names (session-logout: the session, then the
+# remember-me token) needs the stash's `<name>=` prefix, which picks the name. The helper
 # attacker/tools/use-cookie.py holds the same names (test/unit/attacker-tools.test.ts compares them).
 USE_COOKIE = {
-    "cleartext-login": ("nordvik_portal_session", "overview"),
-    "ecb-prefs-cookie": ("nordvik_prefs", "backoffice"),
-    "jwt-alg-none": ("nordvik_try_token", "api"),
-    "jwt-weak-secret": ("nordvik_try_token", "api"),
-    "token-in-localstorage": ("nordvik_try_token", "api"),
+    "cleartext-login": (("nordvik_portal_session",), "overview"),
+    "ecb-prefs-cookie": (("nordvik_prefs",), "backoffice"),
+    "jwt-alg-none": (("nordvik_try_token",), "api"),
+    "jwt-weak-secret": (("nordvik_try_token",), "api"),
+    "token-in-localstorage": (("nordvik_try_token",), "api"),
     # A share token, not a cookie: the page sets nothing and lands on the share link (landing + token).
-    "random-share-link": (None, "share/"),
+    "random-share-link": ((), "share/"),
+    "nosqli-login-bypass": (("nordvik_club",), "club"),
+    "xss-cookie-theft": (("nordvik_session",), "admin"),
+    "session-logout": (("nordvik_portal_session", "nordvik_portal_remember"), "invoices"),
+    "mfa-code-brute-force": (("nordvik_portal_session",), "invoices"),
 }
+# The lessons on the shop (the others are on the portal), and a cookie that sits below the mode's path: the Club
+# sets its cookie on `<mode>/club`, so a cookie on `<mode>/` would sit beside it instead of replacing it.
+USE_COOKIE_SHOP = ("nosqli-login-bypass", "xss-cookie-theft")
+USE_COOKIE_SUBPATH = {"nosqli-login-bypass": "club"}
 # A share token as the portal checks it: nothing that could step out of share/ (no "/", ".", "%").
 SHARE_TOKEN = re.compile(r"[A-Za-z0-9_-]{1,128}")
 STASH_ROUTE = re.compile(r"^/use-cookie/([a-z0-9-]{1,40})/([a-z]+)$")
@@ -173,6 +187,7 @@ def port_env(name, default):
 
 
 PORTAL_ORIGIN = "http://127.0.0.1:%s" % port_env("PORTAL_PORT", "8082")
+SHOP_ORIGIN = "http://127.0.0.1:%s" % port_env("SHOP_PORT", "8081")
 INTRANET_ORIGIN = "http://127.0.0.1:%s" % port_env("INTRANET_PORT", "8083")
 PRESENTER_ORIGIN = "http://127.0.0.1:%s" % port_env("PRESENTER_PORT", "8080")
 PAGE_CSP = (
@@ -263,13 +278,18 @@ stash_lock = threading.Lock()
 
 
 def stashed(variant, mode):
-    """The value stashed for `variant` in `mode` in the last STASH_SECONDS, or None (an old entry is dropped)."""
+    """The (cookie name, value) pairs stashed for `variant` in `mode` in the last STASH_SECONDS, in the lesson's order
+    (an old entry is dropped); [] when there are none. A share-link lesson's one pair has the name None."""
+    found = []
     with stash_lock:
-        entry = STASH.get((variant, mode))
-        if entry and time.monotonic() - entry[1] > STASH_SECONDS:
-            del STASH[(variant, mode)]
-            entry = None
-        return entry[0] if entry else None
+        for name in USE_COOKIE[variant][0] or (None,):
+            entry = STASH.get((variant, mode, name))
+            if entry and time.monotonic() - entry[1] > STASH_SECONDS:
+                del STASH[(variant, mode, name)]
+                entry = None
+            if entry:
+                found.append((name, entry[0]))
+    return found
 
 
 # Reentrant: append() holds it while trim calls tail(). Readers take it too, so a request never reads
@@ -423,20 +443,22 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def use_cookie(self, variant, mode):
-        """phish/use-cookie-<variant>/<mode>: set that lesson's stashed cookie on the mode's path and 303 to the target's page."""
-        value = stashed(variant, mode)
-        if value is None:
+        """phish/use-cookie-<variant>/<mode>: set that lesson's stashed cookies on the mode's path and 303 to the target's page."""
+        pairs = stashed(variant, mode)
+        if not pairs:
             return self.reply(404, b"Nothing stashed for this lesson and mode yet.", "text/plain; charset=utf-8")
-        name, landing = USE_COOKIE[variant]
+        landing = USE_COOKIE[variant][1]
         path = "/v/%s/%s/" % (variant, mode)
         self.send_response(303)
-        if name is None:
-            # random-share-link: the value is the share token (checked at the stash), and the link is the key.
-            landing += value
-        else:
-            # Every 127.0.0.1 port is the same cookie host, so the portal gets it (as the A07 fixation pages do).
-            self.send_header("Set-Cookie", "%s=%s; Path=%s; HttpOnly; SameSite=Lax" % (name, value, path))
-        self.send_header("Location", "%s%s%s" % (PORTAL_ORIGIN, path, landing))
+        for name, value in pairs:
+            if name is None:
+                # random-share-link: the value is the share token (checked at the stash), and the link is the key.
+                landing += value
+            else:
+                # Every 127.0.0.1 port is the same cookie host, so the portal and the shop get it (as the A07 fixation pages do).
+                self.send_header("Set-Cookie", "%s=%s; Path=%s%s; HttpOnly; SameSite=Lax" % (name, value, path, USE_COOKIE_SUBPATH.get(variant, "")))
+        origin = SHOP_ORIGIN if variant in USE_COOKIE_SHOP else PORTAL_ORIGIN
+        self.send_header("Location", "%s%s%s" % (origin, path, landing))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", "0")
@@ -460,14 +482,21 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(length).decode("utf-8", errors="replace")
         if variant not in USE_COOKIE or mode not in MODES:
             return self.reply(400)
-        name = USE_COOKIE[variant][0]
+        names = USE_COOKIE[variant][0]
         value = body[:-2] if body.endswith("\r\n") else body[:-1] if body.endswith("\n") else body
+        if len(names) > 1:
+            # Two cookies: the prefix says which one this value is (a name the lesson does not set is refused).
+            name = next((n for n in names if value.startswith(n + "=")), None)
+            if name is None:
+                return self.reply(400)
+        else:
+            name = names[0] if names else None
         if name is not None and value.startswith(name + "="):
             value = value[len(name) + 1:]
         if not (SHARE_TOKEN if name is None else STASH_VALUE).fullmatch(value):
             return self.reply(400)
         with stash_lock:
-            STASH[(variant, mode)] = (value, time.monotonic())
+            STASH[(variant, mode, name)] = (value, time.monotonic())
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         append("%s use-cookie: %s/%s %s (%d chars)" % (stamp, variant, mode, name or "share link", len(value)))
         self.reply(204)

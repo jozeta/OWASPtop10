@@ -7,7 +7,7 @@ import { ATTACKER_PAGE, ATTACKER_PAGES, PAGE_NAME, pagesMatching, pagesOfKind } 
 // The attacker's pages (attacker/pages, served by attacker/collector.py on 8091): the CSRF decoys
 // and the phishing look-alike the A01 lessons use, and the A07 fixation pages that only redirect.
 
-const USE_COOKIE_PAGES = ["cleartext-login", "ecb-prefs-cookie", "jwt-alg-none", "jwt-weak-secret", "random-share-link", "token-in-localstorage"].map((v) => `phish/use-cookie-${v}`);
+const USE_COOKIE_PAGES = ["cleartext-login", "ecb-prefs-cookie", "jwt-alg-none", "jwt-weak-secret", "random-share-link", "token-in-localstorage", "nosqli-login-bypass", "xss-cookie-theft", "session-logout", "mfa-code-brute-force"].map((v) => `phish/use-cookie-${v}`);
 const pages = new URL("../../attacker/pages/", import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, pages), "utf8");
 const lessonPages = readdirSync(pages).filter((f) => /^(csrf|phish)-.*\.html$/.test(f));

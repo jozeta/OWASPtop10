@@ -72,26 +72,22 @@ const fixationCase = (mode: "vulnerable" | "naive" | "fixed", link: 0 | 1, repla
   afterwards: works ? { run: [FIXATION[replay]!], prints: REPLAYED } : { run: [FIXATION[replay]!, 'echo "grep exit $?"'], prints: REFUSED },
 });
 
-// session-logout: Anna signs in in the Victim pane with "Keep me signed in" and signs out; the sign-in
-// page, and her invoices are gone from this browser. Then the lesson's fences for the mode: sign in,
-// copy the jar, sign out, replay the copy. In Fixed every replay is refused (grep finds nothing).
+// session-logout: the attacker box signs in as Anna with "Keep me signed in", copies the jar and signs out with the
+// original (the lesson's fences for the mode); what the thief hands to the attacker's page then opens in the Victim
+// pane: Vulnerable the invoices, Naive the sign-in for the session alone and the invoices for the whole jar (the
+// remember-me cookie), Fixed the sign-in both times.
 const LOGOUT = await demoFences("A07/session-management/logout.md");
-const [ANNA_USER, ANNA_SECRET] = await demoFences("A07/session-management/logout.md", "victim");
 const ANNA_IN = { selector: "h1", text: /Welcome back, anna\.berg/ };
 const SIGN_IN_PAGE = { selector: "h1", text: /Sign in to the customer portal/ };
-const ANNA_BACK = /^Welcome back, anna\.berg$/m;
-const logoutCase = (mode: "vulnerable" | "naive" | "fixed", run: string[], prints: RegExp): TerminalCase => ({
+const LOGOUT_STASHED = /^Stashed nordvik_portal_(session|remember) for session-logout\/[a-z]+ /m;
+const logoutCase = (mode: "vulnerable" | "naive" | "fixed", name: string, run: string[], web: number, lands: "invoices" | "login", shows: Shows): TerminalCase => ({
   variant: "session-logout",
   target: "portal",
   mode,
-  steps: [
-    { fill: { customer: ANNA_USER!, secret: ANNA_SECRET! }, check: ["remember"], submit: "button[type=submit]", shows: ANNA_IN },
-    { submit: "form[action$='/logout'] button", shows: SIGN_IN_PAGE },
-    // Her browser forgot both cookies: no session, and no remember-me token to start one.
-    { goto: "invoices", shows: SIGN_IN_PAGE },
-  ],
-  landing: SIGN_IN_PAGE,
-  afterwards: { run, prints },
+  name,
+  attacker: { run, prints: LOGOUT_STASHED },
+  steps: [{ openAttacker: web, address: `${ORIGINS.portal}/v/session-logout/${mode}/${lands}`, shows }],
+  landing: shows,
 });
 
 // session-id-in-url: the attacker's link (an attacker-web fence) in the Victim pane lands on the portal's
@@ -190,6 +186,19 @@ const mfaCase = (mode: "vulnerable" | "naive" | "fixed"): TerminalCase => ({
   ...(mode === "naive" ? { absent: ["form"] } : {}),
 });
 
+// mfa-code-brute-force, the other half: ffuf finds the code from the attacker box (the lesson's fences), the jar's
+// session goes to the attacker's page, and the Victim pane opens Erik's invoices without his code.
+const MFA = await demoFences("A07/mfa/code-brute-force.md");
+const mfaLandCase = (mode: "vulnerable"): TerminalCase => ({
+  variant: "mfa-code-brute-force",
+  target: "portal",
+  mode,
+  name: "ffuf, then the session in the Victim pane",
+  attacker: { run: MFA.slice(0, 3), prints: /^Stashed nordvik_portal_session for mfa-code-brute-force\/vulnerable /m },
+  steps: [{ openAttacker: 0, address: `${ORIGINS.portal}/v/mfa-code-brute-force/${mode}/invoices`, shows: ERIK_IN }],
+  landing: ERIK_IN,
+});
+
 // mfa-step-skipped: Erik's password in the Victim pane gets the code page; then the attacker's move,
 // straight to a signed-in page. Vulnerable opens My invoices, Naive sends it back to the code but opens
 // Account, and Fixed (no session before the code) sends it to sign in.
@@ -239,9 +248,10 @@ const CASES: TerminalCase[] = [
   fixationCase("naive", 1, 2, true),
   fixationCase("fixed", 0, 3, false),
   fixationCase("fixed", 1, 4, false),
-  logoutCase("vulnerable", LOGOUT.slice(0, 3), ANNA_BACK),
-  logoutCase("naive", LOGOUT.slice(3, 7), /^303 -> http:\/\/portal:3000\/v\/session-logout\/naive\/login\nWelcome back, anna\.berg$/m),
-  logoutCase("fixed", [...LOGOUT.slice(7, 11), 'echo "grep exit $?"'], /^303 -> http:\/\/portal:3000\/v\/session-logout\/fixed\/login\n303 -> http:\/\/portal:3000\/v\/session-logout\/fixed\/login\ngrep exit 1$/m),
+  logoutCase("vulnerable", "stolen session", LOGOUT.slice(0, 3), 0, "invoices", ANNA_IN),
+  logoutCase("naive", "session only", LOGOUT.slice(3, 6), 1, "login", SIGN_IN_PAGE),
+  logoutCase("naive", "whole jar", LOGOUT.slice(3, 7), 2, "invoices", ANNA_IN),
+  logoutCase("fixed", "whole jar", LOGOUT.slice(7, 11), 4, "login", SIGN_IN_PAGE),
   sidCase("vulnerable", 0, `${SID_LESSON}/vulnerable/login?sid=${CHOSEN_SID}`, `${SID_LESSON}/vulnerable/invoices?sid=${CHOSEN_SID}`, 0, true),
   sidCase("naive", 0, issuedAt("naive", "login"), issuedAt("naive", "invoices"), 1, false),
   sidCase("naive", 1, issuedAt("naive", "login"), issuedAt("naive", "invoices"), 2, true),
@@ -250,6 +260,7 @@ const CASES: TerminalCase[] = [
   mfaCase("vulnerable"),
   mfaCase("naive"),
   mfaCase("fixed"),
+  mfaLandCase("vulnerable"),
   skipCase("vulnerable", "invoices", ERIK_IN),
   skipCase("naive", "invoices", CODE_PAGE(6), "login/code"),
   skipCase("naive", "account", SKIP_REFUNDS),

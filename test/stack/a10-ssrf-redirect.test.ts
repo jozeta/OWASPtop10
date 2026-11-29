@@ -93,7 +93,7 @@ test("vulnerable: the preview shows the instance's access keys", async () => {
   const trace = await traceCursor(ID, "portal", "vulnerable");
   assertKeys(await preview("vulnerable", CREDS), "direct");
   const line = await trace.next((e) => e["mode"] === "vulnerable" && e["kind"] === "fetch");
-  assert.match(String(line["detail"]), /^curl GET http:\/\/169\.254\.169\.254\/latest\/meta-data\/iam\/security-credentials\/nordvik-fetch-worker → 200/);
+  assert.match(String(line["detail"]), /^fetch worker → 169\.254\.169\.254:80 \(imds\): curl GET http:\/\/169\.254\.169\.254\/latest\/meta-data\/iam\/security-credentials\/nordvik-fetch-worker → 200/);
 });
 
 test("vulnerable: an ordinary link still previews (the feature works)", async () => {
@@ -117,6 +117,13 @@ test("naive: a link on an allowed public site previews, and the forum's redirect
   assert.equal(card(await preview("naive", THREAD)), THREAD_TITLE);
   assertKeys(await preview("naive", VIA_OUT), "through /out");
   await trace.next((e) => e["mode"] === "naive" && /^naive check: www\.fjallgear\.example → 198\.51\.100\.80 is public → allowed/.test(String(e["detail"])));
+});
+
+test("naive: the trace shows the hop to 169.254.169.254 (imds)", async () => {
+  const trace = await traceCursor(ID, "portal", "naive");
+  assertKeys(await preview("naive", VIA_OUT), "through /out");
+  const line = await trace.next((e) => e["mode"] === "naive" && e["kind"] === "fetch");
+  assert.match(String(line["detail"]), /^fetch worker → 169\.254\.169\.254:80 \(imds\): curl GET http:\/\/www\.fjallgear\.example\/out\?url=.* → 1 redirect → http:\/\/169\.254\.169\.254\/latest\/meta-data\/iam\/security-credentials\/nordvik-fetch-worker → 200 text\/plain, .*, \d+ ms$/);
 });
 
 test("naive: only the first URL is checked: any redirect, relative or not, is followed (curl's own cap is five)", async () => {

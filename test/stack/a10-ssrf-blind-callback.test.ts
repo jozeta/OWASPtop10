@@ -80,7 +80,7 @@ test("vulnerable: the import answers thanks at once, shows nothing of the fetch,
   assert.match(lines[0]!, new RegExp(`GET /oob/vulnerable/${FILE} from=198\\.51\\.100\\.10 .*auth=\\[${KEY}\\]`));
   // the presenter's trace shows the outgoing request although the page did not
   const fetchLine = await trace.next((e) => e["mode"] === "vulnerable" && e["kind"] === "fetch", 12_000);
-  assert.match(String(fetchLine["detail"]), new RegExp(`^curl GET http://198\\.51\\.100\\.20:8000/oob/vulnerable/${FILE} with the Ledgerly API key → 200 `));
+  assert.match(String(fetchLine["detail"]), new RegExp(`^fetch worker → 198\\.51\\.100\\.20:8000 \\(internet\\): curl GET http://198\\.51\\.100\\.20:8000/oob/vulnerable/${FILE} with the Ledgerly API key → 200 `));
   assert.doesNotMatch(String(fetchLine["detail"]), /DEMO-LEDGERLY/, "the key is not in the trace");
 });
 
@@ -135,7 +135,7 @@ test("fixed: Ledgerly receives the import, with the key", async () => {
   const trace = await traceCursor(ID, "portal", "fixed");
   assert.equal(answer(await importLink("fixed", LEDGERLY)), THANKS);
   const line = await trace.next((e) => e["mode"] === "fixed" && e["kind"] === "fetch", 12_000);
-  assert.match(String(line["detail"]), /^pinned GET http:\/\/invoices\.ledgerly\.example\/nordvik\/NV-2026-0042\.pdf → 198\.51\.100\.80 → 200/);
+  assert.match(String(line["detail"]), /^fetch worker → 198\.51\.100\.80:80 \(internet\): pinned GET http:\/\/invoices\.ledgerly\.example\/nordvik\/NV-2026-0042\.pdf → 200/);
   let imports: Record<string, string>[] = [];
   for (let i = 0; i < 20 && imports.length === 0; i++) {
     imports = await partnerLog("imports");

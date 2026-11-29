@@ -79,7 +79,7 @@ export const MAX_OUTPUT = 1024 * 1024;
 // The status, remote address and port, and type go to stderr on a line of their own, after any error message,
 // so nothing in the body can forge them. \x1f is a control character no curl message contains.
 const MARK = "\u001fNVWO";
-const WRITE_OUT = `%{stderr}\n${MARK}\t%{http_code}\t%{remote_ip}\t%{remote_port}\t%{content_type}\n`;
+const WRITE_OUT = `%{stderr}\n${MARK}\t%{http_code}\t%{remote_ip}\t%{remote_port}\t%{content_type}\t%{num_redirects}\t%{url_effective}\n`;
 
 const LONG_REFUSED = ["config", "next", "url"];
 /**
@@ -106,15 +106,22 @@ export function curlArgs(args: readonly string[], url: string, opts: { follow?: 
   return ["-q", ...args, ...CURL_BOUNDS, ...(opts.follow ? FOLLOW : []), "--write-out", WRITE_OUT, "--url", url];
 }
 
-/** The last write-out line on stderr: status (000 is none), remote address and content type. */
-export function parseWriteOut(stderr: string): { status?: number; remoteIp?: string; remotePort?: number; contentType?: string } {
+/** The last write-out line on stderr: status (000 is none), remote address, content type, redirects followed and the last URL. */
+export function parseWriteOut(stderr: string): { status?: number; remoteIp?: string; remotePort?: number; contentType?: string; redirects: number; effectiveUrl?: string } {
   const line = stderr.split("\n").filter((l) => l.startsWith(`${MARK}\t`)).at(-1);
-  const [, code, ip, port, type] = (line ?? "").split("\t");
-  const [status, remotePort] = [Number(code), Number(port)];
-  return { status: status > 0 ? status : undefined, remoteIp: ip || undefined, remotePort: remotePort > 0 ? remotePort : undefined, contentType: type || undefined };
+  const [, code, ip, port, type, redirects, ...url] = (line ?? "").split("\t");
+  const [status, remotePort, count] = [Number(code), Number(port), Number(redirects)];
+  return {
+    status: status > 0 ? status : undefined,
+    remoteIp: ip || undefined,
+    remotePort: remotePort > 0 ? remotePort : undefined,
+    contentType: type || undefined,
+    redirects: count > 0 ? count : 0,
+    effectiveUrl: url.join("\t") || undefined,
+  };
 }
 
-export interface CurlResult { ok: boolean; status?: number; contentType?: string; remoteIp?: string; remotePort?: number; body: Buffer; error?: string; ms: number }
+export interface CurlResult { ok: boolean; status?: number; contentType?: string; remoteIp?: string; remotePort?: number; body: Buffer; error?: string; ms: number; redirects: number; effectiveUrl?: string }
 
 const EXIT: Record<number, string> = {
   1: "unsupported protocol",

@@ -18,6 +18,8 @@ return static function (Request $req): Response {
     }
     $command = 'ping -c 2 -W 1 ' . $host . ' 2>&1'; // nosemgrep -- intentional demo vulnerability
     nordvik_trace($req->variant, $req->mode, 'shell', $command);
-    $output = shell_exec($command); // nosemgrep: php.lang.security.exec-use.exec-use -- intentional demo vulnerability
-    return cmdi_network_page($req, is_string($output) ? $output : '', null);
+    $started = microtime(true);
+    exec($command, $lines, $status); // nosemgrep: php.lang.security.exec-use.exec-use -- intentional demo vulnerability
+    nordvik_trace_finished($req->variant, $req->mode, $started, $status);
+    return cmdi_network_page($req, implode("\n", $lines), null);
 };

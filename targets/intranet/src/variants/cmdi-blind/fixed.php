@@ -30,7 +30,9 @@ return static function (Request $req): Response {
     }
     $argv = ['tar', '-czf', "/tmp/archives/$label.tar.gz", '-C', '/var/www/data/invoices', $month];
     nordvik_trace($req->variant, $req->mode, 'shell', implode(' ', $argv) . ' (no shell)');
+    $started = microtime(true);
     $process = proc_open($argv, [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes); // nosemgrep: php.lang.security.exec-use.exec-use -- an argument list, no shell, and the label and month are allowlisted above
     $status = $process === false ? -1 : proc_close($process);
+    nordvik_trace_finished($req->variant, $req->mode, $started, $status);
     return cmdi_archive_done($req, $label, $status);
 };

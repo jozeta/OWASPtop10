@@ -8,6 +8,7 @@
 // covers all hops. A refusal happens before any connection, and no fetched body ever reaches an error.
 import { getPinned, resolveChecked } from "./guard.ts";
 import type { Pin, PinnedResponse } from "./guard.ts";
+import { pinnedLine, show, size } from "./trace-line.ts";
 import type { TraceLine } from "./types.ts";
 
 export const MAX_HOPS = 3;
@@ -42,11 +43,6 @@ export type SafeFetchResult =
    */
   | { kind: "refused"; hop: number; cause?: "too-many-redirects" | "bad-location"; trace: TraceLine[] }
   | { kind: "failed"; error: "timeout" | "too-large" | "connect"; trace: TraceLine[] };
-
-/** A URL or header value as it goes into a trace line: no control characters, at most 120 characters. */
-// eslint-disable-next-line no-control-regex -- the point is to remove control characters
-const show = (s: string) => [...s.replace(/[\u0000-\u001f\u007f-\u009f]/g, "·")].slice(0, 120).join("") + (s.length > 120 ? "…" : "");
-const size = (n: number) => (n < 1024 ? `${n} bytes` : `${(n / 1024).toFixed(1)} KB`);
 
 /** Why `url` may not be fetched under `hosts`, or null when it may. */
 export function urlRefusal(url: URL, hosts: readonly string[]): string | null {
@@ -115,10 +111,10 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
     if (answer === "timeout") abandon.abort();
     const res: PinnedResponse = answer === "timeout" ? { error: "timeout" } : answer;
     if ("error" in res) {
-      trace.push({ kind: "fetch", detail: `pinned ${request.method} ${show(url.href)} → ${pin.address} → ${res.error}, ${Date.now() - t0} ms` });
+      trace.push(pinnedLine(request.method, url.href, pin.address, `${res.error}, ${Date.now() - t0} ms`));
       return { kind: "failed", error: res.error, trace };
     }
-    trace.push({ kind: "fetch", detail: `pinned ${request.method} ${show(url.href)} → ${pin.address} → ${res.status}, ${size(res.body.length)}` });
+    trace.push(pinnedLine(request.method, url.href, pin.address, `${res.status}, ${size(res.body.length)}`));
     if (!REDIRECTS.has(res.status) || res.location === undefined) {
       return { kind: "ok", url, address: pin.address, response: { status: res.status, headers: res.headers, body: res.body }, ms: Date.now() - began, trace };
     }

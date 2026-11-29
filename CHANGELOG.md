@@ -4,6 +4,11 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Trace lines that show the server side.** A fetch row in the trace strip carries a "server-side request" badge, and its
+  line says who sent the request, to which address and network, through which redirects and how long it took (`fetch worker
+  → 10.69.0.20:80 (backend): curl GET … → 200 text/html, 2.1 KB, 4 ms`). The intranet's command lessons (`cmdi-append`,
+  `cmdi-blind`) add `finished after 3.0 s (exit status 0)` after every command, so a sleep payload shows its delay.
+  `cmdi-append`'s Vulnerable and Naive run the command with `exec()` (the lesson quotes it) to get the exit status.
 - **A stolen session in the Victim pane (A03, A07).** The collector's `phish/use-cookie-<variant>` pages now also serve
   `nosqli-login-bypass` and `xss-cookie-theft` (the shop's origin; the Club's cookie sits on `<mode>/club`),
   `session-logout` (two cookies, session and remember-me, one stash each) and `mfa-code-brute-force`. The four lessons'

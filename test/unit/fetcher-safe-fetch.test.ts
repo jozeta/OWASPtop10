@@ -41,7 +41,7 @@ test("an allowlisted URL is fetched from the pinned address and its page returne
   assert.deepEqual(r.requests.map((q) => [q.url, q.address]), [["http://www.fjallgear.example/forum/winter-boots", "198.51.100.80"]]);
   assert.equal(r.requests[0]!.opts.maxBytes, 65536);
   assert.ok(r.requests[0]!.opts.timeoutMs <= 3000);
-  assert.match(res.trace.map((t) => `${t.kind}:${t.detail}`).join("\n"), /^note:fixed: www\.fjallgear\.example → 198\.51\.100\.80 \(pinned\)\nfetch:pinned GET http:\/\/www\.fjallgear\.example\/forum\/winter-boots → 198\.51\.100\.80 → 200, 5 bytes$/);
+  assert.match(res.trace.map((t) => `${t.kind}:${t.detail}`).join("\n"), /^note:fixed: www\.fjallgear\.example → 198\.51\.100\.80 \(pinned\)\nfetch:fetch worker → 198\.51\.100\.80:80 \(internet\): pinned GET http:\/\/www\.fjallgear\.example\/forum\/winter-boots → 200, 5 bytes$/);
 });
 
 test("a host that is not on the list is refused before any lookup or request", async () => {
@@ -253,7 +253,7 @@ test("a 307 to another allowlisted host carries no body and no caller header, an
   assert.equal(r.requests[1]!.opts.body, undefined);
   assert.equal(r.requests[1]!.opts.headers?.["authorization"], undefined);
   assert.equal(r.requests[1]!.opts.headers?.["content-type"], undefined);
-  assert.match(res.trace.map((t) => t.detail).join("\n"), /pinned POST http:\/\/hooks\.ledgerly\.example\/nordvik/);
+  assert.match(res.trace.map((t) => t.detail).join("\n"), /\(internet\): pinned POST http:\/\/hooks\.ledgerly\.example\/nordvik/);
 });
 
 test("an Authorization header goes to the allowlisted host and is dropped on a redirect to any other host, allowlisted or not", async () => {

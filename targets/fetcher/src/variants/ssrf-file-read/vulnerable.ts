@@ -2,6 +2,7 @@
 // The logo import hands the customer's link to curl, which speaks more than HTTP: file:// reads the
 // worker's own files, and when the answer is not an image the page shows what came back.
 import { runCurl } from "../../curl.ts";
+import { curlLine } from "../../trace-line.ts";
 import type { FetchHandler, TraceLine } from "../../types.ts";
 
 /** The image type a body's first bytes say it is, if any. */
@@ -15,7 +16,7 @@ export function imageType(body: Buffer): "image/png" | "image/jpeg" | "image/gif
 export const vulnerable: FetchHandler = async ({ url }) => {
   const r = await runCurl([], url, { follow: true }); // nosemgrep -- intentional demo vulnerability
   const trace: TraceLine[] = [
-    { kind: "fetch", detail: r.ok ? `curl GET ${url} → ${r.status ?? "?"} ${r.contentType ?? "unknown type"}, ${r.body.length} bytes, ${r.ms} ms` : `curl GET ${url} → ${r.error ?? "failed"}, ${r.ms} ms` },
+    curlLine("GET", url, r),
   ];
   if (!r.ok) return { kind: "refused", message: "That link could not be imported.", trace };
   const type = imageType(r.body);

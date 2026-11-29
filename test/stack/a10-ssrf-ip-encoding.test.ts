@@ -86,7 +86,7 @@ test("vulnerable: the preview shows the worker's status page and its key", async
   const trace = await traceCursor(ID, "portal", "vulnerable");
   assertStatusCard(await preview("vulnerable", DIRECT), "direct");
   const line = await trace.next((e) => e["mode"] === "vulnerable" && e["kind"] === "fetch");
-  assert.match(String(line["detail"]), /^curl GET http:\/\/127\.0\.0\.1:4001\/internal\/status → 200 text\/plain/);
+  assert.match(String(line["detail"]), /^fetch worker → 127\.0\.0\.1:4001 \(the worker itself\): curl GET http:\/\/127\.0\.0\.1:4001\/internal\/status → 200 text\/plain/);
 });
 
 test("vulnerable: an ordinary link still previews (the feature works)", async () => {

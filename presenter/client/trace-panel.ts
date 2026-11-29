@@ -37,7 +37,10 @@ function row(ev: TraceEvent): HTMLLIElement {
   li.dataset["mode"] = ev.mode;
   const time = cell("time", "trace-time", new Date(ev.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
   time.setAttribute("datetime", new Date(ev.at).toISOString());
-  li.append(time, cell("span", "trace-kind", ev.kind), cell("span", "trace-mode", ev.mode), cell("code", "trace-detail", ev.detail));
+  li.append(time, cell("span", "trace-kind", ev.kind), cell("span", "trace-mode", ev.mode));
+  // A fetch row is a request the target's server made, not the browser: say so (the detail names who and where).
+  if (ev.kind === "fetch") li.append(cell("span", "trace-badge", "server-side request"));
+  li.append(cell("code", "trace-detail", ev.detail));
   return li;
 }
 

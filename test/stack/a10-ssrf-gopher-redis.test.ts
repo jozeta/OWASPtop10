@@ -107,7 +107,7 @@ test("vulnerable: gopher:// reads the key names and the deploy token, as the pag
   const names = shown(scan).split("\n").filter((l) => /^[a-z]+:[a-z0-9:-]+$/.test(l)).sort();
   assert.deepEqual(names, SEEDED);
   const line = await trace.next((e) => e["mode"] === "vulnerable" && e["kind"] === "fetch");
-  assert.match(String(line["detail"]), /^curl POST gopher:\/\/cache\.nordvik\.internal:6379\/_SCAN/);
+  assert.match(String(line["detail"]), /^fetch worker → 10\.69\.0\.21:6379 \(backend\): curl POST gopher:\/\/cache\.nordvik\.internal:6379\/_SCAN/);
   const token = await sendTest("vulnerable", GET, cookie);
   assert.ok(shown(token).split("\n").includes(TOKEN), shown(token));
 });

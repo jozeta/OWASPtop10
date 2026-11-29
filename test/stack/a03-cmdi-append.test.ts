@@ -47,6 +47,14 @@ test("every mode: the form, the known hosts, and two ping replies from the shop"
   }
 });
 
+test("every mode posts a finished line", async () => {
+  for (const mode of ["vulnerable", "naive", "fixed"]) {
+    assert.equal((await ping(mode, "10.68.0.11")).status, 200, mode);
+    const e = await readTrace("cmdi-append", (x) => x["kind"] === "shell" && x["mode"] === mode && /^finished after \d+\.\d s \(exit status 0\)$/.test(String(x["detail"])));
+    assert.equal(e["service"], "intranet", mode);
+  }
+});
+
 test("vulnerable: a semicolon appends a command", async () => {
   const r = await ping("vulnerable", "10.68.0.11; id");
   assert.equal(r.status, 200);

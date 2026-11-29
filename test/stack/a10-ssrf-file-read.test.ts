@@ -79,7 +79,7 @@ test("vulnerable: /etc/passwd and the worker's environment, with the key inside 
   assert.match(passwd.text, /That link is not an image \(unknown, \d+ bytes\)\./);
   assert.ok(shown(passwd).includes("root:x:0:0:root"), passwd.text.slice(0, 800));
   const line = await trace.next((e) => e["mode"] === "vulnerable" && e["kind"] === "fetch");
-  assert.match(String(line["detail"]), /^curl GET file:\/\/\/etc\/passwd → /);
+  assert.match(String(line["detail"]), /^fetch worker \(its own files\): curl GET file:\/\/\/etc\/passwd → /);
   const text = shown(await importLogo("vulnerable", ENVIRON));
   assert.ok(text.includes(KEY_LINE), text);
   assert.ok(text.includes("·"), "the NULs are shown as middle dots");

@@ -75,7 +75,7 @@ test("vulnerable: the role name, then the keys", async () => {
   assert.match(roles.text, /That link is not an image \(text\/plain, \d+ bytes\)\./);
   assert.ok(roles.text.includes("nordvik-fetch-worker"), roles.text.slice(0, 800));
   const line = await trace.next((e) => e["mode"] === "vulnerable" && e["kind"] === "fetch");
-  assert.match(String(line["detail"]), /^curl GET http:\/\/169\.254\.169\.254\/latest\/meta-data\/iam\/security-credentials\/ → 200 text\/plain/);
+  assert.match(String(line["detail"]), /^fetch worker → 169\.254\.169\.254:80 \(imds\): curl GET http:\/\/169\.254\.169\.254\/latest\/meta-data\/iam\/security-credentials\/ → 200 text\/plain/);
   const creds = await importLogo("vulnerable", CREDS);
   assert.ok(creds.text.includes(KEY), creds.text.slice(0, 800));
   assert.ok(creds.text.includes("DEMO-SECRET-KEY-NOT-REAL") && creds.text.includes("DEMO-SESSION-TOKEN-NOT-REAL"), "the whole credentials JSON fits the 2 KB shown"); // secret-scan:allow

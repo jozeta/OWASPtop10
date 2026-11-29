@@ -66,3 +66,9 @@ function nordvik_trace(string $variant, string $mode, string $kind, string $deta
         // tracing must never break the intranet
     }
 }
+
+/** How long a command took: `finished after 3.0 s (exit status 0)`, posted right after the process ended. */
+function nordvik_trace_finished(string $variant, string $mode, float $started, int $status): void
+{
+    nordvik_trace($variant, $mode, 'shell', sprintf('finished after %.1f s (exit status %d)', max(0.0, microtime(true) - $started), $status));
+}

@@ -82,7 +82,7 @@ test("vulnerable: the page says what happened, the status and address, or curl's
   const cookie = await a10SignIn(base);
   assert.match(answer(await sendTest("vulnerable", OPS, cookie)), /^Delivered: HTTP 404 from 10\.69\.0\.20 port 80 in \d+ ms$/);
   const line = await trace.next((e) => e["mode"] === "vulnerable" && e["kind"] === "fetch");
-  assert.match(String(line["detail"]), /^curl POST http:\/\/admin\.nordvik\.internal\/ → 404 /);
+  assert.match(String(line["detail"]), /^fetch worker → 10\.69\.0\.20:80 \(backend\): curl POST http:\/\/admin\.nordvik\.internal\/ → 404 /);
   assert.match(answer(await sendTest("vulnerable", CLOSED, cookie)), /^Could not deliver: \(7\) Failed to connect to 10\.69\.0\.20 port 81 after \d+ ms/);
   assert.match(answer(await sendTest("vulnerable", DEAD, cookie)), /^Could not deliver: \(28\) Failed to connect to 10\.69\.0\.30 port 80 after \d+ ms: Timeout was reached$/);
   assert.match(answer(await sendTest("vulnerable", REDIS, cookie)), /^Could not deliver: \(52\) Empty reply from server$/);

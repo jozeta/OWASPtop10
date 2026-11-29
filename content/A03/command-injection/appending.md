@@ -103,10 +103,10 @@ exist gets ping's own error. The trace shows the command as an argument list, ma
 
 ```php
 $command = 'ping -c 2 -W 1 ' . $host . ' 2>&1';
-$output = shell_exec($command);
+exec($command, $lines, $status);
 ```
 
-- `shell_exec` runs `/bin/sh -c "<the string>"`. The string is a program in shell language, and
+- `exec` runs `/bin/sh -c "<the string>"`. The string is a program in shell language, and
   `$host` is pasted into the middle of it. Whoever controls `$host` writes part of that program.
 - The developer meant `$host` to be one argument. The shell has no idea: it splits the text on
   spaces, ends commands at `;`, `&&`, `|` and line breaks, and runs anything inside `$( )` or

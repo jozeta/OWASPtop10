@@ -21,12 +21,14 @@ return static function (Request $req): Response {
     $argv = ['ping', '-c', '2', '-W', '1', '--', $host];
     nordvik_trace($req->variant, $req->mode, 'shell', implode(' ', $argv) . ' (no shell)');
     // nosemgrep: php.lang.security.exec-use.exec-use -- an argument list, no shell, and the host is allowlisted above
+    $started = microtime(true);
     $process = proc_open($argv, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
     if ($process === false) {
         return cmdi_network_page($req, null, 'The network check is not available right now.');
     }
     $output = stream_get_contents($pipes[1]);
     fclose($pipes[1]);
-    proc_close($process);
+    $status = proc_close($process);
+    nordvik_trace_finished($req->variant, $req->mode, $started, $status);
     return cmdi_network_page($req, is_string($output) ? $output : '', null);
 };

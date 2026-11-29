@@ -103,6 +103,12 @@ test("vulnerable: sleep delays the response", async () => {
   );
 });
 
+test("vulnerable: a sleep payload's trace says finished after 3.x s", async () => {
+  await archive("vulnerable", SLEEP);
+  const e = await readTrace("cmdi-blind", (x) => x["kind"] === "shell" && x["mode"] === "vulnerable" && /^finished after 3\.\d s \(exit status \d+\)$/.test(String(x["detail"])));
+  assert.equal(e["service"], "intranet");
+});
+
 test("vulnerable: the server calls the attacker's collector", async () => {
   const r = await archive("vulnerable", OOB_VULNERABLE);
   assert.doesNotMatch(r.text, /www-data/, "the page shows nothing");

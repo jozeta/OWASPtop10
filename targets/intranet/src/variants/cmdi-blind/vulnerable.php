@@ -26,6 +26,8 @@ return static function (Request $req): Response {
     }
     $command = 'mkdir -p /tmp/archives && tar -czf /tmp/archives/' . $label . '.tar.gz -C /var/www/data/invoices ' . $month; // nosemgrep -- intentional demo vulnerability
     nordvik_trace($req->variant, $req->mode, 'shell', $command);
+    $started = microtime(true);
     exec($command, $out, $status); // nosemgrep: php.lang.security.exec-use.exec-use -- intentional demo vulnerability
+    nordvik_trace_finished($req->variant, $req->mode, $started, $status);
     return cmdi_archive_done($req, $label, $status);
 };

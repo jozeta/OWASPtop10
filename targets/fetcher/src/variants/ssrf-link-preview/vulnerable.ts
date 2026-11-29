@@ -2,6 +2,7 @@
 // The worker fetches whatever link the customer pasted into a message, from inside Nordvik's network,
 // where Nordvik Ops (admin.nordvik.internal) answers without a sign-in. Nothing checks the host.
 import { runCurl } from "../../curl.ts";
+import { curlLine } from "../../trace-line.ts";
 import { extractPreview } from "../../preview.ts";
 import type { FetchHandler, TraceLine } from "../../types.ts";
 
@@ -17,7 +18,7 @@ const hostOf = (url: string): string => {
 export const vulnerable: FetchHandler = async ({ url }) => {
   const r = await runCurl([], url, { follow: true }); // nosemgrep -- intentional demo vulnerability
   const trace: TraceLine[] = [
-    { kind: "fetch", detail: r.ok ? `curl GET ${url} → ${r.status ?? "?"} ${r.contentType ?? "unknown type"}, ${r.body.length} bytes, ${r.ms} ms` : `curl GET ${url} → ${r.error ?? "failed"}, ${r.ms} ms` },
+    curlLine("GET", url, r),
   ];
   if (!r.ok) return { kind: "refused", message: "That link could not be previewed.", trace };
   const host = hostOf(url);

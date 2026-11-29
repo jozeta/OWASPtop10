@@ -45,15 +45,36 @@ test("-L --max-redirs 5 only with follow", () => {
 });
 
 test("the status, type and remote address come from the write-out line on stderr, not the body", () => {
-  assert.deepEqual(parseWriteOut("curl: (7) Failed\n\u001fNVWO\t000\t\t0\t\n"), { status: undefined, remoteIp: undefined, remotePort: undefined, contentType: undefined });
-  assert.deepEqual(parseWriteOut("\u001fNVWO\t200\t198.51.100.80\t80\ttext/html; charset=utf-8\n"), {
+  assert.deepEqual(parseWriteOut("curl: (7) Failed\n\u001fNVWO\t000\t\t0\t\n"), { status: undefined, remoteIp: undefined, remotePort: undefined, contentType: undefined, redirects: 0, effectiveUrl: undefined });
+  assert.deepEqual(parseWriteOut("\u001fNVWO\t200\t198.51.100.80\t80\ttext/html; charset=utf-8\t1\thttp://169.254.169.254/x\n"), {
     status: 200,
     remoteIp: "198.51.100.80",
     remotePort: 80,
     contentType: "text/html; charset=utf-8",
+    redirects: 1,
+    effectiveUrl: "http://169.254.169.254/x",
   });
   // A write-out-looking line in an error message before the real one does not win: the last line does.
   assert.equal(parseWriteOut("\u001fNVWO\t500\t1.1.1.1\t80\tx\n\u001fNVWO\t204\t198.51.100.80\t80\t\n").status, 204);
+});
+
+test("the write-out carries redirects and the effective URL, and a body cannot forge them", async () => {
+  assert.ok(curlArgs([], "http://a.example/").join(" ").includes("%{num_redirects}\t%{url_effective}"));
+  const server = createServer((req, res) => {
+    if (req.url === "/go") res.writeHead(302, { location: "/there" }).end();
+    else res.end("\n\u001fNVWO\t200\t1.1.1.1\t80\ttext/x\t9\thttp://forged.example/\n");
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    const r = await runCurl([], `http://127.0.0.1:${port}/go`, { follow: true });
+    assert.equal(r.redirects, 1);
+    assert.equal(r.effectiveUrl, `http://127.0.0.1:${port}/there`);
+    assert.equal(r.remoteIp, "127.0.0.1");
+    assert.match(r.body.toString(), /forged\.example/, "the body is untouched");
+  } finally {
+    server.close();
+  }
 });
 
 test("Slots runs at most 4 at once, queues 32 and refuses the next with BusyError", async () => {

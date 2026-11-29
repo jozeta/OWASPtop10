@@ -472,10 +472,15 @@ figure.cmd [data-run-status] { flex: 1 1 12rem; min-width: 0; margin: 0; font-si
 .trace-mode { color: var(--term-dim); }
 .trace-row[data-mode="vulnerable"] .trace-mode { color: var(--term-accent); }
 .trace-detail { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; }
+/* A fetch row is a request the target's server made: a badge between the mode and the detail says so. */
+.trace-row[data-kind="fetch"] { grid-template-columns: auto auto auto auto minmax(0, 1fr); }
+.trace-badge { padding: 0 0.5rem; border: 1px solid rgba(143, 184, 220, 0.45); border-radius: 999px; color: #8fb8dc; font-size: 0.75rem; line-height: 1.4; white-space: nowrap; }
 .trace-empty { margin: 0; padding: 0.75rem 0.875rem 0.875rem; font-size: var(--fs-s); color: var(--term-dim); }
 @media (max-width: 520px) {
   .trace-row { grid-template-columns: auto auto minmax(0, 1fr); }
   .trace-detail { grid-column: 1 / -1; }
+  .trace-row[data-kind="fetch"] { grid-template-columns: auto auto minmax(0, 1fr); }
+  .trace-badge { grid-column: 1 / -1; justify-self: start; }
 }
 
 /* Reset: a quiet button, an in-page confirmation and a status line. */

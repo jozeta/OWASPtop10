@@ -61,6 +61,13 @@ async function runFences(lines: string[]): Promise<string[]> {
   return out;
 }
 
+test("vulnerable: the trace names 10.69.0.20:80 (backend)", async () => {
+  const trace = await traceCursor(ID, "portal", "vulnerable");
+  assert.equal(card(await preview("vulnerable", OPS)), "Nordvik Ops");
+  const line = await trace.next((e) => e["mode"] === "vulnerable" && e["kind"] === "fetch");
+  assert.match(String(line["detail"]), /^fetch worker → 10\.69\.0\.20:80 \(backend\): curl GET http:\/\/admin\.nordvik\.internal\/ → 200 text\/html, [\d.]+ (KB|bytes), \d+ ms$/);
+});
+
 test("the lesson's victim fences are Anna's sign-in, then the links the Demo pastes", async () => {
   const v = await demoFences(LESSON, "victim");
   assert.deepEqual(v, ["anna.berg", "midsommar-pole-7", OPS, OPS_CUSTOMERS, "anna.berg", "midsommar-pole-7", OPS, OPS_DOT, "anna.berg", "midsommar-pole-7", OPS, THREAD]);
@@ -72,7 +79,7 @@ test("vulnerable: the preview shows Nordvik Ops and its deploy token", async () 
   assert.equal(card(r), "Nordvik Ops");
   assert.ok(r.text.includes(TOKEN), r.text.slice(0, 800));
   const line = await trace.next((e) => e["mode"] === "vulnerable" && e["kind"] === "fetch");
-  assert.match(String(line["detail"]), /^curl GET http:\/\/admin\.nordvik\.internal\/ → 200 text\/html/);
+  assert.match(String(line["detail"]), /^fetch worker → 10\.69\.0\.20:80 \(backend\): curl GET http:\/\/admin\.nordvik\.internal\/ → 200 text\/html, /);
 });
 
 test("vulnerable: the customers page leaks Erik", async () => {
@@ -128,7 +135,7 @@ test("fixed: the Fjallgear thread previews, from the pinned address", async () =
   assert.ok(r.text.includes("www.fjallgear.example"));
   await trace.next((e) => e["mode"] === "fixed" && e["detail"] === "fixed: www.fjallgear.example → 198.51.100.80 (pinned)");
   const fetched = await trace.next((e) => e["mode"] === "fixed" && e["kind"] === "fetch");
-  assert.match(String(fetched["detail"]), /^pinned GET http:\/\/www\.fjallgear\.example\/forum\/winter-boots → 198\.51\.100\.80 → 200, /);
+  assert.match(String(fetched["detail"]), /^fetch worker → 198\.51\.100\.80:80 \(internet\): pinned GET http:\/\/www\.fjallgear\.example\/forum\/winter-boots → 200, /);
   // The other allowed site, and an upper-case scheme and host, are the same sites.
   assert.equal(card(await preview("fixed", "HTTP://WWW.LEDGERLY.EXAMPLE/")) !== undefined, true);
 });

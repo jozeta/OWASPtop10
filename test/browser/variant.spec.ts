@@ -48,6 +48,30 @@ test.describe("variant page", () => {
     await expect(page.frameLocator("iframe[data-victim]").locator("body")).toContainText("Invalid username or password.");
   });
 
+  test("a fetch row shows the server-side request badge, a sql row does not", async ({ page }) => {
+    await page.goto(PAGE);
+    await page.keyboard.press("ArrowRight");
+    await expect(page).toHaveURL(/step=2/);
+    const post = async (kind: string, detail: string): Promise<void> => {
+      const event = JSON.stringify({ service: "shop", variant: "sqli-auth-bypass", mode: "vulnerable", kind, detail, at: Date.now() });
+      const r = await compose("exec", "-T", "shop", "node", "-e", `fetch(process.env.TRACE_ENDPOINT,{method:"POST",headers:{"content-type":"application/json"},body:${JSON.stringify(event)}}).then(r=>{if(r.status!==204)process.exit(1)},()=>process.exit(1))`);
+      expect(r.code, r.stdout + r.stderr).toBe(0);
+    };
+    const id = crypto.randomUUID();
+    await post("fetch", `fetch worker → 10.69.0.20:80 (backend): curl GET http://admin.nordvik.internal/ → 200 text/html, 2.1 KB, 4 ms ${id}`);
+    await post("sql", `SELECT 1 /* ${id} */`);
+    const trace = page.locator("ol[data-trace]");
+    const fetchRow = trace.locator("li.trace-row", { hasText: `curl GET http://admin.nordvik.internal/ → 200 text/html, 2.1 KB, 4 ms ${id}` });
+    const sqlRow = trace.locator("li.trace-row", { hasText: `SELECT 1 /* ${id} */` });
+    await expect(fetchRow).toHaveCount(1);
+    await expect(sqlRow).toHaveCount(1);
+    await expect(fetchRow.locator(".trace-badge")).toHaveText("server-side request");
+    await expect(sqlRow.locator(".trace-badge")).toHaveCount(0);
+    // The badge sits between the mode and the detail.
+    const order = await fetchRow.locator("> *").evaluateAll((els) => els.map((e) => e.className));
+    expect(order).toEqual(["trace-time", "trace-kind", "trace-mode", "trace-badge", "trace-detail"]);
+  });
+
   test("the Victim pane is a bright window next to the black terminal, in dark mode too", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(`${PAGE}?step=2`);

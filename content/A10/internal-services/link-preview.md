@@ -164,6 +164,10 @@ if (host === "localhost" || host.endsWith(".internal")) {
 - It tests the text of the host name, not the host. `admin.nordvik.internal.` ends in a dot, so it
   does not end in `.internal`, and the resolver, which treats the dot as the root, finds the same
   service.
+- The check and curl also read a link differently. For `http://x\@admin.nordvik.internal/` the
+  URL parser (WHATWG, which treats `\` as `/`) sees the host `x`, while curl sees the userinfo `x\`
+  and the host `admin.nordvik.internal`: it passes the filter and reaches Ops. A check must use
+  the same parser as the client that fetches, or better, fetch with the very object it checked.
 - A deny list is a list of the forms its author thought of. Addresses (`10.69.0.20`), other names
   and redirects reach the same place. Later lessons in this category take those routes.
 
@@ -223,5 +227,9 @@ The diff below is the real change between the vulnerable and the fixed code:
   redirect hop the same way.
 - Internal services must not trust the network alone: require authentication, and keep fetch
   workers off networks they have no business on.
+- Add egress control as a second layer: deny-by-default outbound filtering for the worker (a
+  firewall or proxy that lets it reach only the sites it needs), so a flaw in the application check
+  still cannot reach Ops. The lab cannot show this layer: its worker has no outbound filter besides
+  the networks it is attached to.
 - Weakness: [CWE-918: Server-Side Request Forgery (SSRF)](https://cwe.mitre.org/data/definitions/918.html).
 - Further reading: the [OWASP Server-Side Request Forgery Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html).

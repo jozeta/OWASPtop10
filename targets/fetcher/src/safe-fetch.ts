@@ -63,6 +63,8 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
   const resolve = deps.resolve ?? ((host: string) => resolveChecked(host));
   const get = deps.get ?? getPinned;
   const maxHops = policy.maxHops ?? MAX_HOPS;
+  // WHATWG URL lower-cases host names, so the list is compared lower-case too.
+  const hosts = policy.hosts.map((h) => h.toLowerCase());
   const budget = policy.timeoutMs ?? TIMEOUT_MS;
   const began = Date.now();
   const trace: TraceLine[] = [];
@@ -70,7 +72,7 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
   let url = start;
   for (let hop = 1; ; hop++) {
     const label = hop === 1 ? "" : `hop ${hop} Location ${show(url.href)} `;
-    const why = urlRefusal(url, policy.hosts);
+    const why = urlRefusal(url, hosts);
     if (why) {
       note(hop === 1 ? `${why} → refused` : `${label}→ refused (${why})`);
       return { kind: "refused", trace };
@@ -87,7 +89,10 @@ export async function safeFetch(start: URL, policy: SafeFetchPolicy, deps: SafeF
     const remaining = left();
     if (remaining <= 0) return { kind: "failed", error: "timeout", trace };
     const t0 = Date.now();
-    const res: PinnedResponse = await get(url, pin, { timeoutMs: remaining, maxBytes: policy.maxBytes, headers: { "user-agent": "nordvik-fetch-worker", accept: "text/html,*/*;q=0.5" } });
+    // getPinned arms its own timer only once it has a slot, so the wait for a slot is bounded here too:
+    // one budget covers queue, connect and transfer.
+    const answer = await within(remaining, get(url, pin, { timeoutMs: remaining, maxBytes: policy.maxBytes, headers: { "user-agent": "nordvik-fetch-worker", accept: "text/html,*/*;q=0.5" } }));
+    const res: PinnedResponse = answer === "timeout" ? { error: "timeout" } : answer;
     if ("error" in res) {
       trace.push({ kind: "fetch", detail: `pinned GET ${show(url.href)} → ${pin.address} → ${res.error}, ${Date.now() - t0} ms` });
       return { kind: "failed", error: res.error, trace };

@@ -178,3 +178,22 @@ test("trace lines for a refused hop name the hop and the Location, without a fet
   assert.match(text, /fixed: hop 2 Location http:\/\/169\.254\.169\.254\/latest\/meta-data\/ → refused/);
   assert.ok(!text.includes("SECRET"));
 });
+
+test("the time budget includes the wait for a worker slot", async () => {
+  const { slots } = await import("../../targets/fetcher/src/curl.ts");
+  const { unsafePinForTests } = await import("../../targets/fetcher/src/guard.ts");
+  const busy = Array.from({ length: 4 }, () => slots.run(() => new Promise<void>((resolve) => setTimeout(resolve, 1200))));
+  const began = Date.now();
+  const res = await safeFetch(new URL("http://www.fjallgear.example/"), { ...POLICY, timeoutMs: 300 }, { resolve: async () => unsafePinForTests("198.51.100.80") });
+  const took = Date.now() - began;
+  assert.equal(res.kind, "failed");
+  assert.equal(res.kind === "failed" && res.error, "timeout");
+  assert.ok(took < 800, `ended after ${took} ms, budget 300`);
+  await Promise.all(busy);
+});
+
+test("allowlist names are compared lower-case, whatever case the policy spells them in", async () => {
+  const hosts = ["WWW.Fjallgear.Example"];
+  assert.equal((await safeFetch(new URL("http://www.fjallgear.example/"), { hosts, maxBytes: 1000 }, rig(() => page()).deps as never)).kind, "ok");
+  assert.equal((await safeFetch(new URL("http://www.ledgerly.example/"), { hosts, maxBytes: 1000 }, rig(() => page()).deps as never)).kind, "refused");
+});

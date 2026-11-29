@@ -195,3 +195,12 @@ These are about the portal's password-reset feature.
   - the home page test doesn't assert the products;
   - the origin tests lack trailing-slash and case variants;
   - `readTrace` doesn't check `res.ok`.
+
+## A10 leftovers (accepted, not fixed)
+
+- **`ssrf-link-preview` Naive has a second bypass** (a parser differential, named in the lesson's Why):
+  `http://x\@admin.nordvik.internal/` is host `x` to WHATWG `URL` and host `admin.nordvik.internal` to curl.
+  Naive's code stays as it is; Fixed refuses it (host `x` is not on the list).
+- **`safeFetch` and the slot queue:** the 3 s budget now covers the wait for a worker slot, but a request
+  that gave up while queued still runs when it gets a slot (bounded by its own remaining time). Passing an
+  abort signal through `getPinned` would drop it from the queue.

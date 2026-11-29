@@ -37,6 +37,13 @@ CASES.push(
   previewCase("fixed", "allowed thread", THREAD!, { selector: ".link-card h2", text: /^Which winter boots for Abisko\?/ }),
 );
 
+/** What the lesson says the card shows, by `mode/name`: it must be readable, not clipped away. */
+const SHOWN_IN_SNIPPET: Record<string, string> = {
+  "vulnerable/console": "DEMO-DEPLOY-TOKEN-NOT-REAL", // secret-scan:allow
+  "naive/trailing dot": "DEMO-DEPLOY-TOKEN-NOT-REAL", // secret-scan:allow
+  "vulnerable/customers": "erik.lund@nordvik.example",
+};
+
 // Stored logos, notices and the partner's logs are per mode (R11), but never rely on test order.
 test.beforeEach(resetA10);
 test.afterAll(resetA10);
@@ -46,6 +53,23 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     test(`${c.variant} (${c.mode}${c.name ? `, ${c.name}` : ""}) lands where the lesson says and fits the Victim pane at ${width}×${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await play(page, c);
+      const needle = SHOWN_IN_SNIPPET[`${c.mode}/${c.name}`];
+      if (needle) {
+        // The snippet wraps within a six-line clamp: the text has to be in the page and inside the visible part of the paragraph.
+        const snippet = page.frameLocator("iframe[data-victim]").locator(".link-card p.small");
+        await expect(snippet).toContainText(needle);
+        const visible = await snippet.evaluate((p, text) => {
+          const node = [...p.childNodes].find((n) => n.nodeType === 3 && (n.textContent ?? "").includes(text));
+          if (!node) return false;
+          const at = (node.textContent ?? "").indexOf(text);
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + text.length);
+          const [box, area] = [range.getBoundingClientRect(), p.getBoundingClientRect()];
+          return box.width > 0 && box.top >= area.top - 1 && box.bottom <= area.bottom + 1;
+        }, needle);
+        expect(visible, `${needle} is visible inside the clamped snippet`).toBe(true);
+      }
     });
   }
 }

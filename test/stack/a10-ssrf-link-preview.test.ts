@@ -91,11 +91,15 @@ test("naive: .internal is refused, the trailing dot is not", async () => {
   const refused = await preview("naive", OPS);
   assert.ok(refused.text.includes(INTERNAL_REFUSAL));
   assert.ok(!refused.text.includes(TOKEN) && card(refused) === undefined);
-  await trace.next((e) => e["mode"] === "naive" && e["detail"] === "naive filter: admin.nordvik.internal ends in .internal → refused");
+  await trace.next((e) => e["mode"] === "naive" && e["detail"] === "naive filter: admin.nordvik.internal is localhost or ends in .internal → refused");
   const dotted = await preview("naive", OPS_DOT);
   assert.equal(card(dotted), "Nordvik Ops");
   assert.ok(dotted.text.includes(TOKEN), dotted.text.slice(0, 800));
   await trace.next((e) => e["mode"] === "naive" && e["detail"] === "naive filter: admin.nordvik.internal. does not end in .internal → allowed");
+  // A parser differential: WHATWG URL reads the host of http://x\@admin.nordvik.internal/ as "x", curl reads the userinfo "x\" and host admin.nordvik.internal.
+  const differential = await preview("naive", "http://x\\@admin.nordvik.internal/");
+  assert.equal(card(differential), "Nordvik Ops");
+  assert.ok(differential.text.includes(TOKEN));
   // localhost is refused by name too; the customer list leaks through the dot as well.
   assert.ok((await preview("naive", "http://localhost:4001/")).text.includes(INTERNAL_REFUSAL));
   assert.ok((await preview("naive", "http://admin.nordvik.internal./customers")).text.includes("erik.lund@nordvik.example"));
@@ -104,7 +108,7 @@ test("naive: .internal is refused, the trailing dot is not", async () => {
 test("fixed: both refused before any request", async () => {
   const trace = await traceCursor(ID, "portal", "fixed");
   const before = { ops: await standInCount("ops"), metadata: await standInCount("metadata") };
-  for (const link of [OPS, OPS_DOT, OPS_CUSTOMERS, "HTTP://ADMIN.NORDVIK.INTERNAL/", "http://10.69.0.20/", "http://169.254.169.254/latest/meta-data/", "http://2130706433/", "http://[::ffff:10.69.0.20]/", "http://0xa450014/", "file:///etc/passwd", "FILE:///etc/passwd", "gopher://admin.nordvik.internal:80/_x", "http://www.fjallgear.example@admin.nordvik.internal/", "http://www.fjallgear.example./", "http://www.fjallgear.example:8080/", "not a url"]) {
+  for (const link of [OPS, OPS_DOT, OPS_CUSTOMERS, "HTTP://ADMIN.NORDVIK.INTERNAL/", "http://10.69.0.20/", "http://169.254.169.254/latest/meta-data/", "http://2130706433/", "http://[::ffff:10.69.0.20]/", "http://0xa450014/", "file:///etc/passwd", "FILE:///etc/passwd", "gopher://admin.nordvik.internal:80/_x", "http://www.fjallgear.example@admin.nordvik.internal/", "http://www.fjallgear.example./", "http://www.fjallgear.example:8080/", "http://x\\@admin.nordvik.internal/", "not a url"]) {
     const r = await preview("fixed", link);
     assert.ok(r.text.includes(ALLOWLIST_REFUSAL), `${link}: ${r.text.slice(0, 400)}`);
     assert.equal(card(r), undefined, link);

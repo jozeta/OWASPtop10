@@ -98,7 +98,7 @@ await sleep(FAIL_DELAY_MS);
 ```
 
 - The early return is the leak. The message is the same, but one path does nothing and the other
-  runs bcrypt and sleeps 200 ms. Even without the delay, bcrypt alone (about 20 ms at cost 8)
+  runs bcrypt and sleeps 200 ms. Even without the delay, bcrypt alone (about 10–20 ms at cost 8)
   separates them. (The portal's shared sign-in check, which the previous lesson's Fixed mode uses,
   already runs bcrypt for every name; this lesson's Vulnerable and Naive modes skip it with their own
   early return.)

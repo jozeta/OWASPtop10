@@ -31,7 +31,7 @@ DELETE FROM remember_tokens WHERE scope = $1 AND token_hash = $2 AND created_at 
 RETURNING customer_id)
 SELECT c.id, c.username, c.role, c.email FROM used u JOIN customers c ON c.id = u.customer_id`;
 const REVOKE_SQL = "DELETE FROM remember_tokens WHERE scope = $1 AND token_hash = $2";
-const VALID_SQL =`SELECT 1 FROM remember_tokens WHERE scope = $1 AND token_hash = $2 AND created_at > now() - interval '${REMEMBER_DAYS} days'`;
+const VALID_SQL = `SELECT 1 FROM remember_tokens WHERE scope = $1 AND token_hash = $2 AND created_at > now() - interval '${REMEMBER_DAYS} days'`;
 
 export interface LogoutContext {
   sessions: Sessions;

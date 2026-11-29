@@ -249,7 +249,9 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" mask
 #   endCredentials: it ends the customer's sessions in that mount, deletes their remember-me tokens
 #   in every mode (DELETE … WHERE customer_id), then ends the sessions again; if the delete fails it
 #   still ends the sessions and the page reports an error (500), not success. Residual: sessions the
-#   customer has in other mounts are not ended (each mount has its own in-memory sessions). session.ts adds anonymous sessions, adopt/issued/promote and the SessionTransport
+#   customer has in other mounts are not ended (each mount has its own in-memory sessions), and a
+#   remember-me restore that began just before the revoke can still insert its new token after it (its
+#   session is ended by the second sweep; the token row survives until it expires or Reset). session.ts adds anonymous sessions, adopt/issued/promote and the SessionTransport
 #   (the cookie by default; a URL `carry` the views append to in-portal links only, never to another
 #   origin). mfa.ts stores sign-in codes per mode (`scope` = `<variant>/<mode>`).
 # - targets/portal/src/mailer.ts posts to the mail catcher (MAIL_URL), which trusts any mail from the

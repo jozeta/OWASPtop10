@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { ORIGINS, clearCollector, demoFences, inAttacker, restoreShopUsers } from "../stack/helpers.ts";
-import { play } from "./victim-cases.ts";
+import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Case } from "./victim-cases.ts";
 
 /** One table for every A03 lesson after the first (SQL, NoSQL, command injection): each variant task adds its rows (the XSS lessons' are in a03-xss.spec.ts). */
@@ -280,10 +280,11 @@ test.afterEach(restoreShopUsers);
 /** cmdi-blind's Callbacks page lists the mode's calls back: start each test with an empty log, so it shows this one. */
 test.beforeEach(clearCollector);
 
-for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
   for (const c of CASES) {
-    test(`${c.variant} (${c.mode}) lands where the lesson says and fits the Victim pane at ${width}×${height}`, async ({ page }) => {
+    test(`${c.variant} (${c.mode}) lands where the lesson says and fits the Victim pane at ${width}×${height}${layout.name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await useLayout(page, layout.projector);
       await play(page, c);
     });
   }
@@ -300,8 +301,9 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     nosqliLands("vulnerable", NOSQLI.slice(2, 4), 1, { selector: "main", text: /STAFF-40/ }),
     nosqliLands("naive", NOSQLI.slice(5, 7), 2, { selector: "h1", text: /Welcome back, Anna Berg/ }),
   ]) {
-    test(`nosqli-login-bypass (${c.mode}): the stolen Club session opens the member's page in the Victim pane at ${width}×${height} (${c.steps[0]!.shows!.text})`, async ({ page }) => {
+    test(`nosqli-login-bypass (${c.mode}): the stolen Club session opens the member's page in the Victim pane at ${width}×${height}${layout.name} (${c.steps[0]!.shows!.text})`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await useLayout(page, layout.projector);
       const r = await inAttacker(c.run);
       expect(r.code, r.stdout + r.stderr).toBe(0);
       expect(r.stdout).toMatch(/Stashed nordvik_club for nosqli-login-bypass\//);
@@ -309,9 +311,10 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     });
   }
 
-  test(`sqli-boolean-blind (vulnerable): the trace strip shows the loop's questions while the hash comes out at ${width}×${height}`, async ({ page }) => {
+  test(`sqli-boolean-blind (vulnerable): the trace strip shows the loop's questions while the hash comes out at ${width}×${height}${layout.name}`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width, height });
+    await useLayout(page, layout.projector);
     await page.goto("/v/sqli-boolean-blind?step=2");
     const loop = await demoFences("A03/sql-injection/boolean-blind.md");
     const r = await inAttacker(loop, 60_000);
@@ -322,10 +325,11 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     expect(await page.locator("ol[data-trace] .trace-detail").filter({ hasText: /substring\(password_hash,\d,1\)/ }).count()).toBeGreaterThanOrEqual(20);
   });
 
-  test(`sqli-second-order plays in the lesson's order (Vulnerable, Naive, Fixed) and fits the Victim pane at ${width}×${height}`, async ({ page }) => {
+  test(`sqli-second-order plays in the lesson's order (Vulnerable, Naive, Fixed) and fits the Victim pane at ${width}×${height}${layout.name}`, async ({ page }) => {
     test.setTimeout(120_000);
     await restoreShopUsers();
     await page.setViewportSize({ width, height });
+    await useLayout(page, layout.projector);
     const [vulnerable, naive, fixed] = SECOND_ORDER;
     await play(page, vulnerable!);
     await play(page, naive!);

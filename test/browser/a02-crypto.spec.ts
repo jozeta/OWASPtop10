@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { ORIGINS, demoFences, inAttacker, presenterApi, resetA02Portal, resetA02Shop } from "../stack/helpers.ts";
-import { play } from "./victim-cases.ts";
+import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Case, Step } from "./victim-cases.ts";
 
 /**
@@ -142,16 +142,18 @@ test("the A02 case table is well formed", () => {
   }
 });
 
-for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
   for (const c of CASES) {
-    test(`${c.variant} ${c.mode} lands where the lesson says and fits the Victim pane at ${width}×${height}`, async ({ page }) => {
+    test(`${c.variant} ${c.mode} lands where the lesson says and fits the Victim pane at ${width}×${height}${layout.name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await useLayout(page, layout.projector);
       await play(page, c);
     });
   }
   for (const [i, mode] of (["vulnerable", "naive", "fixed"] as const).entries()) {
-    test(`ecb-prefs-cookie ${mode}: the forged cookie lands where the lesson says at ${width}×${height}`, async ({ page }) => {
+    test(`ecb-prefs-cookie ${mode}: the forged cookie lands where the lesson says at ${width}×${height}${layout.name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await useLayout(page, layout.projector);
       const stash = await inAttacker([...ECB_RUNS[mode]]);
       expect(stash.code, stash.stderr).toBe(0);
       const land = ECB_LANDS[mode];
@@ -168,8 +170,9 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     });
   }
   for (const mode of ["vulnerable", "naive", "fixed"] as const) {
-    test(`key-in-bundle ${mode}: the script, the config and Anna's Club page where the lesson says at ${width}×${height}`, async ({ page }) => {
+    test(`key-in-bundle ${mode}: the script, the config and Anna's Club page where the lesson says at ${width}×${height}${layout.name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await useLayout(page, layout.projector);
       const k = KEY_CASES[mode];
       const run = await inAttacker([KEY_FENCES[k.run]!]);
       expect(run.code, run.stdout + run.stderr).toBe(0);
@@ -179,24 +182,27 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     });
   }
   for (const c of JWT_CASES) {
-    test(`jwt-alg-none ${c.name} at ${width}×${height}`, async ({ page }) => {
+    test(`jwt-alg-none ${c.name} at ${width}×${height}${layout.name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await useLayout(page, layout.projector);
       const run = await inAttacker([JWT_FENCES[c.run]!]);
       expect(run.code, run.stdout + run.stderr).toBe(0);
       await play(page, { variant: "jwt-alg-none", target: "portal", mode: c.mode, steps: c.steps, landing: c.landing });
     });
   }
   for (const c of WS_CASES) {
-    test(`jwt-weak-secret ${c.name} at ${width}×${height}`, async ({ page }) => {
+    test(`jwt-weak-secret ${c.name} at ${width}×${height}${layout.name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await useLayout(page, layout.projector);
       const run = await inAttacker(c.run.map((i) => WS_FENCES[i]!));
       expect(run.code, run.stdout + run.stderr).toBe(0);
       await play(page, { variant: "jwt-weak-secret", target: "portal", mode: c.mode, steps: c.steps, landing: c.landing });
     });
   }
-  test(`random-share-link vulnerable: the predicted link opens Erik's shared invoice in the Victim pane at ${width}×${height}`, async ({ page }) => {
+  test(`random-share-link vulnerable: the predicted link opens Erik's shared invoice in the Victim pane at ${width}×${height}${layout.name}`, async ({ page }) => {
     test.setTimeout(240_000);
     await page.setViewportSize({ width, height });
+    await useLayout(page, layout.projector);
     // A fresh generator, as the lesson asks (Reset), so the first prediction is Erik's next link.
     const reset = await fetch(`${ORIGINS.presenter}/api/reset`, { method: "POST", headers: { origin: ORIGINS.presenter, "content-type": "application/json" }, body: JSON.stringify({ scope: { kind: "service", name: "portal" } }), signal: AbortSignal.timeout(180_000) });
     expect(reset.status, await reset.text()).toBe(200);
@@ -208,9 +214,10 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     expect(JSON.parse(run.text).ok, run.text).toBe(true);
     await play(page, { variant: "random-share-link", target: "portal", mode: "vulnerable", steps: [{ openAttacker: 0, address: `${ORIGINS.portal}/v/random-share-link/vulnerable/share/${p!}`, shows: ERIK_SHARED }], landing: ERIK_SHARED });
   });
-  test(`random-share-link naive: the token ffuf finds opens Erik's shared invoice in the Victim pane at ${width}×${height}`, async ({ page }) => {
+  test(`random-share-link naive: the token ffuf finds opens Erik's shared invoice in the Victim pane at ${width}×${height}${layout.name}`, async ({ page }) => {
     test.setTimeout(240_000);
     await page.setViewportSize({ width, height });
+    await useLayout(page, layout.projector);
     const shares = await inAttacker([RS_FENCES[3]!]);
     expect(shares.stdout, shares.stderr).toMatch(/no state found/);
     const run = await presenterApi("/api/victim/run", { variant: "random-share-link", mode: "naive", step: 2, index: 1 });
@@ -221,8 +228,9 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     await play(page, { variant: "random-share-link", target: "portal", mode: "naive", steps: [{ openAttacker: 1, address: `${ORIGINS.portal}/v/random-share-link/naive/share/${k!}`, shows: ERIK_SHARED }], landing: ERIK_SHARED });
   });
   for (const mode of ["vulnerable", "naive", "fixed"] as const) {
-    test(`token-in-localstorage ${mode}: Anna's token is kept in ${TL_STORE[mode]} at ${width}×${height}`, async ({ page }) => {
+    test(`token-in-localstorage ${mode}: Anna's token is kept in ${TL_STORE[mode]} at ${width}×${height}${layout.name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await useLayout(page, layout.projector);
       await play(page, { variant: "token-in-localstorage", target: "portal", mode, steps: [TL_ANNA, { shows: { selector: "#invoices", text: /NV-2021-0102/ } }], landing: { selector: "#invoices", text: /NV-2021-0102/ } });
       const frame = page.frames().find((f) => f.url().includes(`/v/token-in-localstorage/${mode}/app`))!;
       const key = `nordvik_token:token-in-localstorage/${mode}`;
@@ -231,9 +239,10 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
       expect([holds(kept.local), holds(kept.session)], `${mode}: localStorage, sessionStorage`).toEqual([mode === "vulnerable", mode === "naive"]);
       expect(kept.cookie, "the token cookie is HttpOnly in every mode: no script sees it").toBe("");
     });
-    test(`token-in-localstorage ${mode}: what the XSS sent lands in the console at ${width}×${height}`, async ({ page }) => {
+    test(`token-in-localstorage ${mode}: what the XSS sent lands in the console at ${width}×${height}${layout.name}`, async ({ page }) => {
       test.setTimeout(240_000);
       await page.setViewportSize({ width, height });
+      await useLayout(page, layout.projector);
       const run = await presenterApi("/api/victim/run", { variant: "token-in-localstorage", mode, step: 2, index: TL_BOT[mode] });
       expect(JSON.parse(run.text).ok, run.text).toBe(true);
       const stash = await inAttacker([TL_FENCES[TL_STASH[mode]]!]);
@@ -246,9 +255,10 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
       await play(page, { variant: "token-in-localstorage", target: "portal", mode, steps, landing: mode === "fixed" ? REFUSED : ERIKS });
     });
   }
-  test(`token-in-localstorage fixed: with the app cookie in the same browser, the console with a stashed undefined still gets 401 at ${width}×${height}`, async ({ page }) => {
+  test(`token-in-localstorage fixed: with the app cookie in the same browser, the console with a stashed undefined still gets 401 at ${width}×${height}${layout.name}`, async ({ page }) => {
     test.setTimeout(240_000);
     await page.setViewportSize({ width, height });
+    await useLayout(page, layout.projector);
     const run = await presenterApi("/api/victim/run", { variant: "token-in-localstorage", mode: "fixed", step: 2, index: TL_BOT.fixed });
     expect(JSON.parse(run.text).ok, run.text).toBe(true);
     const stash = await inAttacker([TL_FENCES[TL_STASH.fixed]!]);
@@ -256,14 +266,16 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     const land = { openAttacker: TL_OPEN.fixed, address: `${ORIGINS.portal}/v/token-in-localstorage/fixed/api` };
     await play(page, { variant: "token-in-localstorage", target: "portal", mode: "fixed", steps: [TL_ANNA, { ...land, shows: { selector: "#jwt-header", text: /^Not a JSON Web Token$/ } }, { ...GET_INVOICES, shows: REFUSED }, { shows: { selector: "#api-status", text: /^401 Unauthorized$/ } }], landing: REFUSED });
   });
-  test(`jwt-alg-none: the console says Not a JSON Web Token for a token that is not one at ${width}×${height}`, async ({ page }) => {
+  test(`jwt-alg-none: the console says Not a JSON Web Token for a token that is not one at ${width}×${height}${layout.name}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await useLayout(page, layout.projector);
     const shows = { selector: "#jwt-header", text: /^Not a JSON Web Token$/ };
     const notJson = `${Buffer.from("not json").toString("base64url")}.e30.`;
     await play(page, { variant: "jwt-alg-none", target: "portal", mode: "fixed", steps: [{ fill: { token: notJson }, shows }, { fill: { token: "only.two" }, shows }], landing: shows });
   });
-  test(`cleartext-login naive: the sniffed cookie opens Erik's Overview in the Victim pane at ${width}×${height}`, async ({ page }) => {
+  test(`cleartext-login naive: the sniffed cookie opens Erik's Overview in the Victim pane at ${width}×${height}${layout.name}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await useLayout(page, layout.projector);
     const run = await presenterApi("/api/victim/run", { variant: "cleartext-login", mode: "naive", step: 2, index: 1 });
     expect(JSON.parse(run.text).ok, run.text).toBe(true);
     const stash = await inAttacker([CT_TERMINAL[2]!]);

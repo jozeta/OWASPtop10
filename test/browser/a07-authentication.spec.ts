@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { ORIGINS, clearIntranetTmp, demoFences, inAttacker, portalSql, postForm, resetA07Portal } from "../stack/helpers.ts";
-import { play } from "./victim-cases.ts";
+import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Shows, Step, TerminalCase } from "./victim-cases.ts";
 
 // brute-force-hydra: hydra (or ffuf) first, then Linnea's sign-in in the Victim pane with the lesson's two fences
@@ -364,10 +364,11 @@ test.beforeEach(async () => {
 // Leave the A07 tables empty (remember-me rows), as portal-app.test.ts expects them.
 test.afterAll(resetA07Portal);
 
-for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
   for (const c of CASES) {
-    test(`${c.variant} (${c.mode}${c.name ? `, ${c.name}` : ""}) lands where the lesson says and fits the Victim pane at ${width}×${height}`, async ({ page }) => {
+    test(`${c.variant} (${c.mode}${c.name ? `, ${c.name}` : ""}) lands where the lesson says and fits the Victim pane at ${width}×${height}${layout.name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await useLayout(page, layout.projector);
       if (c.attacker) {
         const r = await inAttacker(c.attacker.run);
         expect(r.code, r.stderr).toBe(0);
@@ -383,10 +384,11 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
   }
 }
 
-for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
   for (const mode of ["vulnerable", "naive", "fixed"] as const) {
-    test(`predictable-reset-token (${mode}): the reset form, a live link and a dead one land where the lesson says and fit the Victim pane at ${width}×${height}`, async ({ page }) => {
+    test(`predictable-reset-token (${mode}): the reset form, a live link and a dead one land where the lesson says and fit the Victim pane at ${width}×${height}${layout.name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await useLayout(page, layout.projector);
       await play(page, resetAsk(mode));
       const token = await liveToken(mode);
       expect(token).toMatch(/^[0-9a-f]{32,64}$/);

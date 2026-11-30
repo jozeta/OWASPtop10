@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { ORIGINS, clearCollector, collectorLog, demoFences, inAttacker, presenterApi, resetXssRows } from "../stack/helpers.ts";
-import { play } from "./victim-cases.ts";
+import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Case } from "./victim-cases.ts";
 
 /**
@@ -107,18 +107,20 @@ test.beforeEach(async () => {
 });
 test.afterEach(resetXssRows);
 
-for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
   for (const [i, c] of CASES.entries()) {
-    test(`${c.variant} (${c.mode}) case ${i + 1} lands where the lesson says and fits the Victim pane at ${width}×${height}`, async ({ page }) => {
+    test(`${c.variant} (${c.mode}) case ${i + 1} lands where the lesson says and fits the Victim pane at ${width}×${height}${layout.name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await useLayout(page, layout.projector);
       await play(page, c);
     });
   }
 }
 
-for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
-  test(`xss-stored (naive): the lesson's curl command puts the payload in the nickname and the product page fits at ${width}×${height}`, async ({ page }) => {
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
+  test(`xss-stored (naive): the lesson's curl command puts the payload in the nickname and the product page fits at ${width}×${height}${layout.name}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await useLayout(page, layout.projector);
     const r = await inAttacker(await demoFences("A03/xss/stored.md"));
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).toMatch(/^303 -> /);
@@ -126,10 +128,11 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
   });
 }
 
-for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
-  test(`xss-cookie-theft (vulnerable): the stolen session opens the admin's back office in the Victim pane at ${width}×${height}`, async ({ page }) => {
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
+  test(`xss-cookie-theft (vulnerable): the stolen session opens the admin's back office in the Victim pane at ${width}×${height}${layout.name}`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height });
+    await useLayout(page, layout.projector);
     const message = await fetch(`${ORIGINS.shop}/v/xss-cookie-theft/vulnerable/support`, {
       method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ topic: "Order", order: "", message: COOKIE_MSG }), signal: AbortSignal.timeout(10_000),
     });

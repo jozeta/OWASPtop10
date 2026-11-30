@@ -82,6 +82,21 @@ export type Step = {
     | { submit?: undefined; goto?: undefined; openLink: number; shows: Shows }
   );
 
+/**
+ * The two lesson layouts every fit row runs under: the ordinary page, and projector mode (from 900 px the
+ * lesson's header moves into the top bar and the Victim/Attacker column is fixed under it, so the Victim pane
+ * is a different size). A target page must fit the pane in both.
+ */
+export const LAYOUTS = [
+  { name: "", projector: false },
+  { name: " in projector mode", projector: true },
+] as const;
+
+/** Sets the presenter's projector switch before the page's first load, as a presenter's browser would have it. */
+export async function useLayout(page: Page, projector: boolean): Promise<void> {
+  await page.addInitScript((on) => localStorage.setItem("owasptop10.projector", on ? "1" : "0"), projector);
+}
+
 /** Plays one case in the Victim frame: its mode's entry page, then every step, checking each page fits. */
 export async function play(page: Page, c: Case): Promise<void> {
   await page.goto(`/v/${c.variant}?step=2`);

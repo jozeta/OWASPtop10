@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { demoFences, resetA10 } from "../stack/helpers.ts";
-import { play } from "./victim-cases.ts";
+import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { TerminalCase } from "./victim-cases.ts";
 
 // The A10 case table: one row per lesson mode, added by each variant task (Anna signs in with the lesson's
@@ -302,10 +302,11 @@ const SAVED_LOGO = new Set(["ssrf-cloud-metadata/fixed/ledgerly logo", "ssrf-fil
 test.beforeEach(resetA10);
 test.afterAll(resetA10);
 
-for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
   for (const c of CASES) {
-    test(`${c.variant} (${c.mode}${c.name ? `, ${c.name}` : ""}) lands where the lesson says and fits the Victim pane at ${width}×${height}`, async ({ page }) => {
+    test(`${c.variant} (${c.mode}${c.name ? `, ${c.name}` : ""}) lands where the lesson says and fits the Victim pane at ${width}×${height}${layout.name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await useLayout(page, layout.projector);
       await play(page, c);
       const boxed = SHOWN_IN_BOX[`${c.mode}/${c.name}`];
       if (boxed) {

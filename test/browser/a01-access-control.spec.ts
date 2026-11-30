@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { A01_PORTAL_SEED, ORIGINS, demoFences, inAttacker, resetA01Portal } from "../stack/helpers.ts";
-import { play } from "./victim-cases.ts";
+import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Step, TerminalCase } from "./victim-cases.ts";
 
 /**
@@ -613,10 +613,11 @@ const CASES: A01Case[] = [
 // The lessons change portal rows (passwords, roles, statuses, settings, delegates): never rely on test order.
 test.beforeEach(resetA01Portal);
 
-for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
   for (const c of CASES) {
-    test(`${c.variant} (${c.mode}${c.name ? `, ${c.name}` : ""}) lands where the lesson says and fits the Victim pane at ${width}×${height}`, async ({ page }) => {
+    test(`${c.variant} (${c.mode}${c.name ? `, ${c.name}` : ""}) lands where the lesson says and fits the Victim pane at ${width}×${height}${layout.name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await useLayout(page, layout.projector);
       const mark = `m${Date.now()}x${width}`;
       const marked = (s: string) => s.replaceAll(RUN, mark);
       if (c.attacker) {

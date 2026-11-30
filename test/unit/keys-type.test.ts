@@ -171,3 +171,55 @@ print(json.dumps({"res": res, "calls": calls}))`) as { res: string; calls: strin
   assert.equal(out.res, "stopped");
   assert.ok(!out.calls.some((c) => c[0] === "enter"));
 });
+
+// Leftover text on the prompt (a Send the presenter never ran, half a line typed by hand) would be the
+// start of the line a type run executes: the run clears the line first (C-e then C-u, keys, not text),
+// and clears it again when the run is stopped, so a stopped run's keys never wait for a later Enter.
+const CLEAR = `
+calls = []
+def make(on_sleep=None, fg=None):
+    t = None
+    n = [0]
+    def sleep(s):
+        n[0] += 1
+        if on_sleep: on_sleep(t, n[0])
+    t = keys.Typist(lambda s: calls.append(["keys", s]), lambda: calls.append(["enter"]), sleep, lambda: 0.5,
+                    foreground=fg, clear_line=lambda: calls.append(["clear"]))
+    return t
+`;
+
+test("type mode clears the prompt line before its first key", { skip }, () => {
+  const out = py(`${CLEAR}
+res = make().run("id", True)
+print(json.dumps({"res": res, "calls": calls}))`) as { res: string; calls: string[][] };
+  assert.equal(out.res, "done");
+  assert.deepEqual(out.calls, [["clear"], ["keys", "id"], ["enter"]]);
+});
+
+test("a stopped type run clears the line it had typed, and never presses Enter", { skip }, () => {
+  const out = py(`${CLEAR}
+t = make(lambda t, n: t.stop() if n == 3 else None)
+res = t.run("ls -la", False)
+print(json.dumps({"res": res, "calls": calls}))`) as { res: string; calls: string[][] };
+  assert.equal(out.res, "stopped");
+  assert.deepEqual(out.calls, [["clear"], ["keys", "l"], ["keys", "s"], ["clear"]]);
+});
+
+test("a type run that finds a program in front clears nothing: its keys would go to that program", { skip }, () => {
+  const out = py(`${CLEAR}
+t = keys.Typist(lambda s: calls.append(["keys", s]), lambda: calls.append(["enter"]), lambda s: None, lambda: 0.5,
+                foreground=lambda: "sleep", shell=lambda: "zsh", clear_line=lambda: calls.append(["clear"]))
+res = t.run("id", True)
+print(json.dumps({"res": res, "calls": calls}))`) as { res: string; calls: string[][] };
+  assert.equal(out.res, "still-running");
+  assert.deepEqual(out.calls, []);
+});
+
+test("keys.py's clear_line sends C-e then C-u as keys (no -l)", { skip }, () => {
+  const out = py(`
+sent = []
+keys.tmux = lambda *a: sent.append(list(a))
+keys.clear_line()
+print(json.dumps(sent))`) as string[][];
+  assert.deepEqual(out, [["send-keys", "-t", "=attack:", "C-e", "C-u"]]);
+});

@@ -23,7 +23,8 @@ The text rules are the same as presenter/src/terminal.ts (validateTerminalText).
 only a lesson's own command through in type mode; this service still bounds the run on its own
 (one line, 4096 characters, the whole run within about 10.4 s) and never logs the text.
 The schedule is presenter/client/guide-pace.ts's long-text rule (test/unit/keys-type.test.ts).
-A type run that finds another program in front of the pane's login shell (the name of its first process)
+A type run first clears the prompt line (C-e, C-u), so leftover text never becomes part of the line that
+runs, and clears it again when it ends "stopped". A type run that finds another program in front of the pane's login shell (the name of its first process)
 types nothing and answers 409 {"error": "still running"}, so a retry never types into a running program.
 After Enter a type run waits until the pane's foreground command (tmux's #{pane_current_command}) is that
 login shell again, for QUIET_POLLS samples in a row, at most WAIT_S: so a guided step ends
@@ -145,7 +146,7 @@ class Typist:
     A run that outlives its wall-clock deadline never presses Enter.
     """
 
-    def __init__(self, send_keys, press_enter, sleep, rand=random.random, clock=time.monotonic, deadline_s=DEADLINE_S, foreground=None, wait_s=WAIT_S, shell=None):
+    def __init__(self, send_keys, press_enter, sleep, rand=random.random, clock=time.monotonic, deadline_s=DEADLINE_S, foreground=None, wait_s=WAIT_S, shell=None, clear_line=None):
         self._send_keys = send_keys
         self._press_enter = press_enter
         self._sleep = sleep
@@ -155,6 +156,7 @@ class Typist:
         self._foreground = foreground
         self._shell = shell  # the pane's login shell (login_shell); else what is in front at the start
         self._wait_s = wait_s
+        self._clear_line = clear_line  # empties the prompt line (keys, not text): leftovers never run
         self._guard = threading.Lock()
         self._running = False
         self._stopped = False
@@ -207,6 +209,12 @@ class Typist:
     def _run(self, text, instant, deadline):
         if self._is_stopped():
             return "stopped"
+        result = self._type(text, instant, deadline)
+        if result == "stopped" and self._clear_line is not None:
+            self._clear_line()  # the keys typed so far never wait for a later Enter
+        return result
+
+    def _type(self, text, instant, deadline):
         # The pane's login shell: the command has ended when it is in front again. A run that finds
         # another program in front (a retry after "running") types nothing, or its keys would go to it.
         shell = None
@@ -215,6 +223,8 @@ class Typist:
             shell = self._shell() if self._shell is not None else in_front
             if shell is not None and in_front is not None and in_front != shell:
                 return "still-running"
+        if self._clear_line is not None:
+            self._clear_line()  # leftover prompt text would be the start of the line that runs
         if instant:
             self._send_keys(text)
             wait = BEFORE_ENTER_INSTANT_MS
@@ -284,6 +294,11 @@ def send_keys(text):
     tmux("send-keys", "-t", TARGET, "-l", "--", text)
 
 
+def clear_line():
+    """End of line, then kill to its start: the prompt is empty whatever was left on it (keys, no -l)."""
+    tmux("send-keys", "-t", TARGET, "C-e", "C-u")
+
+
 def press_enter():
     tmux("send-keys", "-t", TARGET, "Enter")
 
@@ -338,7 +353,7 @@ def capture_screen():
     return bound_screen(r.stdout)
 
 
-TYPIST = Typist(send_keys, press_enter, time.sleep, foreground=foreground, shell=login_shell)
+TYPIST = Typist(send_keys, press_enter, time.sleep, foreground=foreground, shell=login_shell, clear_line=clear_line)
 
 
 class Handler(BaseHTTPRequestHandler):

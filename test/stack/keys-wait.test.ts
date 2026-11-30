@@ -75,3 +75,38 @@ test("a stop that names a run before the run arrives keeps it from typing anythi
   assert.doesNotMatch(screen, /SHOULD-NOT-BE-TYPED/);
   await clearLine();
 });
+
+const ESC = String.fromCharCode(27);
+const plain = (screen: string): string[] => screen.split(ESC).map((part, i) => (i === 0 ? part : part.replace(/^\[[0-9;]*m/, ""))).join("").split("\n").map((l) => l.trimEnd());
+
+test("leftover text on the prompt plus a type run runs exactly the lesson's command", { timeout: 30_000 }, async () => {
+  await clearLine();
+  const marker = `KEYS-CLEAR-${Date.now()}`;
+  // Text a Send left on the prompt, never run, with the cursor inside it: without the clear it would be
+  // part of the typed line.
+  await compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "=attack:", "-l", "--", "echo LEFTOVER-");
+  await new Promise((r) => setTimeout(r, 300));
+  await compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "=attack:", "Left", "Left", "Left");
+  const typed = await keys({ text: `echo ${marker}`, type: true, instant: true, run: `run-stacktest-${Date.now()}` });
+  assert.equal(typed.status, 204, typed.body);
+  const screen = (JSON.parse((await keys({ screen: true })).body) as { text: string }).text;
+  assert.ok(plain(screen).includes(marker), `the output line is exactly the marker:\n${screen}`);
+  assert.doesNotMatch(screen, /LEFTOVER/, "the leftover text was cleared before typing");
+  await clearLine();
+});
+
+test("a stopped type run leaves an empty prompt: its keys never wait for a later Enter", { timeout: 30_000 }, async () => {
+  await clearLine();
+  const run = `run-stacktest-${Date.now()}`;
+  const typing = keys({ text: `echo STOPPED-RUN-KEYS-${"x".repeat(30)}`, type: true, run });
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal((await keys({ stop: true, run })).status, 204);
+  const typed = await typing;
+  assert.equal(typed.status, 409, typed.body);
+  await new Promise((r) => setTimeout(r, 300));
+  await compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "=attack:", "Enter");
+  await new Promise((r) => setTimeout(r, 500));
+  const screen = (JSON.parse((await keys({ screen: true })).body) as { text: string }).text;
+  assert.ok(!plain(screen).some((l) => l.startsWith("STOPPED-RUN-KEYS")), `nothing of the stopped run ran:\n${screen}`);
+  await clearLine();
+});

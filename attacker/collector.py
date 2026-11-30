@@ -359,7 +359,7 @@ def page_key(route):
     return (m.group(1), m.group(2)), m.group(3)
 
 
-# The stash: one (value, stored at) per (variant, mode), in memory, the last write wins. `time.monotonic`
+# The stash: one (value, stored at) per (variant, mode, name), in memory, the last write wins (a lesson's first name clears its others). `time.monotonic`
 # so a clock change cannot keep a value alive.
 STASH = {}
 stash_lock = threading.Lock()
@@ -595,6 +595,11 @@ class Handler(BaseHTTPRequestHandler):
         if not (SHARE_TOKEN if name is None else STASH_VALUE).fullmatch(value):
             return self.reply(400)
         with stash_lock:
+            if len(names) > 1 and name == names[0]:
+                # The first name (session-logout's session) starts a new jar: an earlier replay's later cookies go, so a
+                # "session only" replay never carries a remember-me token left from a run minutes ago.
+                for later in names[1:]:
+                    STASH.pop((variant, mode, later), None)
             STASH[(variant, mode, name)] = (value, time.monotonic())
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         append("%s use-cookie: %s/%s %s (%d chars)" % (stamp, variant, mode, name or "share link", len(value)))

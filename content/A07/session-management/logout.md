@@ -42,14 +42,12 @@ XSS lessons. If the server still accepts the session, or still honours the remem
 copy keeps working after Anna has signed out and walked away. This is **insufficient session
 expiration**.
 
-Here Anna's own copy of her cookies stands in for a stolen one: the attacker box signs in as her,
-copies the cookie jar, signs out with the original and replays the copy.
+Here a cookie jar on the attacker box stands in for the stolen copy: Anna signs in with *Keep me
+signed in*, and her cookies land in the jar. She signs out with the same cookies (`curl -b`, which
+only reads the jar, so the copy stays as it was). Then the thief replays the same jar in the Victim
+pane, the attacker's own browser: the session cookie alone, then the whole jar.
 
 ## Demo
-
-Anna's own copy of her cookies stands in for a stolen one (an infostealer, a shared computer, an XSS).
-The attacker box signs in as her with *Keep me signed in*, keeps the jar as the thief's copy, and has
-her sign out. The Victim pane is the attacker's own browser here.
 
 **1. Vulnerable.** Anna signs in, with *Keep me signed in*:
 

@@ -39,17 +39,17 @@ async function annaToken(mode: Mode, before?: string): Promise<string> {
 
 type Fences = { cat: string; recipe: string; guess: Record<Mode, string>; sandwich: Record<"naive" | "fixed", string> };
 
-/** The lesson's six attacker fences (the three tools; Fixed's five-second guess is no fence, the test builds it). */
+/** The lesson's seven attacker fences (the three tools, two of them catted; Fixed's five-second guess is no fence, the test builds it). */
 async function fences(): Promise<Fences> {
   const f = await demoFences(LESSON);
   const guess = (mode: Mode) => `/opt/tools/reset-guess.py erik.lund ${mode} ${TAKEN}`;
   const sandwich = (mode: Mode) => `/opt/tools/reset-sandwich.py erik.lund ${mode} ${TAKEN}`;
-  assert.deepEqual(f, ["cat /opt/tools/reset-recipe.py", "/opt/tools/reset-recipe.py anna.berg vulnerable", guess("vulnerable"), guess("naive"), sandwich("naive"), sandwich("fixed")]);
-  // The Victim pane: Anna's reset, her mailbox (address and password), then Erik's sign-in with the password Anna chose.
-  assert.deepEqual(await demoFences(LESSON, "victim"), [ANNA.customer, A07_MAILBOXES[ANNA.email], ERIK.customer, TAKEN]);
+  assert.deepEqual(f, ["cat /opt/tools/reset-recipe.py", "/opt/tools/reset-recipe.py anna.berg vulnerable", guess("vulnerable"), guess("naive"), "cat /opt/tools/reset-sandwich.py", sandwich("naive"), sandwich("fixed")]);
+  // The Victim pane: Anna's mailbox (the reset the recipe script asked for), then Erik's sign-in with the password Anna chose.
+  assert.deepEqual(await demoFences(LESSON, "victim"), [A07_MAILBOXES[ANNA.email], ERIK.customer, TAKEN]);
   assert.deepEqual(await demoFences(LESSON, "victim-mail"), [ANNA.email]);
   assert.deepEqual(await demoFences(LESSON, "victim-link"), ["login"]);
-  return { cat: f[0]!, recipe: f[1]!, guess: { vulnerable: f[2]!, naive: f[3]!, fixed: guess("fixed") }, sandwich: { naive: f[4]!, fixed: f[5]! } };
+  return { cat: f[0]!, recipe: f[1]!, guess: { vulnerable: f[2]!, naive: f[3]!, fixed: guess("fixed") }, sandwich: { naive: f[5]!, fixed: f[6]! } };
 }
 
 /** A tool fence's output lines; a tool prints one line and exits non-zero on any error, so stderr must be empty. */
@@ -117,13 +117,16 @@ test("vulnerable: the recipe script fits the screen; Anna's token is md5 of her 
   assert.match(shown.stdout, /md5\("%s:%d" % \(customer, s\)\)/, "the guess is on screen");
   const trace = await traceCursor(ID, "portal", "vulnerable");
   const out = await tool(f.recipe);
-  assert.equal(out.length, 2, out.join("\n"));
-  const token = /^token in the mail: ([0-9a-f]{32})$/.exec(out[0]!)?.[1];
-  assert.ok(token, out[0]);
-  const seconds = /^token = md5\("anna\.berg:(\d+)"\) {2}✓$/.exec(out[1]!)?.[1];
-  assert.ok(seconds, out[1]);
+  assert.equal(out.length, 3, out.join("\n"));
+  // The second of the portal's Date header, as the script read it, checked against the clock of this test.
+  const date = Number(/^portal answered at second (\d+)$/.exec(out[0]!)?.[1]);
+  assert.ok(Math.abs(date - Date.now() / 1000) <= 10, out[0]);
+  const token = /^token in the mail: ([0-9a-f]{32})$/.exec(out[1]!)?.[1];
+  assert.ok(token, out[1]);
+  const seconds = /^token = md5\("anna\.berg:(\d+)"\) {2}✓$/.exec(out[2]!)?.[1];
+  assert.ok(seconds, out[2]);
   assert.equal(md5(`anna.berg:${seconds}`), token);
-  assert.ok(Math.abs(Number(seconds) - Date.now() / 1000) <= 10);
+  assert.ok(Math.abs(Number(seconds) - date) <= 2, "the token's second is within 2 s of the Date header");
   // Stored as it is, so the link's token is the row.
   assert.equal((await portalSql(`SELECT token FROM reset_tokens WHERE scope = ${scope("vulnerable")}`)).trim(), token);
   // The token came from Anna's own inbox, the one the Victim pane opens.
@@ -170,13 +173,17 @@ test("naive: the sandwich finds Erik's millisecond", { timeout: 180_000 }, async
     out = await tool(f.sandwich.naive);
     if (out[0] !== "0 candidates") break;
   }
-  const count = Number(/^(\d+) candidates$/.exec(out[0]!)?.[1]);
+  const [, n, lo, hi] = /^(\d+) candidates \(milliseconds (\d+) to (\d+)\)$/.exec(out[0]!) ?? [];
+  const count = Number(n);
   assert.ok(count > 0 && count <= 300, out.join("\n"));
+  assert.equal(Number(hi) - Number(lo) + 1, count, "the window is the candidates");
   assert.equal(out.length, 3, out.join("\n"));
   const [, , prefix] = HIT.exec(out[1]!) ?? [];
   // Erik's latest token is the hit (its first 8 digits), md5 of a millisecond.
   const erik = (await portalSql(`SELECT r.token FROM reset_tokens r JOIN customers c ON c.id = r.customer_id WHERE r.scope = ${scope("naive")} AND c.username = 'erik.lund' ORDER BY r.id DESC LIMIT 1`)).trim();
   assert.ok(prefix && erik.startsWith(prefix), `${out[1]} vs ${erik}`);
+  const window = Array.from({ length: count }, (_, i) => Number(lo) + i);
+  assert.ok(window.some((m) => md5(`erik.lund:${m}`) === erik), "Erik's millisecond is in the window");
   assert.equal(out[2], `new password ${TAKEN}: ${CHANGED}`);
   assert.equal(await erikHas(TAKEN), true);
   // Anna's two links are hers, md5 of milliseconds: the window comes from her own mail.

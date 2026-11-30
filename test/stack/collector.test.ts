@@ -377,7 +377,9 @@ test("session-logout: two stashes (session, then remember-me) become two cookies
   ]);
   assert.equal((await landing("session-logout", "fixed")).status, 404, "per mode");
   await attackerTool("use-cookie.py", "session-logout/naive", `${session}=sess-2`);
-  assert.match((await landing("session-logout", "naive")).headers.getSetCookie()[0]!, /=sess-2;/, "the last stash of a cookie wins");
+  // The session is the first cookie of a jar: stashing it starts a new jar, so an earlier run's remember-me cookie
+  // (alive for 10 minutes) never rides along with a "session only" replay.
+  assert.deepEqual((await landing("session-logout", "naive")).headers.getSetCookie(), [`${session}=sess-2; Path=/v/session-logout/naive/; HttpOnly; SameSite=Lax`], "the last stash of a cookie wins, and a new session drops the old remember-me");
   const log = await collectorLog();
   assert.match(log, /use-cookie: session-logout\/naive nordvik_portal_remember \(5 chars\)$/m);
   assert.doesNotMatch(log, /sess-1|rem-1|sess-2/);

@@ -17,7 +17,7 @@ const MODES = ["vulnerable", "naive", "fixed"] as const;
 type Mode = (typeof MODES)[number];
 
 const issuedFence = (mode: "naive" | "fixed") =>
-  `sid=$(grep -o 'fixation: NORDVIK_SSO=[A-Za-z0-9,-]*' ~/collector.log | tail -1 | cut -d= -f2); curl -s -b "NORDVIK_SSO=$sid" http://intranet:8080/v/${ID}/${mode}/ | grep -o 'Signed in as <strong>[^<]*'`;
+  `sid=$(grep -o 'fixation: NORDVIK_SSO=[A-Za-z0-9,-]*' ~/collector.log | tail -1 | cut -d= -f2); curl -s -b "NORDVIK_SSO=$sid" http://intranet:8080/v/${ID}/${mode}/ | grep -o 'Signed in as <strong>[^<]*' | sed 's/<[^>]*>//g'`;
 
 /** The lesson's attacker fences: the issued id's replay for Naive and Fixed (the chosen id is replayed in the Victim pane). */
 async function fences(): Promise<Record<"naive" | "fixed", string>> {
@@ -158,7 +158,7 @@ test("naive: an id the intranet issued is kept through the sign-in", { timeout: 
   const id = await loggedId();
   const signedIn = await trace.next(signedInEvent("naive"));
   assert.equal(shortId(signedIn), id.slice(0, 8), "Henrik signed in with the id the attacker asked for");
-  assert.deepEqual(await replay(issued.naive), { code: 0, out: SIGNED_IN });
+  assert.deepEqual(await replay(issued.naive), { code: 0, out: "Signed in as henrik.dahl" }, "the line without its tags");
 });
 
 test("fixed: the id changes at sign-in for both links, and the old one is signed out", { timeout: 120_000 }, async () => {
@@ -177,7 +177,7 @@ test("fixed: the id changes at sign-in for both links, and the old one is signed
   await trace.next((e) => e["mode"] === "fixed" && e["kind"] === "session" && e["detail"] === `session ${id.slice(0, 8)} (the id the browser brought)`);
   const second = await trace.next(signedInEvent("fixed"));
   assert.notEqual(shortId(second), id.slice(0, 8), "a new id at the sign-in");
-  assert.deepEqual(await replay(issued.fixed), { code: 1, out: "" });
+  assert.deepEqual(await replay(issued.fixed), { code: 0, out: "" }, "sed ends the pipeline: nothing printed, exit 0");
   const old = await getPage(intranetBase(ID, "fixed"), `NORDVIK_SSO=${id}`);
   assert.equal(old.status, 303, "the old id is signed out");
   assert.equal(old.location, `/v/${ID}/fixed/sso/login`);

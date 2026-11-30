@@ -10,24 +10,22 @@ order: 90
 cwe: CWE-640
 severity: 5
 severity_reason: Builds a valid reset link and takes over any customer's account
-guide-1-field: customer
-guide-1-submit: default
-guide-3-field: secret
-guide-3-submit: default
-guide-8-field: customer
-guide-9-field: secret
-guide-9-submit: default
-guide-1-why: Anna is the attacker, and a customer too. She asks for a reset link for her own account: "If that customer exists, we have emailed a link."
-guide-2-why: Her own mailbox at Fjordpost Mail, her mail provider.
-guide-3-why: Her mailbox password. The newest mail holds her reset link: a token of 32 hex characters, the length of an MD5.
-guide-4-why: Anna's guess at the recipe, as a script: ask for a reset of her own account, read the token from her mail, and try MD5 of her name and the seconds around the portal's `Date` header.
-guide-5-why: `token = md5("anna.berg:<seconds>")  ✓`: the token is her name and the time, nothing secret.
-guide-6-why: Now Erik's reset. The mail goes to Erik, but the `Date` header comes to Anna: five seconds, five candidate tokens, and one opens "Choose a new password". The script chooses `taken-over-7`.
-guide-7-why: Anna signs in as Erik, in the Victim pane.
-guide-8-why: Erik's username.
-guide-9-why: The password Anna chose through his link: "Welcome back, erik.lund", his invoices. His old password no longer works.
-guide-10-why: Naive moves the clock to milliseconds: a thousand candidates in every second. The five-second guess finds nothing: `no match`.
-guide-11-why: So Anna asks for her own reset just before and just after Erik's. Her two tokens give their milliseconds away, and his lies between: a few dozen candidates, and one opens his reset page.
+guide-4-field: secret
+guide-4-submit: default
+guide-7-field: customer
+guide-8-field: secret
+guide-8-submit: default
+guide-1-why: Anna is the attacker, and a customer too. Her guess at how the reset token is made, as a short script: MD5 of her name and the second the portal answered.
+guide-2-why: The script asks for a reset of her own account (`POST …/reset customer=anna.berg`), keeps the `Date` header, reads the token from her mail: `token = md5("anna.berg:<seconds>")  ✓`.
+guide-3-why: Her own mailbox at Fjordpost Mail, where that link arrived.
+guide-4-why: Her mailbox password. The newest mail, "Reset your Nordvik password": the same 32-hex token the script just matched, the length of an MD5.
+guide-5-why: Now Erik's reset. The mail goes to Erik, but the `Date` header comes to Anna: five seconds, five candidate tokens, and one opens "Choose a new password". The script chooses `taken-over-7`.
+guide-6-why: Anna signs in as Erik, in the Victim pane.
+guide-7-why: Erik's username.
+guide-8-why: The password Anna chose through his link: "Welcome back, erik.lund", his invoices. His old password no longer works.
+guide-9-why: Naive moves the clock to milliseconds: a thousand candidates in every second. The five-second guess finds nothing: `no match`.
+guide-10-why: The sandwich: resets for Anna, Erik and Anna, as fast as they go. Her two tokens give their milliseconds away, and his lies between.
+guide-11-why: A handful of candidates (the script prints how many), and one opens his reset page. The attacker chose when to look.
 guide-12-why: Fixed draws the token from the operating system's random generator and keeps only its hash. 64 hex characters, no clock in them: `0 candidates`.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
 source: portal/src/variants/predictable-reset-token
@@ -46,13 +44,23 @@ portal answered her.
 
 ## Demo
 
-**1. Vulnerable.** Anna asks for a reset link for her own account, in the Victim pane:
+**1. Vulnerable.** Anna is the attacker, and a customer too. Her guess at how the reset token is made,
+as a short script on the attacker box:
 
-```victim
-anna.berg
+```attacker-terminal
+cat /opt/tools/reset-recipe.py
 ```
 
-"If that customer exists, we have emailed a link." She reads it in her own mailbox at Fjordpost Mail:
+It asks the portal for a reset of her own account (`POST …/reset` with `customer=anna.berg`, what the
+"Forgot your password?" form sends), keeps the second from the answer's `Date` header, reads the token
+from the link in her mail, and tries MD5 of her name and the seconds around it:
+
+```attacker-terminal
+/opt/tools/reset-recipe.py anna.berg vulnerable
+```
+
+`portal answered at second …`, the token from the mail, and `token = md5("anna.berg:<seconds>")  ✓`.
+The link is in her own mailbox at Fjordpost Mail:
 
 ```victim-mail
 anna.berg@nordvik.example
@@ -64,23 +72,10 @@ Her mailbox password:
 lingon-sylt-12
 ```
 
-The newest mail: "Reset your Nordvik password", and a link that ends in `?token=` and 32 hex characters,
-the length of an MD5. Anna's guess at how it is made, as a short script on the attacker box:
-
-```attacker-terminal
-cat /opt/tools/reset-recipe.py
-```
-
-It asks for a reset of her own account, takes the second from the portal's `Date` header, reads the
-token from her mail and tries MD5 of her name and the seconds around it:
-
-```attacker-terminal
-/opt/tools/reset-recipe.py anna.berg vulnerable
-```
-
-`token = md5("anna.berg:<seconds>")  ✓`. Now Erik's reset. The mail goes to Erik, but the `Date` header
-comes back to Anna: the five seconds around it are five candidates, and the one that opens "Choose a
-new password" is Erik's link, which only Erik was sent. The script chooses his new password with it:
+The newest mail: "Reset your Nordvik password", and a link that ends in `?token=` and the same 32 hex
+characters, the length of an MD5. Now Erik's reset. The mail goes to Erik, but the `Date` header comes
+back to Anna: the five seconds around it are five candidates, and the one that opens "Choose a new
+password" is Erik's link, which only Erik was sent. The script chooses his new password with it:
 
 ```attacker-terminal
 /opt/tools/reset-guess.py erik.lund vulnerable taken-over-7
@@ -111,17 +106,23 @@ candidates in every second. The five-second guess:
 /opt/tools/reset-guess.py erik.lund naive taken-over-7
 ```
 
-`no match`. So Anna sandwiches Erik's request between two of her own, as fast as they go. Each of her
-tokens is `md5("anna.berg:<milliseconds>")` within a second of its `Date`, so she finds both
+`no match`. So Anna sandwiches Erik's request between two of her own, as fast as they go:
+
+```attacker-terminal
+cat /opt/tools/reset-sandwich.py
+```
+
+Each of her tokens is `md5("anna.berg:<milliseconds>")` within a second of its `Date`, so she finds both
 milliseconds from her own mail, and Erik's lies strictly between them:
 
 ```attacker-terminal
 /opt/tools/reset-sandwich.py erik.lund naive taken-over-7
 ```
 
-A few dozen candidates (`37 candidates`, say), then `token …  → reset page` and the new password.
-Erik's three sign-in fences above open his invoices again. More digits of the clock made the search
-bigger, not impossible: the attacker controls when the requests around the victim's happen.
+A handful of candidates (the script prints how many, and the window), then `token …  → reset page` and
+the new password. Erik's three sign-in fences above open his invoices again. More digits of the clock
+made the search bigger, not impossible: the attacker controls when the requests around the victim's
+happen.
 
 **3. Fixed.** Reset the customer portal first, then switch to *Fixed* (press `3`). The same sandwich:
 

@@ -62,8 +62,7 @@ const timingCase = (mode: "vulnerable" | "naive" | "fixed"): TerminalCase => ({ 
 const FIXATION = await demoFences("A07/session-management/fixation.md");
 const HENRIK_IN = { selector: ".who", text: /henrik\.dahl/ };
 const INTRANET_SIGN_IN = { selector: "h1", text: /Nordvik sign-in/ };
-const REPLAYED = /^Signed in as <strong>henrik\.dahl$/m;
-const REFUSED = /^grep exit 1$/m;
+const REPLAYED = /^Signed in as henrik\.dahl$/m;
 const fixationChosen = (mode: "vulnerable" | "naive", n: 0 | 1): TerminalCase => {
   const signIn = `${ORIGINS.intranet}/v/session-fixation/${mode}/sso/login`;
   const lands = mode === "vulnerable" ? HENRIK_IN : INTRANET_SIGN_IN;
@@ -87,7 +86,7 @@ const fixationIssued = (mode: "naive" | "fixed", bot: number, replay: number, wo
   name: "issued id",
   steps: [{ runVictim: bot }],
   landing: INTRANET_SIGN_IN,
-  afterwards: works ? { run: [FIXATION[replay]!], prints: REPLAYED } : { run: [FIXATION[replay]!, 'echo "grep exit $?"'], prints: REFUSED },
+  afterwards: works ? { run: [FIXATION[replay]!], prints: REPLAYED } : { run: [FIXATION[replay]!], prints: /^$/ },
 });
 
 // session-logout: the attacker box signs in as Anna with "Keep me signed in" (the jar is the thief's copy) and she
@@ -136,18 +135,19 @@ const sidCase = (mode: "vulnerable" | "naive" | "fixed", name: string, steps: St
 // live link (Vulnerable and Naive store the token itself, read from Postgres; Fixed stores only the
 // hash, so the test plants a row for a token it made) opens "Choose a new password", the change goes
 // through, and the same link is dead afterwards.
-const [RESET_USER, ANNA_MAIL_SECRET, RESET_ERIK, RESET_TAKEN] = await demoFences("A07/password-reset/predictable-token.md", "victim");
+const RESET_USER = "anna.berg";
+const [ANNA_MAIL_SECRET, RESET_ERIK, RESET_TAKEN] = await demoFences("A07/password-reset/predictable-token.md", "victim");
 const RESET_TOOLS = await demoFences("A07/password-reset/predictable-token.md");
-// The lesson's Vulnerable story in the Victim pane: Anna's own reset, her mailbox with the link (the recipe in plain
-// sight), then, after reset-guess.py chose Erik's password, his sign-in with it.
+// The lesson's Vulnerable story in the Victim pane: after reset-recipe.py asked for Anna's own reset, her mailbox with
+// the link (the recipe in plain sight); then, after reset-guess.py chose Erik's password, his sign-in with it.
 const ANNA_RESET_MAIL = { selector: "body", text: /Reset your Nordvik password[\s\S]*\/v\/predictable-reset-token\/vulnerable\/reset\/choose\?token=[0-9a-f]{32}/ };
 const resetMailCase: TerminalCase = {
   variant: "predictable-reset-token",
   target: "portal",
   mode: "vulnerable",
   name: "Anna's reset mail",
+  attacker: { run: [RESET_TOOLS[1]!], prints: /^token = md5\("anna\.berg:\d+"\) {2}✓$/m },
   steps: [
-    { fill: { customer: RESET_USER! }, submit: "button[type=submit]", shows: { selector: "p.notice", text: /If that customer exists, we have emailed a link\./ } },
     { openLink: 0, shows: { selector: "h1", text: /Sign in to your mailbox/ } },
     { fill: { secret: ANNA_MAIL_SECRET! }, submit: "button[type=submit]", shows: ANNA_RESET_MAIL },
   ],
@@ -173,7 +173,7 @@ const resetAsk = (mode: "vulnerable" | "naive" | "fixed"): TerminalCase => ({
   variant: "predictable-reset-token",
   target: "portal",
   mode,
-  steps: [{ fill: { customer: RESET_USER! }, submit: "button[type=submit]", shows: LINK_SENT }],
+  steps: [{ fill: { customer: RESET_USER }, submit: "button[type=submit]", shows: LINK_SENT }],
   landing: LINK_SENT,
   absent: ["input[name=token]"],
 });

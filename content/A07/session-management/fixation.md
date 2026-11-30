@@ -11,13 +11,13 @@ cwe: CWE-384
 severity: 3
 severity_reason: Takes over one staff member's session after they sign in
 guide-1-why: The Victim pane is the attacker's own browser now. The link sets `NORDVIK_SSO=fixatedbyattacker7a7a7a7a7a7a7a7` for the intranet's path, then sends it to the real sign-in page.
-guide-2-why: Henrik gets the same link and opens it in his own browser: the same id is planted there, and he signs in on the real page. Strict mode is off, so the sign-in keeps the id.
+guide-2-why: Henrik opens the same link in his own browser and signs in on the real page. Strict mode is off, so PHP accepts the made-up id as a session; the sign-in never regenerates the id, so it keeps it.
 guide-3-why: The attacker's browser opens the directory with the id it chose: "Signed in as henrik.dahl", the systems administrator. Nobody typed a password here.
 guide-4-why: Naive turns PHP's strict mode on. The same link in the attacker's browser: the sign-in page refuses the made-up id and hands out a new one.
 guide-5-why: Henrik follows the same link. The trace shows `session … (a new id)`: his browser's planted id was replaced too.
 guide-6-why: The attacker's browser has no signed-in session: the directory sends it to the sign-in page.
 guide-7-why: The second link first opens the intranet's sign-in page itself, keeps the real id it is given, logs it and plants that one. Henrik follows it and signs in.
-guide-8-why: The attacker reads the id from its log and replays it: `Signed in as <strong>henrik.dahl`. The id was real, so strict mode took it, and the sign-in kept it.
+guide-8-why: The attacker reads the id from its log and replays it: `Signed in as henrik.dahl`. The id was real, so strict mode took it, and the sign-in kept it.
 guide-9-why: Fixed gives the session a new id at the sign-in. Henrik follows the link with the real, issued id.
 guide-10-why: The replay finds nothing: the id the attacker holds was deleted when Henrik signed in.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
@@ -101,10 +101,10 @@ henrik-follows-attacker-link phish/sso-issued
 The attacker reads the id from its log and replays it:
 
 ```attacker-terminal
-sid=$(grep -o 'fixation: NORDVIK_SSO=[A-Za-z0-9,-]*' ~/collector.log | tail -1 | cut -d= -f2); curl -s -b "NORDVIK_SSO=$sid" http://intranet:8080/v/session-fixation/naive/ | grep -o 'Signed in as <strong>[^<]*'
+sid=$(grep -o 'fixation: NORDVIK_SSO=[A-Za-z0-9,-]*' ~/collector.log | tail -1 | cut -d= -f2); curl -s -b "NORDVIK_SSO=$sid" http://intranet:8080/v/session-fixation/naive/ | grep -o 'Signed in as <strong>[^<]*' | sed 's/<[^>]*>//g'
 ```
 
-`Signed in as <strong>henrik.dahl` again. The id was real, so strict mode took it, and the sign-in
+`Signed in as henrik.dahl` again. The id was real, so strict mode took it, and the sign-in
 kept it.
 
 **3. Fixed.** Switch to *Fixed* (press `3`). Henrik follows the second
@@ -115,7 +115,7 @@ henrik-follows-attacker-link phish/sso-issued
 ```
 
 ```attacker-terminal
-sid=$(grep -o 'fixation: NORDVIK_SSO=[A-Za-z0-9,-]*' ~/collector.log | tail -1 | cut -d= -f2); curl -s -b "NORDVIK_SSO=$sid" http://intranet:8080/v/session-fixation/fixed/ | grep -o 'Signed in as <strong>[^<]*'
+sid=$(grep -o 'fixation: NORDVIK_SSO=[A-Za-z0-9,-]*' ~/collector.log | tail -1 | cut -d= -f2); curl -s -b "NORDVIK_SSO=$sid" http://intranet:8080/v/session-fixation/fixed/ | grep -o 'Signed in as <strong>[^<]*' | sed 's/<[^>]*>//g'
 ```
 
 Nothing. The trace shows `session … (the id the browser brought)` on the sign-in page, then

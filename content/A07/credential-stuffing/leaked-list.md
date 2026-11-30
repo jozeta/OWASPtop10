@@ -24,7 +24,7 @@ guide-6-why: But the form hands a token to anyone who loads it. The attacker's s
 guide-7-why: Two lines, `sofia.nyman: 303` and `lars.holm: 303`: the same two accounts as before.
 guide-8-why: Fixed checks every password that signs in against passwords known from breaches. Both right pairs are on it: no session, the same answer as a wrong password, so `no match`.
 guide-9-why: Sofia's own mailbox at Fjordpost Mail, her mail provider.
-guide-10-why: Her mailbox password. The newest mail: "Your Nordvik password was found in a data breach". One per customer, however often the list is replayed.
+guide-10-why: Her mailbox password. The newest mail: "Your Nordvik password was found in a data breach". At most one mail per 15 minutes, however often the list is replayed.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html
 source: portal/src/variants/credential-stuffing
 ---
@@ -120,8 +120,8 @@ and sign in with her mailbox password:
 skargard-sol-3
 ```
 
-The newest mail: "Your Nordvik password was found in a data breach". Lars gets the same, one mail
-each however often the list is replayed.
+The newest mail: "Your Nordvik password was found in a data breach". Lars gets the same: at most one
+mail each per 15 minutes, however often the list is replayed.
 
 ## Why
 

@@ -6,7 +6,7 @@ customer, mode = args("reset-recipe.py <customer> <mode>")
 mailbox = Mailbox(customer)                       # your own mailbox: you are a customer too
 second = ask_reset(customer, mode)                # the portal's Date header, in Unix seconds
 token = mailbox.new_tokens(mode, 1)[0]            # the token in the link it just mailed you
-print("token in the mail: %s" % token)
+print("portal answered at second %d\ntoken in the mail: %s" % (second, token))
 for s in range(second - 2, second + 3):           # the guess: MD5 of the name and the second
     if md5("%s:%d" % (customer, s)) == token: sys.exit(print('token = md5("%s:%d")  ✓' % (customer, s)))
 print("no match")

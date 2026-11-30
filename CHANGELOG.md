@@ -4,6 +4,12 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Stage fixes.** A terminal step types onto an empty prompt (leftover text is cleared first, and again when a
+  run is stopped), and a command still running after 90 s ends its step as done with a note to press Ctrl+C
+  before the next command, so Next moves on. A Reset clears only that tab's stills. Fjordpost Mail's sign-in page
+  always shows its form, so a lesson's mailbox steps run again without a Reset. A session-only replay through the
+  attacker's use-cookie page expires the lesson's other cookies, and `portal-login.py` keeps every lesson's session
+  in a mode's shared jar.
 - **Guided presentation stage.** The guided presentation is now a full-window dark stage that plays a lesson's
   attack like a simple slide deck. Each slide is one command: the narration says who acts (Victim, Attacker or the
   victim bot) and one live view shows at a time, the Victim pane or the terminal, with a short slide between them.

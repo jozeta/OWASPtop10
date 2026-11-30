@@ -10,6 +10,16 @@ order: 60
 cwe: CWE-425
 severity: 4
 severity_reason: Unlinked monthly reports with every customer's data, found by guessing names
+guide-1-why: `ffuf` asks the portal for every word of a list of common paths and prints the ones that answer 200. No sign-in, no cookie: `reports` is new.
+guide-2-why: The folder in the Victim pane: the server lists its files, a report per month.
+guide-3-why: November's report: every customer's email address and what they owe, served with no session at all.
+guide-4-why: The same wordlist against Naive: `reports` is gone from the hits. The naive fix turned the folder's listing off.
+guide-5-why: The folder is the portal's Page not found now.
+guide-6-why: The files are still there, and their names follow the month. A wordlist of the twelve months of 2021 finds `2021-09`, `2021-10` and `2021-11`.
+guide-7-why: One of the names ffuf found: the report again, still with no session.
+guide-8-why: The common paths against Fixed: only the public pages, `login` and `reset`.
+guide-9-why: The months against Fixed: nothing. Every report needs an admin's session now.
+guide-10-why: The report's address in the Victim pane: Page not found, the same answer as for a file that doesn't exist.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
 source: portal/src/variants/forced-browsing
 ---
@@ -37,28 +47,20 @@ answer):
 ffuf -s -mc 200 -w /opt/wordlists/common-paths.txt -u http://portal:3000/v/forced-browsing/vulnerable/FUZZ
 ```
 
-`login` and `reset` are the portal's public pages. `reports` is new. Read the folder and pick out
-the file names:
-
-```attacker-terminal
-curl -s http://portal:3000/v/forced-browsing/vulnerable/reports/ | grep -o '[0-9-]*-customers\.txt' | sort -u
-```
-
-Three reports, September to November. Read the latest:
-
-```attacker-terminal
-curl -s http://portal:3000/v/forced-browsing/vulnerable/reports/2021-11-customers.txt | head -n 7
-```
-
-Every customer's email address and what they owe, without a session. Open the folder in the Victim
-pane:
+`login` and `reset` are the portal's public pages. `reports` is new. Open it in the Victim pane:
 
 ```victim-link
 reports/
 ```
 
-The server's **Index of /reports/**, with a link to each report. The trace strip shows the check
-each report gets: "reports: GET /reports/2021-11-customers.txt: no session → served".
+The server's **Index of /reports/**: three reports, September to November. Open the latest:
+
+```victim-link
+reports/2021-11-customers.txt
+```
+
+Every customer's email address and what they owe, without a session. The trace strip shows the
+check each report gets: "reports: GET /reports/2021-11-customers.txt: no session → served".
 
 **2. Naive fix.** Switch to *Naive fix* (press `2`); nothing to reset, the reports only read.
 Someone has turned the folder's listing off. Run the same wordlist against Naive:
@@ -98,8 +100,15 @@ ffuf -s -mc 200 -w /opt/wordlists/months-2021.txt -u http://portal:3000/v/forced
 ```
 
 Neither wordlist finds the reports: the first shows only `login` and `reset`, the second nothing.
-`reports/` and every report answer the same **Page not found** as a page that doesn't exist, signed
-in as Anna or not, so the answer doesn't even confirm that the file is there. Signed in as admin (`admin`, `nordvik-admin-demo-only`), the same address serves the report.
+Open the report's address in the Victim pane:
+
+```victim-link
+reports/2021-11-customers.txt
+```
+
+**Page not found**, the same as a page that doesn't exist, signed in as Anna or not, so the answer
+doesn't even confirm that the file is there. Signed in as admin (`admin`, `nordvik-admin-demo-only`),
+the same address serves the report.
 
 ## Why
 

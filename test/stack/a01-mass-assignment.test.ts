@@ -7,7 +7,7 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
-import { demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, postForm, readTrace, resetA01Portal } from "./helpers.ts";
+import { attackerLines, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, postForm, readTrace, resetA01Portal } from "./helpers.ts";
 import type { PageResult } from "./helpers.ts";
 
 const ID = "mass-assignment";
@@ -197,43 +197,36 @@ test("a bad key is a 400, not a SQL error page", async () => {
 
 test("the lesson's fences make Anna an admin on vulnerable and naive, not on fixed", async () => {
   const fences = await demoFences(LESSON);
-  assert.equal(fences.length, 14, String(fences.length));
+  assert.equal(fences.length, 8, String(fences.length));
   for (const f of fences) assert.ok(!f.includes("\n"), "one line");
-  assert.equal(fences[1], `curl -s -b ~/portal.jar -w '\\n' -X PATCH http://portal:3000/v/mass-assignment/vulnerable/api/profile -H 'content-type: application/json' -d '{"city":"Lund","role":"admin"}'`);
-  const vulnerable = await inAttacker(fences.slice(0, 5));
+  // Anna's sign-ins and the landing are in the Victim pane: once before the update, then after it in every part.
+  assert.deepEqual(await demoFences(LESSON, "victim"), Array(4).fill(["anna.berg", "midsommar-pole-7"]).flat());
+  assert.deepEqual(await demoFences(LESSON, "victim-link"), ["login"]);
+  const of = (mode: string) => fences.filter((f) => f.includes(`mass-assignment/${mode}`));
+  for (const mode of MODES) assert.equal(of(mode)[0], `/opt/tools/portal-login.py mass-assignment/${mode} anna.berg midsommar-pole-7`, mode);
+  assert.equal(of("vulnerable")[1], `curl -s -b ~/vulnerable.jar -w '\\n' -X PATCH http://portal:3000/v/mass-assignment/vulnerable/api/profile -H 'content-type: application/json' -d '{"city":"Lund","role":"admin"}'`);
+  const vulnerable = await inAttacker(of("vulnerable"));
   assert.equal(vulnerable.code, 0, vulnerable.stderr);
-  assert.deepEqual(vulnerable.stdout.trim().split("\n"), [
-    "303 -> http://portal:3000/v/mass-assignment/vulnerable/invoices",
-    '{"ok":true}',
-    "303 -> http://portal:3000/v/mass-assignment/vulnerable/invoices",
-    "303 -> http://portal:3000/v/mass-assignment/vulnerable/admin",
-    "Welcome back, anna.berg",
-  ]);
+  assert.deepEqual(attackerLines(vulnerable.stdout), ["anna.berg: 303 -> /v/mass-assignment/vulnerable/invoices  (~/vulnerable.jar: nordvik_portal_session)", '{"ok":true}']);
+  // The Victim pane's sign-in after the update lands in the back office.
+  const again = await signInAgain("vulnerable");
+  assert.equal(again.landing, "admin");
+  await assertBackOffice("vulnerable", again.cookie);
   // The lesson resets the portal before the naive part: Anna is an admin in every mode now (one database).
   assert.equal(await annas("role"), "admin");
   await resetA01Portal();
-  const naive = await inAttacker(fences.slice(5, 10));
+  const naive = await inAttacker(of("naive"));
   assert.equal(naive.code, 0, naive.stderr);
-  for (const f of fences.slice(5, 10)) assert.match(f, /\/v\/mass-assignment\/naive\/.* ~\/portal-naive\.jar|~\/portal-naive\.jar .*\/v\/mass-assignment\/naive\//);
-  assert.deepEqual(naive.stdout.trim().split("\n"), [
-    "303 -> http://portal:3000/v/mass-assignment/naive/invoices",
-    `{"error":"You can't change your role."}`,
-    '{"ok":true}',
-    "303 -> http://portal:3000/v/mass-assignment/naive/admin",
-    "Welcome back, anna.berg",
-  ]);
-  assert.match(fences[7]!, /"ROLE":"admin"/);
+  assert.deepEqual(attackerLines(naive.stdout), ["anna.berg: 303 -> /v/mass-assignment/naive/invoices  (~/naive.jar: nordvik_portal_session)", `{"error":"You can't change your role."}`, '{"ok":true}']);
+  assert.match(of("naive")[2]!, /"ROLE":"admin"/);
+  const naiveAgain = await signInAgain("naive");
+  assert.equal(naiveAgain.landing, "admin");
+  await assertBackOffice("naive", naiveAgain.cookie);
   // And again before the fixed part.
   await resetA01Portal();
-  const fixed = await inAttacker(fences.slice(10));
+  const fixed = await inAttacker(of("fixed"));
   assert.equal(fixed.code, 0, fixed.stderr);
-  for (const f of fences.slice(10)) assert.match(f, /~\/portal-fixed\.jar/);
-  for (const f of fences.slice(10)) assert.match(f, /\/v\/mass-assignment\/fixed\//);
-  assert.deepEqual(fixed.stdout.trim().split("\n"), [
-    "303 -> http://portal:3000/v/mass-assignment/fixed/invoices",
-    '{"error":"Unexpected field: role."}',
-    '{"error":"Unexpected field: ROLE."}',
-    "303 -> http://portal:3000/v/mass-assignment/fixed/invoices",
-  ]);
+  assert.deepEqual(attackerLines(fixed.stdout), ["anna.berg: 303 -> /v/mass-assignment/fixed/invoices  (~/fixed.jar: nordvik_portal_session)", '{"error":"Unexpected field: role."}', '{"error":"Unexpected field: ROLE."}']);
+  assert.equal((await signInAgain("fixed")).landing, "invoices", "the Victim pane's sign-in lands on My invoices");
   assert.equal(await annas("role"), "customer");
 });

@@ -13,6 +13,26 @@ severity_reason: A customer downloads the export of every customer's details
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default
+guide-5-field: customer
+guide-6-field: secret
+guide-6-submit: default
+guide-10-field: customer
+guide-11-field: secret
+guide-11-submit: default
+guide-1-why: Anna is an ordinary customer. She signs in with her own account.
+guide-2-why: My invoices: Anna's own page, with no Export customers in the menu. The page loads `menu.js` to draw the menu.
+guide-3-why: The menu script, as Anna's browser gets it. It lists `admin/customers/export` with `roles: ["admin"]` and only skips it in the browser, for a customer.
+guide-4-why: The route the script named. The server checks only that someone is signed in: every customer's name, email, city and open amount.
+guide-5-why: Naive's sessions are their own: Anna signs in again.
+guide-6-why: Naive's My invoices, with the same menu script.
+guide-7-why: The plain export on Naive: "You don't have access to this page." The naive fix wants a secret `key` in the address.
+guide-8-why: The menu's link has to carry the key, and the menu is the same public script: `admin/customers/export?key=nv-export-2021`.
+guide-9-why: The export with the key from the script: the whole customer list again. The key says only that the reader has read `menu.js`.
+guide-10-why: Fixed's sessions are their own: Anna signs in again.
+guide-11-why: Fixed's My invoices.
+guide-12-why: The plain export on Fixed: "You don't have access to this page." The route checks the session's role.
+guide-13-why: With Naive's key: refused too. Fixed ignores the key; only the role counts.
+guide-14-why: The CSV download goes through the same check: refused as well.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
 source: portal/src/variants/missing-function-check
 ---
@@ -45,92 +65,85 @@ and the password:
 midsommar-pole-7
 ```
 
-Her **My invoices** page has no Export customers. From the attacker box, sign in as Anna and keep
-the session cookie,
+Her **My invoices** page has no Export customers. The menu is drawn by a script the page loads; open
+it:
 
-```attacker-terminal
-curl -s -c ~/portal.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/missing-function-check/vulnerable/login -d customer=anna.berg -d secret=midsommar-pole-7
+```victim-link
+menu.js
 ```
 
-then read the menu script her page loads and look for admin paths:
-
-```attacker-terminal
-curl -s -b ~/portal.jar http://portal:3000/v/missing-function-check/vulnerable/menu.js | grep -o 'admin/[a-z/.?=0-9-]*'
-```
-
-`admin/customers/export`: the script lists it with `roles: ["admin"]` and only skips it when the
-page says the role is `customer`. Open it as Anna:
-
-```attacker-terminal
-curl -s -b ~/portal.jar http://portal:3000/v/missing-function-check/vulnerable/admin/customers/export | grep -o '[a-z.]*@nordvik\.example'
-```
-
-Every customer's email address. Open the same page in the Victim pane:
+`admin/customers/export`, listed with `roles: ["admin"]`: the script skips it only because the page
+says Anna's role is `customer`. Open the route it names:
 
 ```victim-link
 admin/customers/export
 ```
 
-The **Customer export**, signed in as `anna.berg (customer)`, with **Download CSV** for the whole
-list. The trace strip shows the route's only check: "function check: GET /admin/customers/export:
-anna.berg (customer) → allowed".
+The **Customer export**, signed in as `anna.berg (customer)`: every customer's email address, with
+**Download CSV** for the whole list. The trace strip shows the route's only check: "function check:
+GET /admin/customers/export: anna.berg (customer) → allowed".
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`); nothing to reset, the export only reads.
-Someone has added a secret: the export needs `?key=…`, and only the menu's link has it. Sign in as
-Anna again,
+**2. Naive fix.** Switch to *Naive fix* (press `2`); nothing to reset, the export only reads. Sign
+in as Anna again:
 
-```attacker-terminal
-curl -s -c ~/portal-naive.jar -o /dev/null -X POST http://portal:3000/v/missing-function-check/naive/login -d customer=anna.berg -d secret=midsommar-pole-7
+```victim
+anna.berg
 ```
 
-and open the export without the key:
-
-```attacker-terminal
-curl -s -b ~/portal-naive.jar -o /dev/null -w '%{http_code}\n' http://portal:3000/v/missing-function-check/naive/admin/customers/export
+```victim
+midsommar-pole-7
 ```
 
-`403`, and the trace shows "anna.berg (customer) → refused". But the menu's link has to carry the
-key, and the menu is the same public script:
+Open the export:
 
-```attacker-terminal
-curl -s -b ~/portal-naive.jar http://portal:3000/v/missing-function-check/naive/menu.js | grep -o 'admin/[a-z/.?=0-9-]*'
+```victim-link
+admin/customers/export
+```
+
+"You don't have access to this page.", and the trace shows "anna.berg (customer) → refused".
+Someone has added a secret: the export needs `?key=…`, and only the menu's link has it. But the
+menu's link has to carry the key, and the menu is the same public script:
+
+```victim-link
+menu.js
 ```
 
 `admin/customers/export?key=nv-export-2021`. Use it:
-
-```attacker-terminal
-curl -s -b ~/portal-naive.jar 'http://portal:3000/v/missing-function-check/naive/admin/customers/export?key=nv-export-2021' | grep -o '[a-z.]*@nordvik\.example'
-```
-
-Every email address again. In the Victim pane, Anna gets the export with the key too:
 
 ```victim-link
 admin/customers/export?key=nv-export-2021
 ```
 
-**3. Fixed.** Switch to *Fixed* (press `3`) and sign in with a fresh jar:
+Every email address again.
 
-```attacker-terminal
-curl -s -c ~/portal-fixed.jar -o /dev/null -X POST http://portal:3000/v/missing-function-check/fixed/login -d customer=anna.berg -d secret=midsommar-pole-7
+**3. Fixed.** Switch to *Fixed* (press `3`) and sign in as Anna:
+
+```victim
+anna.berg
+```
+
+```victim
+midsommar-pole-7
 ```
 
 Open the export without the key, with it, and as a CSV:
 
-```attacker-terminal
-curl -s -b ~/portal-fixed.jar -o /dev/null -w '%{http_code}\n' http://portal:3000/v/missing-function-check/fixed/admin/customers/export
+```victim-link
+admin/customers/export
 ```
 
-```attacker-terminal
-curl -s -b ~/portal-fixed.jar -o /dev/null -w '%{http_code}\n' 'http://portal:3000/v/missing-function-check/fixed/admin/customers/export?key=nv-export-2021'
+```victim-link
+admin/customers/export?key=nv-export-2021
 ```
 
-```attacker-terminal
-curl -s -b ~/portal-fixed.jar -o /dev/null -w '%{http_code}\n' http://portal:3000/v/missing-function-check/fixed/admin/customers/export.csv
+```victim-link
+admin/customers/export.csv
 ```
 
-`403` every time: the route checks the role. Anna's `menu.js` no longer names an admin route either,
-but that is a nicety, not the fix. As admin (`admin`, `nordvik-admin-demo-only`) the back office
-links **Export customers** in every mode, and the export opens.
+"You don't have access to this page." every time: the route checks the role. Anna's `menu.js` no
+longer names an admin route either, but that is a nicety, not the fix. As admin (`admin`,
+`nordvik-admin-demo-only`) the back office links **Export customers** in every mode, and the export
+opens.
 
 ## Why
 

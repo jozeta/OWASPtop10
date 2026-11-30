@@ -16,8 +16,6 @@ const CONTENT_DIR = fileURLToPath(new URL("../../content", import.meta.url));
  * last task deletes this constant.
  */
 const OVER_BUDGET: ReadonlySet<string> = new Set([
-  "missing-function-check",
-  "mass-assignment",
   "csrf-token-unchecked",
   "predictable-reset-token",
   "ssrf-redirect",

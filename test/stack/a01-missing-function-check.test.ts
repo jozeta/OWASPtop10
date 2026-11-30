@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
-import { A01_PORTAL_SEED, demoFences, getPage, inAttacker, portalBase, portalSignIn, readTrace } from "./helpers.ts";
+import { A01_PORTAL_SEED, demoFences, getPage, portalBase, portalSignIn, readTrace } from "./helpers.ts";
 
 const ID = "missing-function-check";
 const MODES = ["vulnerable", "naive", "fixed"] as const;
@@ -147,22 +147,27 @@ test("the CSV route has the same check", async () => {
   }
 });
 
-test("the lesson's fences read the export on vulnerable and naive, and meet 403s on fixed", async () => {
-  const fences = await demoFences("A01/function-level/hidden-admin-route.md");
-  assert.equal(fences.length, 11, String(fences.length));
-  for (const f of fences) assert.ok(!f.includes("\n"), "one line");
-  const vulnerable = await inAttacker(fences.slice(0, 3));
-  assert.equal(vulnerable.code, 0, vulnerable.stderr);
-  assert.match(vulnerable.stdout, /^303 -> .*\/v\/missing-function-check\/vulnerable\/invoices$/m);
-  assert.match(vulnerable.stdout, /^admin\/customers\/export$/m);
-  for (const e of EMAILS) assert.match(vulnerable.stdout, new RegExp(`^${e.replace(/\./g, "\\.")}$`, "m"), `vulnerable: ${e}`);
-  const naive = await inAttacker(fences.slice(3, 7));
-  assert.equal(naive.code, 0, naive.stderr);
-  assert.match(naive.stdout, /^403$/m);
-  assert.match(naive.stdout, new RegExp(`^admin/customers/export\\?key=${KEY}$`, "m"));
-  for (const e of EMAILS) assert.match(naive.stdout, new RegExp(`^${e.replace(/\./g, "\\.")}$`, "m"), `naive: ${e}`);
-  for (const f of fences.slice(7)) assert.match(f, /\/v\/missing-function-check\/fixed\//);
-  const fixed = await inAttacker(fences.slice(7));
-  assert.equal(fixed.code, 0, fixed.stderr);
-  assert.deepEqual(fixed.stdout.trim().split("\n"), ["403", "403", "403"], "without the key, with it, and the CSV");
+test("the lesson runs in the Victim pane: menu.js, then the export; Naive's refusal and key; Fixed's three refusals", async () => {
+  const LESSON = "A01/function-level/hidden-admin-route.md";
+  assert.deepEqual(await demoFences(LESSON), [], "no attacker-terminal step");
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", "anna.berg", "midsommar-pole-7", "anna.berg", "midsommar-pole-7"]);
+  const links = await demoFences(LESSON, "victim-link");
+  assert.deepEqual(links, [
+    "menu.js", "admin/customers/export",
+    "admin/customers/export", "menu.js", `admin/customers/export?key=${KEY}`,
+    "admin/customers/export", `admin/customers/export?key=${KEY}`, "admin/customers/export.csv",
+  ]);
+  const open = (mode: string, path: string, cookie: string) => getPage(`${base(mode)}/${path}`, cookie);
+  // Vulnerable: Anna's menu.js names the route, and it opens.
+  const v = await anna("vulnerable");
+  assert.match((await open("vulnerable", links[0]!, v)).text, /href: "admin\/customers\/export", label: "Export customers", roles: \["admin"\]/);
+  assertTable((await open("vulnerable", links[1]!, v)).text, "vulnerable");
+  // Naive: the plain export is refused on screen, menu.js carries the key, the key opens it.
+  const n = await anna("naive");
+  assertRefused(await open("naive", links[2]!, n), "naive without the key");
+  assert.match((await open("naive", links[3]!, n)).text, new RegExp(`href: "admin/customers/export\\?key=${KEY}"`));
+  assertTable((await open("naive", links[4]!, n)).text, "naive with the key");
+  // Fixed: all three are the refusal page.
+  const f = await anna("fixed");
+  for (const path of links.slice(5)) assertRefused(await open("fixed", path, f), `fixed ${path}`);
 });

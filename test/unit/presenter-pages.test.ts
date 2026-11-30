@@ -154,14 +154,16 @@ test("the Demo step carries the stage: one hidden item per fence, in order, with
     ["2", "attacker-terminal", "1", "vulnerable"],
   ]);
   assert.match(body, /<button type="button" class="btn guide-start" data-guide-start aria-controls="guide" aria-expanded="false" aria-keyshortcuts="G" data-keyshortcuts="G" title="Guided presentation \(G\)">Guided presentation<\/button>/);
-  assert.match(body, /<div class="stage" id="guide" data-guide data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>/);
-  assert.match(body, /<div class="stage-intro" data-guide-intro><p class="stage-kicker">Guided presentation<\/p><h2 class="stage-title" id="stage-title">Logging in without a password<\/h2><p class="stage-lead">2 steps\. Press → to start\.<\/p><\/div>/);
-  assert.match(body, /<div class="stage-view" data-stage-box><\/div>/);
+  assert.match(body, /<div class="stage" id="guide" data-guide data-fences="2" data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>/);
+  assert.match(body, /<div class="stage-intro" data-guide-intro><p class="stage-kicker">Guided presentation<\/p><h2 class="stage-title" id="stage-title">Logging in without a password<\/h2><p class="stage-lead">2 steps, then the fix\. Press → to start\.<\/p><\/div>/);
+  // The fix slide: the Fix step's text on the left, the real diff (escaped) and its file names on the right, both hidden until the end.
+  assert.match(body, /<\/ol>\n<div class="guide-fix" data-guide-fix hidden><p class="stage-kicker guide-perspective">The fix<\/p><h3 class="guide-caption">Use parameterised queries\.<\/h3><\/div>\n<\/section>/);
+  assert.match(body, /<div class="stage-view" data-stage-box><div class="stage-fix-code" data-stage-fix-code hidden><p class="stage-fix-file"><span class="stage-fix-dir">shop\/src\/variants\/sqli-auth-bypass\/<\/span>vulnerable\.ts → fixed\.ts<\/p><div class="stage-fix-scroll" tabindex="0" role="region" aria-label="The fix in code"><pre class="diff" role="group" aria-label="Vulnerable code compared with fixed code"><code><span class="diff-line del">const q = &#39;a&#39; \+ &lt;input&gt;;<\/span><span class="diff-line add">const q = &#39;\?&#39;;<\/span><\/code><\/pre><\/div><\/div><\/div>/);
   // The bot's status sits outside the card, so it can lie over the live view (the card's stacking context is below it).
   assert.match(body, /<\/div>\n<p class="stage-bot" data-stage-bot role="status" hidden><\/p>\n<nav class="stage-bar" aria-label="Guided presentation">/);
-  assert.match(body, /<p class="stage-count" data-guide-count>Step 0 \/ 2<\/p>/);
+  assert.match(body, /<p class="stage-count" data-guide-count>Step 0 \/ 3<\/p>/);
   const pills = [...body.matchAll(/<li class="stage-pill" data-stage-pill="([a-z]+)"( aria-current="step")?><span class="stage-pill-n">(\d)<\/span> <span class="stage-pill-name">([^<]+)<\/span><\/li>/g)].map((m) => [m[1], m[2] !== undefined, m[3], m[4]]);
-  assert.deepEqual(pills, [["vulnerable", true, "1", "Vulnerable"], ["naive", false, "2", "Naive fix"], ["fixed", false, "3", "Fixed"]]);
+  assert.deepEqual(pills, [["attack", true, "1", "Attack"], ["fix", false, "2", "Fix"]]);
   assert.match(body, /<button type="button" class="stage-menu-button" data-stage-menu aria-expanded="false" aria-controls="stage-menu">More<\/button>\s*<div class="stage-menu" id="stage-menu" hidden>/);
   assert.match(body, /<button type="button" class="stage-menu-item" data-guide-replay aria-keyshortcuts="Shift\+R" data-keyshortcuts="Shift\+R">Reset and replay to here<\/button><button type="button" class="stage-menu-item" data-guide-exit>Exit<\/button>/);
   assert.match(body, /<button type="button" class="stage-round stage-back" data-guide-back aria-label="Back"><svg class="lg-icon stage-arrow"[^>]*aria-hidden="true"/);
@@ -181,6 +183,39 @@ test("the Demo step carries the stage: one hidden item per fence, in order, with
   // The live region is outside the stage it hides, so the outcome is still announced around Exit.
   const stage = body.slice(body.indexOf('<div class="stage"'), body.indexOf("data-guide-live"));
   assert.ok(stage.includes("stage-bar"));
+});
+
+test("the stage runs only the Demo's Vulnerable part; the fix slide holds the Fix step's lead and points, escaped, with inline code", async () => {
+  const content = await mkdtemp(join(tmpdir(), "content-"));
+  try {
+    await mkdir(join(content, "A03/sql-injection"), { recursive: true });
+    const fence = (where: string, text: string) => `\`\`\`${where}\n${text}\n\`\`\``;
+    const demo = ["**1. Vulnerable.** Open it.", fence("victim-link", "a"), fence("attacker-terminal", "id"), "**2. Naive fix.** Again.", fence("victim-link", "b"), "**3. Fixed.** Once more.", fence("victim-link", "c")].join("\n\n");
+    const fix = ["Bind the `<value>`. Then it is data:", "```ts\nx\n```", "- **One.** `a & b`;", "- two <i>", "**Why the naive fix failed.** It guessed.", "- naive point"].join("\n\n");
+    await writeFile(
+      join(content, "A03/sql-injection/two-parts.md"),
+      `---\nid: sqli-auth-bypass\ncategory: A03\nvulnerability: SQL injection\ntitle: Two parts\ntarget: shop\nentry: /login\nmodes: vulnerable, naive, fixed\ncwe: CWE-89\nseverity: 3\nseverity_reason: r\ncheatsheet: https://example.org\nsource: shop/src/variants/sqli-auth-bypass\n---\n## What\n\nw\n\n## Demo\n\n${demo}\n\n## Why\n\ny\n\n## Fix\n\n${fix}\n\n## Recap\n\nr\n`,
+    );
+    const app = await listen(createPublicApp({ ...deps, catalog: await loadCatalog(content, VARS) }));
+    try {
+      const { body } = await get(app.base, "/v/sqli-auth-bypass?step=2");
+      const items = [...body.matchAll(/<li data-guide-step data-n="(\d+)" data-where="([^"]+)" data-figure="(\d+)" data-mode="([a-z]+)"/g)].map((m) => m.slice(1));
+      assert.deepEqual(items, [["1", "victim-link", "0", "vulnerable"], ["2", "attacker-terminal", "1", "vulnerable"]]);
+      // The deck keeps all four fences; the stage checks them against data-fences.
+      assert.equal(body.match(/<figure class="cmd"/g)?.length, 4);
+      assert.match(body, /data-guide data-fences="4"/);
+      assert.match(body, /<p class="stage-count" data-guide-count>Step 0 \/ 3<\/p>/);
+      assert.match(
+        body,
+        /<div class="guide-fix" data-guide-fix hidden><p class="stage-kicker guide-perspective">The fix<\/p><h3 class="guide-caption">Bind the <code>&lt;value&gt;<\/code>\.<\/h3><p class="guide-lead">Then it is data\.<\/p><ul class="guide-fix-points"><li>One\. <code>a &amp; b<\/code><\/li><li>two &lt;i&gt;<\/li><\/ul><\/div>/,
+      );
+      assert.doesNotMatch(body, /naive point/);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    await rm(content, { recursive: true, force: true });
+  }
 });
 
 test("the Demo's deck names the payload figure C copies (the first victim fence by default)", async () => {

@@ -4,7 +4,7 @@ import { victimUrl } from "../../shared/urls.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
 import type { Config } from "../config.ts";
 import type { CatalogEntry } from "../content/load.ts";
-import { copyFigure } from "../content/guide.ts";
+import { attackSteps, copyFigure, fixSlide } from "../content/guide.ts";
 import { renderMarkdown } from "../content/render.ts";
 import { DEMO_STEP } from "../content/parse.ts";
 import type { Variant } from "../content/parse.ts";
@@ -21,8 +21,17 @@ export interface VariantViewData {
   running: boolean;
   /** false when the attacker box didn't answer its health check */
   attackerRunning: boolean;
-  /** null when the source files could not be read (only used on the Fix step) */
+  /** null when the source files could not be read (used on the Fix step and the guided stage's fix slide) */
   diff: DiffLine[] | null;
+  /** The diff's files, for the fix slide's label; null when they could not be read. */
+  diffFiles?: DiffFiles | null;
+}
+
+/** The two files the diff compares: the variant's source folder (ending in "/") and each file's name. */
+export interface DiffFiles {
+  dir: string;
+  from: string;
+  to: string;
 }
 
 const DIFF_STEP = 4;
@@ -34,6 +43,8 @@ const VICTIM_SANDBOX = "allow-scripts allow-forms allow-same-origin allow-popups
 
 const MODE_LABELS: Record<Mode, string> = { vulnerable: "Vulnerable", naive: "Naive fix", fixed: "Fixed" };
 const MODE_KEYS: Record<Mode, string> = { vulnerable: "1", naive: "2", fixed: "3" };
+/** The guided stage's two parts (its pills): the attack, then the fix. */
+const STAGE_PARTS = [["attack", "Attack"], ["fix", "Fix"]] as const;
 
 /** The page title of one step: "<n>. <step> · <variant title>" (the layout adds the site name). */
 export function stepTitle(step: number, stepName: string, variantTitle: string): string {
@@ -66,35 +77,41 @@ function notRunning(label: string, service: string): SafeHtml {
 const CHEVRON = raw('<svg class="lg-icon stage-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.5 6l6 6-6 6"/></svg>');
 
 /**
- * The guided stage (client/guide.ts): a full-window stage, hidden until opened. The card holds the
- * narration (the intro, then one item per Demo fence in order) and an empty box the Victim panel is
- * laid over (CSS), so one live view shows at a time; the bar holds the section's mode pills, the
- * count, a small menu and the round Back and Next. Plain escaped text and data-* attributes only; the
- * client moves the deck's own figure into a step's slot, so its real buttons are what acts.
+ * The guided stage (client/guide.ts): a full-window stage, hidden until opened. One attack, then the
+ * fix (owner, 2026-11-30): the card holds the narration (the intro, one item per fence of the Demo's
+ * Vulnerable part, in order, and the closing fix slide) and the right-hand box, which the Victim panel
+ * is laid over (CSS), so one live view shows at a time, and which holds the fix slide's diff; the bar
+ * holds the Attack and Fix pills, the count, a small menu and the round Back and Next. Plain escaped
+ * text and data-* attributes only; the client moves the deck's own figure into a step's slot, so its
+ * real buttons are what acts. data-fences counts every Demo fence, so the client can check the deck.
  */
-function stageView(variant: Variant): SafeHtml {
-  const steps = variant.guide;
+function stageView(variant: Variant, diff: DiffLine[] | null, files: DiffFiles | null): SafeHtml {
+  const steps = attackSteps(variant);
   const items = steps.map(
     (s) =>
       html`<li data-guide-step data-n="${s.n}" data-where="${s.where}" data-figure="${s.figure}" data-mode="${s.mode}" data-caption="${s.caption}"${s.botIndex !== undefined ? html` data-bot-index="${s.botIndex}"` : ""}${s.field !== undefined ? html` data-field="${s.field}"` : ""}${s.submit !== undefined ? html` data-submit="${s.submit}"` : ""} hidden><p class="stage-kicker guide-perspective"></p>${s.section !== "" ? html`<p class="guide-section">${s.section}</p>` : ""}<h3 class="guide-caption">${s.title}</h3>${s.lead !== "" ? html`<p class="guide-lead">${s.lead}</p>` : ""}<div class="guide-slot" data-guide-slot></div><p class="guide-state" data-guide-state></p>${s.why !== "" ? html`<p class="guide-why">${withInlineCode(s.why)}</p>` : ""}</li>`,
   );
-  const first = steps[0]?.mode;
-  const pills = variant.meta.modes.map(
-    (m, i) => html`<li class="stage-pill" data-stage-pill="${m}"${m === first ? raw(' aria-current="step"') : ""}><span class="stage-pill-n">${i + 1}</span> <span class="stage-pill-name">${MODE_LABELS[m]}</span></li>`,
+  const pills = STAGE_PARTS.map(
+    ([part, name], i) => html`<li class="stage-pill" data-stage-pill="${part}"${i === 0 ? raw(' aria-current="step"') : ""}><span class="stage-pill-n">${i + 1}</span> <span class="stage-pill-name">${name}</span></li>`,
   );
-  return html`<div class="stage" id="guide" data-guide data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>
+  // The closing slide: the Fix step's text on the left, the real diff (the Fix step's renderer) on the right.
+  const fix = fixSlide(variant);
+  const fixNarration = html`<div class="guide-fix" data-guide-fix hidden><p class="stage-kicker guide-perspective">The fix</p><h3 class="guide-caption">${withInlineCode(fix.title)}</h3>${fix.lead !== "" ? html`<p class="guide-lead">${withInlineCode(fix.lead)}</p>` : ""}${fix.points.length > 0 ? html`<ul class="guide-fix-points">${fix.points.map((p) => html`<li>${withInlineCode(p)}</li>`)}</ul>` : ""}</div>`;
+  const fixCode = html`<div class="stage-fix-code" data-stage-fix-code hidden>${files !== null ? html`<p class="stage-fix-file"><span class="stage-fix-dir">${files.dir}</span>${files.from} → ${files.to}</p>` : ""}<div class="stage-fix-scroll" tabindex="0" role="region" aria-label="The fix in code">${diffView(diff)}</div></div>`;
+  return html`<div class="stage" id="guide" data-guide data-fences="${variant.guide.length}" data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>
 <div class="stage-card">
 <section class="stage-narration" aria-label="Narration" aria-live="off" tabindex="0">
-<div class="stage-intro" data-guide-intro><p class="stage-kicker">Guided presentation</p><h2 class="stage-title" id="stage-title">${variant.meta.title}</h2><p class="stage-lead">${steps.length} steps. Press → to start.</p></div>
+<div class="stage-intro" data-guide-intro><p class="stage-kicker">Guided presentation</p><h2 class="stage-title" id="stage-title">${variant.meta.title}</h2><p class="stage-lead">${steps.length} ${steps.length === 1 ? "step" : "steps"}, then the fix. Press → to start.</p></div>
 <ol class="guide-steps">${items}</ol>
+${fixNarration}
 </section>
-<div class="stage-view" data-stage-box></div>
+<div class="stage-view" data-stage-box>${fixCode}</div>
 </div>
 <p class="stage-bot" data-stage-bot role="status" hidden></p>
 <nav class="stage-bar" aria-label="Guided presentation">
 <ol class="stage-pills">${pills}</ol>
 <p class="stage-modepos" data-stage-modepos aria-hidden="true"></p>
-<p class="stage-count" data-guide-count>Step 0 / ${steps.length}</p>
+<p class="stage-count" data-guide-count>Step 0 / ${steps.length + 1}</p>
 <div class="stage-more"><button type="button" class="stage-menu-button" data-stage-menu aria-expanded="false" aria-controls="stage-menu">More</button>
 <div class="stage-menu" id="stage-menu" hidden><button type="button" class="stage-menu-item" data-guide-replay${keyShortcut("Shift+R")}>Reset and replay to here</button><button type="button" class="stage-menu-item" data-guide-exit>Exit</button></div></div>
 <button type="button" class="stage-round stage-back" data-guide-back aria-label="Back">${CHEVRON}</button><button type="button" class="stage-round stage-next" data-guide-next aria-label="Next">${CHEVRON}</button>
@@ -147,13 +164,13 @@ export function variantView(d: VariantViewData): SafeHtml {
   const showVictim = step >= 2 && step <= 4;
   // The guided stage: Demo step only, with the panes, when the Demo has commands. The client shows
   // its button only in projector mode.
-  const withGuide = step === DEMO_STEP && showVictim && variant.guide.length > 0;
+  const withGuide = step === DEMO_STEP && showVictim && attackSteps(variant).length > 0;
   // C on the Demo step copies the lesson's payload (copy: in the front matter, else the first victim fence).
   const copy = step === DEMO_STEP ? copyFigure(variant) : undefined;
 
   const stepLinks = variant.steps.map(
     (s, i) =>
-      html`<li><a data-step="${i + 1}" href="${href(meta.id, i + 1, mode)}"${i + 1 === step ? raw(' aria-current="step"') : ""}${i + 1 === DEMO_STEP && variant.guide.length > 0 ? raw(" data-has-stage") : ""}><span class="step-n">${i + 1}</span><span class="step-name">${s.name}</span></a></li>`,
+      html`<li><a data-step="${i + 1}" href="${href(meta.id, i + 1, mode)}"${i + 1 === step ? raw(' aria-current="step"') : ""}${i + 1 === DEMO_STEP && attackSteps(variant).length > 0 ? raw(" data-has-stage") : ""}><span class="step-n">${i + 1}</span><span class="step-name">${s.name}</span></a></li>`,
   );
   const switchLinks = meta.modes.map(
     (m) => html`<a data-mode="${m}" href="${href(meta.id, step, m)}"${m === mode ? raw(' aria-current="true"') : ""}${keyShortcut(MODE_KEYS[m])}>${MODE_LABELS[m]}</a>`,
@@ -197,7 +214,7 @@ ${renderMarkdown(current.markdown)}
 </div>
 ${step === DIFF_STEP ? diffView(d.diff) : ""}
 </article>
-${withGuide ? stageView(variant) : ""}
+${withGuide ? stageView(variant, d.diff, d.diffFiles ?? null) : ""}
 ${showVictim
     ? html`<div class="victim-panel" data-current-mode="${mode}">
 <section class="pane pane-victim" data-theme="light" aria-labelledby="victim-title">

@@ -128,11 +128,21 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   an action that already happened, off under reduced motion; `test/browser/motion.spec.ts`); `flashLabel`'s
   outcome (`ok`, `fail`, `info`) picks the tick or the shake; `client/frame-progress.ts` is the Victim pane's loading bar.
   The guided presentation is **the stage** (the Demo step in projector mode, any width): a full-window dark
-  slide deck (`data-theme="dark"`, `#guide`) over the lesson, one slide per Demo fence, one live view at a time.
+  slide deck (`data-theme="dark"`, `#guide`) over the lesson, one live view at a time. **One attack, then the
+  fix** (owner, 2026-11-30): the stage runs only the Demo's Vulnerable part (`attackSteps(variant)`, the leading
+  `vulnerable` steps, so step n is still the n-th figure), then one closing **fix slide** (`fixSlide(variant)`:
+  the Fix step's first paragraph as title and lead, its first list before any bold-led part as points; on the
+  right `diffView`'s real vulnerable → fixed diff with `diffModes`/`modeFile`'s file names, computed in `app.ts`
+  for the Demo step too; static, no pointer, no still; `data-stage-view="fix"` hides the panel by visibility and
+  `stageLayout("fix")` makes both panes inert, so the terminal keeps its size). Naive and Fixed stay on the lesson
+  page; the `guide-<n>-*` keys still count every Demo fence. `guide-state.ts`'s closing slide is index
+  `status.length` (`initialState(n, true)`, `onClosing`; `closingSeen` makes Back from it show the last step's
+  still; Reset clears it).
   `src/content/guide.ts` builds `Variant.guide` (one step per Demo fence, in figure order, with its section's
   mode and a caption) at load; `views/variant.ts` (`stageView`) renders the stage hidden (`li[data-guide-step]`
-  data, the narration, the bar: section pills, `Step n / N`, a More menu with Reset and replay and Exit, Back
-  and Next); `client/guide.ts` moves the step's real `figure.cmd` into the narration (its buttons are hidden by
+  data for the attack's steps, `data-fences` = every Demo fence, the narration, `[data-guide-fix]` and
+  `[data-stage-fix-code]`, the bar: the `1 Attack` and `2 Fix` pills, `Step n / N` counting the fix slide, at
+  480 px and below `Attack · n/N` or `Fix`, a More menu with Reset and replay and Exit, Back and Next); `client/guide.ts` moves the step's real `figure.cmd` into the narration (its buttons are hidden by
   CSS: nothing to press on the stage) and calls the controls' own functions (`sendFigure`, `openLinkFigure`,
   `openAttackerFigure`, `runFigure`, `setMode`). Modules: `guide-pace.ts` (every number of the pace, pure and
   unit-tested: pointer travel 700 to 1000 ms, rest 300 ms, about 9 keys/s +-30 %, +120 ms after a space or
@@ -149,7 +159,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   terminal stays connected from the stage's opening, so nothing redraws on a slide, and a lesson with no
   terminal step never shows it). A victim-bot step shows no pointer, only the `[data-stage-bot]` status
   ("<the fence's label>…" and a pulsing dot; unhidden before its text is set so a screen reader announces it).
-  Below 900 px the narration stacks above the view; at 480 px and below the pills give way to `Vulnerable · 1/3`.
+  Below 900 px the narration stacks above the view; at 480 px and below the pills give way to `Attack · n/N` or `Fix`.
   `G` (shortcuts.ts, `openGuideByKey` in main.ts) opens the stage at any width and does nothing while it is open; on
   another step it follows the Demo link marked `data-has-stage` after a per-tab `sessionStorage` handoff
   (`owasptop10.guide-open`, honoured for 10 s, read once), so no URL can open the stage. Projector mode that G turns on

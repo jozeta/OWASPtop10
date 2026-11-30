@@ -12,7 +12,7 @@
 
 export const LAYOUTS = ["both", "victim", "attacker"] as const;
 export type Layout = (typeof LAYOUTS)[number];
-export type StageLayout = "victim" | "attacker" | null;
+export type StageLayout = "victim" | "attacker" | "fix" | null;
 export const LAYOUT_KEY = "owasptop10.layout";
 
 interface KeyValueStore {
@@ -40,7 +40,7 @@ export function writeLayout(storage: KeyValueStore | null, layout: Layout): void
 }
 
 /** The layout to show: the stage's view while it owns the panel, else the viewer's remembered one. */
-export function layoutFor(stage: StageLayout, remembered: Layout): Layout {
+export function layoutFor(stage: "victim" | "attacker" | null, remembered: Layout): Layout {
   return stage ?? remembered;
 }
 
@@ -72,7 +72,7 @@ function setLayout(layout: Layout): void {
 }
 
 /**
- * The guided stage's view ("victim" or "attacker"), shown without remembering it; null gives the
+ * The guided stage's view ("victim", "attacker", or "fix" for neither), shown without remembering it; null gives the
  * panel back: the viewer's remembered layout is applied again and the stage no longer owns it.
  *
  * On the stage both panes stay laid out at the view's size, one over the other (CSS), and the one
@@ -91,7 +91,9 @@ export function stageLayout(view: StageLayout): void {
     apply(panel, readLayout(store));
     return;
   }
-  panel.dataset["layout"] = layoutFor(view, readLayout(store));
+  // The fix slide shows neither pane: both stay laid out as the last view had them (the terminal keeps
+  // its size), inert, and the CSS hides the panel while the stage's view is "fix".
+  if (view !== "fix") panel.dataset["layout"] = layoutFor(view, readLayout(store));
   victim?.toggleAttribute("inert", view !== "victim");
   attacker?.toggleAttribute("inert", view !== "attacker");
   // Connected once (the viewer may have had "Victim only"), then left alone.

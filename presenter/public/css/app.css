@@ -836,10 +836,48 @@ li[data-where^="attacker"] .guide-perspective { color: var(--lingon); }
 /* Under the status line: why the step, and what its command does. The status line's size (--fs-s, never
    scaled by --fit, like the command), in the headline's serif, muted. */
 .guide-why { margin: calc(-0.375rem * var(--fit)) 0 0; font-family: var(--serif); font-size: var(--fs-s); line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
-.guide-why code { font-family: var(--mono); font-size: 0.9em; padding: 0.0625rem 0.3125rem; border-radius: var(--r-s); background: var(--code-bg); color: var(--ink); }
+.guide-why code, .guide-fix code { font-family: var(--mono); font-size: 0.9em; padding: 0.0625rem 0.3125rem; border-radius: var(--r-s); background: var(--code-bg); color: var(--ink); }
 
-/* The right-hand box: empty on its own, the live pane lies over it. */
+/* The closing fix slide (one attack, then the fix): the Fix step's lead and points on the left, in the
+   narration's type (the points keep --fs-s at least), and the real diff on the right (below). */
+.guide-fix[hidden] { display: none; }
+.guide-fix { display: grid; gap: calc(0.75rem * var(--fit)); }
+.guide-fix .guide-perspective { color: var(--ok); }
+.guide-fix-points {
+  display: grid; gap: calc(0.5rem * var(--fit)); margin: 0; padding-left: 1.25em;
+  font-size: max(var(--fs-s), calc(var(--fs-m) * var(--fit))); line-height: 1.45;
+  color: color-mix(in srgb, var(--ink) 82%, var(--muted)); overflow-wrap: anywhere;
+}
+.guide-fix-points li::marker { color: var(--ok); }
+
+/* The right-hand box: empty on its own, the live pane lies over it; on the fix slide it holds the diff. */
 .stage-view { position: relative; min-width: 0; min-height: 0; }
+/* The fix slide's diff: the Fix step's own markup (views/variant.ts diffView), large, scrolling in its
+   box (never the page), its files above it. The live panel is hidden meanwhile (visibility only: both
+   panes stay laid out, so the terminal keeps its size), and both panes are inert (pane-layout.ts). */
+.stage-fix-code[hidden] { display: none; }
+.stage-fix-code { position: absolute; inset: var(--stage-inner); display: flex; flex-direction: column; gap: 0.5rem; min-height: 0; }
+.stage-fix-file { flex: none; margin: 0; font-family: var(--mono); font-size: var(--fs-s); color: var(--ink); overflow-wrap: anywhere; }
+.stage-fix-dir { color: var(--muted); }
+.stage-fix-scroll {
+  flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--rule); border-radius: 0.75rem; background: var(--code-bg);
+}
+.stage-fix-scroll:focus-visible { outline: 2px solid var(--fjord); outline-offset: -2px; }
+.stage-fix-scroll .diff {
+  margin: 0; padding: 0.75rem 0; border: 0; border-radius: 0; background: none;
+  font-size: max(var(--fs-s), clamp(1rem, 0.5rem + 0.5vw + 0.5vh, 1.375rem)); line-height: 1.55;
+}
+/* Låda Glass gives every code element its own mono size: here the lines take the slide's. */
+.stage-fix-scroll .diff code { font-size: inherit; }
+html:has(#guide[data-stage-view="fix"]) .lesson-body > .victim-panel { visibility: hidden; }
+/* ...but the Reset confirmation (Reset and replay from the fix slide) lives in the panel: it stays visible. */
+html:has(#guide[data-stage-view="fix"]) .victim-panel .reset-confirm:not([hidden]) { visibility: visible; }
+/* The fix slide's text gets a wider column than a step's. The card only: the hidden panel keeps its place
+   and size (the terminal is never resized). */
+@media (min-width: 900px) {
+  #guide[data-stage-view="fix"] > .stage-card { grid-template-columns: 44% minmax(0, 1fr); }
+}
 /* The victim bot's status (client/guide.ts): a calm line over the Victim view while the bot's run lasts.
    It lies where the live view does (the same insets as the panel below), at the bar's layer: the card's
    stacking context is under the panel, so it sits outside the card. Text only (textContent). */
@@ -985,7 +1023,7 @@ html[data-stage] .pane-attacker {
   .stage-pill { padding-right: 0.25rem; }
   .stage-pill-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-/* On a phone the three pills don't fit beside the count and the arrows (the narration names the section anyway). */
+/* On a phone the pills don't fit beside the count and the arrows: the bar says "Attack · n/N" or "Fix" instead. */
 @media (max-width: 480px) {
   .stage-pills { display: none; }
   .stage-bar { gap: 0.5rem; }

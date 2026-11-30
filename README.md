@@ -109,7 +109,10 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/projector.png" alt="Projector mode on the IDOR lesson: the lesson title, category, CWE and cheat sheet links in the thin top bar beside the brand; the Victim pane, Attacker terminal, trace strip and Reset fixed on the right from the bar down; the Demo step's text on the left"><br>Projector mode: the lesson's header sits in the top bar, the Victim and Attacker column is fixed on the right, and only the lesson text scrolls.</td>
-    <td width="50%"><img src="docs/screenshots/guided.png" alt="The guided presentation stage on the SQL injection login lesson, step 2 of 6: a dark full-window slide with the label Victim, the browser, the narration then x (any password) as the password, and sign in, the command, Done; on the right the Victim pane shows the shop's back office, Welcome back, admin, with the pointer over it; the bottom bar has the Vulnerable, Naive fix and Fixed pills, Step 2 / 6, More, Back and Next"><br>The guided presentation stage (dark by design, in the light-theme page): Next typed the password into the Victim pane and signed in, one view at a time; the bar has the section, the step count and Back and Next.</td>
+    <td width="50%"><img src="docs/screenshots/guided.png" alt="The guided presentation stage on the SQL injection login lesson, step 2 of 5: a dark full-window slide with the label Victim, the browser, the narration then x (any password) as the password, and sign in, the command, Done, and in grey why the password no longer matters; on the right the Victim pane shows the shop's back office, Welcome back, admin, with the pointer over it; the bottom bar has the Attack and Fix pills, Step 2 / 5, More, Back and Next"><br>The guided presentation stage (dark by design, in the light-theme page): Next typed the password into the Victim pane and signed in, one view at a time; the bar has the Attack and Fix parts, the step count and Back and Next.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/guided-fix.png" alt="The stage's closing fix slide on the SQL injection login lesson, step 5 of 5: on the left the label The fix and the headline Keep the query text constant and send the values separately, as bound parameters; on the right the file names shop/src/variants/sqli-auth-bypass/vulnerable.ts to fixed.ts above the real diff in large type, removed lines red, added lines green; the Fix pill is current"><br>The fix slide that closes the attack: the Fix step's text on the left, the real vulnerable → fixed diff on the right.</td>
   </tr>
 </table>
 
@@ -301,6 +304,8 @@ and a matrix that crosses every lesson's forgery with every Fixed, and:
   run), and *Reset and replay to here* (see [Guided presentation](#guided-presentation)).
 - **Back shows the step as it was.** On the stage, Back shows each earlier step as a still picture of how its
   view looked when it ended, with an *As it was* tag; Next onto the newest step is live again.
+- **One attack, then the fix.** The stage plays the Demo's Vulnerable part from start to end, then one closing
+  slide: the Fix step's text beside the real vulnerable → fixed diff. Naive and Fixed stay on the lesson page.
 - **Micro-animations**, short and decorative, all off under reduced motion.
 
 ### Unreleased, earlier (A10 server-side request forgery, A07 authentication, A01 access control, and the A03 SQL, NoSQL, XSS and command injection lessons)
@@ -740,8 +745,10 @@ and the panes beside or under the text.
 ### Guided presentation
 
 In projector mode, a lesson's Demo step has a **Guided presentation** button next to its title. It
-opens the **stage**: a full-window, dark slide deck laid over the lesson, one slide per command of the
-Demo, in order. `G` opens it too, at any width and from any step of the lesson (from What, Why, Fix or
+opens the **stage**: a full-window, dark slide deck laid over the lesson that shows **one attack, then the
+fix**: one slide per command of the Demo's Vulnerable part, in order, then one closing slide with the fix
+in text and code. Naive fix and Fixed are not on the stage: present them on the lesson page (keys `1`, `2`,
+`3` and the Demo's own sections). `G` opens it too, at any width and from any step of the lesson (from What, Why, Fix or
 Recap it goes to the Demo first). If projector mode is off, `G` turns it on for the stage only:
 closing the stage turns it off again, and your setting is never changed. The stage is dark by design (the presenter's dark tokens), so it reads from the back of
 a room and never looks like the white Victim pane in it. It works at any window width: from 900 px up the
@@ -758,10 +765,16 @@ What a slide shows:
   action.
 - **One live view** (right): the Victim pane (a white browser window with its address bar) **or** the
   attacker terminal, never both. A change of view is a short slide (300 ms, instant under reduced
-  motion). A lesson whose Demo has no terminal step never shows the terminal at all.
-- **The bar** (bottom): three pills for the section (1 Vulnerable, 2 Naive fix, 3 Fixed; at 480 px and
-  below the bar says "Vulnerable · 1/3" instead), `Step n / N`, a **More** menu and two round buttons,
-  Back and Next. Nothing else is on screen.
+  motion). A lesson whose attack has no terminal step never shows the terminal at all.
+- **The fix slide** (last): on the left, under the label `THE FIX`, the lesson's Fix step in short: its
+  first paragraph as the headline and lead, and its first list of points, up to five (inline code kept; the part on why
+  the naive fix failed is left out). On the right, in place of the live view, the real diff from
+  `vulnerable.*` to `fixed.*` (the same lines the Fix step shows), with the file names above it, in large
+  type; a long diff scrolls inside its box and opens at the first change. Nothing runs on it: no pointer, no
+  typing, no still.
+- **The bar** (bottom): two pills, **1 Attack** and **2 Fix** (at 480 px and below the bar says
+  "Attack · n/N" or "Fix" instead), `Step n / N` (the attack's steps plus the fix slide), a **More** menu and
+  two round buttons, Back and Next. Nothing else is on screen.
 
 How to present with it:
 
@@ -781,20 +794,22 @@ How to present with it:
   - A victim-bot step has no pointer: a calm status line ("Erik signs in from the hotel Wi-Fi…" and the
     like, from the lesson's own label) with a pulsing dot shows until the run ends.
   - About 600 ms after the action the step says *Done* (the result stays on screen before the next slide).
-  - If a step of another section needs another mode (Naive fix, Fixed), the stage switches the mode first.
+  - If you picked another mode by hand (`2`, `3`), the stage switches back to Vulnerable before its next step.
+  - After the attack's last step, Next shows the fix slide; Next there does nothing more.
 - **Back** (`←` or the round button) shows the previous step again, **as it was**: the view as it looked when
   that step ended, as a still picture with a small *As it was* tag in its corner (the terminal's text in its
   colours, or the page in the Victim pane with its address). Nothing runs again and nothing is undone: a step
   that ran stays *Done*, Next onto it shows its still without running it a second time, and Next onto the
-  newest finished step returns to the live view. A step without a still (a page that has no lab script, such as
+  newest finished step returns to the live view. Back from the fix slide shows the attack's last step as it
+  was. A step without a still (a page that has no lab script, such as
   a raw file a link opened, or one too big to keep) shows the live view, with no tag. The stills are kept in the
   presenter's memory for the stage only: closing the stage or any Reset forgets them. A still is a picture of the
   page, not the page: a text field shows what was typed, a password field only bullets, and images are empty
   boxes of their size. A terminal step ends when its command has ended, so its still shows the output (a command
   still running after 90 s makes the step say so).
 - **More → Reset and replay to here** (also `Shift+R`) asks to reset the lab (the usual Reset
-  confirmation, shown over the stage), then replays every step before the shown one and stops on it, not
-  yet run. It resets the lesson's target only, as Reset does: files the attacker box wrote (its cookie
+  confirmation, shown over the stage), then replays every attack step before the shown one and stops on it,
+  not yet run (from the fix slide it replays the whole attack and lands on the fix). It resets the lesson's target only, as Reset does: files the attacker box wrote (its cookie
   jars) and the collector's log stay, and the terminal commands are typed again (instantly). Pressed while
   a reset is already running, it only says "Already resetting" and queues nothing: press it again once
   that reset has finished.

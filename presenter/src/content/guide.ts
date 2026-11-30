@@ -240,6 +240,97 @@ export function copyFigure(variant: Variant): number | undefined {
   return first >= 0 ? first : undefined;
 }
 
+// ---- the stage: one attack, then the fix (owner, 2026-11-30) ---------------------------------------
+
+/**
+ * The steps the guided stage runs: the Demo's Vulnerable part, every step in order (a lesson's Demo
+ * opens with it, so these are its first fences). Naive and Fixed stay on the lesson page.
+ */
+export function attackSteps(variant: Variant): GuideStep[] {
+  const end = variant.guide.findIndex((s) => s.mode !== "vulnerable");
+  return end < 0 ? variant.guide : variant.guide.slice(0, end);
+}
+
+/** The stage's closing slide: the Fix step's text, cut to what a slide holds. Inline code keeps its backticks. */
+export interface FixSlide {
+  /** The lead's first sentence (at most TITLE_MAX characters). */
+  title: string;
+  /** The lead's next one or two sentences (at most CAPTION_MAX), or "". */
+  lead: string;
+  /** The Fix step's first list, before any bold-led part ("Why the naive fix failed."): each item's first sentences, at most FIX_POINTS_MAX. */
+  points: string[];
+}
+
+export const FIX_POINT_MAX = 160;
+/** A slide is a summary: at most this many points (the Fix step on the lesson page has them all). */
+export const FIX_POINTS_MAX = 5;
+const FIX_TITLE = "The real change, from vulnerable to fixed.";
+
+/** As sentences(), but never inside a code span: `'ping -c 2 ' . $host` is one piece of code, not two sentences. */
+function codeSentences(text: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  let inCode = false;
+  const t = collapse(text);
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] === "`") inCode = !inCode;
+    else if (!inCode && ".!?".includes(t[i]!) && t[i + 1] === " ") {
+      out.push(t.slice(start, i + 1));
+      start = i + 2;
+    }
+  }
+  if (start < t.length) out.push(t.slice(start));
+  return out.filter((x) => x !== "");
+}
+
+/** A list item's text within FIX_POINT_MAX: its first whole sentences, or the first cut on a word with "…". */
+function fixPoint(text: string): string {
+  const t = text.replace(/\s*[;,]$/, "");
+  if (t.length <= FIX_POINT_MAX) return t;
+  let kept = "";
+  for (const s of codeSentences(t)) {
+    const next = kept === "" ? s : `${kept} ${s}`;
+    if (next.length > FIX_POINT_MAX) break;
+    kept = next;
+  }
+  if (kept !== "") return kept;
+  const cut = t.slice(0, FIX_POINT_MAX - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 0 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/**
+ * The fix slide of a lesson, from its `## Fix` step: the first paragraph is the lead (a closing ":",
+ * a lead-in to code the slide doesn't show, becomes "."), and the first list after it, unless a
+ * bold-led paragraph comes first (the part on the naive fix), gives the points. Code fences, later
+ * paragraphs and the diff's own line are left out: the diff is beside it.
+ */
+export function fixSlide(variant: Variant): FixSlide {
+  const fix = variant.steps.find((s) => s.name === "Fix");
+  let leadText = "";
+  const points: string[] = [];
+  for (const t of lexer.lexer(fix?.markdown ?? "")) {
+    if (t.type === "paragraph") {
+      const tokens = (t as Tokens.Paragraph).tokens;
+      if (leadText === "") {
+        leadText = collapse(withCode(tokens));
+        continue;
+      }
+      if (tokens[0]?.type === "strong") break;
+    } else if (t.type === "list" && leadText !== "") {
+      for (const item of (t as Tokens.List).items) {
+        const text = collapse(withCode(item.tokens));
+        if (text !== "" && points.length < FIX_POINTS_MAX) points.push(fixPoint(text));
+      }
+      break;
+    }
+  }
+  if (leadText === "") return { title: FIX_TITLE, lead: "", points };
+  const own = codeSentences(leadText.replace(/:$/, "."));
+  const lead = own.slice(1, 3).join(" ");
+  return { title: shortCaption(own[0] ?? "", TITLE_MAX), lead: lead === "" ? "" : shortCaption(lead, CAPTION_MAX), points };
+}
+
 /** The guide of a parsed lesson (its front matter's guide keys already collected in meta.guide). */
 export function guideSteps(variant: Variant, file: string): GuideStep[] {
   const demo = demoStep(variant);

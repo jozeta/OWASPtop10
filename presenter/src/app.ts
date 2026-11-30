@@ -10,7 +10,7 @@ import { DEMO_STEP, STEP_NAMES, demoStep } from "./content/parse.ts";
 import { VictimCommandError, parseVictimCommand } from "../../packages/trace/src/victim.ts";
 import type { VictimResult, VictimRun } from "../../packages/trace/src/victim.ts";
 import { followMode } from "../shared/attacker-web.ts";
-import { diffModes } from "./diff.ts";
+import { diffModes, modeFile } from "./diff.ts";
 import type { DiffLine } from "./diff.ts";
 import type { SafeHtml } from "./html.ts";
 import type { ResetResult, ResetScope } from "./reset.ts";
@@ -26,6 +26,8 @@ import { categoryView } from "./views/category.ts";
 import { homeView } from "./views/home.ts";
 import { layout, notFoundView } from "./views/layout.ts";
 import { stepTitle, variantView } from "./views/variant.ts";
+import type { DiffFiles } from "./views/variant.ts";
+import { attackSteps } from "./content/guide.ts";
 import { UNREACHABLE, VictimError } from "./victim.ts";
 
 export interface Deps {
@@ -164,15 +166,20 @@ export function createPublicApp(deps: Deps): express.Express {
     const status = await deps.health([variant.meta.target, "attacker"]);
     const running = status[variant.meta.target] === true;
     const attackerRunning = status["attacker"] !== false;
+    // The Fix step shows the diff; so does the guided stage's closing slide, on the Demo step.
     let diff: DiffLine[] | null = null;
-    if (STEP_NAMES[step - 1] === "Fix") {
+    let diffFiles: DiffFiles | null = null;
+    if (STEP_NAMES[step - 1] === "Fix" || (step === DEMO_STEP && attackSteps(variant).length > 0)) {
+      const dir = join(config.targetsDir, variant.meta.source);
       try {
-        diff = await diffModes(join(config.targetsDir, variant.meta.source), "vulnerable", "fixed");
+        diff = await diffModes(dir, "vulnerable", "fixed");
+        diffFiles = { dir: `${variant.meta.source}/`, from: await modeFile(dir, "vulnerable"), to: await modeFile(dir, "fixed") };
       } catch {
         diff = null;
+        diffFiles = null;
       }
     }
-    page(res, 200, stepTitle(step, STEP_NAMES[step - 1]!, variant.meta.title), variantView({ config, category, variant, step, mode, running, attackerRunning, diff }), config.version);
+    page(res, 200, stepTitle(step, STEP_NAMES[step - 1]!, variant.meta.title), variantView({ config, category, variant, step, mode, running, attackerRunning, diff, diffFiles }), config.version);
   });
 
   app.get("/about", (_req, res) => page(res, 200, "About", aboutView(config.version), config.version));

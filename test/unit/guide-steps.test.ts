@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CAPTION_MAX, FILL_MAX, WHY_MAX, copyFigure, shortCaption, splitNarration, whyFromProse } from "../../presenter/src/content/guide.ts";
+import { CAPTION_MAX, FILL_MAX, FIX_POINT_MAX, FIX_POINTS_MAX, TITLE_MAX, WHY_MAX, attackSteps, copyFigure, fixSlide, shortCaption, splitNarration, whyFromProse } from "../../presenter/src/content/guide.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { ContentError, demoStep, parseVariant } from "../../presenter/src/content/parse.ts";
 import type { Variant } from "../../presenter/src/content/parse.ts";
@@ -393,4 +393,63 @@ test("every lesson's copy fence is a payload, not a bare sign-in value, when the
     if (text === undefined || signIns.has(text)) problems.push(`${v.meta.id}: C copies ${JSON.stringify(text)}`);
   }
   assert.deepEqual(problems, []);
+});
+
+// ---- the stage: one attack, then the fix --------------------------------------------------------
+
+test("the stage's attack is the Demo's Vulnerable steps, in order; the guide keys still count every fence", () => {
+  const v = parseVariant(lesson(FOUR, F1), "x.md");
+  assert.deepEqual(attackSteps(v).map((s) => [s.n, s.figure, s.mode]), [[1, 0, "vulnerable"], [2, 1, "vulnerable"]]);
+  // A labelled part that stays in Vulnerable mode is part of the attack.
+  const same = parseVariant(lesson(["**1. Vulnerable.** A.", fence("victim-link", "a"), "**2. The same attack from the attacker box.** B.", fence("attacker-terminal", "id")].join("\n\n")), "x.md");
+  assert.equal(attackSteps(same).length, 2);
+});
+
+test("every lesson's attack is the leading run of its Demo, so step n of the stage is the deck's n-th figure", async () => {
+  const variants = (await loadCatalog(CONTENT_DIR, VARS)).flatMap((c) => c.variants).filter((v) => v.guide.length > 0);
+  const problems: string[] = [];
+  for (const v of variants) {
+    const attack = attackSteps(v);
+    if (attack.length === 0) problems.push(`${v.meta.id}: no Vulnerable step`);
+    if (!attack.every((s, i) => s.figure === i)) problems.push(`${v.meta.id}: the attack isn't the Demo's first fences`);
+    if (v.guide.slice(attack.length).some((s) => s.mode === "vulnerable")) problems.push(`${v.meta.id}: a Vulnerable step after the attack`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+const withFix = (fix: string) => parseVariant(lesson(fence("victim-link", "a")).replace("## Fix\n\n", `## Fix\n\n${fix}\n\n`), "x.md");
+
+test("the fix slide: the Fix step's lead as title and lead, its bullets, inline code kept; code fences and the naive part left out", () => {
+  const fix = withFix(
+    [
+      "Keep the `SQL` text constant. Send the values separately, as **bound parameters**:",
+      "```ts\nconst SQL = \"?\";\n```",
+      "- **The exact Origin.** `checkOrigin` requires it;",
+      "- a token, compared in constant time.",
+      "**Why the naive fix failed.** It rejects `--`:",
+      "- three comment styles;",
+      "The diff below is the real change between the vulnerable and the fixed code:",
+    ].join("\n\n"),
+  );
+  assert.deepEqual(fixSlide(fix), {
+    title: "Keep the `SQL` text constant.",
+    lead: "Send the values separately, as bound parameters.",
+    points: ["The exact Origin. `checkOrigin` requires it", "a token, compared in constant time."],
+  });
+});
+
+test("the fix slide: a bounded title, lead and points; a Fix step with no text gets a plain title", () => {
+  const long = "word ".repeat(80).trim();
+  const fix = fixSlide(withFix(`${long}. Second sentence.\n\n- ${long}. More.\n- b`));
+  assert.ok(fix.title.length <= TITLE_MAX && fix.title.endsWith("…"));
+  assert.equal(fix.lead, "Second sentence.");
+  assert.ok(fix.points[0]!.length <= FIX_POINT_MAX && fix.points[0]!.endsWith("…"));
+  assert.deepEqual(fixSlide(withFix("")), { title: "The real change, from vulnerable to fixed.", lead: "", points: [] });
+  // At most FIX_POINTS_MAX points: a slide is a summary, the Fix step on the lesson page has them all.
+  assert.equal(fixSlide(withFix(`Lead.\n\n${Array.from({ length: 7 }, (_, i) => `- point ${i}`).join("\n")}`)).points.length, FIX_POINTS_MAX);
+  // A sentence never ends inside a code span.
+  const code = fixSlide(withFix(`Lead.\n\n- Why not \`escapeshellarg\`? \`'ping -c 2 ' . $host\` ${"is still a string ".repeat(8).trim()}. More text here.`)).points[0]!;
+  assert.ok(code.startsWith("Why not `escapeshellarg`?") && !code.endsWith("' ."), code);
+  // A lead that is only a lead-in to code ends as a sentence.
+  assert.deepEqual(fixSlide(withFix("Use parameters:\n\n```ts\nx\n```")), { title: "Use parameters.", lead: "", points: [] });
 });

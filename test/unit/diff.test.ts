@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { diffModes } from "../../presenter/src/diff.ts";
+import { diffModes, modeFile } from "../../presenter/src/diff.ts";
 
 test("diffModes compares the <mode>.* files", async () => {
   const dir = await mkdtemp(join(tmpdir(), "diff-"));
@@ -17,6 +17,20 @@ test("diffModes compares the <mode>.* files", async () => {
       { type: "add", text: "params = [input]" },
       { type: "same", text: "z" },
     ]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("modeFile names the <mode>.* file the diff reads (the fix slide shows it)", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "diff-"));
+  try {
+    await writeFile(join(dir, "vulnerable.php"), "a\n");
+    await writeFile(join(dir, "fixed.php"), "b\n");
+    await writeFile(join(dir, "fixed-notes.txt"), "c\n");
+    assert.equal(await modeFile(dir, "vulnerable"), "vulnerable.php");
+    assert.equal(await modeFile(dir, "fixed"), "fixed.php");
+    await assert.rejects(modeFile(dir, "naive"), /naive/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

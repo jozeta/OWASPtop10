@@ -8,10 +8,15 @@ export interface DiffLine {
   text: string;
 }
 
-async function readMode(dir: string, mode: Mode): Promise<string> {
+/** The name of a variant's `<mode>.*` source file (the one the diff reads). */
+export async function modeFile(dir: string, mode: Mode): Promise<string> {
   const file = (await readdir(dir)).sort().find((f) => f.startsWith(`${mode}.`));
   if (!file) throw new Error(`no ${mode}.* file in ${dir}`);
-  return readFile(join(dir, file), "utf8");
+  return file;
+}
+
+async function readMode(dir: string, mode: Mode): Promise<string> {
+  return readFile(join(dir, await modeFile(dir, mode)), "utf8");
 }
 
 /** Line diff between the `<from>.*` and `<to>.*` files of a variant's source directory. */

@@ -1,5 +1,8 @@
-// The guided stage (projector mode, the Demo step, any width): a full-window walkthrough of the Demo,
-// like a simple slide deck. Each slide is one Demo fence: the narration on the left (who acts, the
+// The guided stage (projector mode, the Demo step, any width): a full-window walkthrough of the Demo's
+// attack, like a simple slide deck. One attack, then the fix (owner, 2026-11-30): the stage runs only the
+// Demo's Vulnerable part, every step in order, then shows one closing fix slide (the Fix step's text on
+// the left, the real vulnerable → fixed diff on the right; static, no pointer, no still). Naive and Fixed
+// stay on the lesson page. Each attack slide is one Demo fence: the narration on the left (who acts, the
 // step's title, why, and the command as a read-only block) and one live view on the right, the Victim
 // pane or the attacker terminal, never both (pane-layout.ts's stageLayout: both stay laid out, the
 // other one hidden and inert, so the terminal stays connected), and a change of view is a short slide
@@ -31,7 +34,7 @@ import { perspectiveLabel, stagePlan, viewFor } from "./guide-plan.ts";
 import type { GuideWhere, StageView } from "./guide-plan.ts";
 import { distanceTo, hidePointer, pointTo } from "./guide-pointer.ts";
 import type { Rect } from "./guide-pointer.ts";
-import { back, busy, cleared, finished, initialState, next, replayNext, showsStill, startReplay } from "./guide-state.ts";
+import { back, busy, cleared, finished, initialState, next, onClosing, replayNext, showsStill, startReplay } from "./guide-state.ts";
 import type { GuideState } from "./guide-state.ts";
 import { stageLayout } from "./pane-layout.ts";
 import { requestReset, resetRunning } from "./reset.ts";
@@ -49,6 +52,8 @@ import type { Mode } from "../../packages/trace/src/types.ts";
 
 interface StepData {
   li: HTMLLIElement;
+  /** 0-based index of the step's figure.cmd in the deck. */
+  figure: number;
   where: GuideWhere;
   mode: Mode;
   section: string;
@@ -74,7 +79,13 @@ interface Parts {
   more: HTMLButtonElement;
   menu: HTMLElement;
   pills: HTMLElement[];
+  /** The fix slide: its narration, and its diff in the right-hand box. */
+  fixNarration: HTMLElement;
+  fixCode: HTMLElement;
 }
+
+/** What the right-hand side shows: a live view, or the fix slide's diff. */
+type Shown = StageView | "fix";
 
 const PAGE_WAIT_MS = 5000;
 const WHERES: readonly string[] = ["victim", "victim-link", "victim-mail", "victim-bot", "attacker-terminal", "attacker-web"];
@@ -161,10 +172,17 @@ function shownStep(): StepData | undefined {
   return steps[state.index] ?? steps[0];
 }
 
+/** The right-hand side of the shown slide: the fix slide's diff, or the step's live view. */
+function shownView(): Shown | null {
+  if (onClosing(state)) return "fix";
+  const s = shownStep();
+  return s ? viewFor(s.where) : null;
+}
+
 const TRANSITION = "data-stage-transition";
 
 /** One view at a time: the panel's layout follows the step. A new view starts with no pointer on it. */
-function applyView(view: StageView): void {
+function applyView(view: Shown): void {
   if (!parts) return;
   if (parts.root.dataset["stageView"] !== view) hidePointer();
   parts.root.dataset["stageView"] = view;
@@ -178,7 +196,7 @@ function applyView(view: StageView): void {
  * nothing but calls `swap`; under reduced motion the change is instant, with no attribute. A newer
  * call supersedes a transition still running: the older one stops at its next wait.
  */
-export async function changeView(to: StageView, reduced: boolean, swap?: () => void): Promise<void> {
+export async function changeView(to: Shown, reduced: boolean, swap?: () => void): Promise<void> {
   if (!parts) return;
   const html = document.documentElement;
   const mine = ++turn;
@@ -201,17 +219,20 @@ export async function changeView(to: StageView, reduced: boolean, swap?: () => v
 
 /** Shows the current step: its narration, and its view (a slide transition when the view changes). */
 async function present(reduced = reducedMotion()): Promise<void> {
-  const s = shownStep();
+  const view = shownView();
   showControls();
-  if (s) await changeView(viewFor(s.where), reduced, show);
+  if (view) await changeView(view, reduced, show);
   else show();
 }
+
+/** The count: the attack's steps plus the fix slide. */
+const total = () => steps.length + 1;
 
 /** The count and the bar's buttons, at once (the narration may wait for a transition's middle). */
 function showControls(): void {
   if (!parts) return;
   const i = state.index;
-  parts.count.textContent = `Step ${i + 1} / ${steps.length}`;
+  parts.count.textContent = `Step ${i + 1} / ${total()}`;
   parts.back.setAttribute("aria-disabled", String(busy(state) || i < 0));
   parts.next.setAttribute("aria-disabled", String(busy(state)));
   parts.replay.setAttribute("aria-disabled", String(busy(state) || i < 0));
@@ -248,31 +269,48 @@ function show(): void {
       line.dataset["status"] = state.status[j] ?? "todo";
     }
   });
-  if (i >= 0) placeFigure(i);
+  // The fix slide: its narration and its diff (static: no figure, no pointer, no still).
+  const fix = onClosing(state);
+  const wasFix = !parts.fixCode.hidden;
+  parts.fixNarration.hidden = !fix;
+  parts.fixCode.hidden = !fix;
+  if (fix && !wasFix) scrollToChange(parts.fixCode);
+  if (i >= 0 && !fix) placeFigure(i);
   else figures.forEach(returnHome);
   // An earlier ended step shows its still (if it has one); anything else shows the live view.
   if (showsStill(state)) showStill(i);
   else hideStill();
-  const s = shownStep();
+  const part = fix ? "fix" : "attack";
   for (const pill of parts.pills) {
-    if (s && pill.dataset["stagePill"] === s.mode) pill.setAttribute("aria-current", "step");
+    if (pill.dataset["stagePill"] === part) pill.setAttribute("aria-current", "step");
     else pill.removeAttribute("aria-current");
   }
-  // The compact "which of three" the bar shows where the pills are hidden (phones); the pills carry it elsewhere.
+  // The compact part the bar shows where the pills are hidden (phones); the pills carry it elsewhere.
   const pos = parts.root.querySelector<HTMLElement>("[data-stage-modepos]");
-  if (pos) {
-    const at = s ? parts.pills.findIndex((p) => p.dataset["stagePill"] === s.mode) : -1;
-    const name = at >= 0 ? (parts.pills[at]?.querySelector(".stage-pill-name")?.textContent ?? "") : "";
-    pos.textContent = at >= 0 ? `${name} · ${at + 1}/${parts.pills.length}` : "";
-  }
+  if (pos) pos.textContent = fix ? "Fix" : `Attack · ${i + 1}/${total()}`;
   showControls();
+}
+
+/** The fix slide opens its diff at the first changed line (a little above it), not at the file's top. */
+function scrollToChange(code: HTMLElement): void {
+  const box = code.querySelector<HTMLElement>(".stage-fix-scroll");
+  const first = box?.querySelector<HTMLElement>(".diff-line.del, .diff-line.add");
+  if (!box || !first) return;
+  requestAnimationFrame(() => {
+    const top = first.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    box.scrollTop = Math.max(0, top - 3 * first.getBoundingClientRect().height);
+  });
 }
 
 function speak(): void {
   if (!parts || !isOpen) return;
+  if (onClosing(state)) {
+    parts.live.textContent = `Step ${total()} of ${total()}. The fix. ${parts.fixNarration.querySelector(".guide-caption")?.textContent ?? ""}`;
+    return;
+  }
   const s = steps[state.index];
   const asItWas = showsStill(state) && hasStill(state.index) ? " Shown as it was at the end of that step." : "";
-  parts.live.textContent = s ? `Step ${state.index + 1} of ${steps.length}. ${s.section !== "" ? `${s.section}. ` : ""}${s.caption}${asItWas}` : `${steps.length} steps. Press Next to start.`;
+  parts.live.textContent = s ? `Step ${state.index + 1} of ${total()}. ${s.section !== "" ? `${s.section}. ` : ""}${s.caption}${asItWas}` : `${steps.length} steps, then the fix. Press Next to start.`;
 }
 
 // ---- performing one step --------------------------------------------------------------------------
@@ -351,7 +389,7 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
   // A replay (and reduced motion) runs at the reduced pace: the pointer jumps and the text appears at once.
   const reduced = reducedMotion() || replay;
   const pace = pauses(reduced);
-  const human = i === copyFigureIndex;
+  const human = s.figure === copyFigureIndex;
   // A step with nothing to click (the victim bot) shows no pointer.
   if (stagePlan(s.where, s.submit !== undefined).length === 0) hidePointer();
   const fail = (text: string): boolean => {
@@ -618,13 +656,17 @@ function cannotOpen(why: string): void {
 
 function open(): void {
   if (!parts || isOpen || !document.documentElement.hasAttribute("data-projector")) return;
-  figures = [...parts.deck.querySelectorAll<HTMLElement>("figure.cmd")];
+  // The deck has every Demo fence; the stage's steps are the attack's, each with its own figure.
+  const all = [...parts.deck.querySelectorAll<HTMLElement>("figure.cmd")];
   if (steps.length === 0) return cannotOpen("The guided presentation can't start: this demo has no steps.");
-  if (figures.length !== steps.length) return cannotOpen("The guided presentation can't start: the page's commands don't match its steps. Reload the page.");
+  if (all.length !== Number(parts.root.dataset["fences"]) || steps.some((s) => !all[s.figure])) {
+    return cannotOpen("The guided presentation can't start: the page's commands don't match its steps. Reload the page.");
+  }
+  figures = steps.map((s) => all[s.figure]!);
   if (parts.startStatus) parts.startStatus.textContent = "";
   session += 1;
   isOpen = true;
-  state = initialState(steps.length);
+  state = initialState(steps.length, true);
   failures.clear();
   clearStills();
   turn += 1;
@@ -635,8 +677,8 @@ function open(): void {
   parts.deck.hidden = true;
   parts.root.hidden = false;
   parts.start.setAttribute("aria-expanded", "true");
-  const first = shownStep();
-  if (first) applyView(viewFor(first.where));
+  const first = shownView();
+  if (first) applyView(first);
   show();
   speak();
   parts.next.focus({ preventScroll: true });
@@ -677,11 +719,13 @@ function readSteps(root: HTMLElement): StepData[] {
   for (const li of root.querySelectorAll<HTMLLIElement>("li[data-guide-step]")) {
     const where = li.dataset["where"] ?? "";
     const mode = li.dataset["mode"];
-    if (!WHERES.includes(where) || !isMode(mode)) return [];
+    const figure = li.dataset["figure"] ?? "";
+    if (!WHERES.includes(where) || !isMode(mode) || !/^\d+$/.test(figure)) return [];
     const label = li.querySelector<HTMLElement>(".guide-perspective");
     if (label) label.textContent = perspectiveLabel(where as GuideWhere);
     out.push({
       li,
+      figure: Number(figure),
       where: where as GuideWhere,
       mode,
       section: li.querySelector(".guide-section")?.textContent ?? "",
@@ -715,8 +759,9 @@ function initFit(root: HTMLElement): void {
       return;
     }
     const shown = narration.querySelector<HTMLElement>("li[data-guide-step]:not([hidden])");
+    const fix = narration.querySelector<HTMLElement>("[data-guide-fix]:not([hidden])");
     const now = [
-      shown?.dataset["n"] ?? "intro",
+      shown?.dataset["n"] ?? (fix ? "fix" : "intro"),
       shown?.querySelector("[data-guide-slot]")?.childElementCount ?? 0,
       shown?.querySelector("[data-guide-state]")?.textContent?.length ?? 0,
       narration.clientWidth,
@@ -790,13 +835,15 @@ export function initGuide(): void {
   const exit = q<HTMLButtonElement>("button[data-guide-exit]");
   const more = q<HTMLButtonElement>("button[data-stage-menu]");
   const menu = q<HTMLElement>("#stage-menu");
-  if (!root || !start || !deck || !intro || !count || !live || !nextB || !backB || !replayB || !exit || !more || !menu) return;
+  const fixNarration = q<HTMLElement>("[data-guide-fix]");
+  const fixCode = q<HTMLElement>("[data-stage-fix-code]");
+  if (!root || !start || !deck || !intro || !count || !live || !nextB || !backB || !replayB || !exit || !more || !menu || !fixNarration || !fixCode) return;
   const pills = [...root.querySelectorAll<HTMLElement>("[data-stage-pill]")];
-  parts = { root, start, startStatus, deck, intro, count, live, next: nextB, back: backB, replay: replayB, exit, more, menu, pills };
+  parts = { root, start, startStatus, deck, intro, count, live, next: nextB, back: backB, replay: replayB, exit, more, menu, pills, fixNarration, fixCode };
   steps = readSteps(root);
   // A step's text is its figure's code, as Copy and Send read it.
   const figs = [...deck.querySelectorAll<HTMLElement>("figure.cmd")];
-  steps.forEach((s, i) => (s.text = (figs[i]?.querySelector("code")?.textContent ?? "").replace(/\n+$/, "")));
+  steps.forEach((s) => (s.text = (figs[s.figure]?.querySelector("code")?.textContent ?? "").replace(/\n+$/, "")));
   const copyAt = deck.dataset["copyFigure"];
   copyFigureIndex = copyAt !== undefined && /^\d+$/.test(copyAt) ? Number(copyAt) : -1;
 

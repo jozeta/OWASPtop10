@@ -6,7 +6,7 @@ title: One common password against every staff account
 target: intranet
 entry: sso/login
 modes: vulnerable, naive, fixed
-order: 30
+order: 20
 cwe: CWE-307
 severity: 4
 severity_reason: One common password opens several staff accounts

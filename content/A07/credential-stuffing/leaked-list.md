@@ -6,7 +6,7 @@ title: Replaying a leaked password list against the customer portal
 target: portal
 entry: login
 modes: vulnerable, naive, fixed
-order: 20
+order: 30
 cwe: CWE-307
 severity: 4
 severity_reason: Leaked passwords open many customer accounts at once

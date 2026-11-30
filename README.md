@@ -634,8 +634,8 @@ lesson's Naive fix is a plausible control that a second payload walks around.
 | # | Lesson | Where | What it shows |
 | --- | --- | --- | --- |
 | 1 | Guessing a staff password with hydra (`brute-force-hydra`) | intranet, Sign in | Nothing limits wrong guesses, so `hydra` walks a list; the naive limit takes the client address from `X-Forwarded-For`, which the client writes. |
-| 2 | Replaying a leaked password list against the portal (`credential-stuffing`) | portal, Sign in | A list of pairs leaked by another site signs in every customer who reused a password; the naive form token is handed to anyone who loads the form. |
-| 3 | One common password against every staff account (`password-spraying`) | intranet, Sign in | One guess per account never trips a per-account lock; the fix limits per source too. |
+| 2 | One common password against every staff account (`password-spraying`) | intranet, Sign in | One guess per account never trips a per-account lock; the fix limits per source too. |
+| 3 | Replaying a leaked password list against the portal (`credential-stuffing`) | portal, Sign in | A list of pairs leaked by another site signs in every customer who reused a password; the naive form token is handed to anyone who loads the form. |
 | 4 | Error messages that tell who has an account (`user-enum-messages`) | portal, Sign in and Forgot password | Different messages sort names into customers and strangers; the naive fix fixes the sign-in and leaves the reset form. |
 | 5 | Response times that tell who has an account (`user-enum-timing`) | portal, Sign in | A real customer's wrong password is slower; a random delay averages out over ten requests. |
 | 6 | The attacker picks Henrik's session id (`session-fixation`) | intranet, Sign in | The sign-in keeps the id it was given; naive's strict mode still takes an id the intranet issued to the attacker. |

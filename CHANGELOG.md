@@ -4,6 +4,15 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **The A01 lessons, shorter and on screen.** Every A01 step has a `guide-<n>-why`, and the A01 sign-ins on the
+  attacker box are one `portal-login.py` line. The seed fixes every invoice's UUID and gives Anna a second open
+  invoice (`NV-2021-0205`). idor-uuid-leak, missing-function-check and path-traversal-filter run in the Victim
+  pane alone: Erik's seeded UUID, `menu.js` and the export, the refusal pages, and a new runbook, Guest Wi-Fi, whose
+  link shows the double encoding (`%2520`). horizontal-password and mass-assignment land with a sign-in in the
+  Victim pane; vertical-admin-api shows `portal.js` there and needs no reset between parts; forced-browsing keeps
+  only `ffuf` in the terminal. In csrf-token-unchecked Anna reads Erik's invoices on her own Shared with you page,
+  and the victim bot is Erik on Naive; csrf-get and open-redirect keep one victim-bot run each, and csrf-auto-post
+  states its reset once. Naive refuses the plain attack on screen before each bypass.
 - **The stage: one attack, then the fix.** The guided presentation now plays only the Demo's Vulnerable part,
   every step in order, then one closing fix slide: under `THE FIX`, the lesson's Fix step in short (its first
   paragraph and its first list of points, inline code kept) on the left, and the real vulnerable → fixed diff, the

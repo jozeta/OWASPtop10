@@ -115,19 +115,19 @@ test("naive: a foreign Referer is refused, the row is unchanged", { timeout: 90_
 });
 
 test("naive: the no-referrer page changes it", { timeout: 90_000 }, async () => {
+  // A request with no Referer header at all, as the no-referrer decoy's <img> sends it (the browser
+  // spec's Naive row opens that decoy in Chromium; the lesson keeps one victim-bot run, Vulnerable's).
   const cur = await cursor();
-  await botRun("naive", 1);
-  assert.equal(await eriks(), ATTACKER_EMAIL);
-  await eventAfter(cur, "naive", "note", (d) => d === "referer: none → allowed");
-  await eventAfter(cur, "naive", "sql", updatedForErik);
-
-  // By hand, with no Referer header at all: the same answer.
-  await resetA01Portal();
   const cookie = await erik("naive");
   const r = await get(`${base("naive")}${ATTACK_PATH}`, { cookie });
   assert.equal(r.status, 303, r.text);
   assert.equal(await eriks(), ATTACKER_EMAIL);
+  await eventAfter(cur, "naive", "note", (d) => d === "referer: none → allowed");
+  await eventAfter(cur, "naive", "sql", updatedForErik);
   await assertAccountShows("naive", cookie, ATTACKER_EMAIL);
+  // The quiet decoy's <img> really asks for no Referer.
+  const decoy = await fetch(`${ORIGINS.collector}/csrf/einvoice-quiet/naive`, { signal: AbortSignal.timeout(10_000) });
+  assert.match(await decoy.text(), /<img[^>]*referrerpolicy="no-referrer"/);
 });
 
 test("fixed: GET changes nothing, a POST without the token or from another origin is refused, the portal's own form works", { timeout: 90_000 }, async () => {
@@ -245,7 +245,8 @@ test("the lesson's fences: the decoy is one <img>, and the attacker pages are th
   assert.doesNotMatch(shown.stdout, /\{\{portal\}\}/);
   assert.equal(shown.stdout.trim().split("\n").length, 5, "the whole <img> and nothing else");
   assert.deepEqual(await demoFences(LESSON, "attacker-web"), ["csrf/einvoice", "csrf/einvoice", "csrf/einvoice-quiet", "csrf/einvoice"]);
-  assert.deepEqual(await demoFences(LESSON, "victim-bot"), ["erik-opens-attacker-page csrf/einvoice", "erik-opens-attacker-page csrf/einvoice-quiet"]);
-  assert.deepEqual(await demoFences(LESSON, "victim"), ["erik.lund", "lingonberry-2021"]);
+  assert.deepEqual(await demoFences(LESSON, "victim-bot"), ["erik-opens-attacker-page csrf/einvoice"], "one bot run, Vulnerable's");
+  // Erik signs in in each part: the reset before Naive and Fixed signs everyone out.
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["erik.lund", "lingonberry-2021", "erik.lund", "lingonberry-2021", "erik.lund", "lingonberry-2021"]);
   assert.deepEqual(await demoFences(LESSON, "victim-link"), ["account", "account", "account", "account", `account/einvoice?email=${ATTACKER_EMAIL}`]);
 });

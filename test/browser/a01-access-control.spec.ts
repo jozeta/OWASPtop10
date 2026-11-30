@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ORIGINS, demoFences, inAttacker, portalSql, resetA01Portal } from "../stack/helpers.ts";
+import { A01_PORTAL_SEED, ORIGINS, demoFences, inAttacker, resetA01Portal } from "../stack/helpers.ts";
 import { play } from "./victim-cases.ts";
 import type { Step, TerminalCase } from "./victim-cases.ts";
 
@@ -12,27 +12,21 @@ type A01Case = TerminalCase;
 /** Signs in on the portal's login page as Anna, the attacker of the A01 lessons; she lands on My invoices. */
 const ANNA: Step = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, anna\.berg/ } };
 
-/** In idor-uuid-leak a sign-in lands on the Overview, whose widget lists Anna's one open invoice. */
-const ANNA_OVERVIEW: Step = { ...ANNA, shows: { selector: "ul.open-invoices", text: /NV-2021-0192/ } };
-/**
- * In a case's steps and landing, replaced with Erik's open invoice's UUID. The seed generates it, so
- * each test reads it from the database itself, after the reset beforeEach does, not at module load.
- */
-const ERIKS_UUID = "ERIKS-UUID";
-const eriksUuid = async () => (await portalSql("SELECT public_id FROM invoices WHERE number = 'NV-2021-0187'")).trim();
-/** The case with ERIKS_UUID replaced in its steps' paths and texts and in its landing. */
-function withUuid(c: A01Case, uuid: string): A01Case {
-  const re = (r: RegExp) => new RegExp(r.source.replaceAll(ERIKS_UUID, uuid), r.flags);
-  const steps = c.steps.map((s) => ({ ...s, ...(s.goto ? { goto: s.goto.replaceAll(ERIKS_UUID, uuid) } : {}), ...(s.shows ? { shows: { ...s.shows, text: re(s.shows.text) } } : {}) }) as Step);
-  return { ...c, steps, landing: { ...c.landing, text: re(c.landing.text) } };
-}
+/** In idor-uuid-leak a sign-in lands on the Overview, whose widget lists Anna's two open invoices. */
+const ANNA_OVERVIEW: Step = { ...ANNA, shows: { selector: "ul.open-invoices", text: /NV-2021-0192[\s\S]*NV-2021-0205/ } };
+/** Erik's open invoice's UUID: fixed in the seed, and named in the lesson. */
+const ERIKS_UUID = A01_PORTAL_SEED.publicIds["NV-2021-0187"]!;
+/** The answer of `api/invoices`: a row of Erik's, or only Anna's (customer 3). */
+const LISTS_ERIK: Step["shows"] & object = { selector: "body", text: /"customer_id":2/ };
+const ANNAS_ONLY: Step["shows"] & object = { selector: "body", text: /^(?![\s\S]*"customer_id":[0-24-9])[\s\S]*"customer_id":3/ };
 
 /**
- * horizontal-password's fences: [0] Anna's jar sign-in, [2] the change through the hidden field,
- * [5] the naive sign-in, [6] the change without the current password (refused), [7] the change with
- * Anna's current password (to taken-over-2).
+ * horizontal-password's attacker fences of one mode, in page order: Vulnerable signs in, shows the
+ * hidden field and changes Erik's password; Naive signs in, is refused without the current password,
+ * then changes Erik's with Anna's; Fixed signs in and changes Anna's own.
  */
-const HORIZONTAL = await demoFences("A01/privilege-escalation/horizontal.md");
+const HORIZONTAL_ALL = await demoFences("A01/privilege-escalation/horizontal.md");
+const HORIZONTAL = (mode: string) => HORIZONTAL_ALL.filter((f) => f.includes(`horizontal-password/${mode}`));
 const PASSWORD_PAGE: Step = { goto: "account/password", shows: { selector: "h1", text: /Change password/ } };
 /** Erik signs in in the frame with the password Anna set (a new sign-in replaces her session cookie). */
 const ERIK_WITH = (secret: string, shows: Step["shows"] & object): Step[] => [
@@ -41,18 +35,20 @@ const ERIK_WITH = (secret: string, shows: Step["shows"] & object): Step[] => [
 ];
 const ERIK_IN: Step["shows"] & object = { selector: "h1", text: /Welcome back, erik\.lund/ };
 const REFUSED: Step["shows"] & object = { selector: "p.alert", text: /Invalid username or password/ };
-const PASSWORD_CHANGED = /^Your password has been changed\.$/m;
+const PASSWORD_CHANGED = /^Your password has been changed$/m;
 
 /**
- * vertical-admin-api's fences: [0] Anna's jar sign-in, [2] the admin API on Vulnerable, [4] the naive
- * sign-in, [6] the `api/Admin/` bypass, [7] the fixed sign-in, [8] and [9] the two requests on Fixed.
+ * vertical-admin-api's attacker fences of one mode, in page order: Vulnerable signs in and pays
+ * NV-2021-0192; Naive signs in, is refused on `api/admin/` and pays NV-2021-0205 on `api/Admin/`; Fixed
+ * signs in and sends both spellings for NV-2021-0205.
  */
-const VERTICAL = await demoFences("A01/privilege-escalation/vertical.md");
-/** Anna's invoice row's status badge on My invoices. */
-const ANNAS_BADGE = (text: RegExp): Step["shows"] & object => ({ selector: 'tr:has-text("NV-2021-0192") .badge', text });
+const VERTICAL_ALL = await demoFences("A01/privilege-escalation/vertical.md");
+const VERTICAL = (mode: string) => VERTICAL_ALL.filter((f) => f.includes(`vertical-admin-api/${mode}`));
+/** An invoice row's status badge on Anna's My invoices. */
+const ANNAS_BADGE = (text: RegExp, number = "NV-2021-0192"): Step["shows"] & object => ({ selector: `tr:has-text("${number}") .badge`, text });
 /** In a case's attacker lines and trace lines, replaced with a value unique to each test (the trace history is never cleared). */
 const RUN = "RUN-MARKER";
-const MARKED_PAID =/^\{"number":"NV-2021-0192","status":"paid"\}$/m;
+const MARKED_PAID = (number: string) => new RegExp(`^\\{"number":"${number}","status":"paid"\\}$`, "m");
 
 /** missing-function-check: the export's five rows (its last is Lars), and the refusal page. */
 const EXPORT_TABLE: Step["shows"] & object = { selector: "table.export tbody", text: /lars\.holm@nordvik\.example/ };
@@ -65,11 +61,12 @@ const ERIK_IN_REPORT: Step["shows"] & object = { selector: "body", text: /erik\.
 const NOT_FOUND: Step["shows"] & object = { selector: "h1", text: /Page not found/ };
 
 /**
- * mass-assignment's fences: [0] Anna's jar sign-in, [1] the update with `role`, [5] the naive sign-in,
- * [7] the update with `ROLE`, [10] the fixed sign-in, [11] and [12] both updates on Fixed. The session
- * keeps its role, so the frame signs Anna in after the attacker's update and that sign-in reads it.
+ * mass-assignment's attacker fences of one mode: Vulnerable signs in and sends `role`; Naive signs in,
+ * is refused on `role` and sends `ROLE`; Fixed signs in and is refused on both. The session keeps its
+ * role, so the frame signs Anna in after the attacker's update and that sign-in reads it.
  */
-const MASS = await demoFences("A01/mass-assignment/role-in-profile.md");
+const MASS_ALL = await demoFences("A01/mass-assignment/role-in-profile.md");
+const MASS = (mode: string) => MASS_ALL.filter((f) => f.includes(`mass-assignment/${mode}`));
 const SAVED = /^\{"ok":true\}$/m;
 const ANNA_IN_OFFICE: Step = { ...ANNA, shows: { selector: ".greeting", text: /Welcome back, anna\.berg/ } };
 /** Anna's row in the back office's customer list, with the admin badge. */
@@ -86,9 +83,11 @@ const NO_DOCUMENT: Step["shows"] & object = { selector: "p.alert", text: /We cou
 
 /**
  * path-traversal-filter: the Demo step's victim links, in page order: [0] the VPN runbook, [1] the
- * plain ../, [2] the four dots, [3] the double encoding (Naive), [4] and [5] the two bypasses under Fixed.
+ * plain ../, [2] the four dots; Naive's [3] four dots (refused), [4] the list, [5] Guest Wi-Fi's own
+ * link, [6] the double encoding; [7] and [8] the two bypasses under Fixed.
  */
 const VPN: Step["shows"] & object = { selector: "pre.document", text: /VPN setup/ };
+const GUEST_WIFI: Step["shows"] & object = { selector: "pre.document", text: /NORDVIK-GUEST/ };
 const NO_RUNBOOK: Step["shows"] & object = { selector: "p.alert", text: /We couldn't find that runbook\./ };
 
 /**
@@ -114,19 +113,19 @@ const ATTACKERS_IBAN = /^Refunds go to SE00 9999 8888 7777 6666 5555\.$/;
 const ERIKS_IBAN = /^Refunds go to SE00 1111 2222 3333 4444 5555\.$/;
 
 /**
- * csrf-token-unchecked: the Demo step's attacker pages, in page order: [0] the decoy with the copied
- * token (Vulnerable), [1] it and [2] the decoy without the field (Naive), [3] and [4] the two under
- * Fixed. Then Anna signs in in the frame (a new sign-in replaces Erik's cookie) and opens Shared with
- * you; `afterwards` runs the lesson's jar fences for the same mode: [1]/[2] Vulnerable, [4]/[5] Naive.
+ * csrf-token-unchecked: Vulnerable opens the Demo's one attacker page, [0] the decoy with the copied
+ * token, with Erik signed in in the frame; then Anna signs in (a new sign-in replaces Erik's cookie) and
+ * opens Shared with you. On Naive (and in the lesson's one line on Fixed) Anna is in the frame and the
+ * victim bot is Erik: [0] the decoy with the copied token, [1] the one without the field.
  */
-const SHARING_FENCES = await demoFences("A01/csrf/unchecked-token.md");
 const PEOPLE = 'section[aria-label="Sharing"] p';
 const SHARING_TO = (who: RegExp): Step => ({ goto: "account/sharing", shows: { selector: PEOPLE, text: who } });
 const WITH_ANNA = /^People who can see your invoices: anna\.berg\.$/;
 const WITH_NOBODY = /^People who can see your invoices: nobody\.$/;
 const ANNA_SHARED: Step[] = [{ goto: "login", shows: { selector: "h1", text: /Sign in/ } }, ANNA, { goto: "shared", shows: { selector: "h1", text: /^Shared with you$/ } }];
+const SHARED_EMPTY: Step = { goto: "shared", shows: { selector: "main p.muted", text: /^Nobody shares their invoices with you yet\.$/ } };
 const ERIKS_SHARED = /^Erik Lund shares 3 invoices with you$/;
-const ERIKS_NUMBERS = /^NV-2021-0187\nNV-2021-0144\nNV-2021-0101$/m;
+const ERIKS_NUMBERS: Step["shows"] & object = { selector: "main", text: /NV-2021-0187[\s\S]*NV-2021-0144[\s\S]*NV-2021-0101/ };
 
 /**
  * open-redirect: the Demo step's victim links, in page order: [0] the email link (Vulnerable), [1] it
@@ -172,21 +171,26 @@ const CASES: A01Case[] = [
     variant: "idor-uuid-leak",
     target: "portal",
     mode: "vulnerable",
-    steps: [ANNA_OVERVIEW, { goto: `invoice/${ERIKS_UUID}`, shows: { selector: "main", text: /Erik Lund/ } }],
+    steps: [ANNA_OVERVIEW, { goto: "api/invoices?status=open", plain: true, shows: LISTS_ERIK }, { goto: `invoice/${ERIKS_UUID}`, shows: { selector: "main", text: /Erik Lund/ } }],
     landing: { selector: "main", text: /Billed to Erik Lund, Uppsala/ },
   },
   {
     variant: "idor-uuid-leak",
     target: "portal",
     mode: "naive",
-    steps: [ANNA_OVERVIEW, { goto: "api/invoices?status=open&customer=2", plain: true, shows: { selector: "body", text: /"customer_id":2/ } }],
-    landing: { selector: "body", text: new RegExp(`"public_id":"${ERIKS_UUID}"`) },
+    steps: [
+      ANNA_OVERVIEW,
+      { goto: "api/invoices?status=open", plain: true, shows: ANNAS_ONLY },
+      { goto: "api/invoices?status=open&customer=2", plain: true, shows: { selector: "body", text: new RegExp(`"public_id":"${ERIKS_UUID}"`) } },
+      { goto: `invoice/${ERIKS_UUID}`, shows: { selector: "main", text: /Erik Lund/ } },
+    ],
+    landing: { selector: "main", text: /Billed to Erik Lund, Uppsala/ },
   },
   {
     variant: "idor-uuid-leak",
     target: "portal",
     mode: "fixed",
-    steps: [ANNA_OVERVIEW, { goto: `invoice/${ERIKS_UUID}`, shows: { selector: "main", text: /couldn't find/ } }],
+    steps: [ANNA_OVERVIEW, { goto: "api/invoices?status=open&customer=2", plain: true, shows: ANNAS_ONLY }, { goto: `invoice/${ERIKS_UUID}`, shows: { selector: "main", text: /couldn't find/ } }],
     landing: { selector: "main", text: /couldn't find/ },
     absent: ["text=Erik Lund"],
   },
@@ -194,25 +198,26 @@ const CASES: A01Case[] = [
     variant: "horizontal-password",
     target: "portal",
     mode: "vulnerable",
-    attacker: { run: [HORIZONTAL[0]!, HORIZONTAL[2]!], prints: PASSWORD_CHANGED },
-    steps: [ANNA, PASSWORD_PAGE, ...ERIK_WITH("taken-over-1", ERIK_IN)],
+    attacker: { run: HORIZONTAL("vulnerable"), prints: PASSWORD_CHANGED },
+    steps: [ANNA, PASSWORD_PAGE, ...ERIK_WITH("taken-over-vulnerable", ERIK_IN)],
     landing: ERIK_IN,
   },
   {
     variant: "horizontal-password",
     target: "portal",
     mode: "naive",
-    attacker: { run: [HORIZONTAL[5]!, HORIZONTAL[7]!], prints: PASSWORD_CHANGED },
-    steps: [ANNA, PASSWORD_PAGE, ...ERIK_WITH("taken-over-2", ERIK_IN)],
+    // The Victim pane is on Naive's sign-in page: Erik signs in there with the password Anna set.
+    attacker: { run: HORIZONTAL("naive"), prints: /^Enter your current password\nYour password has been changed$/m },
+    steps: [{ fill: { customer: "erik.lund", secret: "taken-over-naive" }, submit: "button[type=submit]", shows: ERIK_IN }],
     landing: ERIK_IN,
   },
   {
     variant: "horizontal-password",
     target: "portal",
     mode: "fixed",
-    // The naive fences against Fixed: the change goes to Anna's own account, so she signs in with taken-over-2.
-    attacker: { run: [HORIZONTAL[5]!, HORIZONTAL[7]!].map((f) => f.replaceAll("/naive/", "/fixed/")), prints: PASSWORD_CHANGED },
-    steps: [{ ...ANNA, fill: { customer: "anna.berg", secret: "taken-over-2" } }, PASSWORD_PAGE, ...ERIK_WITH("taken-over-2", REFUSED)],
+    // The bypass changes Anna's own password; Erik's sign-in with it is refused, and Anna's works.
+    attacker: { run: HORIZONTAL("fixed"), prints: PASSWORD_CHANGED },
+    steps: [{ ...ANNA, fill: { customer: "anna.berg", secret: "taken-over-fixed" } }, PASSWORD_PAGE, ...ERIK_WITH("taken-over-fixed", REFUSED)],
     landing: REFUSED,
     absent: ["text=Welcome back, erik.lund"],
     trace: [/WHERE id = \$1/],
@@ -221,17 +226,19 @@ const CASES: A01Case[] = [
     variant: "vertical-admin-api",
     target: "portal",
     mode: "vulnerable",
-    attacker: { run: [VERTICAL[0]!, VERTICAL[2]!], prints: MARKED_PAID },
-    steps: [ANNA, { goto: "invoices", shows: ANNAS_BADGE(/paid/) }],
+    // As the lesson goes: Anna's sign-in, portal.js in the pane, then the attacker's call, then My invoices.
+    attacker: { run: VERTICAL("vulnerable"), prints: MARKED_PAID("NV-2021-0192") },
+    steps: [ANNA, { goto: "portal.js", plain: true, shows: { selector: "body", text: /markPaid: \(n\) => `api\/admin\/invoices\/\$\{n\}\/paid`/ } }, { goto: "invoices", shows: ANNAS_BADGE(/paid/) }],
     landing: ANNAS_BADGE(/paid/),
   },
   {
     variant: "vertical-admin-api",
     target: "portal",
     mode: "naive",
-    attacker: { run: [VERTICAL[4]!, VERTICAL[6]!], prints: MARKED_PAID },
-    steps: [ANNA, { goto: "invoices", shows: ANNAS_BADGE(/paid/) }],
-    landing: ANNAS_BADGE(/paid/),
+    // The plain request is refused, the upper-case one pays Anna's second invoice; her sign-in lands on it.
+    attacker: { run: VERTICAL("naive"), prints: /^\{"error":"Admins only\."\}\n\{"number":"NV-2021-0205","status":"paid"\}$/m },
+    steps: [{ ...ANNA, shows: ANNAS_BADGE(/paid/, "NV-2021-0205") }],
+    landing: ANNAS_BADGE(/paid/, "NV-2021-0205"),
   },
   {
     variant: "vertical-admin-api",
@@ -239,10 +246,10 @@ const CASES: A01Case[] = [
     mode: "fixed",
     // The lesson's Fixed fences (after the reset beforeEach does): the `api/Admin/` request meets the
     // route's own role check. The marker in the query tells this test's trace note from earlier ones.
-    attacker: { run: [VERTICAL[7]!, VERTICAL[8]!, `${VERTICAL[9]!}?run=${RUN}`], prints: /^\{"error":"Admins only\."\}\n\{"error":"Admins only\."\}$/m },
-    steps: [ANNA, { goto: "invoices", shows: ANNAS_BADGE(/open/) }],
-    landing: ANNAS_BADGE(/open/),
-    trace: [new RegExp(`role check: POST /api/Admin/invoices/NV-2021-0192/paid\\?run=${RUN}: anna\\.berg is a customer → refused`)],
+    attacker: { run: VERTICAL("fixed").map((f, i) => (i === 2 ? `${f}?run=${RUN}` : f)), prints: /^\{"error":"Admins only\."\}\n\{"error":"Admins only\."\}$/m },
+    steps: [{ ...ANNA, shows: ANNAS_BADGE(/open/, "NV-2021-0205") }],
+    landing: ANNAS_BADGE(/open/, "NV-2021-0205"),
+    trace: [new RegExp(`role check: POST /api/Admin/invoices/NV-2021-0205/paid\\?run=${RUN}: anna\\.berg is a customer → refused`)],
   },
   {
     variant: "vertical-admin-api",
@@ -260,21 +267,24 @@ const CASES: A01Case[] = [
     variant: "missing-function-check",
     target: "portal",
     mode: "vulnerable",
-    steps: [ANNA, { goto: "admin/customers/export", shows: EXPORT_TABLE }],
+    // The lesson's Victim links (all in the pane): [0] menu.js, [1] the export.
+    steps: [ANNA, { goto: "menu.js", plain: true, shows: { selector: "body", text: /href: "admin\/customers\/export", label: "Export customers", roles: \["admin"\]/ } }, { openLink: 1, shows: EXPORT_TABLE }],
     landing: { selector: "table.export", text: /erik\.lund@nordvik\.example/ },
   },
   {
     variant: "missing-function-check",
     target: "portal",
     mode: "naive",
-    steps: [ANNA, { goto: "admin/customers/export", shows: NO_ACCESS }, { goto: `admin/customers/export?key=${EXPORT_KEY}`, shows: EXPORT_TABLE }],
+    // [2] the export (refused), [3] menu.js with the key, [4] the export with the key.
+    steps: [ANNA, { openLink: 2, shows: NO_ACCESS }, { goto: "menu.js", plain: true, shows: { selector: "body", text: new RegExp(`admin/customers/export\\?key=${EXPORT_KEY}`) } }, { openLink: 4, shows: EXPORT_TABLE }],
     landing: { selector: "table.export", text: /erik\.lund@nordvik\.example/ },
   },
   {
     variant: "missing-function-check",
     target: "portal",
     mode: "fixed",
-    steps: [ANNA, { goto: "admin/customers/export", shows: NO_ACCESS }, { goto: `admin/customers/export?key=${EXPORT_KEY}`, shows: NO_ACCESS }],
+    // [5] the export, [6] with the key, [7] the CSV: the refusal page each time (My invoices between, so each check sees a new page).
+    steps: [ANNA, { openLink: 5, shows: NO_ACCESS }, { goto: "invoices", shows: { selector: "h1", text: /Welcome back/ } }, { openLink: 6, shows: NO_ACCESS }, { goto: "invoices", shows: { selector: "h1", text: /Welcome back/ } }, { openLink: 7, shows: NO_ACCESS }],
     landing: NO_ACCESS,
     absent: ["text=erik.lund@nordvik.example", 'nav a:has-text("Export customers")'],
   },
@@ -304,21 +314,24 @@ const CASES: A01Case[] = [
     variant: "forced-browsing",
     target: "portal",
     mode: "vulnerable",
-    steps: [{ goto: "reports/", shows: { selector: "h1", text: /Index of \/reports\// } }, { goto: REPORT, plain: true, shows: ERIK_IN_REPORT }],
+    // The lesson's Victim links: [0] the folder, [1] the report (plain text, so opened by address).
+    steps: [{ openLink: 0, shows: { selector: "h1", text: /Index of \/reports\// } }, { goto: REPORT, plain: true, shows: ERIK_IN_REPORT }],
     landing: ERIK_IN_REPORT,
   },
   {
     variant: "forced-browsing",
     target: "portal",
     mode: "naive",
-    steps: [{ goto: "reports/", shows: NOT_FOUND }, { goto: REPORT, plain: true, shows: ERIK_IN_REPORT }],
+    // [2] the folder: Page not found; [3] the report.
+    steps: [{ openLink: 2, shows: NOT_FOUND }, { goto: REPORT, plain: true, shows: ERIK_IN_REPORT }],
     landing: ERIK_IN_REPORT,
   },
   {
     variant: "forced-browsing",
     target: "portal",
     mode: "fixed",
-    steps: [ANNA, { goto: "reports/", shows: NOT_FOUND }, { goto: REPORT, shows: NOT_FOUND }],
+    // [4] the report's address, as the lesson opens it (no sign-in), then the same signed in as Anna.
+    steps: [{ openLink: 4, shows: NOT_FOUND }, { goto: "login", shows: { selector: "h1", text: /Sign in/ } }, ANNA, { goto: "reports/", shows: NOT_FOUND }, { goto: REPORT, shows: NOT_FOUND }],
     landing: NOT_FOUND,
     absent: ["text=erik.lund@nordvik.example"],
   },
@@ -326,7 +339,7 @@ const CASES: A01Case[] = [
     variant: "mass-assignment",
     target: "portal",
     mode: "vulnerable",
-    attacker: { run: [MASS[0]!, MASS[1]!], prints: SAVED },
+    attacker: { run: MASS("vulnerable"), prints: SAVED },
     steps: [ANNA_IN_OFFICE],
     landing: ANNA_ADMIN,
   },
@@ -334,7 +347,7 @@ const CASES: A01Case[] = [
     variant: "mass-assignment",
     target: "portal",
     mode: "naive",
-    attacker: { run: [MASS[5]!, MASS[7]!], prints: SAVED },
+    attacker: { run: MASS("naive"), prints: /^\{"error":"You can't change your role\."\}\n\{"ok":true\}$/m },
     steps: [ANNA_IN_OFFICE],
     landing: ANNA_ADMIN,
   },
@@ -342,7 +355,7 @@ const CASES: A01Case[] = [
     variant: "mass-assignment",
     target: "portal",
     mode: "fixed",
-    attacker: { run: [MASS[10]!, MASS[11]!, MASS[12]!], prints: /^\{"error":"Unexpected field: role\."\}\n\{"error":"Unexpected field: ROLE\."\}$/m },
+    attacker: { run: MASS("fixed"), prints: /^\{"error":"Unexpected field: role\."\}\n\{"error":"Unexpected field: ROLE\."\}$/m },
     steps: [ANNA],
     landing: { selector: "h1", text: /Welcome back, anna\.berg/ },
     absent: [".greeting", 'nav[aria-label="Back office"]'],
@@ -405,15 +418,26 @@ const CASES: A01Case[] = [
     variant: "path-traversal-filter",
     target: "intranet",
     mode: "naive",
-    steps: [{ openLink: 2, shows: NO_RUNBOOK }, { openLink: 3, shows: PASSWD }],
+    steps: [{ openLink: 3, shows: NO_RUNBOOK }, { openLink: 4, shows: { selector: "ul.documents", text: /Guest Wi-Fi/ } }, { openLink: 5, shows: GUEST_WIFI }, { openLink: 6, shows: PASSWD }],
     landing: PASSWD,
+  },
+  {
+    variant: "path-traversal-filter",
+    target: "intranet",
+    mode: "naive",
+    name: "a click on Guest Wi-Fi shows the double-encoded name in the address bar",
+    steps: [
+      { goto: "it/runbooks", shows: { selector: "h1", text: /Runbooks/ } },
+      { submit: 'ul.documents a:has-text("Guest Wi-Fi")', address: `${ORIGINS.intranet}/v/path-traversal-filter/naive/it/runbooks?page=guest%2520wifi.md`, shows: GUEST_WIFI },
+    ],
+    landing: { selector: 'ul.documents a[aria-current="page"]', text: /Guest Wi-Fi/ },
   },
   {
     variant: "path-traversal-filter",
     target: "intranet",
     mode: "fixed",
     // A runbook between the two refusals, as in path-traversal's Fixed case.
-    steps: [{ openLink: 4, shows: NO_RUNBOOK }, { openLink: 0, shows: VPN }, { openLink: 5, shows: NO_RUNBOOK }],
+    steps: [{ openLink: 7, shows: NO_RUNBOOK }, { openLink: 0, shows: VPN }, { openLink: 8, shows: NO_RUNBOOK }],
     landing: NO_RUNBOOK,
     absent: ["pre.document", "text=root:x:"],
   },
@@ -498,25 +522,32 @@ const CASES: A01Case[] = [
     variant: "csrf-token-unchecked",
     target: "portal",
     mode: "vulnerable",
-    steps: [ERIK, SHARING_TO(WITH_NOBODY), DECOY(0), SHARING_TO(WITH_ANNA), ...ANNA_SHARED],
+    steps: [ERIK, SHARING_TO(WITH_NOBODY), DECOY(0), SHARING_TO(WITH_ANNA), ...ANNA_SHARED.slice(0, 2), { goto: "shared", shows: ERIKS_NUMBERS }],
     landing: { selector: "h2.owner", text: ERIKS_SHARED },
-    afterwards: { run: [SHARING_FENCES[1]!, SHARING_FENCES[2]!], prints: ERIKS_NUMBERS },
   },
   {
     variant: "csrf-token-unchecked",
     target: "portal",
     mode: "naive",
-    steps: [ERIK, DECOY(1), SHARING_TO(WITH_NOBODY), DECOY(2), SHARING_TO(WITH_ANNA), ...ANNA_SHARED],
+    // As the lesson goes: Anna in the frame, the bot (Erik) opens [0] the copied-token decoy (refused), then [1] the one without the field.
+    steps: [ANNA, { runVictim: 0 }, SHARED_EMPTY, { runVictim: 1 }, { goto: "shared?again", shows: ERIKS_NUMBERS }],
     landing: { selector: "h2.owner", text: ERIKS_SHARED },
-    afterwards: { run: [SHARING_FENCES[4]!, SHARING_FENCES[5]!], prints: ERIKS_NUMBERS },
   },
   {
     variant: "csrf-token-unchecked",
     target: "portal",
     mode: "fixed",
-    steps: [ERIK, DECOY(3), DECOY(4), SHARING_TO(WITH_NOBODY), ...ANNA_SHARED],
+    steps: [ANNA, { runVictim: 0 }, { runVictim: 1 }, SHARED_EMPTY],
     landing: { selector: "main p.muted", text: /^Nobody shares their invoices with you yet\.$/ },
     absent: ["h2.owner", "text=NV-2021-0101"],
+  },
+  {
+    variant: "csrf-token-unchecked",
+    target: "portal",
+    mode: "fixed",
+    name: "the decoys in the frame, with Erik signed in, change nothing",
+    steps: [ERIK, DECOY(0), { goto: "account/sharing?again", shows: { selector: PEOPLE, text: WITH_NOBODY } }],
+    landing: { selector: PEOPLE, text: WITH_NOBODY },
   },
   {
     variant: "csrf-token-unchecked",
@@ -588,13 +619,12 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
       await page.setViewportSize({ width, height });
       const mark = `m${Date.now()}x${width}`;
       const marked = (s: string) => s.replaceAll(RUN, mark);
-      const cc = c.variant === "idor-uuid-leak" ? withUuid(c, await eriksUuid()) : c;
       if (c.attacker) {
         const r = await inAttacker(c.attacker.run.map(marked));
         expect(r.code, r.stderr).toBe(0);
         expect(r.stdout).toMatch(c.attacker.prints);
       }
-      await play(page, { ...cc, ...(c.trace ? { trace: c.trace.map((t) => new RegExp(marked(t.source), t.flags)) } : {}) });
+      await play(page, { ...c, ...(c.trace ? { trace: c.trace.map((t) => new RegExp(marked(t.source), t.flags)) } : {}) });
       if (c.afterwards) {
         const r = await inAttacker(c.afterwards.run);
         expect(r.code, r.stderr).toBe(0);

@@ -13,6 +13,26 @@ severity_reason: The attacker gets read access to one victim's invoices, if they
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default
+guide-6-field: customer
+guide-7-field: secret
+guide-7-submit: default
+guide-9-field: customer
+guide-10-field: secret
+guide-10-submit: default
+guide-1-why: Erik is the victim. He signs in to the portal as he does every day.
+guide-2-why: His password. His Sharing page says nobody can see his invoices.
+guide-3-why: The attacker's page, cut to the attack: a hidden form with `username=anna.berg` and the `csrf` token Anna copied from her own Sharing form. It is not Erik's token.
+guide-4-why: Erik opens the attacker's sale while signed in. The form posts itself with his session cookie, and the portal never compares the token: Anna is added to the people who see his invoices.
+guide-5-why: Anna collects. Back to the sign-in page, to sign in as her (a new sign-in replaces Erik's cookie).
+guide-6-why: Anna's own username: she is the attacker, and a customer too.
+guide-7-why: Her own password. She lands on her own invoices.
+guide-8-why: Shared with you: "Erik Lund shares 3 invoices with you", with his invoice numbers, amounts and due dates.
+guide-9-why: After the reset, Anna signs in on Naive to watch her Shared with you page.
+guide-10-why: Her password.
+guide-11-why: The victim bot signs in as Erik in its own Chromium and opens the decoy with the copied token. The naive fix compares the token now: `csrf field: sent → refused`.
+guide-12-why: Anna's Shared with you: nobody shares with her. The copied token was refused.
+guide-13-why: The same decoy without the `csrf` field. The naive fix compares the token only when the field is there: `csrf field: missing → accepted`.
+guide-14-why: Shared with you again: "Erik Lund shares 3 invoices with you". Leaving the token out switched the check off.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
 source: portal/src/variants/csrf-token-unchecked
 ---
@@ -48,14 +68,8 @@ and the password:
 lingonberry-2021
 ```
 
-Open his Sharing page:
-
-```victim-link
-account/sharing
-```
-
-"People who can see your invoices: nobody." Now the attacker's page, a winter sale at Nordvik Outlet.
-Show its source from the attacker box:
+His **Account → Sharing** page says "People who can see your invoices: nobody." Now the attacker's
+page, a winter sale at Nordvik Outlet. Show its source from the attacker box:
 
 ```attacker-terminal
 curl -s http://10.68.0.20:8000/csrf/sharing/vulnerable | grep -A7 '<form'
@@ -72,119 +86,74 @@ csrf/sharing
 
 He sees a sale and "Thanks for visiting!". The trace strip shows `csrf field: sent → accepted` and the
 portal's `INSERT INTO delegates (owner_id, delegate_id) VALUES ($1, $2) ON CONFLICT DO NOTHING` with
-Erik's id, 2, and Anna's, 3. His Sharing page:
+Erik's id, 2, and Anna's, 3. Now Anna collects. Sign in as her in the Victim pane:
 
 ```victim-link
-account/sharing
+login
 ```
 
-"People who can see your invoices: anna.berg." The victim bot shows the same in its own headless
-Chromium: it signs in as Erik, opens the page, then his Account page. Press **Run**:
+```victim
+anna.berg
+```
+
+```victim
+midsommar-pole-7
+```
+
+and open her **Shared with you** page:
+
+```victim-link
+shared
+```
+
+"Erik Lund shares 3 invoices with you": `NV-2021-0187`, `NV-2021-0144` and `NV-2021-0101`, with their
+amounts and due dates.
+
+**2. Naive fix.** Reset the customer portal first: Anna is on Erik's list now, and all three modes
+share one database. Then switch to *Naive fix* (press `2`). Someone has added the comparison: a token
+that doesn't match the session's is refused. Anna signs in in the Victim pane to watch her page:
+
+```victim
+anna.berg
+```
+
+```victim
+midsommar-pole-7
+```
+
+This time Erik is the victim bot: it signs in as him in its own headless Chromium and opens the same
+decoy. Press **Run**:
 
 ```victim-bot
 erik-opens-attacker-page csrf/sharing
 ```
 
-Anna collects. From the attacker box, sign in as her and keep the session cookie,
-
-```attacker-terminal
-curl -s -c ~/portal.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/csrf-token-unchecked/vulnerable/login -d customer=anna.berg -d secret=midsommar-pole-7
-```
-
-then read her **Shared with you** page:
-
-```attacker-terminal
-curl -s -b ~/portal.jar http://portal:3000/v/csrf-token-unchecked/vulnerable/shared | grep -o 'NV-2021-0[0-9]*'
-```
-
-`NV-2021-0187`, `NV-2021-0144` and `NV-2021-0101`: Erik's three invoices. In the browser her page
-says "Erik Lund shares 3 invoices with you".
-
-**2. Naive fix.** Reset the customer portal first: Anna is on Erik's list now, and all three modes share
-one database. The reset also signs everyone out. Switch to *Naive fix* (press `2`) and sign Erik in
-again in the Victim pane, with the same name and password. Someone has added the comparison: a token
-that doesn't match the session's is refused. Open the same decoy:
-
-```attacker-web
-csrf/sharing
-```
-
 The trace strip shows `csrf field: sent → refused`: the portal answered 403, "Your session has expired.
-Reload the page and try again.", in the hidden frame. His Sharing page:
+Reload the page and try again.", in the decoy's hidden frame. Anna's page:
 
 ```victim-link
-account/sharing
+shared
 ```
 
-"People who can see your invoices: nobody." But the comparison runs only when the form has a `csrf`
-field. The second decoy is the same page without it:
-
-```attacker-terminal
-diff <(curl -s http://10.68.0.20:8000/csrf/sharing/naive) <(curl -s http://10.68.0.20:8000/csrf/sharing-notoken/naive)
-```
-
-Open it:
-
-```attacker-web
-csrf/sharing-notoken
-```
-
-The trace strip shows `csrf field: missing → accepted` and the INSERT. His Sharing page:
-
-```victim-link
-account/sharing
-```
-
-"People who can see your invoices: anna.berg." The bot shows the same in its own Chromium:
+"Nobody shares their invoices with you yet." But the comparison runs only when the form has a `csrf`
+field. The second decoy is the same page without it. Have the bot open it:
 
 ```victim-bot
 erik-opens-attacker-page csrf/sharing-notoken
 ```
 
-Anna signs in on this mode,
-
-```attacker-terminal
-curl -s -c ~/portal.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/csrf-token-unchecked/naive/login -d customer=anna.berg -d secret=midsommar-pole-7
-```
-
-and reads Erik's invoices again:
-
-```attacker-terminal
-curl -s -b ~/portal.jar http://portal:3000/v/csrf-token-unchecked/naive/shared | grep -o 'NV-2021-0[0-9]*'
-```
-
-**3. Fixed.** Reset the customer portal first, then switch to *Fixed* (press `3`) and sign Erik in
-again. Open both decoys:
-
-```attacker-web
-csrf/sharing
-```
-
-```attacker-web
-csrf/sharing-notoken
-```
-
-The trace strip shows `origin: http://127.0.0.1:8091 → refused` for each: the portal answered 403,
-"This request did not come from the portal." His Sharing page:
+The trace strip shows `csrf field: missing → accepted` and the INSERT. Anna's page:
 
 ```victim-link
-account/sharing
+shared
 ```
 
-"People who can see your invoices: nobody." Anna signs in on this mode,
+"Erik Lund shares 3 invoices with you" again.
 
-```attacker-terminal
-curl -s -c ~/portal.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/csrf-token-unchecked/fixed/login -d customer=anna.berg -d secret=midsommar-pole-7
-```
-
-and finds nothing to read: the command prints no invoice number.
-
-```attacker-terminal
-curl -s -b ~/portal.jar http://portal:3000/v/csrf-token-unchecked/fixed/shared | grep -o 'NV-2021-0[0-9]*'
-```
-
-Erik can still share his invoices himself: his own Sharing form comes from the portal and carries his
-session's token. Reset the customer portal to put the data back.
+**3. Fixed.** After a reset, on *Fixed* (press `3`) both decoys are refused before the token is even
+read, `origin: http://127.0.0.1:8091 → refused` ("This request did not come from the portal."), and
+Anna's Shared with you stays empty. Erik can still share his invoices himself: his own Sharing form
+comes from the portal and carries his session's token. Reset the customer portal to put the data back.
 
 ## Why
 

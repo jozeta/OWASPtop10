@@ -275,51 +275,35 @@ test("every mode: the Sharing page, an unknown or own username is a 400, sharing
   }
 });
 
-test("the lesson's fences: the decoys are the lesson's, and each mode has its own", { timeout: 90_000 }, async () => {
+test("the lesson's fences: the decoy's source, Erik and then Anna in the Victim pane, the bot on Naive", { timeout: 120_000 }, async () => {
   const terminal = await demoFences(LESSON);
-  const login = (mode: string) =>
-    `curl -s -c ~/portal.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\\n' -X POST http://portal:3000/v/${ID}/${mode}/login -d customer=anna.berg -d secret=midsommar-pole-7`;
-  const shared = (mode: string) => `curl -s -b ~/portal.jar http://portal:3000/v/${ID}/${mode}/shared | grep -o 'NV-2021-0[0-9]*'`;
-  assert.deepEqual(terminal, [
-    "curl -s http://10.68.0.20:8000/csrf/sharing/vulnerable | grep -A7 '<form'",
-    login("vulnerable"),
-    shared("vulnerable"),
-    "diff <(curl -s http://10.68.0.20:8000/csrf/sharing/naive) <(curl -s http://10.68.0.20:8000/csrf/sharing-notoken/naive)",
-    login("naive"),
-    shared("naive"),
-    login("fixed"),
-    shared("fixed"),
-  ]);
+  assert.deepEqual(terminal, ["curl -s http://10.68.0.20:8000/csrf/sharing/vulnerable | grep -A7 '<form'"], "the terminal only shows the decoy's source");
   const page = await inAttacker([terminal[0]!]);
   assert.equal(page.code, 0, page.stderr);
   assert.ok(page.stdout.includes('name="username" value="anna.berg"'), page.stdout);
   assert.ok(page.stdout.includes(`name="csrf" value="${DECOY_TOKEN}"`), page.stdout);
   assert.doesNotMatch(page.stdout, /\{\{portal\}\}/);
   assert.match(page.stdout.trim(), /<\/form>$/, "the whole form");
-  const diff = await inAttacker([terminal[3]!]);
-  assert.equal(diff.code, 1, "the two decoys differ");
-  assert.ok(diff.stdout.includes(`name="csrf" value="${DECOY_TOKEN}"`), diff.stdout);
-  assert.equal(diff.stdout.trim().split("\n").filter((l) => l.startsWith("<")).length, 1, "the diff is the one csrf input");
 
-  // The jar fences, after the decoy has been through: Anna sees Erik's three invoices, on Fixed none.
-  await botRun("vulnerable", WITH_TOKEN_PAGE);
-  const vuln = await inAttacker([terminal[1]!, terminal[2]!]);
-  assert.equal(vuln.code, 0, vuln.stderr);
-  assert.ok(vuln.stdout.includes(`303 -> http://portal:3000/v/${ID}/vulnerable/invoices`), vuln.stdout);
-  for (const n of ERIKS_INVOICES) assert.match(vuln.stdout, new RegExp(`^${n}$`, "m"));
-  await resetA01Portal();
-  await botRun("naive", NO_TOKEN_PAGE);
-  const naive = await inAttacker([terminal[4]!, terminal[5]!]);
-  assert.equal(naive.code, 0, naive.stderr);
-  for (const n of ERIKS_INVOICES) assert.match(naive.stdout, new RegExp(`^${n}$`, "m"));
-  await resetA01Portal();
-  await botRun("fixed", NO_TOKEN_PAGE);
-  const fixed = await inAttacker([terminal[6]!, terminal[7]!]);
-  assert.equal(fixed.code, 1, "grep finds no invoice number on Fixed");
-  assert.doesNotMatch(fixed.stdout, /NV-2021-/);
-
-  assert.deepEqual(await demoFences(LESSON, "attacker-web"), ["csrf/sharing", "csrf/sharing", "csrf/sharing-notoken", "csrf/sharing", "csrf/sharing-notoken"]);
+  assert.deepEqual(await demoFences(LESSON, "attacker-web"), ["csrf/sharing"]);
   assert.deepEqual(await demoFences(LESSON, "victim-bot"), ["erik-opens-attacker-page csrf/sharing", "erik-opens-attacker-page csrf/sharing-notoken"]);
-  assert.deepEqual(await demoFences(LESSON, "victim"), ["erik.lund", "lingonberry-2021"]);
-  assert.deepEqual(await demoFences(LESSON, "victim-link"), ["account/sharing", "account/sharing", "account/sharing", "account/sharing", "account/sharing"]);
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["erik.lund", "lingonberry-2021", "anna.berg", "midsommar-pole-7", "anna.berg", "midsommar-pole-7"]);
+  assert.deepEqual(await demoFences(LESSON, "victim-link"), ["login", "shared", "shared", "shared"]);
+
+  // Vulnerable: after the decoy, Anna's Shared with you lists Erik's invoices (a fresh sign-in, as in the pane).
+  const erikCookie = await erik("vulnerable");
+  const r = await post(`${base("vulnerable")}/account/sharing`, { username: "anna.berg", csrf: DECOY_TOKEN }, { cookie: erikCookie, origin: ORIGINS.collector });
+  assert.equal(r.status, 303, r.text);
+  await assertAnnaSees("vulnerable", true);
+  // Naive: the bot's run with the copied token leaves Anna's page empty; the run without the field fills it.
+  await resetA01Portal();
+  await botRun("naive", WITH_TOKEN_PAGE);
+  await assertAnnaSees("naive", false);
+  await botRun("naive", NO_TOKEN_PAGE);
+  await assertAnnaSees("naive", true);
+  // Fixed (the lesson's one line): both decoys are refused, and Anna's page stays empty.
+  await resetA01Portal();
+  await botRun("fixed", WITH_TOKEN_PAGE);
+  await botRun("fixed", NO_TOKEN_PAGE);
+  await assertAnnaSees("fixed", false);
 });

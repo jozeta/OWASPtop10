@@ -13,6 +13,21 @@ severity_reason: One victim's refunds go to the attacker's account, if they open
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default
+guide-1-why: Erik is the victim. He signs in to the portal as he does every day.
+guide-2-why: His password. His Account page says where his refunds go: SE00 1111 2222 3333 4444 5555.
+guide-3-why: The attacker's page, cut to the attack: a hidden frame, and a hidden form whose action is the portal's refund URL, with the attacker's IBAN, that a script submits into the frame.
+guide-4-why: Erik opens the attacker's sale while signed in. The form posts itself with his session cookie, the same site as the portal, and the portal saves the attacker's IBAN.
+guide-5-why: His Account page: "Refunds go to SE00 9999 8888 7777 6666 5555." His next refund goes to the attacker.
+guide-6-why: The victim bot does the same in its own headless Chromium: it signs in as Erik, opens the decoy, then his Account page.
+guide-7-why: The same decoy on Naive. The naive fix takes JSON only and refuses the form's urlencoded body: "Send JSON."
+guide-8-why: His Account page is unchanged.
+guide-9-why: The second decoy's form uses `enctype="text/plain"`. Its field's name and value are chosen so that `name=value` spells a JSON object.
+guide-10-why: The body arrives as `{"iban":"SE00 9999 8888 7777 6666 5555","pad":"="}`. Naive reads any body as text and parses it as JSON, so the UPDATE runs.
+guide-11-why: His Account page: the attacker's IBAN again.
+guide-12-why: The bot opens the text/plain decoy in its own Chromium, which pins how a real browser encodes the form.
+guide-13-why: The first decoy on Fixed: not `application/json`, so 415, and nothing changes.
+guide-14-why: The text/plain decoy on Fixed: 415 too. Fixed also needs the exact Origin and the page's token in `X-CSRF-Token`, which no other site can send.
+guide-15-why: His Account page: still his own IBAN.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
 source: portal/src/variants/csrf-auto-post
 ---
@@ -35,6 +50,10 @@ handled the request. And as in the GET lesson, the attacker's `127.0.0.1:8091` a
 `127.0.0.1:8082` are the same site, so Erik's `SameSite=Lax` cookie goes with the POST.
 
 ## Demo
+
+Each part changes Erik's refund account, and the three modes share one database: reset the customer
+portal before Naive and again before Fixed. A reset signs everyone out, so Erik signs in again each
+time (the same name and password).
 
 **1. Vulnerable.** Erik is the victim. Sign in to the portal in the Victim pane as him. The customer
 name:
@@ -82,9 +101,8 @@ page. Press **Run**:
 erik-opens-attacker-page csrf/refund
 ```
 
-**2. Naive fix.** Reset the customer portal first: Erik's refund account is the attacker's now, and
-all three modes share one database. The reset also signs everyone out. Switch to *Naive fix* (press
-`2`) and sign Erik in again in the Victim pane, with the same name and password. Someone has made the
+**2. Naive fix.** After the reset, switch to *Naive fix* (press `2`) and sign Erik in again in the
+Victim pane. Someone has made the
 endpoint "JSON only, since a form can't send JSON": the Account page's own form is now sent by a
 script, `refund.js`, as JSON. Open the same decoy:
 
@@ -127,8 +145,8 @@ pins how a real browser encodes the form:
 erik-opens-attacker-page csrf/refund-json
 ```
 
-**3. Fixed.** Reset the customer portal first, then switch to *Fixed* (press `3`) and sign Erik in
-again. Open both decoys:
+**3. Fixed.** After the reset, switch to *Fixed* (press `3`) and sign Erik in again. Open both
+decoys:
 
 ```attacker-web
 csrf/refund

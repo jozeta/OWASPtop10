@@ -120,21 +120,13 @@ test("the bot is phished in Chromium: he signs in again on the look-alike and la
   assert.match(await collectorLog(), phished("vulnerable"));
 });
 
-test("the bot is phished through the naive check by /\\", { timeout: 90_000 }, async () => {
-  const result = await botRun("naive", 1);
-  assert.equal(result.ok, true, JSON.stringify(result));
-  assert.deepEqual(result.log, [
-    `signed in → ${lookAlike("naive")}`,
-    `signed in again → ${ORIGINS.portal}/v/open-redirect/naive/invoices`,
-  ]);
-  assert.match(await collectorLog(), phished("naive"));
-});
-
-test("fixed: the bot stays on the portal and the collector gets nothing", { timeout: 120_000 }, async () => {
-  for (const index of [2, 0]) {
-    const result = await botRun("fixed", index);
+// The lesson keeps one victim-bot run, Vulnerable's plain link; the browser spec plays the backslash
+// link in Chromium on Naive (phished) and Fixed (stays on the portal).
+test("naive and fixed: the bot's plain link stays on the portal and the collector gets nothing", { timeout: 120_000 }, async () => {
+  for (const mode of ["naive", "fixed"]) {
+    const result = await botRun(mode, 0);
     assert.equal(result.ok, true, JSON.stringify(result));
-    assert.deepEqual(result.log, [`signed in → ${ORIGINS.portal}/v/open-redirect/fixed/invoices`], `fence ${index}`);
+    assert.deepEqual(result.log, [`signed in → ${ORIGINS.portal}/v/open-redirect/${mode}/invoices`], mode);
   }
   assert.doesNotMatch(await collectorLog(), /\/phish\//);
 });
@@ -155,14 +147,16 @@ test("the lesson's fences sign the attacker in as Erik", { timeout: 120_000 }, a
     `login?next=http://${COLLECTOR_HOST}/phish/portal/fixed`,
     `login?next=/%5C${COLLECTOR_HOST}/phish/portal/fixed`,
   ]);
-  assert.deepEqual(await demoFences(LESSON, "victim-bot"), [
-    `erik-follows-portal-link login?next=http://${COLLECTOR_HOST}/phish/portal/vulnerable`,
-    `erik-follows-portal-link login?next=/%5C${COLLECTOR_HOST}/phish/portal/naive`,
-    `erik-follows-portal-link login?next=/%5C${COLLECTOR_HOST}/phish/portal/fixed`,
-  ]);
+  assert.deepEqual(await demoFences(LESSON, "victim-bot"), [`erik-follows-portal-link login?next=http://${COLLECTOR_HOST}/phish/portal/vulnerable`], "one bot run, Vulnerable's");
+  // Erik signs in twice in the Victim pane on Vulnerable: the real sign-in, then the look-alike's form.
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["erik.lund", "lingonberry-2021", "erik.lund", "lingonberry-2021"]);
   const terminal = await demoFences(LESSON);
-  assert.equal(terminal.length, 5);
-  assert.equal(terminal[0], "grep 'POST /phish' ~/collector.log | tail -1");
+  assert.deepEqual(terminal, [
+    "grep 'POST /phish' ~/collector.log | tail -1",
+    "/opt/tools/portal-login.py open-redirect/vulnerable erik.lund lingonberry-2021 --jar ~/erik-vulnerable.jar",
+    "grep 'POST /phish' ~/collector.log | tail -1",
+    "grep 'POST /phish/portal/fixed' ~/collector.log",
+  ]);
 
   // Vulnerable: the bot is phished, the attacker reads the password and signs in with it.
   assert.equal((await botRun("vulnerable", 0)).ok, true);
@@ -170,18 +164,17 @@ test("the lesson's fences sign the attacker in as Erik", { timeout: 120_000 }, a
   assert.match(loot.stdout, phished("vulnerable"));
   const login = await inAttacker([terminal[1]!]);
   assert.equal(login.code, 0, login.stderr);
-  assert.equal(login.stdout.trim(), "303 -> http://portal:3000/v/open-redirect/vulnerable/invoices");
-  const inside = await inAttacker([terminal[2]!]);
-  assert.equal(inside.code, 0, inside.stderr);
-  assert.equal(inside.stdout.trim(), "Welcome back, erik.lund");
+  assert.equal(login.stdout.trim(), "erik.lund: 303 -> /v/open-redirect/vulnerable/invoices  (~/erik-vulnerable.jar: nordvik_portal_session)");
 
-  // Naive: the backslash link, then the same grep shows the naive post.
-  assert.equal((await botRun("naive", 1)).ok, true);
-  assert.match((await inAttacker([terminal[3]!])).stdout, phished("naive"));
+  // Naive: the backslash link sends the sign-in to the look-alike, whose form posts the password; the same grep shows it.
+  const naive = await signIn("naive", backslashed("naive"));
+  assert.equal(naive.location, backslashed("naive"));
+  assert.equal((await postForm(lookAlike("naive"), ERIK)).status, 303, "the look-alike takes the password and sends him on");
+  assert.match((await inAttacker([terminal[2]!])).stdout, phished("naive"));
 
-  // Fixed: its own grep prints nothing (grep exits 1).
-  assert.equal((await botRun("fixed", 2)).ok, true);
-  const fixed = await inAttacker([terminal[4]!]);
+  // Fixed: the backslash link lands on invoices, and its own grep prints nothing (grep exits 1).
+  assert.equal((await signIn("fixed", backslashed("fixed"))).location, "invoices");
+  const fixed = await inAttacker([terminal[3]!]);
   assert.equal(fixed.code, 1, fixed.stdout);
   assert.equal(fixed.stdout, "");
 });

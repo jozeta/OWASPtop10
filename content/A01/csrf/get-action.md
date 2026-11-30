@@ -13,6 +13,29 @@ severity_reason: One victim's invoices go to the attacker, if they open the atta
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default
+guide-7-field: customer
+guide-8-field: secret
+guide-8-submit: default
+guide-13-field: customer
+guide-14-field: secret
+guide-14-submit: default
+guide-1-why: Erik is the victim. He signs in to the portal as he does every day.
+guide-2-why: His password. He lands on My invoices; his Account page says where his e-invoices go: erik.lund@nordvik.example.
+guide-3-why: The attacker's page, as the attacker box fetches it, cut to the attack: a 1 × 1 `<img>` whose `src` is the portal's e-invoice link with the attacker's address.
+guide-4-why: Erik opens the attacker's sale while he is signed in. His browser loads the image, so it requests the link with his session cookie: the decoy's other port is the same site.
+guide-5-why: His Account page: "E-invoices go to billing@nordvik-outlet.example." The GET link saved whatever address it was given.
+guide-6-why: The victim bot does the same in its own headless Chromium: it signs in as Erik, opens the decoy, then his Account page.
+guide-7-why: After the reset Erik is signed out; he signs in on Naive.
+guide-8-why: His password.
+guide-9-why: The same decoy. The naive fix refuses a request whose `Referer` is another origin's, and the trace shows `referer: http://127.0.0.1:8091/ → refused`.
+guide-10-why: His Account page is unchanged: erik.lund@nordvik.example.
+guide-11-why: The same sale, but its `<img>` has `referrerpolicy="no-referrer"`. The check lets a missing Referer through: `referer: none → allowed`.
+guide-12-why: His Account page: the attacker's address again.
+guide-13-why: After the reset Erik signs in on Fixed.
+guide-14-why: His password.
+guide-15-why: The decoy on Fixed: the GET link changes nothing any more, it only shows a confirm page.
+guide-16-why: His Account page: still erik.lund@nordvik.example.
+guide-17-why: The link itself, opened by hand: "Send your e-invoices to billing@nordvik-outlet.example?" and a Confirm button, which posts a form with this session's token. An image can't press it.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
 source: portal/src/variants/csrf-get
 ---
@@ -28,10 +51,9 @@ that link makes the browser request it, with the customer's session cookie, and 
 that request from one its own form made. This is **cross-site request forgery** (CSRF): the attacker
 can't read the answer, but doesn't need to. The change is done.
 
-The attacker's page is on `127.0.0.1:8091` and the portal on `127.0.0.1:8082`: two origins, but one
-**site**, because a site is the scheme and the host, and the port doesn't count. So Erik's
-`SameSite=Lax` session cookie goes with every request that page makes to the portal, an `<img>`
-included.
+The attacker's page is on `127.0.0.1:8091` and the portal on `127.0.0.1:8082`. Ports don't make
+sites: to the browser they are one site, so Erik's `SameSite=Lax` session cookie goes with every
+request that page makes to the portal.
 
 ## Demo
 
@@ -83,9 +105,18 @@ erik-opens-attacker-page csrf/einvoice
 
 **2. Naive fix.** Reset the customer portal first: Erik's address is the attacker's now, and all
 three modes share one database. The reset also signs everyone out. Then switch to *Naive fix* (press
-`2`) and sign Erik in again in the Victim pane, with the same name and password. Someone has added a
-check to the link: a request whose `Referer` is another origin's is refused. The decoy's other port
-makes it another origin, though it is the same site. Open the same decoy:
+`2`) and sign Erik in again:
+
+```victim
+erik.lund
+```
+
+```victim
+lingonberry-2021
+```
+
+Someone has added a check to the link: a request whose `Referer` is another origin's is refused. The
+decoy's other port makes it another origin, though it is the same site. Open the same decoy:
 
 ```attacker-web
 csrf/einvoice
@@ -111,14 +142,20 @@ csrf/einvoice-quiet
 account
 ```
 
-"E-invoices go to billing@nordvik-outlet.example." The bot shows the same in its own Chromium:
-
-```victim-bot
-erik-opens-attacker-page csrf/einvoice-quiet
-```
+"E-invoices go to billing@nordvik-outlet.example."
 
 **3. Fixed.** Reset the customer portal first, then switch to *Fixed* (press `3`) and sign Erik in
-again. Open the decoy:
+again:
+
+```victim
+erik.lund
+```
+
+```victim
+lingonberry-2021
+```
+
+Open the decoy:
 
 ```attacker-web
 csrf/einvoice
@@ -175,18 +212,11 @@ out real customers. And the page making the request chooses: `referrerpolicy="no
 `<img>` is all it takes. A Referer check that lets "none" through protects against nothing an attacker
 does on purpose.
 
-**SameSite doesn't help between ports.** `SameSite` is about *sites*, not origins. For an address
-like `127.0.0.1`, which has no registrable domain, the site is the scheme and the host; the port is
-not part of it. `http://127.0.0.1:8091` and `http://127.0.0.1:8082` are the same site, so a `Lax` (or
-even `Strict`) cookie goes with every request between them, and the browser sends
-`Sec-Fetch-Site: same-site`. On the internet the same-site attacker is any sibling subdomain: a
-taken-over `campaign.nordvik.example` is the same site as `portal.nordvik.example`. A *cross-site*
-page does lose something: a `Lax` cookie is left off its subresource requests (the `<img>`) and its
-POSTs, but it is still sent on a cross-site top-level GET navigation, so a GET that changes something
-survives even there: the attacker sends Erik a link instead. Chromium treats a cookie without
-`SameSite` as `Lax`, with a two-minute allowance for top-level POSTs after it is set; the portal sets
-`Lax` explicitly, so the allowance never applies. Firefox and Safari use the same definition of a
-site.
+**SameSite doesn't help between ports.** Ports don't make sites: `127.0.0.1:8091` and
+`127.0.0.1:8082` are one site, so a `Lax` (or even `Strict`) cookie goes along, as it would from any
+sibling subdomain on the internet (a taken-over `campaign.nordvik.example`). And a `Lax` cookie still
+goes with a cross-site top-level GET, so a GET that changes something survives even there: the
+attacker sends Erik a link instead.
 
 ## Fix
 

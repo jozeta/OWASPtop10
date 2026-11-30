@@ -13,6 +13,23 @@ severity_reason: Sends a victim from the real portal to a phishing page; needs t
 guide-2-field: customer
 guide-3-field: secret
 guide-3-submit: default
+guide-4-field: customer
+guide-5-field: secret
+guide-5-submit: default
+guide-1-why: The link in the attacker's email. It really is the portal's own sign-in page; only `next`, where the portal sends Erik after he signs in, is the attacker's page.
+guide-2-why: Erik checks the address, sees the real portal and signs in.
+guide-3-why: His password. The portal redirects to whatever `next` says: the attacker's look-alike, which says his session timed out. Look at the address bar.
+guide-4-why: Erik has just signed in, so asking again looks like a hiccup. He types his name into the look-alike's form.
+guide-5-why: And his password. The look-alike posts it to the attacker's server and sends him on to his real invoices, still signed in from the first time.
+guide-6-why: The victim bot does the same in its own headless Chromium: it opens the link, signs in, and signs in again when the look-alike asks.
+guide-7-why: The attacker's collector logged what the look-alike received: Erik's name and password.
+guide-8-why: The attacker signs in as Erik on the real portal with the captured password: a 303 to his invoices.
+guide-9-why: The same email link on Naive. The naive fix allows only a `next` that starts with `/` and not `//`; after the sign-in Erik lands on his own invoices.
+guide-10-why: The second link: `next=/%5C…`, a backslash. It starts with `/`, not `//`, so the check lets it through, but the browser reads `/\` as `//`: another host, the look-alike again.
+guide-11-why: The collector has his password again.
+guide-12-why: The email link on Fixed: Erik lands on his own invoices.
+guide-13-why: The backslash on Fixed: his invoices again. Fixed allows only a short path of letters, digits, `/` and `-`.
+guide-14-why: The collector has nothing for this mode: no output.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
 source: portal/src/variants/open-redirect
 ---
@@ -42,8 +59,7 @@ her page as `next`. Open it in the Victim pane, as if Erik clicked the link:
 login?next=http://{{collector}}/phish/portal/vulnerable
 ```
 
-It is the portal's real sign-in. (Open in Victim and Run always use the look-alike of the mode you
-are in, whichever part of the lesson a link is in.) Sign in as Erik. The customer name:
+It is the portal's real sign-in. Sign in as Erik. The customer name:
 
 ```victim
 erik.lund
@@ -58,11 +74,19 @@ lingonberry-2021
 The trace strip shows `redirect to: http://127.0.0.1:8091/phish/portal/vulnerable`. The page now
 says "Your session timed out for security reasons. Please sign in again." It looks the same as
 before, but look at the Victim address bar: `127.0.0.1:8091/phish/portal/vulnerable`, the attacker's
-page. Sign in again with the same name and password. Her form posts to her own server, which sends
-Erik on to his real invoices, still signed in from the first time. He suspects nothing.
+page. Sign in again, as Erik does:
 
-The victim bot does the same in its own headless Chromium: it opens the link, signs in, and signs in
-again when it is asked to. Press **Run**:
+```victim
+erik.lund
+```
+
+```victim
+lingonberry-2021
+```
+
+Her form posts to her own server, which sends Erik on to his real invoices, still signed in from the
+first time. He suspects nothing. The victim bot does the same in its own headless Chromium: it opens
+the link, signs in, and signs in again when it is asked to. Press **Run**:
 
 ```victim-bot
 erik-follows-portal-link login?next=http://{{collector}}/phish/portal/vulnerable
@@ -74,20 +98,14 @@ On the attacker box, the collector logged what the look-alike received:
 grep 'POST /phish' ~/collector.log | tail -1
 ```
 
-`POST /phish/portal/vulnerable customer=erik.lund&secret=lingonberry-2021`. The attacker now signs
-in as Erik on the real portal. The sign-in answers 303 to his invoices:
+`POST /phish/portal/vulnerable customer=erik.lund&secret=lingonberry-2021`. The attacker signs in as
+Erik on the real portal:
 
 ```attacker-terminal
-curl -s -c ~/erik.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/open-redirect/vulnerable/login -d customer=erik.lund -d secret=lingonberry-2021
+/opt/tools/portal-login.py open-redirect/vulnerable erik.lund lingonberry-2021 --jar ~/erik-vulnerable.jar
 ```
 
-and his invoices page greets her as him:
-
-```attacker-terminal
-curl -s -b ~/erik.jar http://portal:3000/v/open-redirect/vulnerable/invoices | grep -o 'Welcome back, [^<]*'
-```
-
-`Welcome back, erik.lund`.
+`erik.lund: 303 -> /v/open-redirect/vulnerable/invoices`: his account, with his password.
 
 **2. Naive fix.** Switch to *Naive fix* (press `2`). Nothing in the portal's data changed, so there
 is nothing to reset. Someone has added a check: `next` must be a path on the portal, so it must start
@@ -108,13 +126,8 @@ login?next=/%5C{{collector}}/phish/portal/naive
 Sign Erik in again. `redirect to: /\127.0.0.1:8091/phish/portal/naive`: it starts with `/`, and the
 second character is a backslash, not a slash. But the browser reads a backslash in an `http:` URL as
 a slash, so the Location `/\127.0.0.1:8091/…` is `//127.0.0.1:8091/…` to it: another host. The
-address bar shows `127.0.0.1:8091/phish/portal/naive`, the look-alike again. The bot shows the same:
-
-```victim-bot
-erik-follows-portal-link login?next=/%5C{{collector}}/phish/portal/naive
-```
-
-and the collector has his password again:
+address bar shows `127.0.0.1:8091/phish/portal/naive`, the look-alike again. Sign in on it, and the
+collector has his password again:
 
 ```attacker-terminal
 grep 'POST /phish' ~/collector.log | tail -1
@@ -134,13 +147,7 @@ Sign Erik in: `redirect to: invoices`, his own invoices. Now the backslash:
 login?next=/%5C{{collector}}/phish/portal/fixed
 ```
 
-Sign him in: his invoices again. The bot tries the backslash too:
-
-```victim-bot
-erik-follows-portal-link login?next=/%5C{{collector}}/phish/portal/fixed
-```
-
-It signs in once and stays on the portal. The collector has nothing for this mode:
+Sign him in: his invoices again, and he stays on the portal. The collector has nothing for this mode:
 
 ```attacker-terminal
 grep 'POST /phish/portal/fixed' ~/collector.log
@@ -169,11 +176,8 @@ redirectRouter(deps, (raw) => (raw.startsWith("/") && !raw.startsWith("//") ? ra
 
 It decides on the characters, but the browser decides on the parsed URL, and the two disagree. The
 WHATWG URL parser, which every browser uses, treats `\` as `/` in `http:` and `https:` URLs, so
-`/\host` is a scheme-relative URL to `host`. Other inputs that look like paths to a string check and
-like hosts to a parser: a tab or a newline inside `//` (`/\t/host`; the parser drops them, in a
-framework that writes the Location as it is; Express's `res.redirect` percent-encodes them, so not
-here), and `%2F%2Fhost` when something decodes the value once more before it is used. A string check of a URL
-is always one parser quirk behind.
+`/\host` is a scheme-relative URL to `host`. A string check of a URL is always one parser quirk
+behind.
 
 ## Fix
 

@@ -123,7 +123,7 @@ test("the look-alike is looked for only off the portal's origin", () => {
 });
 
 test("Henrik is the intranet's staff member, signing in with its staff and secret fields", () => {
-  assert.deepEqual(IDENTITIES["henrik.dahl"], { user: "henrik.dahl", password: "fjord-sysadmin-demo-only" }); // secret-scan:allow
+  assert.deepEqual(IDENTITIES["henrik.dahl"], { user: "henrik.dahl", password: "Fjord-Admin-2019" }); // secret-scan:allow
   assert.deepEqual(SIGN_IN_FIELDS.intranet, { user: "staff", password: "secret" });
   assert.deepEqual(SIGN_IN_FIELDS.portal, { user: "customer", password: "secret" });
   assert.deepEqual(SIGN_IN_FIELDS.shop, { user: "customer", password: "secret" });

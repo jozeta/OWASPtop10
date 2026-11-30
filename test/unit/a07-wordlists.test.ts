@@ -127,3 +127,11 @@ test("no mailbox password is in any wordlist, so no lesson's cracking run finds 
     for (const name of all) assert.ok(!readFileSync(new URL(name, dir), "utf8").includes(secret), `${name} contains the mailbox password ${secret}`);
   }
 });
+
+test("Henrik's intranet password reads like a real one and is in no wordlist (R6)", () => {
+  const henrik = A07_STAFF.find((s) => s.username === "henrik.dahl")!;
+  assert.equal(henrik.secret, "Fjord-Admin-2019"); // secret-scan:allow
+  for (const name of readdirSync(dir).filter((f) => f.endsWith(".txt"))) {
+    assert.ok(!readFileSync(new URL(name, dir), "utf8").includes(henrik.secret), `${name} contains Henrik's password`);
+  }
+});

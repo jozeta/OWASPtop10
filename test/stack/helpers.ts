@@ -173,7 +173,7 @@ export const A07_STAFF: readonly { username: string; name: string; secret: strin
   { username: "maja.lindqvist", name: "Maja Lindqvist", secret: "maja-sso-demo-only" }, // secret-scan:allow
   { username: "oskar.persson", name: "Oskar Persson", secret: "oskar-sso-demo-only" }, // secret-scan:allow
   { username: "elin.bergstrom", name: "Elin Bergström", secret: "elin-sso-demo-only" }, // secret-scan:allow
-  { username: "henrik.dahl", name: "Henrik Dahl", secret: "fjord-sysadmin-demo-only" }, // secret-scan:allow
+  { username: "henrik.dahl", name: "Henrik Dahl", secret: "Fjord-Admin-2019" }, // secret-scan:allow
   { username: "linnea.forsberg", name: "Linnea Forsberg", secret: "Kanelbulle1" }, // secret-scan:allow
   { username: "anders.wallin", name: "Anders Wallin", secret: "anders-sso-demo-only" }, // secret-scan:allow
   { username: "saga.nilsson", name: "Saga Nilsson", secret: "saga-sso-demo-only" }, // secret-scan:allow

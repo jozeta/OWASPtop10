@@ -15,7 +15,7 @@ import type { VictimResult, VictimRun, VictimTarget } from "../../packages/trace
 export const IDENTITIES: Record<string, { user: string; password: string }> = {
   admin: { user: "admin", password: "nordvik-admin-demo-only" }, // secret-scan:allow
   "erik.lund": { user: "erik.lund", password: "lingonberry-2021" }, // secret-scan:allow
-  "henrik.dahl": { user: "henrik.dahl", password: "fjord-sysadmin-demo-only" }, // secret-scan:allow
+  "henrik.dahl": { user: "henrik.dahl", password: "Fjord-Admin-2019" }, // secret-scan:allow
 };
 
 /** The names of each target's sign-in fields (the intranet's is its staff sign-on, targets/intranet/src/sso.php). */

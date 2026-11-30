@@ -355,7 +355,7 @@ test("nordvik_sso_handler with no throttle signs in, refuses a wrong secret and 
   const perms = await intranetExec(`echo substr(sprintf('%o', fileperms('/tmp/nordvik-sso-sessions')), -3), ' ', substr(sprintf('%o', fileperms('${SESSIONS}')), -3);`);
   assert.equal(perms.stdout.trim(), "700 700", "the session store is private, one folder per variant and mode");
 
-  const ok = await request("POST", "sso/login", { form: { staff: "henrik.dahl", secret: "fjord-sysadmin-demo-only", extra: "ignored" }, sid: first.sid });
+  const ok = await request("POST", "sso/login", { form: { staff: "henrik.dahl", secret: "Fjord-Admin-2019", extra: "ignored" }, sid: first.sid });
   assert.equal(ok.status, 303, ok.body);
   assert.equal(ok.location, BASE);
   assert.notEqual(ok.sid, first.sid, "a new session id at sign-in");

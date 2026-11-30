@@ -28,17 +28,20 @@ async function guess(mode: string, staff: string, secret: string, forwarded?: st
 }
 
 /** The lesson's attacker fences, by mode and tool, each checked to aim at its own mode. */
-async function fences(): Promise<Record<"hydraVulnerable" | "hydraNaive" | "ffufNaive" | "hydraFixed" | "ffufFixed", string>> {
+async function fences(): Promise<Record<"hydraVulnerable" | "hydraNaive" | "forwarded" | "ffufNaive" | "hydraFixed" | "ffufFixed", string>> {
   const f = await demoFences(LESSON);
   assert.equal(f.length, 5, f.join("\n"));
-  const [hydraVulnerable, hydraNaive, ffufNaive, hydraFixed, ffufFixed] = f as [string, string, string, string, string];
+  const [hydraVulnerable, hydraNaive, forwarded, ffufNaive, ffufFixed] = f as [string, string, string, string, string];
+  assert.equal(forwarded, "head -3 /opt/wordlists/a07-forwarded.txt");
+  // Fixed's hydra run is no fence any more (ffuf covers both claims); the test still runs it.
+  const hydraFixed = hydraVulnerable.replace(`/v/${ID}/vulnerable/`, `/v/${ID}/fixed/`);
   for (const [fence, tool, mode] of [[hydraVulnerable, "hydra", "vulnerable"], [hydraNaive, "hydra", "naive"], [ffufNaive, "ffuf", "naive"], [hydraFixed, "hydra", "fixed"], [ffufFixed, "ffuf", "fixed"]] as const) {
     assert.ok(fence.startsWith(`${tool} `), fence);
     assert.ok(fence.includes(`/v/${ID}/${mode}/sso/login`), fence);
     assert.ok(/ -t 4 /.test(fence), `${fence}: at most 4 tasks against the intranet (R6)`);
     if (tool === "hydra") assert.ok(fence.includes(" -I ") && fence.endsWith(":S=Location'"), `${fence}: -I and a success condition (R3)`);
   }
-  return { hydraVulnerable, hydraNaive, ffufNaive, hydraFixed, ffufFixed };
+  return { hydraVulnerable, hydraNaive, forwarded, ffufNaive, hydraFixed, ffufFixed };
 }
 
 const loginLines = (out: string) => out.split("\n").filter((l) => /\slogin: \S+\s+password:/.test(l));
@@ -97,7 +100,10 @@ test("naive: the sixth failure from one address is 429, and hydra finds nothing"
 });
 
 test("naive: a new X-Forwarded-For per guess walks past the counter", async () => {
-  const { ffufNaive } = await fences();
+  const { forwarded, ffufNaive } = await fences();
+  const list = await inAttacker([forwarded]);
+  assert.equal(list.code, 0, list.stderr);
+  assert.deepEqual(list.stdout.trim().split("\n"), ["203.0.113.1", "203.0.113.2", "203.0.113.3"], "three made-up addresses on screen");
   const trace = await traceCursor(ID, "intranet", "naive");
   // The whole 40-line list goes through the bypass, far below the counter's 500 tracked keys.
   const r = await inAttacker([ffufNaive], 120_000);
@@ -155,6 +161,10 @@ test("fixed: X-Forwarded-For changes nothing", async () => {
   assert.equal(out.stdout.trim(), "", "ffuf finds no 303");
   await trace.next((e) => e["mode"] === "fixed" && e["detail"] === "sign-in refused (429): linnea.forsberg");
   await assert.rejects(trace.next((e) => e["mode"] === "fixed" && e["detail"] === "signed in: linnea.forsberg", 1500));
+  // The lesson ends on Linnea's own sign-in after the run: her right password, the locked page.
+  const own = await guess("fixed", LINNEA.username, LINNEA.secret);
+  assert.equal(own.status, 429);
+  assert.ok(own.text.includes(LOCKED), own.text);
 });
 
 test("fixed: a flood of 600 made-up staff IDs never locks a real account", async () => {

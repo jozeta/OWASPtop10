@@ -13,6 +13,18 @@ severity_reason: Guesses one staff member's password; noisy
 guide-2-field: staff
 guide-3-field: secret
 guide-3-submit: default
+guide-8-field: staff
+guide-9-field: secret
+guide-9-submit: default
+guide-1-why: hydra posts the sign-in form once per password in a 40-word list. Only a redirect counts as a hit (`S=Location`), and nothing on the server slows it down.
+guide-2-why: Linnea's staff ID, firstname.lastname like everyone's.
+guide-3-why: The password hydra found. The intranet's directory opens as Linnea, with every staff tool she can use.
+guide-4-why: Naive counts failed sign-ins per client address. The same hydra run: from the sixth guess on, 429 and `0 valid password found`.
+guide-5-why: The catch: the address comes from `X-Forwarded-For`, a header the client writes. Here are three of the 40 made-up addresses.
+guide-6-why: ffuf pairs password n with address n, so every guess comes from somebody new. One answer redirects: Kanelbulle1.
+guide-7-why: Fixed counts per account, wherever the guesses come from. The forged addresses change nothing: after five failures Linnea's account is locked, and ffuf finds no redirect.
+guide-8-why: Linnea herself tries to sign in, with her real password.
+guide-9-why: The right password is refused too: "This account is locked for 15 minutes". A lock checked after the password would leak which guess was right.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
 source: intranet/src/variants/brute-force-hydra
 ---
@@ -57,7 +69,8 @@ The intranet's directory opens, "Signed in as linnea.forsberg" in the top bar: f
 staff tool she can use.
 
 **2. Naive fix.** Reset the intranet first (the counters of the last part stay otherwise), then
-switch to *Naive fix* (press `2`) and run hydra against it:
+switch to *Naive fix* (press `2`). The developer counts failed sign-ins per client address. The same
+hydra run:
 
 ```attacker-terminal
 hydra -I -t 4 -l linnea.forsberg -P /opt/wordlists/a07-passwords.txt intranet -s 8080 http-post-form '/v/brute-force-hydra/naive/sso/login:staff=^USER^&secret=^PASS^:S=Location'
@@ -65,37 +78,46 @@ hydra -I -t 4 -l linnea.forsberg -P /opt/wordlists/a07-passwords.txt intranet -s
 
 `0 valid password found`. From the sixth guess on, the answer is "Too many failed sign-ins from your
 address. Try again in 15 minutes." with status 429, and the trace shows
-`sign-in refused (429): linnea.forsberg`. The developer counts failed sign-ins per client address.
-But the address comes from the `X-Forwarded-For` header, "because we're behind a proxy", and the
-client writes that header itself. So the attacker sends a new address with every guess. `ffuf`'s
-pitchfork mode pairs line *n* of the password list with line *n* of a list of 40 addresses, and
-shows only the answer that redirects:
+`sign-in refused (429): linnea.forsberg`. But the address comes from the `X-Forwarded-For` header,
+"because we're behind a proxy", and the client writes that header itself. The attacker has a list of
+40 made-up addresses:
+
+```attacker-terminal
+head -3 /opt/wordlists/a07-forwarded.txt
+```
+
+`ffuf`'s pitchfork mode pairs line *n* of the password list with line *n* of the address list, sends
+each address as `X-Forwarded-For`, and shows only the answer that redirects:
 
 ```attacker-terminal
 ffuf -s -t 4 -mode pitchfork -w /opt/wordlists/a07-passwords.txt:PASS -w /opt/wordlists/a07-forwarded.txt:IP -u http://intranet:8080/v/brute-force-hydra/naive/sso/login -X POST -H 'Content-Type: application/x-www-form-urlencoded' -H 'X-Forwarded-For: IP' -d 'staff=linnea.forsberg&secret=PASS' -mc 303
 ```
 
 One line comes back, with `Kanelbulle1` in it. The trace shows `failed sign-ins from 203.0.113.1: 1 of 5`,
-`… 203.0.113.2: 1 of 5`, and so on: every guess is somebody new. Sign in as Linnea in the Victim
-pane with the two fences above, and you are in again.
+`… 203.0.113.2: 1 of 5`, and so on: every guess is somebody new. Linnea's two fences above sign you
+in again.
 
-**3. Fixed.** Reset the intranet first, then switch to *Fixed* (press `3`). Run hydra once more:
-
-```attacker-terminal
-hydra -I -t 4 -l linnea.forsberg -P /opt/wordlists/a07-passwords.txt intranet -s 8080 http-post-form '/v/brute-force-hydra/fixed/sso/login:staff=^USER^&secret=^PASS^:S=Location'
-```
-
-Nothing found: five wrong guesses, then every answer, the right password included, is "This
-account is locked for 15 minutes after too many failed sign-ins." The trace shows
-`failed sign-ins for linnea.forsberg: 5 of 5`, then only refusals. The forged addresses make no
-difference either, because the count is per account now:
+**3. Fixed.** Reset the intranet first, then switch to *Fixed* (press `3`). The count is per account
+now, so the forged addresses make no difference:
 
 ```attacker-terminal
 ffuf -s -t 4 -mode pitchfork -w /opt/wordlists/a07-passwords.txt:PASS -w /opt/wordlists/a07-forwarded.txt:IP -u http://intranet:8080/v/brute-force-hydra/fixed/sso/login -X POST -H 'Content-Type: application/x-www-form-urlencoded' -H 'X-Forwarded-For: IP' -d 'staff=linnea.forsberg&secret=PASS' -mc 303
 ```
 
-It prints nothing. Now sign in as Linnea in the Victim pane with her real password: the account is
-locked, and the page says so. Reset the intranet to unlock it.
+It prints nothing. The trace shows `failed sign-ins for linnea.forsberg: 5 of 5`, then only
+`sign-in refused (429): linnea.forsberg`: `Kanelbulle1` is guess 23, and it never reached the
+password check. Now Linnea signs in herself, in the Victim pane:
+
+```victim
+linnea.forsberg
+```
+
+```victim
+Kanelbulle1
+```
+
+"This account is locked for 15 minutes after too many failed sign-ins.": her right password is
+refused too. Reset the intranet to unlock it.
 
 ## Why
 

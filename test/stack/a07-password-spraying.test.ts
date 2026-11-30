@@ -40,9 +40,12 @@ type Fences = Record<"staffList" | "sprayVulnerable" | "guessNaive" | "sprayNaiv
 /** The lesson's attacker fences, each checked to aim at its own mode. */
 async function fences(): Promise<Fences> {
   const f = await demoFences(LESSON);
-  assert.equal(f.length, 7, f.join("\n"));
-  const [staffList, sprayVulnerable, guessNaive, sprayNaive, guessFixed, sprayFixed, mattiasFixed] = f as [string, string, string, string, string, string, string];
+  assert.equal(f.length, 5, f.join("\n"));
+  const [staffList, sprayVulnerable, sprayNaive, sprayFixed, mattiasFixed] = f as [string, string, string, string, string];
   assert.equal(staffList, "cat /opt/wordlists/a07-staff.txt | head -n 4");
+  // The single-account runs are no fences any more (the brute-force lesson shows that lock); the tests still run them.
+  const single = (spray: string) => spray.replace(" -L /opt/wordlists/a07-staff.txt -p 'Vinter2021!' ", " -l mattias.holmgren -P /opt/wordlists/a07-passwords.txt ");
+  const [guessNaive, guessFixed] = [single(sprayNaive), single(sprayFixed)];
   for (const [fence, kind, mode] of [[sprayVulnerable, "spray", "vulnerable"], [guessNaive, "guess", "naive"], [sprayNaive, "spray", "naive"], [guessFixed, "guess", "fixed"], [sprayFixed, "spray", "fixed"]] as const) {
     assert.ok(fence.startsWith("hydra "), fence);
     assert.ok(fence.includes(`/v/${ID}/${mode}/sso/login`), fence);

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { A07_STAFF, clearCollector, clearIntranetTmp, closeTraceCursors, collectorLog, demoFences, getPage, inAttacker, intranetBase, intranetExec, intranetSignIn, postForm, presenterApi, traceCursor } from "./helpers.ts";
+import { A07_STAFF, ORIGINS, clearCollector, clearIntranetTmp, closeTraceCursors, collectorLog, demoFences, getPage, inAttacker, intranetBase, intranetExec, intranetSignIn, postForm, presenterApi, traceCursor } from "./helpers.ts";
 
 // session-fixation: the intranet's staff sign-in (signin.php), where a mode decides how the session
 // starts and what the sign-in does with its id. The attacker's link (the collector's phish/sso) tosses
@@ -16,21 +16,20 @@ const SIGNED_IN = "Signed in as <strong>henrik.dahl";
 const MODES = ["vulnerable", "naive", "fixed"] as const;
 type Mode = (typeof MODES)[number];
 
-const replayFence = (mode: Mode) =>
-  `curl -s -b 'NORDVIK_SSO=${CHOSEN}' http://intranet:8080/v/${ID}/${mode}/ | grep -o 'Signed in as <strong>[^<]*'`;
-const issuedFence = (mode: Mode) =>
+const issuedFence = (mode: "naive" | "fixed") =>
   `sid=$(grep -o 'fixation: NORDVIK_SSO=[A-Za-z0-9,-]*' ~/collector.log | tail -1 | cut -d= -f2); curl -s -b "NORDVIK_SSO=$sid" http://intranet:8080/v/${ID}/${mode}/ | grep -o 'Signed in as <strong>[^<]*'`;
 
-type Fences = { chosen: Record<Mode, string>; issued: Record<"naive" | "fixed", string> };
-/** The lesson's attacker fences: the chosen id for each mode, the issued id for Naive and Fixed. */
-async function fences(): Promise<Fences> {
+/** The lesson's attacker fences: the issued id's replay for Naive and Fixed (the chosen id is replayed in the Victim pane). */
+async function fences(): Promise<Record<"naive" | "fixed", string>> {
   const f = await demoFences(LESSON);
-  assert.deepEqual(f, [replayFence("vulnerable"), replayFence("naive"), issuedFence("naive"), replayFence("fixed"), issuedFence("fixed")]);
-  return { chosen: { vulnerable: f[0]!, naive: f[1]!, fixed: f[3]! }, issued: { naive: f[2]!, fixed: f[4]! } };
+  assert.deepEqual(f, [issuedFence("naive"), issuedFence("fixed")]);
+  assert.deepEqual(await demoFences(LESSON, "attacker-web"), ["phish/sso", "phish/sso"], "Vulnerable and Naive open the chosen-id link in the attacker's browser");
+  assert.deepEqual(await demoFences(LESSON, "victim-link"), ["./", "./"], "then the directory in the same browser");
+  return { naive: f[0]!, fixed: f[1]! };
 }
 
 /** The lesson's victim-bot fences, in order: [mode, link]. */
-const BOT = [["vulnerable", "phish/sso"], ["naive", "phish/sso"], ["naive", "phish/sso-issued"], ["fixed", "phish/sso"], ["fixed", "phish/sso-issued"]] as const;
+const BOT = [["vulnerable", "phish/sso"], ["naive", "phish/sso"], ["naive", "phish/sso-issued"], ["fixed", "phish/sso-issued"]] as const;
 
 /** Has the victim bot (Henrik) follow the lesson's n-th victim-bot fence's link and sign in, for that fence's mode. */
 async function henrikFollows(index: number): Promise<void> {
@@ -42,6 +41,28 @@ async function henrikFollows(index: number): Promise<void> {
   const result = JSON.parse(r.text) as { ok: boolean; log: string[] };
   assert.equal(result.ok, true, r.text);
   assert.deepEqual(result.log, [`signed in → /v/${ID}/${mode}/`], r.text);
+}
+
+/**
+ * The Victim pane as the attacker's browser: the collector's phish/sso page for `mode` (its cookie), then the
+ * intranet's sign-in page it redirects to. Returns the NORDVIK_SSO value the browser holds afterwards.
+ */
+async function attackerBrowserOpensLink(mode: Mode): Promise<string> {
+  const link = await fetch(`${ORIGINS.collector}/phish/sso/${mode}`, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
+  assert.equal(link.status, 303);
+  assert.equal(link.headers.get("location"), `${ORIGINS.intranet}/v/${ID}/${mode}/sso/login`);
+  const tossed = /^NORDVIK_SSO=([^;]+);/.exec(link.headers.get("set-cookie") ?? "")?.[1];
+  assert.equal(tossed, CHOSEN);
+  const page = await getPage(`${intranetBase(ID, mode)}sso/login`, `NORDVIK_SSO=${CHOSEN}`);
+  assert.equal(page.status, 200);
+  const renewed = page.setCookies.map((c) => c.split(";")[0]!).find((c) => c.startsWith("NORDVIK_SSO="));
+  return renewed ? renewed.slice("NORDVIK_SSO=".length) : CHOSEN;
+}
+
+/** The directory (the victim-link `./`) in the attacker's browser holding `id`: Henrik's page, or the sign-in redirect. */
+async function directory(mode: Mode, id: string): Promise<{ signedIn: boolean; location: string }> {
+  const page = await getPage(intranetBase(ID, mode), `NORDVIK_SSO=${id}`);
+  return { signedIn: page.status === 200 && page.text.includes(SIGNED_IN), location: page.location };
 }
 
 /** A lesson fence from the attacker box: what grep printed (its exit code is 1 when it found nothing). */
@@ -104,33 +125,34 @@ test("every mode: the sign-in page starts a session, a wrong password, Henrik si
   assert.equal((await getPage(intranetBase(ID, "naive"), cookie)).status, 303);
 });
 
-test("vulnerable: the tossed id becomes Henrik's session", { timeout: 90_000 }, async () => {
-  const { chosen } = await fences();
+test("vulnerable: the tossed id becomes Henrik's session, and the attacker's browser opens his directory", { timeout: 90_000 }, async () => {
+  await fences();
+  const held = await attackerBrowserOpensLink("vulnerable");
+  assert.equal(held, CHOSEN, "without strict mode the sign-in page keeps the planted id");
   // Before he signs in, the chosen id is nobody's.
-  assert.deepEqual(await replay(chosen.vulnerable), { code: 1, out: "" });
+  assert.deepEqual(await directory("vulnerable", held), { signedIn: false, location: `/v/${ID}/vulnerable/sso/login` });
   const trace = await traceCursor(ID, "intranet", "vulnerable");
   await henrikFollows(0);
   await trace.next((e) => e["mode"] === "vulnerable" && e["kind"] === "session" && e["detail"] === `session ${CHOSEN.slice(0, 8)} (the id the browser brought)`);
   const signedIn = await trace.next(signedInEvent("vulnerable"));
   assert.equal(shortId(signedIn), CHOSEN.slice(0, 8), "Henrik's session is the attacker's id");
-  assert.deepEqual(await replay(chosen.vulnerable), { code: 0, out: SIGNED_IN });
+  assert.deepEqual(await directory("vulnerable", held), { signedIn: true, location: "" });
 });
 
 test("naive: strict mode replaces an unknown id, so the chosen id is useless", { timeout: 90_000 }, async () => {
-  const { chosen } = await fences();
+  await fences();
+  const held = await attackerBrowserOpensLink("naive");
+  assert.notEqual(held, CHOSEN, "strict mode hands the attacker's browser a new id");
   const trace = await traceCursor(ID, "intranet", "naive");
   await henrikFollows(1);
   await trace.next((e) => e["mode"] === "naive" && e["kind"] === "session" && /^session [A-Za-z0-9,-]{8} \(a new id\)$/.test(String(e["detail"])));
   const signedIn = await trace.next(signedInEvent("naive"));
   assert.notEqual(shortId(signedIn), CHOSEN.slice(0, 8));
-  assert.deepEqual(await replay(chosen.naive), { code: 1, out: "" });
-  const page = await getPage(intranetBase(ID, "naive"), `NORDVIK_SSO=${CHOSEN}`);
-  assert.equal(page.status, 303, "the attacker gets the sign-in page");
-  assert.equal(page.location, `/v/${ID}/naive/sso/login`);
+  for (const id of [held, CHOSEN]) assert.deepEqual(await directory("naive", id), { signedIn: false, location: `/v/${ID}/naive/sso/login` }, "the attacker gets the sign-in page");
 });
 
 test("naive: an id the intranet issued is kept through the sign-in", { timeout: 90_000 }, async () => {
-  const { issued } = await fences();
+  const issued = await fences();
   const trace = await traceCursor(ID, "intranet", "naive");
   await henrikFollows(2);
   const id = await loggedId();
@@ -140,14 +162,16 @@ test("naive: an id the intranet issued is kept through the sign-in", { timeout: 
 });
 
 test("fixed: the id changes at sign-in for both links, and the old one is signed out", { timeout: 120_000 }, async () => {
-  const { chosen, issued } = await fences();
+  const issued = await fences();
+  // The chosen id (no fence in Fixed): Henrik signs in on a page that brought it, and it is worth nothing after.
+  const page = await getPage(`${intranetBase(ID, "fixed")}sso/login`, `NORDVIK_SSO=${CHOSEN}`);
+  const given = page.setCookies.map((c) => c.split(";")[0]!).find((c) => c.startsWith("NORDVIK_SSO="));
+  assert.ok(given && given !== `NORDVIK_SSO=${CHOSEN}`, "strict mode refuses the made-up id");
+  assert.equal((await postForm(`${intranetBase(ID, "fixed")}sso/login`, { staff: HENRIK.username, secret: HENRIK.secret }, `NORDVIK_SSO=${CHOSEN}`)).status, 303);
+  assert.deepEqual(await directory("fixed", CHOSEN), { signedIn: false, location: `/v/${ID}/fixed/sso/login` });
+
   const trace = await traceCursor(ID, "intranet", "fixed");
   await henrikFollows(3);
-  const first = await trace.next(signedInEvent("fixed"));
-  assert.notEqual(shortId(first), CHOSEN.slice(0, 8));
-  assert.deepEqual(await replay(chosen.fixed), { code: 1, out: "" });
-
-  await henrikFollows(4);
   const id = await loggedId();
   // The issued id was a real session until he signed in: the sign-in kept the data, not the id.
   await trace.next((e) => e["mode"] === "fixed" && e["kind"] === "session" && e["detail"] === `session ${id.slice(0, 8)} (the id the browser brought)`);

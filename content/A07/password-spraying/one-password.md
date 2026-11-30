@@ -13,14 +13,26 @@ severity_reason: One common password opens several staff accounts
 guide-3-field: staff
 guide-4-field: secret
 guide-4-submit: default
+guide-8-field: staff
+guide-9-field: secret
+guide-9-submit: default
+guide-1-why: Staff IDs are firstname.lastname, and the public directory lists every name. The attacker's list has fourteen, two of them people who have left.
+guide-2-why: One password, `Vinter2021!`, tried once against each staff ID. Only a redirect counts as a hit (`S=Location`). Mattias picked it.
+guide-3-why: Mattias's staff ID, in the Victim pane.
+guide-4-why: The password the spray found. The directory opens: "Signed in as mattias.holmgren".
+guide-5-why: Naive locks an account after five failures. The spray makes one per account, so `failed sign-ins for …: 1 of 5` everywhere, and Mattias is found again.
+guide-6-why: Fixed also counts per source, across accounts. The attacker box is cut off after its fifth wrong password, and Mattias is tenth on the list: `0 valid password found`.
+guide-7-why: Even his right password is refused from the attacker box: "Too many failed sign-ins from your address."
+guide-8-why: Mattias at his own desk, another source.
+guide-9-why: He signs in. The limit is on the attacker's address, not on his account, so the spray locked nobody out.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
 source: intranet/src/variants/password-spraying
 ---
 
 ## What
 
-After the brute-force report, Nordvik's staff sign-on locks an account after five failed sign-ins.
-Guessing forty passwords for one person is over. So the attacker turns the attack around: **one**
+Nordvik's staff sign-on locks an account after five failed sign-ins, so guessing forty passwords for
+one person gets nowhere. So the attacker turns the attack around: **one**
 likely password, tried once against **every** staff account. With a dozen staff, the odds are
 good that somebody picked a season and a year. Mattias in purchasing picked `Vinter2021!`: a
 capital, a digit and a symbol, so it passes the password rules.
@@ -62,34 +74,19 @@ Vinter2021!
 
 The intranet's directory opens, "Signed in as mattias.holmgren" in the top bar.
 
-**2. Naive fix.** Reset the intranet first, then switch to *Naive fix* (press `2`). This is the
-lock from the brute-force lesson: five failures for one account and it is locked. Guessing
-Mattias's password from a 40-word list no longer works:
-
-```attacker-terminal
-hydra -I -t 4 -l mattias.holmgren -P /opt/wordlists/a07-passwords.txt intranet -s 8080 http-post-form '/v/password-spraying/naive/sso/login:staff=^USER^&secret=^PASS^:S=Location'
-```
-
-`0 valid password found`. The trace shows `failed sign-ins for mattias.holmgren: 5 of 5`, then
-`sign-in refused (429): mattias.holmgren`: from the sixth guess on, the account is locked, the right
-password included. Reset the intranet first (that guessing locked Mattias), then spray instead:
+**2. Naive fix.** Reset the intranet first, then switch to *Naive fix* (press `2`). This mode locks
+an account after five failed sign-ins, so guessing forty passwords for Mattias stops at the sixth
+(the brute-force lesson shows that lock refusing hydra). The spray never gets near it:
 
 ```attacker-terminal
 hydra -I -t 4 -L /opt/wordlists/a07-staff.txt -p 'Vinter2021!' intranet -s 8080 http-post-form '/v/password-spraying/naive/sso/login:staff=^USER^&secret=^PASS^:S=Location'
 ```
 
 Mattias again. The trace shows `failed sign-ins for ingrid.sandberg: 1 of 5`,
-`failed sign-ins for gustav.eklund: 1 of 5` and so on: never more than one per account. Sign in as
-Mattias in the Victim pane with the two fences above, and you are in.
+`failed sign-ins for gustav.eklund: 1 of 5` and so on: never more than one per account. Mattias's
+two fences above sign you in.
 
-**3. Fixed.** Reset the intranet first, then switch to *Fixed* (press `3`). Guessing one account
-is stopped as before:
-
-```attacker-terminal
-hydra -I -t 4 -l mattias.holmgren -P /opt/wordlists/a07-passwords.txt intranet -s 8080 http-post-form '/v/password-spraying/fixed/sso/login:staff=^USER^&secret=^PASS^:S=Location'
-```
-
-Reset the intranet first, then spray:
+**3. Fixed.** Reset the intranet first, then switch to *Fixed* (press `3`) and spray:
 
 ```attacker-terminal
 hydra -I -t 4 -L /opt/wordlists/a07-staff.txt -p 'Vinter2021!' intranet -s 8080 http-post-form '/v/password-spraying/fixed/sso/login:staff=^USER^&secret=^PASS^:S=Location'
@@ -104,9 +101,18 @@ refusal from the attacker box:
 curl -s -d staff=mattias.holmgren --data-urlencode 'secret=Vinter2021!' http://intranet:8080/v/password-spraying/fixed/sso/login | grep -o 'Too many failed sign-ins[^<]*'
 ```
 
-`Too many failed sign-ins from your address. Try again in 15 minutes.` Now sign in as Mattias in
-the Victim pane with the two fences above: you are in. The limit is on the attacker's address, not
-on his account, so the spray locked nobody out.
+`Too many failed sign-ins from your address. Try again in 15 minutes.` Now Mattias signs in at his
+own desk, in the Victim pane:
+
+```victim
+mattias.holmgren
+```
+
+```victim
+Vinter2021!
+```
+
+He is in. The limit is on the attacker's address, not on his account, so the spray locked nobody out.
 
 ## Why
 

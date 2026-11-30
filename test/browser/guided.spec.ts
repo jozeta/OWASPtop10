@@ -948,12 +948,11 @@ test.describe("stage choreography", () => {
     await expect.poll(async () => strictPrefix(await pane(), command), { timeout: 20_000, intervals: [50] }).not.toBeNull();
     await page.keyboard.press("Escape");
     await expect(page.locator("#guide")).toBeHidden();
-    await page.waitForTimeout(400);
-    const at = strictPrefix(await pane(), command);
-    expect(at).not.toBeNull();
+    // The stopped run clears what it had typed (keys.py: C-e, C-u), so nothing waits on the line for a later Enter.
+    await expect.poll(async () => strictPrefix(await pane(), command), { timeout: 5_000, intervals: [100] }).toBeNull();
     await page.waitForTimeout(2000);
     const later = await pane();
-    expect(strictPrefix(later, command), "no further key").toBe(at);
+    expect(strictPrefix(later, command), "no further key").toBeNull();
     expect(later).not.toMatch(/root:x:0:0/);
     await clearLine();
   });
@@ -1459,7 +1458,7 @@ test("a still never runs a script: frame.js leaves an XSS out, and the still's C
   await page.locator("button[data-guide-back]").click();
   await expect(count(page)).toHaveText("Step 1 / 4");
   await expect(still.locator("body")).toContainText(`${MARKER}-INJECTED`);
-  expect(headers["content-security-policy"]).toBe("sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+  expect(headers["content-security-policy"]).toBe("sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'");
   await page.waitForTimeout(1000);
   expect(await stillRan(page)).toEqual([]);
 });

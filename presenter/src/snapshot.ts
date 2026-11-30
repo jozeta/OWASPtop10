@@ -14,7 +14,7 @@ export const MAX_SNAPSHOT_BYTES = 512 * 1024;
 export const MAX_SNAPSHOTS = 48;
 const MAX_DEPTH = 512;
 
-export const SNAPSHOT_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+export const SNAPSHOT_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'";
 
 /** HTML elements kept as themselves (frame.js's SNAP_TAGS). Links, forms, media and frames are not among them. */
 export const SNAPSHOT_TAGS = [

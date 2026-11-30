@@ -47,9 +47,9 @@ export function securityHeaders(config: Config) {
 
 /**
  * A lesson diagram's policy (`/img/diagrams/`). Lessons show them as `<img>`, which runs nothing; this
- * covers the file opened as a document: no script, no fetch, no styles, sandboxed.
+ * covers the file opened as a document: no script, no fetch, no styles, sandboxed, and never framed.
  */
-export const DIAGRAM_CSP = "default-src 'none'; sandbox";
+export const DIAGRAM_CSP = "default-src 'none'; sandbox; frame-ancestors 'none'";
 
 export function diagramHeaders(_req: Request, res: Response, next: NextFunction): void {
   res.setHeader("Content-Security-Policy", DIAGRAM_CSP);

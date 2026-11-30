@@ -41,6 +41,8 @@ test("lesson diagrams are served as SVG images that can run nothing", async () =
   assert.match(csp, /default-src 'none'/);
   assert.match(csp, /(^|; )sandbox(;|$)/);
   assert.doesNotMatch(csp, /script-src/);
+  // Opened as a document, it can't be framed by anything (a lesson shows it as an <img>, which this doesn't touch).
+  assert.match(csp, /(^|; )frame-ancestors 'none'(;|$)/);
   await r.body?.cancel();
   // The pages' own policy is unchanged: images from the presenter only (and data: URIs).
   const home = await fetch(srv.base + "/");

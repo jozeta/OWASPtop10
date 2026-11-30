@@ -249,7 +249,7 @@ test("GET /api/snapshot/<id> serves the still as a sandboxed, script-less docume
   const r = await fetch(`${pub.base}/api/snapshot/${id}`, { headers: SAME });
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("content-security-policy"), SNAPSHOT_CSP);
-  assert.equal(SNAPSHOT_CSP, "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+  assert.equal(SNAPSHOT_CSP, "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'");
   assert.equal(r.headers.get("x-content-type-options"), "nosniff");
   assert.equal(r.headers.get("cache-control"), "no-store");
   assert.match(r.headers.get("content-type") ?? "", /^text\/html; charset=utf-8$/);

@@ -647,7 +647,12 @@ lesson's Naive fix is a plausible control that a second payload walks around.
 
 The brute-force, stuffing and spraying lessons use `hydra` on the attacker box and the self-authored
 wordlists in `/opt/wordlists` (`a07-*.txt`, `fjallgear-leak.txt`, `codes-3.txt`). Every hydra fence decides
-success with `S=Location` (the redirect after a good sign-in). The session-fixation lesson uses four pages on the
+success with `S=Location` (the redirect after a good sign-in). Short scripts in `/opt/tools`, each one a lesson
+`cat`s before it runs: `stuff-portal.py <variant>/<mode> <list>` (credential stuffing with a fresh form token per
+pair), and for the reset lesson `reset-recipe.py <customer> <mode>` (checks Anna's own token against
+md5(name:second)), `reset-guess.py <customer> <mode> [<new password>]` (the five seconds around the victim's reset)
+and `reset-sandwich.py <customer> <mode> [<new password>]` (Anna's resets around the victim's). `portal-login.py
+--remember` ticks "Keep me signed in". The session-fixation lesson uses four pages on the
 collector that set a cookie in, or fetch a session for, the victim's browser. The reset and sign-in code
 lessons send mail: read it in the customer's mailbox on the `mail` service, `http://10.68.0.15:8025` from the
 attacker terminal, with the customer's Fjordpost address and mailbox password (for example

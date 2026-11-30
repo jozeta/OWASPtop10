@@ -465,3 +465,57 @@ test("portal-login.py refuses a variant with a slash, an unknown mode and odd fi
     assert.doesNotMatch(r.stderr, /could not reach/);
   }
 });
+
+// The A07 tools (stuff-portal.py and the three reset tools): a lesson cats them, so each is short; the runs against
+// the portal and the mailbox are stack tests (a07-credential-stuffing, a07-predictable-reset-token). Here only what
+// needs no network: the size, the refusals before any request, and one line instead of a stack trace.
+const A07_TOOLS = ["stuff-portal.py", "reset-recipe.py", "reset-guess.py", "reset-sandwich.py"];
+
+test("the A07 tools are short enough to cat once, and run isolated", () => {
+  for (const name of A07_TOOLS) {
+    const src = readFileSync(tool(name), "utf8");
+    assert.ok(src.startsWith("#!/usr/bin/python3 -I\n"), name);
+    assert.ok(src.trimEnd().split("\n").length <= 15, `${name}: at most 15 lines`);
+    assert.ok(!/\bsubprocess|os\.system|eval\(|exec\(/.test(src), `${name} runs no other program`);
+  }
+  const lib = readFileSync(tool("portal_reset.py"), "utf8");
+  assert.match(lib, /ProxyHandler\(\{\}\)/, "never through a proxy from the environment");
+  assert.match(lib, /PORTAL = "http:\/\/portal:3000\/v\/predictable-reset-token\/%s\/"/);
+  assert.match(lib, /MAIL = "http:\/\/10\.68\.0\.15:8025\/"/);
+});
+
+test("the A07 tools refuse a bad command line with their usage, before any request", { skip: !hasPython && "python3 missing" }, () => {
+  const bad: [string, string[]][] = [
+    ["stuff-portal.py", ["credential-stuffing/other", "/dev/null"]],
+    ["stuff-portal.py", ["a/b/naive", "/dev/null"]],
+    ["stuff-portal.py", ["credential-stuffing/naive"]],
+    ["reset-recipe.py", ["anna.berg", "other"]],
+    ["reset-recipe.py", ["Anna;id", "vulnerable"]],
+    ["reset-guess.py", ["erik.lund"]],
+    ["reset-guess.py", ["erik.lund", "naive", "a", "b"]],
+    ["reset-sandwich.py", ["erik.lund", "sideways"]],
+  ];
+  for (const [name, argv] of bad) {
+    const r = py(name, argv);
+    assert.notEqual(r.status, 0, `${name} ${argv.join(" ")}`);
+    assert.match(r.stderr, /^usage: /, `${name} ${argv.join(" ")}`);
+    assert.doesNotMatch(r.stderr, /Traceback/);
+  }
+});
+
+test("reset-recipe.py reads only Anna's own mailbox, and says so in one line", { skip: !hasPython && "python3 missing" }, () => {
+  const r = py("reset-recipe.py", ["erik.lund", "vulnerable"]);
+  assert.notEqual(r.status, 0);
+  assert.equal(r.stderr, "reset-recipe.py: only Anna's own mailbox can be read (anna.berg)\n");
+});
+
+test("an unreachable portal is one line, never a stack trace", { skip: !hasPython && "python3 missing" }, () => {
+  // On the host the lab's names do not resolve: the tools end with their own name and the error.
+  const list = new URL("../../attacker/wordlists/fjallgear-leak.txt", import.meta.url).pathname;
+  for (const [name, argv] of [["stuff-portal.py", ["credential-stuffing/naive", list]], ["reset-guess.py", ["erik.lund", "vulnerable"]]] as const) {
+    const r = py(name, [...argv]);
+    assert.notEqual(r.status, 0, name);
+    assert.match(r.stderr, new RegExp(`^${name.replace(".", "\\.")}: `), name);
+    assert.doesNotMatch(r.stderr, /Traceback/, name);
+  }
+});

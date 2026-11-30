@@ -615,6 +615,16 @@ test.describe("stage choreography", () => {
     expect(seen.some((v) => v.typing && v.text.startsWith(ORIGINS.mail))).toBe(true);
     await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 20_000 });
     await expect(stateOf(page)).toHaveText("Done");
+    // The lesson's next step types the mailbox password into Fjordpost Mail's own sign-in (nordvik:fill, the fifth
+    // frame.js) and signs in: the inbox opens on the stage.
+    const following = attackSteps(lesson!)[at + 1];
+    expect(following?.where, "a victim-mail step is followed by its mailbox password").toBe("victim");
+    expect(following?.field).toBe("secret");
+    await step(page);
+    await expect(stateOf(page)).toHaveText("Done");
+    const frame = page.frameLocator("iframe[data-victim]");
+    await expect(frame.locator("h1")).toHaveText("Inbox");
+    await expect(page.locator("[data-victim-address]")).toHaveText(`${ORIGINS.mail}/`);
     await clearLine();
   });
 

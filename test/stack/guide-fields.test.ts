@@ -4,6 +4,7 @@
 // step's field with nordvik:fill and no submit. The page must answer nordvik:filled, never no-field:
 // a lesson whose victim step names a field its page at that moment doesn't have fails here.
 //
+// A victim-mail step opens the mailbox's sign-in in the frame, so the mailbox password after it types there.
 // Victim-bot steps and most attacker-terminal steps are not run (they don't move the Victim pane). The
 // exception is a terminal fence that stashes a value with use-cookie.py: the collector's
 // phish/use-cookie-<variant> page it feeds is where the next attacker-web step lands, and without a
@@ -99,8 +100,9 @@ async function walk(v: Variant): Promise<string[]> {
         mode = s.mode;
         await navigates(page, () => page.goto(`${ORIGINS.presenter}/v/${v.meta.id}?step=2&mode=${mode}`));
       }
-      if (s.where === "victim-link" || s.where === "attacker-web") {
-        const button = page.locator("article[data-deck] figure.cmd").nth(s.figure).locator(s.where === "victim-link" ? "button[data-open-victim]" : "button[data-open-attacker]");
+      // A victim-mail step opens the customer's Fjordpost sign-in (its own Open in Victim), as a victim-link does.
+      if (s.where === "victim-link" || s.where === "victim-mail" || s.where === "attacker-web") {
+        const button = page.locator("article[data-deck] figure.cmd").nth(s.figure).locator(s.where === "attacker-web" ? "button[data-open-attacker]" : "button[data-open-victim]");
         await navigates(page, () => button.click()).catch(() => problems.push(`${at}: the link didn't load`));
         // The stage types this URL into the address bar before it opens it: it must split into an origin and a path.
         const opened = (await page.locator("iframe[data-victim]").getAttribute("src")) ?? "";

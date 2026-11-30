@@ -40,25 +40,33 @@ const codeRows = async (mode: Mode) => Number((await portalSql(`SELECT count(*) 
 const another = (code: string, n = 1) => String((Number(code) + n) % 10 ** code.length).padStart(code.length, "0");
 const guess = (mode: Mode, cookie: string, code: string) => postForm(at(mode, "login/code"), { code }, cookie);
 
-/** The lesson's eleven attacker fences, each aimed at its own mode and jar; the stash fences hand the jar's session to the attacker's page. */
+/**
+ * The lesson's ten attacker fences, each aimed at its own mode and jar; the stash fences hand the jar's session to the
+ * attacker's page. Fixed's stash is no fence any more (Erik's own refused sign-in ends the lesson); the test builds it.
+ */
 async function fences() {
   const f = await demoFences(LESSON);
-  assert.equal(f.length, 11, f.join("\n"));
-  const [vSignIn, vFfuf, vStash, nSignIn, nFfuf, nLoop, nStash, fSignIn, fFfuf, fStash, fLoop] = f as [string, string, string, string, string, string, string, string, string, string, string];
+  assert.equal(f.length, 10, f.join("\n"));
+  const [vSignIn, vFfuf, vStash, nSignIn, nFfuf, nLoop, nStash, fSignIn, fFfuf, fLoop] = f as [string, string, string, string, string, string, string, string, string, string];
+  const fStash = vStash.replaceAll("vulnerable", "fixed");
   const out = {
     vulnerable: { signIn: vSignIn, ffuf: vFfuf, stash: vStash },
     naive: { signIn: nSignIn, ffuf: nFfuf, loop: nLoop, stash: nStash },
     fixed: { signIn: fSignIn, ffuf: fFfuf, loop: fLoop, stash: fStash },
   };
-  assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(3).fill(`phish/use-cookie-${ID}`));
+  assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(2).fill(`phish/use-cookie-${ID}`));
+  assert.deepEqual(await demoFences(LESSON, "victim"), [ERIK.customer, ERIK.secret, ERIK.customer, ERIK.secret], "Erik's sign-in in Vulnerable, and again at the end of Fixed");
   for (const mode of MODES) {
     for (const fence of Object.values(out[mode])) {
       assert.ok(fence.includes(`${ID}/${mode}`), `${mode}: ${fence}`);
-      assert.ok(fence.includes(`~/${mode}.jar`), `${mode}: ${fence}`);
+      // portal-login.py writes the mode's jar by default (~/<mode>.jar); every other fence names it.
+      if (fence.startsWith("/opt/tools/portal-login.py ")) assert.equal(fence, `/opt/tools/portal-login.py ${ID}/${mode} erik.lund ${ERIK.secret}`);
+      else assert.ok(fence.includes(`~/${mode}.jar`), `${mode}: ${fence}`);
       for (const other of MODES) if (other !== mode) assert.ok(!fence.includes(`/${other}/`) && !fence.includes(`~/${other}.jar`) && !fence.endsWith(`/${other}`), `${mode}: ${fence}`);
     }
     assert.equal(out[mode].stash, `/opt/tools/jar-cookie.py ~/${mode}.jar nordvik_portal_session | /opt/tools/use-cookie.py ${ID}/${mode}`);
     assert.match(out[mode].ffuf, /^ffuf -s -t 4 -w \/opt\/wordlists\/codes-3\.txt /, "ffuf stays gentle: four threads, a thousand words");
+    assert.ok(out[mode].ffuf.includes(` -b "$(/opt/tools/jar-cookie.py ~/${mode}.jar)" `), out[mode].ffuf);
   }
   return out;
 }
@@ -71,6 +79,8 @@ async function landing(mode: Mode): Promise<PageResult> {
   assert.equal(r.location, `${ORIGINS.portal}/v/${ID}/${mode}/invoices`);
   return r.landing;
 }
+/** portal-login.py's line for Erik: the password was right, the session waits for the code (the jar may hold other lessons' cookies too). */
+const signedInLine = (mode: Mode) => new RegExp(`^erik\\.lund: 303 -> /v/${ID}/${mode}/login/code {2}\\(~/${mode}\\.jar: [a-z_,]*nordvik_portal_session[a-z_,]*\\)$`);
 const STASHED = /^Stashed nordvik_portal_session for mfa-code-brute-force\/[a-z]+ \(64 chars\)\./;
 
 /** Fence output (stdout lines), the lines in one shell. */
@@ -86,7 +96,7 @@ async function shell(run: string[], timeoutMs = 60_000): Promise<string[]> {
  */
 async function signInAwayFromStart(mode: "naive" | "fixed", fence: string): Promise<void> {
   for (let attempt = 0; ; attempt++) {
-    assert.deepEqual(await shell([fence]), [`303 -> http://portal:3000/v/${ID}/${mode}/login/code`]);
+    assert.match((await shell([fence])).join("\n"), signedInLine(mode));
     if (mode === "fixed" || Number(await latestCode(mode)) >= 20) return;
     assert.ok(attempt < 5, "a code past 019 within five tries");
     await resetA07Portal();
@@ -138,7 +148,7 @@ test("Erik is mailed every code", async () => {
 test("vulnerable: ffuf finds the code and the session is Erik's", { timeout: 120_000 }, async () => {
   const f = (await fences()).vulnerable;
   const trace = await traceCursor(ID, "portal", "vulnerable");
-  assert.deepEqual(await shell([f.signIn]), [`303 -> http://portal:3000/v/${ID}/vulnerable/login/code`]);
+  assert.match((await shell([f.signIn])).join("\n"), signedInLine("vulnerable"));
   const code = await latestCode("vulnerable");
   assert.match((await shell([f.stash]))[0]!, STASHED);
   assert.equal((await landing("vulnerable")).status, 303, "before the code: the session is sent to the code page, not the invoices");
@@ -222,7 +232,7 @@ test("naive: signing in again keeps the same code, and the loop finds it", { tim
 
 test("fixed: the code has six digits", { timeout: 120_000 }, async () => {
   const f = (await fences()).fixed;
-  assert.deepEqual(await shell([f.signIn]), [`303 -> http://portal:3000/v/${ID}/fixed/login/code`]);
+  assert.match((await shell([f.signIn])).join("\n"), signedInLine("fixed"));
   assert.match(await latestCode("fixed"), /^\d{6}$/);
   // No three-digit word is a six-digit code, and the first five use this one up.
   assert.deepEqual(await shell([f.ffuf], 100_000), [], "nothing found");
@@ -234,17 +244,21 @@ test("fixed: the code has six digits", { timeout: 120_000 }, async () => {
   assert.equal(refused.location, `/v/${ID}/fixed/login`, "the used-up sign-in sends the session back to the sign-in page, as the lesson says");
 });
 
-test("fixed: the lesson's fences in the lesson's order: sign in, ffuf, hand over and open, then the loop", { timeout: 240_000 }, async () => {
+test("fixed: the lesson's fences in the lesson's order: sign in, ffuf, the loop, then Erik's own sign-in is refused", { timeout: 240_000 }, async () => {
   const f = (await fences()).fixed;
   const all = await demoFences(LESSON);
-  assert.deepEqual(all.slice(-4), [f.signIn, f.ffuf, f.stash, f.loop], "the lesson orders the Fixed fences this way");
-  assert.deepEqual(await shell([f.signIn]), [`303 -> http://portal:3000/v/${ID}/fixed/login/code`]);
+  assert.deepEqual(all.slice(-3), [f.signIn, f.ffuf, f.loop], "the lesson orders the Fixed fences this way");
+  assert.match((await shell([f.signIn])).join("\n"), signedInLine("fixed"));
   assert.deepEqual(await shell([f.ffuf], 100_000), []);
   assert.match((await shell([f.stash]))[0]!, STASHED, "the jar still holds the session, so there is something to hand over");
   const refused = await landing("fixed");
   assert.equal(refused.status, 303);
   assert.equal(refused.location, `/v/${ID}/fixed/login`);
   assert.deepEqual(await shell([f.loop], 220_000), []);
+  // The lesson's last two fences: Erik's own sign-in in the Victim pane, over HTTP, gets the cap.
+  const own = await postForm(at("fixed", "login"), { customer: ERIK.customer, secret: ERIK.secret });
+  assert.equal(own.status, 200, own.text.slice(0, 200));
+  assert.ok(own.text.includes(CAPPED), own.text.slice(0, 400));
 });
 
 test("fixed: after five wrong codes the right one (from Postgres) is refused", async () => {

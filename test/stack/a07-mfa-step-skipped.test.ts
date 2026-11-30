@@ -35,24 +35,17 @@ async function signIn(mode: Mode): Promise<PageResult> {
 }
 const latestCode = async (mode: Mode) => (await portalSql(`SELECT code FROM mfa_codes WHERE scope = ${scope(mode)} AND customer_id = ${ERIK.id} ORDER BY id DESC LIMIT 1`)).trim();
 
-/** The lesson's ten attacker fences, each aimed at its own mode and jar. */
-async function fences() {
-  const f = await demoFences(LESSON);
-  assert.equal(f.length, 10, f.join("\n"));
-  const [vSignIn, vWelcome, nSignIn, nWelcome, nStatus, nAccount, fSignIn, fWelcome, fStatus, fAccount] = f as [string, string, string, string, string, string, string, string, string, string];
-  const out = {
-    vulnerable: { signIn: vSignIn, welcome: vWelcome },
-    naive: { signIn: nSignIn, welcome: nWelcome, status: nStatus, account: nAccount },
-    fixed: { signIn: fSignIn, welcome: fWelcome, status: fStatus, account: fAccount },
-  };
-  for (const mode of MODES) {
-    for (const fence of Object.values(out[mode])) {
-      assert.ok(fence.includes(`/${ID}/${mode}/`), `${mode}: ${fence}`);
-      assert.ok(fence.includes(`~/${mode}.jar`), `${mode}: ${fence}`);
-      for (const other of MODES) if (other !== mode) assert.ok(!fence.includes(`/${other}/`) && !fence.includes(`~/${other}.jar`), `${mode}: ${fence}`);
-    }
-  }
-  return out;
+/**
+ * The lesson's fences: the Victim pane (the attacker's browser) signs in as Erik in each mode and opens the pages by
+ * victim-link; one attacker fence shows what Fixed's browser holds after the password; Erik's own mailbox ends it.
+ */
+async function fences(): Promise<{ jar: string }> {
+  const jar = `/opt/tools/portal-login.py ${ID}/fixed ${ERIK.customer} ${ERIK.secret} --jar ~/erik-fixed.jar`;
+  assert.deepEqual(await demoFences(LESSON), [jar]);
+  assert.deepEqual(await demoFences(LESSON, "victim"), [ERIK.customer, ERIK.secret, ERIK.customer, ERIK.secret, ERIK.customer, ERIK.secret, "kanelbulle-88"]); // secret-scan:allow (Erik's fake Fjordpost password)
+  assert.deepEqual(await demoFences(LESSON, "victim-link"), ["invoices", "invoices", "account", "invoices", "account"]);
+  assert.deepEqual(await demoFences(LESSON, "victim-mail"), ["erik.lund@nordvik.example"]);
+  return { jar };
 }
 
 /** Fence output (stdout lines), the lines in one shell. */
@@ -61,7 +54,6 @@ async function shell(run: string[]): Promise<string[]> {
   assert.equal(r.stderr, "", r.stderr);
   return r.stdout.split("\n").slice(0, -1);
 }
-const signedInTo = (mode: Mode, page: string) => `303 -> http://portal:3000/v/${ID}/${mode}/${page}`;
 
 beforeEach(resetA07Portal);
 // Leave no codes behind: portal-app.test.ts expects the A07 tables empty.
@@ -88,13 +80,11 @@ test("every mode: the password gets the code page and a new six-digit code", asy
 });
 
 test("vulnerable: a code-pending session opens My invoices", async () => {
-  const f = (await fences()).vulnerable;
+  await fences();
   const trace = await traceCursor(ID, "portal", "vulnerable");
-  assert.deepEqual(await shell([f.signIn]), [signedInTo("vulnerable", "login/code")]);
-  await trace.next((e) => e["kind"] === "session" && e["detail"] === "new session for erik.lund, sign-in code pending");
-  assert.deepEqual(await shell([f.welcome]), [WELCOME]);
-  // And over HTTP: every page takes the pending session.
+  // The lesson's Victim sign-in and its victim-link, over HTTP: every page takes the pending session.
   const pending = cookie(await signIn("vulnerable"), SESSION)!;
+  await trace.next((e) => e["kind"] === "session" && e["detail"] === "new session for erik.lund, sign-in code pending");
   const invoices = await getPage(at("vulnerable", "invoices"), pending);
   assert.equal(invoices.status, 200);
   assert.ok(invoices.text.includes(WELCOME), invoices.text);
@@ -106,12 +96,8 @@ test("vulnerable: a code-pending session opens My invoices", async () => {
 });
 
 test("naive: My invoices asks for the code, Account does not", async () => {
-  const f = (await fences()).naive;
-  assert.deepEqual(await shell([f.signIn]), [signedInTo("naive", "login/code")]);
-  assert.deepEqual(await shell([f.welcome, "true"]), [], "no invoices");
-  assert.deepEqual(await shell([f.status]), [signedInTo("naive", "login/code")]);
-  assert.deepEqual(await shell([f.account]), [`${REFUNDS}.`]);
-
+  await fences();
+  // The lesson's Victim sign-in and its two victim-links, over HTTP.
   const pending = cookie(await signIn("naive"), SESSION)!;
   for (const path of ["invoices", "admin"]) {
     const r = await getPage(at("naive", path), pending);
@@ -129,13 +115,9 @@ test("naive: My invoices asks for the code, Account does not", async () => {
 });
 
 test("fixed: the password step sets no session cookie, and every page sends the attacker to sign in", async () => {
-  const f = (await fences()).fixed;
-  assert.deepEqual(await shell([f.signIn]), [signedInTo("fixed", "login/code")]);
-  assert.deepEqual(await shell([f.welcome, "true"]), []);
-  assert.deepEqual(await shell([f.status]), [signedInTo("fixed", "login")]);
-  assert.deepEqual(await shell([f.account, "true"]), []);
-  const jar = await shell([`awk '$6=="${SESSION}"{print "session"} $6=="${PENDING}"{print "pending"}' ~/fixed.jar`]);
-  assert.deepEqual(jar, ["pending"], "the jar holds only the pending record");
+  const f = await fences();
+  // The lesson's one attacker fence: after the password, the browser holds only the pending record.
+  assert.deepEqual(await shell(["rm -f ~/erik-fixed.jar", f.jar, "true"]), [`erik.lund: 303 -> /v/${ID}/fixed/login/code  (~/erik-fixed.jar: ${PENDING})`]);
 
   const r = await signIn("fixed");
   assert.equal(cookie(r, SESSION), undefined, "no session cookie");

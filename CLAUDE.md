@@ -281,7 +281,11 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   self-authored with fake data, and `attacker/pages/` the four session-fixation pages (`phish/sso…`).
   The attacker box has `hydra`: every lesson fence uses `hydra -I` and always decides success with
   `S=Location` (the 302 to the landing page), never with a failure string, so a changed message can't
-  turn every guess into a hit.
+  turn every guess into a hit. A07's tools, each at most 15 lines so a lesson can `cat` it once (a unit test
+  checks): `stuff-portal.py`, and `reset-recipe.py`, `reset-guess.py`, `reset-sandwich.py` over the shared
+  plumbing `portal_reset.py` (portal and Fjordpost Mail at their lab addresses only, no proxy, Anna's own
+  mailbox only, one line instead of a stack trace). The A07 lessons with a `victim-mail` fence: credential-stuffing
+  (Fixed), predictable-reset-token (Vulnerable, so the guided stage walks a mailbox) and mfa-step-skipped (Fixed).
 - `victim/` is the victim bot (Chromium, Playwright); `attacker/collector.py` is the attacker's
   collector (loot page, `10.68.0.20:8000`, published on 8091).
 - `content/A03/{sql-injection,nosql-injection,xss,command-injection}/`: the A03 lessons. Payloads that

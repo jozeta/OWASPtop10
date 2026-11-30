@@ -13,6 +13,28 @@ severity_reason: Skips the sign-in code for an account whose password is known
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default
+guide-4-field: customer
+guide-5-field: secret
+guide-5-submit: default
+guide-8-field: customer
+guide-9-field: secret
+guide-9-submit: default
+guide-14-field: secret
+guide-14-submit: default
+guide-1-why: The Victim pane is the attacker's browser. She has Erik's password, not his mailbox. His username.
+guide-2-why: His password. "Check your email: Enter the 6-digit code we emailed to e•••@nordvik.example." The code went to Erik.
+guide-3-why: She skips the code page and opens My invoices: "Welcome back, erik.lund". The password step made the session; nothing checked the code.
+guide-4-why: Naive checks the code on the pages a sign-in lands on. The attacker signs in again.
+guide-5-why: The password: the code page again.
+guide-6-why: My invoices sends her back to the code page now.
+guide-7-why: But Account is not on the list: "Refunds go to SE00 1111 2222 3333 4444 5555.", Erik's bank account, on a session that never passed the code.
+guide-8-why: Fixed gives no session before the code: the password step only notes that a code is pending. The same sign-in.
+guide-9-why: The code page, as before.
+guide-10-why: My invoices: the sign-in page. As far as the pages know, nobody is signed in.
+guide-11-why: Account: the sign-in page too.
+guide-12-why: The same sign-in from the attacker box shows what the browser holds after the password: a `nordvik_portal_pending` cookie, no session.
+guide-13-why: Erik's own mailbox at Fjordpost Mail: the code is there, for him.
+guide-14-why: His mailbox password. "Your Nordvik sign-in code": with it, his code page opens his invoices.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html
 source: portal/src/variants/mfa-step-skipped
 ---
@@ -30,7 +52,8 @@ suggestion.
 
 ## Demo
 
-**1. Vulnerable.** In the Victim pane, sign in as Erik. His username:
+**1. Vulnerable.** The Victim pane is the attacker's browser here: she has Erik's password (from the
+phishing lesson), not his mailbox. She signs in as Erik. His username:
 
 ```victim
 erik.lund
@@ -42,77 +65,82 @@ and his password:
 lingonberry-2021
 ```
 
-"Check your email: Enter the 6-digit code we emailed to e•••@nordvik.example." Erik types the code
-from his mail. The attacker, with the same password, signs in from the attacker box and keeps the
-cookie:
+"Check your email: Enter the 6-digit code we emailed to e•••@nordvik.example." The code went to
+Erik. She ignores the code page and opens the invoices:
 
-```attacker-terminal
-curl -s -c ~/vulnerable.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/mfa-step-skipped/vulnerable/login -d customer=erik.lund -d secret=lingonberry-2021
+```victim-link
+invoices
 ```
 
-`303 -> …/login/code`: the portal wants the code. She ignores it and asks for the invoices with the
-same cookie:
+"Welcome back, erik.lund": his invoices, with the code never entered.
 
-```attacker-terminal
-curl -s -b ~/vulnerable.jar http://portal:3000/v/mfa-step-skipped/vulnerable/invoices | grep -o 'Welcome back, [^<]*'
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and sign in as Erik again:
+
+```victim
+erik.lund
 ```
 
-`Welcome back, erik.lund`: his invoices, with the code never entered.
-
-**2. Naive fix.** Switch to *Naive fix* (press `2`). The attacker signs in again:
-
-```attacker-terminal
-curl -s -c ~/naive.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/mfa-step-skipped/naive/login -d customer=erik.lund -d secret=lingonberry-2021
+```victim
+lingonberry-2021
 ```
 
-and the invoices are closed now:
+The code page. The invoices are closed now:
 
-```attacker-terminal
-curl -s -b ~/naive.jar http://portal:3000/v/mfa-step-skipped/naive/invoices | grep -o 'Welcome back, [^<]*'
+```victim-link
+invoices
 ```
 
-Nothing. The page sends her back to the code:
+The address bar is back on `login/code`. The fix checks the code on the pages a sign-in lands on, My
+invoices and the back office. Account is not one of them:
 
-```attacker-terminal
-curl -s -b ~/naive.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' http://portal:3000/v/mfa-step-skipped/naive/invoices
+```victim-link
+account
 ```
 
-`303 -> …/login/code`. The fix checks the code on the pages a sign-in lands on, My invoices and the
-back office. Account is not one of them:
+"Refunds go to SE00 1111 2222 3333 4444 5555.": Erik's Account page, his bank account for refunds, on
+a session that never passed the code. Every page nobody remembered is a way in.
 
-```attacker-terminal
-curl -s -b ~/naive.jar http://portal:3000/v/mfa-step-skipped/naive/account | grep -o 'Refunds go to [^<]*'
+**3. Fixed.** Switch to *Fixed* (press `3`) and sign in as Erik:
+
+```victim
+erik.lund
 ```
 
-`Refunds go to SE00 1111 2222 3333 4444 5555.`: Erik's Account page, his bank account for refunds,
-on a session that never passed the code. Every page nobody remembered is a way in.
-
-**3. Fixed.** Switch to *Fixed* (press `3`). The attacker signs in:
-
-```attacker-terminal
-curl -s -c ~/fixed.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/mfa-step-skipped/fixed/login -d customer=erik.lund -d secret=lingonberry-2021
+```victim
+lingonberry-2021
 ```
 
-The same `303 -> …/login/code`, but the jar holds no session, only a note that a code is pending.
-The invoices:
+The same code page. The invoices:
 
-```attacker-terminal
-curl -s -b ~/fixed.jar http://portal:3000/v/mfa-step-skipped/fixed/invoices | grep -o 'Welcome back, [^<]*'
+```victim-link
+invoices
 ```
 
-Nothing, and the page sends her to sign in, not to the code:
+The sign-in page, not the code: as far as the pages know, nobody is signed in. Account the same:
 
-```attacker-terminal
-curl -s -b ~/fixed.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' http://portal:3000/v/mfa-step-skipped/fixed/invoices
+```victim-link
+account
 ```
 
-`303 -> …/login`: as far as the pages know, nobody is signed in. Account the same:
+The sign-in page again. Why: the password step gives the browser no session at all, only a note that
+a code is pending. The same sign-in from the attacker box shows what it keeps:
 
 ```attacker-terminal
-curl -s -b ~/fixed.jar http://portal:3000/v/mfa-step-skipped/fixed/account | grep -o 'Refunds go to [^<]*'
+/opt/tools/portal-login.py mfa-step-skipped/fixed erik.lund lingonberry-2021 --jar ~/erik-fixed.jar
 ```
 
-Nothing. In the Victim pane, Erik with the code from his mail still gets his invoices.
+`erik.lund: 303 -> /v/mfa-step-skipped/fixed/login/code  (~/erik-fixed.jar: nordvik_portal_pending)`. And
+Erik himself? His code is in his mailbox:
+
+```victim-mail
+erik.lund@nordvik.example
+```
+
+```victim
+kanelbulle-88
+```
+
+"Your Nordvik sign-in code". He types it on the code page, and his invoices open.
 
 ## Why
 

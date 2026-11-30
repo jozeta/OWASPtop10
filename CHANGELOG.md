@@ -4,6 +4,16 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **The A07 lessons, shorter and on screen.** Every A07 step has a `guide-<n>-why`. Password spraying now comes
+  second, after the brute-force lesson, and credential stuffing third. Fjordpost Mail opens in the Victim pane
+  (`victim-mail`) for Sofia's breach notice, Anna's reset link and Erik's sign-in code. New attacker tools, each
+  short enough to `cat`: `stuff-portal.py` (the Naive stuffing loop), and `reset-recipe.py`, `reset-guess.py` and
+  `reset-sandwich.py` for the reset lesson, which drops from 23 terminal fences to 6 and ends on Erik's invoices.
+  `portal-login.py` gains `--remember`. session-fixation and session-id-in-url plant the attacker's id in the
+  Victim pane, have the victim bot sign in, and open the victim's page there; session-logout replays Anna's
+  session, then the whole jar, after she signs out; mfa-step-skipped runs in the Victim pane alone. brute-force
+  ends Fixed on Linnea's locked page; spraying loses the single-account reruns; the timing lesson draws its means
+  as bars. Henrik's intranet password is now `Fjord-Admin-2019`.
 - **The A01 lessons, shorter and on screen.** Every A01 step has a `guide-<n>-why`, and the A01 sign-ins on the
   attacker box are one `portal-login.py` line. The seed fixes every invoice's UUID and gives Anna a second open
   invoice (`NV-2021-0205`). idor-uuid-leak, missing-function-check and path-traversal-filter run in the Victim

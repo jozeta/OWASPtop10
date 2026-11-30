@@ -136,7 +136,35 @@ const sidCase = (mode: "vulnerable" | "naive" | "fixed", name: string, steps: St
 // live link (Vulnerable and Naive store the token itself, read from Postgres; Fixed stores only the
 // hash, so the test plants a row for a token it made) opens "Choose a new password", the change goes
 // through, and the same link is dead afterwards.
-const [RESET_USER] = await demoFences("A07/password-reset/predictable-token.md", "victim");
+const [RESET_USER, ANNA_MAIL_SECRET, RESET_ERIK, RESET_TAKEN] = await demoFences("A07/password-reset/predictable-token.md", "victim");
+const RESET_TOOLS = await demoFences("A07/password-reset/predictable-token.md");
+// The lesson's Vulnerable story in the Victim pane: Anna's own reset, her mailbox with the link (the recipe in plain
+// sight), then, after reset-guess.py chose Erik's password, his sign-in with it.
+const ANNA_RESET_MAIL = { selector: "body", text: /Reset your Nordvik password[\s\S]*\/v\/predictable-reset-token\/vulnerable\/reset\/choose\?token=[0-9a-f]{32}/ };
+const resetMailCase: TerminalCase = {
+  variant: "predictable-reset-token",
+  target: "portal",
+  mode: "vulnerable",
+  name: "Anna's reset mail",
+  steps: [
+    { fill: { customer: RESET_USER! }, submit: "button[type=submit]", shows: { selector: "p.notice", text: /If that customer exists, we have emailed a link\./ } },
+    { openLink: 0, shows: { selector: "h1", text: /Sign in to your mailbox/ } },
+    { fill: { secret: ANNA_MAIL_SECRET! }, submit: "button[type=submit]", shows: ANNA_RESET_MAIL },
+  ],
+  landing: ANNA_RESET_MAIL,
+};
+const resetTakeOverCase: TerminalCase = {
+  variant: "predictable-reset-token",
+  target: "portal",
+  mode: "vulnerable",
+  name: "Erik's account",
+  attacker: { run: [RESET_TOOLS[2]!], prints: /^new password taken-over-7: Your password has been changed\.$/m },
+  steps: [
+    { openLink: 1, shows: { selector: "h1", text: /Sign in to the customer portal/ } },
+    { fill: { customer: RESET_ERIK!, secret: RESET_TAKEN! }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, erik\.lund/ } },
+  ],
+  landing: { selector: "h1", text: /Welcome back, erik\.lund/ },
+};
 const LINK_SENT = { selector: "p.notice", text: /If that customer exists, we have emailed a link\./ };
 const CHOOSE_PAGE = { selector: "h1", text: /Choose a new password/ };
 const PASSWORD_CHANGED = { selector: "p.notice", text: /Your password has been changed\./ };
@@ -203,6 +231,18 @@ const mfaCase = (mode: "vulnerable" | "naive" | "fixed"): TerminalCase => ({
 // mfa-code-brute-force, the other half: ffuf finds the code from the attacker box (the lesson's fences), the jar's
 // session goes to the attacker's page, and the Victim pane opens Erik's invoices without his code.
 const MFA = await demoFences("A07/mfa/code-brute-force.md");
+// Fixed ends on Erik's own sign-in after the attacker's runs: three sign-ins (the lesson's sign-in fence, three times,
+// stands in for the loop's first three; the loop itself is a stack test) use up his codes, and the page says so.
+const MFA_CAPPED = { selector: "p.alert", text: /Too many sign-in attempts\. Try again in 15 minutes\./ };
+const mfaCappedCase: TerminalCase = {
+  variant: "mfa-code-brute-force",
+  target: "portal",
+  mode: "fixed",
+  name: "Erik's sign-in after the attack",
+  attacker: { run: [MFA[7]!, MFA[7]!, MFA[7]!], prints: /^erik\.lund: 303 -> \/v\/mfa-code-brute-force\/fixed\/login\/code /m },
+  steps: [{ fill: { customer: MFA_USER!, secret: MFA_SECRET! }, submit: "button[type=submit]", shows: MFA_CAPPED }],
+  landing: MFA_CAPPED,
+};
 const mfaLandCase = (mode: "vulnerable"): TerminalCase => ({
   variant: "mfa-code-brute-force",
   target: "portal",
@@ -216,7 +256,10 @@ const mfaLandCase = (mode: "vulnerable"): TerminalCase => ({
 // mfa-step-skipped: Erik's password in the Victim pane gets the code page; then the attacker's move,
 // straight to a signed-in page. Vulnerable opens My invoices, Naive sends it back to the code but opens
 // Account, and Fixed (no session before the code) sends it to sign in.
-const [SKIP_USER, SKIP_SECRET] = await demoFences("A07/mfa/step-skipped.md", "victim");
+const [SKIP_USER, SKIP_SECRET, , , , , SKIP_MAIL_SECRET] = await demoFences("A07/mfa/step-skipped.md", "victim");
+/** The lesson's victim-links in page order (0 Vulnerable's invoices, 1-2 Naive's, 3-4 Fixed's), then its victim-mail (5). */
+const SKIP_LINK = { vulnerable: { invoices: 0 }, naive: { invoices: 1, account: 2 }, fixed: { invoices: 3, account: 4 } } as const;
+const ERIK_CODE_MAIL = { selector: "body", text: /Your Nordvik sign-in code[\s\S]*Your sign-in code is \d{6}\./ };
 const SKIP_REFUNDS = { selector: "section[aria-label=Refunds]", text: /SE00 1111 2222 3333 4444 5555/ };
 /** `lands`: where the page redirects the frame, when it does (Naive to the code, Fixed to the sign-in). */
 const skipCase = (mode: "vulnerable" | "naive" | "fixed", page: "invoices" | "account", shows: Shows, lands?: string): TerminalCase => ({
@@ -226,7 +269,7 @@ const skipCase = (mode: "vulnerable" | "naive" | "fixed", page: "invoices" | "ac
   name: page,
   steps: [
     { fill: { customer: SKIP_USER!, secret: SKIP_SECRET! }, submit: "button[type=submit]", address: `${ORIGINS.portal}/v/mfa-step-skipped/${mode}/login/code`, shows: CODE_PAGE(6) },
-    { goto: page, shows, ...(lands ? { address: `${ORIGINS.portal}/v/mfa-step-skipped/${mode}/${lands}` } : {}) },
+    { openLink: (SKIP_LINK[mode] as Record<string, number>)[page]!, shows, ...(lands ? { address: `${ORIGINS.portal}/v/mfa-step-skipped/${mode}/${lands}` } : {}) },
   ],
   landing: shows,
 });
@@ -288,11 +331,26 @@ const CASES: TerminalCase[] = [
   mfaCase("naive"),
   mfaCase("fixed"),
   mfaLandCase("vulnerable"),
+  mfaCappedCase,
   skipCase("vulnerable", "invoices", ERIK_IN),
   skipCase("naive", "invoices", CODE_PAGE(6), "login/code"),
   skipCase("naive", "account", SKIP_REFUNDS),
   skipCase("fixed", "invoices", PORTAL_SIGN_IN, "login"),
   skipCase("fixed", "account", PORTAL_SIGN_IN, "login"),
+  {
+    variant: "mfa-step-skipped",
+    target: "portal",
+    mode: "fixed",
+    name: "Erik's code in his mailbox",
+    steps: [
+      { fill: { customer: SKIP_USER!, secret: SKIP_SECRET! }, submit: "button[type=submit]", address: `${ORIGINS.portal}/v/mfa-step-skipped/fixed/login/code`, shows: CODE_PAGE(6) },
+      { openLink: 5, shows: { selector: "h1", text: /Sign in to your mailbox/ } },
+      { fill: { secret: SKIP_MAIL_SECRET! }, submit: "button[type=submit]", shows: ERIK_CODE_MAIL },
+    ],
+    landing: ERIK_CODE_MAIL,
+  },
+  resetMailCase,
+  resetTakeOverCase,
 ];
 
 // The lessons change portal rows, add codes and tokens, and fill the intranet's failure counters:

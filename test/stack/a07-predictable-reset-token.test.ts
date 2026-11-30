@@ -37,47 +37,32 @@ async function annaToken(mode: Mode, before?: string): Promise<string> {
   }
 }
 
-interface ModeFences {
-  mail: string;
-  seconds: string;
-  sandwich?: string;
-  tokens?: string;
-  candidates?: string;
-  loop?: string;
-  choose: string;
-  signIn: string;
-}
-type Fences = { vulnerable: ModeFences & { own: string; read: string; pattern: string } } & Record<"naive" | "fixed", Required<ModeFences>>;
+type Fences = { cat: string; recipe: string; guess: Record<Mode, string>; sandwich: Record<"naive" | "fixed", string> };
 
-/** The lesson's 23 attacker fences, each checked to aim at its own mode and its own files. */
+/** The lesson's six attacker fences (the three tools; Fixed's five-second guess is no fence, the test builds it). */
 async function fences(): Promise<Fences> {
   const f = await demoFences(LESSON);
-  assert.equal(f.length, 23, f.join("\n"));
-  const [mail, own, read, pattern, seconds, choose, signIn] = f.slice(0, 7) as [string, string, string, string, string, string, string];
-  const later = (mode: "naive" | "fixed", g: string[]) => {
-    const [m, s, sandwich, tokens, candidates, loop, c, si] = g as [string, string, string, string, string, string, string, string];
-    return { mail: m, seconds: s, sandwich, tokens, candidates, loop, choose: c, signIn: si };
-  };
-  const out: Fences = { vulnerable: { mail, own, read, pattern, seconds, choose, signIn }, naive: later("naive", f.slice(7, 15)), fixed: later("fixed", f.slice(15, 23)) };
-  for (const mode of MODES) {
-    for (const fence of Object.values(out[mode])) {
-      if (fence.includes("python3 -c 'import hashlib") && mode === "vulnerable") continue; // the pattern check names no URL
-      if (fence.startsWith("curl -s -c ~/mail-")) assert.ok(fence.includes(`~/mail-${mode}.jar`), `${mode}: ${fence}`);
-      else assert.ok(fence.includes(`/${mode}/`) || fence.includes(`-${mode}.`), `${mode}: ${fence}`);
-      for (const other of MODES) if (other !== mode) assert.ok(!fence.includes(`/${other}/`) && !fence.includes(`-${other}.`), `${mode}: ${fence}`);
-    }
-    assert.ok(out[mode].seconds.startsWith("tok=; "), "the guess starts with no token left from an earlier mode");
-  }
-  for (const mode of ["naive", "fixed"] as const) assert.ok(out[mode].loop.startsWith("tok=; "), out[mode].loop);
-  return out;
+  const guess = (mode: Mode) => `/opt/tools/reset-guess.py erik.lund ${mode} ${TAKEN}`;
+  const sandwich = (mode: Mode) => `/opt/tools/reset-sandwich.py erik.lund ${mode} ${TAKEN}`;
+  assert.deepEqual(f, ["cat /opt/tools/reset-recipe.py", "/opt/tools/reset-recipe.py anna.berg vulnerable", guess("vulnerable"), guess("naive"), sandwich("naive"), sandwich("fixed")]);
+  // The Victim pane: Anna's reset, her mailbox (address and password), then Erik's sign-in with the password Anna chose.
+  assert.deepEqual(await demoFences(LESSON, "victim"), [ANNA.customer, A07_MAILBOXES[ANNA.email], ERIK.customer, TAKEN]);
+  assert.deepEqual(await demoFences(LESSON, "victim-mail"), [ANNA.email]);
+  assert.deepEqual(await demoFences(LESSON, "victim-link"), ["login"]);
+  return { cat: f[0]!, recipe: f[1]!, guess: { vulnerable: f[2]!, naive: f[3]!, fixed: guess("fixed") }, sandwich: { naive: f[4]!, fixed: f[5]! } };
 }
 
-/** Fence output (stdout), the lines in one shell so the variables carry over. */
-async function shell(run: string[], timeoutMs = 60_000): Promise<string[]> {
-  const r = await inAttacker(run, timeoutMs);
+/** A tool fence's output lines; a tool prints one line and exits non-zero on any error, so stderr must be empty. */
+async function tool(fence: string, timeoutMs = 60_000): Promise<string[]> {
+  const r = await inAttacker([fence], timeoutMs);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
   assert.equal(r.stderr, "", r.stderr);
-  return r.stdout.split("\n").slice(0, -1);
+  return lines(r.stdout);
 }
+
+/** The hit line of reset-guess.py and reset-sandwich.py: the token's first 8 hex digits. */
+const HIT = /^(?:seconds (\d+): )?token ([0-9a-f]{8})… {2}→ reset page$/;
+
 
 /** Anna's customer id, from the database. */
 const annaId = async (): Promise<number> => Number((await portalSql(`SELECT id FROM customers WHERE username = '${ANNA.customer}'`)).trim());
@@ -124,20 +109,25 @@ test("every mode: a made-up token gets the invalid-link page, with no form and n
   }
 });
 
-test("vulnerable: Anna's token is md5 of her name and the second", async () => {
-  const f = (await fences()).vulnerable;
+test("vulnerable: the recipe script fits the screen; Anna's token is md5 of her name and the second", async () => {
+  const f = await fences();
+  const shown = await inAttacker([f.cat]);
+  assert.equal(shown.code, 0, shown.stderr);
+  assert.ok(shown.stdout.trimEnd().split("\n").length <= 15, shown.stdout);
+  assert.match(shown.stdout, /md5\("%s:%d" % \(customer, s\)\)/, "the guess is on screen");
   const trace = await traceCursor(ID, "portal", "vulnerable");
-  const out = await shell([f.mail, f.own, "sleep 1", f.read, f.pattern]);
-  assert.equal(out.length, 3, out.join("\n"));
-  const [date, token, found] = out as [string, string, string];
-  assert.match(date, /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/);
-  assert.match(token, /^[0-9a-f]{32}$/);
-  const seconds = /^\['anna\.berg:(\d+)'\]$/.exec(found)?.[1];
-  assert.ok(seconds, found);
+  const out = await tool(f.recipe);
+  assert.equal(out.length, 2, out.join("\n"));
+  const token = /^token in the mail: ([0-9a-f]{32})$/.exec(out[0]!)?.[1];
+  assert.ok(token, out[0]);
+  const seconds = /^token = md5\("anna\.berg:(\d+)"\) {2}✓$/.exec(out[1]!)?.[1];
+  assert.ok(seconds, out[1]);
   assert.equal(md5(`anna.berg:${seconds}`), token);
-  assert.ok(Math.abs(Number(seconds) - Date.parse(date) / 1000) <= 2);
+  assert.ok(Math.abs(Number(seconds) - Date.now() / 1000) <= 10);
   // Stored as it is, so the link's token is the row.
   assert.equal((await portalSql(`SELECT token FROM reset_tokens WHERE scope = ${scope("vulnerable")}`)).trim(), token);
+  // The token came from Anna's own inbox, the one the Victim pane opens.
+  assert.ok((await annaToken("vulnerable")) === token);
   // The trace shows no piece of the stored token: 8 of its hex digits would be an offline check for a guess.
   const sql = await trace.next((e) => e["kind"] === "sql" && String(e["detail"]).includes("INSERT INTO reset_tokens"));
   const issued = await trace.next((e) => String(e["detail"]).startsWith("reset link issued for anna.berg"));
@@ -145,48 +135,52 @@ test("vulnerable: Anna's token is md5 of her name and the second", async () => {
 });
 
 test("vulnerable: Erik's token is one of five candidates, and the reset takes his account", async () => {
-  const f = (await fences()).vulnerable;
+  const f = await fences();
   const trace = await traceCursor(ID, "portal", "vulnerable");
-  const out = await shell([f.seconds, f.choose, f.signIn]);
-  assert.equal(out.length, 3, out.join("\n"));
-  const [token, changed, welcome] = out as [string, string, string];
-  assert.match(token, /^[0-9a-f]{32}$/);
-  assert.equal(changed, CHANGED);
-  assert.equal(welcome, "Welcome back, erik.lund");
-  assert.equal(await erikHas(ERIK.secret), false, "his own password no longer works");
+  const out = await tool(f.guess.vulnerable);
+  assert.equal(out.length, 2, out.join("\n"));
+  const [, seconds, prefix] = HIT.exec(out[0]!) ?? [];
+  assert.ok(seconds && prefix, out[0]);
+  const token = md5(`erik.lund:${seconds}`);
+  assert.ok(token.startsWith(prefix), "the hit is md5 of his name and that second");
+  assert.equal(out[1], `new password ${TAKEN}: ${CHANGED}`);
   await trace.next((e) => e["mode"] === "vulnerable" && e["detail"] === "password changed for erik.lund through a reset link");
+  // The lesson's Victim sign-in, over HTTP: Erik's invoices with the password Anna chose; his own no longer works.
+  const cookie = await portalSignIn(portalBase(ID, "vulnerable"), ERIK.customer, TAKEN);
+  assert.match((await getPage(at("vulnerable", "invoices"), cookie)).text, /<h1>Welcome back, erik\.lund<\/h1>/);
+  assert.equal(await erikHas(ERIK.secret), false, "his own password no longer works");
   // Used: the link is dead now.
   assert.ok((await getPage(at("vulnerable", `reset/choose?token=${token}`))).text.includes(INVALID));
 });
 
 test("naive: second-level candidates miss", async () => {
-  const f = (await fences()).naive;
-  const out = await shell([f.seconds]);
-  assert.deepEqual(out, [""], "no token found");
+  const f = await fences();
+  assert.deepEqual(await tool(f.guess.naive), ["no match"]);
   const stored = (await portalSql(`SELECT token FROM reset_tokens WHERE scope = ${scope("naive")}`)).trim();
   assert.match(stored, /^[0-9a-f]{32}$/, "Erik got a link all the same");
   assert.equal(await erikHas(ERIK.secret), true);
 });
 
-test("naive: the sandwich finds Erik's millisecond", { timeout: 120_000 }, async () => {
-  const f = (await fences()).naive;
-  await shell([f.mail]);
-  let count = 0;
-  for (let attempt = 0; attempt < 2 && (count === 0 || count > 300); attempt++) {
-    const out = await shell([f.sandwich, "sleep 1", f.tokens, f.candidates]);
-    assert.equal(out.length, 6, out.join("\n"));
-    for (const t of out.slice(3, 5)) assert.match(t, /^[0-9a-f]{32}$/);
-    assert.notEqual(out[3], out[4], "two different links");
-    count = Number(out[5]);
+test("naive: the sandwich finds Erik's millisecond", { timeout: 180_000 }, async () => {
+  const f = await fences();
+  // A window over 300 ms (a slow machine) prints 0 candidates: start again from a reset (three links per customer at most).
+  let out: string[] = [];
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await resetA07Portal();
+    out = await tool(f.sandwich.naive);
+    if (out[0] !== "0 candidates") break;
   }
-  assert.ok(count > 0 && count <= 300, `the window was ${count} ms`);
-  const candidates = lines((await inAttacker(["cat ~/ms-naive.txt"])).stdout).map(Number);
-  assert.equal(candidates.length, count);
-  // Erik's latest token is md5 of one of the candidates.
+  const count = Number(/^(\d+) candidates$/.exec(out[0]!)?.[1]);
+  assert.ok(count > 0 && count <= 300, out.join("\n"));
+  assert.equal(out.length, 3, out.join("\n"));
+  const [, , prefix] = HIT.exec(out[1]!) ?? [];
+  // Erik's latest token is the hit (its first 8 digits), md5 of a millisecond.
   const erik = (await portalSql(`SELECT r.token FROM reset_tokens r JOIN customers c ON c.id = r.customer_id WHERE r.scope = ${scope("naive")} AND c.username = 'erik.lund' ORDER BY r.id DESC LIMIT 1`)).trim();
-  assert.ok(candidates.some((m) => md5(`erik.lund:${m}`) === erik), "Erik's millisecond is in the window");
-  const out = await shell([f.loop, f.choose, f.signIn]);
-  assert.deepEqual(out, [erik, CHANGED, "Welcome back, erik.lund"]);
+  assert.ok(prefix && erik.startsWith(prefix), `${out[1]} vs ${erik}`);
+  assert.equal(out[2], `new password ${TAKEN}: ${CHANGED}`);
+  assert.equal(await erikHas(TAKEN), true);
+  // Anna's two links are hers, md5 of milliseconds: the window comes from her own mail.
+  for (const t of (await readMailbox(ANNA.email, A07_MAILBOXES[ANNA.email]!)).match(/naive\/reset\/choose\?token=([0-9a-f]+)/g) ?? []) assert.match(t, /token=[0-9a-f]{32}$/);
 });
 
 test("fixed: tokens are 64 hex, stored hashed, single use and expire after 15 minutes", async () => {
@@ -243,13 +237,13 @@ test("every mode: a password change through one link kills the customer's other 
 });
 
 test("fixed: both attacks leave Erik's password unchanged", { timeout: 120_000 }, async () => {
-  const f = (await fences()).fixed;
-  const out = await shell([f.mail, f.seconds, f.sandwich, "sleep 1", f.tokens, f.candidates, f.loop, f.choose, `${f.signIn}; true`]);
-  assert.equal(out.length, 8, out.join("\n"));
-  assert.equal(out[0], "", "the five seconds find nothing");
-  for (const t of out.slice(4, 6)) assert.match(t!, /^[0-9a-f]{64}$/);
-  assert.equal(out[6], "0", "no millisecond makes her tokens");
-  assert.equal(out[7], "", "the loop finds nothing");
+  const f = await fences();
+  assert.deepEqual(await tool(f.guess.fixed), ["no match"], "the five seconds find nothing");
+  assert.deepEqual(await tool(f.sandwich.fixed), ["0 candidates"], "no millisecond makes her tokens");
+  // Her links are 64 hex characters now, with no clock in them.
+  const links = (await readMailbox(ANNA.email, A07_MAILBOXES[ANNA.email]!)).match(/fixed\/reset\/choose\?token=[0-9a-f]+/g) ?? [];
+  assert.ok(links.length >= 2, links.join("\n"));
+  for (const t of links) assert.match(t, /token=[0-9a-f]{64}$/);
   assert.equal(await erikHas(TAKEN), false);
   assert.equal(await erikHas(ERIK.secret), true);
 });

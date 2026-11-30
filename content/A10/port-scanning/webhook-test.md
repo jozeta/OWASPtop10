@@ -245,8 +245,8 @@ if (answer.failed) return { kind: "webhook", failed: { error: "We could not deli
   the services that speak HTTP, and every other network service is one wrong guess away from one.
 - The time the page took (and the "ms" Vulnerable shows) is a second channel: a refused connection
   returns at once, a silent host after a second. The naive fix does not show it, but a client can
-  time its own request: a host sweep that drops the slow answers (ffuf's `-ft '>900'`) finds the four
-  live hosts on Naive again. Hiding the text is not enough.
+  time its own request, and a sweep that filters on the response time (ffuf has `-ft` for that) can
+  tell the live hosts from the silent ones again. Hiding the text is not enough.
 
 ## Fix
 

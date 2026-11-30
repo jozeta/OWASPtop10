@@ -55,7 +55,7 @@ source: fetcher/src/variants/ssrf-file-read
 The Company logo page is the one from the cloud metadata lesson: a customer pastes the address of an
 image, Nordvik's fetch worker downloads it, and when the answer is not an image the page **shows what
 came back**. The worker does the download with `curl`: the team reused the shell script ops already had
-for fetching files, because curl already handled their proxy and timeouts. And `curl` is not a web client
+for fetching files, because curl already handled their redirects and timeouts. And `curl` is not a web client
 only: it speaks a long list of protocols, and one of them is `file://`. Hand it `file:///etc/passwd` and it
 does not open a connection at all. It reads the file **from the worker's own disk** and returns the bytes
 as if a web server had sent them. (Node's own `fetch` refuses `file:`; reaching for curl brought it back.)

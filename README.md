@@ -791,7 +791,7 @@ How to present with it:
 - **Next** (`→`, `Space`, a click anywhere on the narration, or the round button) performs the shown
   step, as a person would at the keyboard:
   - The **pointer** travels along a curve to the control (700 to 1000 ms, depending on the distance),
-    rests 300 ms, and clicks (a small ripple). It is decoration; the real action happens in the page.
+    rests 300 ms, and clicks (a small ripple). It is decoration; the real action happens in the page. It is black with a white outline, and the real mouse cursor is hidden on the stage (except on the bottom bar): a transparent shield over the live view also stops clicks and scrolling in the Victim pane and the terminal while the stage is open, so press Esc to leave it for that.
   - **Text is typed key by key** at about 9 characters a second with some variation, a little slower after
     a space or punctuation and a pause before Enter. The first 40 characters of a long text are typed at
     that pace and the rest at about 25 a second, so a long command still ends in about 10 s; a payload the

@@ -108,6 +108,7 @@ ${fixNarration}
 </section>
 <div class="stage-view" data-stage-box>${fixCode}</div>
 </div>
+<div class="stage-shield" data-stage-shield aria-hidden="true"></div>
 <p class="stage-bot" data-stage-bot role="status" hidden></p>
 <nav class="stage-bar" aria-label="Guided presentation">
 <ol class="stage-pills">${pills}</ol>

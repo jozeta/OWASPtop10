@@ -132,6 +132,11 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   Micro-animations are CSS in app.css's "motion" section (transform/opacity, 120 to 300 ms, decoration on
   an action that already happened, off under reduced motion; `test/browser/motion.spec.ts`); `flashLabel`'s
   outcome (`ok`, `fail`, `info`) picks the tick or the shake; `client/frame-progress.ts` is the Victim pane's loading bar.
+  **Cursors on the stage** (owner, 2026-11-30): the virtual pointer is black (`#000`, two white drop-shadow layers) in both
+  views, and the real cursor is `cursor: none` everywhere but the bar (`.stage-bar`) and the Reset confirmation. Cross-origin
+  frames ignore a parent's cursor, so `.stage-shield` (`data-stage-shield`, z 33, under the bar, over the live view) covers
+  the Victim pane and the terminal: no manual clicks or wheel in the live panes on the stage (Esc leaves it). No shield on the
+  fix slide (its diff scrolls) or while the Reset confirmation is open.
   The guided presentation is **the stage** (the Demo step in projector mode, any width): a full-window dark
   slide deck (`data-theme="dark"`, `#guide`) over the lesson, one live view at a time. **One attack, then the
   fix** (owner, 2026-11-30): the stage runs only the Demo's Vulnerable part (`attackSteps(variant)`, the leading

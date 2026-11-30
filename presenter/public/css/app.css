@@ -774,8 +774,24 @@ html[data-stage] :is(.site-header, .site-footer, .steps-nav, [data-deck], .keys-
   --bad: var(--lg-bad-text-d);
   display: contents;
   color: var(--ink);
-  cursor: default;
 }
+/* The real cursor is hidden on the stage (the guide's own pointer is the only one the room sees), except
+   on the bar, where the presenter needs it, and the Reset confirmation's buttons. */
+html[data-stage], html[data-stage] :not(:is(.stage-bar, .reset-confirm, .stage-bar *, .reset-confirm *)) { cursor: none !important; }
+.stage-bar { cursor: default; }
+/* Cross-origin frames ignore the parent's cursor style: a transparent shield lies over the live view
+   (the Victim panel's own box, under the bar) and takes the cursor, and the clicks and wheel, for it.
+   The fix slide's diff is the presenter's own and scrolls, so it has no shield. */
+.stage-shield {
+  position: fixed; z-index: 33; box-sizing: border-box; background: transparent; cursor: none;
+  top: calc(var(--stage-pad) + var(--stage-inner));
+  right: calc(var(--stage-pad) + var(--stage-inner));
+  bottom: calc(var(--stage-bar-h) + var(--stage-pad) + var(--stage-inner));
+  left: calc(var(--stage-pad) + (100% - 2 * var(--stage-pad)) * var(--stage-narr) + var(--stage-inner));
+}
+.stage[data-stage-view="fix"] .stage-shield { display: none; }
+/* The Reset confirmation lives in the panel, under the shield's layer: while it is open the shield steps aside. */
+html[data-stage]:has(.reset-confirm:not([hidden])) .stage-shield { display: none; }
 .stage::before {
   content: ""; position: fixed; inset: 0; z-index: 29;
   background: radial-gradient(120% 90% at 50% 0%, var(--lg-bg-d), #0b0d10);
@@ -900,7 +916,7 @@ html:has(#guide[data-stage-view="fix"]) .victim-panel .reset-confirm:not([hidden
 
 /* The bar: the section's pills on the left, the count, the menu and the two round arrows on the right. */
 .stage-bar {
-  position: fixed; z-index: 32; right: 0; bottom: 0; left: 0;
+  position: fixed; z-index: 34; right: 0; bottom: 0; left: 0; /* over the shield, so the More menu opens above the live view */
   display: flex; align-items: center; gap: 0.75rem; min-width: 0; box-sizing: border-box; height: var(--stage-bar-h);
   padding: 0 var(--stage-pad); padding-bottom: env(safe-area-inset-bottom);
   border-top: 1px solid var(--rule); color: var(--muted); font-variant-numeric: tabular-nums;
@@ -1066,12 +1082,11 @@ html[data-stage] .pane-attacker {
 }
 .guide-pointer[hidden] { display: none; }
 .guide-pointer::before {
-  content: ""; position: absolute; inset: 0; background: var(--ink);
+  content: ""; position: absolute; inset: 0; background: #000;
   -webkit-mask: url("/img/pointer.svg") left top / contain no-repeat; mask: url("/img/pointer.svg") left top / contain no-repeat;
-  filter: drop-shadow(0 0 1.5px #ffffff) drop-shadow(0 1px 3px rgba(0, 0, 0, 0.35));
+  /* Black everywhere; two white layers keep it visible on the dark terminal. */
+  filter: drop-shadow(0 0 1px #ffffff) drop-shadow(0 0 2px #ffffff) drop-shadow(0 1px 3px rgba(0, 0, 0, 0.35));
 }
-/* Over the dark terminal the pointer is light, so the room sees it click there. */
-html:has(#guide[data-stage-view="attacker"]) .guide-pointer::before { background: var(--term-ink); }
 /* The Victim pane's address bar while the stage types a link into it (client/address-typing.ts): a caret. */
 .victim-address.is-typing .address-text::after {
   content: ""; display: inline-block; width: 1px; height: 1.1em; margin-left: 1px; vertical-align: text-bottom;

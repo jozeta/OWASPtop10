@@ -1387,6 +1387,8 @@ test("a still never runs a script: frame.js leaves an XSS out, and the still's C
   const served = await (await fetch(`${ORIGINS.presenter}${src}`, { headers: { "sec-fetch-site": "same-origin", "sec-fetch-dest": "iframe" } })).text();
   expect(served).toContain(MARKER);
   for (const gone of [/<script/i, /onerror|onmouseover|onclick/i, /javascript:/i, /<iframe/i, /<object/i, /<img/i, /hunter2/, /href=|src=/i]) expect(served, String(gone)).not.toMatch(gone);
+  // The stage's shield (a real person can't hover a still) is lifted so the mouse reaches the still, as a hostile hover would.
+  await page.evaluate(() => document.querySelector<HTMLElement>("[data-stage-shield]")!.style.setProperty("display", "none"));
   await stillFrame(page).hover();
   await page.mouse.move(200, 300);
   await page.waitForTimeout(800);
@@ -2043,4 +2045,84 @@ test("the fix slide closes the attack: the Fix text on the left, the real diff o
   await page.waitForTimeout(500);
   expect(sends.slice(before), "the fix slide ran nothing").toEqual([]);
   await clearLine();
+});
+
+// The stage's cursors: the real one is hidden over the slide and the live view (a transparent shield covers
+// the cross-origin frames, which ignore the parent's cursor style), the bar keeps it, the pointer is black.
+test.describe("stage cursor", () => {
+  const cursorOf = (page: Page, sel: string) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).cursor);
+
+  test("the virtual pointer is black with a white outline, in the Victim and the attacker view", async ({ page }) => {
+    await openStage(page);
+    for (const view of ["victim", "attacker"]) {
+      const seen = await page.evaluate((v) => {
+        const root = document.querySelector<HTMLElement>("#guide")!;
+        const pointer = document.querySelector<HTMLElement>("[data-guide-pointer]")!;
+        root.dataset["stageView"] = v;
+        pointer.hidden = false;
+        const s = getComputedStyle(pointer, "::before");
+        return { bg: s.backgroundColor, filter: s.filter };
+      }, view);
+      expect(seen.bg, view).toBe("rgb(0, 0, 0)");
+      expect((seen.filter.match(/rgb\(255, 255, 255\)/g) ?? []).length, `${view}: two white layers in ${seen.filter}`).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  test("cursor: none over the narration and the live view, a normal cursor on the bar", async ({ page }) => {
+    await openStage(page);
+    expect(await cursorOf(page, ".stage-narration")).toBe("none");
+    expect(await cursorOf(page, ".stage-card")).toBe("none");
+    expect(await cursorOf(page, "[data-stage-shield]")).toBe("none");
+    for (const sel of ["button[data-guide-next]", "button[data-guide-back]", "button[data-stage-menu]", ".stage-bar"]) {
+      expect(await cursorOf(page, sel), sel).not.toBe("none");
+    }
+    expect(await cursorOf(page, "button[data-guide-next]")).toBe("pointer");
+    await page.locator("button[data-stage-menu]").click();
+    expect(await cursorOf(page, "#stage-menu button[data-guide-exit]")).toBe("pointer");
+  });
+
+  test("the shield lies over the live view on an attack step, and is gone outside the stage", async ({ page }) => {
+    await projector(page);
+    await page.goto(LESSON);
+    await expect(page.locator("[data-stage-shield]")).toBeHidden();
+    await page.getByRole("button", { name: "Guided presentation" }).click();
+    await expect(page.locator("#guide")).toBeVisible();
+    const shield = page.locator("[data-stage-shield]");
+    await expect(shield).toBeVisible();
+    const panel = (await page.locator(".victim-panel").boundingBox())!;
+    const s = (await shield.boundingBox())!;
+    for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(s[k] - panel[k]), k).toBeLessThanOrEqual(1);
+    const top = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x!, y!)?.hasAttribute("data-stage-shield"),
+      [panel.x + panel.width / 2, panel.y + panel.height / 2],
+    );
+    expect(top, "the shield is the element under the middle of the live view").toBe(true);
+    // The bar is never under the shield.
+    const nextBox = (await next(page).boundingBox())!;
+    expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest("button")?.hasAttribute("data-guide-next"), [nextBox.x + nextBox.width / 2, nextBox.y + nextBox.height / 2])).toBe(true);
+    await menuItem(page, "exit");
+    await expect(page.locator("#guide")).toBeHidden();
+    await expect(shield).toBeHidden();
+    expect(await page.locator("html").evaluate((el) => getComputedStyle(el).cursor)).not.toBe("none");
+    await expect(page.locator("html")).not.toHaveAttribute("data-stage", /.*/);
+  });
+
+  test("on the fix slide there is no shield over the diff, and the diff scrolls by wheel", async ({ page }) => {
+    test.setTimeout(240_000);
+    await resetTarget("sqli-auth-bypass");
+    await projector(page);
+    await openGuide(page, "/v/sqli-auth-bypass?step=2");
+    for (let i = 0; i < 20 && (await page.locator("#guide").getAttribute("data-stage-view")) !== "fix"; i += 1) await step(page);
+    await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "fix");
+    await expect(page.locator("[data-stage-shield]")).toBeHidden();
+    const scroll = page.locator(".stage-fix-scroll");
+    await expect(scroll).toBeVisible();
+    const box = (await scroll.boundingBox())!;
+    const before = await scroll.evaluate((el) => ({ top: el.scrollTop, room: el.scrollHeight - el.clientHeight }));
+    expect(before.room, "the diff overflows its box, so the wheel has something to scroll").toBeGreaterThan(0);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 300);
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(before.top);
+    expect(await cursorOf(page, ".stage-fix-scroll")).toBe("none");
+  });
 });

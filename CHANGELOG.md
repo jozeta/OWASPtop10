@@ -4,6 +4,10 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Guided stage cursors.** The stage's pointer is black with a white outline in both views, and the real mouse cursor
+  is hidden on the stage except on the bottom bar. A transparent shield over the live view (Victim pane and terminal)
+  carries that, so manual clicks and scrolling inside them are off while the stage is open (Esc leaves it); the fix
+  slide's diff still scrolls.
 - **The A10 lessons, shorter and on screen.** Every A10 step has a `guide-<n>-why`, and every What step opens
   with the lesson's network diagram (never taller than 26rem, so the prose stays on an 800 px screen; the routes
   not taken are a darker grey, and ssrf-redirect numbers its two hops). Terminal fences drop from 96 to 8: six

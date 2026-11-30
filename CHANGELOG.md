@@ -4,6 +4,10 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Diagrams in lessons.** A lesson can show a network diagram: a self-hosted SVG under `/img/diagrams/`, with alt
+  text, on a white card in both themes. Any other image source makes the presenter refuse to start. Eight A10
+  diagrams draw Nordvik's SSRF network (portal, fetch worker, backend, imds, internet) with each lesson's path in
+  the accent colour.
 - **Guided presentation stage.** The guided presentation is now a full-window dark stage that plays a Demo like a
   simple slide deck. Each slide is one command: the narration says who acts and why (Victim, Attacker, or the
   victim bot), and one live view shows at a time, the Victim pane or the terminal, with a short slide between

@@ -76,6 +76,18 @@ test("caption: front matter wins, then the paragraph before the fence without it
   ]);
 });
 
+test("a diagram in the Demo is no guide step, no caption and no why", () => {
+  const img = "![The path to Nordvik Ops](/img/diagrams/a10-ssrf-link-preview.svg)";
+  const v = parseVariant(lesson(["Para A.", img, fence("victim-link", "a"), img, fence("victim-link", "b"), img].join("\n\n")), "x.md");
+  assert.equal(v.guide.length, 2);
+  assert.deepEqual(v.guide.map((s) => [s.caption, s.captionFrom]), [["Para A.", "prose"], ["Open this link in the Victim pane.", "default"]]);
+  assert.ok(v.guide.every((s) => !s.why.includes("Nordvik Ops")), JSON.stringify(v.guide.map((s) => s.why)));
+  // The image's paragraph keeps its place in the rendered Demo; the figures are the two fences.
+  const html = renderMarkdown(demoStep(v).markdown).__html;
+  assert.equal(html.match(/<figure class="cmd"/g)?.length, 2);
+  assert.equal(html.match(/<img class="lesson-diagram"/g)?.length, 3);
+});
+
 test("prose after a fence is the next fence's caption only when it sits between them", () => {
   const v = parseVariant(lesson(["Para A.", fence("victim-link", "a"), "Para B.", fence("victim-link", "b")].join("\n\n")), "x.md");
   assert.deepEqual(v.guide.map((s) => s.caption), ["Para A.", "Para B."]);

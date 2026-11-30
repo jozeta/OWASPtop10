@@ -11,6 +11,6 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["**/src/**/*.ts", "**/shared/**/*.ts", "test/**/*.ts"],
+  "include": ["**/src/**/*.ts", "**/shared/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"],
   "exclude": ["node_modules", "**/node_modules", "presenter/client", "presenter/public", ".claude"]
 }

@@ -46,6 +46,17 @@ export function securityHeaders(config: Config) {
 }
 
 /**
+ * A lesson diagram's policy (`/img/diagrams/`). Lessons show them as `<img>`, which runs nothing; this
+ * covers the file opened as a document: no script, no fetch, no styles, sandboxed.
+ */
+export const DIAGRAM_CSP = "default-src 'none'; sandbox";
+
+export function diagramHeaders(_req: Request, res: Response, next: NextFunction): void {
+  res.setHeader("Content-Security-Policy", DIAGRAM_CSP);
+  next();
+}
+
+/**
  * For a GET only the presenter's own page may make: the browser's Fetch Metadata must say same-origin,
  * with the request's destination `dest` (`iframe` for a still's frame, `empty` for the page's fetch). A
  * request without them (an old browser, a script outside a browser) is refused, as is one from a target

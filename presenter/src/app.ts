@@ -14,7 +14,7 @@ import { diffModes } from "./diff.ts";
 import type { DiffLine } from "./diff.ts";
 import type { SafeHtml } from "./html.ts";
 import type { ResetResult, ResetScope } from "./reset.ts";
-import { requirePresenterOrigin, sameOriginOnly, securityHeaders } from "./security.ts";
+import { diagramHeaders, requirePresenterOrigin, sameOriginOnly, securityHeaders } from "./security.ts";
 import { MISSING_SNAPSHOT, SNAPSHOT_CSP, SNAPSHOT_ID, SNAPSHOT_PAGE, SnapshotStore, snapshotDocument } from "./snapshot.ts";
 import { RUN_ID, TerminalBusyError, TerminalTextError, validateTerminalText } from "./terminal.ts";
 import type { createKeysClient } from "./terminal.ts";
@@ -136,6 +136,7 @@ export function createPublicApp(deps: Deps): express.Express {
   app.disable("x-powered-by");
   app.use(securityHeaders(config));
   app.use("/vendor", express.static(VENDOR_DIR, STATIC_OPTIONS));
+  app.use("/img/diagrams", diagramHeaders);
   for (const dir of ["css", "icons", "img", "js"]) app.use(`/${dir}`, express.static(join(PUBLIC_DIR, dir), STATIC_OPTIONS));
 
   app.get("/", (_req, res) => page(res, 200, "Labs", homeView(catalog), config.version));

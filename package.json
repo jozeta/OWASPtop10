@@ -24,6 +24,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p presenter/client/tsconfig.json --noEmit",
     "build:client": "tsc -p presenter/client/tsconfig.json",
     "lint": "eslint .",
+    "diagrams": "node scripts/a10-diagrams.ts",
     "check": "npm run lint && npm run typecheck && npm test && npm run test:containment"
   },
   "devDependencies": {

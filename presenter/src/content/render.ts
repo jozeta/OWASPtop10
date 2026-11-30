@@ -1,6 +1,6 @@
 import { Marked } from "marked";
 import type { Token } from "marked";
-import { commandTargetOf } from "./parse.ts";
+import { DIAGRAM_SRC, commandTargetOf } from "./parse.ts";
 import type { CommandTarget } from "./parse.ts";
 import { VICTIM_ACTIONS, VictimCommandError, parseVictimCommand } from "../../../packages/trace/src/victim.ts";
 import type { VictimCommand } from "../../../packages/trace/src/victim.ts";
@@ -117,8 +117,10 @@ const marked = new Marked({
       const text = this.parser.parseInline(tokens);
       return SAFE_HREF.test(href) ? `<a href="${escapeHtml(href)}">${text}</a>` : text;
     },
-    image({ text }) {
-      return escapeHtml(text);
+    // Only a self-hosted diagram becomes an image (parse.ts refuses any other source); its title is never used.
+    image({ href, text }) {
+      if (!DIAGRAM_SRC.test(href)) return escapeHtml(text);
+      return `<img class="lesson-diagram" src="${escapeHtml(href)}" alt="${escapeHtml(text)}" decoding="async">`;
     },
   },
 });

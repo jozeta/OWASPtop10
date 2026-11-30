@@ -463,7 +463,11 @@ checks both a listener on the test machine and one in the Docker host's network 
 - **Trace or target content becomes script in the presenter.** Server pages escape everything by
   default, the client writes trace rows with `textContent`, lesson Markdown escapes raw HTML, and a
   strict CSP (`script-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`)
-  backs that up. Targets are framed on their own origins.
+  backs that up. Targets are framed on their own origins. The only image a lesson may show is a
+  self-hosted SVG diagram under `/img/diagrams/` (any other source stops the presenter at start), loaded as
+  `<img>`, which runs no script; the files are served as `image/svg+xml` with `nosniff` and
+  `default-src 'none'; sandbox`, and a unit test refuses script, handlers, external references, styles
+  and `foreignObject` in them. `img-src` stays `'self' data:`.
 - **A target page drives the presenter, or another site drives a target (CSRF, clickjacking,
   rebinding).** Origin checks on every state-changing API, `frame-ancestors 'none'` on the presenter
   and `frame-ancestors` limited to the presenter on the terminal, the sandboxed Victim frame, and

@@ -311,6 +311,13 @@ main { flex: 1; padding-block: 2rem 3rem; }
   margin: 0 0 1em; padding: 0.75rem 1rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-s); line-height: 1.55;
   background: var(--code-bg); border-radius: var(--r-m);
 }
+/* A lesson diagram (/img/diagrams/*.svg) draws in a fixed light palette, so it sits on its own white
+   card in both themes; the border sets it off from a light page. The column's width, never wider than
+   32rem (512 px): the drawing is 560 units with text of 17 or more, so 14 px or more down to a 460 px column. */
+.prose img.lesson-diagram {
+  display: block; box-sizing: border-box; width: 100%; max-width: 32rem; height: auto; margin: 0 0 1.25em;
+  background: #ffffff; border: 1px solid var(--rule); border-radius: var(--r-m);
+}
 
 /* Commands: a copy-ready slip of paper with where it runs on the left. */
 figure.cmd {

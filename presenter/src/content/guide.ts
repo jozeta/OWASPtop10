@@ -60,11 +60,15 @@ const DEFAULT_CAPTION: Record<CommandTarget, string> = {
 const SECTION = /^(\d+)\. (.+?)\.?$/;
 const lexer = new Marked({ gfm: true });
 
-/** The plain text of inline tokens: Markdown marks and code spans lose their syntax. */
+/**
+ * The plain text of inline tokens: Markdown marks and code spans lose their syntax. An image (a
+ * lesson diagram) is no text: a paragraph that is only a diagram is no caption and no why.
+ */
 function plain(tokens: readonly Token[] | undefined): string {
   let out = "";
   for (const t of tokens ?? []) {
     const withKids = t as Token & { tokens?: Token[]; text?: string };
+    if (t.type === "image") continue;
     if (t.type === "br") out += " ";
     else if (withKids.tokens && withKids.tokens.length > 0) out += plain(withKids.tokens);
     else if (typeof withKids.text === "string") out += withKids.text;
@@ -79,6 +83,7 @@ function withCode(tokens: readonly Token[] | undefined): string {
   let out = "";
   for (const t of tokens ?? []) {
     const withKids = t as Token & { tokens?: Token[]; text?: string };
+    if (t.type === "image") continue;
     if (t.type === "codespan" && typeof withKids.text === "string") out += withKids.text.includes("`") ? withKids.text : `\`${withKids.text}\``;
     else if (t.type === "br") out += " ";
     else if (withKids.tokens && withKids.tokens.length > 0) out += withCode(withKids.tokens);

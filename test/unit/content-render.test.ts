@@ -93,6 +93,24 @@ test("CR6: a single Run button keeps the plain name; repeated actions still get 
   assert.deepEqual(names, ["Have the victim do this, 1 of 2: The shop&#39;s admin opens the support inbox", "Have the victim do this, 2 of 2: The shop&#39;s admin opens the support inbox"]);
 });
 
+test("an image renders as a lesson diagram, its alt text escaped, never its title", () => {
+  const out = renderMarkdown('![The <path> & "route"](/img/diagrams/a10-ssrf-link-preview.svg "t<x>")').__html;
+  assert.ok(
+    out.includes('<img class="lesson-diagram" src="/img/diagrams/a10-ssrf-link-preview.svg" alt="The &lt;path&gt; &amp; &quot;route&quot;" decoding="async">'),
+    out,
+  );
+  assert.ok(!out.includes("title="));
+  assert.ok(!out.includes("t<x>"));
+});
+
+test("an image whose source isn't a diagram path renders as its alt text only", () => {
+  for (const src of ["http://example.org/x.svg", "javascript:alert(1)", "/img/diagrams/../x.svg", "/img/x.svg", "//example.org/img/diagrams/x.svg"]) {
+    const out = renderMarkdown(`![alt text](${src})`).__html;
+    assert.ok(!out.includes("<img"), src);
+    assert.ok(out.includes("alt text"), src);
+  }
+});
+
 test("a victim-bot fence that is not a valid command renders as plain escaped code", () => {
   const out = renderMarkdown("```victim-bot\n<b>\n```").__html;
   assert.ok(!out.includes("data-run-victim"));

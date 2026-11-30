@@ -247,6 +247,12 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   out-of-band callbacks as a table, D2; the presenter's `frame-src` lists only the collector's `/csrf/`,
   `/phish/` and `/loot/oob/` paths). The presenter refuses to start on invalid content. `{{collector}}` is replaced with the collector's host and port; any other
   `{{…}}` is an error, and `\{{` writes a literal `{{` (prose and fences alike), e.g. `\{{7*7}}`. The Fix step appends the diff of `targets/<source>/vulnerable.*` → `fixed.*`.
+  The only image a lesson may show is a self-hosted SVG diagram, `![<alt>](/img/diagrams/<name>.svg)` (non-empty
+  alt, the file must exist in `presenter/public/img/diagrams/`; anything else is a ContentError), rendered as
+  `<img class="lesson-diagram">`; the directory is served with `default-src 'none'; sandbox`. An image is no guide
+  step, caption or why. The A10 diagrams are written by `npm run diagrams` (`scripts/a10-diagrams.ts`, one
+  topology, each lesson's path in the accent); `test/unit/a10-diagrams.test.ts` checks the files match and hold
+  no script, handler, external reference, style or `foreignObject`.
 - `attacker/pages/` and `attacker/wordlists/`: the collector serves `pages/` at `/csrf/<page>/<mode>` and
   `/phish/portal/<mode>` (the CSRF decoys and the phishing look-alike, with `frame.js` and
   `autosubmit.js`; a mode is `vulnerable`, `naive` or `fixed`), and the image copies `wordlists/`

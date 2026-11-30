@@ -32,6 +32,22 @@ test("serves the vendored design system, font, styles, icons and illustrations",
   }
 });
 
+test("lesson diagrams are served as SVG images that can run nothing", async () => {
+  const r = await fetch(srv.base + "/img/diagrams/a10-ssrf-link-preview.svg");
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("content-type") ?? "", /^image\/svg\+xml/);
+  assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+  const csp = r.headers.get("content-security-policy") ?? "";
+  assert.match(csp, /default-src 'none'/);
+  assert.match(csp, /(^|; )sandbox(;|$)/);
+  assert.doesNotMatch(csp, /script-src/);
+  await r.body?.cancel();
+  // The pages' own policy is unchanged: images from the presenter only (and data: URIs).
+  const home = await fetch(srv.base + "/");
+  assert.match(home.headers.get("content-security-policy") ?? "", /img-src 'self' data:;/);
+  await home.body?.cancel();
+});
+
 test("static mounts don't reach outside their folders", async () => {
   for (const path of ["/vendor/%2e%2e/package.json", "/css/%2e%2e%2f%2e%2e%2fsrc/app.ts", "/js/../../src/app.ts", "/vendor/"]) {
     const r = await fetch(srv.base + path);

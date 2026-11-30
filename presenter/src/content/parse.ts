@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Marked } from "marked";
 import type { Token, Tokens } from "marked";
 import { MODES } from "../../../packages/trace/src/types.ts";
@@ -14,6 +17,21 @@ import type { GuideStep } from "./guide.ts";
 /** Values lessons may use as `{{name}}`. Any other placeholder is a ContentError. */
 export interface LessonVars {
   collector: string;
+}
+
+/** The one image source a lesson may use: a self-hosted SVG diagram in presenter/public/img/diagrams/. */
+export const DIAGRAM_SRC = /^\/img\/diagrams\/[a-z0-9-]{1,64}\.svg$/;
+const PUBLIC_DIR = fileURLToPath(new URL("../../public/", import.meta.url));
+
+/** Every image in a step must be a diagram that exists, with alt text: anything else is a ContentError. */
+function checkImages(markdown: string, file: string, step: string): void {
+  markedLexer.walkTokens(markedLexer.lexer(markdown), (t) => {
+    if (t.type !== "image") return;
+    const { href, text } = t as Tokens.Image;
+    if (!DIAGRAM_SRC.test(href)) throw new ContentError(file, `image "${href}" must be a self-hosted diagram, /img/diagrams/<name>.svg (step "${step}")`);
+    if (!existsSync(join(PUBLIC_DIR, href.slice(1)))) throw new ContentError(file, `image "${href}" does not exist in presenter/public (step "${step}")`);
+    if (text.trim() === "") throw new ContentError(file, `image "${href}" needs alt text (step "${step}")`);
+  });
 }
 
 const VICTIM_LINK_MAX = 2048;
@@ -331,6 +349,7 @@ export function parseVariant(source: string, file: string, vars: Partial<LessonV
     }
     const commands = extractCommands(r.lines);
     const markdown = r.lines.join("\n").trim();
+    checkImages(markdown, file, r.heading);
     // Run always names a Demo-step fence: anywhere else its button would run the wrong one (CR2). A
     // mailbox opens from the Demo too, where the guided presentation can play it.
     for (const kind of ["victim-bot", "victim-mail"] as const) {

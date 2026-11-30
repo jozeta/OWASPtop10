@@ -74,6 +74,26 @@ const lesson = (modes: string, body: string, extra = "") =>
 const F1 = "guide-1-field: customer\n";
 const FIVE = "## What\n\n## Demo\n\n## Why\n\n## Fix\n\n## Recap\n";
 
+test("an image must be a self-hosted diagram that exists, with alt text", () => {
+  const withImage = (md: string) => lesson("vulnerable, fixed", FIVE.replace("## What\n", `## What\n\n${md}\n`));
+  const ok = parseVariant(withImage("![The path to Nordvik Ops](/img/diagrams/a10-ssrf-link-preview.svg)"), "i.md");
+  assert.match(ok.steps[0]!.markdown, /a10-ssrf-link-preview\.svg/);
+  const cases: [string, RegExp][] = [
+    ["![x](http://example.org/a.svg)", /image "http:\/\/example\.org\/a\.svg" .*\/img\/diagrams\//],
+    ["![x](/img/x.svg)", /image "\/img\/x\.svg"/],
+    ["![x](/img/diagrams/../x.svg)", /image "\/img\/diagrams\/\.\.\/x\.svg"/],
+    ["![x](/img/diagrams/a10-ssrf-link-preview.png)", /image "\/img\/diagrams\/a10-ssrf-link-preview\.png"/],
+    ["![x](/img/diagrams/no-such-diagram.svg)", /image "\/img\/diagrams\/no-such-diagram\.svg" does not exist/],
+    ["![](/img/diagrams/a10-ssrf-link-preview.svg)", /image "\/img\/diagrams\/a10-ssrf-link-preview\.svg" needs alt text/],
+    ["![ ](/img/diagrams/a10-ssrf-link-preview.svg)", /needs alt text/],
+    ["See [![x](http://example.org/a.svg)](/x).", /image "http:\/\/example\.org\/a\.svg"/],
+    ["- ![x](/img/x.svg)", /image "\/img\/x\.svg"/],
+  ];
+  for (const [md, re] of cases) {
+    assert.throws(() => parseVariant(withImage(md), "i.md"), (e: unknown) => e instanceof ContentError && e.file === "i.md" && re.test(e.reason), md);
+  }
+});
+
 // CR6: the app opens on vulnerable and the Fix step diffs vulnerable against fixed.
 test("modes must include vulnerable and fixed", () => {
   for (const modes of ["vulnerable, naive", "naive, fixed", "vulnerable", "fixed"]) {

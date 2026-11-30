@@ -400,6 +400,30 @@ test("a run that would type into a command still running is refused, and the ste
   await expect(stateOf(page)).toHaveText("Not sent: the command before is still running (press Ctrl+C in the terminal)");
 });
 
+test("a command still running after the wait (200 running): the step is done with a note, Next moves on, and the next terminal step is refused until Ctrl+C", async ({ page }) => {
+  await projector(page);
+  await openGuide(page, "/v/sqli-sqlmap?step=2"); // its first two steps are terminal commands
+  let typed = 0;
+  await page.route("**/api/terminal/send", async (r) => {
+    if (!(r.request().postData() ?? "").includes('"type":true')) return r.fulfill({ status: 204, body: "" });
+    typed += 1;
+    if (typed === 1) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ running: true }) });
+    if (typed === 2) return r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "the command before is still running" }) });
+    return r.fulfill({ status: 204, body: "" }); // after Ctrl+C the shell is back in front
+  });
+  await step(page);
+  await expect(count(page)).toHaveText(/^Step 1 \//);
+  await expect(stateOf(page)).toHaveText("Done, still running; press Ctrl+C in the terminal before the next command");
+  await step(page);
+  await expect(count(page)).toHaveText(/^Step 2 \//);
+  await expect(stateOf(page)).toHaveText("Not sent: the command before is still running (press Ctrl+C in the terminal)");
+  await expect(next(page)).not.toHaveAttribute("aria-disabled", "true");
+  await step(page);
+  await expect(count(page)).toHaveText(/^Step 2 \//);
+  await expect(stateOf(page)).toHaveText("Done");
+  expect(typed).toBe(3);
+});
+
 test("Run while the victim bot is busy (409): the step says so and stays not done", async ({ page }) => {
   await projector(page);
   await page.route("**/api/victim/run", (r) => r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "busy" }) }));

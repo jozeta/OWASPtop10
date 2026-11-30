@@ -900,7 +900,8 @@ How to present with it:
   presenter's memory for the stage only: closing the stage or any Reset forgets them. A still is a picture of the
   page, not the page: a text field shows what was typed, a password field only bullets, and images are empty
   boxes of their size. A terminal step ends when its command has ended, so its still shows the output (a command
-  still running after 90 s makes the step say so).
+  still running after 90 s ends the step as done with a note to press Ctrl+C in the terminal before the next
+  command; until then the next terminal step is refused and says so, and Next tries it again).
 - **More → Reset and replay to here** (also `Shift+R`) asks to reset the lab (the usual Reset
   confirmation, shown over the stage), then replays every attack step before the shown one and stops on it,
   not yet run (from the fix slide it replays the whole attack and lands on the fix). It resets the lesson's target only, as Reset does: files the attacker box wrote (its cookie

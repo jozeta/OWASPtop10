@@ -17,7 +17,7 @@ import { checkServices } from "../../presenter/src/health.ts";
 import { RESET_BUDGET_PER_SERVICE_MS, createResetClient } from "../../presenter/src/reset.ts";
 import { MAX_TERMINAL_TEXT } from "../../presenter/src/terminal.ts";
 import { TraceStore } from "../../presenter/src/trace/store.ts";
-import { sendResultText } from "../../presenter/client/send-status.ts";
+import { STILL_RUNNING_NOTE, sendOutcome, sendResultText } from "../../presenter/client/send-status.ts";
 import { parseTraceData } from "../../presenter/client/trace-panel.ts";
 import { createDockerApi } from "../../resetter/src/docker.ts";
 import type { TraceEvent } from "../../packages/trace/src/types.ts";
@@ -101,13 +101,28 @@ test("POST /api/reset passes a 504 through", async () => {
 test("each Send outcome has its own message", () => {
   assert.match(sendResultText(204), /^Sent/);
   // Type mode: the command was typed and run, but still ran after the keys service's wait.
-  assert.equal(sendResultText(200), "Sent, and the command is still running after 90 s");
+  assert.equal(sendResultText(200), "Sent, still running; press Ctrl+C in the terminal before the next command");
   assert.equal(sendResultText(400), "Not sent: that text can't be sent to the terminal");
   assert.equal(sendResultText(409), "Not sent: the terminal is busy typing");
   assert.equal(sendResultText(502), "Not sent: the attacker terminal isn't reachable");
   assert.match(sendResultText(403), /^Not sent: the presenter refused/);
   assert.notEqual(sendResultText(403), sendResultText(502));
   assert.match(sendResultText(500), /500/);
+});
+
+// A type run whose command still runs after keys.py's 90 s wait was typed and run: it counts as sent, so the
+// guided step ends done (with a note) and Next moves on; the next type run is then refused with "still running".
+test("a type run answered 200 running is sent, with a note; a 409 still running is not, and says to press Ctrl+C", () => {
+  assert.deepEqual(sendOutcome(204, null), { sent: true, label: "Sent — go to the terminal", note: null });
+  assert.deepEqual(sendOutcome(200, null), { sent: true, label: sendResultText(200), note: STILL_RUNNING_NOTE });
+  assert.equal(STILL_RUNNING_NOTE, "Done, still running; press Ctrl+C in the terminal before the next command");
+  assert.deepEqual(sendOutcome(409, "the command before is still running"), {
+    sent: false,
+    label: "Not sent: the command before is still running (press Ctrl+C in the terminal)",
+    note: null,
+  });
+  assert.deepEqual(sendOutcome(409, "the terminal is busy typing"), { sent: false, label: "Not sent: the terminal is busy typing", note: null });
+  assert.equal(sendOutcome(502, null).sent, false);
 });
 
 test("the Send route accepts exactly MAX_TERMINAL_TEXT characters", async () => {

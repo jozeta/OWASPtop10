@@ -97,6 +97,8 @@ let figures: HTMLElement[] = [];
 const homes = new Map<HTMLElement, HTMLElement>();
 let state: GuideState = initialState(0);
 const failures = new Map<number, string>();
+/** A done step's status line when it isn't plain "Done" (a terminal command that still runs). */
+const notes = new Map<number, string>();
 let isOpen = false;
 let replayAsked = false;
 /** Counts view changes: a newer one supersedes a transition still running (see changeView). */
@@ -157,7 +159,7 @@ function placeFigure(index: number): void {
 function statusText(i: number): string {
   switch (state.status[i]) {
     case "done":
-      return "Done";
+      return notes.get(i) ?? "Done";
     case "running":
       return "Running…";
     case "failed":
@@ -387,6 +389,7 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
   const fig = figures[i];
   if (!s || !fig) return false;
   failures.delete(i);
+  notes.delete(i);
   stepAbort?.abort();
   const stop = new AbortController();
   stepAbort = stop;
@@ -426,9 +429,10 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
         if (gone()) return null;
       }
       // Typed key by key and run (Enter), so the room sees the command and its output.
-      const ok = await sendFigure(fig, button, { moveFocus: false, type: true, instant: reduced });
+      const out = await sendFigure(fig, button, { moveFocus: false, type: true, instant: reduced });
       if (gone()) return null;
-      return ok ? true : fail(button.textContent ?? "Not sent.");
+      if (out.note !== null) notes.set(i, out.note);
+      return out.sent ? true : fail(button.textContent ?? "Not sent.");
     }
     case "victim-link":
     case "victim-mail": // its Open in Victim is a victim-link's button (data-open-victim)
@@ -673,6 +677,7 @@ function open(): void {
   isOpen = true;
   state = initialState(steps.length, true);
   failures.clear();
+  notes.clear();
   clearStills();
   turn += 1;
   document.documentElement.removeAttribute(TRANSITION);

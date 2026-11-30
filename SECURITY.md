@@ -116,7 +116,7 @@ Only the latest version on the `main` branch receives security fixes.
   in memory only, under a random 192-bit id, one per page load and step (the newest wins, so two presenter
   tabs keep their own), at most 48, cleared by every Reset (whatever its outcome), never logged. `GET /api/snapshot/<id>` answers only a same-origin frame (`Sec-Fetch-Site:
   same-origin`, `Sec-Fetch-Dest: iframe`; anything else 403), with `Content-Security-Policy: sandbox;
-  default-src 'none'; style-src 'unsafe-inline'; img-src data:`, `X-Content-Type-Options: nosniff`,
+  default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'`, `X-Content-Type-Options: nosniff`,
   `Cache-Control: no-store` and `Cross-Origin-Resource-Policy: same-origin`, into an `<iframe sandbox="">`
   (no allow flags); an id it no longer has gets a 404 page served the same way ("no longer available"). The
   presenter's own `frame-src` lists only that path of its origin, and the presenter
@@ -124,9 +124,11 @@ Only the latest version on the `main` branch receives security fixes.
   same same-origin rule, `Sec-Fetch-Dest: empty`): keys.py's read-only `tmux capture-pane -p -e`, its last
   64 KiB, which the client parses into text runs with class names from a fixed set (`client/ansi.ts`: only
   SGR is read, every other escape sequence and control character is dropped) and writes with
-  `textContent`. A typed terminal command answers only once the pane's foreground command is the shell again
-  (keys.py polls `#{pane_current_command}`, at most 90 s, then `200 {"running": true}` and the stage says the
-  command still runs), so the still holds the output and a replay never types into a program that is still
+  `textContent`. Accepted: Fetch Metadata is a browser guard, so the attacker box (on `front`, which reaches the
+  presenter's public app) can forge those headers and read `/api/terminal/screen` and `/api/snapshot/<id>`; it is
+  operator-controlled and already sees its own terminal and the Victim pane's pages. A typed terminal command answers only once the pane's foreground command is the shell again
+  (keys.py polls `#{pane_current_command}`, at most 90 s, then `200 {"running": true}`: the stage counts the step as done and says to press Ctrl+C before the
+  next command, and the next type run is refused "still running" until the shell is back), so the still holds the output and a replay never types into a program that is still
   reading keys (John, sqlmap). Each type run carries the page's run id and its stop names it, so an `Esc` that
   reaches the keys service before the type request still keeps that run from typing. Accepted: a still can show whatever an XSS put on the page (text and allowed styles, as the
   live page showed it a moment before), and a page's script can make its own step's still a different
@@ -423,6 +425,8 @@ checks both a listener on the test machine and one in the Docker host's network 
   `Path=/`, and the Victim pane then opens a mailbox of the attacker's choosing (session fixation into the
   mail). Low impact: only the five demo mailboxes exist, and their passwords are public. Accepted; giving
   each service its own host name (backlog) would end both.
+  In short: `nordvik_mail_session` goes to every lab port on `127.0.0.1` (the presenter, the terminal, the targets
+  and the collector alike), because cookies ignore ports; it is `HttpOnly`, and every mailbox holds only fake data.
 - **The gopher lesson can write any Redis key (A10 `ssrf-gopher-redis`, Vulnerable and Naive).** The ACL
   allows `SET` and `DEL` on every key, so a payload can put a service notice on another lesson's page
   (Fixed included) or change the seeded `ops:*` keys. Lesson integrity only, inside one `tmpfs`

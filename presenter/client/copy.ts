@@ -4,7 +4,7 @@
 import { announce, flashLabel } from "./announce.ts";
 import { figureAttackerUrl } from "./attacker-page.ts";
 import { revealAttacker } from "./pane-layout.ts";
-import { sendResultText } from "./send-status.ts";
+import { sendOutcome } from "./send-status.ts";
 import { figureLinkUrl } from "./victim-link.ts";
 
 const IS_MAC = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
@@ -75,9 +75,8 @@ export interface ActOptions {
  */
 const typing = new Set<string>();
 
-// The presenter's 409 texts (presenter/src/terminal.ts: BUSY_TYPING and the "still running" one).
+// The presenter's 409 text for a run in progress (presenter/src/terminal.ts: BUSY_TYPING).
 const BUSY_TYPING = "the terminal is busy typing";
-const STILL_RUNNING = "the command before is still running";
 
 /** A bare stop (exact Origin, as every send): ends whatever type run holds the terminal, this page's or not. */
 function stopAnyTyping(): void {
@@ -95,14 +94,18 @@ export function stopTerminalTyping(): void {
   }
 }
 
-/** Send: types the figure's command into the attacker terminal. True when the presenter took it (204). */
-export async function sendFigure(fig: HTMLElement, button: HTMLButtonElement, opts: ActOptions = {}): Promise<boolean> {
+/**
+ * Send: types the figure's command into the attacker terminal. `sent` when the presenter took it (204, or a type
+ * run's 200: typed and run, still running after the wait), with `note` for the guided step's status line.
+ */
+export async function sendFigure(fig: HTMLElement, button: HTMLButtonElement, opts: ActOptions = {}): Promise<{ sent: boolean; note: string | null }> {
   // aria-disabled, not disabled: a disabled button drops its focus to <body>, and a keyboard user
   // would start again from the top of the page when the Send fails.
-  if (button.getAttribute("aria-disabled") === "true") return false;
+  if (button.getAttribute("aria-disabled") === "true") return { sent: false, note: null };
   current = fig;
   button.setAttribute("aria-disabled", "true");
   let sent = false;
+  let note: string | null = null;
   const run = opts.type ? `run-${crypto.randomUUID()}` : null;
   if (run !== null) typing.add(run);
   try {
@@ -112,16 +115,16 @@ export async function sendFigure(fig: HTMLElement, button: HTMLButtonElement, op
       headers: { "content-type": "application/json" },
       body: JSON.stringify(run !== null ? { text: commandText(fig), type: true, instant: opts.instant === true, run } : { text: commandText(fig) }),
     });
-    let label = sendResultText(r.status);
-    if (run !== null && r.status === 409) {
-      const error = ((await r.json().catch(() => null)) as { error?: unknown } | null)?.error;
-      if (error === STILL_RUNNING) label = "Not sent: the command before is still running (press Ctrl+C in the terminal)";
-      // Busy with a run this page doesn't know (a reloaded tab's, whose run id is gone): stop it, so the
-      // terminal isn't held until that run's wait ends. Next then tries again.
-      else if (error === BUSY_TYPING) stopAnyTyping();
-    }
-    flashLabel(button, label, 4000, r.status === 204 ? "ok" : "fail");
-    if (r.status === 204) sent = true;
+    const error = run !== null && r.status === 409 ? ((await r.json().catch(() => null)) as { error?: unknown } | null)?.error : null;
+    // A 200 comes from a type run only: typed and run, still running after the wait. It counts as sent (the
+    // step is done and Next moves on); the next type run is refused "still running" until Ctrl+C.
+    const out = sendOutcome(r.status, error);
+    // Busy with a run this page doesn't know (a reloaded tab's, whose run id is gone): stop it, so the
+    // terminal isn't held until that run's wait ends. Next then tries again.
+    if (error === BUSY_TYPING) stopAnyTyping();
+    flashLabel(button, out.label, 4000, r.status === 204 ? "ok" : out.sent ? "info" : "fail");
+    sent = out.sent;
+    note = out.note;
   } catch {
     flashLabel(button, "Not sent: the presenter didn't answer", 4000, "fail");
   } finally {
@@ -133,7 +136,7 @@ export async function sendFigure(fig: HTMLElement, button: HTMLButtonElement, op
     revealAttacker();
     if (opts.moveFocus !== false) focusTerminalButton();
   }
-  return sent;
+  return { sent, note };
 }
 
 function figures(): HTMLElement[] {

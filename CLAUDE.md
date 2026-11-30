@@ -37,7 +37,7 @@ network's live hosts), `ssrf-blind-callback` (Import invoice: the Ledgerly key r
 collector), `ssrf-ip-encoding`, `ssrf-redirect` (preview filters walked around), `ssrf-file-read`
 (`file://`) and `ssrf-gopher-redis` (Redis commands and the portal's service notice). Every fetch is made by
 the worker `targets/fetcher`, not the portal; a lesson's `source` is `fetcher/src/variants/<id>`. Stack
-tests reset with `resetA10` (`test/stack/helpers.ts`). Six A10 lessons run in the Victim pane alone; the
+tests reset with `resetA10` (`test/stack/helpers.ts`). Five A10 lessons run in the Victim pane alone; the
 terminal stays only for `attacker/tools/sweep.py hosts|ports <mode>` (port scan: ffuf through the webhook
 test with `~/<mode>.jar`'s session; `hosts` keeps its hits in `~/live-hosts.txt` for `ports`), one `curl -sI`
 to the forum (redirect) and `attacker/tools/gopher-url.py` (gopher: prints the URL for the Redis commands it
@@ -46,8 +46,9 @@ is given, ending with `QUIT`). The blind lesson lands on `loot/oob`. Each What o
 intranet `brute-force-hydra`, `password-spraying` and `session-fixation` (staff single sign-on at
 `sso/login`), and on the portal `credential-stuffing`, `user-enum-messages`, `user-enum-timing`,
 `session-logout`, `session-id-in-url`, `predictable-reset-token`, `mfa-code-brute-force` and
-`mfa-step-skipped` (`content/A07/…`, orders 10 to 110). The portal's customers get a mailbox at the new
-`mail` service. Stack tests for A07 reset with `resetA07Portal` (`test/stack/helpers.ts`). **A01 is live: 13 lessons** (the
+`mfa-step-skipped` (`content/A07/…`, orders 10 to 110; teaching order brute-force, then password-spraying, then
+credential-stuffing, then the portal's enumeration, session, reset and code lessons). The portal's customers get a
+mailbox at the `mail` service, which a `victim-mail` fence opens in the Victim pane. Stack tests for A07 reset with `resetA07Portal` (`test/stack/helpers.ts`). **A01 is live: 13 lessons** (the
 portal's `idor-invoice-id`, `idor-uuid-leak`, `horizontal-password`, `vertical-admin-api`,
 `missing-function-check`, `forced-browsing`, `mass-assignment`, `csrf-get`, `csrf-auto-post`,
 `csrf-token-unchecked` and `open-redirect`, and the intranet's `path-traversal` and
@@ -93,7 +94,11 @@ path under the mode's base; the victim bot's `erik-follows-portal-link` fails on
 portal's login); `sqli-time-blind` and
 `sqli-stacked-rce` are paused for the owner's decision, and so are the SSTI lesson (`ssti-twig`) and the
 reverse shell (`cmdi-reverse-shell`): A03 has four lessons paused for the owner (docs/backlog.md).
-Next: the owner's decision on those four, then one plan per category in the spec's order (A02 onwards).
+The demo-polish pass (docs/superpowers/plans/2026-11-29-demo-polish.md) rewrote the A01, A03, A07 and A10 Demos to
+land in the Victim pane (Fjordpost Mail, the Callbacks page, use-cookie pages), with a `guide-<n>-why` for every step
+and every lesson within R1's budget (below); the guided stage (docs/superpowers/specs/2026-11-29-guided-stage-design.md)
+plays the attack, then the fix. Next: the owner's decisions in docs/backlog.md (the four paused A03 lessons first),
+then one plan per category in the spec's order (A05, A06, A08, A04, A09).
 
 ## Commands
 
@@ -246,7 +251,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `--fs-s` under the stage's status line, `backticks` as `<code>`; without it the first sentence or two of the paragraph
   right after the fence, stopping before a lead-in ending in `:`, never the next section's opening, a paragraph starting
   "Now", "Then", "The page" or "The trace", or under 40 characters (`WHY_MIN`), cut to the same bound, and only in a
-  lesson with no `guide-<n>-why` at all, else nothing; the A03 SQL injection lessons write one for every step, the reference for the others); and `copy: <n>` (optional: the Demo's payload fence, a `victim` one,
+  lesson with no `guide-<n>-why` at all, else nothing; every A01, A03, A07 and A10 lesson writes one for every step, the A02 lessons none yet, see docs/backlog.md); and `copy: <n>` (optional: the Demo's payload fence, a `victim` one,
   that C copies; default the first `victim` fence). A `field` or `submit` key on a step that isn't `victim`, a `why` over 300 characters, an *n* past the Demo, `guide-0`,
   an empty value or a malformed `guide…` key is a ContentError; a `victim` fence is at most 4096
   characters. Write a sign-in or a navigation as its own fences where a walk needs it (each mode has its
@@ -329,7 +334,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   (the shop's results page to a John-ready file), `hash-speed.py` (John's measured guesses per second per
   hash), `ecb-blocks.py` (split, cut, join and flip the cookie's 16-byte blocks), `jwt.py` (decode, forge
   `none`, sign HS256, print John's line), `v8-random.py` (z3 solves V8's `Math.random` state from five
-  tokens), `club-sign.py` (HMAC-sign a Club points request) and `use-cookie.py`; wordlists
+  tokens), `club-sign.py` (HMAC-sign a Club points request) and `use-cookie.py`; for every category,
+  `portal-login.py <variant>/<mode> <customer> <secret> [--remember] [--jar <file>]` (signs in to a lesson's portal
+  page at `http://portal:3000`, keeps the session in `~/<mode>.jar`, prints one line) and `jar-cookie.py <jar> [name]`
+  (a jar's cookie as `name=value`, for `use-cookie.py`); A10's `sweep.py` and `gopher-url.py` are above; wordlists
   `a02-passwords.txt`, `a02-salts.txt`, `a02-jwt-secrets.txt`, and `/opt/wordlists/hex4.txt` (65 536 hex
   strings, made in the image build, not in the repo). John only, no `hashcat`; every John fence sets
   `OMP_NUM_THREADS=1` and a per-mode `--pot`, and the lesson quotes the rate its own fence prints.
@@ -344,7 +352,12 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   header and claims decoded, buttons for `api/v2/invoices` and `api/v2/admin/customers`, answers as the portal's
   tables; a `nordvik_try_token` cookie (from use-cookie) pre-fills the field and is cleared in the same
   response; the API itself never reads it. A guided step cannot press its non-submit buttons (docs/backlog.md).
-- `test/unit`, `test/containment`, `test/stack`, `test/browser` (the four tiers), `test/fixtures`.
+- `test/unit`, `test/containment`, `test/stack`, `test/browser` (the four tiers), `test/fixtures`, `test/helpers`.
+  **R1, the Demo budget** (`test/unit/demo-budget.test.ts`, counting in `test/helpers/demo-budget.ts`): every
+  lesson's Demo has at most 18 fences in all and 10 distinct ones (a fence that differs only in a whole-word mode
+  name, also after `-` or `/`, counts once). No lesson is exempt: cut a Demo, never raise the limits. Stack tests
+  pick a lesson's fence by its content with `demoFence(lesson, where, match)` (`test/stack/helpers.ts`; it throws
+  on none or several), so reordering or cutting fences can't put a test on the wrong one.
   `test/browser/a03-injection.spec.ts` is one case table for the A03 lessons after the first: each
   case plays its steps in the Victim frame, checks the landing page, and that no page needs
   scrolling at 1280×800 and 1920×950. Add a row per new variant.

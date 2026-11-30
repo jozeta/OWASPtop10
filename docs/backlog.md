@@ -294,3 +294,41 @@ cost of each is one lesson part reworked.
   victim-bounds test did not fail this time. In a headless Chromium the Copy button answers "Press ⌘C"
   (clipboard refused): the designed fallback, not a bug. `docker stats` on the worker during the port-scan
   fences: at most 61 MiB of 256 MiB and 15 of 64 processes.
+
+## Demo polish and the guided stage: owner decisions and checks
+
+- **`.env.example` lists no `MAIL_PORT`.** Add `MAIL_PORT=8092` (and `COLLECTOR_PORT=8091`, if it is missing) by
+  hand: the repo's guard keeps tools out of `.env*` files. The Compose and presenter defaults are 8092 already.
+- **Safari, once more with AutoFill off.** The Nordvik Dots font and the "Customer name" labels stopped "Enable
+  Password AutoFill" in the checks made; recheck in your own Safari with AutoFill off and on. Known left: e-mail
+  fields still get Safari's Contacts suggestions, and the A01 Sharing page's `name=username` field (part of its
+  lesson) still triggers it.
+- **The A02 lessons have no `guide-<n>-why`.** The stage falls back to the paragraph after each fence (or nothing);
+  a content pass like the other categories' would write one per step.
+
+## Demo polish leftovers (accepted, not done)
+
+- **R4, not done on purpose:** mass-assignment keeps Naive's `ROLE` bypass (its lesson, order 70, is not next to
+  vertical-admin-api's `/api/Admin/`, order 40, so two case tricks never run back to back); path-traversal-filter
+  keeps its Naive code (the double encoding is motivated by the Guest Wi-Fi runbook's `%2520` link instead);
+  csrf-auto-post keeps one settings row for all modes (the reset cost is said once at the top); session-id-in-url's
+  "leak" story (a support chat) would need a new portal feature, so its Demo keeps the planted sid and What names the
+  real leaks in one sentence; boolean-blind keeps Naive's code (only the payload and the shown SQL changed).
+- **Lessons at the budget's edge.** `sqli-second-order` is at 18 fences, 10 distinct, so its Fixed part is prose
+  only; `csrf-token-unchecked` has no grep of the unchecked token for the same reason. Any new fence there means a
+  cut elsewhere.
+- **The Company logo box is twelve lines only under "Victim only" and on the stage.** In the split pane (about
+  240 px at 1280×800) it takes what is left, so the cloud-metadata JSON shows whole only there.
+- **The A10 diagram in the normal layout.** The `min(26rem, 52vh)` cap keeps the first paragraph on an 800 px screen
+  in projector mode; without projector mode the lesson's big header pushes the prose below the fold (a diagram
+  beside the prose was tried and squeezed the text to 270 px).
+- **The port-scan lesson's timing aside is not demonstrated.** Its Why says a sweep that filters on response time
+  (ffuf's `-ft`) can tell live hosts from silent ones on Naive; no fence or test runs it.
+- **The Demo budget's mode words** are whole words after any non-word character (`-`, `/`, `.`), so per-mode file
+  names such as `~/md5-vulnerable.txt` count once. A tighter boundary was considered and not taken: every mode word
+  in today's fences is a path, a file name or a word.
+- **Guided stage, small items:** `--stage-pad` takes the largest safe-area inset for every side, so a phone in
+  portrait gets the notch's inset on its sides too (phones aren't the presentation target); the pointer travels
+  a fixed far distance before a button rather than the real one; a field could look focused while typed into
+  (`frame.js` marking it) for realism; a client `stop` that arrives late could in theory hit the next run (the
+  15 s deadline is under the 20 s timeout); the hidden-tab terminal test was written after its fix, not red first.

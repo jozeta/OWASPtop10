@@ -198,8 +198,8 @@ checks both a listener on the test machine and one in the Docker host's network 
   16 MB on each `tmpfs` mount, so a fork bomb, a memory hog or a filled `/tmp` stays inside it. A
   payload can reach the other `nordvik` containers and the attacker's collector, as the lessons intend,
   and nothing else.
-- **The `mail` service (A07).** Fjordpost Mail is a mail catcher on `nordvik` only, with no port of its
-  own, hardened like a target (read-only, every capability dropped, `no-new-privileges`, user `node`, 128 MB,
+- **The `mail` service (A07).** Fjordpost Mail is a mail catcher on `nordvik` only, published only through the
+  gateway (next item), hardened like a target (read-only, every capability dropped, `no-new-privileges`, user `node`, 128 MB,
   64 processes, resettable). It accepts mail by source address: `POST /api/messages` only from
   `MAIL_SENDERS` (the portal, `10.68.0.12`), so any other `nordvik` container gets a 403. The portal mails
   only a customer's stored address, never one a request names, so it is not a relay. Each customer reads
@@ -376,8 +376,9 @@ checks both a listener on the test machine and one in the Docker host's network 
   and a mode; the presenter takes only a fence *index* from its page, never a URL or an action. One
   run at a time (409 while busy), 20 s per run, each in a fresh browser context that is closed
   afterwards. Inside the container, loopback forwarders map `127.0.0.1:<SHOP_PORT>` to the shop and
-  `127.0.0.1:<PORTAL_PORT>` to the portal and `127.0.0.1:<COLLECTOR_PORT>` to the collector, so the bot uses the same URLs as the presenter's
-  browser; nothing else is forwarded.
+  `127.0.0.1:<PORTAL_PORT>` to the portal, `127.0.0.1:<INTRANET_PORT>` to the intranet and `127.0.0.1:<COLLECTOR_PORT>` to the
+  collector, so the bot uses the same URLs as the presenter's browser; nothing else is forwarded (not the mail: the bot
+  never reads a mailbox).
 - **Presenter → attacker keys service.** Send to terminal only types validated text into the
   terminal (no control characters, so no Enter); the presenter runs it by pressing Enter. The guided
   stage's **type mode** (`POST /api/terminal/send` with `type: true`) types key by key and presses Enter

@@ -4,157 +4,146 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
-- **Guided stage cursors.** The stage's pointer is black with a white outline in both views, and the real mouse cursor
-  is hidden on the stage except on the bottom bar. A transparent shield over the live view (Victim pane and terminal)
-  carries that, so manual clicks and scrolling inside them are off while the stage is open (Esc leaves it); the fix
-  slide's diff still scrolls.
-- **The A10 lessons, shorter and on screen.** Every A10 step has a `guide-<n>-why`, and every What step opens
-  with the lesson's network diagram (never taller than 26rem, so the prose stays on an 800 px screen; the routes
-  not taken are a darker grey, and ssrf-redirect numbers its two hops). Terminal fences drop from 96 to 8: six
-  lessons run in the Victim pane alone, and the trace's hop lines replace the curl greps. Nordvik Ops's
-  description is now `Deploy token … · 5 customers · 3 open cases`, so the preview card's second line is the
-  token; the Company logo box shows twelve lines and puts each NUL-separated variable of `/proc/self/environ` on a
-  line of its own. The blind callback lands on the collector's callbacks page in the Victim pane. New attacker
-  tools: `sweep.py hosts|ports <mode>` (the port scan's ffuf runs, `host:port  live` lines and a count) and
-  `gopher-url.py '<redis command>' …` (the gopher URL, ending with `QUIT`). Naive shows the plain attack refused
-  before each bypass; Fixed shows one refusal and the feature still working.
-- **The A07 lessons, shorter and on screen.** Every A07 step has a `guide-<n>-why`. Password spraying now comes
-  second, after the brute-force lesson, and credential stuffing third. Fjordpost Mail opens in the Victim pane
-  (`victim-mail`) for Sofia's breach notice, Anna's reset link and Erik's sign-in code. New attacker tools, each
-  short enough to `cat`: `stuff-portal.py` (the Naive stuffing loop), and `reset-recipe.py`, `reset-guess.py` and
-  `reset-sandwich.py` for the reset lesson, which drops from 23 terminal fences to 6 and ends on Erik's invoices.
-  `portal-login.py` gains `--remember`. session-fixation and session-id-in-url plant the attacker's id in the
-  Victim pane, have the victim bot sign in, and open the victim's page there; session-logout replays Anna's
-  session, then the whole jar, after she signs out; mfa-step-skipped runs in the Victim pane alone. brute-force
-  ends Fixed on Linnea's locked page; spraying loses the single-account reruns; the timing lesson draws its means
-  as bars. Henrik's intranet password is now `Fjord-Admin-2019`.
-- **The A01 lessons, shorter and on screen.** Every A01 step has a `guide-<n>-why`, and the A01 sign-ins on the
-  attacker box are one `portal-login.py` line. The seed fixes every invoice's UUID and gives Anna a second open
-  invoice (`NV-2021-0205`). idor-uuid-leak, missing-function-check and path-traversal-filter run in the Victim
-  pane alone: Erik's seeded UUID, `menu.js` and the export, the refusal pages, and a new runbook, Guest Wi-Fi, whose
-  link shows the double encoding (`%2520`). horizontal-password and mass-assignment land with a sign-in in the
-  Victim pane; vertical-admin-api shows `portal.js` there and needs no reset between parts; forced-browsing keeps
-  only `ffuf` in the terminal. In csrf-token-unchecked Anna reads Erik's invoices on her own Shared with you page,
-  and the victim bot is Erik on Naive; csrf-get and open-redirect keep one victim-bot run each, and csrf-auto-post
-  states its reset once. Naive refuses the plain attack on screen before each bypass.
-- **The stage: one attack, then the fix.** The guided presentation now plays only the Demo's Vulnerable part,
-  every step in order, then one closing fix slide: under `THE FIX`, the lesson's Fix step in short (its first
-  paragraph and its first list of points, inline code kept) on the left, and the real vulnerable → fixed diff, the
-  same lines as the Fix step, with its file names, in large type and scrolling in its box, on the right. The fix
-  slide is static (no pointer, no typing, no still). The bar's pills are `1 Attack` and `2 Fix`, `Step n / N`
-  counts the fix slide, and at 480 px and below the bar reads `Attack · n/N` or `Fix`. Back from the fix shows the
-  attack's last step as it was; Reset and replay replays the attack's steps only. Naive fix and Fixed stay on the
-  lesson page. Lesson files are unchanged.
-- **The A03 lessons, shorter and on screen.** Every A03 step has a `guide-<n>-why`. Nine lessons now run in the
-  Victim pane alone (error-based, UNION, second-order, reflected, DOM and filter-bypass XSS, and the three command
-  injections): the curl repeats are gone. Error-based reads the hash's second half in the Track order page's own
-  error box; UNION drops its schemata step; boolean-blind's Naive bypass is one idea (the backslash, with hex
-  literals instead of quotes) and shows the SQL the shop builds; second-order walks to the back office in the
-  Victim pane; the XSS defacement reads `Shop moved: nordvik-outlet.example`; the keylogger's link says
-  `Please sign in.` with a shorter handler on `document`, and the attacker signs in as Erik in the Victim pane;
-  cookie theft points to the Loot page instead of `tail`; cmdi-blind's call back lands on the collector's
-  Callbacks page (`loot/oob`) and its delay in the trace. Most Fixed parts now have their own fences. The
-  keylogger and cookie-theft lessons land on the Callbacks page (`loot/oob`) too, and the collector's `k.js`
-  sends to `/oob/<mode>/`.
+- **Guided presentation stage.** The guided presentation is now a full-window dark stage that plays a lesson's
+  attack like a simple slide deck. Each slide is one command: the narration says who acts (Victim, Attacker or the
+  victim bot) and one live view shows at a time, the Victim pane or the terminal, with a short slide between them.
+  A pointer travels along a curve and clicks; text is typed key by key at a human pace (about 9 keys a second,
+  faster after the first 40 characters of a long text; a payload the lesson calls out with `copy:` is typed in full
+  at the human pace) into the page's fields, the Victim pane's address bar and the terminal. A terminal step clicks
+  the terminal, types the command and runs it, and `Esc` stops it before Enter; a victim-bot step shows a calm
+  status line saying what the victim's browser is doing until the run ends. Each step pauses a moment after its
+  action so the result is seen. The bar has the pills, `Step n / N`, a More menu (Reset and replay to here, Exit)
+  and Back and Next; `Space` is Next and `Shift+R` asks for Reset and replay while the single-key shortcuts are on.
+  The stage never changes the remembered pane layout, and a lesson whose attack has no terminal step never shows
+  the terminal. A fill the page refuses no longer gets its button clicked.
+- **The stage: one attack, then the fix.** The stage plays only the Demo's Vulnerable part, every step in order,
+  then one static closing slide: under `THE FIX`, the lesson's Fix step in short (its first paragraph and its first
+  list of points) on the left, and the real vulnerable → fixed diff, opened at its first code change, in large type,
+  on the right. The pills are `1 Attack` and `2 Fix` (at 480 px and below the bar reads `Attack · n/N` or `Fix`);
+  Reset and replay replays the attack's steps only. Naive fix and Fixed stay on the lesson page.
+- **The stage says why.** Under each step's status line the narration explains, in grey, why the step is done and
+  what its command or payload does, from the new optional `guide-<n>-why` front-matter key (at most 300
+  characters) or else the first sentence or two of the lesson's paragraph after the fence. Every step of every
+  A01, A03, A07 and A10 lesson has one. The dark margin around the stage's card is about a third of what it was.
+- **Back shows the step as it was.** Back moves to the previous slide and shows its view as it looked when that
+  step ended, as a still picture with a small *As it was* tag; nothing re-runs and nothing is undone. A terminal
+  step's still is the pane's text in its colours (the keys service's read-only `{"screen": true}`, a
+  `tmux capture-pane -p -e`, its last 64 KiB, served as `GET /api/terminal/screen`). A Victim step's still is the
+  page itself: `frame.js` answers the new `nordvik:snapshot` (same sender rules as `nordvik:fill`) with its DOM and
+  computed styles in a narrow grammar (no script, handler, URL, frame, object or image; a text field keeps what was
+  typed, a masked one only bullets; at most 512 KiB), the presenter checks that grammar again (`POST
+  /api/snapshot`, anything else refused whole), keeps it in memory under a random id (the newest per step, at most
+  48, cleared by any Reset, never logged) and serves it at `/api/snapshot/<id>` to a same-origin frame only, with
+  `Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:`, into an
+  `<iframe sandbox="">`. The presenter's `frame-src` adds only that path of its own origin. A terminal step now ends
+  when its command has ended (the keys service answers once the shell is back in front, at most 90 s, else the step
+  says the command is still running), so its still holds the output and Reset and replay never types into a
+  running program.
+- **`G` opens the guided presentation** at any width, from any step of a lesson (from another step it goes to the
+  Demo first). If projector mode is off it comes on for the stage only; the saved setting never changes. `G`
+  follows the single-key shortcuts switch and does nothing while the stage is open. The About page's shortcut list
+  names `G`, `Space` and `Shift+R`.
+- **Stage cursors.** The stage's pointer is black with a white outline in both views, and the real mouse cursor is
+  hidden on the stage except on the bottom bar. A transparent shield over the live view carries that, so manual
+  clicks and scrolling inside the panes are off while the stage is open (`Esc` leaves it); the fix slide's diff
+  still scrolls.
+- **The stage fits every size and works with a screen reader.** Checked at 375, 768, 1024×768, 1280×800 and
+  1920×1080 on every guided lesson: nothing scrolls sideways, the bar's controls and menu items are at least 44 px,
+  and the card, the view and the bar keep clear of a notch and the home indicator (below 900 px the narration
+  stacks above the view and scrolls inside its box). The narration is not a live region (a polite one announces
+  each step and its outcome), the bot's status is shown empty and filled a frame later so it is announced, and a
+  hidden tab no longer fails a terminal step. Under reduced motion the pointer jumps and the text appears at once.
+- **Terminal type mode.** `POST /api/terminal/send` takes `{ "type": true }`: the attacker's keys service types a
+  lesson's command key by key at the stage's pace and presses Enter, `{ "stop": true }` ends a run before Enter
+  (also when it reaches the service before the command does), and a second send while one runs is a 409. The
+  presenter allows it only for a command a lesson contains (anything else is a 400), and the service refuses to type
+  while a program is in front of the login shell; it bounds a run on its own (one line, 4096 characters, about
+  10.4 s). `nordvik:fill` takes bounded `delays` and `submitDelay` (at most 3000 ms for the first key and the button,
+  1000 ms for each other key, 120 s in all).
+- **The attacker terminal always fills its pane.** The largest open terminal now sets the shared window's size
+  (tmux `window-size largest`): a second, smaller terminal (another tab, a phone, a test browser) no longer shrinks
+  the presenter's terminal. A presenter tab in the background disconnects its terminal and reconnects when shown.
+
+- **The A03 lessons, shorter and on screen.** Ten lessons now run in the Victim pane alone (error-based, UNION,
+  second-order, reflected, DOM and filter-bypass XSS, the keylogger, and the three command injections). Error-based reads the
+  hash's second half in the Track order page's own error box; UNION drops its schemata step; boolean-blind's Naive
+  bypass is one idea (the backslash, with hex literals instead of quotes) and shows the SQL the shop builds;
+  second-order walks to the back office in the Victim pane, Naive included; the XSS defacement reads `Shop moved:
+  nordvik-outlet.example`; the keylogger's link says `Please sign in.` with a shorter handler on `document`, and the
+  attacker signs in as Erik in the Victim pane. The keylogger, cookie theft's Naive parts and cmdi-blind's call back
+  land on the collector's Callbacks page (`loot/oob`; the collector's `k.js` sends to `/oob/<mode>/`), and
+  cmdi-blind's delay shows in the trace. Naive shows the plain attack refused on screen before each bypass, and most
+  Fixed parts have their own fences.
+- **The A01 lessons, shorter and on screen.** The A01 sign-ins on the attacker box are one `portal-login.py` line.
+  The seed fixes every invoice's UUID and gives Anna a second open invoice (`NV-2021-0205`). idor-uuid-leak,
+  missing-function-check and path-traversal-filter run in the Victim pane alone: Erik's seeded UUID, `menu.js` and
+  the export, the refusal pages, and a new runbook, Guest Wi-Fi, whose link shows the double encoding (`%2520`).
+  horizontal-password and mass-assignment land with a sign-in in the Victim pane; vertical-admin-api shows
+  `portal.js` there and needs no reset between parts; forced-browsing keeps only `ffuf` in the terminal. In
+  csrf-token-unchecked Anna reads Erik's invoices on her own Shared with you page, and the victim bot is Erik on
+  Naive; csrf-get and open-redirect keep one victim-bot run each, and csrf-auto-post states its reset once. The back
+  office's open invoices show four rows and "And N more". Terminal fences drop from 84 to 41.
+- **The A07 lessons, shorter and on screen.** Password spraying now comes second, after the brute-force lesson, and
+  credential stuffing third. Fjordpost Mail opens in the Victim pane (`victim-mail`) for Sofia's breach notice,
+  Anna's reset link and Erik's sign-in code. New attacker tools, each short enough to `cat`: `stuff-portal.py` (the
+  Naive stuffing loop), and `reset-recipe.py`, `reset-guess.py` and `reset-sandwich.py` for the reset lesson, which
+  drops from 23 terminal fences to 6 and ends on Erik's invoices. `portal-login.py` gains `--remember`.
+  session-fixation and session-id-in-url plant the attacker's id in the Victim pane, have the victim bot sign in,
+  and open the victim's page there; session-logout replays Anna's session, then the whole jar, after she signs out
+  (a new session clears an old remember-me stash); mfa-step-skipped's Vulnerable and Naive run in the Victim pane alone. brute-force ends
+  Fixed on Linnea's locked page; spraying loses the single-account reruns; the timing lesson draws its means as
+  bars. Henrik's intranet password is now `Fjord-Admin-2019`. Terminal fences drop from 96 to 57.
+- **The A10 lessons, shorter and on screen.** Every What step opens with the lesson's network diagram (at most
+  `min(26rem, 52vh)` tall, so the first paragraph stays on an 800 px screen in projector mode; the routes not taken
+  are a darker grey, and ssrf-redirect numbers its two hops). Terminal fences drop from 96 to 8: five lessons run in
+  the Victim pane alone, and the trace's hop lines replace the curl greps. Nordvik Ops's description is now `Deploy
+  token … · 5 customers · 3 open cases`, so the preview card's second line is the token; the Company logo box is
+  twelve lines tall under "Victim only" and on the stage (what fits in the split pane), and puts each NUL-separated
+  variable of `/proc/self/environ` on a line of its own. The blind callback lands on the Callbacks page in the
+  Victim pane. New attacker tools: `sweep.py hosts|ports <mode>` (the port scan's ffuf runs, four at a time,
+  `host:port  live` lines and a count) and `gopher-url.py '<redis command>' …` (the gopher URL, ending with `QUIT`;
+  it sends nothing). Naive shows the plain attack refused before each bypass; Fixed shows one refusal and the
+  feature still working.
+- **Every lesson fits the Demo budget.** A unit test counts every lesson's Demo fences: at most 18 in all and 10
+  distinct (the same fence for another mode counts once). No lesson is exempt.
+
 - **Diagrams in lessons.** A lesson can show a network diagram: a self-hosted SVG under `/img/diagrams/`, with alt
   text, on a white card in both themes. Any other image source makes the presenter refuse to start. Eight A10
-  diagrams draw Nordvik's SSRF network (portal, fetch worker, backend, imds, internet) with each lesson's path in
-  the accent colour.
-- **Guided presentation stage.** The guided presentation is now a full-window dark stage that plays a Demo like a
-  simple slide deck. Each slide is one command: the narration says who acts and why (Victim, Attacker, or the
-  victim bot), and one live view shows at a time, the Victim pane or the terminal, with a short slide between
-  them. A pointer travels along a curve and clicks; text is typed key by key at a human pace (about 9 keys a
-  second, slower for the first 40 characters than for the rest of a long text; a payload the lesson calls out is
-  typed in full at the human pace) into the page's fields, the Victim pane's address bar and the terminal. The
-  bar has the section pills, `Step n / N`, a More menu (Reset and replay to here, Exit) and Back and Next; `Space`
-  is Next and `Shift+R` asks for Reset and replay while the single-key shortcuts are on. The stage never changes
-  the remembered pane layout, works at every width (the narration stacks above the view below 900 px), and under
-  reduced motion the pointer jumps and the text appears at once. A lesson with no terminal step never shows the
-  terminal. A fill the page refuses no longer gets its button clicked by the pointer.
-- **The stage says why.** Under each step's status line the narration explains, in grey, why the step is done and
-  what its command or payload does, from the new optional `guide-<n>-why` front-matter key (at most 300 characters)
-  or else, in a lesson that writes none, the first sentence or two of the lesson's paragraph after the fence. Every step of the A03 SQL injection
-  lessons has one. The dark margin around the stage's card is about a third of what it was, so the card and the
-  live view get the room; the iPhone safe areas still hold.
-- **Back shows the step as it was.** On the guided stage, Back moves to the previous slide and shows its view as
-  it looked when that step ended, as a still picture with a small *As it was* tag; nothing re-runs and nothing is
-  undone, and Next onto the newest finished step returns to the live view. A terminal step's still is the pane's
-  text in its colours (the keys service's read-only `{"screen": true}`, a `tmux capture-pane -p -e`, its last 64 KiB,
-  served to the page as `GET /api/terminal/screen`). A Victim step's still is the page itself: `frame.js` answers
-  the new `nordvik:snapshot` (same sender rules as `nordvik:fill`) with its DOM and computed styles in a narrow
-  grammar (no script, handler, URL, frame, object or image; a text field keeps what was typed, a masked one only
-  bullets; at most 512 KiB), the presenter checks
-  that grammar again (`POST /api/snapshot`, anything else refused whole), keeps it in memory under a random id
-  (the newest per step, at most 48, cleared by any Reset, never logged) and serves it at `/api/snapshot/<id>` to
-  a same-origin frame only, with `Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline';
-  img-src data:` into an `<iframe sandbox="">`. The presenter's `frame-src` adds only that path of its own origin.
-  A step without a still shows the live view, with no tag. Stills are kept per page (two tabs keep their own),
-  and a terminal step now ends when its command has ended (the keys service answers once the shell is back in
-  front, at most 90 s, else the step says the command is still running), so its still holds the output and Reset
-  and replay never types into a running program. `Esc` stops a typed command even when it reaches the keys
-  service before the command does.
-- **`G` opens the guided presentation** at any width, from any step of a lesson (from another step it goes to the
-  Demo first). If projector mode is off it comes on for the stage only and goes off again when the stage closes; the
-  saved setting never changes. `G` follows the single-key shortcuts switch and does nothing while the stage is open.
-- **Terminal type mode.** `POST /api/terminal/send` takes `{ "type": true }`: the attacker's keys service types a
-  lesson's command key by key at the stage's pace and presses Enter, `{ "stop": true }` ends a run before Enter,
-  and a second send while one runs is a 409. The presenter allows it only for a command a lesson contains
-  (anything else is a 400); the service bounds a run on its own (one line, 4096 characters, about 10.4 s).
-  `nordvik:fill` takes bounded `delays` and `submitDelay` (at most 3000 ms for the first key and the button, 1000 ms
-  for each other key, 120 s in all).
-- **About page.** The shortcut list names `Space` and `Shift+R` on the guided stage.
-
-- **The guided stage fits every size and is easier to use with a screen reader.** Checked at 375, 768, 1024×768,
-  1280×800 and 1920×1080 on every guided lesson: nothing scrolls sideways, the bar's controls and menu items are
-  at least 44 px, and the card, the view and the bar keep clear of a notch and the home indicator. The narration
-  is not a live region (the polite one announces each step and its outcome), the bot's status is shown empty and
-  filled a frame later so it is announced, and a hidden tab no longer fails a terminal step (the wait for the
-  terminal starts when the tab is shown).
-
-- **Safari no longer offers "Enable Password AutoFill" over the targets' sign-ins.** Safari treated a text field
-  with `-webkit-text-security` as a password field (and the field before it as a username), and ignores
-  `autocomplete="off"`. Passwords are still text fields drawn as dots, now by a small font
-  (`vendor/fonts/nordvik-dots.woff`) in the shop, the portal, the intranet, Fjordpost Mail and the attacker's
-  look-alike sign-in. Every "Username" label (shop, portal, Try it console, look-alike, reset, sign-up) now says "Customer name" (a "Username" label or `username` name
-  triggers Safari on its own, with or without a masked password). Field names and the QUIET attributes are unchanged.
-- **The guided stage's terminal and victim-bot steps.** On a terminal step the pointer moves to the terminal and
-  clicks it, then the command is typed key by key at the stage's pace and run; Esc stops it before Enter. A
-  victim-bot step shows a calm status line saying what the victim's browser is doing until the run ends. A change
-  between the Victim view and the terminal is a short slide (instant under reduced motion), and each step pauses
-  a moment after its action so the result is seen.
-- **The attacker terminal always fills its pane.** The largest open terminal now sets the shared window's size
-  (tmux `window-size largest`): a second, smaller terminal (another tab, a phone, a test browser) no longer
-  shrinks the presenter's terminal to part of its pane. A presenter tab in the background disconnects its terminal
-  and reconnects when shown again.
-
+  diagrams draw Nordvik's SSRF network (portal, fetch worker, backend, imds, internet) with each lesson's path in the
+  accent colour.
 - **The attacker's callbacks in the Victim pane.** A lesson's `attacker-web` fence `loot/oob` opens the collector's
   new *Callbacks* page for the current mode in the Victim pane: the last 20 out-of-band requests to `/oob/<mode>/`
   (time, method, path, caller, the `Authorization` header highlighted, `User-Agent`), newest first, refreshed every
-  3 seconds, so a blind SSRF's proof shows without the terminal. The gateway lets the presenter frame
-  `/loot/oob/<mode>` only (an anchored location); the Loot page and the log still can't be framed.
+  3 seconds. The gateway lets the presenter frame `/loot/oob/<mode>` only (an anchored location); the Loot page and
+  the log still can't be framed.
 - **Fjordpost Mail in the Victim pane.** A lesson's new `victim-mail` fence (one of the five `@nordvik.example`
   mailboxes) gets Open in Victim, which opens that customer's mailbox sign-in in the Victim pane; the address bar
   follows it. The gateway publishes the mail on its own loopback port, `MAIL_PORT` (default 8092), framed by the
   presenter only; the attacker box still reads it directly. The inbox lists messages like a mail app (the newest
-  open, the rest one line each) so ten fit the pane. The mailbox passwords are new, realistic demo values
-  (Anna's is `lingon-sylt-12`; the reset lesson's fences use it).
-- **Trace lines that show the server side.** A fetch row in the trace strip carries a "server-side request" badge, and its
-  line says who sent the request, to which address and network, through which redirects and how long it took (`fetch worker
-  → 10.69.0.20:80 (backend): curl GET … → 200 text/html, 2.1 KB, 4 ms`). The intranet's command lessons (`cmdi-append`,
-  `cmdi-blind`) add `finished after 3.0 s (exit status 0)` after every command, so a sleep payload shows its delay.
-  `cmdi-append`'s Vulnerable and Naive run the command with `exec()` (the lesson quotes it) to get the exit status.
-- **A stolen session in the Victim pane (A03, A07).** The collector's `phish/use-cookie-<variant>` pages now also serve
-  `nosqli-login-bypass` and `xss-cookie-theft` (the shop's origin; the Club's cookie sits on `<mode>/club`),
-  `session-logout` (two cookies, session and remember-me, one stash each) and `mfa-code-brute-force`. The four lessons'
-  Demo steps hand the attacker's jar or the stolen cookie to the page and open it in the Victim pane, so the result is the
-  target's own page (Anna's Club, the admin's back office, Anna's invoices, Erik's invoices). The attacker gets
-  `SHOP_PORT` for the shop's origin.
-- **Attacker box: sign-in helpers.** `/opt/tools/portal-login.py <variant>/<mode> <customer> <secret>` signs in to a
-  lesson's portal page, keeps the session in `~/<mode>.jar` and prints one line; `/opt/tools/jar-cookie.py <jar> [name]`
-  prints a cookie from a jar as `name=value`.
-- **Attacker box: fewer tells.** A new shell prints no Kali login banner. The CSRF decoy pages are laid out one
-  attribute per line, the collector strips the repo's scan markers from what it serves, and the three CSRF lessons
-  show a page's attack element with `curl … | grep -A<n>` instead of `cat`.
+  open, the rest one line each) so ten fit the pane. The mailbox passwords are new, realistic demo values (Anna's is
+  `lingon-sylt-12`).
+- **Trace lines that show the server side.** A fetch row in the trace strip carries a "server-side request" badge,
+  and its line says who sent the request, to which address and network, through which redirects and how long it
+  took (`fetch worker → 10.69.0.20:80 (backend): curl GET … → 200 text/html, 2.1 KB, 4 ms`). The intranet's command
+  lessons (`cmdi-append`, `cmdi-blind`) add `finished after 3.0 s (exit status 0)` after every command, so a sleep
+  payload shows its delay; `cmdi-append`'s Vulnerable and Naive run the command with `exec()` (the lesson quotes it)
+  to get the exit status.
+- **A stolen session in the Victim pane (A03, A07).** The collector's `phish/use-cookie-<variant>` pages now also
+  serve `nosqli-login-bypass` and `xss-cookie-theft` (the shop's origin; the Club's cookie sits on `<mode>/club`),
+  `session-logout` (two cookies, session and remember-me, one stash each) and `mfa-code-brute-force`, so those
+  lessons end on the target's own page (Anna's Club, the admin's back office, Anna's invoices, Erik's invoices). A
+  stashed value is at most 1024 characters. The attacker gets `SHOP_PORT` for the shop's origin.
+- **Attacker box: sign-in helpers and fewer tells.** `/opt/tools/portal-login.py <variant>/<mode> <customer>
+  <secret>` signs in to a lesson's portal page, keeps the session in `~/<mode>.jar` and prints one line;
+  `/opt/tools/jar-cookie.py <jar> [name]` prints a cookie from a jar as `name=value`. A new shell prints no Kali
+  login banner; the CSRF decoy pages are laid out one attribute per line, the collector strips the repo's scan
+  markers from what it serves, and the CSRF lessons show a page's attack element with `curl … | grep -A<n>`.
+- **Safari no longer offers "Enable Password AutoFill" over the targets' sign-ins.** Safari treated a text field
+  with `-webkit-text-security` as a password field and ignores `autocomplete="off"`. Passwords are still text fields
+  drawn as dots, now by a small font (`vendor/fonts/nordvik-dots.woff`) in the shop, the portal, the intranet,
+  Fjordpost Mail and the attacker's look-alike sign-in. Every "Username" label (shop, portal, Try it console,
+  look-alike, reset, sign-up) now says "Customer name". Field names and the QUIET attributes are unchanged.
+
 - **A02 final fixes.** Fixed `random-share-link` no longer writes the share token to the trace; Fixed `ecb-prefs-cookie`
   takes the back-office role from the session, never the cookie; Fixed portal POSTs need the portal's exact `Origin` (a
   missing one is a 403); Fixed password hashing uses the async `argon2` (no blocked event loop); the use-cookie stash is

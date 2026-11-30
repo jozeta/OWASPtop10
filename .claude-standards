@@ -717,3 +717,21 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   framing rule (gateway and presenter CSP unchanged, asserted by a static test).
 # - Owner decisions still open (docs/backlog.md): O1 real tcpdump, O2 the XSS in Fixed, O3 the victim's run-time trust,
 #   O4 the A03 leak, O5 no hashcat, O6 the portal's seed bcrypt cost 8 (A07's user-enum-timing is tuned to it).
+#
+# Demo polish (docs/superpowers/plans/2026-11-29-demo-polish.md): no new intentional flaw. Reasoned decisions:
+# - Owner decision D1, a published mail port: the gateway publishes Fjordpost Mail on 127.0.0.1:MAIL_PORT (default
+#   8092) so a lesson's victim-mail fence opens a mailbox in the Victim pane. It is a gateway server block like the
+#   others (Host 127.0.0.1:<port> only, Sec-Fetch-Site cross-site refused, nordvik and control sources denied, a
+#   literal proxy_pass to 10.68.0.15:8025); the mail service itself is unchanged and still not on any other network.
+#   Posting mail stays MAIL_SENDERS only, so the published port can read mailboxes (with their demo passwords) but
+#   cannot send mail as the portal.
+# - Framing exception 1 (D1): Fjordpost Mail sends frame-ancestors <presenter origin> on every answer (the gateway
+#   and the app), and the presenter's frame-src lists the mail origin. Only the presenter can frame it.
+# - Framing exception 2 (D2): the collector's Callbacks page, an anchored ^/loot/oob/(vulnerable|naive|fixed)$
+#   location with frame-ancestors <presenter origin>; the Loot page, the log and the rest of /loot/ keep 'none', and the
+#   presenter's frame-src lists /loot/oob/ only, never /loot/. The page's CSP is default-src 'none' with
+#   script-src 'self' (frame.js only) and renders every callback field as escaped text.
+# - The guided stage's stills (`/api/snapshot/<id>`) are served by the presenter with CSP sandbox and default-src
+#   'none' into an <iframe sandbox="">, after a strict grammar check on both sides; frame-src adds that path of the
+#   presenter's own origin only (SECURITY.md).
+# - The stage's terminal type mode accepts only a command a lesson contains, one at a time, bounded by keys.py.

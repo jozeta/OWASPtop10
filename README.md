@@ -17,31 +17,37 @@ for explaining attacks in front of an audience, not for working through alone.
 > only. Never change that, and never run the stack on a shared or exposed machine. See
 > [SECURITY.md](SECURITY.md) for the threat model.
 
-**Version:** 0.2.0 (released) · **Status:** the foundation is built, A02 Cryptographic Failures has
-nine live lessons (the customer portal's Wi-Fi sign-in, cookies, tokens and share links, and the shop's password table and Club key), A01 Broken Access Control has
-thirteen live lessons (customer portal and staff intranet; listed under [The lessons](#the-lessons)), A07 Identification and Authentication Failures has eleven (portal and intranet sign-ins, sessions, reset and sign-in codes), and A10 Server-Side Request Forgery has eight (the customer portal's previews, logo and invoice imports and webhook test, all fetched by a separate worker), and A03 Injection has sixteen
-live variants so far (six SQL injection lessons, one NoSQL injection lesson, six XSS lessons and three command
-injection lessons, listed under [The lessons](#the-lessons) and in "Unreleased" in the changelog); four
-more A03 lessons wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The other categories follow, one minor version each; 1.0 is all
-ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
+**Version:** 0.2.0 (released) · **Status:** the foundation is built and five categories are live, 57 lessons
+in all (listed under [The lessons](#the-lessons) and in "Unreleased" in the changelog): A01 Broken Access Control
+has thirteen (customer portal and staff intranet), A02 Cryptographic Failures nine (the portal's Wi-Fi sign-in,
+cookies, tokens and share links, and the shop's password table and Club key), A03 Injection sixteen (six SQL
+injection, one NoSQL injection, six XSS and three command injection lessons), A07 Identification and Authentication
+Failures eleven (portal and intranet sign-ins, sessions, reset and sign-in codes) and A10 Server-Side Request
+Forgery eight (the portal's previews, logo and invoice imports and webhook test, all fetched by a separate worker).
+Four more A03 lessons wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The other categories
+follow, one minor version each; 1.0 is all ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
 
 ## Screenshots
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/a01-idor-invoice.png" alt="IDOR lesson: the portal's invoice page in the Victim pane shows invoice NV-2021-0101, billed to Erik Lund, opened with Anna's session by changing the number in the address"><br>A01, a leaked invoice: Anna changed the number in the address and reads Erik's invoice; the trace strip shows a query that filters on the id and nothing else.</td>
-    <td width="50%"><img src="docs/screenshots/a01-csrf-decoy.png" alt="CSRF lesson: the attacker's Nordvik Outlet sale page, served on port 8091, open in the Victim pane; the trace strip shows the portal's UPDATE of Erik's e-invoice address"><br>A01, a CSRF decoy: the attacker's sale page (address bar <code>127.0.0.1:8091/csrf/einvoice/vulnerable</code>) loads a hidden image, and the portal changes Erik's e-invoice address.</td>
+    <td width="50%"><img src="docs/screenshots/a01-idor-invoice.png" alt="IDOR lesson: the portal's invoice page in the Victim pane shows Erik Lund's invoice, opened with Anna's session by changing the number in the address"><br>A01, a leaked invoice: Anna changed the number in the address and reads Erik's invoice; the trace strip shows a query that filters on the id and nothing else.</td>
+    <td width="50%"><img src="docs/screenshots/a01-csrf-decoy.png" alt="CSRF lesson: Erik's Account page in the Victim pane says his e-invoices go to billing@nordvik-outlet.example; the trace strip shows the referer 127.0.0.1:8091 and the portal's UPDATE of his e-invoice address"><br>A01, CSRF: after the attacker's sale page loaded its hidden image, Erik's own Account page says his e-invoices go to the attacker; the trace strip shows the request came from <code>127.0.0.1:8091</code>.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/a01-phishing.png" alt="Open-redirect lesson: after the portal's real sign-in, the Victim pane shows a look-alike sign-in page with a session-timed-out message, and its address bar reads the attacker's address on port 8091"><br>A01, the phishing look-alike: the real sign-in sent Erik on to the attacker's page; only the address bar (<code>127.0.0.1:8091/phish/portal/vulnerable</code>) gives it away.</td>
+    <td width="50%"><img src="docs/screenshots/a01-phishing.png" alt="Open-redirect lesson: Erik's invoices in the Victim pane after signing in, and the trace strip line redirect to: http://127.0.0.1:8091/phish/portal/vulnerable"><br>A01, the open redirect: the real sign-in's <code>next</code> sent Erik on to the attacker's look-alike (<code>redirect to: …:8091/phish/portal/vulnerable</code> in the trace), which hands him back to his invoices after taking his password.</td>
     <td width="50%"><img src="docs/screenshots/a01-path-traversal.png" alt="Path traversal lesson: the intranet's policy viewer in the Victim pane prints the server's /etc/passwd"><br>A01, path traversal: the intranet's policy viewer opens <code>/etc/passwd</code> of the server through <code>?doc=</code>.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/a07-locked.png" alt="Brute-force lesson, Fixed mode: the intranet's sign-in page says This account is locked for 15 minutes after too many failed sign-ins"><br>A07, a locked account: in Fixed mode the sixth wrong guess for <code>linnea.forsberg</code> gets the lock-out page, so <code>hydra</code> finds nothing.</td>
-    <td width="50%"><img src="docs/screenshots/a07-code-page.png" alt="MFA lesson: the customer portal's Check your email page asks for the 3-digit code emailed to e•••@nordvik.example"><br>A07, the sign-in code: Erik's password opens the code page, and in Vulnerable mode nothing limits the guesses at its three digits.</td>
+    <td width="50%"><img src="docs/screenshots/a07-locked.png" alt="Brute-force lesson, Fixed mode: the intranet's sign-in page in the Victim pane says This account is locked for 15 minutes after too many failed sign-ins; the trace strip shows failed sign-ins for linnea.forsberg: 5 of 5 and sign-in refused (429)"><br>A07, a locked account: in Fixed mode Linnea's sign-in after <code>hydra</code>'s fifth wrong guess gets the lock-out page, and the trace strip counts the failures.</td>
+    <td width="50%"><img src="docs/screenshots/a07-code-page.png" alt="MFA lesson: the customer portal's Check your email page in the Victim pane says That code is wrong and asks for the 3-digit code emailed to e•••@nordvik.example"><br>A07, the sign-in code: Erik's password opens the code page, and in Vulnerable mode nothing limits the guesses at its three digits.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page of The Broken Lab: the OWASP Top 10 lab, 2021 edition, as a section with its ten categories as cards; A01 Broken Access Control (13 variants), A03 Injection (16), A07 Identification and Authentication Failures (11) and A10 Server-Side Request Forgery (8) are live; under the grid, More labs are on the way"><br>The home page: the OWASP Top 10 lab is the first section, with A01, A03, A07 and A10 live, and a note where more labs will appear.</td>
+    <td width="50%"><img src="docs/screenshots/a07-fixation.png" alt="Session-fixation lesson: the intranet's staff directory in the Victim pane with Signed in as henrik.dahl, Systems administrator, in the top bar; the victim bot's Run says Done: signed in"><br>A07, session fixation: the attacker's browser opens the directory with the id it planted, signed in as Henrik after the victim bot signed him in; nobody typed a password here.</td>
+    <td width="50%"><img src="docs/screenshots/a07-mailbox.png" alt="Fjordpost Mail in the Victim pane: Anna's inbox at 127.0.0.1:8092 opens Reset your Nordvik password with the reset link and its token"><br>A07, the customer's mailbox: a <code>victim-mail</code> fence opens Anna's Fjordpost inbox in the Victim pane, with the reset link whose token the lesson then predicts.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page of The Broken Lab: the OWASP Top 10 lab, 2021 edition, with its ten categories as cards; A01 (13 variants), A02 (9), A03 (16), A07 (11) and A10 (8) are live; under the grid, More labs are on the way"><br>The home page: the OWASP Top 10 lab is the first section, with A01, A02, A03, A07 and A10 live, and a note where more labs will appear.</td>
     <td width="50%"><img src="docs/screenshots/demo.png" alt="Demo step: lesson text with copyable payloads, and the Victim pane as a white browser window showing the Nordvik back office with Welcome back, admin, above the black attacker terminal"><br>The Demo step: the payload took the Victim pane into Nordvik's back office as admin; the address bar shows <code>…/admin</code>.</td>
   </tr>
   <tr>
@@ -57,7 +63,7 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
     <td width="50%"><img src="docs/screenshots/portal.png" alt="The Nordvik customer portal's back office: Welcome back, admin, with open invoices, outstanding amount and the customer list"><br>The customer portal's back office, where the A01, A07 and A10 lessons land.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/xss-reflected.png" alt="Reflected XSS lesson: the shop's search page in the Victim pane, whose heading now reads Our shop has moved: nordvik-outlet.example"><br>Reflected XSS: the search term ran as code and rewrote the page's heading (the proof is a changed page, never <code>alert()</code>).</td>
+    <td width="50%"><img src="docs/screenshots/xss-reflected.png" alt="Reflected XSS lesson: the shop's search page in the Victim pane, whose heading now reads Shop moved: nordvik-outlet.example"><br>Reflected XSS: the search term ran as code and rewrote the page's heading to <strong>Shop moved: nordvik-outlet.example</strong> (the proof is a changed page, never <code>alert()</code>).</td>
     <td width="50%"><img src="docs/screenshots/xss-cookie-theft.png" alt="Cookie-theft lesson: the Run button's status reads Done, and the trace strip shows the admin's browser sending its session cookie to the collector"><br>Cookie theft: <strong>Run the victim</strong> plays the admin reading the support inbox; the trace strip shows the browser's request carrying <code>nordvik_session</code> to the collector.</td>
   </tr>
   <tr>
@@ -69,20 +75,23 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
     <td width="50%"><img src="docs/screenshots/cmdi-archive.png" alt="The intranet's Invoice archive, which answers only We couldn't create the archive after a command injected through the label"><br>Blind command injection: the Invoice archive only says it couldn't create the archive; the injected command ran anyway.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/cmdi-loot.png" alt="The attacker's collector Loot page listing GET /c?u=www-data"><br>The proof of the blind injection: the collector's Loot page shows the call the intranet made, carrying <code>www-data</code>.</td>
+    <td width="50%"><img src="docs/screenshots/cmdi-loot.png" alt="The collector's Callbacks page in the Victim pane: one GET /oob/vulnerable/www-data from 10.68.0.13, the intranet; the trace strip shows the tar command with the injected curl and finished after 0.0 s (exit status 0)"><br>The proof of the blind injection: the collector's <strong>Callbacks</strong> page, in the Victim pane, shows the call the intranet (<code>10.68.0.13</code>) made, carrying <code>www-data</code>.</td>
     <td width="50%"><img src="docs/screenshots/cmdi-calculator.png" alt="The intranet's Quick calculator printing uid=33(www-data) for the expression shell_exec('id')"><br>Code injection: the Quick calculator runs the expression as PHP, so <code>shell_exec('id')</code> answers with the server's user.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/a10-ops-preview.png" alt="SSRF link preview: the portal's Message customer service page shows a preview card titled Nordvik Ops, with its deploy token DEMO-DEPLOY-TOKEN-NOT-REAL, for the link http://admin.nordvik.internal/"><br>A10, internal services: the portal's link preview, run by the fetch worker inside Nordvik's network, shows the <strong>Nordvik Ops</strong> console and its deploy token.</td>
-    <td width="50%"><img src="docs/screenshots/a10-metadata-keys.png" alt="SSRF cloud metadata: the Company logo page says That link is not an image (text/plain, 221 bytes) and prints the role's JSON with a fake AccessKeyId, SecretAccessKey and Token"><br>A10, cloud metadata: the logo import's "not an image" box prints the <strong>metadata service's</strong> role credentials (fake values) for <code>169.254.169.254</code>.</td>
+    <td width="50%"><img src="docs/screenshots/a10-ops-preview.png" alt="SSRF link preview: the portal's Message customer service page shows a preview card titled Nordvik Ops whose second line is Deploy token DEMO-DEPLOY-TOKEN-NOT-REAL; the trace strip's fetch row has a server-side request badge and the line fetch worker → 10.69.0.20:80 (backend)"><br>A10, internal services: the link preview, run by the fetch worker, shows <strong>Nordvik Ops</strong> and its deploy token; the trace strip marks the <em>server-side request</em> and names the hop.</td>
+    <td width="50%"><img src="docs/screenshots/a10-metadata-keys.png" alt="SSRF cloud metadata, Victim only: the Company logo page says That link is not an image (text/plain, 221 bytes) and prints the role's whole JSON with a fake AccessKeyId, SecretAccessKey and Token"><br>A10, cloud metadata: the logo import's "not an image" box prints the <strong>metadata service's</strong> role credentials (fake values), whole, with the Victim pane alone.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/a10-webhook-delivered.png" alt="SSRF port scan: the Send a test event page answers Delivered: HTTP 404 from 10.69.0.20 port 80 in 6 ms"><br>A10, port scanning: the webhook test reports <strong>Delivered: HTTP 404 from 10.69.0.20 port 80</strong>, so <code>ffuf</code> can map the internal network through it.</td>
-    <td width="50%"><img src="docs/screenshots/a10-collector-oob.png" alt="The attacker's collector log with a line GET /oob/vulnerable/NV-2026-0042.pdf from 198.51.100.10 with auth Bearer DEMO-LEDGERLY-API-KEY-NOT-REAL"><br>A10, blind SSRF: the collector's out-of-band line, the fetch worker's callback carrying the importer's <strong>Ledgerly API key</strong> (a fake one).</td>
+    <td width="50%"><img src="docs/screenshots/a10-webhook-delivered.png" alt="SSRF port scan: the Send a test event page answers Delivered: HTTP 404 from 10.69.0.20 port 80"><br>A10, port scanning: the webhook test reports <strong>Delivered</strong> for an internal address and port, so <code>sweep.py</code> (ffuf) can map the network through it.</td>
+    <td width="50%"><img src="docs/screenshots/a10-collector-oob.png" alt="The collector's Callbacks page in the Victim pane: GET /oob/vulnerable/NV-2026-0042.pdf from 198.51.100.10 with the Authorization column Bearer DEMO-LEDGERLY-API-KEY-NOT-REAL highlighted"><br>A10, blind SSRF: the collector's <strong>Callbacks</strong> page in the Victim pane, with the fetch worker's call carrying the importer's <strong>Ledgerly API key</strong> (a fake one).</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/a10-service-notice.png" alt="The customer portal's real sign-in page with a Service notice banner: Nordvik has a new bank account. Pay invoices to SE00 0000 0000 0000 0000 0000."><br>A10, protocol smuggling: after <code>gopher://</code> wrote a key into Redis, the portal's real <strong>sign-in page</strong> shows the attacker's service notice to every customer.</td>
-    <td width="50%"><img src="docs/screenshots/a10-file-read.png" alt="SSRF file read: the Company logo page says That link is not an image (unknown, 878 bytes) and prints the worker's /etc/passwd"><br>A10, local files: the logo import with <code>file:///etc/passwd</code> prints the <strong>worker's own file</strong>.</td>
+    <td width="50%"><img src="docs/screenshots/a10-service-notice.png" alt="The customer portal's real sign-in page in the Victim pane with a Service notice banner: Nordvik has a new bank account"><br>A10, protocol smuggling: after <code>gopher://</code> wrote a key into Redis, the portal's real <strong>sign-in page</strong> shows the attacker's service notice to every customer.</td>
+    <td width="50%"><img src="docs/screenshots/a10-file-read.png" alt="SSRF file read: the Company logo page says That link is not an image and prints the worker's /etc/passwd"><br>A10, local files: the logo import with <code>file:///etc/passwd</code> prints the <strong>worker's own file</strong>.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a10-diagram.png" alt="The ssrf-redirect lesson's What step in projector mode: a network diagram of the portal, the fetch worker and the backend, imds and internet networks, with two numbered hops in the accent colour, 1 Fjallgear answers 302 and 2 the metadata service"><br>A10, the lesson's diagram: every A10 What step opens with Nordvik's network and that lesson's path; here the redirect's two numbered hops, from the forum's 302 to the metadata service.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/a02-wifi-capture.png" alt="A02, cleartext transport: the attacker's terminal greps the hotel Wi-Fi proxy's capture and prints Erik's sign-in form with his password in clear text"><br>A02, cleartext transport: the hotel Wi-Fi proxy's capture of Erik's sign-in over plain HTTP holds his password in clear text.</td>
@@ -109,7 +118,7 @@ ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/projector.png" alt="Projector mode on the IDOR lesson: the lesson title, category, CWE and cheat sheet links in the thin top bar beside the brand; the Victim pane, Attacker terminal, trace strip and Reset fixed on the right from the bar down; the Demo step's text on the left"><br>Projector mode: the lesson's header sits in the top bar, the Victim and Attacker column is fixed on the right, and only the lesson text scrolls.</td>
-    <td width="50%"><img src="docs/screenshots/guided.png" alt="The guided presentation stage on the SQL injection login lesson, step 2 of 5: a dark full-window slide with the label Victim, the browser, the narration then x (any password) as the password, and sign in, the command, Done, and in grey why the password no longer matters; on the right the Victim pane shows the shop's back office, Welcome back, admin, with the pointer over it; the bottom bar has the Attack and Fix pills, Step 2 / 5, More, Back and Next"><br>The guided presentation stage (dark by design, in the light-theme page): Next typed the password into the Victim pane and signed in, one view at a time; the bar has the Attack and Fix parts, the step count and Back and Next.</td>
+    <td width="50%"><img src="docs/screenshots/guided.png" alt="The guided presentation stage on the SQL injection login lesson, step 2 of 5: a dark full-window slide with the label Victim, the browser, the narration then x (any password) as the password, and sign in, the command, Done, and in grey why the password no longer matters; on the right the Victim pane shows the shop's back office, Welcome back, admin, with the black pointer over it; the bottom bar has the Attack and Fix pills, Step 2 / 5, More, Back and Next"><br>The guided presentation stage (dark by design, in the light-theme page): Next typed the password into the Victim pane and signed in, the black pointer still over the page; under <em>Done</em>, why the step works; the bar has the Attack and Fix parts, the step count and Back and Next.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/guided-fix.png" alt="The stage's closing fix slide on the SQL injection login lesson, step 5 of 5: on the left the label The fix and the headline Keep the query text constant and send the values separately, as bound parameters; on the right the file names shop/src/variants/sqli-auth-bypass/vulnerable.ts to fixed.ts above the real diff in large type, removed lines red, added lines green; the Fix pill is current"><br>The fix slide that closes the attack: the Fix step's text on the left, the real vulnerable → fixed diff on the right.</td>
@@ -231,6 +240,31 @@ Four more A03 lessons (not in the table) are paused until the owner decides on t
 time-based blind injection and stacked queries), and two on the intranet (a template injection and a
 reverse shell); see [docs/backlog.md](docs/backlog.md).
 
+### A07 Identification and Authentication Failures
+
+On the staff intranet's single sign-on (Linnea, Henrik and ten more staff) and the customer portal's sign-in,
+in teaching order. Every lesson's Naive fix is a plausible check that a second attack walks around, and the
+result lands on the target's own page in the Victim pane.
+
+| # | Lesson | Where | What it shows |
+| --- | --- | --- | --- |
+| 1 | Guessing a staff password with hydra (`brute-force-hydra`) | intranet, Sign on | `hydra` finds `Kanelbulle1` for `linnea.forsberg`; the naive lock counts per address and trusts `X-Forwarded-For`, so a new header per guess gets past it; Fixed ends on Linnea's locked page. |
+| 2 | One common password against every staff account (`password-spraying`) | intranet, Sign on | One likely password (`Vinter2021!`), once per account, finds Mattias; the naive lock counts per account, so the same spray never reaches five; Fixed counts per address and cuts the attacker box off, not Mattias. |
+| 3 | Replaying a leaked password list (`credential-stuffing`) | portal, Sign in | The forum breach's 40 pairs find the two customers who reused theirs; the naive fresh-form token is fetched per try (`stuff-portal.py`). Sofia's breach notice opens in her mailbox. |
+| 4 | Error messages that tell who has an account (`user-enum-messages`) | portal, Sign in and Forgot password | "No customer uses that name"; the naive fix makes the sign-in say the same thing both times and leaves the reset page answering. |
+| 5 | Response times that tell who has an account (`user-enum-timing`) | portal, Sign in | A real name costs a bcrypt check; the naive random wait for unknown names only adds noise, and the means, drawn as bars, still tell them apart. |
+| 6 | The attacker picks Henrik's session id (`session-fixation`) | intranet, Sign on | A planted `NORDVIK_SSO` id survives Henrik's sign-in; naive strict mode refuses made-up ids, so the attacker plants a real one the sign-in page issued. |
+| 7 | Sign out that leaves Anna's session alive (`session-logout`) | portal, Sign out | Sign out only clears the browser's cookies, so the copied session still opens Anna's invoices; the naive fix ends the session but not the remember-me token. |
+| 8 | Erik's session in the address bar (`session-id-in-url`) | portal, the in-app browser | `?sid=` is the session, and a link carries it; the naive check accepts any sid the portal issued, including the attacker's. |
+| 9 | A reset link built from the clock (`predictable-reset-token`) | portal, Forgot password | The token is a hash of the name and the time; the naive millisecond clock falls to two resets of the attacker's own around Erik's (`reset-sandwich.py`), and the lesson ends on Erik's invoices. |
+| 10 | Guessing the emailed sign-in code (`mfa-code-brute-force`) | portal, Sign-in code | Three digits and no limit; the naive limit counts per sign-in and keeps the code, so a new sign-in every few guesses still finds it. |
+| 11 | Skipping the sign-in code step (`mfa-step-skipped`) | portal, Sign-in code | The password step already makes the session; the naive fix checks the code on a list of pages, and Account (or `Invoices`) is not on it. |
+
+Fjordpost Mail, the customers' mail provider, opens in the Victim pane for a lesson's `victim-mail` fence (see
+[Read a customer's mailbox](#read-a-customers-mailbox)). The attacker box has `hydra` (every fence decides success
+by the 302 to the landing page, `S=Location`), the A07 wordlists and the tools `portal-login.py`, `stuff-portal.py`,
+`reset-recipe.py`, `reset-guess.py` and `reset-sandwich.py` in `/opt/tools`.
+
 ### A10 Server-Side Request Forgery
 
 On the customer portal, in teaching order. The portal's four features hand a link to **Nordvik's fetch worker**
@@ -279,7 +313,28 @@ finds `10.69.0.10:4000`, `10.69.0.20:80` and `10.69.0.21:6379`, not the portal.
 
 ## What's new
 
-### Unreleased (A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 SQL, NoSQL, XSS and command injection lessons, and a new presenter)
+### Unreleased (shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
+
+**Shorter, more visual lessons and a guided stage** (the newest changes):
+
+- **Every A01, A03, A07 and A10 lesson rewritten for the room.** Fewer terminal steps (A10 from 96 to 8, A01
+  from 84 to 41, A07 from 96 to 57), results on the target's own pages in the Victim pane, Naive's refusal on
+  screen before each bypass, and a `guide-<n>-why` for every step. Ten A03 lessons and five A10 lessons run in the
+  Victim pane alone. Every lesson's Demo now stays within 18 fences, 10 of them distinct.
+- **Fjordpost Mail in the Victim pane** (a `victim-mail` fence, the new `MAIL_PORT`, default 8092) and the
+  collector's **Callbacks** page (`loot/oob`), so mail and out-of-band proof show without the terminal (see
+  [Read a customer's mailbox](#read-a-customers-mailbox) and [See the attacker's callbacks](#see-the-attackers-callbacks)).
+- **Diagrams** of Nordvik's network open every A10 lesson; the trace strip marks a server-side request with a
+  badge and names every hop and the time it took.
+- **Stolen sessions land in the Victim pane** for four more lessons (see
+  [Land a stolen session in the Victim pane](#land-a-stolen-session-in-the-victim-pane)), and new attacker tools
+  (`portal-login.py`, `jar-cookie.py`, `stuff-portal.py`, the reset scripts, `sweep.py`, `gopher-url.py`) keep
+  each fence to one readable line.
+- **The guided stage** plays the attack, then a fix slide with the real diff, types at a human pace with a black
+  pointer, says *why* under every step, shows earlier steps *as they were* on Back, and opens with `G` (see
+  [Guided presentation](#guided-presentation)).
+- **Safari** no longer offers "Enable Password AutoFill" over the targets' sign-ins, and the terminal always
+  fills its pane, whatever other tab is open.
 
 **A02 Cryptographic Failures: nine lessons** (see [The lessons](#the-lessons)), each with stack and browser tests
 and a matrix that crosses every lesson's forgery with every Fixed, and:
@@ -329,8 +384,9 @@ browser tests and a matrix that runs 100 URLs against every Fixed, and:
 **A07 Identification and Authentication Failures: eleven lessons** (see [The lessons](#the-lessons)), each
 with stack and browser tests, and:
 
-- **A `mail` service** (Fjordpost Mail, internal only, no published port): each portal customer has a
-  mailbox with its own sign-in; the portal mails only a customer's stored address, and Reset clears it.
+- **A `mail` service** (Fjordpost Mail): each portal customer has a mailbox with its own sign-in; the portal
+  mails only a customer's stored address, and Reset clears it. (It is now also published on `MAIL_PORT` for the
+  Victim pane, see the newest entry.)
 - **The intranet's staff sign-on** (`sso.php`) with bounded failure counters, and Henrik in the victim bot.
 - **`hydra`**, new wordlists and four session-fixation pages on the attacker box.
 - **Known costs** (SECURITY.md, docs/backlog.md): from the attacker box a spray can lock out every browser
@@ -484,8 +540,8 @@ Settings are environment variables, read by `docker compose`. Set them in your s
 | `PORTAL_PORT` | `8082` | Host port of the Nordvik customer portal. The victim bot and the attacker's pages use it too (they send Erik back to the portal on this port), so change it only through this setting. The A02 lessons' Fixed fences that POST to the portal send `Origin: http://127.0.0.1:8082`: with another port, change it in those fences (random-share-link, ecb-prefs-cookie). |
 | `INTRANET_PORT` | `8083` | Host port of the Nordvik intranet. The victim bot and the attacker's session-fixation pages use it too (they send Henrik back to the intranet on this port), so change it only through this setting. |
 | `TERMINAL_PORT` | `8090` | Host port of the attacker's web terminal (shown in the Attacker pane). |
-| `COLLECTOR_PORT` | `8091` | Host port of the attacker's collector (its Loot page: `http://127.0.0.1:8091`), where the XSS lessons' payloads send what they steal. Add `COLLECTOR_PORT=8091` to `.env.example` by hand. |
-| `MAIL_PORT` | `8092` | Host port of Fjordpost Mail, the customers' mailboxes (`http://127.0.0.1:8092`), which a lesson's `victim-mail` fence opens in the Victim pane. Only the presenter may frame it; the attacker box reads it directly. Default 8092 (compose and config default; `.env.example` may list it). |
+| `COLLECTOR_PORT` | `8091` | Host port of the attacker's collector (its Loot page: `http://127.0.0.1:8091`), where the XSS lessons' payloads send what they steal, and its Callbacks page (`/loot/oob/<mode>`) and attacker pages, which only the presenter may frame. |
+| `MAIL_PORT` | `8092` | Host port of Fjordpost Mail, the customers' mailboxes (`http://127.0.0.1:8092`), which a lesson's `victim-mail` fence opens in the Victim pane. Only the presenter may frame it; the attacker box reads it directly at `http://10.68.0.15:8025`. |
 | `COMPOSE_PROJECT_NAME` | `owasptop10` | The Compose project name (also set by `docker compose -p`). The resetter only restarts resettable containers of this project. |
 | `DOCKER_SOCKET_GID` | `0` | The Docker socket's group id, added to the resetter's non-root user so it can restart demo containers. Docker Desktop's socket is `root:root`, hence `0`. On a Linux host, set it to the socket's group (see below). |
 
@@ -603,6 +659,49 @@ pane you keep takes the whole height:
 
 The choice is remembered in this browser (`localStorage`, key `owasptop10.layout`).
 
+### Read a customer's mailbox
+
+Some A07 lessons send mail: Sofia's breach notice, Anna's reset link, Erik's sign-in code. On a fence marked
+`victim-mail` (it holds one address, such as `anna.berg@nordvik.example`), click **Open in Victim**: the Victim
+pane opens that customer's sign-in at Fjordpost Mail (`http://127.0.0.1:8092`) and the address bar follows it.
+The lesson's next fence is the mailbox password; each lesson prints the one it needs. The five demo mailboxes
+and their passwords are fake values:
+
+| Mailbox | Password |
+| --- | --- |
+| `admin@nordvik.example` | `postmaster-Fjord-19` |
+| `erik.lund@nordvik.example` | `kanelbulle-88` |
+| `anna.berg@nordvik.example` | `lingon-sylt-12` |
+| `sofia.nyman@nordvik.example` | `skargard-sol-3` |
+| `lars.holm@nordvik.example` | `hamnkrog-41` |
+
+The inbox lists the newest message open and the rest one line each. The attacker box reads the same mailboxes at
+`http://10.68.0.15:8025` (with `curl`). Mail lives in memory: resetting the portal empties every mailbox.
+
+### See the attacker's callbacks
+
+A blind attack proves itself by a request to the attacker. On an `attacker-web` fence `loot/oob`, click **Open
+in Victim**: the Victim pane shows the collector's **Callbacks** page for the current mode
+(`http://127.0.0.1:8091/loot/oob/<mode>`). It lists the last 20 requests to `/oob/<mode>/`, newest first, with
+the time, method, path, the caller's address, the `Authorization` header highlighted and the `User-Agent`, and
+refreshes every 3 seconds, so a callback appears while you talk. "No callbacks for fixed yet." is what Fixed
+shows. The blind SSRF, the blind command injection and the keylogger and cookie-theft lessons use it. The Loot page
+(`http://127.0.0.1:8091`) lists everything the collector received, but only in its own tab: it can't be framed.
+
+### Land a stolen session in the Victim pane
+
+When the attacker steals or forges a cookie (A02, the NoSQL and cookie-theft lessons, session-logout and the
+sign-in code lesson), the Victim pane stands in for the attacker's own browser:
+
+1. Run the lesson's `use-cookie.py <variant>/<mode> <value>` fence (or `jar-cookie.py <jar> <name> |
+   use-cookie.py <variant>/<mode>` to hand over a cookie from the attacker's jar). The collector keeps it ten
+   minutes, one value per lesson and mode, accepts it only from the attacker's own shell and never logs it.
+2. Click **Open in Victim** on the `phish/use-cookie-<variant>` fence. The page sets the cookie on that mode's
+   path and lands on the target's page: Anna's Club, the admin's back office, Anna's or Erik's invoices.
+
+A value is at most 1024 characters. If the page says "Nothing stashed for this lesson and mode yet.", the stash
+has expired or the attacker box was restarted: run the first fence again.
+
 ### A02 Cryptographic Failures
 
 Each part has its own ready-made fences, one cookie jar per mode (`~/vulnerable.jar`, `~/naive.jar`,
@@ -628,22 +727,7 @@ to fifteen fences.
 
 ### A07 Identification and Authentication Failures
 
-On the customer portal and the staff intranet's single sign-on (`sso/login`), in teaching order. Every
-lesson's Naive fix is a plausible control that a second payload walks around.
-
-| # | Lesson | Where | What it shows |
-| --- | --- | --- | --- |
-| 1 | Guessing a staff password with hydra (`brute-force-hydra`) | intranet, Sign in | Nothing limits wrong guesses, so `hydra` walks a list; the naive limit takes the client address from `X-Forwarded-For`, which the client writes. |
-| 2 | One common password against every staff account (`password-spraying`) | intranet, Sign in | One guess per account never trips a per-account lock; the fix limits per source too. |
-| 3 | Replaying a leaked password list against the portal (`credential-stuffing`) | portal, Sign in | A list of pairs leaked by another site signs in every customer who reused a password; the naive form token is handed to anyone who loads the form. |
-| 4 | Error messages that tell who has an account (`user-enum-messages`) | portal, Sign in and Forgot password | Different messages sort names into customers and strangers; the naive fix fixes the sign-in and leaves the reset form. |
-| 5 | Response times that tell who has an account (`user-enum-timing`) | portal, Sign in | A real customer's wrong password is slower; a random delay averages out over ten requests. |
-| 6 | The attacker picks Henrik's session id (`session-fixation`) | intranet, Sign in | The sign-in keeps the id it was given; naive's strict mode still takes an id the intranet issued to the attacker. |
-| 7 | Sign out that leaves Anna's session alive (`session-logout`) | portal, Sign out | A copy of the session cookie or the remember-me token still works after Sign out. |
-| 8 | Erik's session in the address bar (`session-id-in-url`) | portal, Sign in | The `sid` in a link is accepted and kept; naive accepts an id the portal issued to the attacker. |
-| 9 | A reset link built from the clock (`predictable-reset-token`) | portal, Forgot password | The token is the MD5 of the name and the second; naive's milliseconds are pinned by two requests around the victim's. The reset mail is read in the customer's Fjordpost mailbox. |
-| 10 | Guessing the emailed sign-in code (`mfa-code-brute-force`) | portal, Sign in | A three-digit code with no guess limit falls to `ffuf`; naive counts per sign-in and keeps the code. |
-| 11 | Skipping the sign-in code step (`mfa-step-skipped`) | portal, Sign in | The password alone opens the pages; the code page is only a redirect. |
+The lessons are listed under [The lessons](#a07-identification-and-authentication-failures).
 
 The brute-force, stuffing and spraying lessons use `hydra` on the attacker box and the self-authored
 wordlists in `/opt/wordlists` (`a07-*.txt`, `fjallgear-leak.txt`, `codes-3.txt`). Every hydra fence decides
@@ -667,7 +751,7 @@ gives it the same intranet URLs as your browser.
 ### A10 Server-Side Request Forgery
 
 Each lesson signs in as a portal customer (Anna Berg, `anna.berg` / `midsommar-pole-7`, in the first fence) and
-uses one feature: Messages (preview), Company logo, Webhook or Import invoice. Six of the eight run in the
+uses one feature: Messages (preview), Company logo, Webhook or Import invoice. Five of the eight run in the
 Victim pane alone; each What step opens with a diagram of the lesson's path through Nordvik's network, and the
 trace strip names every hop the fetch worker makes (`fetch worker → 10.69.0.20:80 (backend)`, redirects
 included). The attacker box is used only where it is the tool: the port scan's `/opt/tools/sweep.py hosts|ports
@@ -880,9 +964,9 @@ One Docker Compose stack:
 | `shop` + `mysql` + `mongo` | Nordvik web shop, Express and MySQL 8.4, with the Nordvik Club's members in MongoDB 8.0 | `nordvik` |
 | `portal` + `postgres` | Nordvik customer portal, Express and PostgreSQL 17 | `nordvik`, `backend` (A10; it does not listen there) |
 | `intranet` | Nordvik staff intranet, PHP 8.3 on Apache; the command injection lessons and the staff sign-on of the A07 lessons | `nordvik` |
-| `mail` | Fjordpost Mail: the customers' mail provider (a mail catcher, one mailbox per customer, in memory); no published port, resets with the portal | `nordvik` |
+| `mail` | Fjordpost Mail: the customers' mail provider (a mail catcher, one mailbox per customer, in memory); published on `127.0.0.1:8092` through the gateway for the Victim pane, resets with the portal | `nordvik` |
 | `victim` | The victim bot: headless Chromium (Playwright) driven only by the presenter's Run button; no published port | `nordvik` |
-| `attacker` | Kali with ttyd, tmux, sqlmap, ffuf, hydra, curl and netcat, and the collector (`collector.py`: Loot page and the CSRF and phishing pages on `127.0.0.1:8091`; a second listener on `internet` answers `/oob/` only) | `nordvik`, `front`, `internet` |
+| `attacker` | Kali with ttyd, tmux, sqlmap, ffuf, hydra, curl and netcat, and the collector (`collector.py`: the Loot and Callbacks pages and the CSRF and phishing pages on `127.0.0.1:8091`; a second listener on `internet` answers `/oob/` only) | `nordvik`, `front`, `internet` |
 | `resetter` | Node; the only container with the Docker socket | `control` |
 | `fetcher` | Nordvik's fetch worker: fetches the portal's previews, logos, webhooks and imports (A10); never on `nordvik`; no published port | `backend`, `imds`, `internet` |
 | `ops`, `metadata`, `partner` | The A10 stand-ins: Nordvik Ops (`admin.nordvik.internal`), a cloud metadata service (`169.254.169.254`) and the stand-in internet (Fjallgear and Ledgerly); one image; no published port | `backend` / `imds` / `internet` |
@@ -908,7 +992,9 @@ One Docker Compose stack:
   top-level navigation from a link is let through. The presenter (8080) and terminal (8090) ports
   also refuse clients from `nordvik` and `control`; the terminal refuses any WebSocket `Origin` but
   its own and sends `frame-ancestors http://127.0.0.1:<PRESENTER_PORT>`, so only the presenter can
-  frame it. The collector's port (8091) has `frame-ancestors 'none'` except for its `/csrf/` and `/phish/` pages, which only the presenter may frame (A01's attacker pages). The gateway proxies to fixed addresses only (shop `10.68.0.11`, portal `10.68.0.12`,
+  frame it. The collector's port (8091) has `frame-ancestors 'none'` except for its `/csrf/` and `/phish/` pages and
+  the Callbacks page `/loot/oob/<mode>`, which only the presenter may frame. Fjordpost Mail's port (8092) is framed by
+  the presenter only, too. The gateway proxies to fixed addresses only (shop `10.68.0.11`, portal `10.68.0.12`,
   intranet `10.68.0.13`) and has no DNS resolver; the databases, the gateway and the attacker take
   `nordvik` addresses from `10.68.0.128/25`, so they never collide with a fixed one. The Victim
   frame is sandboxed without top navigation.
@@ -934,8 +1020,12 @@ under 40 characters, and only in a lesson that writes no `guide-<n>-why` at all)
   Demo's payload, the `victim` fence that `C` copies (default: the first `victim` fence); set it when
   the Demo signs in before it types the attack.
   Commands sit in fenced blocks (indented by up to three spaces, as in Markdown) whose info string
-  starts with `victim`, `attacker-terminal` or `attacker-web`, which drive the Copy and Send
-  buttons. The presenter refuses to start if a lesson is invalid.
+  starts with `victim` (a payload to type), `victim-link` (a path under the mode, Open in Victim),
+  `victim-mail` (a customer's Fjordpost address, Open in Victim opens that mailbox), `victim-bot` (a
+  victim bot action, Run), `attacker-terminal` (Send) or `attacker-web` (`csrf/<page>`, `phish/<page>`
+  or `loot/oob`, Open in Victim on the collector). A lesson's What step may show a self-hosted diagram
+  from `/img/diagrams/`. Every lesson's Demo stays within a budget of 18 fences, 10 of them distinct
+  (`test/unit/demo-budget.test.ts`). The presenter refuses to start if a lesson is invalid.
 - **Base images** are pinned by multi-arch digest (`image:tag@sha256:…`), and Dependabot bumps them.
 
 ## Development and tests

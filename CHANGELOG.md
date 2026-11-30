@@ -138,6 +138,12 @@ All notable changes to OWASPtop10 are listed here, newest first.
   `/opt/tools/jar-cookie.py <jar> [name]` prints a cookie from a jar as `name=value`. A new shell prints no Kali
   login banner; the CSRF decoy pages are laid out one attribute per line, the collector strips the repo's scan
   markers from what it serves, and the CSRF lessons show a page's attack element with `curl … | grep -A<n>`.
+- **The targets fit the Victim pane in projector mode too.** At 1280×800 projector mode leaves the pane about 220 px
+  tall, and the sign-in pages, the CSRF decoys and the look-alike ran up to 13 px over it. In a frame that short the
+  shop, the portal and the intranet now take a base size down to 10 px and the decoys a size smaller; every fit row
+  of the browser tests now runs in both layouts.
+- **A `victim-mail` fence says what it does** ("Open the mailbox in the Victim pane") instead of the generic
+  "Command".
 - **Safari no longer offers "Enable Password AutoFill" over the targets' sign-ins.** Safari treated a text field
   with `-webkit-text-security` as a password field and ignores `autocomplete="off"`. Passwords are still text fields
   drawn as dots, now by a small font (`vendor/fonts/nordvik-dots.woff`) in the shop, the portal, the intranet,

@@ -361,6 +361,7 @@ figure.cmd button[data-victim-down] { cursor: not-allowed; }
 /* Open in Victim and Run: a filled button in the Victim pane's colour, with no icon. */
 figure.cmd[data-where="victim-link"]::before { content: "Open in the Victim pane"; color: var(--fjord); }
 figure.cmd[data-where="victim-bot"]::before { content: "The victim bot does this"; color: var(--fjord); }
+figure.cmd[data-where="victim-mail"]::before { content: "Open the mailbox in the Victim pane"; color: var(--fjord); }
 figure.cmd button[data-open-victim], figure.cmd button[data-run-victim] { background: var(--fjord); color: var(--on-fjord); }
 figure.cmd button[data-open-victim]::before, figure.cmd button[data-run-victim]::before { content: none; }
 figure.cmd .cmd-bot { grid-row: 2; grid-column: 1 / -1; margin: 0; padding: 0.125rem 0.875rem 0.5rem; font-size: var(--fs-s); overflow-wrap: anywhere; }

@@ -494,12 +494,19 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   fixed class names, `textContent`). Victim: `frame.js` answers `nordvik:snapshot` (same sender rules as
   `nordvik:fill`) with the page in a narrow grammar (its `SNAP_*` lists = `SNAPSHOT_*` in `presenter/src/snapshot.ts`,
   checked by `test/unit/presenter-snapshot.test.ts`); `POST /api/snapshot` (exact `Origin`) accepts only that
-  grammar, whole or nothing, into an in-memory `SnapshotStore` (192-bit random ids, newest per step, at most 48,
+  grammar, whole or nothing, into an in-memory `SnapshotStore` (192-bit random ids, newest per page load
+  (`page`, the client's nonce) and step, at most 48,
   cleared by every Reset, never logged); `GET /api/snapshot/<id>` answers only `Sec-Fetch-Site: same-origin` +
   `Sec-Fetch-Dest: iframe` (`sameOriginOnly` in `security.ts`) with `SNAPSHOT_CSP` (`sandbox; default-src 'none';
   style-src 'unsafe-inline'; img-src data:`), `nosniff`, `no-store`, into an `<iframe sandbox="">`. The presenter's
   `frame-src` lists that path of its own origin and nothing else of it. Never insert snapshot markup into the
   presenter's page, never widen its grammar with a URL-bearing attribute or a script-capable element.
+  A still keeps a text field's typed value and a textarea's text, a masked field (`password`, `.masked`, CSS text
+  security) only as bullets, no hidden or other input value; an unknown id is a sandboxed 404 page. **Type mode
+  waits for the command**: keys.py answers only when `#{pane_current_command}` is the shell again (`QUIET_POLLS`
+  samples, at most `WAIT_S` 90 s, then `200 {"running": true}`, which the stage shows as a failed step), so the
+  presenter's `TYPE_TIMEOUT_MS` is 120 s; the typing itself keeps its 15 s deadline. A type run carries the page's
+  `run` id and `stopTerminalTyping` names it, so a stop that reaches keys.py first still stops that run.
 - **Keyboard around the terminal.** The terminal frame is `tabindex="-1"` and the client takes back
   any focus it grabs by itself (terminal-frame.ts), back to the element that had it (else `main`); "Go to the terminal" reconnects the frame,
   because `iframe.focus()` from the page only reaches the frame's `<body>`. Single-key shortcuts

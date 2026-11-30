@@ -103,26 +103,36 @@ Only the latest version on the `main` branch receives security fixes.
   "Back shows the step as it was"). At the end of each Victim step the presenter asks the page, by the
   same sender rules as `nordvik:fill`, for a still; `frame.js` answers with the page serialised in a narrow
   grammar (an allowlist of tags, attributes and computed style properties; no script, event handler, link
-  or other URL, frame, object, image, form action, or form value; at most 512 KiB). That markup is
+  or other URL, frame, object, image or form action; no SVG paint with a `url(`; at most 512 KiB). The still
+  shows the step **as it was** (owner): a text field and a textarea keep what was typed, which is the lesson's
+  own payload on the projector; a masked field (`type=password`, the targets' `.masked`, CSS text security)
+  becomes one bullet per character and its value never leaves the page; a button keeps its label; a hidden or
+  other input keeps no value. That markup is
   **hostile**: a lesson may have XSS'd the page, and any script on it can post its own answer. So the
-  presenter never repairs or trusts it. `POST /api/snapshot` (the presenter's exact `Origin`, JSON, a known
-  lesson and step) accepts only frame.js's exact grammar (`presenter/src/snapshot.ts`: allowed tags properly
+  presenter never repairs or trusts it. `POST /api/snapshot` (the presenter's exact `Origin`, JSON, the page
+  load's own id, a known lesson and step) accepts only frame.js's exact grammar (`presenter/src/snapshot.ts`: allowed tags properly
   nested, allowed attributes once each in order, text with only `&amp; &lt; &gt; &quot;`, style values with
   no `url(`, escape, comment or the like, UTF-8 size capped) and refuses anything else whole. Stills live
-  in memory only, under a random 192-bit id, one per step (the newest wins), at most 48, cleared by every
-  Reset, never logged. `GET /api/snapshot/<id>` answers only a same-origin frame (`Sec-Fetch-Site:
+  in memory only, under a random 192-bit id, one per page load and step (the newest wins, so two presenter
+  tabs keep their own), at most 48, cleared by every Reset (whatever its outcome), never logged. `GET /api/snapshot/<id>` answers only a same-origin frame (`Sec-Fetch-Site:
   same-origin`, `Sec-Fetch-Dest: iframe`; anything else 403), with `Content-Security-Policy: sandbox;
   default-src 'none'; style-src 'unsafe-inline'; img-src data:`, `X-Content-Type-Options: nosniff`,
   `Cache-Control: no-store` and `Cross-Origin-Resource-Policy: same-origin`, into an `<iframe sandbox="">`
-  (no allow flags); the presenter's own `frame-src` lists only that path of its origin, and the presenter
+  (no allow flags); an id it no longer has gets a 404 page served the same way ("no longer available"). The
+  presenter's own `frame-src` lists only that path of its origin, and the presenter
   never inserts the markup into its own page. The terminal's still is `GET /api/terminal/screen` (the
   same same-origin rule, `Sec-Fetch-Dest: empty`): keys.py's read-only `tmux capture-pane -p -e`, its last
   64 KiB, which the client parses into text runs with class names from a fixed set (`client/ansi.ts`: only
   SGR is read, every other escape sequence and control character is dropped) and writes with
-  `textContent`. Accepted: a still can show whatever an XSS put on the page (text and allowed styles, as the
+  `textContent`. A typed terminal command answers only once the pane's foreground command is the shell again
+  (keys.py polls `#{pane_current_command}`, at most 90 s, then `200 {"running": true}` and the stage says the
+  command still runs), so the still holds the output and a replay never types into a program that is still
+  reading keys (John, sqlmap). Each type run carries the page's run id and its stop names it, so an `Esc` that
+  reaches the keys service before the type request still keeps that run from typing. Accepted: a still can show whatever an XSS put on the page (text and allowed styles, as the
   live page showed it a moment before), and a page's script can make its own step's still a different
   picture, up to 512 KiB of inert markup in a script-less, opaque-origin frame. A still is the room's own
-  demo; it carries nothing the live pane didn't.
+  demo; it carries nothing the live pane didn't show, and a typed text field's value now reaches the
+  presenter's memory (never a masked field's).
 
 ### Trust boundaries
 

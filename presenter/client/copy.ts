@@ -69,17 +69,21 @@ export interface ActOptions {
   instant?: boolean;
 }
 
-/** How many type requests of this page are still in flight, so Stop can reach the keys service. */
-let typing = 0;
+/**
+ * The type requests of this page still in flight, by run id: Stop names each, so the keys service ends
+ * that run even when the stop reaches it before the type request does.
+ */
+const typing = new Set<string>();
 
 /** Stops a type run of this page before its Enter. Does nothing when no type request is in flight. */
 export function stopTerminalTyping(): void {
-  if (typing === 0) return;
-  void fetch("/api/terminal/send", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ stop: true }),
-  }).catch(() => {});
+  for (const run of typing) {
+    void fetch("/api/terminal/send", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ stop: true, run }),
+    }).catch(() => {});
+  }
 }
 
 /** Send: types the figure's command into the attacker terminal. True when the presenter took it (204). */
@@ -90,19 +94,21 @@ export async function sendFigure(fig: HTMLElement, button: HTMLButtonElement, op
   current = fig;
   button.setAttribute("aria-disabled", "true");
   let sent = false;
-  if (opts.type) typing++;
+  const run = opts.type ? `run-${crypto.randomUUID()}` : null;
+  if (run !== null) typing.add(run);
   try {
+    // A type request is answered once its command has ended (or still runs after 90 s: a 200).
     const r = await fetch("/api/terminal/send", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(opts.type ? { text: commandText(fig), type: true, instant: opts.instant === true } : { text: commandText(fig) }),
+      body: JSON.stringify(run !== null ? { text: commandText(fig), type: true, instant: opts.instant === true, run } : { text: commandText(fig) }),
     });
     flashLabel(button, sendResultText(r.status), 4000, r.status === 204 ? "ok" : "fail");
     if (r.status === 204) sent = true;
   } catch {
     flashLabel(button, "Not sent: the presenter didn't answer", 4000, "fail");
   } finally {
-    if (opts.type) typing--;
+    if (run !== null) typing.delete(run);
     button.removeAttribute("aria-disabled");
   }
   if (sent) {

@@ -29,6 +29,7 @@ before(async () => {
       },
       type: async (t, o) => {
         typed.push({ text: t, instant: o.instant });
+        return { running: false };
       },
       stop: async () => {
         stops.push(1);
@@ -276,6 +277,42 @@ test("stop is { stop: true } only", async () => {
     assert.equal((await post(pub.base, "/api/terminal/send", body, origin)).status, 400, JSON.stringify(body));
   }
   assert.equal(stops.length, 1);
+});
+
+test("a type run and its stop carry the page's run id to the keys service; a still-running command is 200 { running: true }", async () => {
+  const origin = { origin: deps.config.presenterOrigin };
+  const seen: { type?: string | undefined; stop?: string | undefined }[] = [];
+  let running = false;
+  const app = await listen(
+    createPublicApp({
+      ...deps,
+      keys: noKeys({
+        type: async (_t, o) => {
+          seen.push({ type: o.run });
+          return { running };
+        },
+        stop: async (run) => {
+          seen.push({ stop: run });
+        },
+      }),
+    }),
+  );
+  try {
+    const text = lessonFence();
+    assert.equal((await post(app.base, "/api/terminal/send", { stop: true, run: "run-12345678" }, origin)).status, 204, "a stop may arrive before its run");
+    assert.equal((await post(app.base, "/api/terminal/send", { text, type: true, run: "run-12345678" }, origin)).status, 204);
+    running = true;
+    const r = await post(app.base, "/api/terminal/send", { text, type: true }, origin);
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { running: true });
+    assert.deepEqual(seen, [{ stop: "run-12345678" }, { type: "run-12345678" }, { type: undefined }]);
+    for (const body of [{ stop: true, run: "bad id!" }, { stop: true, run: 5 }, { text, type: true, run: "short" }, { text: "id", run: "run-12345678" }]) {
+      assert.equal((await post(app.base, "/api/terminal/send", body, origin)).status, 400, JSON.stringify(body));
+    }
+    assert.equal(seen.length, 3);
+  } finally {
+    await app.close();
+  }
 });
 
 test("a busy keys service is a 409", async () => {

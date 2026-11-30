@@ -100,6 +100,8 @@ test("POST /api/reset passes a 504 through", async () => {
 
 test("each Send outcome has its own message", () => {
   assert.match(sendResultText(204), /^Sent/);
+  // Type mode: the command was typed and run, but still ran after the keys service's wait.
+  assert.equal(sendResultText(200), "Sent, and the command is still running after 90 s");
   assert.equal(sendResultText(400), "Not sent: that text can't be sent to the terminal");
   assert.equal(sendResultText(409), "Not sent: the terminal is busy typing");
   assert.equal(sendResultText(502), "Not sent: the attacker terminal isn't reachable");

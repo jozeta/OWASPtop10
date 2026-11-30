@@ -28,7 +28,11 @@ export const SNAPSHOT_TAGS = [
 ] as const;
 /** SVG elements kept inside an `<svg>` (frame.js's SNAP_SVG): shapes only, no use, links, scripts or foreign content. */
 export const SNAPSHOT_SVG = ["svg", "g", "path", "circle", "rect", "line", "polyline", "polygon", "ellipse"] as const;
-/** Attributes kept, in the order frame.js writes them (frame.js's SNAP_ATTRS). No handler, URL, id, class or value. */
+/**
+ * Attributes kept, in the order frame.js writes them (frame.js's SNAP_ATTRS). No handler, URL, id or class. An
+ * input's `value` comes last, outside this list: what a text field held (a masked field only as bullets) or a
+ * button's label, never a hidden or other input's value.
+ */
 export const SNAPSHOT_ATTRS = [
   "style", "type", "placeholder", "colspan", "rowspan", "disabled", "readonly", "multiple", "rows", "cols", "size", "open", "dir", "lang",
   "viewBox", "width", "height", "d", "points", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry",
@@ -60,8 +64,10 @@ const SVG = new Set<string>(SNAPSHOT_SVG);
 const ATTR_ORDER = new Map<string, number>(SNAPSHOT_ATTRS.map((a, i) => [a, i]));
 const PROPS = new Set<string>(SNAPSHOT_PROPS);
 const VOID = new Set(["br", "hr", "input", "col", "wbr"]);
-/** The input types whose value is a label, not what someone typed. */
-const LABELS = new Set(["submit", "button", "reset"]);
+/** The input types whose value a still shows (an input with no type is a text field). */
+const VALUE_TYPES = new Set(["text", "search", "url", "email", "tel", "number", "password", "submit", "button", "reset"]);
+/** SVG paint attributes: a value is a colour, never a url(#…) or other reference. */
+const PAINT = new Set(["fill", "stroke"]);
 
 /**
  * The snapshot's own stylesheet: every HTML element starts from nothing (`all: unset`), so the inlined
@@ -111,8 +117,8 @@ function attrsOk(tag: string, raw: string): boolean {
     if (ENTITY.test(value) || CONTROL.test(value)) return false;
     if (sawValue) return false; // value is always the last attribute
     if (name === "value") {
-      // An input's value only as a button's label, and only after its type.
-      if (tag !== "input" || type === null || !LABELS.has(type)) return false;
+      // An input's value only on a text field or a button (no type is a text field), after its type.
+      if (tag !== "input" || (type !== null && !VALUE_TYPES.has(type))) return false;
       sawValue = true;
       continue;
     }
@@ -121,6 +127,7 @@ function attrsOk(tag: string, raw: string): boolean {
     last = order;
     if (name === "type") type = value.toLowerCase();
     if (name === "style" && !styleOk(value)) return false;
+    if (PAINT.has(name) && STYLE_BAD.test(decode(value))) return false;
   }
   return true;
 }
@@ -145,11 +152,13 @@ export function snapshotDocument(markup: unknown): string | null {
     at = TOKEN.lastIndex;
     const [, close, open, attrs, text] = m;
     if (text !== undefined) {
-      // Text only inside <body>, never as raw text (frame.js writes a textarea empty).
-      if (stack.length === 0 || ENTITY.test(text) || CONTROL.test(text) || stack.at(-1) === "textarea") return null;
+      // Text only inside <body>; a textarea's is its typed text (escaped, so it can't close the textarea).
+      if (stack.length === 0 || ENTITY.test(text) || CONTROL.test(text)) return null;
       continue;
     }
     if (open !== undefined) {
+      // A textarea holds text only: its content is raw text to the parser.
+      if (stack.at(-1) === "textarea") return null;
       if (stack.length === 0) {
         if (open !== "body" || at - m[0].length !== 0) return null;
       } else if (svgDepth > 0) {
@@ -209,3 +218,9 @@ export class SnapshotStore {
 }
 
 export const SNAPSHOT_ID = /^[A-Za-z0-9_-]{32}$/;
+/** A page's own id for its stills (one per presenter page load), so two tabs keep their own. */
+export const SNAPSHOT_PAGE = /^[A-Za-z0-9-]{16,64}$/;
+
+/** What a still's frame shows for an id the presenter no longer has (served like a still, sandboxed). */
+export const MISSING_SNAPSHOT =
+  '<!doctype html><html><head><meta charset="utf-8"><title>Not available</title><style>body{margin:0;display:grid;place-items:center;height:100vh;font:16px system-ui,sans-serif;color:#555;background:#fff}</style></head><body><p>This still is no longer available.</p></body></html>';

@@ -15,8 +15,8 @@ import type { DiffLine } from "./diff.ts";
 import type { SafeHtml } from "./html.ts";
 import type { ResetResult, ResetScope } from "./reset.ts";
 import { requirePresenterOrigin, sameOriginOnly, securityHeaders } from "./security.ts";
-import { SNAPSHOT_CSP, SNAPSHOT_ID, SnapshotStore, snapshotDocument } from "./snapshot.ts";
-import { TerminalBusyError, TerminalTextError, validateTerminalText } from "./terminal.ts";
+import { MISSING_SNAPSHOT, SNAPSHOT_CSP, SNAPSHOT_ID, SNAPSHOT_PAGE, SnapshotStore, snapshotDocument } from "./snapshot.ts";
+import { RUN_ID, TerminalBusyError, TerminalTextError, validateTerminalText } from "./terminal.ts";
 import type { createKeysClient } from "./terminal.ts";
 import { traceIngest, traceStream } from "./trace/routes.ts";
 import type { TraceStore } from "./trace/store.ts";
@@ -77,15 +77,18 @@ const API_BODY_LIMIT = "32kb";
 // markup is mostly ASCII; every attribute quote becomes \"), so 1.5 MB with room to spare.
 const SNAPSHOT_BODY_LIMIT = "1536kb";
 
-/** `{ variant, step, html }` of a still: a known lesson and one of its guide steps; else null. */
+/** `{ page, variant, step, html }` of a still: the page's own id, a known lesson and one of its guide steps; else null. */
 function snapshotKey(input: unknown, catalog: CatalogEntry[]): { key: string; html: unknown } | null {
   if (typeof input !== "object" || input === null || Array.isArray(input)) return null;
   const o = input as Record<string, unknown>;
-  if (Object.keys(o).some((k) => k !== "variant" && k !== "step" && k !== "html")) return null;
+  if (Object.keys(o).some((k) => k !== "page" && k !== "variant" && k !== "step" && k !== "html")) return null;
+  const pageId = o["page"];
+  if (typeof pageId !== "string" || !SNAPSHOT_PAGE.test(pageId)) return null;
   const found = typeof o["variant"] === "string" ? findVariant(catalog, o["variant"]) : undefined;
   const step = o["step"];
   if (!found || typeof step !== "number" || !Number.isInteger(step) || step < 0 || step >= found.variant.guide.length) return null;
-  return { key: `${found.variant.meta.id}#${step}`, html: o["html"] };
+  // Per page: two presenter tabs on the same lesson keep their own stills.
+  return { key: `${pageId}#${found.variant.meta.id}#${step}`, html: o["html"] };
 }
 
 function page(res: Response, status: number, title: string, body: SafeHtml, version: string): void {
@@ -197,10 +200,10 @@ export function createPublicApp(deps: Deps): express.Express {
     const id = String(req.params["id"]);
     const doc = SNAPSHOT_ID.test(id) ? snapshots.get(id) : undefined;
     res.setHeader("Cache-Control", "no-store");
-    if (doc === undefined) return void res.status(404).json({ error: "not found" });
     res.setHeader("Content-Security-Policy", SNAPSHOT_CSP);
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
-    res.status(200).type("text/html; charset=utf-8").send(doc);
+    // A missing still is a page the frame can show (sandboxed like a still), not a refusal to be framed.
+    res.status(doc === undefined ? 404 : 200).type("text/html; charset=utf-8").send(doc ?? MISSING_SNAPSHOT);
   });
 
   // The terminal's still: the pane's text (keys.py's read-only capture-pane), for the page's own fetch.
@@ -237,9 +240,12 @@ export function createPublicApp(deps: Deps): express.Express {
 
   app.post("/api/terminal/send", ...guarded, async (req, res) => {
     const body: unknown = req.body;
-    const { stop, text: rawText, type, instant } = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+    const { stop, text: rawText, type, instant, run } = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
     const isStop = stop !== undefined;
-    if (isStop && !(stop === true && Object.keys(body as object).length === 1)) return void res.status(400).json({ error: "invalid stop request" });
+    // A run id (the page's name for one type run) goes with that type request and the stop that ends it.
+    if (run !== undefined && (typeof run !== "string" || !RUN_ID.test(run) || (!isStop && type !== true))) return void res.status(400).json({ error: "invalid run id" });
+    const runId = run as string | undefined;
+    if (isStop && !(stop === true && Object.keys(body as object).every((k) => k === "stop" || k === "run"))) return void res.status(400).json({ error: "invalid stop request" });
     let text = "";
     if (!isStop) {
       try {
@@ -251,9 +257,12 @@ export function createPublicApp(deps: Deps): express.Express {
       if (type === true && !lessonCommands.has(text)) return void res.status(400).json({ error: "only a lesson's own command can be typed and run" });
     }
     try {
-      if (isStop) await deps.keys.stop();
-      else if (type === true) await deps.keys.type(text, { instant: instant === true });
-      else await deps.keys.send(text);
+      if (isStop) await deps.keys.stop(runId);
+      else if (type === true) {
+        // Answered once the command has ended; 200 { running } when it still ran after keys.py's wait.
+        const { running } = await deps.keys.type(text, { instant: instant === true, run: runId });
+        if (running) return void res.status(200).json({ running: true });
+      } else await deps.keys.send(text);
       res.status(204).end();
     } catch (err) {
       // 400: the text can't be typed; 409: the terminal is busy typing or the typing was stopped; 502: the keys service failed.

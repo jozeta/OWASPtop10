@@ -1291,7 +1291,7 @@ test("a still never runs a script: frame.js leaves an XSS out, and the still's C
     `<a href="javascript:parent.postMessage('ran:link','*')">link</a>` +
     `<div onmouseover="parent.postMessage('ran:hover','*')" style="width:200px;height:50px">hover</div>` +
     `<iframe src="${ORIGINS.collector}/"></iframe><object data="x"></object>` +
-    `<input name="secret" value="hunter2"></div>`;
+    `<input type="hidden" name="csrf" value="hunter2"><input class="masked" name="pin" value="hunter2"></div>`;
   // The travel policy's page, as an XSS would have left it.
   await page.route((u) => u.href.includes("doc=travel-policy.txt"), async (route) => {
     await fulfillWith(route, (text) => text.replace("</body>", `${hostile}</body>`));
@@ -1333,6 +1333,29 @@ test("a still never runs a script: frame.js leaves an XSS out, and the still's C
   expect(headers["content-security-policy"]).toBe("sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
   await page.waitForTimeout(1000);
   expect(await stillRan(page)).toEqual([]);
+});
+
+test("a still shows what was typed into a field as it was, and a masked field only as bullets", async ({ page }) => {
+  test.setTimeout(180_000);
+  await resetTarget("sqli-auth-bypass");
+  await projector(page);
+  await openGuide(page, "/v/sqli-auth-bypass?step=2");
+  // Something already in the masked password field when step 1 types the username (not submitted).
+  const shop = page.frames().find((f) => f.url().startsWith(ORIGINS.shop))!;
+  await shop.locator('input[name="secret"]').fill("hunter2");
+  await step(page); // the username, typed, not submitted
+  await step(page); // the password, and Sign in
+  await expect(page.locator("[data-victim-address]")).toHaveText(/\/admin$/);
+  await page.locator("button[data-guide-back]").click();
+  await expect(count(page)).toHaveText("Step 1 / 6");
+  await expect(victimTag(page)).toBeVisible();
+  const still = page.frameLocator("iframe[data-still-frame]");
+  await expect(still.getByLabel("Customer name")).toHaveValue("admin' -- -");
+  await expect(still.getByLabel("Password")).toHaveValue("•••••••");
+  const src = (await stillFrame(page).getAttribute("src"))!;
+  const served = await (await fetch(`${ORIGINS.presenter}${src}`, { headers: { "sec-fetch-site": "same-origin", "sec-fetch-dest": "iframe" } })).text();
+  expect(served).toContain('value="admin\' -- -"');
+  expect(served).not.toContain("hunter2");
 });
 
 test("/api/snapshot refuses a cross-origin page; a still's id can't be guessed; Reset forgets every still", async ({ page }) => {

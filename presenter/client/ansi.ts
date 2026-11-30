@@ -2,7 +2,7 @@
 // plain text with class names. Only SGR (colours and bold, dim, italic, underline, inverse) is read; every
 // other escape sequence (cursor moves, OSC titles and hyperlinks, DCS and the like) and every other
 // control character is dropped. The output is text and class names from ANSI_CLASSES only, and the
-// caller writes it with textContent and className (terminal-still.ts), so it can carry no markup or link.
+// caller writes it with textContent and className (stills.ts), so it can carry no markup or link.
 // Pure, so it is unit-tested in Node.
 
 export interface AnsiRun {

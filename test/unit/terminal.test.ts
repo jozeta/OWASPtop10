@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { renderMarkdown } from "../../presenter/src/content/render.ts";
-import { TerminalBusyError, TerminalTextError, createKeysClient, validateTerminalText } from "../../presenter/src/terminal.ts";
+import { TYPE_TIMEOUT_MS, TerminalBusyError, TerminalTextError, createKeysClient, validateTerminalText } from "../../presenter/src/terminal.ts";
 
 test("validateTerminalText accepts ordinary commands, tabs and non-ASCII text", () => {
   assert.equal(validateTerminalText("ls -la"), "ls -la");
@@ -80,6 +80,23 @@ test("a type request that is not answered is followed by a stop", async () => {
   }) as unknown as typeof fetch;
   await assert.rejects(createKeysClient("http://k", fake).type("id", { instant: false }), /keys service/i);
   assert.deepEqual(bodies, [{ text: "id", type: true, instant: false }, { stop: true }]);
+});
+
+test("a run id goes with the type and its stop; 200 { running: true } means the command still runs", async () => {
+  const bodies: unknown[] = [];
+  let answer = new Response(null, { status: 204 });
+  const fake = (async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(init.body as string));
+    return answer;
+  }) as unknown as typeof fetch;
+  const keys = createKeysClient("http://k", fake);
+  assert.deepEqual(await keys.type("id", { instant: true, run: "run-12345678" }), { running: false });
+  await keys.stop("run-12345678");
+  assert.deepEqual(bodies, [{ text: "id", type: true, instant: true, run: "run-12345678" }, { stop: true, run: "run-12345678" }]);
+  answer = new Response('{"running":true}', { status: 200 });
+  assert.deepEqual(await keys.type("john x", { instant: false }), { running: true });
+  // keys.py waits up to 90 s after Enter for the command to end, after up to 15 s of typing.
+  assert.ok(TYPE_TIMEOUT_MS >= 110_000, `${TYPE_TIMEOUT_MS}`);
 });
 
 test("stop treats 200 { entered: true } (too late) as fine", async () => {

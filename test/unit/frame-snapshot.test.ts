@@ -17,6 +17,7 @@ interface FakeNode {
   data?: string;
   childNodes: FakeNode[];
   attrs?: Record<string, string>;
+  value?: string;
   style?: Record<string, string>;
   getAttributeNames?: () => string[];
   getAttribute?: (n: string) => string | null;
@@ -25,7 +26,8 @@ interface FakeNode {
 const text = (data: string): FakeNode => ({ nodeType: 3, data, childNodes: [] });
 const comment = (data: string): FakeNode => ({ nodeType: 8, data, childNodes: [] });
 function el(localName: string, attrs: Record<string, string> = {}, children: FakeNode[] = [], style: Record<string, string> = {}): FakeNode {
-  return { nodeType: 1, localName, attrs, style, childNodes: children, getAttributeNames: () => Object.keys(attrs), getAttribute: (n) => attrs[n] ?? null };
+  // `value` is the live value a field has (what was typed), as the DOM property is.
+  return { nodeType: 1, localName, attrs, style, childNodes: children, value: attrs["value"] ?? (localName === "textarea" ? children.map((c) => c.data ?? "").join("") : ""), getAttributeNames: () => Object.keys(attrs), getAttribute: (n) => attrs[n] ?? null };
 }
 
 function page(body: FakeNode, o: { presenterOrigin?: string } = {}) {
@@ -52,14 +54,16 @@ const XSSED = el("body", { onload: "steal()" }, [
   el("iframe", { src: "https://evil.example/", srcdoc: "<script>x</script>" }, [], { display: "block", width: "300px", height: "150px" }),
   el("object", { data: "x.swf" }, [], { display: "inline" }),
   el("form", { action: "https://evil.example/" }, [
-    el("input", { type: "text", name: "customer", value: "hunter2", placeholder: "Customer", onfocus: "x()" }, [], { display: "inline-block" }),
+    el("input", { type: "text", name: "customer", value: "admin' -- -", placeholder: "Customer", onfocus: "x()" }, [], { display: "inline-block" }),
+    el("input", { type: "text", class: "masked", name: "secret", value: "hunter2" }, [], { display: "inline-block" }),
+    el("input", { type: "hidden", name: "csrf", value: "csrf-token-value" }, [], { display: "none" }),
     el("input", { type: "password", value: "s3cret" }, [], { display: "inline-block" }),
     el("textarea", {}, [text("private note")], { display: "inline-block" }),
     el("select", {}, [el("option", { value: "a", selected: "" }, [text("Option A")])], { display: "inline-block" }),
     el("button", { formaction: "javascript:x", type: "submit" }, [text("Sign in")], { display: "inline-block" }),
     el("input", { type: "submit", value: "Go" }, [], { display: "inline-block" }),
   ]),
-  el("svg", { viewBox: "0 0 24 24", width: "24", height: "24", onload: "x()" }, [el("path", { d: "M1 1", "xlink:href": "javascript:x" }), el("script", {}, [text("x")]), el("foreignObject", {}, [el("div", {}, [text("inside")])])]),
+  el("svg", { viewBox: "0 0 24 24", width: "24", height: "24", onload: "x()" }, [el("path", { d: "M1 1", "xlink:href": "javascript:x", fill: "url(https://evil.example/#g)", stroke: "currentColor" }), el("script", {}, [text("x")]), el("foreignObject", {}, [el("div", {}, [text("inside")])])]),
   el("custom-thing", {}, [text("custom")], { display: "block" }),
   el("noscript", {}, [text("no")]),
   el("style", {}, [text("body{background:url(https://evil.example/)}")]),
@@ -77,11 +81,15 @@ test("a snapshot request from the presenter answers the page in the presenter's 
   const html = String(reply?.["html"]);
   const doc = snapshotDocument(html);
   assert.ok(doc !== null, `the presenter accepts it: ${html.slice(0, 400)}`);
-  for (const gone of [/<script/i, /\son[a-z]+=/i, /javascript:/i, /evil\.example/, /<iframe/i, /<object/i, /<img/i, /hunter2|s3cret|private note/, /href=|src=|srcdoc|action=/i, /class=|id=|data-secret/, /url\(/i, /<a[\s>]/, /<form/i, /foreignObject|inside/, /\\/, /<!--/]) {
+  for (const gone of [/<script/i, /\son[a-z]+=/i, /javascript:/i, /evil\.example/, /<iframe/i, /<object/i, /<img/i, /hunter2|s3cret|csrf-token-value/, /href=|src=|srcdoc|action=/i, /class=|id=|data-secret/, /url\(/i, /<a[\s>]/, /<form/i, /foreignObject|inside/, /\\/, /<!--/]) {
     assert.ok(!gone.test(html), `${gone}: ${html}`);
   }
   assert.match(html, /Hello &amp; &lt;welcome&gt;/, "text stays, escaped");
-  assert.match(html, /placeholder="Customer"/);
+  assert.match(html, /placeholder="Customer" value="admin' -- -">/, "a text field as it was: what was typed");
+  assert.match(html, /<input style="[^"]*" type="text" value="•••••••">/, "a masked field: one bullet per character, never the value");
+  assert.match(html, /<input style="[^"]*" type="password" value="••••••">/, "a password field: bullets");
+  assert.match(html, /<textarea style="[^"]*">private note<\/textarea>/, "a textarea as it was");
+  assert.match(html, /<path d="M1 1" stroke="currentColor">/, "an SVG paint with a URL is left out, the others stay");
   assert.match(html, /<input style="[^"]*" type="submit" value="Go">/, "a button's label stays");
   assert.match(html, /Option A/);
   assert.match(html, /linear-gradient/, "a gradient is no URL");

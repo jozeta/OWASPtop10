@@ -6,9 +6,12 @@ terminal's `tmux new-session -A` does, so Send keeps working and the next reconn
 POST /send, one JSON body, anything else -> 404. Listens on ATTACKER_BIND:7001 only.
   {"text": "..."}                            types the text, no Enter (Send)                -> 204
   {"text": "...", "type": true,
-   "instant"?: bool}                         types it key by key, waits, presses Enter     -> 204
-  {"stop": true}                             stops a type run before its Enter             -> 204
-                                             (200 {"entered": true} when Enter was already pressed)
+   "instant"?: bool, "run"?: id}             types it key by key, waits, presses Enter,    -> 204
+                                             then waits until the shell is back in front
+                                             (200 {"running": true} when it is not within WAIT_S)
+  {"stop": true, "run"?: id}                 stops a type run before its Enter             -> 204
+                                             (200 {"entered": true} when Enter was already pressed;
+                                             a stop naming a run that hasn't begun keeps it from starting)
   {"screen": true}                           reads the pane's text, colours kept           -> 200 {"text"}
                                              (a read-only `tmux capture-pane -p -e`, its last 64 KiB:
                                              the guided stage's still of a terminal step)
@@ -20,6 +23,10 @@ The text rules are the same as presenter/src/terminal.ts (validateTerminalText).
 only a lesson's own command through in type mode; this service still bounds the run on its own
 (one line, 4096 characters, the whole run within about 10.4 s) and never logs the text.
 The schedule is presenter/client/guide-pace.ts's long-text rule (test/unit/keys-type.test.ts).
+After Enter a type run waits until the pane's foreground command (tmux's #{pane_current_command}) is the
+shell it was before the typing, for QUIET_POLLS samples in a row, at most WAIT_S: so a guided step ends
+when its command has ended (its still holds the output) and a replay never types into a program that
+still reads keys (test/unit/keys-wait.test.ts). A stop during that wait ends it.
 """
 
 import json
@@ -55,6 +62,12 @@ BEFORE_ENTER_INSTANT_MS = 150
 PUNCT = re.compile(r"[ \t.,;:!?]")
 DEADLINE_S = 15  # wall clock for one run: the schedule is bounded by BUDGET_MS, the rest is slack for tmux
 JOIN_UNDER_MS = 10  # a key due sooner than this joins the previous send-keys call
+WAIT_S = 90  # after Enter: how long a run waits for its command to end
+SETTLE_S = 0.3  # after Enter, before the first look: the shell forks the command
+POLL_S = 0.2
+QUIET_POLLS = 3  # the shell in front this many samples in a row (a loop is briefly the shell between commands)
+RUN_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+STOPPED_RUNS = 32  # how many early stops (for runs not begun yet) are kept
 
 
 def validate(text):
@@ -93,8 +106,10 @@ def parse_body(body):
     """-> (kind, text, instant) for kind "send", "type" or "stop", or None for a body that isn't one."""
     if not isinstance(body, dict):
         return None
+    if "run" in body and run_of(body) is None:
+        return None
     if "stop" in body:
-        return ("stop", None, False) if body == {"stop": True} else None
+        return ("stop", None, False) if set(body) <= {"stop", "run"} and body["stop"] is True else None
     if "screen" in body:
         # `is True`: in Python 1 == True, and only the JSON literal true is a screen read.
         return ("screen", None, False) if len(body) == 1 and body["screen"] is True else None
@@ -107,7 +122,15 @@ def parse_body(body):
         if not isinstance(value, bool):
             return None
         flags[key] = value
+    if "run" in body and not flags["type"]:
+        return None  # a run id belongs to a type run (or its stop) only
     return ("type" if flags["type"] else "send", text, flags["instant"])
+
+
+def run_of(body):
+    """The body's run id (a type run, or the stop that names it), or None when it has none or a bad one."""
+    run = body.get("run") if isinstance(body, dict) else None
+    return run if isinstance(run, str) and RUN_ID.match(run) else None
 
 
 class Typist:
@@ -120,31 +143,45 @@ class Typist:
     A run that outlives its wall-clock deadline never presses Enter.
     """
 
-    def __init__(self, send_keys, press_enter, sleep, rand=random.random, clock=time.monotonic, deadline_s=DEADLINE_S):
+    def __init__(self, send_keys, press_enter, sleep, rand=random.random, clock=time.monotonic, deadline_s=DEADLINE_S, foreground=None, wait_s=WAIT_S):
         self._send_keys = send_keys
         self._press_enter = press_enter
         self._sleep = sleep
         self._rand = rand
         self._clock = clock
         self._deadline_s = deadline_s
+        self._foreground = foreground
+        self._wait_s = wait_s
         self._guard = threading.Lock()
         self._running = False
         self._stopped = False
         self._entered = False
+        self._left = False  # a stop after Enter: stop waiting for the command
+        self._run_id = None
+        self._early = []  # runs a stop named before they began
 
-    def begin(self):
+    def begin(self, run=None):
         with self._guard:
-            self._running, self._stopped, self._entered = True, False, False
+            self._running, self._entered, self._left = True, False, False
+            self._run_id = run
+            self._stopped = run is not None and run in self._early
+            if self._stopped:
+                self._early.remove(run)
 
     def finish(self):
         with self._guard:
-            self._running = self._stopped = self._entered = False
+            self._running = self._stopped = self._entered = self._left = False
+            self._run_id = None
 
-    def stop(self):
+    def stop(self, run=None):
         with self._guard:
-            if not self._running:
+            if not self._running or (run is not None and self._run_id is not None and run != self._run_id):
+                # Not this run (yet): a named stop is kept, so the run it names never starts.
+                if run is not None:
+                    self._early = (self._early + [run])[-STOPPED_RUNS:]
                 return "idle"
             if self._entered:
+                self._left = True
                 return "late"
             self._stopped = True
             return "stopped"
@@ -167,6 +204,8 @@ class Typist:
     def _run(self, text, instant, deadline):
         if self._is_stopped():
             return "stopped"
+        # The shell in front before the typing: the command has ended when it is in front again.
+        shell = self._foreground() if self._foreground is not None else None
         if instant:
             self._send_keys(text)
             wait = BEFORE_ENTER_INSTANT_MS
@@ -192,7 +231,26 @@ class Typist:
                 return "stopped"
             self._press_enter()
             self._entered = True
-        return "done"
+        return self._wait_for_shell(shell)
+
+    def _wait_for_shell(self, shell):
+        """After Enter: "done" once `shell` is in front again (QUIET_POLLS in a row), "running" past wait_s or on a stop."""
+        if self._foreground is None or shell is None:
+            return "done"
+        end = self._clock() + self._wait_s
+        self._sleep(SETTLE_S)
+        quiet = 0
+        while True:
+            with self._guard:
+                if self._left:
+                    return "running"
+            now = self._foreground()
+            quiet = quiet + 1 if now is None or now == shell else 0
+            if quiet >= QUIET_POLLS:
+                return "done"
+            if self._clock() >= end:
+                return "running"
+            self._sleep(POLL_S)
 
 
 # At most one send or type run at a time; stop() does not take it, so it can arrive while typing.
@@ -221,6 +279,17 @@ def press_enter():
     tmux("send-keys", "-t", TARGET, "Enter")
 
 
+def foreground():
+    """The pane's foreground command (tmux's #{pane_current_command}), or None when tmux can't say."""
+    try:
+        r = subprocess.run(["tmux", "display-message", "-p", "-t", TARGET, "#{pane_current_command}"], capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        return None
+    return r.stdout.decode("utf-8", errors="replace").strip() or None
+
+
 MAX_SCREEN = 64 * 1024  # bytes of the pane's text: a full pane with its colours is a few KiB
 
 
@@ -241,7 +310,7 @@ def capture_screen():
     return bound_screen(r.stdout)
 
 
-TYPIST = Typist(send_keys, press_enter, time.sleep)
+TYPIST = Typist(send_keys, press_enter, time.sleep, foreground=foreground)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -279,6 +348,7 @@ class Handler(BaseHTTPRequestHandler):
         if parsed is None:
             return self.reply(400, {"error": "invalid text"})
         kind, text, instant = parsed
+        run = run_of(body)
         if kind == "screen":
             # Not under RUN_LOCK: reading the pane never types, so it may run beside a Send.
             try:
@@ -286,18 +356,23 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, subprocess.TimeoutExpired):
                 return self.reply(502, {"error": "tmux failed"})
         if kind == "stop":
-            if TYPIST.stop() == "late":
+            if TYPIST.stop(run) == "late":
                 return self.reply(200, {"entered": True})
             return self.reply(204)
         if not RUN_LOCK.acquire(blocking=False):
             return self.reply(409, {"error": "busy"})
-        TYPIST.begin()  # from here a stop is kept, even before the first key
+        TYPIST.begin(run)  # from here a stop is kept, even before the first key
         try:
             ensure_session()
+            result = None
             if kind == "send":
                 send_keys(text)
-            elif TYPIST.run(text, instant) == "stopped":
+            else:
+                result = TYPIST.run(text, instant)
+            if result == "stopped":
                 return self.reply(409, {"error": "stopped"})
+            if result == "running":
+                return self.reply(200, {"running": True})
         except (OSError, subprocess.TimeoutExpired):
             return self.reply(502, {"error": "tmux failed"})
         finally:

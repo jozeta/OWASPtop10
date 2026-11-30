@@ -71,9 +71,12 @@ test("hostile markup is refused whole: scripts, handlers, URLs, frames, objects,
     "<div title='x'>a</div>",
     "<div title=x>a</div>",
     "<div data-x=\"1\">a</div>",
-    "<input value=\"secret\">",
-    '<input type="text" value="hunter2">',
-    '<input type="password" value="hunter2">',
+    '<input type="hidden" value="csrf-token">',
+    '<input type="checkbox" value="on">',
+    '<svg><path d="M1 1" fill="url(https://example.com/#x)"></path></svg>',
+    '<svg><path d="M1 1" stroke="url(#x)"></path></svg>',
+    '<svg><path d="M1 1" fill="u&#114;l(x)"></path></svg>',
+    "<textarea><div>x</div></textarea>",
     "&#60;script&#62;",
     "&#x3c;script&#x3e;",
     "&lt;ok&gt; &nbsp;",
@@ -126,9 +129,14 @@ test("the size cap counts UTF-8 bytes, and too deep a page is refused", () => {
   assert.ok(snapshotDocument(valid(`<body>${"<div>".repeat(200)}${"</div>".repeat(200)}</body>`)) !== null);
 });
 
-test("an input keeps a value only as a button's label", () => {
-  for (const type of ["submit", "button", "reset"]) assert.ok(snapshotDocument(valid(`<body><input type="${type}" value="Sign in"></body>`)) !== null, type);
-  for (const type of ["text", "search", "hidden", "email", ""]) assert.equal(snapshotDocument(valid(`<body><input type="${type}" value="x"></body>`)), null, type);
+test("as it was: a text field keeps what was typed (a masked one only bullets), a button its label, a textarea its text", () => {
+  for (const type of ["submit", "button", "reset", "text", "search", "email", "url", "tel", "number", "password"]) {
+    assert.ok(snapshotDocument(valid(`<body><input type="${type}" value="admin&#39;"></body>`)) === null, `${type}: only the four entities`);
+    assert.ok(snapshotDocument(valid(`<body><input type="${type}" value="admin&quot; -- -"></body>`)) !== null, type);
+  }
+  assert.ok(snapshotDocument(valid('<body><input value="typed"></body>')) !== null, "an input with no type is a text field");
+  assert.ok(snapshotDocument(valid("<body><textarea>a note &amp; more</textarea></body>")) !== null);
+  for (const type of ["hidden", "checkbox", "radio", "file", "image", "color", "range", "date", ""]) assert.equal(snapshotDocument(valid(`<body><input type="${type}" value="x"></body>`)), null, type);
   assert.equal(snapshotDocument(valid('<body><input value="x" type="submit"></body>')), null, "value after type only, as frame.js writes it");
   assert.equal(snapshotDocument(valid('<body><div value="x"></div></body>')), null);
 });
@@ -197,17 +205,18 @@ after(async () => {
   await pub.close();
 });
 
+const PAGE = "page-0123456789abcdef";
 const SAME = { "sec-fetch-site": "same-origin", "sec-fetch-dest": "iframe", "sec-fetch-mode": "navigate" };
 const post = (path: string, body: unknown, headers: Record<string, string> = { origin: deps.config.presenterOrigin }) =>
   fetch(pub.base + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
-const store = async (body: unknown = { variant: "sqli-auth-bypass", step: 0, html: valid() }) => {
+const store = async (body: unknown = { page: PAGE, variant: "sqli-auth-bypass", step: 0, html: valid() }) => {
   const r = await post("/api/snapshot", body);
   assert.equal(r.status, 200);
   return ((await r.json()) as { id: string }).id;
 };
 
 test("POST /api/snapshot needs the presenter's exact Origin and JSON", async () => {
-  const body = { variant: "sqli-auth-bypass", step: 0, html: valid() };
+  const body = { page: PAGE, variant: "sqli-auth-bypass", step: 0, html: valid() };
   assert.equal((await post("/api/snapshot", body, {})).status, 403, "no Origin");
   assert.equal((await post("/api/snapshot", body, { origin: deps.config.origins.shop })).status, 403, "a target's origin");
   assert.equal((await post("/api/snapshot", body, { origin: "null" })).status, 403, "an opaque origin");
@@ -217,19 +226,22 @@ test("POST /api/snapshot needs the presenter's exact Origin and JSON", async () 
 
 test("POST /api/snapshot refuses a hostile page, an unknown lesson and a step it doesn't have", async () => {
   for (const body of [
-    { variant: "sqli-auth-bypass", step: 0, html: valid("<body><script>x</script></body>") },
-    { variant: "sqli-auth-bypass", step: 0, html: 5 },
+    { page: PAGE, variant: "sqli-auth-bypass", step: 0, html: valid("<body><script>x</script></body>") },
+    { page: PAGE, variant: "sqli-auth-bypass", step: 0, html: 5 },
     { variant: "made-up", step: 0, html: valid() },
-    { variant: "sqli-auth-bypass", step: 999, html: valid() },
-    { variant: "sqli-auth-bypass", step: -1, html: valid() },
-    { variant: "sqli-auth-bypass", step: 0.5, html: valid() },
-    { variant: "sqli-auth-bypass", step: "0", html: valid() },
-    { variant: "sqli-auth-bypass", step: 0, html: valid(), extra: 1 },
+    { page: PAGE, variant: "sqli-auth-bypass", step: 999, html: valid() },
+    { page: PAGE, variant: "sqli-auth-bypass", step: -1, html: valid() },
+    { page: PAGE, variant: "sqli-auth-bypass", step: 0.5, html: valid() },
+    { page: PAGE, variant: "sqli-auth-bypass", step: "0", html: valid() },
+    { page: PAGE, variant: "sqli-auth-bypass", step: 0, html: valid(), extra: 1 },
+    { variant: "sqli-auth-bypass", step: 0, html: valid() },
+    { page: "short", variant: "sqli-auth-bypass", step: 0, html: valid() },
+    { page: "bad page id!", variant: "sqli-auth-bypass", step: 0, html: valid() },
     [valid()],
   ]) {
     assert.equal((await post("/api/snapshot", body)).status, 400, JSON.stringify(body).slice(0, 80));
   }
-  assert.equal((await post("/api/snapshot", { variant: "sqli-auth-bypass", step: 0, html: "x".repeat(2 * 1024 * 1024) })).status, 413);
+  assert.equal((await post("/api/snapshot", { page: PAGE, variant: "sqli-auth-bypass", step: 0, html: "x".repeat(2 * 1024 * 1024) })).status, 413);
 });
 
 test("GET /api/snapshot/<id> serves the still as a sandboxed, script-less document to a same-origin frame only", async () => {
@@ -265,11 +277,23 @@ test("GET /api/snapshot/<id> refuses anything but a same-origin frame", async ()
   }
 });
 
-test("GET /api/snapshot: unknown, malformed and guessed ids are 404", async () => {
+test("GET /api/snapshot: unknown, malformed and guessed ids are a 404 page, sandboxed like a still", async () => {
   await store();
   for (const id of ["0", "a".repeat(32), "A".repeat(31), "a".repeat(33), "..%2f..%2fetc", "%00"]) {
-    assert.equal((await fetch(`${pub.base}/api/snapshot/${id}`, { headers: SAME })).status, 404, id);
+    const r = await fetch(`${pub.base}/api/snapshot/${id}`, { headers: SAME });
+    assert.equal(r.status, 404, id);
+    assert.equal(r.headers.get("content-security-policy"), SNAPSHOT_CSP, id);
+    assert.match(r.headers.get("content-type") ?? "", /^text\/html; charset=utf-8$/);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.match(await r.text(), /no longer available/);
   }
+});
+
+test("two pages (two presenter tabs) keep their own stills of the same step", async () => {
+  const mine = await store({ page: PAGE, variant: "sqli-auth-bypass", step: 0, html: valid() });
+  const theirs = await store({ page: "page-fedcba9876543210", variant: "sqli-auth-bypass", step: 0, html: valid() });
+  assert.equal((await fetch(`${pub.base}/api/snapshot/${mine}`, { headers: SAME })).status, 200);
+  assert.equal((await fetch(`${pub.base}/api/snapshot/${theirs}`, { headers: SAME })).status, 200);
 });
 
 test("a newer still for the same step replaces the older one", async () => {

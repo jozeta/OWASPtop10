@@ -141,3 +141,12 @@ on the still view so the room knows it is a picture, not the live page.
   `sandbox=""`. The presenter never inserts that HTML into its own page.
 - Snapshots live in memory for the session (a step's newest one wins), are cleared by Reset, and are never logged.
 - If a snapshot is missing (an older step, a refused request), Back shows the live view as today, with no tag.
+- **Ruling (owner, after the stage review):** "as it was" includes form fields. A text field and a textarea keep
+  what was typed (escaped, within the grammar); a masked field (`type=password`, `.masked`, CSS text security) shows
+  one bullet per character, never its value; a hidden or other input keeps no value. Stills are kept per page load
+  (two tabs don't clobber each other) and are forgotten on any Reset, whatever its outcome; an id the presenter no
+  longer has shows a sandboxed "no longer available" page.
+- **A terminal step ends when its command has ended**, not at Enter: the keys service answers a type request once
+  the pane's foreground command is the shell again (at most 90 s, then "still running", and the step fails with
+  that), so the still holds the output and a replay never types into a running program. Each type run carries a
+  run id that its stop names, so an Esc that arrives first still stops it.

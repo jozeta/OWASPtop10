@@ -147,8 +147,10 @@
   // elements, attributes and style properties listed here, each element's computed style inlined
   // (inherited values where they change, the others where they differ from CSS's initial value; the
   // still starts every element from `all: unset`). Never a script, an event handler, a link or any other
-  // URL, a frame, an object, a form's action, or an image (an empty box of its size instead); inputs,
-  // textareas and selects lose their values (a button's label stays). Too big a page is refused, not cut.
+  // URL, a frame, an object, a form's action, or an image (an empty box of its size instead). A text
+  // field and a textarea keep what was typed, as it was; a masked one (a password, `.masked`, CSS text
+  // security) only one bullet per character, never its value; a button keeps its label; any other input
+  // (hidden, checkbox, …) no value. Too big a page is refused, not cut.
   const SNAP_MAX = 524288;
   const SNAP_NODES = 20000;
   const SNAP_DEPTH = 400;
@@ -172,8 +174,12 @@
     "viewBox", "width", "height", "d", "points", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry",
     "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "clip-rule", "transform", "preserveAspectRatio", "xmlns", "opacity", "fill-opacity", "stroke-opacity",
   ];
-  // The input types whose value is a label, not what someone typed.
+  // The input types whose value the still shows (an input with no type attribute is a text field).
+  const SNAP_VALUES = ["text", "search", "url", "email", "tel", "number", "password", "submit", "button", "reset"];
   const SNAP_LABELS = ["submit", "button", "reset"];
+  const SNAP_MASK_MAX = 4096;
+  // SVG paint attributes: a colour, never a url(#…) or other reference.
+  const SNAP_PAINT = ["fill", "stroke"];
   const SNAP_INHERITED = [
     "color", "font-family", "font-size", "font-weight", "font-style", "font-variant-numeric", "line-height", "letter-spacing", "word-spacing",
     "text-align", "text-transform", "text-indent", "white-space", "word-break", "overflow-wrap", "visibility", "list-style-type", "list-style-position",
@@ -302,15 +308,35 @@
     return out.join("");
   };
 
-  const snapAttrs = (el, tag, style) => {
+  // A field whose text the page hides: one bullet per character stands in for it.
+  const masked = (el, cs) => {
+    const security = cs.getPropertyValue("-webkit-text-security") || "";
+    return (el.getAttribute("type") || "").toLowerCase() === "password" || ` ${el.getAttribute("class") || ""} `.includes(" masked ") || (security !== "" && security !== "none");
+  };
+  // What a text field or textarea holds now, as the still shows it.
+  const shownValue = (el, cs) => {
+    const value = typeof el.value === "string" ? el.value : "";
+    return masked(el, cs) ? "•".repeat(Math.min(Array.from(value).length, SNAP_MASK_MAX)) : value;
+  };
+
+  const snapAttrs = (el, tag, style, cs) => {
     let out = style ? ` style="${escAttr(style)}"` : "";
     if (tag === "span" && SNAP_BOX.includes(el.localName)) return out;
     for (const a of SNAP_ATTRS) {
       const v = a === "style" ? null : el.getAttribute(a);
-      if (v !== null) out += ` ${a}="${escAttr(v)}"`;
+      if (v !== null && !(SNAP_PAINT.includes(a) && SNAP_BAD.test(v))) out += ` ${a}="${escAttr(v)}"`;
     }
-    const value = el.getAttribute("value");
-    if (tag === "input" && value !== null && el.getAttribute("type") !== null && SNAP_LABELS.includes(el.getAttribute("type").toLowerCase())) out += ` value="${escAttr(value)}"`;
+    if (tag === "input") {
+      const type = el.getAttribute("type");
+      const kind = type === null ? "text" : type.toLowerCase();
+      if (SNAP_LABELS.includes(kind)) {
+        const label = el.getAttribute("value");
+        if (label !== null) out += ` value="${escAttr(label)}"`;
+      } else if (SNAP_VALUES.includes(kind)) {
+        const value = shownValue(el, cs);
+        if (value !== "") out += ` value="${escAttr(value)}"`;
+      }
+    }
     return out;
   };
 
@@ -345,9 +371,15 @@
       const cs = getComputedStyle(node);
       const hidden = cs.getPropertyValue("display") === "none";
       const style = hidden ? "display:none;" : snapStyle(cs, parentCs, name === "svg", box);
-      push(`<${tag}${snapAttrs(node, tag, style)}>`);
+      push(`<${tag}${snapAttrs(node, tag, style, cs)}>`);
       if (SNAP_VOID.includes(tag) && !inSvg) return;
-      if (!hidden && !box && tag !== "textarea") {
+      if (tag === "textarea") {
+        // Its text as it was (a leading line break is eaten by the parser, so it gets one more).
+        const value = shownValue(node, cs);
+        if (value.startsWith("\n")) push("\n");
+        const t = escText(value);
+        if (t !== "") push(t);
+      } else if (!hidden && !box) {
         const kids = node.childNodes;
         if (tag === "pre" && kids[0] && kids[0].nodeType === 3 && kids[0].data.startsWith("\n")) push("\n");
         for (let i = 0; i < kids.length; i += 1) walk(kids[i], cs, inSvg || tag === "svg", depth + 1, null);

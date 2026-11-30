@@ -587,6 +587,12 @@ function onReset(e: Event): void {
     }
     return;
   }
+  // A reset that failed or met another one still reached the presenter, which forgot every still (and
+  // the targets may be half reset): the stage forgets them too. Only a cancelled one changed nothing.
+  if (outcome !== "cancelled") {
+    clearStills();
+    show();
+  }
   if (!asked) return;
   sayOnCard(outcome === "cancelled" ? "Not replayed: the reset was cancelled." : outcome === "busy" ? "Not replayed: a reset is already running." : "Not replayed: the reset failed.");
 }

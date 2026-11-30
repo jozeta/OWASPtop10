@@ -420,7 +420,7 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
 // attacker; an attacker-web fence `loot/oob` (added here with the markup the server renders, as above)
 // then opens the collector's callbacks of the mode in the Victim pane. 19 callbacks shaped like the
 // lesson's own (its path, the worker's curl User-Agent, the Ledgerly key) sent first fill the page to
-// its 20 rows, and it still fits.
+// its 20 rows: readable (12 px or more), never sideways, the newest row in view.
 const BLIND_FENCES = LESSONS.find((v) => v.meta.id === "ssrf-blind-callback")!;
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
   test(`Open in Victim on loot/oob shows the callback the import just sent, and fits at ${width}×${height}`, async ({ page }) => {
@@ -474,9 +474,26 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     await expect(page.locator("[data-victim-address]")).toHaveText(url);
     // A light page, like the targets.
     expect(await frame.locator("body").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(255, 255, 255)");
-    const overflow = await frame.locator("html").evaluate((el) => ({ down: el.scrollHeight - el.clientHeight, across: el.scrollWidth - el.clientWidth }));
-    expect(overflow.across, "no sideways scroll").toBeLessThanOrEqual(0);
-    expect(overflow.down, "20 rows fit").toBeLessThanOrEqual(0);
+    // Readable, never sideways: a font of at least 12 px, no horizontal overflow. The page may scroll down
+    // (the head row stays), and the newest callback is in view.
+    const look = await frame.locator("html").evaluate((el) => {
+      const td = document.querySelector("tbody td")!;
+      const ua = document.querySelector<HTMLElement>("tbody td.ua")!;
+      const row = document.querySelector("tbody tr")!.getBoundingClientRect();
+      return {
+        across: el.scrollWidth - el.clientWidth,
+        font: parseFloat(getComputedStyle(td).fontSize),
+        newestInView: row.top >= 0 && row.bottom <= el.clientHeight,
+        sticky: getComputedStyle(document.querySelector("thead th")!).position,
+        uaOneLine: getComputedStyle(ua).whiteSpace === "nowrap" && getComputedStyle(ua).textOverflow === "ellipsis" && ua.title === ua.textContent,
+      };
+    });
+    expect(look.across, "no sideways scroll").toBeLessThanOrEqual(0);
+    expect(look.font, "font size").toBeGreaterThanOrEqual(12);
+    expect(look.newestInView, "the newest callback is in view").toBe(true);
+    expect(look.sticky, "the head row stays when the page scrolls").toBe("sticky");
+    expect(look.uaOneLine, "User-Agent on one line, the full value in its title").toBe(true);
+    await expect(frame.locator("header p")).toHaveText("20 callbacks to /oob/vulnerable/ · newest first");
     await resetA10();
   });
 }

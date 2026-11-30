@@ -15,8 +15,10 @@ presenter's browser; the victim bot and the targets reach it directly on `nordvi
   GET /log.txt       the last 200 log lines, as text/plain
   GET /              "Loot": the last 30 lines, HTML-escaped, refreshed every 3 s, no scripts
   GET /loot/oob/<mode>   "Callbacks · <mode>" (D2): the last 20 /oob/<mode>/ lines of the log as a table,
-                     HTML-escaped, refreshed every 3 s, no script but frame.js (the Victim pane's address bar
-                     and the guided stage's stills); the gateway lets the presenter frame it. Not logged.
+                     newest first, HTML-escaped, refreshed every 3 s, no script but frame.js (the Victim pane's
+                     address bar and the guided stage's stills); the gateway lets the presenter frame it. Not
+                     logged. An /oob/ path is logged with its whitespace percent-encoded, so no path can write
+                     a second ` from=… ua=[…] auth=[…]` into its line.
   GET /<kind>/<page>/<mode>   an attacker page from /opt/pages (PAGES), for one lesson mode (logged)
   GET /phish/portal-sid/<mode>, /phish/portal-sid-issued/<mode>, /phish/sso/<mode>,
       /phish/sso-issued/<mode>   the A07 session fixation links: log a session id, 303 to the target
@@ -55,7 +57,7 @@ import time
 from collections import deque
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 PORT = 8000
 PAGES_DIR = "/opt/pages"
@@ -137,7 +139,7 @@ OOB_ROWS = 20
 # One /oob/ line as oob() writes it, anchored at both ends: time, method, path, the caller's address, its
 # User-Agent and Authorization. A line that does not parse (a payload hit, a note, a cut line) is not a callback.
 OOB_LINE = re.compile(
-    r"^(\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d)Z) (GET|HEAD|POST) (/oob/.*?) from=(\d{1,3}(?:\.\d{1,3}){3}) ua=\[(.*)\] auth=\[(.*)\]$"
+    r"^(\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d)Z) (GET|HEAD|POST) (/oob/\S*) from=(\d{1,3}(?:\.\d{1,3}){3}) ua=\[(.*)\] auth=\[(.*)\]$"
 )
 # The A07 session fixation ids: the attacker's own picks (portal sid, intranet PHP session id),
 # and the shapes an id the target issued must have before the collector passes it on.
@@ -203,15 +205,18 @@ OOB_PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Callbacks · {mode}</title>
 <style>
-/* 20 rows, the head row and the title line: the font follows the frame's height (and its width), one line per row. */
-html {{ color-scheme: light; font-size: clamp(6px, min(calc((100vh - 30px) / 26.5), 1.35vw), 14px); }}
-body {{ margin: 0; padding: .3rem .6rem; background: #ffffff; color: #1f2328; font: 1rem/1.15 ui-monospace, Menlo, Consolas, monospace; }}
-header {{ display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .8rem; margin: 0 0 .2rem; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }}
-h1 {{ margin: 0; font-size: 1.1rem; line-height: 1.15; font-weight: 700; }}
+/* Readable in the split Victim pane: at least 12 px. The page scrolls down (the head row stays), never sideways. */
+html {{ color-scheme: light; font-size: clamp(12px, 1.35vw, 14px); }}
+body {{ margin: 0; padding: .4rem .7rem; background: #ffffff; color: #1f2328; font: 1rem/1.3 ui-monospace, Menlo, Consolas, monospace; }}
+header {{ display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .8rem; margin: 0 0 .3rem; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }}
+h1 {{ margin: 0; font-size: 1.15rem; line-height: 1.3; font-weight: 700; }}
 p {{ margin: 0; color: #59636e; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }}
 table {{ width: 100%; border-collapse: collapse; }}
-th, td {{ padding: 0 .4rem 0 0; border-bottom: 1px solid #eaeef2; text-align: left; vertical-align: top; overflow-wrap: anywhere; }}
-th {{ font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-weight: 600; color: #59636e; }}
+th, td {{ padding: .1rem .5rem .1rem 0; border-bottom: 1px solid #eaeef2; text-align: left; vertical-align: top; overflow-wrap: anywhere; }}
+th {{ position: sticky; top: 0; background: #ffffff; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-weight: 600; color: #59636e; }}
+/* Time, Method and From never break; Path and Authorization wrap where they must. */
+th, td:nth-child(1), td:nth-child(2), td:nth-child(4) {{ white-space: nowrap; }}
+td.ua {{ max-width: 12ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
 mark {{ background: #fff1a8; color: #1f2328; }}
 </style>
 <script src="/pages/frame.js" defer></script>
@@ -242,16 +247,16 @@ def oob_page(mode):
     rows = oob_rows(mode)
     if rows:
         cells = "".join(
-            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><mark>%s</mark></td><td>%s</td></tr>\n"
-            % tuple(html.escape(v) for v in (time_, method, path, source, auth, ua))
+            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><mark>%s</mark></td><td class=\"ua\" title=\"%s\">%s</td></tr>\n"
+            % tuple(html.escape(v) for v in (time_, method, path, source, auth, ua, ua))
             for time_, method, path, source, ua, auth in rows
         )
         body = (
-            "<header><h1>Callbacks · %s</h1><p>Requests to /oob/%s/ on the collector, newest first (at most %d, times in UTC).</p></header>\n"
-            "<table>\n<thead><tr><th>Time</th><th>Method</th><th>Path</th>"
+            "<header><h1>Callbacks · %s</h1><p>%d callback%s to /oob/%s/ · newest first</p></header>\n"
+            "<table>\n<thead><tr><th title=\"UTC\">Time</th><th>Method</th><th>Path</th>"
             "<th>From</th><th>Authorization</th><th>User-Agent</th></tr></thead>\n"
             "<tbody>\n%s</tbody>\n</table>"
-        ) % (mode, mode, OOB_ROWS, cells)
+        ) % (mode, len(rows), "" if len(rows) == 1 else "s", mode, cells)
     else:
         body = "<header><h1>Callbacks · %s</h1></header>\n<p>No callbacks for %s yet.</p>" % (mode, mode)
     return OOB_PAGE.format(presenter=PRESENTER_ORIGIN, mode=mode, body=body).encode()
@@ -385,6 +390,13 @@ def clean_oob(value):
     return CONTROL.sub("·", value)[:MAX_OOB_VALUE]
 
 
+def oob_path(path):
+    """An /oob/ path for its log line: decoded, but any whitespace percent-encoded again (a path is one word, so it
+    can't write a second ` from=… ua=[…] auth=[…]` into the line); control characters become "·" first, then the cap."""
+    text = CONTROL.sub("·", unquote(path, errors="replace"))
+    return re.sub(r"\s", lambda m: quote(m.group(0)), text)[:MAX_OOB_VALUE]
+
+
 def tail(count):
     """The last `count` lines of the log, or all of them for None (the file is capped, so this reads at most
     MAX_LOG_BYTES)."""
@@ -442,7 +454,7 @@ class Handler(BaseHTTPRequestHandler):
         append("%s %s %s from=%s ua=[%s] auth=[%s]" % (
             stamp,
             self.command,
-            clean_oob(unquote(self.path, errors="replace")),
+            oob_path(self.path),
             clean_oob(self.client_address[0]),
             clean_oob(self.headers.get("User-Agent") or ""),
             clean_oob(self.headers.get("Authorization") or ""),

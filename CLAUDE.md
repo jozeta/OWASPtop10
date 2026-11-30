@@ -454,7 +454,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `control` sources denied, and `frame-ancestors 'none'`, **except** `/csrf/` and `/phish/` (the A01
   attacker pages), which send `frame-ancestors $presenter_origin` so the presenter, and only the
   presenter, can show them in the Victim pane, and `^/loot/oob/(vulnerable|naive|fixed)$` (owner decision
-  D2: the collector's `GET /loot/oob/<mode>`, the last 20 `/oob/<mode>/` callbacks, escaped, refreshed every
+  D2: the collector's `GET /loot/oob/<mode>`, the last 20 `/oob/<mode>/` callbacks, newest first, at 12 px or more
+  (the page scrolls down, sticky head row), escaped, refreshed every
   3 s, not logged, 404 on the public listener), one anchored single-line location after the A01 one. The
   presenter's `frame-src` lists those three collector paths only (`/loot/oob/`, never `/loot/`); CSP path
   matching doesn't survive a redirect, so the gateway's `frame-ancestors` is the second lock. Don't widen

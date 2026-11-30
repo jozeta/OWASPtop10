@@ -156,7 +156,7 @@ test("an /oob/ request is logged with its Authorization header, escaped, and ans
   const lines = (await collectorLog()).trim().split("\n");
   assert.equal(lines.length, 1, "one line, no forged line");
   const line = lines[0]!;
-  assert.match(line, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ POST \/oob\/a·Z GET \/forged\?x=1 from=\d+\.\d+\.\d+\.\d+ ua=\[probe·agent\] auth=\[Bearer tok·en x+\]$/, line);
+  assert.match(line, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ POST \/oob\/a·Z%20GET%20\/forged\?x=1 from=\d+\.\d+\.\d+\.\d+ ua=\[probe·agent\] auth=\[Bearer tok·en x+\]$/, line);
   assert.equal(line.split("auth=[")[1]!.length - 1, 200, "the Authorization value is capped at 200 characters");
 });
 
@@ -400,7 +400,9 @@ const view = async (mode: string) => {
 };
 /** The table's body rows, each as its cells' raw HTML. */
 const rows = (page: string) =>
-  [...(/<tbody>([\s\S]*?)<\/tbody>/.exec(page)?.[1] ?? "").matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((m) => [...m[1]!.matchAll(/<td>([\s\S]*?)<\/td>/g)].map((c) => c[1]!));
+  [...(/<tbody>([\s\S]*?)<\/tbody>/.exec(page)?.[1] ?? "").matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((m) => [...m[1]!.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1]!));
+/** Each body row's User-Agent cell as written: its attributes and its text. */
+const uaCells = (page: string) => [...page.matchAll(/<td class="ua"( title="[^"]*")>([^<]*)<\/td>/g)].map((m) => ({ title: m[1]!, text: m[2]! }));
 
 test("the view shows a callback of its mode only, with the Authorization value marked", async () => {
   const auth = "Bearer LEDGERLY-DEMO-KEY-NOT-REAL"; // secret-scan:allow (a fake demo value)
@@ -430,6 +432,9 @@ test("the view shows a callback of its mode only, with the Authorization value m
   assert.match(from!, /^10\.68\.0\.\d+$/);
   assert.equal(authCell, `<mark>${auth}</mark>`);
   assert.equal(ua, "Nordvik-Importer/2.1");
+  // The User-Agent is one line (ellipsis); its full value is in the cell's title.
+  assert.deepEqual(uaCells(page), [{ title: ' title="Nordvik-Importer/2.1"', text: "Nordvik-Importer/2.1" }]);
+  assert.match(page, /<p>1 callback to \/oob\/vulnerable\/ · newest first<\/p>/);
   assert.doesNotMatch(page, /naive-only|forged|vulnerablex/);
   // The view itself is not a callback, and it is not logged.
   assert.doesNotMatch(await collectorLog(), /loot/);
@@ -448,6 +453,7 @@ test("a callback whose path holds <script> is shown as text", async () => {
   assert.equal(row![2], "/oob/vulnerable/&lt;script&gt;alert(1)&lt;/script&gt;");
   assert.equal(row![4], "<mark>&lt;img src=x onerror=alert(2)&gt;</mark>");
   assert.equal(row![5], "&quot;&gt;&lt;b&gt;ua&lt;/b&gt;");
+  assert.deepEqual(uaCells(page)[0], { title: ' title="&quot;&gt;&lt;b&gt;ua&lt;/b&gt;"', text: "&quot;&gt;&lt;b&gt;ua&lt;/b&gt;" }, "the title is escaped too");
   assert.equal([...page.matchAll(/<script\b/gi)].length, 1, "the one script is frame.js");
   assert.doesNotMatch(page, /<img|<b>/i);
 });
@@ -457,6 +463,23 @@ test("the view shows the last 20 callbacks of its mode, newest first", async () 
   const body = rows((await view("naive")).page);
   assert.equal(body.length, 20);
   assert.deepEqual(body.map((r) => r[2]), Array.from({ length: 20 }, (_, k) => `/oob/naive/n${25 - k}`));
+  assert.match((await view("naive")).page, /<p>20 callbacks to \/oob\/naive\/ · newest first<\/p>/);
+});
+
+test("a path cannot forge the From, User-Agent or Authorization column: whitespace in it is logged percent-encoded", async () => {
+  // %20 and a no-break space (U+00A0) would otherwise put a fake ` from=… ua=[…] auth=[…]` into the line.
+  await get("/oob/vulnerable/x%20from=9.9.9.9%20ua=[forged-ua]%20auth=[forged-auth]", { headers: { authorization: "Bearer real", "user-agent": "real-ua" } });
+  await get("/oob/vulnerable/y%C2%A0from=8.8.8.8%C2%A0ua=[nbsp]%C2%A0auth=[nbsp]", { headers: { authorization: "Bearer real2", "user-agent": "real-ua2" } });
+  const log = await collectorLog();
+  assert.match(log, /GET \/oob\/vulnerable\/x%20from=9\.9\.9\.9%20ua=\[forged-ua\]%20auth=\[forged-auth\] from=10\.68\.0\.\d+ ua=\[real-ua\] auth=\[Bearer real\]$/m, log);
+  assert.match(log, /GET \/oob\/vulnerable\/y%C2%A0from=8\.8\.8\.8%C2%A0ua=\[nbsp\]%C2%A0auth=\[nbsp\] from=10\.68\.0\.\d+ /m, log);
+  const body = rows((await view("vulnerable")).page);
+  assert.equal(body.length, 2);
+  assert.deepEqual(body.map((r) => [r[3]!.replace(/\d+$/, "N"), r[4], r[5]]), [
+    ["10.68.0.N", "<mark>Bearer real2</mark>", "real-ua2"],
+    ["10.68.0.N", "<mark>Bearer real</mark>", "real-ua"],
+  ]);
+  assert.equal(body[1]![2], "/oob/vulnerable/x%20from=9.9.9.9%20ua=[forged-ua]%20auth=[forged-auth]");
 });
 
 test("the view answers only /loot/oob/<mode>: another mode, a trailing slash or more path is 404", async () => {

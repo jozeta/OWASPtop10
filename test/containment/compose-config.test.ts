@@ -288,7 +288,7 @@ test("fixed addresses", () => {
 
 test("nginx proxies only to literal lab addresses, each the upstream's fixed compose IP, and resolves no names (S1)", () => {
   // Every proxy_pass, also one written on a single-line location (8091's callbacks location); comments are left out.
-  const targets = [...nginx.replace(/#.*$/gm, "").matchAll(/(?:^|[{;]) *proxy_pass\s+([^;]+);/gm)].map((m) => m[1]!);
+  const targets = [...nginx.replace(/#.*$/gm, "").matchAll(/(?:^|[{;])\s*proxy_pass\s+([^;]+);/gm)].map((m) => m[1]!);
   // One proxy_pass per server block, except 8091's second and third (its attacker-pages and callbacks locations, same upstream).
   assert.equal(targets.length, Object.keys(UPSTREAMS).length + 2, "one proxy_pass per server block, three on 8091");
   for (const port of Object.keys(UPSTREAMS)) {

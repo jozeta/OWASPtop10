@@ -187,7 +187,8 @@ checks both a listener on the test machine and one in the Docker host's network 
   shown to the room: every value is HTML-escaped, its CSP is `default-src 'none'; script-src 'self';
   style-src 'unsafe-inline'` (its one script is the shared `frame.js`, for the address bar and the guided
   stage's stills; no inline script can run), it is read from the log with an anchored pattern (a line
-  that doesn't parse is skipped), it is not logged itself, and the public listener on the stand-in
+  that doesn't parse is skipped; an /oob/ path is logged with its whitespace percent-encoded, so no path can fake
+  the caller, User-Agent or Authorization columns), it is not logged itself, and the public listener on the stand-in
   internet answers 404 there, so an SSRF can't read it. No victim bot action may open it.
 - **Command injection on the intranet.** The intranet's command injection lessons run shell commands
   and PHP code as `www-data` in a read-only container with `cap_drop: [ALL]`, `no-new-privileges` and

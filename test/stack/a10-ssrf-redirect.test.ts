@@ -23,8 +23,7 @@ const NOT_PUBLIC = "That address is not on the public internet.";
 const ALLOWLIST_REFUSAL = "We show previews for links to www.fjallgear.example and www.ledgerly.example.";
 const REDIRECT_REFUSAL = "That link redirects to an address we do not preview.";
 const TOO_MANY_REDIRECTS = "That link redirects too many times.";
-const MODES = ["vulnerable", "naive", "fixed"] as const;
-type Mode = (typeof MODES)[number];
+type Mode = "vulnerable" | "naive" | "fixed";
 
 beforeEach(resetA10);
 afterEach(closeTraceCursors);
@@ -50,31 +49,6 @@ function chain(target: string, layers: number): string {
   let url = target;
   for (let i = 0; i < layers; i++) url = `${OUT}${encodeURIComponent(url)}`;
   return url;
-}
-
-/** The lesson's attacker fences, per mode: the sign-in, then one fence per link. */
-async function fences(): Promise<Record<Mode, string[]>> {
-  const f = await demoFences(LESSON);
-  assert.equal(f.length, 9, f.join("\n"));
-  const out = { vulnerable: f.slice(0, 2), naive: f.slice(2, 5), fixed: f.slice(5, 9) };
-  for (const mode of MODES) {
-    for (const fence of out[mode]) {
-      assert.ok(fence.includes(`/v/${ID}/${mode}/`), `${mode}: ${fence}`);
-      for (const other of MODES) if (other !== mode) assert.ok(!fence.includes(`/${other}/`) && !fence.includes(`~/${other}.jar`), `${mode}: ${fence}`);
-    }
-    assert.ok(out[mode][0]!.includes(`-c ~/${mode}.jar`), out[mode][0]);
-  }
-  return out;
-}
-
-async function runFences(lines: string[]): Promise<string[]> {
-  const out: string[] = [];
-  for (const line of lines) {
-    const r = await inAttacker([line]);
-    assert.equal(r.code, 0, `${line}\n${r.stdout}${r.stderr}`);
-    out.push(r.stdout.trim());
-  }
-  return out;
 }
 
 /** What Redis holds under `key` (empty when nothing): the proof that a gopher request never arrived. */
@@ -238,20 +212,12 @@ test("fixed: an allowed host on another port is refused, as the first URL and be
   await trace.next((e) => e["mode"] === "fixed" && e["detail"] === "fixed: hop 2 Location http://www.ledgerly.example:6379/ → refused (port 6379 is not allowed)");
 });
 
-test("the lesson's attacker fences: the keys on Vulnerable, the refusal and the redirect on Naive, the two refusals and the allowed hop on Fixed", async () => {
-  const f = await fences();
-  const [vLogin, vKeys] = await runFences(f.vulnerable);
-  assert.equal(vLogin, `303 -> http://portal:3000/v/${ID}/vulnerable/messages`);
-  assert.equal(vKeys, KEY);
-
-  const [nLogin, nRefused, nKeys] = await runFences(f.naive);
-  assert.equal(nLogin, `303 -> http://portal:3000/v/${ID}/naive/messages`);
-  assert.equal(nRefused, NOT_PUBLIC);
-  assert.equal(nKeys, KEY);
-
-  const [fLogin, fDirect, fRedirect, fAllowed] = await runFences(f.fixed);
-  assert.equal(fLogin, `303 -> http://portal:3000/v/${ID}/fixed/messages`);
-  assert.equal(fDirect, ALLOWLIST_REFUSAL);
-  assert.equal(fRedirect, REDIRECT_REFUSAL);
-  assert.ok(fAllowed!.startsWith("Ledgerly"), fAllowed);
+test("naive: the lesson's one attacker fence shows the forum's 302 Location to the metadata address, from the stand-in internet", async () => {
+  const f = await demoFences(LESSON);
+  assert.deepEqual(f, ["curl -sI 'http://www.fjallgear.example/out?url=http://169.254.169.254/latest/meta-data/' | grep -i '^location'"]);
+  const before = await standInCount("metadata");
+  const r = await inAttacker([f[0]!]);
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout.replace(/\r/g, "").trim(), "Location: http://169.254.169.254/latest/meta-data/");
+  assert.equal(await standInCount("metadata"), before, "the attacker box only asked the forum: it cannot reach the metadata service");
 });

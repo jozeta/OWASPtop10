@@ -37,7 +37,12 @@ network's live hosts), `ssrf-blind-callback` (Import invoice: the Ledgerly key r
 collector), `ssrf-ip-encoding`, `ssrf-redirect` (preview filters walked around), `ssrf-file-read`
 (`file://`) and `ssrf-gopher-redis` (Redis commands and the portal's service notice). Every fetch is made by
 the worker `targets/fetcher`, not the portal; a lesson's `source` is `fetcher/src/variants/<id>`. Stack
-tests reset with `resetA10` (`test/stack/helpers.ts`). **A07 is live: 11 lessons**, on the
+tests reset with `resetA10` (`test/stack/helpers.ts`). Six A10 lessons run in the Victim pane alone; the
+terminal stays only for `attacker/tools/sweep.py hosts|ports <mode>` (port scan: ffuf through the webhook
+test with `~/<mode>.jar`'s session; `hosts` keeps its hits in `~/live-hosts.txt` for `ports`), one `curl -sI`
+to the forum (redirect) and `attacker/tools/gopher-url.py` (gopher: prints the URL for the Redis commands it
+is given, ending with `QUIT`). The blind lesson lands on `loot/oob`. Each What opens with its
+`/img/diagrams/a10-<id>.svg` (`npm run diagrams`). **A07 is live: 11 lessons**, on the
 intranet `brute-force-hydra`, `password-spraying` and `session-fixation` (staff single sign-on at
 `sso/login`), and on the portal `credential-stuffing`, `user-enum-messages`, `user-enum-timing`,
 `session-logout`, `session-id-in-url`, `predictable-reset-token`, `mfa-code-brute-force` and

@@ -25,8 +25,7 @@ const TOKEN = "DEMO-DEPLOY-TOKEN-NOT-REAL"; // secret-scan:allow
 const NAIVE_REFUSAL = "Webhooks must use http or https.";
 const REFUSAL = "Webhooks can only go to a registered integration (hooks.ledgerly.example).";
 const SEEDED = ["ops:deploy-token", "ops:flags", "session:ops:4f1c9e27b8d34a06"];
-const MODES = ["vulnerable", "naive", "fixed"] as const;
-type Mode = (typeof MODES)[number];
+type Mode = "vulnerable" | "naive" | "fixed";
 
 beforeEach(resetA10);
 afterEach(closeTraceCursors);
@@ -68,33 +67,30 @@ function percentDecoded(text: string): string {
   }
 }
 
-async function fences(): Promise<Record<Mode, string[]>> {
+/** The lesson's attacker fences: the two gopher-url.py builds (the Demo pastes their output in the Victim pane). */
+async function fences(): Promise<string[]> {
   const f = await demoFences(LESSON);
-  assert.equal(f.length, 16, f.join("\n"));
-  const out = { vulnerable: f.slice(0, 5), naive: f.slice(5, 10), fixed: f.slice(10, 16) };
-  for (const mode of MODES) {
-    for (const fence of out[mode]) {
-      assert.ok(fence.includes(`/v/${ID}/${mode}/`), `${mode}: ${fence}`);
-      for (const other of MODES) if (other !== mode) assert.ok(!fence.includes(`/${other}/`) && !fence.includes(`~/${other}.jar`), `${mode}: ${fence}`);
-      assert.ok(!/\s(-K|--config|--next|-:|--url|--proto)/.test(fence), `no curl option that changes the target: ${fence}`);
-      // A command can hide in percent-encoding (CONFIG%20SET, even %43ONFIG), so look at the fence as written and decoded.
-      for (const seen of [fence, percentDecoded(fence), percentDecoded(percentDecoded(fence))]) {
-        assert.ok(!/CONFIG|MODULE|REPLICAOF|SLAVEOF|EVAL|FLUSH|SAVE|DEBUG|SHUTDOWN|KEYS|SCRIPT|FUNCTION/i.test(seen.replace(/COUNT/g, "")), `R5: only SCAN, GET and SET are fenced: ${fence}`);
-      }
+  assert.deepEqual(f, [
+    "/opt/tools/gopher-url.py 'GET ops:deploy-token'",
+    `/opt/tools/gopher-url.py 'SET notice:ssrf-gopher-redis/vulnerable "${MESSAGE}"'`,
+  ]);
+  // A command can hide in percent-encoding (CONFIG%20SET, even %43ONFIG), so look at every fence as written and decoded.
+  for (const fence of [...f, ...(await demoFences(LESSON, "victim"))]) {
+    for (const seen of [fence, percentDecoded(fence), percentDecoded(percentDecoded(fence))]) {
+      assert.ok(!/CONFIG|MODULE|REPLICAOF|SLAVEOF|EVAL|FLUSH|SAVE|DEBUG|SHUTDOWN|KEYS|SCRIPT|FUNCTION|SCAN/i.test(seen), `R5: only GET and SET are fenced: ${fence}`);
     }
-    assert.ok(out[mode][0]!.includes(`-c ~/${mode}.jar`), out[mode][0]);
   }
-  return out;
+  return f;
 }
 
 async function run(line: string): Promise<string[]> {
   const r = await inAttacker([line]);
-  assert.equal(r.code === 0 || r.code === 1, true, `${line}\n${r.stdout}${r.stderr}`);
+  assert.equal(r.code, 0, `${line}\n${r.stdout}${r.stderr}`);
   return r.stdout.split("\n").map((l) => l.trim()).filter(Boolean);
 }
 
 test("the lesson's victim fences are Anna's sign-in, then the endpoints the Demo pastes", async () => {
-  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", SCAN, GET, set("vulnerable"), "anna.berg", "midsommar-pole-7", GET, upper(GET), upper(set("naive")), "anna.berg", "midsommar-pole-7", GET, upper(set("fixed")), HOOK]);
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", GET, set("vulnerable"), "anna.berg", "midsommar-pole-7", GET, upper(GET), upper(set("naive")), "anna.berg", "midsommar-pole-7", upper(set("fixed"))]);
   assert.deepEqual(await demoFences(LESSON, "victim-link"), ["login", "login", "login"]);
 });
 
@@ -188,31 +184,16 @@ test("the Redis keys the lesson reads are the seeded fake ones", async () => {
   assert.equal(await redis("GET", "ops:deploy-token"), TOKEN);
 });
 
-test("vulnerable: the lesson's fences, end to end", async () => {
-  const f = (await fences()).vulnerable;
-  assert.deepEqual(await run(f[0]!), [`303 -> http://portal:3000/v/${ID}/vulnerable/integrations/webhook`]);
-  assert.deepEqual((await run(f[1]!)).sort(), SEEDED);
-  assert.deepEqual(await run(f[2]!), [TOKEN]);
-  assert.deepEqual(await run(f[3]!), ["+OK"]);
-  assert.deepEqual(await run(f[4]!), [MESSAGE]);
+test("vulnerable: the lesson's gopher-url.py fences print exactly the URLs the Demo pastes, and they do what the lesson says", async () => {
+  const [buildGet, buildSet] = await fences();
+  assert.deepEqual(await run(buildGet!), [GET]);
+  assert.deepEqual(await run(buildSet!), [set("vulnerable")]);
+  const cookie = await a10SignIn(a10Base(ID, "vulnerable"));
+  assert.ok((await sendTest("vulnerable", GET, cookie)).text.includes(TOKEN));
+  assert.ok((await sendTest("vulnerable", set("vulnerable"), cookie)).text.includes("+OK"));
+  assert.equal(await noticeOn("vulnerable"), MESSAGE);
 });
 
-test("naive: the lesson's fences, end to end", async () => {
-  const f = (await fences()).naive;
-  assert.deepEqual(await run(f[0]!), [`303 -> http://portal:3000/v/${ID}/naive/integrations/webhook`]);
-  assert.deepEqual(await run(f[1]!), [NAIVE_REFUSAL]);
-  assert.deepEqual(await run(f[2]!), [TOKEN]);
-  assert.deepEqual(await run(f[3]!), ["+OK"]);
-  assert.deepEqual(await run(f[4]!), [MESSAGE]);
-});
-
-test("fixed: the lesson's fences, end to end: refusals, no notice, and the hook delivers", async () => {
-  const f = (await fences()).fixed;
-  assert.deepEqual(await run(f[0]!), [`303 -> http://portal:3000/v/${ID}/fixed/integrations/webhook`]);
-  assert.deepEqual(await run(f[1]!), [REFUSAL]);
-  assert.deepEqual(await run(f[2]!), [REFUSAL]);
-  assert.deepEqual(await run(f[3]!), [REFUSAL]);
-  assert.deepEqual(await run(f[4]!), [], "no notice on the sign-in page");
-  assert.deepEqual(await run(f[5]!), ["Test event delivered (HTTP 200)"]);
-  assert.deepEqual(await noticeKeys(), []);
+test("the plain sign-in page of every mode has no notice before the lesson writes one", async () => {
+  for (const mode of ["vulnerable", "naive", "fixed"] as const) assert.equal(await noticeOn(mode), undefined, mode);
 });

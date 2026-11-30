@@ -4,6 +4,16 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **The A10 lessons, shorter and on screen.** Every A10 step has a `guide-<n>-why`, and every What step opens
+  with the lesson's network diagram (never taller than 26rem, so the prose stays on an 800 px screen; the routes
+  not taken are a darker grey, and ssrf-redirect numbers its two hops). Terminal fences drop from 96 to 8: six
+  lessons run in the Victim pane alone, and the trace's hop lines replace the curl greps. Nordvik Ops's
+  description is now `Deploy token … · 5 customers · 3 open cases`, so the preview card's second line is the
+  token; the Company logo box shows twelve lines and puts each NUL-separated variable of `/proc/self/environ` on a
+  line of its own. The blind callback lands on the collector's callbacks page in the Victim pane. New attacker
+  tools: `sweep.py hosts|ports <mode>` (the port scan's ffuf runs, `host:port  live` lines and a count) and
+  `gopher-url.py '<redis command>' …` (the gopher URL, ending with `QUIT`). Naive shows the plain attack refused
+  before each bypass; Fixed shows one refusal and the feature still working.
 - **The A07 lessons, shorter and on screen.** Every A07 step has a `guide-<n>-why`. Password spraying now comes
   second, after the brute-force lesson, and credential stuffing third. Fjordpost Mail opens in the Victim pane
   (`victim-mail`) for Sofia's breach notice, Anna's reset link and Erik's sign-in code. New attacker tools, each

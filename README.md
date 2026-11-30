@@ -242,8 +242,8 @@ policy (an allowlist of host names, checked on every redirect hop) written in ea
 | --- | --- | --- | --- |
 | 1 | A link preview that reads the Nordvik Ops console (`ssrf-link-preview`) | portal, Messages | `http://admin.nordvik.internal/` previews the internal Ops console and its deploy token; the naive filter refuses `.internal` names and a trailing dot gets past it. |
 | 2 | A logo import that hands out the cloud role's credentials (`ssrf-cloud-metadata`) | portal, Company logo | `http://169.254.169.254/latest/meta-data/iam/…` shows the worker's role and its fake keys; the naive filter refuses that address string and the metadata service's second name, `instance-data`, gets past it. |
-| 3 | A webhook test that maps the internal network (`ssrf-port-scan`) | portal, Webhook | The page reports status, address and port, so `ffuf` finds the live hosts and ports of `10.69.0.0/24`; the naive fix hides the text but still says delivered or not. |
-| 4 | An invoice import that calls the attacker, with its API key (`ssrf-blind-callback`) | portal, Import invoice | The page says "Thanks" whatever the link is, and the worker's later fetch sends the Ledgerly API key to the attacker's collector; the naive prefix check falls to `user@host`. |
+| 3 | A webhook test that maps the internal network (`ssrf-port-scan`) | portal, Webhook | The page reports status, address and port, so `sweep.py` (ffuf) finds the live hosts and ports of `10.69.0.0/24`; the naive fix hides the text but still says delivered or not. |
+| 4 | An invoice import that calls the attacker, with its API key (`ssrf-blind-callback`) | portal, Import invoice | The page says "Thanks" whatever the link is, and the worker's later fetch sends the Ledgerly API key to the attacker's collector, whose callbacks page shows it in the Victim pane; the naive prefix check falls to `user@host`. |
 | 5 | A preview filter that reads dotted text, while curl reads numbers (`ssrf-ip-encoding`) | portal, Messages | `2130706433`, `0x7f000001` and `0177.0.0.1` are `127.0.0.1` to curl and reach the worker's loopback status page. |
 | 6 | An address check on the first link, and a forum that redirects past it (`ssrf-redirect`) | portal, Messages | The naive check resolves the first host properly, but Fjallgear's open redirect (`/out?url=`) sends curl on to the metadata service. |
 | 7 | A logo import that reads the worker's own files (`ssrf-file-read`) | portal, Company logo | `file:///etc/passwd` and `file:///proc/self/environ`; the naive "ends in an image extension" check is satisfied by `#.png`. |
@@ -667,18 +667,23 @@ gives it the same intranet URLs as your browser.
 ### A10 Server-Side Request Forgery
 
 Each lesson signs in as a portal customer (Anna Berg, `anna.berg` / `midsommar-pole-7`, in the first fence) and
-uses one feature: Messages (preview), Company logo, Webhook or Import invoice. The attacker box reaches the
-portal at `http://portal:3000`; every terminal fence is one line and keeps one cookie jar per mode
-(`~/vulnerable.jar`, `~/naive.jar`, `~/fixed.jar`), so each part has its own sign-in fence.
+uses one feature: Messages (preview), Company logo, Webhook or Import invoice. Six of the eight run in the
+Victim pane alone; each What step opens with a diagram of the lesson's path through Nordvik's network, and the
+trace strip names every hop the fetch worker makes (`fetch worker → 10.69.0.20:80 (backend)`, redirects
+included). The attacker box is used only where it is the tool: the port scan's `/opt/tools/sweep.py hosts|ports
+<mode>` (ffuf through the webhook test, with the session of `~/<mode>.jar` from `portal-login.py`; it prints
+`10.69.0.20:80  live` lines and a count), the redirect lesson's one `curl -sI` to the forum, and the gopher
+lesson's `/opt/tools/gopher-url.py '<redis command>' …`, which prints the `gopher://` URL that sends those
+commands, ending with `QUIT`.
 
 - **What the worker may reach** is the lesson: Ops (`admin.nordvik.internal`), Redis
   (`cache.nordvik.internal:6379`), the metadata service (`169.254.169.254`, `instance-data`), its own loopback
-  status page (`127.0.0.1:4001`) and the stand-in internet. The port-scan fences scan the 30 host numbers and
-  12 ports the lesson says; they run four requests at a time against the worker's four slots.
-- **The blind lesson's proof** is the collector's log line (the callback goes to its `internet` listener
-  `198.51.100.20:8000`, `/oob/`): read it on the collector's page (`http://127.0.0.1:8091`) or in `~/collector.log`.
+  status page (`127.0.0.1:4001`) and the stand-in internet. The sweeps scan the 30 host numbers and 12 ports the
+  lesson says; they run four requests at a time against the worker's four slots.
+- **The blind lesson's proof** is the collector's callbacks page, opened in the Victim pane (`loot/oob`): the
+  worker's request from `198.51.100.10`, its Authorization header marked.
 - **Reset** before presenting another A10 lesson after `ssrf-gopher-redis` (it can write any Redis key on
-  Vulnerable and Naive). Reset of the customer portal restarts Postgres, mail, Redis, Ops, metadata, partner and
+  Vulnerable and Naive); the lesson's Demo says so in its first line. Reset of the customer portal restarts Postgres, mail, Redis, Ops, metadata, partner and
   the fetch worker.
 - **Nothing here is published:** the worker, Ops, metadata, partner and Redis have no port on your machine;
   only the portal's `http://127.0.0.1:8082` (and the presenter) are reachable from the browser.

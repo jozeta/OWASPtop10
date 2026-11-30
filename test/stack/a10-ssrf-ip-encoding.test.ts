@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { a10Base, a10SignIn, closeTraceCursors, demoFences, inAttacker, postForm, resetA10, standInCount, traceCursor } from "./helpers.ts";
+import { a10Base, a10SignIn, closeTraceCursors, demoFences, postForm, resetA10, standInCount, traceCursor } from "./helpers.ts";
 import type { PageResult } from "./helpers.ts";
 
 // ssrf-ip-encoding: the link preview again, now behind a regex over the link's text. The worker's own
@@ -20,8 +20,7 @@ const THREAD = "http://www.fjallgear.example/forum/winter-boots";
 const KEY = "DEMO-LEDGERLY-API-KEY-NOT-REAL"; // secret-scan:allow
 const INTERNAL_REFUSAL = "We do not preview internal addresses.";
 const ALLOWLIST_REFUSAL = "We show previews for links to www.fjallgear.example and www.ledgerly.example.";
-const MODES = ["vulnerable", "naive", "fixed"] as const;
-type Mode = (typeof MODES)[number];
+type Mode = "vulnerable" | "naive" | "fixed";
 
 beforeEach(resetA10);
 afterEach(closeTraceCursors);
@@ -45,34 +44,9 @@ function assertStatusCard(r: PageResult, label: string): void {
   assert.ok(text.includes(KEY), `${label}: ${text}`);
 }
 
-/** The lesson's attacker fences, per mode: the sign-in, then one fence per link. */
-async function fences(): Promise<Record<Mode, string[]>> {
-  const f = await demoFences(LESSON);
-  assert.equal(f.length, 12, f.join("\n"));
-  const out = { vulnerable: f.slice(0, 2), naive: f.slice(2, 7), fixed: f.slice(7, 12) };
-  for (const mode of MODES) {
-    for (const fence of out[mode]) {
-      assert.ok(fence.includes(`/v/${ID}/${mode}/`), `${mode}: ${fence}`);
-      for (const other of MODES) if (other !== mode) assert.ok(!fence.includes(`/${other}/`) && !fence.includes(`~/${other}.jar`), `${mode}: ${fence}`);
-    }
-    assert.ok(out[mode][0]!.includes(`-c ~/${mode}.jar`), out[mode][0]);
-  }
-  return out;
-}
-
-async function runFences(lines: string[]): Promise<string[]> {
-  const out: string[] = [];
-  for (const line of lines) {
-    const r = await inAttacker([line]);
-    assert.equal(r.code, 0, `${line}\n${r.stdout}${r.stderr}`);
-    out.push(r.stdout.trim());
-  }
-  return out;
-}
-
 test("the lesson's victim fences are Anna's sign-in, then the links the Demo pastes", async () => {
   const v = await demoFences(LESSON, "victim");
-  assert.deepEqual(v, ["anna.berg", "midsommar-pole-7", DIRECT, "anna.berg", "midsommar-pole-7", DIRECT, DECIMAL, HEX, OCTAL, "anna.berg", "midsommar-pole-7", DECIMAL, THREAD]);
+  assert.deepEqual(v, ["anna.berg", "midsommar-pole-7", DIRECT, "anna.berg", "midsommar-pole-7", DIRECT, DECIMAL, "anna.berg", "midsommar-pole-7", DECIMAL, THREAD]);
 });
 
 test("the fetcher image's curl reads decimal, hex and octal as 127.0.0.1 (and the mapped IPv6 form too)", async () => {
@@ -154,19 +128,6 @@ test("fixed: a redirect from an allowed site to the status page in any spelling 
   }
 });
 
-test("the lesson's attacker fences: the key on Vulnerable, the refusal and three bypasses on Naive, the allowlist on Fixed", async () => {
-  const f = await fences();
-  const [vLogin, vKey] = await runFences(f.vulnerable);
-  assert.equal(vLogin, `303 -> http://portal:3000/v/${ID}/vulnerable/messages`);
-  assert.equal(vKey, KEY);
-
-  const [nLogin, nRefused, nDecimal, nHex, nOctal] = await runFences(f.naive);
-  assert.equal(nLogin, `303 -> http://portal:3000/v/${ID}/naive/messages`);
-  assert.equal(nRefused, INTERNAL_REFUSAL);
-  assert.deepEqual([nDecimal, nHex, nOctal], [KEY, KEY, KEY]);
-
-  const [fLogin, fDecimal, fHex, fOctal, fThread] = await runFences(f.fixed);
-  assert.equal(fLogin, `303 -> http://portal:3000/v/${ID}/fixed/messages`);
-  assert.deepEqual([fDecimal, fHex, fOctal], [ALLOWLIST_REFUSAL, ALLOWLIST_REFUSAL, ALLOWLIST_REFUSAL]);
-  assert.equal(fThread, "Which winter boots for Abisko?");
+test("the Demo runs in the Victim pane only: no attacker-terminal fence", async () => {
+  assert.deepEqual(await demoFences(LESSON), []);
 });

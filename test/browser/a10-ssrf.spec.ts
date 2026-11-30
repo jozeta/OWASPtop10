@@ -32,6 +32,8 @@ const OPS_CARD = { selector: ".link-card h2", text: /^Nordvik Ops$/ };
 const FIXED_REFUSAL = { selector: "p.alert", text: /^We show previews for links to www\.fjallgear\.example and www\.ledgerly\.example\.$/ };
 CASES.push(
   previewCase("vulnerable", "console", OPS!, OPS_CARD),
+  // The card's second line is Ops's description: the deploy token is the first thing under the title.
+  previewCase("vulnerable", "token line", OPS!, { selector: ".link-card h2 + p", text: /^Deploy token DEMO-DEPLOY-TOKEN-NOT-REAL · 5 customers · 3 open cases$/ }),
   previewCase("vulnerable", "customers", OPS_CUSTOMERS!, { selector: ".link-card", text: /erik\.lund@nordvik\.example/ }),
   previewCase("naive", "refused", OPS!, { selector: "p.alert", text: /^We do not preview internal addresses\.$/ }),
   previewCase("naive", "trailing dot", OPS_DOT!, OPS_CARD),
@@ -44,7 +46,7 @@ CASES.push(
 // page answers: the role name and the keys in the not-an-image box (Vulnerable, and Naive through
 // instance-data), the refusals, and the saved Ledgerly logo.
 const META = signInOnce(await demoFences("A10/cloud-metadata/logo-import.md", "victim"));
-const [META_USER, META_SECRET, ROLES, CREDS, , META_NAME, , , , LEDGERLY] = META;
+const [META_USER, META_SECRET, ROLES, CREDS, , META_NAME, , LEDGERLY] = META;
 const LOGO_PAGE = { selector: "h1", text: /Company logo/ };
 const logoCase = (mode: "vulnerable" | "naive" | "fixed", name: string, logo: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
   variant: "ssrf-cloud-metadata",
@@ -73,7 +75,9 @@ CASES.push(
 // the status and address (or curl's error) on Vulnerable, one failure text on Naive, the one refusal on
 // Fixed, and the delivery to the registered Ledgerly hook.
 const SCAN = signInOnce(await demoFences("A10/port-scanning/webhook-test.md", "victim"));
-const [SCAN_USER, SCAN_SECRET, SCAN_OPS, SCAN_CLOSED, , SCAN_REDIS, , , , SCAN_HOOK] = SCAN;
+const [SCAN_USER, SCAN_SECRET, SCAN_OPS, SCAN_CLOSED, , SCAN_REDIS] = SCAN;
+// The registered hook is no longer in the lesson (Fixed shows its one refusal); the page still delivers to it.
+const SCAN_HOOK = "http://hooks.ledgerly.example/nordvik";
 const WEBHOOK_PAGE = { selector: "h1", text: /Send a test event/ };
 const scanCase = (mode: "vulnerable" | "naive" | "fixed", name: string, endpoint: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
   variant: "ssrf-port-scan",
@@ -99,7 +103,9 @@ CASES.push(
 // ssrf-blind-callback: Anna signs in and imports the lesson's link on Import invoice; the real page answers
 // "Thanks" on Vulnerable and on Naive's user@host link, and the refusals on Naive's plain link and on Fixed.
 const BLIND = signInOnce(await demoFences("A10/blind-ssrf/invoice-import.md", "victim"));
-const [BLIND_USER, BLIND_SECRET, BLIND_VULN, BLIND_NAIVE, BLIND_NAIVE_AT, BLIND_FIXED, BLIND_FIXED_AT, BLIND_LEDGERLY] = BLIND;
+const [BLIND_USER, BLIND_SECRET, BLIND_VULN, BLIND_NAIVE, BLIND_NAIVE_AT, BLIND_FIXED_AT, BLIND_LEDGERLY] = BLIND;
+// Fixed's plain link is no longer in the lesson (it shows the @ link); the page still refuses it.
+const BLIND_FIXED = "http://198.51.100.20:8000/oob/fixed/NV-2026-0042.pdf";
 const IMPORT_PAGE = { selector: "h1", text: /Import a supplier invoice/ };
 const importCase = (mode: "vulnerable" | "naive" | "fixed", name: string, source: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
   variant: "ssrf-blind-callback",
@@ -123,11 +129,33 @@ CASES.push(
   importCase("fixed", "ledgerly", BLIND_LEDGERLY!, THANKS),
 );
 
+// The proof of the blind lesson: the lesson's attacker-web `loot/oob` (the n-th in page order is mode n's) opens
+// the collector's callbacks page in the Victim pane, with the worker's row and the key marked; Fixed's is empty.
+const CALLBACKS = (mode: "vulnerable" | "naive" | "fixed") => ({ selector: "h1", text: new RegExp(`^Callbacks · ${mode}$`) });
+const KEY_ROW = { selector: "tbody tr:first-child mark", text: /^Bearer DEMO-LEDGERLY-API-KEY-NOT-REAL$/ }; // secret-scan:allow
+const callbacksCase = (mode: "vulnerable" | "naive" | "fixed", n: number, source: string, page: { selector: string; text: RegExp }): TerminalCase => ({
+  ...importCase(mode, "callbacks page", source, mode === "fixed" ? FIXED_IMPORT_REFUSAL : THANKS),
+  steps: [
+    ...importCase(mode, "", source, mode === "fixed" ? FIXED_IMPORT_REFUSAL : THANKS).steps,
+    { openAttacker: n, shows: CALLBACKS(mode) },
+    { shows: page },
+  ],
+  landing: page,
+});
+CASES.push(
+  callbacksCase("vulnerable", 0, BLIND_VULN!, KEY_ROW),
+  callbacksCase("naive", 1, BLIND_NAIVE_AT!, KEY_ROW),
+  callbacksCase("fixed", 2, BLIND_FIXED_AT!, { selector: "body", text: /No callbacks for fixed yet\./ }),
+);
+
 // ssrf-ip-encoding: Anna signs in and pastes the lesson's link into a message; the card shows the worker's
 // own status page (its name and the Ledgerly key) on Vulnerable and, through the decimal address, on Naive;
 // Naive refuses the dotted address and Fixed refuses the decimal one.
 const ENC = signInOnce(await demoFences("A10/filter-bypass/ip-encoding.md", "victim"));
-const [ENC_USER, ENC_SECRET, ENC_DIRECT, ENC_NAIVE_DIRECT, ENC_DECIMAL, ENC_HEX, ENC_OCTAL, ENC_FIXED_DECIMAL, ENC_THREAD] = ENC;
+const [ENC_USER, ENC_SECRET, ENC_DIRECT, ENC_NAIVE_DIRECT, ENC_DECIMAL, ENC_FIXED_DECIMAL, ENC_THREAD] = ENC;
+// Hex and octal are one line of prose in the lesson now; the page still shows the status card for both.
+const ENC_HEX = "http://0x7f000001:4001/internal/status";
+const ENC_OCTAL = "http://0177.0.0.1:4001/internal/status";
 const encodingCase = (mode: "vulnerable" | "naive" | "fixed", name: string, link: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
   variant: "ssrf-ip-encoding",
   target: "portal",
@@ -141,7 +169,7 @@ const encodingCase = (mode: "vulnerable" | "naive" | "fixed", name: string, link
 });
 const STATUS_CARD = { selector: ".link-card p.small", text: /^Nordvik fetch worker/ };
 CASES.push(
-  encodingCase("vulnerable", "status page", ENC_DIRECT!, STATUS_CARD),
+  { ...encodingCase("vulnerable", "status page", ENC_DIRECT!, STATUS_CARD), trace: [/^fetch worker → 127\.0\.0\.1:4001 \(the worker itself\): curl GET http:\/\/127\.0\.0\.1:4001\/internal\/status → 200/] },
   encodingCase("naive", "refused", ENC_NAIVE_DIRECT!, { selector: "p.alert", text: /^We do not preview internal addresses\.$/ }),
   encodingCase("naive", "decimal", ENC_DECIMAL!, STATUS_CARD),
   encodingCase("naive", "hex", ENC_HEX!, STATUS_CARD),
@@ -170,8 +198,8 @@ const KEYS_CARD = { selector: ".link-card p.small", text: /DEMO-ACCESS-KEY-NOT-R
 CASES.push(
   redirectCase("vulnerable", "keys", REDIR_VULN!, KEYS_CARD),
   redirectCase("naive", "direct", REDIR_NAIVE_DIRECT!, { selector: "p.alert", text: /^That address is not on the public internet\.$/ }),
-  redirectCase("naive", "through the redirect", REDIR_NAIVE_OUT!, KEYS_CARD),
-  redirectCase("fixed", "through the redirect", REDIR_FIXED_OUT!, { selector: "p.alert", text: /^That link redirects to an address we do not preview\.$/ }),
+  { ...redirectCase("naive", "through the redirect", REDIR_NAIVE_OUT!, KEYS_CARD), trace: [/ → 1 redirect → http:\/\/169\.254\.169\.254\/latest\/meta-data\/iam\/security-credentials\/nordvik-fetch-worker → 200 /] },
+  { ...redirectCase("fixed", "through the redirect", REDIR_FIXED_OUT!, { selector: "p.alert", text: /^That link redirects to an address we do not preview\.$/ }), trace: [/^fixed: hop 2 Location http:\/\/169\.254\.169\.254\/latest\/meta-data\/iam\/security-credentials\/nordvik-fetch-worker → refused/] },
   redirectCase("fixed", "allowed hop", REDIR_FIXED_LEDGERLY!, { selector: ".link-card h2", text: /^Ledgerly/ }),
 );
 
@@ -179,7 +207,9 @@ CASES.push(
 // worker's account list or environment (Vulnerable, and Naive through "#.png"), the extension refusal,
 // the allowlist refusal and the saved Fjallgear logo.
 const FILE = signInOnce(await demoFences("A10/local-files/file-scheme.md", "victim"));
-const [FILE_USER, FILE_SECRET, FILE_PASSWD, FILE_ENVIRON, , FILE_ENVIRON_PNG, , , FILE_UPPER, FILE_LOGO] = FILE;
+const [FILE_USER, FILE_SECRET, FILE_PASSWD, FILE_ENVIRON, , FILE_ENVIRON_PNG, , FILE_LOGO] = FILE;
+// The upper-case scheme is prose in the lesson now; the page still refuses it.
+const FILE_UPPER = "FILE:///etc/passwd";
 const fileCase = (mode: "vulnerable" | "naive" | "fixed", name: string, logo: string, shows: { selector: string; text: RegExp }): TerminalCase => ({
   variant: "ssrf-file-read",
   target: "portal",
@@ -204,7 +234,10 @@ CASES.push(
 // ssrf-gopher-redis: Anna signs in and sends the lesson's gopher:// endpoints as test events; the real page
 // shows Redis's reply, and the portal's own sign-in page then shows (or, on Fixed, does not get) the notice.
 const GOPHER = signInOnce(await demoFences("A10/protocol-smuggling/gopher-redis.md", "victim"));
-const [GOPHER_USER, GOPHER_SECRET, GOPHER_SCAN, GOPHER_GET, GOPHER_SET, GOPHER_NAIVE_GET, GOPHER_NAIVE_UPPER, GOPHER_NAIVE_SET, , GOPHER_FIXED_SET, GOPHER_HOOK] = GOPHER;
+const [GOPHER_USER, GOPHER_SECRET, GOPHER_GET, GOPHER_SET, GOPHER_NAIVE_GET, GOPHER_NAIVE_UPPER, GOPHER_NAIVE_SET, GOPHER_FIXED_SET] = GOPHER;
+// SCAN and the registered hook left the lesson's live path (SCAN is named in prose); the page still answers both.
+const GOPHER_SCAN = "gopher://cache.nordvik.internal:6379/_SCAN%200%20COUNT%20100%0D%0AQUIT%0D%0A";
+const GOPHER_HOOK = "http://hooks.ledgerly.example/nordvik";
 const GOPHER_MARKUP = "gopher://cache.nordvik.internal:6379/_SET%20notice%3Assrf-gopher-redis%2Fvulnerable%20%22%3Cb%3Ebold%3C%2Fb%3E%22%0D%0AQUIT%0D%0A";
 const gopherCase = (mode: "vulnerable" | "naive" | "fixed", name: string, endpoint: string, shows: { selector: string; text: RegExp }, then?: { selector: string; text: RegExp }): TerminalCase => ({
   variant: "ssrf-gopher-redis",
@@ -232,6 +265,8 @@ CASES.push(
   gopherCase("naive", "notice", GOPHER_NAIVE_SET!, OTHER_PROTOCOL, SERVICE_NOTICE),
   gopherCase("fixed", "refused", GOPHER_GET!, GOPHER_REFUSED),
   gopherCase("fixed", "capitals", GOPHER_FIXED_SET!, GOPHER_REFUSED),
+  // The lesson ends Fixed on the plain sign-in page: no service notice.
+  { ...gopherCase("fixed", "plain sign-in page", GOPHER_FIXED_SET!, GOPHER_REFUSED, { selector: "h1", text: /^Sign in to the customer portal$/ }), absent: ["aside.service-notice"] },
   gopherCase("fixed", "registered hook", GOPHER_HOOK!, { selector: "p.notice", text: /^Test event delivered \(HTTP 200\)\.$/ }),
 );
 
@@ -258,6 +293,9 @@ const SHOWN_IN_SNIPPET: Record<string, string> = {
 };
 
 /** Cases whose saved logo must be on the page as an image that loaded (the `img` points at account/logo/image). */
+/** Cases whose not-an-image box shows its whole text with no scrollbar (the credentials JSON, all of it). */
+const WHOLE_BOX = new Set(["ssrf-cloud-metadata/vulnerable/credentials", "ssrf-cloud-metadata/naive/instance-data"]);
+
 const SAVED_LOGO = new Set(["ssrf-cloud-metadata/fixed/ledgerly logo", "ssrf-file-read/fixed/fjallgear logo"]);
 
 // Stored logos, notices and the partner's logs are per mode (R11), but never rely on test order.
@@ -285,6 +323,15 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
         }, boxed);
         expect(visible, `${boxed} is visible inside the not-an-image box`).toBe(true);
       }
+      if (WHOLE_BOX.has(`${c.variant}/${c.mode}/${c.name}`)) {
+        // The split pane is about 240 px tall at 1280×800, so the box gives what is left there; with the Victim
+        // pane alone (as on the guided stage) it has room for its twelve lines, and the JSON shows whole.
+        await page.getByRole("button", { name: "Victim only" }).click();
+        const box = page.frameLocator("iframe[data-victim]").locator(".alert pre.body.tall");
+        await expect(box).toContainText("DEMO-SESSION-TOKEN-NOT-REAL"); // secret-scan:allow
+        await expect.poll(() => box.evaluate((pre) => pre.scrollHeight - pre.clientHeight), { message: "the whole credentials JSON shows, no scrollbar" }).toBeLessThanOrEqual(0);
+        expect(await page.frameLocator("iframe[data-victim]").locator("html").evaluate((el) => el.scrollHeight - el.clientHeight), "the page fits").toBeLessThanOrEqual(0);
+      }
       if (SAVED_LOGO.has(`${c.variant}/${c.mode}/${c.name}`)) {
         const logo = page.frameLocator("iframe[data-victim]").locator("img.logo");
         await expect(logo).toHaveAttribute("src", /\/account\/logo\/image$/);
@@ -309,6 +356,24 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
       }
     });
   }
+}
+
+const A10_IDS = ["ssrf-link-preview", "ssrf-cloud-metadata", "ssrf-port-scan", "ssrf-blind-callback", "ssrf-ip-encoding", "ssrf-redirect", "ssrf-file-read", "ssrf-gopher-redis"];
+for (const id of A10_IDS) {
+  test(`${id}: What opens with its network diagram, at most 416 px tall in projector mode, with the prose after it on an 800 px screen`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("owasptop10.projector", "1"));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/v/${id}?step=1`);
+    const img = page.locator(`img.lesson-diagram[src="/img/diagrams/a10-${id}.svg"]`);
+    await expect(img).toHaveCount(1);
+    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth), { message: "the diagram loads" }).toBeGreaterThan(0);
+    expect((await img.getAttribute("alt"))?.length ?? 0, "real alt text").toBeGreaterThan(60);
+    const box = (await img.boundingBox())!;
+    expect(box.height, "at most 52vh").toBeLessThanOrEqual(416.5);
+    const prose = img.locator("xpath=following::p[1]");
+    const p = (await prose.boundingBox())!;
+    expect(p.y, "the first paragraph after the diagram starts on screen").toBeLessThan(800);
+  });
 }
 
 test("the A10 case table is valid", () => {

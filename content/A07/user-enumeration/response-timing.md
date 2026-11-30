@@ -16,6 +16,14 @@ guide-2-submit: default
 guide-3-field: customer
 guide-4-field: secret
 guide-4-submit: default
+guide-1-why: A stranger's name in the sign-in, with a wrong password.
+guide-2-why: "Invalid username or password."
+guide-3-why: A customer's name, Erik's, with the same wrong password.
+guide-4-why: The same message, the same page. The browser shows nothing more, but the attacker has a clock.
+guide-5-why: curl prints how long each answer took: about 0.21 s for erik.lund, 0.002 s for nils.ek. A real customer's failure waits 200 ms; an unknown name answers at once.
+guide-6-why: Naive makes an unknown name wait a random 0 to 200 ms. One request no longer tells: nils.ek answers sometimes fast, sometimes slow.
+guide-7-why: But a customer always waits the full 200 ms, a stranger 100 on average. The mean of ten, as a bar: the customers' bars are twice as long.
+guide-8-why: Fixed makes every failure wait the same 200 ms, after the same bcrypt work. Four bars of the same length.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#authentication-and-error-messages
 source: portal/src/variants/user-enum-timing
 ---
@@ -80,23 +88,19 @@ the customer's side has not changed. Every failure for a real account still cost
 200 ms, while the stranger's wait averages 100 ms. Ask ten times per name and take the mean:
 
 ```attacker-terminal
-for u in erik.lund nils.ek sofia.nyman olle.berg; do for i in $(seq 10); do curl -s -o /dev/null -w '%{time_total}\n' -X POST http://portal:3000/v/user-enum-timing/naive/login -d customer=$u -d secret=wrong-guess; done | python3 -c "import sys,statistics as s; print('$u', round(s.mean(float(x) for x in sys.stdin)*1000), 'ms')"; done
+for u in erik.lund nils.ek sofia.nyman olle.berg; do for i in $(seq 10); do curl -s -o /dev/null -w '%{time_total}\n' -X POST http://portal:3000/v/user-enum-timing/naive/login -d customer=$u -d secret=wrong-guess; done | python3 -c "import sys,statistics as s; m=round(s.mean(float(x) for x in sys.stdin)*1000); print('%-12s %4d ms %s' % ('$u', m, '#' * (m // 10)))"; done
 ```
 
-`erik.lund` and `sofia.nyman` come out above 200 ms; `nils.ek` and `olle.berg` around 100. Ten
-requests per name, and the list sorts as cleanly as before.
+`erik.lund` and `sofia.nyman` come out above 200 ms, with bars twice as long as those of `nils.ek` and
+`olle.berg`, around 100. Ten requests per name, and the list sorts as cleanly as before.
 
-**3. Fixed.** Switch to *Fixed* (press `3`) and run both:
+**3. Fixed.** Switch to *Fixed* (press `3`) and take the mean of ten again:
 
 ```attacker-terminal
-for u in erik.lund nils.ek; do curl -s -o /dev/null -w "$u %{time_total}\n" -X POST http://portal:3000/v/user-enum-timing/fixed/login -d customer=$u -d secret=wrong-guess; done
+for u in erik.lund nils.ek sofia.nyman olle.berg; do for i in $(seq 10); do curl -s -o /dev/null -w '%{time_total}\n' -X POST http://portal:3000/v/user-enum-timing/fixed/login -d customer=$u -d secret=wrong-guess; done | python3 -c "import sys,statistics as s; m=round(s.mean(float(x) for x in sys.stdin)*1000); print('%-12s %4d ms %s' % ('$u', m, '#' * (m // 10)))"; done
 ```
 
-```attacker-terminal
-for u in erik.lund nils.ek sofia.nyman olle.berg; do for i in $(seq 10); do curl -s -o /dev/null -w '%{time_total}\n' -X POST http://portal:3000/v/user-enum-timing/fixed/login -d customer=$u -d secret=wrong-guess; done | python3 -c "import sys,statistics as s; print('$u', round(s.mean(float(x) for x in sys.stdin)*1000), 'ms')"; done
-```
-
-Every name takes the same time, a little over 200 ms, single request or mean of ten. The trace shows
+Four bars of the same length: every name takes the same time, a little over 200 ms. The trace shows
 `failure delay: 200 ms` for the known customer and the unknown name alike. The right password still
 signs in at once: only a failure waits.
 

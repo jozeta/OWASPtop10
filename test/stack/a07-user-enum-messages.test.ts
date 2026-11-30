@@ -53,8 +53,11 @@ type Fences = Record<"loginVulnerable" | "loginNaive" | "resetNaive" | "loginFix
 /** The lesson's attacker fences, in order, each checked to aim at its own mode and form. */
 async function fences(): Promise<Fences> {
   const f = await demoFences(LESSON);
-  assert.equal(f.length, 7, f.join("\n"));
-  const [loginVulnerable, loginNaive, resetNaive, loginFixed, resetFixed, loginFixedAll, resetFixedAll] = f as [string, string, string, string, string, string, string];
+  assert.equal(f.length, 5, f.join("\n"));
+  const [loginVulnerable, loginNaive, resetNaive, loginFixedAll, resetFixedAll] = f as [string, string, string, string, string];
+  // Fixed's runs with the old texts are no fences any more (they prove nothing on screen); the test still runs them.
+  const loginFixed = loginNaive.replace(`/v/${ID}/naive/`, `/v/${ID}/fixed/`);
+  const resetFixed = resetNaive.replace(`/v/${ID}/naive/`, `/v/${ID}/fixed/`);
   assert.equal(
     loginFixedAll,
     `ffuf -s -w /opt/wordlists/a07-customers.txt -u http://portal:3000/v/${ID}/fixed/login -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'customer=FUZZ&secret=x' -mr 'Invalid username or password' | wc -l`,

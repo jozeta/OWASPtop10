@@ -20,6 +20,18 @@ guide-8-field: address
 guide-8-submit: default
 guide-9-field: address
 guide-9-submit: default
+guide-1-why: A stranger's name in the sign-in, with any password.
+guide-2-why: "No customer with that username." The portal says the name is not a customer.
+guide-3-why: Now a customer's name, Erik's.
+guide-4-why: "Wrong password for that customer." A different message: the name is a customer. Two messages are a yes/no answer.
+guide-5-why: ffuf posts 30 likely names with the password `x` and keeps the answers with the second message: every one of the five accounts, none of the 25 strangers.
+guide-6-why: Naive gives the sign-in one message for both cases. The same ffuf finds nothing.
+guide-7-why: But "Forgot your password?" also knows who is a customer.
+guide-8-why: A stranger's address: "No customer uses nils.ek@nordvik.example."
+guide-9-why: A customer's address: "We have sent a 6-digit code to erik.lund@nordvik.example." The reset form tells them apart.
+guide-10-why: ffuf asks the reset form about the same 30 names as addresses: the same five customers, and each of them is mailed a real code.
+guide-11-why: Fixed answers every name with "Invalid username or password.". Matching that text and counting: `30`, every name the same.
+guide-12-why: The reset form says "If … is registered, we have sent a 6-digit code to it." to everyone: `30` again. Apart from the address typed, the answers are the same bytes.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#authentication-and-error-messages
 source: portal/src/variants/user-enum-messages
 ---
@@ -109,22 +121,15 @@ The same five customers, as addresses. Each of them was also sent a real reset c
 `mail to erik.lund@nordvik.example: Your Nordvik reset code`.
 
 **3. Fixed.** Reset the customer portal first (the naive run filled five mailboxes with codes), then
-switch to *Fixed* (press `3`). Run both:
-
-```attacker-terminal
-ffuf -s -w /opt/wordlists/a07-customers.txt -u http://portal:3000/v/user-enum-messages/fixed/login -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'customer=FUZZ&secret=x' -mr 'Wrong password for that customer'
-```
-
-```attacker-terminal
-ffuf -s -w /opt/wordlists/a07-emails.txt -u http://portal:3000/v/user-enum-messages/fixed/reset -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'address=FUZZ' -mr 'We have sent a 6-digit code'
-```
-
-Neither prints a name. That alone proves little: a matcher for text the page never shows finds
-nothing anywhere. So match what Fixed does say, and count the hits:
+switch to *Fixed* (press `3`). A matcher for the old texts would find nothing, but that proves little:
+a matcher for text the page never shows finds nothing anywhere. So match what Fixed does say, and
+count the hits, for the sign-in:
 
 ```attacker-terminal
 ffuf -s -w /opt/wordlists/a07-customers.txt -u http://portal:3000/v/user-enum-messages/fixed/login -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'customer=FUZZ&secret=x' -mr 'Invalid username or password' | wc -l
 ```
+
+and for the reset form:
 
 ```attacker-terminal
 ffuf -s -w /opt/wordlists/a07-emails.txt -u http://portal:3000/v/user-enum-messages/fixed/reset -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'address=FUZZ' -mr 'sent a 6-digit code' | wc -l

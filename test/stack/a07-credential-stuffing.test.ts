@@ -32,25 +32,25 @@ async function resetPortal(): Promise<void> {
   assert.equal(res.status, 200, await res.text());
 }
 
-type Fences = Record<"head" | "hydraVulnerable" | "sofiaVulnerable" | "hydraNaive" | "loopNaive" | "hydraFixed" | "loopFixed", string>;
+type Fences = Record<"head" | "hydraVulnerable" | "hydraNaive" | "cat" | "stuffNaive" | "hydraFixed" | "stuffFixed", string>;
 
 /** The lesson's attacker fences, in order, each checked to aim at its own mode. */
 async function fences(): Promise<Fences> {
   const f = await demoFences(LESSON);
-  assert.equal(f.length, 7, f.join("\n"));
-  const [head, hydraVulnerable, sofiaVulnerable, hydraNaive, loopNaive, hydraFixed, loopFixed] = f as [string, string, string, string, string, string, string];
+  assert.equal(f.length, 6, f.join("\n"));
+  const [head, hydraVulnerable, hydraNaive, cat, stuffNaive, stuffFixed] = f as [string, string, string, string, string, string];
   assert.equal(head, "head -n 5 /opt/wordlists/fjallgear-leak.txt");
+  assert.equal(cat, "cat /opt/tools/stuff-portal.py");
+  // Fixed's hydra run is no fence any more (the script covers the token and the screen); the test still runs it.
+  const hydraFixed = hydraVulnerable.replace(`/v/${ID}/vulnerable/`, `/v/${ID}/fixed/`);
   for (const [fence, mode] of [[hydraVulnerable, "vulnerable"], [hydraNaive, "naive"], [hydraFixed, "fixed"]] as const) {
     assert.ok(fence.startsWith("hydra -I -t 4 -C /opt/wordlists/fjallgear-leak.txt portal -s 3000 http-post-form "), fence);
     assert.ok(fence.endsWith(`'/v/${ID}/${mode}/login:customer=^USER^&secret=^PASS^:S=Location'`), fence);
   }
-  for (const [fence, mode] of [[loopNaive, "naive"], [loopFixed, "fixed"]] as const) {
-    assert.ok(fence.startsWith("while IFS=: read -r u p; do "), fence);
-    assert.ok(fence.includes(`~/${mode}.jar`) && fence.includes(`/v/${ID}/${mode}/login`), fence);
-    assert.ok(!fence.includes(mode === "naive" ? "/fixed/" : "/naive/"), fence);
+  for (const [fence, mode] of [[stuffNaive, "naive"], [stuffFixed, "fixed"]] as const) {
+    assert.equal(fence, `/opt/tools/stuff-portal.py ${ID}/${mode} /opt/wordlists/fjallgear-leak.txt`);
   }
-  assert.ok(sofiaVulnerable.includes(`/v/${ID}/vulnerable/`) && sofiaVulnerable.includes("~/vulnerable.jar"), sofiaVulnerable);
-  return { head, hydraVulnerable, sofiaVulnerable, hydraNaive, loopNaive, hydraFixed, loopFixed };
+  return { head, hydraVulnerable, hydraNaive, cat, stuffNaive, hydraFixed, stuffFixed };
 }
 
 /** The naive mode's sign-in form, loaded, and the token it carries. */
@@ -76,7 +76,7 @@ test("every mode: the sign-in page, and only Naive's form has a token", async ()
 });
 
 test("vulnerable: hydra finds the two reused passwords", async () => {
-  const { head, hydraVulnerable, sofiaVulnerable } = await fences();
+  const { head, hydraVulnerable } = await fences();
   const first = await inAttacker([head]);
   assert.equal(first.stdout.split("\n").filter(Boolean).length, 5, first.stdout);
   const trace = await traceCursor(ID, "portal", "vulnerable");
@@ -87,9 +87,9 @@ test("vulnerable: hydra finds the two reused passwords", async () => {
   assert.match(r.stdout, /login: sofia\.nyman\s+password: cloudberry-jam-3/);
   assert.match(r.stdout, /login: lars\.holm\s+password: northern-lights-9/);
   await trace.next((e) => e["mode"] === "vulnerable" && e["detail"] === "new session for sofia.nyman");
-  const sofia = await inAttacker([sofiaVulnerable]);
-  assert.equal(sofia.code, 0, sofia.stdout + sofia.stderr);
-  assert.equal(sofia.stdout.trim(), "Welcome back, sofia.nyman");
+  // The lesson's Victim sign-in, over HTTP: Sofia's leaked pair opens her invoices.
+  const cookie = await portalSignIn(portalBase(ID, "vulnerable"), SOFIA.user, SOFIA.secret);
+  assert.match((await getPage(`${portalBase(ID, "vulnerable")}/invoices`, cookie)).text, /<h1>Welcome back, sofia\.nyman<\/h1>/);
 });
 
 test("naive: a post without a fresh form token is refused, and the refusal carries no token", async () => {
@@ -117,11 +117,14 @@ test("naive: a post without a fresh form token is refused, and the refusal carri
 });
 
 test("naive: loading the form before each post passes", async () => {
-  const { loopNaive } = await fences();
+  const { cat, stuffNaive } = await fences();
+  const shown = await inAttacker([cat]);
+  assert.equal(shown.code, 0, shown.stderr);
+  assert.ok(shown.stdout.trimEnd().split("\n").length <= 15 && shown.stdout.includes('name="form_token"'), "the script fits the screen and takes the token from the form");
   const trace = await traceCursor(ID, "portal", "naive");
-  const r = await inAttacker([loopNaive], 120_000);
+  const r = await inAttacker([stuffNaive], 120_000);
   assert.equal(r.code, 0, r.stdout + r.stderr);
-  assert.deepEqual(r.stdout.trim().split("\n"), ["303 sofia.nyman", "303 lars.holm"]);
+  assert.deepEqual(r.stdout.trim().split("\n"), ["sofia.nyman: 303 -> invoices", "lars.holm: 303 -> invoices", "2 hits"]);
   await trace.next((e) => e["mode"] === "naive" && e["detail"] === "new session for lars.holm");
   // The same from the host: load the form, post its token with the leaked pair, and Sofia's invoices open.
   const token = await formToken();
@@ -155,19 +158,22 @@ test("fixed: a breached password is answered like a wrong one, gets no session, 
 
 test("fixed: hydra and the loop find nothing, and each breached customer gets one notice, not one per attempt", { timeout: 300_000 }, async () => {
   await resetPortal();
-  const { hydraFixed, loopFixed } = await fences();
+  const { hydraFixed, stuffFixed } = await fences();
   const trace = await traceCursor(ID, "portal", "fixed");
   const h = await inAttacker([hydraFixed], 120_000);
   assert.equal(h.code, 0, h.stdout + h.stderr);
   assert.deepEqual(loginLines(h.stdout), [], h.stdout);
   assert.match(h.stdout, /0 valid password/, h.stdout);
   await trace.next((e) => e["mode"] === "fixed" && e["detail"] === `mail to ${LARS.email}: ${NOTICE}`);
-  const loop = await inAttacker([loopFixed], 120_000);
-  assert.equal(loop.stdout.trim(), "", "no 303");
-  assert.equal(loop.code, 1, "grep found no 303 line");
+  const loop = await inAttacker([stuffFixed], 120_000);
+  assert.equal(loop.code, 0, loop.stdout + loop.stderr);
+  assert.equal(loop.stdout.trim(), "no match", "no 303");
   for (let i = 0; i < 3; i++) await postForm(login("fixed"), { customer: SOFIA.user, secret: SOFIA.secret });
   // Sofia was screened five times (hydra, the loop, three posts) and Lars twice: one mail each.
   await new Promise((r) => setTimeout(r, 1500));
+  // The lesson ends in Sofia's mailbox in the Victim pane: its fences name her address and her mailbox password.
+  assert.deepEqual(await demoFences(LESSON, "victim-mail"), [SOFIA.email]);
+  assert.equal((await demoFences(LESSON, "victim")).at(-1), A07_MAILBOXES[SOFIA.email]);
   assert.equal(await notices(SOFIA, NOTICE), 1);
   assert.equal(await notices(LARS, NOTICE), 1);
 });

@@ -66,14 +66,14 @@ async function strangers(): Promise<string[]> {
 const loop = (mode: string) =>
   `for u in erik.lund nils.ek; do curl -s -o /dev/null -w "$u %{time_total}\\n" -X POST http://portal:3000/v/${ID}/${mode}/login -d customer=$u -d secret=wrong-guess; done`;
 const average = (mode: string) =>
-  `for u in erik.lund nils.ek sofia.nyman olle.berg; do for i in $(seq 10); do curl -s -o /dev/null -w '%{time_total}\\n' -X POST http://portal:3000/v/${ID}/${mode}/login -d customer=$u -d secret=wrong-guess; done | python3 -c "import sys,statistics as s; print('$u', round(s.mean(float(x) for x in sys.stdin)*1000), 'ms')"; done`;
+  `for u in erik.lund nils.ek sofia.nyman olle.berg; do for i in $(seq 10); do curl -s -o /dev/null -w '%{time_total}\\n' -X POST http://portal:3000/v/${ID}/${mode}/login -d customer=$u -d secret=wrong-guess; done | python3 -c "import sys,statistics as s; m=round(s.mean(float(x) for x in sys.stdin)*1000); print('%-12s %4d ms %s' % ('$u', m, '#' * (m // 10)))"; done`;
 
 beforeEach(resetA07Portal);
 afterEach(() => closeTraceCursors());
 
 test("the lesson's fences: the two usernames and the password in the Victim pane, the brief's curl loops", async () => {
   assert.deepEqual(await demoFences(LESSON, "victim"), ["nils.ek", "wrong-guess", "erik.lund", "wrong-guess"]);
-  assert.deepEqual(await demoFences(LESSON), [loop("vulnerable"), loop("naive"), average("naive"), loop("fixed"), average("fixed")]);
+  assert.deepEqual(await demoFences(LESSON), [loop("vulnerable"), loop("naive"), average("naive"), average("fixed")]);
 });
 
 test("vulnerable: a customer's wrong password is 150 ms slower than an unknown name", { timeout: 120_000 }, async () => {
@@ -144,12 +144,14 @@ test("fixed: a customer and an unknown name take the same time", { timeout: 180_
   assert.equal(admin.location, "admin");
 });
 
-test("the lesson's averaging fence prints a mean per name", { timeout: 180_000 }, async () => {
+test("the lesson's averaging fence prints a mean and a bar of one # per 10 ms per name", { timeout: 180_000 }, async () => {
   const f = await demoFences(LESSON);
-  for (const fence of [f[2]!, f[4]!]) {
+  for (const fence of [f[2]!, f[3]!]) {
     const r = await inAttacker([fence], 120_000);
     console.log(r.stdout.trim());
     assert.equal(r.code, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /^erik\.lund \d+ ms\nnils\.ek \d+ ms\nsofia\.nyman \d+ ms\nolle\.berg \d+ ms\n$/);
+    const rows = r.stdout.trimEnd().split("\n").map((l) => /^(\S+) +(\d+) ms (#*)$/.exec(l));
+    assert.deepEqual(rows.map((m) => m?.[1]), ["erik.lund", "nils.ek", "sofia.nyman", "olle.berg"], r.stdout);
+    for (const m of rows) assert.equal(m![3]!.length, Math.floor(Number(m![2]) / 10), m![0]);
   }
 });

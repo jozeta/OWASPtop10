@@ -4,7 +4,8 @@ import { ORIGINS, clearIntranetTmp, demoFences, inAttacker, portalSql, postForm,
 import { play } from "./victim-cases.ts";
 import type { Shows, Step, TerminalCase } from "./victim-cases.ts";
 
-// brute-force-hydra: hydra (or ffuf) first, then Linnea's sign-in in the Victim pane with the lesson's two fences.
+// brute-force-hydra: hydra (or ffuf) first, then Linnea's sign-in in the Victim pane with the lesson's two fences
+// (Fixed repeats them after ffuf, and lands on the locked page).
 const HYDRA = await demoFences("A07/brute-force/hydra.md");
 const [HYDRA_STAFF, HYDRA_SECRET] = await demoFences("A07/brute-force/hydra.md", "victim");
 const linneaSignsIn = (shows: Shows): Step[] => [{ fill: { staff: HYDRA_STAFF!, secret: HYDRA_SECRET! }, submit: "button[type=submit]", shows }];
@@ -13,9 +14,12 @@ const LOCKED = { selector: "p.alert", text: /locked for 15 minutes/ };
 /** A wrong guess first, so the page with its message is checked to fit too. */
 const WRONG: Step = { fill: { staff: HYDRA_STAFF!, secret: "not-her-password" }, submit: "button[type=submit]", shows: { selector: "p.alert", text: /Wrong staff ID or password/ } };
 
-// credential-stuffing: the leaked list replayed from the attacker box, then Sofia's sign-in in the Victim pane.
+// credential-stuffing: the leaked list replayed from the attacker box, then Sofia's sign-in in the Victim pane. In
+// Fixed nobody gets in; the lesson ends in Sofia's Fjordpost mailbox (its victim-mail fence) on the breach notice.
 const STUFFING = await demoFences("A07/credential-stuffing/leaked-list.md");
-const [STUFFING_USER, STUFFING_SECRET] = await demoFences("A07/credential-stuffing/leaked-list.md", "victim");
+const [STUFFING_USER, STUFFING_SECRET, SOFIA_MAIL_SECRET] = await demoFences("A07/credential-stuffing/leaked-list.md", "victim");
+const MAIL_SIGN_IN = { selector: "h1", text: /Sign in to your mailbox/ };
+const BREACH_NOTICE = { selector: "body", text: /Your Nordvik password was found in a data breach/ };
 const sofiaSignsIn = (shows: Shows): Step[] => [{ fill: { customer: STUFFING_USER!, secret: STUFFING_SECRET! }, submit: "button[type=submit]", shows }];
 const SOFIA_IN = { selector: "h1", text: /Welcome back, sofia\.nyman/ };
 /** Fixed answers a breached password exactly like a wrong one. */
@@ -51,29 +55,43 @@ const [TIMING_STRANGER, TIMING_SECRET, TIMING_CUSTOMER] = await demoFences("A07/
 const timingSignIn = (customer: string): Step => ({ fill: { customer, secret: TIMING_SECRET! }, submit: "button[type=submit]", shows: ONE_MESSAGE });
 const timingCase = (mode: "vulnerable" | "naive" | "fixed"): TerminalCase => ({ variant: "user-enum-timing", target: "portal", mode, steps: [timingSignIn(TIMING_STRANGER!), timingSignIn(TIMING_CUSTOMER!)], landing: ONE_MESSAGE });
 
-// session-fixation: the attacker's link (an attacker-web fence) in the Victim pane tosses the cookie and
-// lands on the intranet's sign-in; the presenter signs in as Henrik; then the lesson's replay from the
-// attacker box. Where the replay is refused, grep finds nothing and exits 1.
+// session-fixation: the Victim pane is the attacker's browser. The attacker's link (an attacker-web fence) tosses
+// the chosen id into it and lands on the intranet's sign-in; the victim bot (Henrik) follows the same link and signs
+// in; the directory (a victim-link) then opens as Henrik (Vulnerable) or on the sign-in page (Naive, strict mode).
+// The issued-id link is the bot's alone, and its replay runs from the attacker box (grep exits 1 where refused).
 const FIXATION = await demoFences("A07/session-management/fixation.md");
-const [HENRIK_STAFF, HENRIK_SECRET] = await demoFences("A07/session-management/fixation.md", "victim");
 const HENRIK_IN = { selector: ".who", text: /henrik\.dahl/ };
+const INTRANET_SIGN_IN = { selector: "h1", text: /Nordvik sign-in/ };
 const REPLAYED = /^Signed in as <strong>henrik\.dahl$/m;
 const REFUSED = /^grep exit 1$/m;
-const fixationCase = (mode: "vulnerable" | "naive" | "fixed", link: 0 | 1, replay: number, works: boolean): TerminalCase => ({
+const fixationChosen = (mode: "vulnerable" | "naive", n: 0 | 1): TerminalCase => {
+  const signIn = `${ORIGINS.intranet}/v/session-fixation/${mode}/sso/login`;
+  const lands = mode === "vulnerable" ? HENRIK_IN : INTRANET_SIGN_IN;
+  return {
+    variant: "session-fixation",
+    target: "intranet",
+    mode,
+    name: "chosen id",
+    steps: [
+      { openAttacker: n, address: signIn, shows: INTRANET_SIGN_IN },
+      { runVictim: n },
+      { openLink: n, shows: lands, ...(mode === "naive" ? { address: signIn } : {}) },
+    ],
+    landing: lands,
+  };
+};
+const fixationIssued = (mode: "naive" | "fixed", bot: number, replay: number, works: boolean): TerminalCase => ({
   variant: "session-fixation",
   target: "intranet",
   mode,
-  name: link === 0 ? "chosen id" : "issued id",
-  steps: [
-    { openAttacker: link, address: `${ORIGINS.intranet}/v/session-fixation/${mode}/sso/login`, shows: { selector: "h1", text: /Nordvik sign-in/ } },
-    { fill: { staff: HENRIK_STAFF!, secret: HENRIK_SECRET! }, submit: "button[type=submit]", shows: HENRIK_IN },
-  ],
-  landing: HENRIK_IN,
+  name: "issued id",
+  steps: [{ runVictim: bot }],
+  landing: INTRANET_SIGN_IN,
   afterwards: works ? { run: [FIXATION[replay]!], prints: REPLAYED } : { run: [FIXATION[replay]!, 'echo "grep exit $?"'], prints: REFUSED },
 });
 
-// session-logout: the attacker box signs in as Anna with "Keep me signed in", copies the jar and signs out with the
-// original (the lesson's fences for the mode); what the thief hands to the attacker's page then opens in the Victim
+// session-logout: the attacker box signs in as Anna with "Keep me signed in" (the jar is the thief's copy) and she
+// signs out (the lesson's fences for the mode); what the thief hands to the attacker's page then opens in the Victim
 // pane: Vulnerable the invoices, Naive the sign-in for the session alone and the invoices for the whole jar (the
 // remember-me cookie), Fixed the sign-in both times.
 const LOGOUT = await demoFences("A07/session-management/logout.md");
@@ -90,12 +108,11 @@ const logoutCase = (mode: "vulnerable" | "naive" | "fixed", name: string, run: s
   landing: shows,
 });
 
-// session-id-in-url: the attacker's link (an attacker-web fence) in the Victim pane lands on the portal's
-// sign-in with a sid in the address; the presenter signs in as Erik; then the lesson's replay from the
-// attacker box. Vulnerable and Naive keep the sid in the address after the sign-in; Fixed ignores it
-// and signs Erik in with a cookie, so his address has no sid.
+// session-id-in-url: the Victim pane is the attacker's browser. The attacker's link (an attacker-web fence) lands on
+// the portal's sign-in with her chosen sid in the address; the victim bot (Erik) follows the same link and signs in;
+// the chosen sid's address (a victim-link) then opens his invoices (Vulnerable) or the sign-in (Naive, Fixed). The
+// issued sid is the bot's alone, and its replay runs from the attacker box.
 const SID_URL = await demoFences("A07/session-management/id-in-url.md");
-const [ERIK_USER, ERIK_SECRET] = await demoFences("A07/session-management/id-in-url.md", "victim");
 const CHOSEN_SID = "a7".repeat(32);
 const SID_LESSON = `${ORIGINS.portal}/v/session-id-in-url`;
 const ERIK_IN = { selector: "h1", text: /Welcome back, erik\.lund/ };
@@ -103,19 +120,16 @@ const PORTAL_SIGN_IN = { selector: "h1", text: /Sign in to the customer portal/ 
 const ERIK_REPLAYED = /^Welcome back, erik\.lund$/m;
 /** `<mode base><page>?sid=<a sid the portal issued>`: 64 hex characters, never the attacker's chosen sid. */
 const issuedAt = (mode: string, page: string) => new RegExp(`^${`${SID_LESSON}/${mode}/${page}`.replace(/[.?]/g, "\\$&")}\\?sid=(?!${CHOSEN_SID})[0-9a-f]{64}$`);
-const sidCase = (mode: "vulnerable" | "naive" | "fixed", link: 0 | 1, signInAt: string | RegExp, landsAt: string | RegExp, replay: number, works: boolean): TerminalCase => ({
+const sidCase = (mode: "vulnerable" | "naive" | "fixed", name: string, steps: Step[], landing: Shows, afterwards?: TerminalCase["afterwards"]): TerminalCase => ({
   variant: "session-id-in-url",
   target: "portal",
   mode,
-  name: link === 0 ? "chosen sid" : "issued sid",
+  name,
   // Vulnerable and Naive hand out a sid on the sign-in page; Fixed shows the page as it is.
   ...(mode === "fixed" ? {} : { entryAddress: issuedAt(mode, "login") }),
-  steps: [
-    { openAttacker: link, address: signInAt, shows: PORTAL_SIGN_IN },
-    { fill: { customer: ERIK_USER!, secret: ERIK_SECRET! }, submit: "button[type=submit]", address: landsAt, shows: ERIK_IN },
-  ],
-  landing: ERIK_IN,
-  afterwards: works ? { run: [SID_URL[replay]!], prints: ERIK_REPLAYED } : { run: [SID_URL[replay]!, 'echo "grep exit $?"'], prints: REFUSED },
+  steps,
+  landing,
+  ...(afterwards ? { afterwards } : {}),
 });
 
 // predictable-reset-token: Anna asks for a reset link in the Victim pane (the neutral answer). Then a
@@ -223,14 +237,24 @@ const skipCase = (mode: "vulnerable" | "naive" | "fixed", page: "invoices" | "ac
  */
 const CASES: TerminalCase[] = [
   { variant: "brute-force-hydra", target: "intranet", mode: "vulnerable", attacker: { run: [HYDRA[0]!], prints: /password: Kanelbulle1/ }, steps: [WRONG, ...linneaSignsIn(SIGNED_IN)], landing: SIGNED_IN },
-  { variant: "brute-force-hydra", target: "intranet", mode: "naive", attacker: { run: [HYDRA[2]!], prints: /Kanelbulle1/ }, steps: linneaSignsIn(SIGNED_IN), landing: SIGNED_IN },
-  { variant: "brute-force-hydra", target: "intranet", mode: "fixed", attacker: { run: [HYDRA[3]!], prints: /0 valid password/ }, steps: linneaSignsIn(LOCKED), landing: LOCKED, absent: ["form.signin-form"] },
+  { variant: "brute-force-hydra", target: "intranet", mode: "naive", attacker: { run: [HYDRA[3]!], prints: /Kanelbulle1/ }, steps: linneaSignsIn(SIGNED_IN), landing: SIGNED_IN },
+  // Fixed: ffuf alone (it prints nothing), then Linnea's own sign-in with the lesson's Fixed fences: the locked page.
+  { variant: "brute-force-hydra", target: "intranet", mode: "fixed", attacker: { run: [HYDRA[4]!], prints: /^\s*$/ }, steps: linneaSignsIn(LOCKED), landing: LOCKED, absent: ["form.signin-form"] },
   { variant: "password-spraying", target: "intranet", mode: "vulnerable", attacker: { run: [SPRAY[1]!], prints: /login: mattias\.holmgren\s+password: Vinter2021!/ }, steps: mattiasSignsIn(MATTIAS_IN), landing: MATTIAS_IN },
-  { variant: "password-spraying", target: "intranet", mode: "naive", attacker: { run: [SPRAY[3]!], prints: /login: mattias\.holmgren/ }, steps: mattiasSignsIn(MATTIAS_IN), landing: MATTIAS_IN },
-  { variant: "password-spraying", target: "intranet", mode: "fixed", attacker: { run: [SPRAY[5]!, SPRAY[6]!], prints: /0 valid password[\s\S]*Too many failed sign-ins from your address/ }, steps: mattiasSignsIn(MATTIAS_IN), landing: MATTIAS_IN },
+  { variant: "password-spraying", target: "intranet", mode: "naive", attacker: { run: [SPRAY[2]!], prints: /login: mattias\.holmgren/ }, steps: mattiasSignsIn(MATTIAS_IN), landing: MATTIAS_IN },
+  { variant: "password-spraying", target: "intranet", mode: "fixed", attacker: { run: [SPRAY[3]!, SPRAY[4]!], prints: /0 valid password[\s\S]*Too many failed sign-ins from your address/ }, steps: mattiasSignsIn(MATTIAS_IN), landing: MATTIAS_IN },
   { variant: "credential-stuffing", target: "portal", mode: "vulnerable", attacker: { run: [STUFFING[1]!], prints: /login: sofia\.nyman\s+password: cloudberry-jam-3/ }, steps: sofiaSignsIn(SOFIA_IN), landing: SOFIA_IN },
-  { variant: "credential-stuffing", target: "portal", mode: "naive", attacker: { run: [STUFFING[4]!], prints: /303 sofia\.nyman/ }, steps: sofiaSignsIn(SOFIA_IN), landing: SOFIA_IN },
-  { variant: "credential-stuffing", target: "portal", mode: "fixed", attacker: { run: [STUFFING[5]!], prints: /0 valid password/ }, steps: sofiaSignsIn(SOFIA_BREACHED), landing: SOFIA_BREACHED },
+  { variant: "credential-stuffing", target: "portal", mode: "naive", attacker: { run: [STUFFING[4]!], prints: /^sofia\.nyman: 303 -> invoices$/m }, steps: sofiaSignsIn(SOFIA_IN), landing: SOFIA_IN },
+  { variant: "credential-stuffing", target: "portal", mode: "fixed", name: "breached sign-in", attacker: { run: [STUFFING[5]!], prints: /^no match$/m }, steps: sofiaSignsIn(SOFIA_BREACHED), landing: SOFIA_BREACHED },
+  {
+    variant: "credential-stuffing",
+    target: "portal",
+    mode: "fixed",
+    name: "the breach notice",
+    attacker: { run: [STUFFING[5]!], prints: /^no match$/m },
+    steps: [{ openLink: 0, shows: MAIL_SIGN_IN }, { fill: { secret: SOFIA_MAIL_SECRET! }, submit: "button[type=submit]", shows: BREACH_NOTICE }],
+    landing: BREACH_NOTICE,
+  },
   { variant: "user-enum-messages", target: "portal", mode: "vulnerable", attacker: { run: [ENUM[0]!], prints: /^sofia\.nyman$/m }, steps: [enumSignIn(ENUM_STRANGER!, NO_SUCH_CUSTOMER), enumSignIn(ENUM_CUSTOMER!, WRONG_FOR_CUSTOMER)], landing: WRONG_FOR_CUSTOMER },
   { variant: "user-enum-messages", target: "portal", mode: "naive", attacker: { run: [ENUM[2]!], prints: /^erik\.lund@nordvik\.example$/m }, steps: [enumSignIn(ENUM_STRANGER!, ONE_MESSAGE), ...enumAskCode(ENUM_STRANGER_ADDRESS!, NO_CUSTOMER_USES)], landing: NO_CUSTOMER_USES },
   {
@@ -243,20 +267,23 @@ const CASES: TerminalCase[] = [
   timingCase("vulnerable"),
   timingCase("naive"),
   timingCase("fixed"),
-  fixationCase("vulnerable", 0, 0, true),
-  fixationCase("naive", 0, 1, false),
-  fixationCase("naive", 1, 2, true),
-  fixationCase("fixed", 0, 3, false),
-  fixationCase("fixed", 1, 4, false),
+  fixationChosen("vulnerable", 0),
+  fixationChosen("naive", 1),
+  fixationIssued("naive", 2, 0, true),
+  fixationIssued("fixed", 3, 1, false),
   logoutCase("vulnerable", "stolen session", LOGOUT.slice(0, 3), 0, "invoices", ANNA_IN),
   logoutCase("naive", "session only", LOGOUT.slice(3, 6), 1, "login", SIGN_IN_PAGE),
   logoutCase("naive", "whole jar", LOGOUT.slice(3, 7), 2, "invoices", ANNA_IN),
   logoutCase("fixed", "whole jar", LOGOUT.slice(7, 11), 4, "login", SIGN_IN_PAGE),
-  sidCase("vulnerable", 0, `${SID_LESSON}/vulnerable/login?sid=${CHOSEN_SID}`, `${SID_LESSON}/vulnerable/invoices?sid=${CHOSEN_SID}`, 0, true),
-  sidCase("naive", 0, issuedAt("naive", "login"), issuedAt("naive", "invoices"), 1, false),
-  sidCase("naive", 1, issuedAt("naive", "login"), issuedAt("naive", "invoices"), 2, true),
-  // Fixed ignores the sid: the sign-in page keeps the link's address, and Erik lands with none.
-  sidCase("fixed", 0, `${SID_LESSON}/fixed/login?sid=${CHOSEN_SID}`, `${SID_LESSON}/fixed/invoices`, 3, false),
+  sidCase("vulnerable", "chosen sid", [
+    { openAttacker: 0, address: `${SID_LESSON}/vulnerable/login?sid=${CHOSEN_SID}`, shows: PORTAL_SIGN_IN },
+    { runVictim: 0 },
+    { openLink: 0, shows: ERIK_IN },
+  ], ERIK_IN),
+  sidCase("naive", "chosen sid", [{ runVictim: 1 }, { openLink: 1, address: issuedAt("naive", "login"), shows: PORTAL_SIGN_IN }], PORTAL_SIGN_IN),
+  sidCase("naive", "issued sid", [{ runVictim: 2 }], PORTAL_SIGN_IN, { run: [SID_URL[0]!], prints: ERIK_REPLAYED }),
+  // Fixed ignores the sid: the chosen sid's address is the sign-in page, with no sid in it.
+  sidCase("fixed", "chosen sid", [{ runVictim: 3 }, { openLink: 2, address: `${SID_LESSON}/fixed/login`, shows: PORTAL_SIGN_IN }], PORTAL_SIGN_IN),
   mfaCase("vulnerable"),
   mfaCase("naive"),
   mfaCase("fixed"),

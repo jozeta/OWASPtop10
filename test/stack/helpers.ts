@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { MAILBOXES } from "../../mail/src/mailboxes.ts";
@@ -102,6 +103,26 @@ export async function shopSql(sql: string): Promise<string> {
   const r = await compose("exec", "-T", "mysql", "mysql", "-uroot", "-pnordvik-demo-not-secret", "-N", "-B", "nordvik", "-e", sql); // secret-scan:allow
   if (r.code !== 0) throw new Error(`shopSql failed: ${r.stderr}`);
   return r.stdout;
+}
+
+/** The shop's seeded users, read from its seed (targets/shop/db/init.sql): username and the SQL of the password hash. */
+export function seededShopUsers(): { username: string; hash: string }[] {
+  const seed = readFileSync(new URL("../../targets/shop/db/init.sql", import.meta.url), "utf8");
+  const insert = /INSERT INTO users \(username, email, password_hash, role\) VALUES([\s\S]*?);/.exec(seed)?.[1];
+  if (!insert) throw new Error("init.sql has no INSERT INTO users");
+  const rows = [...insert.matchAll(/\(\s*'([\w.]+)',\s*'[^']*',\s*(MD5\('[^']*'\))/g)].map((m) => ({ username: m[1]!, hash: m[2]! }));
+  if (rows.length === 0) throw new Error("no users in init.sql");
+  return rows;
+}
+
+/**
+ * Puts the shop's users back as seeded: deletes every account a lesson signed up (second-order's hostile
+ * names) and gives each seeded user its seeded password again (second-order changes the admin's).
+ */
+export async function restoreShopUsers(): Promise<void> {
+  const users = seededShopUsers();
+  const names = users.map((u) => `'${u.username}'`).join(",");
+  await shopSql([`DELETE FROM users WHERE username NOT IN (${names})`, ...users.map((u) => `UPDATE users SET password_hash = ${u.hash} WHERE username = '${u.username}'`)].join("; "));
 }
 
 /** Deletes the rows the XSS variants' demos add to the shop (ids from 1001 up). Needs the Task 5 tables. */

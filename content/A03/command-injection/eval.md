@@ -14,14 +14,17 @@ guide-1-field: expr
 guide-1-submit: default
 guide-2-field: expr
 guide-2-submit: default
-guide-3-field: expr
-guide-3-submit: default
 guide-4-field: expr
 guide-4-submit: default
+guide-5-field: expr
+guide-5-submit: default
+guide-3-field: expr
+guide-3-submit: default
 guide-1-why: The calculator runs `eval('return ' . $expr . ';')`, so the expression is PHP code. `shell_exec('id')` runs `id` in a shell, and its output comes back as "the result".
 guide-2-why: PHP needs no shell to read the server: `scandir` lists the application's own source folder, and `implode` joins the names into one line.
-guide-3-why: The naive fix refuses names such as `shell_exec`. But PHP calls a function whose name is a string, and `'shell_ex' . 'ec'` builds that string at run time, where the regular expression never looks.
-guide-4-why: Fixed never runs the expression: it parses numbers, `+ - * /`, brackets and `%` itself, so a function call is not a calculation it knows.
+guide-3-why: The naive fix refuses expressions that name a function that runs commands: "Calculations can't call functions." Nothing runs.
+guide-4-why: The naive fix refuses names such as `shell_exec`. But PHP calls a function whose name is a string, and `'shell_ex' . 'ec'` builds that string at run time, where the regular expression never looks.
+guide-5-why: Fixed never runs the expression: it parses numbers, `+ - * /`, brackets and `%` itself, so a function call is not a calculation it knows.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html
 source: intranet/src/variants/cmdi-eval
 ---
@@ -57,8 +60,13 @@ implode(' ', scandir('/var/www/src'))
 
 The page lists the PHP files the intranet runs, `app.php` and `layout.php` among them.
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`) and send `shell_exec('id')` again. The page now says
-"Calculations can't call functions." The developer refused expressions that contain the names of
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and send the first payload again:
+
+```victim
+shell_exec('id')
+```
+
+The page now says "Calculations can't call functions." The developer refused expressions that contain the names of
 the functions that run commands. But PHP can call a function whose name is a string, and a string
 can be put together from pieces:
 

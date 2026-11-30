@@ -150,5 +150,5 @@ echo json_encode($out);`);
 test("the lesson's Demo is the Victim pane only: its payloads are the ones these tests send", async () => {
   const lesson = "A03/command-injection/eval.md";
   assert.deepEqual(await demoFences(lesson), [], "no attacker-terminal step");
-  assert.deepEqual(await demoFences(lesson, "victim"), ["shell_exec('id')", "implode(' ', scandir('/var/www/src'))", "('shell_ex' . 'ec')('id')", "shell_exec('id')"]);
+  assert.deepEqual(await demoFences(lesson, "victim"), ["shell_exec('id')", "implode(' ', scandir('/var/www/src'))", "shell_exec('id')", "('shell_ex' . 'ec')('id')", "shell_exec('id')"]);
 });

@@ -14,19 +14,22 @@ guide-1-field: label
 guide-1-submit: default
 guide-2-field: label
 guide-2-submit: default
-guide-4-field: label
-guide-4-submit: default
 guide-5-field: label
 guide-5-submit: default
-guide-7-field: label
-guide-7-submit: default
+guide-6-field: label
+guide-6-submit: default
+guide-8-field: label
+guide-8-submit: default
+guide-4-field: label
+guide-4-submit: default
 guide-1-why: The label is pasted into a `tar` command that a shell runs. `;` ends tar's command, `sleep 3` is ours, and `#` makes the rest a comment. The page shows nothing, but it answers three seconds late.
 guide-2-why: Make the server tell us: `curl` calls the attacker's collector, and `$(whoami)` puts the answer in the path. The server runs it; the page still says only "couldn't create".
 guide-3-why: The collector's Callbacks page for this mode: one row from the intranet server, `10.68.0.13`, whose path ends in `www-data`, the user the web server runs as.
-guide-4-why: The naive fix puts the archive path in double quotes, so `;` and `#` are just characters. But inside double quotes the shell still runs `$( )`: three seconds again.
-guide-5-why: The same call to the collector, inside `$( )`: no semicolon needed. The shell runs the inner `$(whoami)`, then curl.
-guide-6-why: The Callbacks page for Naive: the intranet server called back again, with `www-data` in the path.
-guide-7-why: Fixed allows only letters, digits, `-` and `_` in a label and runs tar from an argument list, with no shell: the payload is refused at once and nothing reaches the collector.
+guide-4-why: The naive fix puts the archive path in double quotes, so `;` and `#` are characters of a strange file name: the answer is fast, and `sleep` never ran.
+guide-5-why: The naive fix puts the archive path in double quotes, so `;` and `#` are just characters. But inside double quotes the shell still runs `$( )`: three seconds again.
+guide-6-why: The same call to the collector, inside `$( )`: no semicolon needed. The shell runs the inner `$(whoami)`, then curl.
+guide-7-why: The Callbacks page for Naive: the intranet server called back again, with `www-data` in the path.
+guide-8-why: Fixed allows only letters, digits, `-` and `_` in a label and runs tar from an argument list, with no shell: the payload is refused at once and nothing reaches the collector.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
 source: intranet/src/variants/cmdi-blind
 ---
@@ -77,8 +80,13 @@ loot/oob
 One row, from `10.68.0.13` (the intranet server), with the path `/oob/vulnerable/www-data`: the server
 ran `whoami` as the Apache user and sent the answer to the attacker.
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`) and send `x; sleep 3 #` again. The answer is
-fast now, and it is "We couldn't create the archive." The developer put the archive's path in double
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and send the first label again:
+
+```victim
+x; sleep 3 #
+```
+
+The answer is fast now, and it is "We couldn't create the archive." The developer put the archive's path in double
 quotes, so `;` and `#` are just characters in a strange file name. tar packed the invoices under
 that name, and the page, which only links archive names it can serve, gave up. But inside double
 quotes the shell still runs `$( )`:

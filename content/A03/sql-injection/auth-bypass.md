@@ -16,17 +16,22 @@ guide-2-submit: default
 guide-5-field: customer
 guide-6-field: secret
 guide-6-submit: default
+guide-7-field: customer
+guide-8-field: secret
+guide-8-submit: default
 guide-1-why: The `'` closes the username string in the shop's SQL query, and `-- -` comments out the rest of the line, so the `AND password_hash = ...` check never runs.
 guide-2-why: The password no longer matters: the query has become `WHERE username = 'admin'`, it returns the admin's row, and the shop signs in whoever that row is.
 guide-3-why: The same login, sent as a plain HTTP request: `--data-urlencode` carries the payload, and `-c` keeps the session cookie the shop hands back after it signs us in as admin.
 guide-4-why: `-b` sends the stolen admin session back, so the back office opens with no browser and no password at all.
-guide-5-why: The naive fix blocks `--` and ` OR `, but not `#`. MySQL treats `#` as a comment to the end of the line too, so the password check is cut off again.
-guide-6-why: Again the password is never compared: the query is `WHERE username = 'admin'` once more, and the blocklist saw nothing it knew.
-guide-7-field: customer
-guide-8-field: secret
-guide-8-submit: default
-guide-7-why: Fixed sends the query text and the values apart, as bound parameters, so the quote and `-- -` stay inside the username value.
-guide-8-why: The query still asks for a user named `admin' -- -` with the password `x`. There is none, so the sign-in is refused.
+guide-5-why: The plain payload first. The naive fix blocks `--` and ` OR `, and this username has `--` in it.
+guide-6-why: The naive fix refuses input that contains `--` or ` OR `: "Your input contains forbidden characters." The query never runs.
+guide-7-why: The naive fix blocks `--` and ` OR `, but not `#`. MySQL treats `#` as a comment to the end of the line too, so the password check is cut off again.
+guide-8-why: Again the password is never compared: the query is `WHERE username = 'admin'` once more, and the blocklist saw nothing it knew.
+guide-9-field: customer
+guide-10-field: secret
+guide-10-submit: default
+guide-9-why: Fixed sends the query text and the values apart, as bound parameters, so the quote and `-- -` stay inside the username value.
+guide-10-why: The query still asks for a user named `admin' -- -` with the password `x`. There is none, so the sign-in is refused.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-auth-bypass
 ---
@@ -76,9 +81,18 @@ Now use the stolen session to open it:
 curl -s -b ~/shop.jar http://shop:3000/v/sqli-auth-bypass/vulnerable/admin | grep -o 'Welcome back, [^<]*'
 ```
 
-**3. Naive fix.** Switch to *Naive fix* (press `2`) and try the first payload again: the shop now
-says your input contains forbidden characters. Someone added a blocklist for `--` and ` OR `. MySQL has
-another comment syntax, though. Type it as the username:
+**3. Naive fix.** Switch to *Naive fix* (press `2`) and try the first payload again:
+
+```victim
+admin' -- -
+```
+
+```victim
+x
+```
+
+The shop now says your input contains forbidden characters. Someone added a blocklist for `--` and
+` OR `. MySQL has another comment syntax, though. Type it as the username:
 
 ```victim
 admin' #

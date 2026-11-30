@@ -196,7 +196,7 @@ test("vulnerable and naive: a month outside the list is refused before any comma
 test("the lesson's Demo is the Victim pane only, and its Callbacks page shows each mode's call back", { timeout: 60_000 }, async () => {
   const lesson = "A03/command-injection/blind.md";
   assert.deepEqual(await demoFences(lesson), [], "no attacker-terminal step");
-  assert.deepEqual(await demoFences(lesson, "victim"), [SLEEP, OOB_VULNERABLE, SLEEP_SUB, OOB_NAIVE, SLEEP]);
+  assert.deepEqual(await demoFences(lesson, "victim"), [SLEEP, OOB_VULNERABLE, SLEEP, SLEEP_SUB, OOB_NAIVE, SLEEP]);
   assert.deepEqual(await demoFences(lesson, "attacker-web"), ["loot/oob", "loot/oob"]);
   for (const [mode, label] of [["vulnerable", OOB_VULNERABLE], ["naive", OOB_NAIVE]] as const) {
     await archive(mode, label);

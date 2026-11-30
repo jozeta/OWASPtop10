@@ -135,7 +135,7 @@ test("the output is escaped and keeps only the last 14 lines", async () => {
 test("the lesson's Demo is the Victim pane only: its payloads are the ones these tests send", async () => {
   const lesson = "A03/command-injection/appending.md";
   assert.deepEqual(await demoFences(lesson), [], "no attacker-terminal step");
-  assert.deepEqual(await demoFences(lesson, "victim"), ["10.68.0.11; id", "$(id -un)", "$(id -un)", "10.68.0.11; id"]);
+  assert.deepEqual(await demoFences(lesson, "victim"), ["10.68.0.11; id", "$(id -un)", "10.68.0.11; id", "$(id -un)", "10.68.0.11; id"]);
   assert.deepEqual(await demoFences(lesson, "victim-link"), ["it/network?host=10.68.0.11%0aid"]);
   // The two separators the lesson names in one sentence print their own command's output.
   assert.match((await ping("vulnerable", "x | id")).text, /uid=33\(www-data\)/);

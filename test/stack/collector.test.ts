@@ -93,6 +93,27 @@ test("k.js is served as JavaScript, and its fetch is logged", async () => {
   assert.match(await collectorLog(), /GET \/k\.js/);
 });
 
+test("k.js sends the keys to /oob/<mode>/ of the page's own mode, bounded, and only for a lesson mode", async () => {
+  const js = await (await get("/k.js")).text();
+  // The mode comes from the page's path (/v/<variant>/<mode>/…), checked against the three modes.
+  assert.match(js, /location\.pathname\.split\("\/"\)\[3\]/);
+  assert.match(js, /\["vulnerable", "naive", "fixed"\]\.includes\(mode\)/);
+  assert.match(js, /"\/oob\/" \+ mode \+ "\/"/);
+  assert.match(js, /encodeURIComponent/);
+  assert.match(js, /\.slice\(0, 120\)/, "at most 120 characters of keys per callback");
+  assert.doesNotMatch(js, /"\/k"/, "no more POST /k");
+});
+
+test("a keylogger callback is shown on its mode's loot/oob page, escaped", async () => {
+  await clearCollector();
+  const sent = await get("/oob/vulnerable/erik.lund/%3Cb%3Elingon", { method: "POST" });
+  assert.equal(sent.status, 200);
+  await sent.text();
+  const page = await (await get("/loot/oob/vulnerable")).text();
+  assert.match(page, /<td>\/oob\/vulnerable\/erik\.lund\/&lt;b&gt;lingon<\/td>/);
+  assert.doesNotMatch(page, /<b>lingon/);
+});
+
 test("every answer is nosniff and no-store; unknown paths are 404", async () => {
   for (const [path, status] of [["/", 200], ["/log.txt", 200], ["/c", 204], ["/k.js", 200], ["/nope", 404], ["/log.txt/x", 404]] as const) {
     const res = await get(path);

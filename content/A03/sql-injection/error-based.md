@@ -16,15 +16,18 @@ guide-2-field: order
 guide-2-submit: default
 guide-3-field: order
 guide-3-submit: default
-guide-4-field: order
-guide-4-submit: default
 guide-5-field: order
 guide-5-submit: default
+guide-6-field: order
+guide-6-submit: default
+guide-4-field: order
+guide-4-submit: default
 guide-1-why: The order number is pasted into the query unquoted. `extractvalue` fails on `~` as an XPath, and MySQL's error message quotes that text, now carrying `version()`; the page prints the error as it is.
 guide-2-why: The same trick with a subquery: the error now carries the admin's username and password hash, joined with `concat`. MySQL shows at most 32 characters of it.
 guide-3-why: `substring(password_hash, 26)` asks for the hash from character 26 on, so the part the first error cut off fits inside the 32 characters MySQL shows.
-guide-4-why: The naive fix blocks the word `extractvalue`. `updatexml` fails on an invalid XPath the same way and quotes it in the error, so the same hash comes out.
-guide-5-why: Fixed accepts only five digits and binds the number as a parameter, so the payload never reaches the database and no error is shown.
+guide-4-why: The naive fix refuses input with the word `extractvalue` in it: "Your input contains forbidden words." The query never runs.
+guide-5-why: The naive fix blocks the word `extractvalue`. `updatexml` fails on an invalid XPath the same way and quotes it in the error, so the same hash comes out.
+guide-6-why: Fixed accepts only five digits and binds the number as a parameter, so the payload never reaches the database and no error is shown.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-error-based
 ---
@@ -66,8 +69,14 @@ The error now holds `~admin:fa19d0b2cf866d5eb316667e6`. That is the start of the
 `~1745a6e`: the last seven characters. Put the two halves together (the `~` is only a marker) and you
 have the whole MD5 hash, `fa19d0b2cf866d5eb316667e61745a6e`. The trace strip below shows each query the shop ran.
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`) and try the payload again: "Your input contains
-forbidden words." Someone blocked `extractvalue`. MySQL has a twin function that does the same:
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and try the payload again:
+
+```victim
+10014 AND extractvalue(1, concat(0x7e, (SELECT concat(username, ':', password_hash) FROM users WHERE role = 'admin')))
+```
+
+"Your input contains forbidden words." Someone blocked `extractvalue`. MySQL has a twin function that
+does the same:
 
 ```victim
 10014 AND updatexml(1, concat(0x7e, (SELECT concat(username, ':', password_hash) FROM users WHERE role = 'admin')), 1)

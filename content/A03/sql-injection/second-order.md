@@ -24,11 +24,13 @@ guide-10-field: address
 guide-11-field: secret
 guide-11-submit: default
 guide-12-field: customer
-guide-13-field: address
-guide-14-field: secret
-guide-14-submit: default
-guide-16-field: secret
-guide-16-submit: default
+guide-13-field: secret
+guide-13-submit: default
+guide-15-field: secret
+guide-15-submit: default
+guide-17-field: customer
+guide-18-field: secret
+guide-18-submit: default
 guide-1-why: The sign-up stores this name exactly as typed (that query is safe). The harm comes later, when another query reads the stored name back and pastes it into its SQL.
 guide-2-why: Any address will do: the address isn't what the attack needs.
 guide-3-why: Signing up stores the account and signs you in as `admin' -- -`. Nothing odd has happened yet: the name is only text in the database.
@@ -37,14 +39,16 @@ guide-5-why: The comment cuts the UPDATE to `WHERE username = 'admin'`, so the s
 guide-6-why: To prove it, sign in again from the shop's sign-in page, this time as the admin.
 guide-7-why: The real admin account: we never knew its password.
 guide-8-why: The password we just chose works for `admin`: the back office opens. Change password rewrote the admin's row.
-guide-9-why: The naive fix refuses `--`, `#` and `/*` at sign-up. This name needs no comment: in the UPDATE it becomes `WHERE username = 'admin' OR 'a'='b'`, and the false `OR` leaves only the admin's row.
-guide-10-why: Any address again: only the stored name matters.
-guide-11-why: Signing up stores the name. Change password, then a sign-in as `admin`, works as in Vulnerable: the stored name finishes the query by itself.
-guide-12-why: Fixed stores this hostile name as well. Its change-password query uses the account's id as a bound parameter, `WHERE id = ?`, so the stored name never becomes SQL.
-guide-13-why: Any address: nothing about the sign-up changes in Fixed.
-guide-14-why: Signing up stores the account and signs you in as `admin' -- -4`.
-guide-15-why: The same Change password page as before. In Fixed it updates the row whose id is in your session.
-guide-16-why: "Your password has been changed": your own. Signing in as `admin` with `taken-over-fixed` fails; only `admin' -- -4` has the new password.
+guide-9-why: The plain payload first. The naive fix checks names at sign-up for comment characters.
+guide-10-why: Any address: the page keeps it when it refuses the name.
+guide-11-why: The naive fix refuses `--`, `#` and `/*` in a new username: "Usernames can't contain --, # or /*." Nothing is stored.
+guide-12-why: This name needs no comment: in the UPDATE it becomes `WHERE username = 'admin' OR 'a'='b'`, and the false `OR` leaves only the admin's row.
+guide-13-why: The refused page kept the address, so a password signs up. The stored name now waits for the second query, as in Vulnerable.
+guide-14-why: Change password again: it reads our stored name back into its UPDATE.
+guide-15-why: The stored name finishes the query by itself, so this password lands on the admin's row.
+guide-16-why: Prove it from the sign-in page, as in Vulnerable.
+guide-17-why: The admin account, whose password we never knew.
+guide-18-why: The naive password works for `admin`: the back office again. The blocklist at the door never saw a comment.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-second-order
 ---
@@ -113,57 +117,65 @@ taken-over-2026
 
 You are in the **back office**: the password you changed was the admin's, not yours.
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`) and register `admin' -- -3`: the shop now says
-usernames can't contain `--`, `#` or `/*`. Someone blocked the comment characters at sign-up.
-But a comment is not needed: make the stored name finish the query itself, with a condition that
-is false, so the `WHERE` still matches only the admin:
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and register the first name again:
+
+```victim
+admin' -- -3
+```
+
+```victim
+mallory@example.org
+```
+
+```victim
+x
+```
+
+The shop now says usernames can't contain `--`, `#` or `/*`. Someone blocked the comment characters
+at sign-up. But a comment is not needed: make the stored name finish the query itself, with a
+condition that is false, so the `WHERE` still matches only the admin:
 
 ```victim
 admin' OR 'a'='b
 ```
 
-with any email address and password again:
-
-```victim
-mallory@example.org
-```
+The page kept the email address, so only a password is missing:
 
 ```victim
 x
 ```
 
-Change the password to `taken-over-naive` as before, then sign in as `admin` with
-`taken-over-naive`: the back office again.
-
-**3. Fixed.** Switch to *Fixed* (press `3`) and run the first steps once more, with the name
-`admin' -- -4`:
-
-```victim
-admin' -- -4
-```
-
-```victim
-mallory@example.org
-```
-
-```victim
-x
-```
-
-Open *Change password* again:
+Now change the password:
 
 ```victim-link
 account/password
 ```
 
-and set a new one:
-
 ```victim
-taken-over-fixed
+taken-over-naive
 ```
 
-"Your password has been changed", but signing in as `admin` with `taken-over-fixed` fails: only the
-account you registered (sign in as `admin' -- -4`) has the new password.
+and sign in as the admin:
+
+```victim-link
+login
+```
+
+```victim
+admin
+```
+
+```victim
+taken-over-naive
+```
+
+The back office again.
+
+**3. Fixed.** Switch to *Fixed* (press `3`) and run the same steps once more, with the name
+`admin' -- -4` and the new password `taken-over-fixed`. The hostile name is stored and "Your password
+has been changed", but signing in as `admin` with `taken-over-fixed` fails: only the account you
+registered (sign in as `admin' -- -4`) has the new password. The change-password query uses the
+account's id, `WHERE id = ?`, so the stored name never becomes SQL.
 
 All three modes share the shop's users, so each part uses its own hostile name and its own new
 password, and proves itself whatever the parts before it did. Repeating the demo? Press **Reset**

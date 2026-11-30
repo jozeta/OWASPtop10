@@ -106,7 +106,7 @@ test("the header is the same signed in or out", async () => {
 
 test("the lesson's Demo is the Victim pane only: its victim fences are the payloads these tests send", async () => {
   assert.deepEqual(await demoFences("A03/sql-injection/error-based.md"), [], "no attacker-terminal step");
-  assert.deepEqual(await demoFences("A03/sql-injection/error-based.md", "victim"), [VERSION, HASH_FIRST, HASH_REST, UPDATEXML, UPDATEXML]);
+  assert.deepEqual(await demoFences("A03/sql-injection/error-based.md", "victim"), [VERSION, HASH_FIRST, HASH_REST, HASH_FIRST, UPDATEXML, UPDATEXML]);
   // The second half, as the Track order page shows it in the Victim pane: the seeded hash's tail.
   const page = decode((await track("vulnerable", HASH_REST)).text);
   const real = (await shopSql("SELECT password_hash FROM users WHERE username='admin'")).trim();

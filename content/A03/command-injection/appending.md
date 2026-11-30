@@ -14,15 +14,18 @@ guide-1-field: host
 guide-1-submit: default
 guide-2-field: host
 guide-2-submit: default
+guide-4-field: host
+guide-4-submit: default
+guide-6-field: host
+guide-6-submit: default
 guide-3-field: host
 guide-3-submit: default
-guide-5-field: host
-guide-5-submit: default
 guide-1-why: The page hands `ping -c 2 -W 1 <host>` to a shell. The `;` ends the ping command and starts ours: `id` runs on the intranet server, and its output is printed under ping's.
 guide-2-why: `$( )` is command substitution: the shell runs `id -un` first and pastes its output, `www-data`, in as the host, so the answer hides inside ping's error.
-guide-3-why: The naive fix refuses `;`, `&` and `|`, the characters from one incident report. `$( )` has none of them, so the same trick still runs.
-guide-4-why: A line break ends a command too. A single-line field can't hold one, but a link can: `%0a` decodes to a newline, and the shell runs `id` after the ping.
-guide-5-why: Fixed allows only letters, digits, dots and hyphens in a host, and runs ping from an argument list with no shell: the payload is refused before anything runs.
+guide-3-why: The naive fix refuses `;`, `&` and `|`: "That host name contains characters we don't allow." Nothing runs.
+guide-4-why: The naive fix refuses `;`, `&` and `|`, the characters from one incident report. `$( )` has none of them, so the same trick still runs.
+guide-5-why: A line break ends a command too. A single-line field can't hold one, but a link can: `%0a` decodes to a newline, and the shell runs `id` after the ping.
+guide-6-why: Fixed allows only letters, digits, dots and hyphens in a host, and runs ping from an argument list with no shell: the payload is refused before anything runs.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
 source: intranet/src/variants/cmdi-append
 ---
@@ -61,8 +64,13 @@ $(id -un)
 The shell runs `id -un` first and pastes `www-data` in as the host, so the answer hides inside ping's
 error, `ping: www-data: …`.
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`) and send `10.68.0.11; id` again. The page now says
-"That host name contains characters we don't allow." The developer read the incident report, which
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and send the first payload again:
+
+```victim
+10.68.0.11; id
+```
+
+The page now says "That host name contains characters we don't allow." The developer read the incident report, which
 showed `;`, `&&` and `|`, and refused those three characters. Try the one that was not in the report:
 
 ```victim

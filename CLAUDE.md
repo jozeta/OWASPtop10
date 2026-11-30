@@ -635,7 +635,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   Commands in an `attacker-terminal` fence are one line each (Send refuses line breaks); split a
   multi-step attack into several fences.
 - **Fake secrets** in compose and seeds use obviously fake values (`nordvik-demo-not-secret`,
-  `DEMO-ACCESS-KEY-NOT-REAL`) with `# secret-scan:allow` on the line. Cracking wordlists are small
+  `DEMO-ACCESS-KEY-NOT-REAL`) with `# secret-scan:allow` on the line. Demo *user passwords* (the mailboxes, the customers, the
+  intranet staff) may look realistic, because the cracking and spraying lessons need them to; keys and tokens stay
+  obviously fake (`.claude-standards`). Cracking wordlists are small
   and live in the repo.
 - **Outdated dependencies** of targets are intentional. They get Dependabot ignore rules and recorded
   audit waivers. Keep the presenter app's dependencies current. Base images are kept current by

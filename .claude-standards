@@ -736,3 +736,11 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   'none' into an <iframe sandbox="">, after a strict grammar check on both sides; frame-src adds that path of the
 #   presenter's own origin only (SECURITY.md).
 # - The stage's terminal type mode accepts only a command a lesson contains, one at a time, bounded by keys.py.
+# - Waiver (CLAUDE.md "Fake secrets", C6 ruling): the demo user passwords (the Fjordpost mailboxes' in mail/src/mailboxes.ts,
+#   the portal customers', Henrik Dahl's and the other intranet staff's) are lesson content, not secrets: the cracking,
+#   spraying and stuffing lessons need them to look like real people's passwords, so they are not "obviously fake" like
+#   the keys and tokens (nordvik-demo-not-secret, DEMO-ACCESS-KEY-NOT-REAL), which stay so. Each is published in the
+#   lessons and the README and protects only fake data in the closed lab. The lines that define them (mail/src/mailboxes.ts,
+#   the portal seed, the shop's seed-passwords.ts, test/stack/helpers.ts) and the mailbox and Henrik lines in tests carry secret-scan:allow, the marker the
+#   pre-commit hook and gitleaks both honour (the shop's init.sql, whose header says so, keeps its rows as they are); the
+#   hook's token patterns match none of these plain words.

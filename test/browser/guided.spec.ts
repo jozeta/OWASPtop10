@@ -414,7 +414,8 @@ test("Run while the victim bot is busy (409): the step says so and stays not don
 const FILLS: [string, string, string][] = [
   ["/v/sqli-auth-bypass?step=2", "customer", "admin' -- -"],
   ["/v/idor-invoice-id?step=2", "customer", "anna.berg"],
-  ["/v/session-fixation?step=2", "staff", "henrik.dahl"],
+  // The intranet's staff sign-in (session-fixation's Demo has no victim step any more).
+  ["/v/brute-force-hydra?step=2", "staff", "linnea.forsberg"],
 ];
 
 for (const [path, field, value] of FILLS) {
@@ -802,6 +803,9 @@ test.describe("stage choreography", () => {
     await next(page).click();
     await expect(page.locator("[data-stage-bot]")).toHaveText(`${VICTIM_ACTIONS["admin-reads-support"].label}…`);
     expect(await page.evaluate(() => (window as unknown as { botAtShow: string[] }).botAtShow), "empty when it appears").toEqual([""]);
+    // The two regions say different things: the step's live line is not replaced by the bot's label.
+    await expect(page.locator("[data-guide-live]")).toHaveText(/^Step 2 of \d+\. /);
+    await expect(page.locator("[data-guide-live]")).not.toContainText(VICTIM_ACTIONS["admin-reads-support"].label);
     await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 60_000 });
   });
 

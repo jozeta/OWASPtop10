@@ -559,4 +559,6 @@ test("the A10 tools run isolated, and sweep.py starts nothing but ffuf, without 
   assert.doesNotMatch(sweep, /shell=True|os\.system|os\.popen/);
   assert.equal(sweep.match(/subprocess\.run\(/g)?.length, 1);
   assert.match(sweep, /cmd = \["ffuf", /);
+  // Four at a time: the lesson says so, and the fetch worker queues past four curls (R8).
+  assert.match(sweep, /cmd = \["ffuf", [^\]]*"-t", "4",/);
 });

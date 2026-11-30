@@ -58,6 +58,8 @@ export function typingDelays(text: string, o: { human: boolean; reducedMotion: b
   if (tailCount <= 0) return head;
   const headSum = head.reduce((s, n) => s + n, 0);
   const fastMs = round(1000 / PACE.fastCps);
+  // The tail shares what is left of the 10 s budget: 40 ms a key at most, so the longest fence keys.py
+  // takes (4096 characters) gets about 2 ms a key, and never less than 0 when the head alone is long.
   const tail = Math.max(0, Math.min(fastMs, Math.floor((PACE.longTextBudgetMs - headSum) / tailCount)));
   return [...head, ...Array<number>(tailCount).fill(tail)];
 }
@@ -69,8 +71,8 @@ export function pointerPath(from: Point, to: Point, steps = 24): Point[] {
   const dist = Math.hypot(dx, dy);
   if (dist === 0) return Array.from({ length: steps + 1 }, () => ({ x: from.x, y: from.y }));
   const bend = Math.min(120, 0.15 * dist);
-  const cx = (from.x + to.x) / 2 + (dist === 0 ? 0 : (-dy / dist) * bend);
-  const cy = (from.y + to.y) / 2 + (dist === 0 ? 0 : (dx / dist) * bend);
+  const cx = (from.x + to.x) / 2 + (-dy / dist) * bend;
+  const cy = (from.y + to.y) / 2 + (dx / dist) * bend;
   const out: Point[] = [];
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;

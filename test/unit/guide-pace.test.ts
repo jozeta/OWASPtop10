@@ -80,3 +80,31 @@ test("the pointer travels on a curve", () => {
   const same = pointerPath({ x: 5, y: 7 }, { x: 5, y: 7 }, 10);
   assert.ok(same.every((q) => q.x === 5 && q.y === 7));
 });
+
+test("the human head is exactly 40 characters: 40 stay human, the 41st is fast", () => {
+  assert.deepEqual(typingDelays("a".repeat(40), fast, () => 0.5), Array<number>(40).fill(111));
+  const d = typingDelays("a".repeat(41), fast, () => 0.5);
+  assert.deepEqual(d.slice(0, 40), Array<number>(40).fill(111));
+  assert.equal(d[40], 40);
+});
+
+test("the fast text's human head still waits after punctuation", () => {
+  const d = typingDelays(`a.b${"c".repeat(60)}`, fast, () => 0.5);
+  assert.deepEqual(d.slice(0, 3), [111, 111, 231]);
+  assert.ok(d.slice(40).every((n) => n === 40));
+});
+
+test("a human payload of up to 120 s stays human; one key more falls back", () => {
+  // 111 ms a key at rand 0.5 and no punctuation: 1081 keys are 119 991 ms, 1082 are 120 102 ms.
+  const under = typingDelays("a".repeat(1081), human, () => 0.5);
+  assert.ok(under.every((n) => n === 111));
+  assert.ok(sum(under) <= PACE.fillMaxTotalMs);
+  const over = typingDelays("a".repeat(1082), human, () => 0.5);
+  assert.ok(over.slice(40).every((n) => n < 111));
+});
+
+test("the pointer bends to one side of its direction of travel", () => {
+  const right = pointerPath({ x: 0, y: 0 }, { x: 1000, y: 0 }, 24)[12]!;
+  const left = pointerPath({ x: 1000, y: 0 }, { x: 0, y: 0 }, 24)[12]!;
+  assert.ok(right.y > 0 && left.y < 0);
+});

@@ -6,7 +6,7 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { ORIGINS, attackerLines, compose, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, readTrace, resetA01Portal } from "./helpers.ts";
@@ -54,7 +54,9 @@ async function annasBadge(mode: string, cookie: string): Promise<string> {
 
 test("Express routes ignore case but req.path keeps it", async () => {
   // R6: the Naive mode depends on this. The router the portal runs is the one installed here (one lockfile).
-  const installed = (JSON.parse(await readFile(new URL("../../node_modules/router/package.json", import.meta.url), "utf8")) as { version: string }).version;
+  // Resolved as Node resolves it: the router the express imported here loads, wherever node_modules is.
+  const fromExpress = createRequire(createRequire(import.meta.url).resolve("express"));
+  const installed = (fromExpress("router/package.json") as { version: string }).version;
   const inPortal = await compose("exec", "-T", "portal", "node", "-p", "require('/app/node_modules/router/package.json').version");
   assert.equal(inPortal.code, 0, inPortal.stderr);
   assert.equal(inPortal.stdout.trim(), installed, "the portal runs the installed router");

@@ -140,8 +140,8 @@ const BUNDLE_TAG = new Safe('<script src="../portal.js" defer></script>');
 
 /** An invoice number as the portal issues them; anything else is a 404 before any query. */
 const NUMBER = /^NV-\d{4}-\d{4}$/;
-/** The page lists the six open invoices due first: as many one-line rows as fit the frame. */
-const OPEN_SHOWN = 6;
+/** The page lists the five open invoices due first: as many one-line rows as fit the frame (1280×800). */
+const OPEN_SHOWN = 5;
 const OPEN_SQL = `SELECT i.number, c.full_name, i.amount_sek, i.status, i.due
   FROM invoices i JOIN customers c ON c.id = i.customer_id
  WHERE i.status <> 'paid' ORDER BY i.due, i.id LIMIT ${OPEN_SHOWN}`;

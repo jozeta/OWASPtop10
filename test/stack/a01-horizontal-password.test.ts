@@ -6,7 +6,7 @@ import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, postForm, readTrace, resetA01Portal } from "./helpers.ts";
+import { attackerLines, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, postForm, readTrace, resetA01Portal } from "./helpers.ts";
 
 const ID = "horizontal-password";
 const base = (mode: string) => portalBase(ID, mode);
@@ -154,37 +154,67 @@ test("the page needs a session of its own mode, and a new password is required",
   assert.equal((await erikSignsIn("vulnerable", "lingonberry-2021")).status, 303, "nothing changed");
 });
 
-test("the lesson's fences end in Welcome back, erik.lund", async () => {
-  const fences = await demoFences("A01/privilege-escalation/horizontal.md");
-  assert.equal(fences.length, 13);
-  for (const f of fences) assert.ok(!f.includes("\n"), "one line");
-  const r = await inAttacker(fences);
-  assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /^303 -> .*\/v\/horizontal-password\/vulnerable\/invoices$/m);
-  assert.match(r.stdout, /^<input type="hidden" name="customer" value="anna\.berg">$/m);
-  assert.equal(r.stdout.match(/^Enter your current password\.$/gm)?.length, 2, "naive and fixed refuse the change without the current password");
-  assert.equal(r.stdout.match(/^Your password has been changed\.$/gm)?.length, 3, "on vulnerable, naive and fixed");
-  assert.equal(r.stdout.match(/^Welcome back, erik\.lund$/gm)?.length, 2, "Erik's account, on vulnerable and on naive");
+const LESSON = "A01/privilege-escalation/horizontal.md";
+/** The lesson's attacker-terminal fences of one mode, in page order. */
+const fencesOf = async (mode: string) => (await demoFences(LESSON)).filter((f) => f.includes(`horizontal-password/${mode}`));
+
+test("the lesson's Victim steps: Anna's sign-in and Account page, then Erik's sign-in with the password Anna set, per mode", async () => {
+  assert.deepEqual(await demoFences(LESSON, "victim"), [
+    "anna.berg", "midsommar-pole-7",
+    "erik.lund", "taken-over-vulnerable",
+    "erik.lund", "taken-over-naive",
+    "erik.lund", "taken-over-fixed",
+  ]);
+  assert.deepEqual(await demoFences(LESSON, "victim-link"), ["account/password", "login"]);
+  const all = await demoFences(LESSON);
+  assert.equal(all.length, 8);
+  for (const f of all) assert.ok(!f.includes("\n"), "one line");
+  for (const mode of ["vulnerable", "naive", "fixed"]) assert.match((await fencesOf(mode))[0]!, new RegExp(`^/opt/tools/portal-login\\.py horizontal-password/${mode} anna\\.berg midsommar-pole-7$`), mode);
 });
 
-test("fixed: the lesson's Fixed fences change Anna's own password, and the lesson resets afterwards", async () => {
-  const fixed = (await demoFences("A01/privilege-escalation/horizontal.md")).filter((f) => f.includes("/horizontal-password/fixed/"));
-  assert.equal(fixed.length, 3, fixed.join("\n"));
-  const r = await inAttacker(fixed);
+test("vulnerable: the lesson's fences set Erik's password, and the Victim sign-in with it lands on his invoices", async () => {
+  const r = await inAttacker(await fencesOf("vulnerable"));
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /^Enter your current password\.$/m);
-  assert.match(r.stdout, /^Your password has been changed\.$/m);
-  assert.ok(r.stdout.indexOf("Enter your current") < r.stdout.indexOf("Your password has been changed"), "refused first, then changed");
+  assert.deepEqual(attackerLines(r.stdout), [
+    "anna.berg: 303 -> /v/horizontal-password/vulnerable/invoices  (~/vulnerable.jar: nordvik_portal_session)",
+    '<input type="hidden" name="customer" value="anna.berg">',
+    "Your password has been changed",
+  ]);
+  await erikIsTakenOver("vulnerable", "taken-over-vulnerable");
+});
+
+test("naive: the plain request is refused on screen, Anna's current password changes Erik's, and his sign-in lands", async () => {
+  const r = await inAttacker(await fencesOf("naive"));
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(attackerLines(r.stdout), [
+    "anna.berg: 303 -> /v/horizontal-password/naive/invoices  (~/naive.jar: nordvik_portal_session)",
+    "Enter your current password",
+    "Your password has been changed",
+  ]);
+  await erikIsTakenOver("naive", "taken-over-naive");
+});
+
+test("fixed: the lesson's Fixed fences change Anna's own password, Erik's sign-in with it is refused, and the lesson resets afterwards", async () => {
+  const r = await inAttacker(await fencesOf("fixed"));
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(attackerLines(r.stdout), [
+    "anna.berg: 303 -> /v/horizontal-password/fixed/invoices  (~/fixed.jar: nordvik_portal_session)",
+    "Your password has been changed",
+  ]);
+  const refused = await erikSignsIn("fixed", "taken-over-fixed");
+  assert.notEqual(refused.status, 303, "Erik's password was not changed to the request's");
+  assert.match(refused.text, /Invalid username or password/);
   assert.equal((await erikSignsIn("fixed", "lingonberry-2021")).status, 303, "Erik still signs in with his seeded password");
-  assert.notEqual((await erikSignsIn("fixed", "taken-over-2")).status, 303, "Erik's password was not changed to the request's");
+  // Without the current password Fixed refuses, as Naive does (the lesson says so in prose).
+  assert.match((await change("fixed", await portalSignIn(base("fixed"), "anna.berg", "taken-over-fixed"), { customer: "erik.lund", secret: "x-1" })).text, /Enter your current password\./);
   // Anna's own password is what changed, so the lesson tells the presenter to reset the portal.
   const annaLogin = (secret: string) => postForm(`${base("fixed")}/login`, { customer: "anna.berg", secret });
   assert.notEqual((await annaLogin("midsommar-pole-7")).status, 303, "Anna's old password no longer works");
-  assert.equal((await annaLogin("taken-over-2")).status, 303, "Anna's new password works");
+  assert.equal((await annaLogin("taken-over-fixed")).status, 303, "Anna's new password works");
   await resetA01Portal();
   assert.equal((await annaLogin("midsommar-pole-7")).status, 303, "after the reset her original password works again");
-  assert.notEqual((await annaLogin("taken-over-2")).status, 303, "and the changed one is gone");
-  const text = await readFile(new URL("../../content/A01/privilege-escalation/horizontal.md", import.meta.url), "utf8");
+  assert.notEqual((await annaLogin("taken-over-fixed")).status, 303, "and the changed one is gone");
+  const text = await readFile(new URL(`../../content/${LESSON}`, import.meta.url), "utf8");
   const fixedPart = text.slice(text.indexOf("**3. Fixed.**"), text.indexOf("## Why"));
   const last = fixedPart.trim().split(/\n\n/).pop()!;
   assert.match(last, /Reset the customer portal/);

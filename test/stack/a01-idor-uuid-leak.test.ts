@@ -5,7 +5,7 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
-import { demoFences, getPage, inAttacker, portalBase, portalSignIn, postForm, portalSql, readTrace, resetA01Portal } from "./helpers.ts";
+import { A01_PORTAL_SEED, demoFences, getPage, portalBase, portalSignIn, postForm, portalSql, readTrace, resetA01Portal } from "./helpers.ts";
 
 const ID = "idor-uuid-leak";
 const base = (mode: string) => portalBase(ID, mode);
@@ -152,15 +152,30 @@ test("the widget script filters client-side only in vulnerable", async () => {
   assert.doesNotMatch(scripts["fixed"]!, /customer=/);
 });
 
-test("the lesson's commands print Erik's name", async () => {
-  const fences = await demoFences("A01/idor/leaked-uuid.md");
-  assert.ok(fences.length >= 4, String(fences.length));
-  for (const f of fences) assert.ok(!f.includes("\n"), "one line");
-  const r = await inAttacker(fences);
-  assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /^303 -> .*\/v\/idor-uuid-leak\/vulnerable\/overview$/m);
-  assert.match(r.stdout, /"customer_id": 2,/, "the listing shows another customer's rows");
-  assert.match(r.stdout, new RegExp(`^${await uuidOf("NV-2021-0187")}$`, "m"), "the UUID is echoed");
-  assert.equal(r.stdout.match(/^Billed to Erik Lund, Uppsala$/gm)?.length, 2, "once on vulnerable, once on naive");
-  assert.doesNotMatch(r.stdout, /Billed to Anna Berg/);
+test("the lesson runs in the Victim pane: each mode's sign-in, its links, and Erik's seeded UUID", async () => {
+  const LESSON = "A01/idor/leaked-uuid.md";
+  const uuid = await uuidOf("NV-2021-0187");
+  assert.equal(uuid, A01_PORTAL_SEED.publicIds["NV-2021-0187"], "the seed's fixed UUID");
+  assert.deepEqual(await demoFences(LESSON), [], "no attacker-terminal step");
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", "anna.berg", "midsommar-pole-7", "anna.berg", "midsommar-pole-7"]);
+  const links = await demoFences(LESSON, "victim-link");
+  assert.deepEqual(links, [
+    "api/invoices?status=open", `invoice/${uuid}`,
+    "api/invoices?status=open", "api/invoices?status=open&customer=2", `invoice/${uuid}`,
+    "api/invoices?status=open&customer=2", `invoice/${uuid}`,
+  ]);
+  // Each mode's links, as Anna, land where the lesson says.
+  const v = await anna("vulnerable");
+  assert.ok((await listing("vulnerable", v, "status=open")).some((r) => r.customer_id === 2 && r.public_id === uuid), "Vulnerable: Erik's row and UUID in the answer");
+  assert.match((await getPage(`${base("vulnerable")}/${links[1]}`, v)).text, ERIKS);
+  const n = await anna("naive");
+  assert.ok((await listing("naive", n, "status=open")).every((r) => r.customer_id === 3), "Naive refuses the plain listing's other customers");
+  assert.deepEqual((await listing("naive", n, "status=open&customer=2")).map((r) => r.public_id), [uuid]);
+  assert.match((await getPage(`${base("naive")}/${links[4]}`, n)).text, ERIKS);
+  const f = await anna("fixed");
+  assert.ok((await listing("fixed", f, "status=open&customer=2")).every((r) => r.customer_id === 3), "Fixed: Anna's own rows");
+  const refused = await getPage(`${base("fixed")}/${links[6]}`, f);
+  assert.equal(refused.status, 404);
+  assert.match(refused.text, NOT_FOUND);
+  assert.doesNotMatch(refused.text, /Erik Lund/);
 });

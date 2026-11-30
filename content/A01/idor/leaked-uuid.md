@@ -13,6 +13,25 @@ severity_reason: The portal's own API hands every customer's invoices to any sig
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default
+guide-5-field: customer
+guide-6-field: secret
+guide-6-submit: default
+guide-10-field: customer
+guide-11-field: secret
+guide-11-submit: default
+guide-1-why: Anna is an ordinary customer. She signs in with her own account.
+guide-2-why: The portal lands on the Overview. Its Open invoices widget shows Anna's own two invoices.
+guide-3-why: The address the widget fetches its rows from. The API answers with every customer's open invoices, each with its `public_id`: the widget's script threw the others away.
+guide-4-why: The `public_id` of Erik's open invoice (customer 2), from that answer. The invoice page loads any invoice by its UUID and never asks whose it is.
+guide-5-why: Naive's sessions are their own: Anna signs in again.
+guide-6-why: Naive's Overview: the same widget, now asking the server to filter.
+guide-7-why: The plain listing on Naive returns Anna's own rows only: the server filters now.
+guide-8-why: The widget names the customer in the request (`customer=3`), and the server filters by it. Name Erik instead: his open invoice, with its UUID.
+guide-9-why: The same UUID opens Erik's invoice on Naive too: the page still checks no owner.
+guide-10-why: Fixed's sessions are their own: Anna signs in again.
+guide-11-why: Fixed's Overview.
+guide-12-why: The parameter is ignored: Fixed binds the listing to the session's customer, so the answer is Anna's own rows.
+guide-13-why: Erik's real UUID: "We couldn't find that invoice.", the same page as for a UUID that doesn't exist. The page checks the owner.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html
 source: portal/src/variants/idor-uuid-leak
 ---
@@ -46,69 +65,81 @@ and the password:
 midsommar-pole-7
 ```
 
-The portal lands on the **Overview**: one open invoice, `NV-2021-0192`, Anna's coffee mugs. Now
+The portal lands on the **Overview**: Anna's open invoices, `NV-2021-0192` and `NV-2021-0205`. Now
 open the address the widget fetched its rows from:
 
 ```victim-link
 api/invoices?status=open
 ```
 
-The raw answer: five open invoices, from customers 2, 3, 4 and 5, each with its `public_id`. The
-widget showed one of them because its script threw the other four away. (Without the address, the
-browser's developer tools show the same request under Network as the Overview loads.)
+The raw answer: every customer's open invoices, from customers 2, 3, 4 and 5, each with its
+`public_id`. The widget showed two of them because its script threw the others away. (Without the
+address, the browser's developer tools show the same request under Network as the Overview loads.)
+`"customer_id":2` is Erik, and his `public_id` is `704288b9-d4e7-4498-b424-dce8bbc8b1b4`. Open his
+invoice with it:
 
-**2. From the attacker box.** Sign in as Anna and keep the session cookie:
-
-```attacker-terminal
-curl -s -c ~/portal.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/idor-uuid-leak/vulnerable/login -d customer=anna.berg -d secret=midsommar-pole-7
-```
-
-`303 -> …/overview`: signed in. Ask the API for the open invoices, as the widget does:
-
-```attacker-terminal
-curl -s -b ~/portal.jar 'http://portal:3000/v/idor-uuid-leak/vulnerable/api/invoices?status=open' | python3 -m json.tool | head -n 20
-```
-
-`"customer_id": 2` is Erik. Take the UUID of his open invoice:
-
-```attacker-terminal
-uuid=$(curl -s -b ~/portal.jar 'http://portal:3000/v/idor-uuid-leak/vulnerable/api/invoices?status=open' | python3 -c 'import json,sys; print(next(r["public_id"] for r in json.load(sys.stdin) if r["customer_id"] == 2))'); echo "$uuid"
-```
-
-and open his invoice page with it:
-
-```attacker-terminal
-curl -s -b ~/portal.jar http://portal:3000/v/idor-uuid-leak/vulnerable/invoice/$uuid | grep -o 'Billed to [^<]*'
+```victim-link
+invoice/704288b9-d4e7-4498-b424-dce8bbc8b1b4
 ```
 
 "Billed to Erik Lund, Uppsala": the unguessable id, read off the portal's own API.
 
-**3. Naive fix.** Switch to *Naive fix* (press `2`) and sign in as Anna again. The API now filters
-on the server, and `api/invoices?status=open` returns Anna's row only. But look at what the widget
-asks for: `api/invoices?status=open&customer=3`. The server filters by the customer the **client**
-names. Name Erik instead:
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and sign in as Anna again:
+
+```victim
+anna.berg
+```
+
+```victim
+midsommar-pole-7
+```
+
+The plain listing:
+
+```victim-link
+api/invoices?status=open
+```
+
+Anna's own rows only: the API now filters on the server. But look at what the widget asks for:
+`api/invoices?status=open&customer=3`. The server filters by the customer the **client** names. Name
+Erik instead:
 
 ```victim-link
 api/invoices?status=open&customer=2
 ```
 
-Erik's open invoice, with its UUID. The same from the attacker box, with a sign-in of its own (each
-mode has its own sessions):
+Erik's open invoice, with the same UUID. Open it:
 
-```attacker-terminal
-curl -s -c ~/portal-naive.jar -o /dev/null -X POST http://portal:3000/v/idor-uuid-leak/naive/login -d customer=anna.berg -d secret=midsommar-pole-7
+```victim-link
+invoice/704288b9-d4e7-4498-b424-dce8bbc8b1b4
 ```
 
-```attacker-terminal
-uuid=$(curl -s -b ~/portal-naive.jar 'http://portal:3000/v/idor-uuid-leak/naive/api/invoices?status=open&customer=2' | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["public_id"])'); curl -s -b ~/portal-naive.jar http://portal:3000/v/idor-uuid-leak/naive/invoice/$uuid | grep -o 'Billed to [^<]*'
+"Billed to Erik Lund, Uppsala" again.
+
+**3. Fixed.** Switch to *Fixed* (press `3`) and sign in as Anna:
+
+```victim
+anna.berg
 ```
 
-Erik's name again.
+```victim
+midsommar-pole-7
+```
 
-**4. Fixed.** Switch to *Fixed* (press `3`), sign in as Anna and try both addresses:
-`api/invoices?status=open&customer=2` returns Anna's own row, whatever the parameter says, and Erik's
-invoice page, even with his real UUID, answers "We couldn't find that invoice.", the same page as for
-a UUID that doesn't exist. The trace strip shows the listing bound to customer 3, the session's.
+Ask for Erik's rows:
+
+```victim-link
+api/invoices?status=open&customer=2
+```
+
+Anna's own rows, whatever the parameter says. Then Erik's invoice, with his real UUID:
+
+```victim-link
+invoice/704288b9-d4e7-4498-b424-dce8bbc8b1b4
+```
+
+"We couldn't find that invoice.", the same page as for a UUID that doesn't exist. The trace strip
+shows the listing bound to customer 3, the session's.
 
 ## Why
 

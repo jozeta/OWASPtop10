@@ -9,7 +9,7 @@ import { randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { ORIGINS, compose, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, readTrace, resetA01Portal } from "./helpers.ts";
+import { ORIGINS, attackerLines, compose, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, readTrace, resetA01Portal } from "./helpers.ts";
 import type { PageResult } from "./helpers.ts";
 
 const ID = "vertical-admin-api";
@@ -89,10 +89,11 @@ test("the back office's Open invoices page has a Mark paid button per invoice an
     const r = await getPage(`${base(mode)}/admin/invoices`, cookie);
     assert.equal(r.status, 200, mode);
     assert.match(r.text, /<h1>Open invoices<\/h1>/, mode);
-    for (const n of ["NV-2021-0187", ANNAS, "NV-2021-0170", "NV-2021-0176", "NV-2021-0201"]) {
+    for (const n of ["NV-2021-0170", "NV-2021-0176", "NV-2021-0187", ANNAS, "NV-2021-0201"]) {
       assert.match(r.text, new RegExp(`<button type="button" class="small" data-mark-paid="${n}">Mark paid</button>`), `${mode}: ${n}`);
     }
     assert.doesNotMatch(r.text, /NV-2021-0101/, `${mode}: paid invoices are not listed`);
+    assert.equal(r.text.match(/data-mark-paid=/g)?.length, 5, `${mode}: the five due first, as many as fit the pane`);
     assert.match(r.text, /<script src="\.\.\/portal\.js" defer><\/script>/, mode);
     assert.doesNotMatch(r.text, /<script(?![^>]*\bsrc=)[^>]*>/, `${mode}: no inline script`);
     assert.match(r.text, /<script src="\/static\/frame\.js" defer><\/script>/, mode);
@@ -232,30 +233,45 @@ test("the admin still marks invoices paid in every mode", async () => {
   }
 });
 
-test("the lesson's fences mark Anna's invoice paid on vulnerable and naive", async () => {
+test("the lesson's Victim steps: Anna's sign-in, portal.js, My invoices, and Naive's sign-in", async () => {
+  const LESSON = "A01/privilege-escalation/vertical.md";
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", "anna.berg", "midsommar-pole-7"]);
+  assert.deepEqual(await demoFences(LESSON, "victim-link"), ["portal.js", "invoices"]);
+  // portal.js, opened in the Victim pane, names the admin API on its first lines.
+  const bundle = await getPage(`${base("vulnerable")}/portal.js`);
+  assert.equal(bundle.status, 200);
+  assert.ok(bundle.text.split("\n").slice(0, 6).some((l) => l.includes("markPaid: (n) => `api/admin/invoices/${n}/paid`")), "the admin path is near the top");
+});
+
+test("the lesson's fences: Vulnerable pays one invoice, Naive is refused and then pays the second, Fixed refuses both, with no reset between", async () => {
   const fences = await demoFences("A01/privilege-escalation/vertical.md");
-  assert.equal(fences.length, 10, String(fences.length));
+  assert.equal(fences.length, 8, String(fences.length));
   for (const f of fences) assert.ok(!f.includes("\n"), "one line");
-  const vulnerable = await inAttacker(fences.slice(0, 4));
+  const of = (mode: string) => fences.filter((f) => f.includes(`vertical-admin-api/${mode}`));
+  for (const mode of MODES) assert.equal(of(mode)[0], `/opt/tools/portal-login.py vertical-admin-api/${mode} anna.berg midsommar-pole-7`, mode);
+  const vulnerable = await inAttacker(of("vulnerable"));
   assert.equal(vulnerable.code, 0, vulnerable.stderr);
-  assert.match(vulnerable.stdout, /^303 -> .*\/v\/vertical-admin-api\/vulnerable\/invoices$/m);
-  assert.match(vulnerable.stdout, /^api\/admin\/invoices\/\$\{n\}\/paid$/m);
-  assert.match(vulnerable.stdout, /^\{"number":"NV-2021-0192","status":"paid"\}$/m);
-  assert.match(vulnerable.stdout, /^NV-2021-0192<\/td>.*badge-paid$/m);
-  // The lesson resets the portal before the naive part: the vulnerable demo already paid the invoice.
-  await resetA01Portal();
-  const naive = await inAttacker(fences.slice(4, 7));
+  assert.deepEqual(attackerLines(vulnerable.stdout), ["anna.berg: 303 -> /v/vertical-admin-api/vulnerable/invoices  (~/vulnerable.jar: nordvik_portal_session)", '{"number":"NV-2021-0192","status":"paid"}']);
+  assert.equal(await annasBadge("vulnerable", await anna("vulnerable")), "paid", "the Victim pane's My invoices");
+  // No reset: Naive uses Anna's second open invoice.
+  assert.equal(await statusOf("NV-2021-0205"), "open");
+  const naive = await inAttacker(of("naive"));
   assert.equal(naive.code, 0, naive.stderr);
-  assert.deepEqual(naive.stdout.trim().split("\n"), ['{"error":"Admins only."}', '{"number":"NV-2021-0192","status":"paid"}']);
-  assert.equal(await statusOf(ANNAS), "paid");
-  // And again before the fixed part: the bypass paid the invoice.
-  await resetA01Portal();
-  const fixed = await inAttacker(fences.slice(7));
+  assert.deepEqual(attackerLines(naive.stdout), ["anna.berg: 303 -> /v/vertical-admin-api/naive/invoices  (~/naive.jar: nordvik_portal_session)", '{"error":"Admins only."}', '{"number":"NV-2021-0205","status":"paid"}']);
+  const page = await getPage(`${base("naive")}/invoices`, await anna("naive"));
+  assert.match(page.text, /NV-2021-0205<\/td>.*?badge-paid/, "Naive's sign-in lands on My invoices with the second invoice paid");
+  const fixed = await inAttacker(of("fixed"));
   assert.equal(fixed.code, 0, fixed.stderr);
-  for (const f of fences.slice(7)) assert.match(f, /\/v\/vertical-admin-api\/fixed\//);
-  assert.match(fences[7]!, /-c ~\/portal-fixed\.jar /);
-  assert.match(fences[8]!, /\/api\/admin\/invoices\//);
-  assert.match(fences[9]!, /\/api\/Admin\/invoices\//);
-  assert.deepEqual(fixed.stdout.trim().split("\n"), ['{"error":"Admins only."}', '{"error":"Admins only."}']);
+  assert.match(of("fixed")[1]!, /\/api\/admin\/invoices\//);
+  assert.match(of("fixed")[2]!, /\/api\/Admin\/invoices\//);
+  assert.deepEqual(attackerLines(fixed.stdout), ["anna.berg: 303 -> /v/vertical-admin-api/fixed/invoices  (~/fixed.jar: nordvik_portal_session)", '{"error":"Admins only."}', '{"error":"Admins only."}']);
+});
+
+test("fixed: the lesson's Fixed requests are refused on an open invoice too (after a reset)", async () => {
+  const fixed = (await demoFences("A01/privilege-escalation/vertical.md")).filter((f) => f.includes("vertical-admin-api/fixed"));
+  const r = await inAttacker(fixed);
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split("\n").slice(1), ['{"error":"Admins only."}', '{"error":"Admins only."}']);
+  assert.equal(await statusOf("NV-2021-0205"), "open");
   assert.equal(await statusOf(ANNAS), "open");
 });

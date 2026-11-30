@@ -13,6 +13,13 @@ severity_reason: Counting up the invoice number reads every customer's invoices
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default
+guide-1-why: Anna is an ordinary customer, and the attacker. She signs in with her own account.
+guide-2-why: Her own password. My invoices lists her four invoices, each linked by its row number: `invoices/4` and so on.
+guide-3-why: Her oldest invoice, by its number in the address: "Billed to Anna Berg, Malmo".
+guide-4-why: One number lower: invoice 1 is Erik's. The page loads the invoice by its id and never asks whose it is.
+guide-5-why: The attacker box signs in as Anna and keeps her session cookie, so a loop can ask for every number.
+guide-6-why: The ids are consecutive: invoices 1 to 12, one request each, and the line that says who each is billed to. Every customer, from one ordinary login.
+guide-7-why: The naive fix checks the owner on the invoice page only. The Print view is a route of its own, without the check: Erik's invoice again.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html
 source: portal/src/variants/idor-invoice-id
 ---
@@ -46,7 +53,7 @@ and the password:
 midsommar-pole-7
 ```
 
-The portal lands on **My invoices**: Anna has three. Open her oldest one, `NV-2021-0102`:
+The portal lands on **My invoices**: Anna has four. Open her oldest one, `NV-2021-0102`:
 
 ```victim-link
 invoices/4

@@ -267,9 +267,9 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     steps: [{ openAttacker: web, address: `${ORIGINS.shop}/v/nosqli-login-bypass/${mode}/club`, shows }], landing: shows,
   });
   for (const c of [
-    nosqliLands("vulnerable", NOSQLI.slice(0, 2), 0, { selector: "h1", text: /Welcome back, Anna Berg/ }),
-    nosqliLands("vulnerable", NOSQLI.slice(3, 5), 1, { selector: "main", text: /STAFF-40/ }),
-    nosqliLands("naive", NOSQLI.slice(6, 8), 2, { selector: "h1", text: /Welcome back, Anna Berg/ }),
+    nosqliLands("vulnerable", NOSQLI.slice(0, 2), 0, { selector: "main", text: /Welcome back, Anna Berg[\s\S]*4 120 points/ }),
+    nosqliLands("vulnerable", NOSQLI.slice(2, 4), 1, { selector: "main", text: /STAFF-40/ }),
+    nosqliLands("naive", NOSQLI.slice(5, 7), 2, { selector: "h1", text: /Welcome back, Anna Berg/ }),
   ]) {
     test(`nosqli-login-bypass (${c.mode}): the stolen Club session opens the member's page in the Victim pane at ${width}×${height} (${c.steps[0]!.shows!.text})`, async ({ page }) => {
       await page.setViewportSize({ width, height });

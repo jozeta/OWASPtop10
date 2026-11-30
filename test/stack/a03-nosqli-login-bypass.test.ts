@@ -130,7 +130,7 @@ const GT = '{"member":"anna.berg","code":{"$gt":""}}';
 
 test("the lesson's fences are the ones these tests replay", async () => {
   assert.deepEqual(await demoFences(LESSON), [
-    POST("vulnerable", NE), STASH("vulnerable"), POST("vulnerable", BOTH), POST("vulnerable", STAFF), STASH("vulnerable"),
+    POST("vulnerable", NE), STASH("vulnerable"), POST("vulnerable", STAFF), STASH("vulnerable"),
     POST("naive", NE), POST("naive", GT), STASH("naive"), POST("fixed", NE),
   ]);
   assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(3).fill(`phish/use-cookie-${ID}`));
@@ -151,10 +151,11 @@ test("vulnerable: the stolen Club session lands on Anna's page in the Victim pan
   assert.match(r.setCookies[0]!, /^nordvik_club=[0-9a-f]{64}; Path=\/v\/nosqli-login-bypass\/vulnerable\/club; HttpOnly; SameSite=Lax$/);
   assert.equal(r.landing.status, 200);
   assert.match(r.landing.text, /Welcome back, Anna Berg/);
+  assert.match(r.landing.text, /4 120 points/);
   assert.match(r.landing.text, /WOOL-15/);
 });
 
-test("vulnerable: the other two bodies sign in too, and the staff session lands with STAFF-40", { timeout: 90_000 }, async () => {
+test("vulnerable: an operator as the member name signs in too (the lesson names it), and the staff session lands with STAFF-40", { timeout: 90_000 }, async () => {
   assert.match(await attacker(POST("vulnerable", BOTH)), /^303 -> .*\/vulnerable\/club$/m);
   assert.match(await attacker(POST("vulnerable", STAFF), STASH("vulnerable")), /^303 -> .*\/vulnerable\/club$/m);
   const r = await replayUseCookie(ID, "vulnerable");

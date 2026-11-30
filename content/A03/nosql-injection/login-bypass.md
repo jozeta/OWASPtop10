@@ -14,9 +14,24 @@ copy: 2
 guide-1-field: member
 guide-2-field: code
 guide-2-submit: default
-guide-15-field: member
-guide-16-field: code
-guide-16-submit: default
+guide-14-field: member
+guide-15-field: code
+guide-15-submit: default
+guide-1-why: Anna Berg is a real Club member. We know her member name, not her code.
+guide-2-why: The form sends the code as text, so the shop looks for a member whose code is these thirteen characters. There is none: an operator needs JSON.
+guide-3-why: The same sign-in as JSON, the way the mobile app posts it. `code` is now an object, `{"$ne":null}`, and MongoDB reads it as "code is not null", which is true for Anna.
+guide-4-why: `jar-cookie.py` takes the Club session out of curl's cookie jar, and `use-cookie.py` stashes it on the attacker's collector for this mode.
+guide-5-why: The attacker's page sets the stolen Club cookie in this browser, then opens the Club: Anna's own page, without her code.
+guide-6-why: `$regex` with `^` matches every string, so any code passes. With the member name `nordvik.staff`, this signs in as the staff account.
+guide-7-why: The same hand-over: the jar now holds the staff account's Club session.
+guide-8-why: The Club opens as the staff account, with its `STAFF-40` voucher.
+guide-9-why: The naive fix refuses a body that contains `$ne`. The shop answers `400`, and the jar gets no session.
+guide-10-why: `$gt` with `""` means "greater than the empty string", true for every code. The blocklist only knew `$ne`.
+guide-11-why: Hand the new session over, as in Vulnerable.
+guide-12-why: Anna's page again: one operator off the list, and the bypass is back.
+guide-13-why: Fixed accepts only strings for both fields, so the object in `code` is refused with `400` before any query runs. The jar stays empty, and there is nothing to hand over.
+guide-14-why: A real member still signs in with the form: Erik Lund.
+guide-15-why: His real code. The Fixed query compares it as a plain string, `{"$eq":"4821"}`, and finds Erik.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/nosqli-login-bypass
 ---
@@ -73,15 +88,10 @@ and open the attacker's page, which sets the cookie and lands on the Club:
 phish/use-cookie-nosqli-login-bypass
 ```
 
-Anna's name, her points and her vouchers: the real member page, without her code. Look at the trace
-strip: it shows the filter the shop sent to MongoDB, with your operator inside it. Two more bodies to try. This one signs in as whichever member MongoDB returns first (in practice
-Anna Berg, the first name in the member index):
-
-```attacker-terminal
-curl -s -c ~/vulnerable.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://shop:3000/v/nosqli-login-bypass/vulnerable/club/login -H 'content-type: application/json' -d '{"member":{"$ne":null},"code":{"$ne":null}}'
-```
-
-And this one signs in as the staff account:
+"Welcome back, Anna Berg", her 4 120 points and her vouchers: the real member page, without her
+code. Look at the trace strip: it shows the filter the shop sent to MongoDB, with your operator
+inside it. The member name can be an operator too: `{"member":{"$ne":null},"code":{"$ne":null}}`
+signs in as whichever member MongoDB returns first. And this body signs in as the staff account:
 
 ```attacker-terminal
 curl -s -c ~/vulnerable.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://shop:3000/v/nosqli-login-bypass/vulnerable/club/login -H 'content-type: application/json' -d '{"member":"nordvik.staff","code":{"$regex":"^"}}'
@@ -120,15 +130,15 @@ Hand over the session and open the page, and you are Anna again:
 phish/use-cookie-nosqli-login-bypass
 ```
 
-**4. Fixed.** Switch to *Fixed* (press `3`). The first body is refused, and the trace shows the filter
-the shop builds: plain strings, each wrapped in `$eq`:
+**4. Fixed.** Switch to *Fixed* (press `3`). The first body is refused with `400`, and the trace says
+why: member and code must be strings.
 
 ```attacker-terminal
 curl -s -c ~/fixed.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://shop:3000/v/nosqli-login-bypass/fixed/club/login -H 'content-type: application/json' -d '{"member":"anna.berg","code":{"$ne":null}}'
 ```
 
 The jar stays empty, so there is nothing to hand over. A real member still signs in: `erik.lund` with
-the code `4821`.
+the code `4821`, and the trace shows the filter the shop builds, each string wrapped in `$eq`.
 
 ```victim
 erik.lund

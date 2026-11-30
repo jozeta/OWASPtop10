@@ -291,14 +291,19 @@ function show(): void {
   showControls();
 }
 
-/** The fix slide opens its diff at the first changed line (a little above it), not at the file's top. */
+/**
+ * The fix slide opens its diff three lines above its first change of code (the server marks it
+ * data-first-code: the header comments every mode file changes come before it), not at the file's top;
+ * the whole diff stays scrollable.
+ */
 function scrollToChange(code: HTMLElement): void {
   const box = code.querySelector<HTMLElement>(".stage-fix-scroll");
-  const first = box?.querySelector<HTMLElement>(".diff-line.del, .diff-line.add");
+  const first = box?.querySelector<HTMLElement>(".diff-line[data-first-code]") ?? box?.querySelector<HTMLElement>(".diff-line.del, .diff-line.add");
   if (!box || !first) return;
   requestAnimationFrame(() => {
     const top = first.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
-    box.scrollTop = Math.max(0, top - 3 * first.getBoundingClientRect().height);
+    const line = parseFloat(getComputedStyle(first).lineHeight) || first.getBoundingClientRect().height;
+    box.scrollTop = Math.max(0, top - 3 * line);
   });
 }
 

@@ -8,6 +8,7 @@ import { attackSteps, copyFigure, fixSlide } from "../content/guide.ts";
 import { renderMarkdown } from "../content/render.ts";
 import { DEMO_STEP } from "../content/parse.ts";
 import type { Variant } from "../content/parse.ts";
+import { firstCodeChange } from "../diff.ts";
 import type { DiffLine } from "../diff.ts";
 import { severityStars } from "./severity.ts";
 
@@ -97,7 +98,7 @@ function stageView(variant: Variant, diff: DiffLine[] | null, files: DiffFiles |
   // The closing slide: the Fix step's text on the left, the real diff (the Fix step's renderer) on the right.
   const fix = fixSlide(variant);
   const fixNarration = html`<div class="guide-fix" data-guide-fix hidden><p class="stage-kicker guide-perspective">The fix</p><h3 class="guide-caption">${withInlineCode(fix.title)}</h3>${fix.lead !== "" ? html`<p class="guide-lead">${withInlineCode(fix.lead)}</p>` : ""}${fix.points.length > 0 ? html`<ul class="guide-fix-points">${fix.points.map((p) => html`<li>${withInlineCode(p)}</li>`)}</ul>` : ""}</div>`;
-  const fixCode = html`<div class="stage-fix-code" data-stage-fix-code hidden>${files !== null ? html`<p class="stage-fix-file"><span class="stage-fix-dir">${files.dir}</span>${files.from} → ${files.to}</p>` : ""}<div class="stage-fix-scroll" tabindex="0" role="region" aria-label="The fix in code">${diffView(diff)}</div></div>`;
+  const fixCode = html`<div class="stage-fix-code" data-stage-fix-code hidden>${files !== null ? html`<p class="stage-fix-file"><span class="stage-fix-dir">${files.dir}</span>${files.from} → ${files.to}</p>` : ""}<div class="stage-fix-scroll" tabindex="0" role="region" aria-label="The fix in code">${diffView(diff, true)}</div></div>`;
   return html`<div class="stage" id="guide" data-guide data-fences="${variant.guide.length}" data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>
 <div class="stage-card">
 <section class="stage-narration" aria-label="Narration" aria-live="off" tabindex="0">
@@ -120,11 +121,13 @@ ${fixNarration}
 <p class="lg-sr-only" data-guide-live aria-live="polite"></p>`;
 }
 
-function diffView(diff: DiffLine[] | null): SafeHtml {
+/** The real diff; `markFirst` marks its first change of code (the fix slide opens there, guide.ts). */
+function diffView(diff: DiffLine[] | null, markFirst = false): SafeHtml {
   if (diff === null) return html`<p class="muted">The source isn't available to compare.</p>`;
+  const first = markFirst ? firstCodeChange(diff) : -1;
   // No newline between the spans: they are display:block inside <pre>, so one would add a blank line.
   return html`<pre class="diff" role="group" aria-label="Vulnerable code compared with fixed code"><code>${diff.map(
-    (l) => html`<span class="diff-line ${l.type}">${l.text}</span>`,
+    (l, i) => html`<span class="diff-line ${l.type}"${i === first ? raw(" data-first-code") : ""}>${l.text}</span>`,
   )}</code></pre>`;
 }
 

@@ -770,7 +770,7 @@ What a slide shows:
   first paragraph as the headline and lead, and its first list of points, up to five (inline code kept; the part on why
   the naive fix failed is left out). On the right, in place of the live view, the real diff from
   `vulnerable.*` to `fixed.*` (the same lines the Fix step shows), with the file names above it, in large
-  type; a long diff scrolls inside its box and opens at the first change. Nothing runs on it: no pointer, no
+  type; a long diff scrolls inside its box and opens at the first changed line of code, past the header comments. Nothing runs on it: no pointer, no
   typing, no still.
 - **The bar** (bottom): two pills, **1 Attack** and **2 Fix** (at 480 px and below the bar says
   "Attack · n/N" or "Fix" instead), `Step n / N` (the attack's steps plus the fix slide), a **More** menu and

@@ -132,7 +132,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   fix** (owner, 2026-11-30): the stage runs only the Demo's Vulnerable part (`attackSteps(variant)`, the leading
   `vulnerable` steps, so step n is still the n-th figure), then one closing **fix slide** (`fixSlide(variant)`:
   the Fix step's first paragraph as title and lead, its first list before any bold-led part as points; on the
-  right `diffView`'s real vulnerable → fixed diff with `diffModes`/`modeFile`'s file names, computed in `app.ts`
+  right `diffView`'s real vulnerable → fixed diff with `diffModes`/`modeFile`'s file names, opened three lines above `firstCodeChange`'s line (`data-first-code`: the first change that is not a comment, blank or `<?php`), computed in `app.ts`
   for the Demo step too; static, no pointer, no still; `data-stage-view="fix"` hides the panel by visibility and
   `stageLayout("fix")` makes both panes inert, so the terminal keeps its size). Naive and Fixed stay on the lesson
   page; the `guide-<n>-*` keys still count every Demo fence. `guide-state.ts`'s closing slide is index

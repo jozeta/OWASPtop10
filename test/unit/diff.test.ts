@@ -3,7 +3,56 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { diffModes, modeFile } from "../../presenter/src/diff.ts";
+import { existsSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { diffModes, firstCodeChange, isCommentOnly, modeFile } from "../../presenter/src/diff.ts";
+import type { DiffLine } from "../../presenter/src/diff.ts";
+
+const del = (text: string): DiffLine => ({ type: "del", text });
+const add = (text: string): DiffLine => ({ type: "add", text });
+const same = (text: string): DiffLine => ({ type: "same", text });
+
+test("firstCodeChange skips changes that are only comments, blank lines or the PHP opening tag", () => {
+  // A PHP header: the marker comment and the fixed comment change, then the code.
+  assert.equal(firstCodeChange([del("<?php // VULNERABLE ON PURPOSE: A01 x"), del("// joined as it is"), add("<?php"), add("// Fixed: checked"), same("declare(strict_types=1);"), same(""), del("return read("), add("return read(static function () {")]), 6);
+  // A TypeScript // block, a /* */ block and blank lines.
+  assert.equal(firstCodeChange([del("// VULNERABLE ON PURPOSE: A03 x"), add("/**"), add(" * Fixed."), add(" */"), add(""), same("import x from './x.ts';"), del("const q = a + b;"), add("const q = '?';")]), 6);
+  // A # header (shell, Python, a PHP # comment).
+  assert.equal(firstCodeChange([del("# VULNERABLE ON PURPOSE"), add("# fixed"), del("eval($x);"), add("calc($x);")]), 2);
+  // Only comments changed: the first change.
+  assert.equal(firstCodeChange([same("x();"), del("// old note"), add("// new note")]), 1);
+  // No change at all.
+  assert.equal(firstCodeChange([same("x();")]), -1);
+  // `<?php // x` is a comment-only line; `<?php echo 1;` is code.
+  assert.equal(isCommentOnly("<?php // x"), true);
+  assert.equal(isCommentOnly("<?php"), true);
+  assert.equal(isCommentOnly("<?php echo 1;"), false);
+  assert.equal(isCommentOnly("   * a doc line"), true);
+  assert.equal(isCommentOnly("  "), true);
+  assert.equal(isCommentOnly("const a = 1; // trailing"), false);
+});
+
+test("every variant's vulnerable → fixed diff opens on a line of code, not a comment", async () => {
+  const targets = fileURLToPath(new URL("../../targets", import.meta.url));
+  const problems: string[] = [];
+  let checked = 0;
+  for (const system of readdirSync(targets)) {
+    const variants = join(targets, system, "src/variants");
+    if (!existsSync(variants)) continue;
+    for (const v of readdirSync(variants, { withFileTypes: true })) {
+      if (!v.isDirectory()) continue;
+      const dir = join(variants, v.name);
+      const files = readdirSync(dir);
+      if (!files.some((f) => f.startsWith("vulnerable.")) || !files.some((f) => f.startsWith("fixed."))) continue;
+      const lines = await diffModes(dir, "vulnerable", "fixed");
+      const at = firstCodeChange(lines);
+      checked += 1;
+      if (at < 0 || isCommentOnly(lines[at]!.text)) problems.push(`${system}/${v.name}: ${at < 0 ? "no change" : JSON.stringify(lines[at]!.text)}`);
+    }
+  }
+  assert.ok(checked > 40, `checked ${checked} variants`);
+  assert.deepEqual(problems, []);
+});
 
 test("diffModes compares the <mode>.* files", async () => {
   const dir = await mkdtemp(join(tmpdir(), "diff-"));

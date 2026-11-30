@@ -1971,13 +1971,18 @@ test("the fix slide closes the attack: the Fix text on the left, the real diff o
   expect(await code.locator(".diff-line").allTextContents()).toEqual(fixStepLines);
   const look = await code.evaluate((el) => {
     const scroll = el.querySelector<HTMLElement>(".stage-fix-scroll")!;
-    const first = scroll.querySelector<HTMLElement>(".diff-line.del, .diff-line.add")!.getBoundingClientRect();
     const box = scroll.getBoundingClientRect();
+    // The first changed line fully in view: the header comments are scrolled past, to the first code.
+    const visible = [...scroll.querySelectorAll<HTMLElement>(".diff-line.del, .diff-line.add")].find((l) => {
+      const r = l.getBoundingClientRect();
+      return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+    });
     return {
       size: parseFloat(getComputedStyle(el.querySelector(".diff .diff-line")!).fontSize),
       fsS: 0.875 * parseFloat(getComputedStyle(document.documentElement).fontSize),
       overflow: getComputedStyle(scroll).overflowY,
-      firstChangeInView: first.top >= box.top - 1 && first.bottom <= box.bottom + 1,
+      firstVisible: visible?.textContent ?? "",
+      scrollTop: scroll.scrollTop,
       tabindex: scroll.getAttribute("tabindex"),
       page: document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight,
     };
@@ -1986,7 +1991,13 @@ test("the fix slide closes the attack: the Fix text on the left, the real diff o
   expect(look.size, "large: well above the lesson page's --fs-s").toBeGreaterThanOrEqual(1.1 * look.fsS);
   // This diff fits; a long one scrolls inside its box (the every-lesson fit test checks each diff).
   expect(look.overflow, "a long diff scrolls inside its box").toBe("auto");
-  expect(look.firstChangeInView, "it opens at the first change").toBe(true);
+  expect(look.firstVisible, "it opens at the first change of code, not the header comments").toContain("return nordvik_read_policy");
+  expect(look.scrollTop, "scrolled down past the header").toBeGreaterThan(0);
+  // The whole diff stays scrollable: up, the fixed header comment is there.
+  await code.locator(".stage-fix-scroll").evaluate((el) => (el.scrollTop = 0));
+  await expect(code.locator(".diff-line.add", { hasText: "// Fixed:" })).toBeInViewport();
+  // Back where the slide opened, for the screenshots.
+  await code.locator(".stage-fix-scroll").evaluate((el, top) => (el.scrollTop = top), look.scrollTop);
   expect(look.tabindex, "reachable by keyboard to scroll").toBe("0");
   expect(look.page).toBeLessThanOrEqual(0);
   // Static: no live view, no pointer, no still, nothing ran; the terminal stays connected behind it.

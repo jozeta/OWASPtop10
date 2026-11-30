@@ -39,6 +39,9 @@ export interface KeysClient {
 /** The terminal still's text: keys.py sends at most 64 KiB; the presenter keeps at most this many characters of it. */
 export const MAX_SCREEN = 64 * 1024;
 
+/** The 409 text when another send or type run holds the terminal (the page then sends a bare stop for it). */
+export const BUSY_TYPING = "the terminal is busy typing";
+
 /** A run id: the page names its type run, and the stop that ends it, with one of these. */
 export const RUN_ID = /^[A-Za-z0-9-]{8,64}$/;
 
@@ -57,8 +60,9 @@ export function createKeysClient(keysUrl: string, fetchImpl: typeof fetch = fetc
       throw new Error("the keys service isn't reachable");
     }
     if (res.status === 409) {
-      const stopped = ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error === "stopped";
-      throw new TerminalBusyError(stopped ? "the typing was stopped" : "the terminal is busy typing");
+      const error = ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error;
+      // "still running": another program is in front of the shell (a command an earlier run left running).
+      throw new TerminalBusyError(error === "stopped" ? "the typing was stopped" : error === "still running" ? "the command before is still running" : BUSY_TYPING);
     }
     if (!res.ok) throw new Error(`the keys service answered ${res.status}`);
     return res;

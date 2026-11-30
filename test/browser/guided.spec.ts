@@ -351,6 +351,43 @@ test("a failed Send: the step says why, isn't done, and Next tries again", async
   await expect(stateOf(page)).toHaveText("Done");
 });
 
+test("a terminal held by a run this page no longer knows (a reloaded tab): the busy answer makes the page stop it, and Next then runs", async ({ page }) => {
+  await projector(page);
+  await openGuide(page);
+  await step(page);
+  await step(page);
+  const stops: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/terminal/send") && r.method() === "POST" && r.postData()?.includes('"stop"')) stops.push(r.postData() ?? "");
+  });
+  // The first type request finds the keys service busy with an earlier tab's run.
+  let held = true;
+  await page.route("**/api/terminal/send", async (r) => {
+    const body = r.request().postData() ?? "";
+    if (held && body.includes('"type":true')) {
+      held = false;
+      return r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "the terminal is busy typing" }) });
+    }
+    return r.fallback();
+  });
+  await step(page);
+  await expect(stateOf(page)).toHaveText(/busy/);
+  // A bare stop (exact Origin, as every send): it ends whatever run holds the terminal.
+  await expect.poll(() => stops).toEqual([JSON.stringify({ stop: true })]);
+  await step(page);
+  await expect(stateOf(page)).toHaveText("Done");
+});
+
+test("a run that would type into a command still running is refused, and the step says so", async ({ page }) => {
+  await projector(page);
+  await openGuide(page);
+  await step(page);
+  await step(page);
+  await page.route("**/api/terminal/send", (r) => r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "the command before is still running" }) }));
+  await step(page);
+  await expect(stateOf(page)).toHaveText("Not sent: the command before is still running (press Ctrl+C in the terminal)");
+});
+
 test("Run while the victim bot is busy (409): the step says so and stays not done", async ({ page }) => {
   await projector(page);
   await page.route("**/api/victim/run", (r) => r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "busy" }) }));

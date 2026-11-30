@@ -311,11 +311,12 @@
   // A field whose text the page hides: one bullet per character stands in for it.
   const masked = (el, cs) => {
     const security = cs.getPropertyValue("-webkit-text-security") || "";
-    return (el.getAttribute("type") || "").toLowerCase() === "password" || ` ${el.getAttribute("class") || ""} `.includes(" masked ") || (security !== "" && security !== "none");
+    return (el.getAttribute("type") || "").toLowerCase() === "password" || (el.classList && el.classList.contains("masked")) || (security !== "" && security !== "none");
   };
-  // What a text field or textarea holds now, as the still shows it.
+  // What a text field or textarea holds now, as the still shows it. A control character shows as U+FFFD
+  // (the presenter refuses one, and a still with a visible mark beats no still).
   const shownValue = (el, cs) => {
-    const value = typeof el.value === "string" ? el.value : "";
+    const value = (typeof el.value === "string" ? el.value : "").replace(SNAP_CONTROL, "\uFFFD");
     return masked(el, cs) ? "•".repeat(Math.min(Array.from(value).length, SNAP_MASK_MAX)) : value;
   };
 

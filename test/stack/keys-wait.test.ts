@@ -44,6 +44,26 @@ test("a typed command that runs about 3 s is answered after it ends, and the scr
   await clearLine();
 });
 
+test("a type run while an earlier command still runs (a retry after running) is refused: nothing is typed into it", { timeout: 60_000 }, async () => {
+  await clearLine();
+  // An earlier run's command, still in front of the shell.
+  await compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "=attack:", "-l", "--", "sleep 8");
+  await compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "=attack:", "Enter");
+  await new Promise((r) => setTimeout(r, 800));
+  const typed = await keys({ text: "echo TYPED-INTO-SLEEP", type: true, instant: true, run: `run-stacktest-${Date.now()}` });
+  assert.equal(typed.status, 409, typed.body);
+  assert.deepEqual(JSON.parse(typed.body), { error: "still running" });
+  assert.ok(typed.seconds < 2, "refused at once, not after a wait");
+  const screen = (JSON.parse((await keys({ screen: true })).body) as { text: string }).text;
+  assert.doesNotMatch(screen, /TYPED-INTO-SLEEP/);
+  await compose("exec", "-T", "attacker", "tmux", "send-keys", "-t", "=attack:", "C-c");
+  await new Promise((r) => setTimeout(r, 500));
+  // The shell is back in front: the same run now types and runs.
+  const after = await keys({ text: "echo SHELL-BACK", type: true, instant: true, run: `run-stacktest-${Date.now()}b` });
+  assert.equal(after.status, 204, after.body);
+  await clearLine();
+});
+
 test("a stop that names a run before the run arrives keeps it from typing anything", { timeout: 30_000 }, async () => {
   await clearLine();
   const run = `run-stacktest-${Date.now()}`;

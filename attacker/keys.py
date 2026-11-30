@@ -23,8 +23,10 @@ The text rules are the same as presenter/src/terminal.ts (validateTerminalText).
 only a lesson's own command through in type mode; this service still bounds the run on its own
 (one line, 4096 characters, the whole run within about 10.4 s) and never logs the text.
 The schedule is presenter/client/guide-pace.ts's long-text rule (test/unit/keys-type.test.ts).
-After Enter a type run waits until the pane's foreground command (tmux's #{pane_current_command}) is the
-shell it was before the typing, for QUIET_POLLS samples in a row, at most WAIT_S: so a guided step ends
+A type run that finds another program in front of the pane's login shell (the name of its first process)
+types nothing and answers 409 {"error": "still running"}, so a retry never types into a running program.
+After Enter a type run waits until the pane's foreground command (tmux's #{pane_current_command}) is that
+login shell again, for QUIET_POLLS samples in a row, at most WAIT_S: so a guided step ends
 when its command has ended (its still holds the output) and a replay never types into a program that
 still reads keys (test/unit/keys-wait.test.ts). A stop during that wait ends it.
 """
@@ -143,7 +145,7 @@ class Typist:
     A run that outlives its wall-clock deadline never presses Enter.
     """
 
-    def __init__(self, send_keys, press_enter, sleep, rand=random.random, clock=time.monotonic, deadline_s=DEADLINE_S, foreground=None, wait_s=WAIT_S):
+    def __init__(self, send_keys, press_enter, sleep, rand=random.random, clock=time.monotonic, deadline_s=DEADLINE_S, foreground=None, wait_s=WAIT_S, shell=None):
         self._send_keys = send_keys
         self._press_enter = press_enter
         self._sleep = sleep
@@ -151,6 +153,7 @@ class Typist:
         self._clock = clock
         self._deadline_s = deadline_s
         self._foreground = foreground
+        self._shell = shell  # the pane's login shell (login_shell); else what is in front at the start
         self._wait_s = wait_s
         self._guard = threading.Lock()
         self._running = False
@@ -204,8 +207,14 @@ class Typist:
     def _run(self, text, instant, deadline):
         if self._is_stopped():
             return "stopped"
-        # The shell in front before the typing: the command has ended when it is in front again.
-        shell = self._foreground() if self._foreground is not None else None
+        # The pane's login shell: the command has ended when it is in front again. A run that finds
+        # another program in front (a retry after "running") types nothing, or its keys would go to it.
+        shell = None
+        if self._foreground is not None:
+            in_front = self._foreground()
+            shell = self._shell() if self._shell is not None else in_front
+            if shell is not None and in_front is not None and in_front != shell:
+                return "still-running"
         if instant:
             self._send_keys(text)
             wait = BEFORE_ENTER_INSTANT_MS
@@ -279,6 +288,25 @@ def press_enter():
     tmux("send-keys", "-t", TARGET, "Enter")
 
 
+PROC = "/proc"
+
+
+def login_shell():
+    """The pane's login shell: the name of its first process (#{pane_pid}), or None when it can't be read."""
+    try:
+        r = subprocess.run(["tmux", "display-message", "-p", "-t", TARGET, "#{pane_pid}"], capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    pid = r.stdout.decode("ascii", errors="replace").strip()
+    if r.returncode != 0 or not pid.isdigit():
+        return None
+    try:
+        with open(os.path.join(PROC, pid, "comm"), encoding="utf-8", errors="replace") as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
 def foreground():
     """The pane's foreground command (tmux's #{pane_current_command}), or None when tmux can't say."""
     try:
@@ -310,7 +338,7 @@ def capture_screen():
     return bound_screen(r.stdout)
 
 
-TYPIST = Typist(send_keys, press_enter, time.sleep, foreground=foreground)
+TYPIST = Typist(send_keys, press_enter, time.sleep, foreground=foreground, shell=login_shell)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -371,6 +399,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = TYPIST.run(text, instant)
             if result == "stopped":
                 return self.reply(409, {"error": "stopped"})
+            if result == "still-running":
+                return self.reply(409, {"error": "still running"})
             if result == "running":
                 return self.reply(200, {"running": True})
         except (OSError, subprocess.TimeoutExpired):

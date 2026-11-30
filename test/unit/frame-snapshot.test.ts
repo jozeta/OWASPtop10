@@ -18,6 +18,7 @@ interface FakeNode {
   childNodes: FakeNode[];
   attrs?: Record<string, string>;
   value?: string;
+  classList?: { contains: (c: string) => boolean };
   style?: Record<string, string>;
   getAttributeNames?: () => string[];
   getAttribute?: (n: string) => string | null;
@@ -27,7 +28,7 @@ const text = (data: string): FakeNode => ({ nodeType: 3, data, childNodes: [] })
 const comment = (data: string): FakeNode => ({ nodeType: 8, data, childNodes: [] });
 function el(localName: string, attrs: Record<string, string> = {}, children: FakeNode[] = [], style: Record<string, string> = {}): FakeNode {
   // `value` is the live value a field has (what was typed), as the DOM property is.
-  return { nodeType: 1, localName, attrs, style, childNodes: children, value: attrs["value"] ?? (localName === "textarea" ? children.map((c) => c.data ?? "").join("") : ""), getAttributeNames: () => Object.keys(attrs), getAttribute: (n) => attrs[n] ?? null };
+  return { nodeType: 1, localName, attrs, style, childNodes: children, value: attrs["value"] ?? (localName === "textarea" ? children.map((c) => c.data ?? "").join("") : ""), getAttributeNames: () => Object.keys(attrs), getAttribute: (n) => attrs[n] ?? null, classList: { contains: (c: string) => (attrs["class"] ?? "").split(/\s+/).includes(c) } };
 }
 
 function page(body: FakeNode, o: { presenterOrigin?: string } = {}) {
@@ -55,7 +56,8 @@ const XSSED = el("body", { onload: "steal()" }, [
   el("object", { data: "x.swf" }, [], { display: "inline" }),
   el("form", { action: "https://evil.example/" }, [
     el("input", { type: "text", name: "customer", value: "admin' -- -", placeholder: "Customer", onfocus: "x()" }, [], { display: "inline-block" }),
-    el("input", { type: "text", class: "masked", name: "secret", value: "hunter2" }, [], { display: "inline-block" }),
+    el("input", { type: "text", class: "field masked", name: "secret", value: "hunter2" }, [], { display: "inline-block" }),
+    el("input", { type: "search", name: "q", value: "a\u0001b\u007fc" }, [], { display: "inline-block" }),
     el("input", { type: "hidden", name: "csrf", value: "csrf-token-value" }, [], { display: "none" }),
     el("input", { type: "password", value: "s3cret" }, [], { display: "inline-block" }),
     el("textarea", {}, [text("private note")], { display: "inline-block" }),
@@ -87,6 +89,7 @@ test("a snapshot request from the presenter answers the page in the presenter's 
   assert.match(html, /Hello &amp; &lt;welcome&gt;/, "text stays, escaped");
   assert.match(html, /placeholder="Customer" value="admin' -- -">/, "a text field as it was: what was typed");
   assert.match(html, /<input style="[^"]*" type="text" value="•••••••">/, "a masked field: one bullet per character, never the value");
+  assert.match(html, /<input style="[^"]*" type="search" value="a\uFFFDb\uFFFDc">/, "a control character in a value is shown as U+FFFD, and the still is kept");
   assert.match(html, /<input style="[^"]*" type="password" value="••••••">/, "a password field: bullets");
   assert.match(html, /<textarea style="[^"]*">private note<\/textarea>/, "a textarea as it was");
   assert.match(html, /<path d="M1 1" stroke="currentColor">/, "an SVG paint with a URL is left out, the others stay");

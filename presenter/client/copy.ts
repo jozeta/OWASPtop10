@@ -75,6 +75,15 @@ export interface ActOptions {
  */
 const typing = new Set<string>();
 
+// The presenter's 409 texts (presenter/src/terminal.ts: BUSY_TYPING and the "still running" one).
+const BUSY_TYPING = "the terminal is busy typing";
+const STILL_RUNNING = "the command before is still running";
+
+/** A bare stop (exact Origin, as every send): ends whatever type run holds the terminal, this page's or not. */
+function stopAnyTyping(): void {
+  void fetch("/api/terminal/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ stop: true }) }).catch(() => {});
+}
+
 /** Stops a type run of this page before its Enter. Does nothing when no type request is in flight. */
 export function stopTerminalTyping(): void {
   for (const run of typing) {
@@ -103,7 +112,15 @@ export async function sendFigure(fig: HTMLElement, button: HTMLButtonElement, op
       headers: { "content-type": "application/json" },
       body: JSON.stringify(run !== null ? { text: commandText(fig), type: true, instant: opts.instant === true, run } : { text: commandText(fig) }),
     });
-    flashLabel(button, sendResultText(r.status), 4000, r.status === 204 ? "ok" : "fail");
+    let label = sendResultText(r.status);
+    if (run !== null && r.status === 409) {
+      const error = ((await r.json().catch(() => null)) as { error?: unknown } | null)?.error;
+      if (error === STILL_RUNNING) label = "Not sent: the command before is still running (press Ctrl+C in the terminal)";
+      // Busy with a run this page doesn't know (a reloaded tab's, whose run id is gone): stop it, so the
+      // terminal isn't held until that run's wait ends. Next then tries again.
+      else if (error === BUSY_TYPING) stopAnyTyping();
+    }
+    flashLabel(button, label, 4000, r.status === 204 ? "ok" : "fail");
     if (r.status === 204) sent = true;
   } catch {
     flashLabel(button, "Not sent: the presenter didn't answer", 4000, "fail");

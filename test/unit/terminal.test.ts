@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { renderMarkdown } from "../../presenter/src/content/render.ts";
-import { TYPE_TIMEOUT_MS, TerminalBusyError, TerminalTextError, createKeysClient, validateTerminalText } from "../../presenter/src/terminal.ts";
+import { readFileSync } from "node:fs";
+import { BUSY_TYPING, TYPE_TIMEOUT_MS, TerminalBusyError, TerminalTextError, createKeysClient, validateTerminalText } from "../../presenter/src/terminal.ts";
 
 test("validateTerminalText accepts ordinary commands, tabs and non-ASCII text", () => {
   assert.equal(validateTerminalText("ls -la"), "ls -la");
@@ -97,6 +98,17 @@ test("a run id goes with the type and its stop; 200 { running: true } means the 
   assert.deepEqual(await keys.type("john x", { instant: false }), { running: true });
   // keys.py waits up to 90 s after Enter for the command to end, after up to 15 s of typing.
   assert.ok(TYPE_TIMEOUT_MS >= 110_000, `${TYPE_TIMEOUT_MS}`);
+});
+
+test("409 still running (another program is in front) is a TerminalBusyError that says so", async () => {
+  const still = (async () => new Response('{"error":"still running"}', { status: 409 })) as unknown as typeof fetch;
+  await assert.rejects(createKeysClient("http://k", still).type("id", { instant: false }), (e: Error) => e instanceof TerminalBusyError && e.message === "the command before is still running");
+});
+
+test("the page's copy of the 409 texts is the presenter's (it stops a busy run and names a still-running one by them)", () => {
+  const copy = readFileSync(new URL("../../presenter/client/copy.ts", import.meta.url), "utf8");
+  assert.ok(copy.includes(`const BUSY_TYPING = "${BUSY_TYPING}";`));
+  assert.ok(copy.includes('const STILL_RUNNING = "the command before is still running";'));
 });
 
 test("stop treats 200 { entered: true } (too late) as fine", async () => {

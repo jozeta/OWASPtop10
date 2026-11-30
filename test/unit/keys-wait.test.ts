@@ -146,3 +146,45 @@ print(json.dumps([[keys.parse_body(b), keys.run_of(b)] for b in [
     [null, "run-12345678"], // a plain Send may not carry a run: parse_body refuses the body
   ]);
 });
+
+test("a run that starts while another program is in front (a retry after running) types nothing: still running", { skip }, () => {
+  const out = py(`${FG}
+t = keys.Typist(lambda s: calls.append(["keys", s]), enter, sleep, lambda: 0.5, clock, foreground=lambda: "john", shell=lambda: "zsh")
+res = t.run("john --show x", True)
+print(json.dumps({"res": res, "calls": calls}))`) as { res: string; calls: string[][] };
+  assert.equal(out.res, "still-running");
+  assert.deepEqual(out.calls, [], "no key, no Enter");
+});
+
+test("the wait compares with the pane's login shell, not with whatever was in front at the start", { skip }, () => {
+  const out = py(`${FG}
+t = keys.Typist(lambda s: calls.append(["keys", s]), enter, sleep, lambda: 0.5, clock, foreground=make_fg("sleep", 3.0), shell=lambda: "zsh")
+res = t.run("sleep 3", True)
+print(json.dumps({"res": res, "after": now[0] - entered_at[0]}))`) as { res: string; after: number };
+  assert.equal(out.res, "done");
+  assert.ok(out.after >= 3.0, `${out.after}`);
+});
+
+test("login_shell is the name of the pane's first process (its pane_pid), read from /proc", { skip }, () => {
+  const out = py(`
+import os, tempfile
+root = tempfile.mkdtemp()
+os.makedirs(os.path.join(root, "4321"))
+open(os.path.join(root, "4321", "comm"), "w").write("zsh\\n")
+keys.PROC = root
+class R:
+    returncode = 0
+    stdout = b"4321\\n"
+seen = []
+def run(args, **kw):
+    seen.append(args)
+    return R()
+keys.subprocess.run = run
+good = keys.login_shell()
+R.stdout = b"not-a-pid\\n"
+bad = keys.login_shell()
+print(json.dumps({"good": good, "bad": bad, "args": seen[0]}))`) as { good: string; bad: string | null; args: string[] };
+  assert.equal(out.good, "zsh");
+  assert.equal(out.bad, null);
+  assert.deepEqual(out.args, ["tmux", "display-message", "-p", "-t", "=attack:", "#{pane_pid}"]);
+});

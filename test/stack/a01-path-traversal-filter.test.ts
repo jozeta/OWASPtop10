@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, demoFences, getPage, inAttacker, readTrace } from "./helpers.ts";
+import { ORIGINS, demoFences, getPage, readTrace } from "./helpers.ts";
 
 // path-traversal-filter: IT → Runbooks shows the runbook `?page=` names. Vulnerable strips `../` once,
 // Naive strips it until none is left, and both decode the value again after the filter (the runbook
@@ -18,12 +18,14 @@ const ROOT_LINE = "root:x:0:0:root:/root:/bin/bash";
 const NOT_FOUND = /We couldn(&#039;|')t find that runbook\./;
 const RUNBOOKS = { "vpn-setup.md": /VPN setup/, "printer-reset.md": /Printer reset/, "new-laptop.md": /New laptop/ };
 const FOLDER = "/var/www/data/runbooks";
+/** The runbook whose name has a space, as the list links it: `rawurlencode` twice, so the space is `%2520`. */
+const GUEST = "guest%2520wifi.md";
 
 /** The open runbook: the text of the page's `<pre class="output …">`, or null when none is shown. */
 const shown = (html: string): string | null => /<pre class="output[^"]*">([\s\S]*?)<\/pre>/.exec(html)?.[1] ?? null;
 const fileNote = (mode: string, path: string) => (e: Record<string, unknown>) => e["kind"] === "note" && e["mode"] === mode && e["detail"] === `file: ${path}`;
 
-test("every mode: the three runbooks are listed and open, and only the runbooks page is mounted", async () => {
+test("every mode: the four runbooks are listed and open, and only the runbooks page is mounted", async () => {
   for (const mode of ["vulnerable", "naive", "fixed"]) {
     const list = await getPage(page(mode));
     assert.equal(list.status, 200, mode);
@@ -37,6 +39,12 @@ test("every mode: the three runbooks are listed and open, and only the runbooks 
       assert.match(shown(r.text) ?? "", title, `${mode} ${name}`);
       assert.match(r.text, new RegExp(`page=${name.replace(".", "\\.")}" aria-current="page"`), `${mode}: ${name} marked open`);
     }
+    // The name with a space travels encoded twice, and opens (and is marked open) from that link.
+    assert.ok(list.text.includes(`href="/v/path-traversal-filter/${mode}/it/runbooks?page=${GUEST}"`), `${mode}: guest wifi.md linked`);
+    const guest = await open(mode, GUEST);
+    assert.equal(guest.status, 200, `${mode} ${GUEST}`);
+    assert.match(shown(guest.text) ?? "", /^Guest Wi-Fi\n/, `${mode} ${GUEST}`);
+    assert.match(guest.text, new RegExp(`page=${GUEST}" aria-current="page">Guest Wi-Fi<`), `${mode}: guest wifi.md marked open`);
     const other = await getPage(`${ORIGINS.intranet}/v/path-traversal-filter/${mode}/hr/policies`);
     assert.equal(other.status, 404, `${mode}: the mode mounts only the runbooks page`);
   }
@@ -87,7 +95,7 @@ test("fixed: every payload is a 404 and the runbooks open", async () => {
     assert.ok(!r.text.includes("root:x:"), raw);
   }
   await readTrace("path-traversal-filter", (e) => e["mode"] === "fixed" && e["detail"] === `refused: ${marker}`);
-  const outside = (e: Record<string, unknown>) => e["mode"] === "fixed" && typeof e["detail"] === "string" && e["detail"].startsWith("file:") && !/^file: \/var\/www\/data\/runbooks\/[a-z0-9-]+\.md$/.test(e["detail"]);
+  const outside = (e: Record<string, unknown>) => e["mode"] === "fixed" && typeof e["detail"] === "string" && e["detail"].startsWith("file:") && !/^file: \/var\/www\/data\/runbooks\/[a-z0-9 -]+\.md$/.test(e["detail"]);
   await assert.rejects(readTrace("path-traversal-filter", outside, 1500), "no fixed trace names a file outside the folder");
   // basename() keeps only the name: a path that ends in a runbook's name opens that runbook.
   const inside = await open("fixed", "%252e%252e%252fvpn-setup.md");
@@ -118,31 +126,30 @@ test("the runbook is escaped", async () => {
   assert.ok(!/<(?!\/?pre)/.test(text), "no raw tags");
 });
 
-test("the lesson's attacker-terminal fences: root's passwd line on Vulnerable and Naive, 404s on Fixed", async () => {
-  const fences = await demoFences("A01/path-traversal/filter-bypass.md");
-  assert.equal(fences.length, 3);
-  for (const fence of fences) assert.ok(!fence.includes("\n"), "one line");
-  for (const fence of fences.slice(0, 2)) {
-    const r = await inAttacker([fence]);
-    assert.equal(r.code, 0, r.stderr);
-    assert.equal(r.stdout.trim().split("\n")[0], ROOT_LINE, `${fence}\n${r.stdout}`);
-  }
-  const fixed = await inAttacker([fences[2]!]);
-  assert.equal(fixed.code, 0, fixed.stderr);
-  assert.equal(fixed.stdout, `404 ${FOUR_DOTS}\n404 ${DOUBLE}\n`);
+test("the lesson has no attacker-terminal step: everything is in the Victim pane", async () => {
+  assert.deepEqual(await demoFences("A01/path-traversal/filter-bypass.md"), []);
 });
 
 test("the lesson's victim links are the brief's payloads", async () => {
   const links = await demoFences("A01/path-traversal/filter-bypass.md", "victim-link");
-  // Vulnerable: the VPN runbook, the plain ../ and the four dots; Naive: the double encoding; Fixed: its own two.
+  // Vulnerable: the VPN runbook, the plain ../ and the four dots; Naive: the four dots refused, the list,
+  // the space-named runbook's own link, the double encoding; Fixed: its own two.
   assert.deepEqual(links, [
     "it/runbooks?page=vpn-setup.md",
     `it/runbooks?page=${PLAIN}`,
     `it/runbooks?page=${FOUR_DOTS}`,
+    `it/runbooks?page=${FOUR_DOTS}`,
+    "it/runbooks",
+    `it/runbooks?page=${GUEST}`,
     `it/runbooks?page=${DOUBLE}`,
     `it/runbooks?page=${FOUR_DOTS}`,
     `it/runbooks?page=${DOUBLE}`,
   ]);
+  // The space-named runbook's link is exactly what the list links to, so opening it is the click.
+  const list = await getPage(page("naive"));
+  assert.ok(list.text.includes(`href="/v/path-traversal-filter/naive/it/runbooks?page=${GUEST}"`), "the list's Guest Wi-Fi link");
+  const naive = (await Promise.all([FOUR_DOTS, DOUBLE].map((raw) => open("naive", raw)))).map((r) => r.status);
+  assert.deepEqual(naive, [404, 200], "Naive refuses the four dots, then the double encoding lands");
 });
 
 test("the browser's URL parser keeps %25 as sent", async () => {
@@ -150,7 +157,7 @@ test("the browser's URL parser keeps %25 as sent", async () => {
   const base = `${ORIGINS.intranet}/v/path-traversal-filter/naive/`;
   for (const link of links.filter((l) => l.includes("%25"))) {
     const url = new URL(link, base);
-    assert.ok(url.search.includes("%252e"), url.href);
+    assert.ok(url.search.includes(link.includes("%252e") ? "%252e" : "%2520"), url.href);
     assert.equal(url.href, base + link, "Open in Victim sends exactly the fence");
   }
   for (const link of links.filter((l) => l.includes("....//"))) assert.equal(new URL(link, base).href, base + link, "the query keeps ....// as written");

@@ -16,6 +16,7 @@ const NORDVIK_RUNBOOK_LIST = [
     'vpn-setup.md' => 'VPN setup',
     'printer-reset.md' => 'Printer reset',
     'new-laptop.md' => 'New laptop',
+    'guest wifi.md' => 'Guest Wi-Fi',
 ];
 
 /** The first NORDVIK_RUNBOOK_LINES lines of a runbook, without the final line break. */

@@ -10,6 +10,13 @@ order: 80
 cwe: CWE-22
 severity: 4
 severity_reason: Reads any file the web server can read: staff salaries, system files
+guide-1-why: The page as staff use it: the name in `?doc=` is joined onto the policies folder and the file is shown under the list.
+guide-2-why: Four `../` climb out of the policies folder to `/`, then into `/etc`: the server's account list, the classic proof that any readable file can be read.
+guide-3-why: The same request from the attacker box: no session needed, just the link.
+guide-4-why: The naive fix allows only names that end in `.txt`. `../` still climbs out, and HR's restricted folder next door is full of `.txt` files: every salary.
+guide-5-why: Fixed keeps only the file name and accepts only a policy the folder has: "We couldn't find that document."
+guide-6-why: The salaries path is refused the same way: the same answer as a name that doesn't exist.
+guide-7-why: Both payloads from the attacker box: `404` each.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html
 source: intranet/src/variants/path-traversal
 ---

@@ -10,6 +10,15 @@ order: 90
 cwe: CWE-22
 severity: 4
 severity_reason: Reads any file the web server can read, past a filter
+guide-1-why: The page as staff use it: the name in `?page=` is joined onto the runbooks folder and the file is shown.
+guide-2-why: The pentest's payload. The filter removes every `../`, and what is left, `etc/passwd`, is a name in the runbooks folder that doesn't exist.
+guide-3-why: `str_replace` makes one pass. In each `....//` it removes the `../` in the middle, and the characters on both sides close up into a new `../`: the server's account list.
+guide-4-why: The naive fix strips `../` until none is left, so the four dots are refused now.
+guide-5-why: The runbooks list, with a new runbook whose name has a space: Guest Wi-Fi.
+guide-6-why: The link Guest Wi-Fi carries: `page=guest%2520wifi.md`. The links are encoded twice, so the handler decodes the name once more, after the filter.
+guide-7-why: `../` encoded twice. PHP decodes it once to `%2e%2e%2f`, the filter finds no `../` in that, and the decoding after the filter turns it into `../`.
+guide-8-why: Fixed decodes first, keeps only the file name and accepts only a runbook the folder has: the four dots are refused.
+guide-9-why: The double encoding is refused too: the check sees the name in its final form.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html
 source: intranet/src/variants/path-traversal-filter
 ---
@@ -17,8 +26,8 @@ source: intranet/src/variants/path-traversal-filter
 ## What
 
 IT's **Runbooks** page on the intranet shows how-tos for staff: VPN setup, a printer reset, a new
-laptop. Click one and the address becomes `it/runbooks?page=vpn-setup.md`; the PHP code joins that
-name onto `/var/www/data/runbooks/` and shows the file.
+laptop, guest Wi-Fi. Click one and the address becomes `it/runbooks?page=vpn-setup.md`; the PHP code
+joins that name onto `/var/www/data/runbooks/` and shows the file.
 
 This page has been through a pentest. The report said `../../../../etc/passwd` read the server's
 account list, so the developer added a filter: remove every `../` from the name before using it.
@@ -53,43 +62,41 @@ new `../`:
 it/runbooks?page=....//....//....//....//etc/passwd
 ```
 
-`/etc/passwd` again, starting with `root:x:0:0:root:/root:/bin/bash`: a harmless file every Linux
-system has, the classic proof that any readable file can be read. The trace shows
-`file: /var/www/data/runbooks/../../../../etc/passwd`. From the attacker box:
+`/etc/passwd`, starting with `root:x:0:0:root:/root:/bin/bash`: a harmless file every Linux system
+has, the classic proof that any readable file can be read. The trace shows
+`file: /var/www/data/runbooks/../../../../etc/passwd`.
 
-```attacker-terminal
-curl -s 'http://intranet:8080/v/path-traversal-filter/vulnerable/it/runbooks?page=....//....//....//....//etc/passwd' | grep -o 'root:x:[^<]*'
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and open the four-dot link again:
+
+```victim-link
+it/runbooks?page=....//....//....//....//etc/passwd
 ```
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`) and open the four-dot link above again: "We
-couldn't find that runbook." The developer now repeats the strip until no `../` is left, so
-`....//` loses its middle, then the `../` it turned into, and nothing remains.
+"We couldn't find that runbook." The developer now repeats the strip until no `../` is left, so
+`....//` loses its middle, then the `../` it turned into, and nothing remains. The filter is fine
+now; the order is not. Look at the runbooks:
 
-The filter is fine now; the order is not. The runbook links are written with `rawurlencode`
-twice, so the handler decodes the name once more **after** the filter. Encode the dots and the
-slash twice, `%252e%252e%252f`:
+```victim-link
+it/runbooks
+```
+
+**Guest Wi-Fi** is new, and its name has a space. Open it, as clicking it does:
+
+```victim-link
+it/runbooks?page=guest%2520wifi.md
+```
+
+The address bar shows `page=guest%2520wifi.md`: the links are encoded twice (`%20` is the space,
+`%25` is the `%`), so the handler decodes the name once more **after** the filter. Encode the dots
+and the slash twice too, `%252e%252e%252f`:
 
 ```victim-link
 it/runbooks?page=%252e%252e%252f%252e%252e%252f%252e%252e%252f%252e%252e%252fetc/passwd
 ```
 
 `/etc/passwd` once more, and the trace shows `file: /var/www/data/runbooks/../../../../etc/passwd`.
-Follow the value through each layer:
-
-- The browser sends it as written: the URL parser leaves `%25` in a query alone (and never
-  resolves `..` there), so the request line has `page=%252e%252e%252f…`. The gateway passes the
-  URI on unchanged, and Apache hands the query string to PHP as it came, without decoding it.
-- PHP decodes the query **once**, as `$_GET` does (the intranet parses it with `parse_str`):
-  `%25` is `%`, so the handler gets `%2e%2e%2f%2e%2e%2f%2e%2e%2f%2e%2e%2fetc/passwd`.
-- The filter looks for `../` in that string. There is none: only `%2e` and `%2f`.
-- Then `rawurldecode` turns `%2e` into `.` and `%2f` into `/`, and the path is `../../../../etc/passwd`.
-
-Encoding it once is not enough: `%2e%2e%2f` is already `../` when PHP has parsed the query, and the
-loop removes it. The same from the attacker box:
-
-```attacker-terminal
-curl -s 'http://intranet:8080/v/path-traversal-filter/naive/it/runbooks?page=%252e%252e%252f%252e%252e%252f%252e%252e%252f%252e%252e%252fetc/passwd' | grep -o 'root:x:[^<]*'
-```
+PHP decodes the query once, the filter sees `%2e%2e%2f` and finds no `../`, and `rawurldecode` then
+turns it into `../`.
 
 **3. Fixed.** Switch to *Fixed* (press `3`) and try both bypasses:
 
@@ -102,14 +109,9 @@ it/runbooks?page=%252e%252e%252f%252e%252e%252f%252e%252e%252f%252e%252e%252fetc
 ```
 
 Each one is "We couldn't find that runbook.", the same answer as a name that doesn't exist, and the
-three runbooks still open from the list. From the attacker box, both answer `404`:
-
-```attacker-terminal
-for p in '....//....//....//....//etc/passwd' '%252e%252e%252f%252e%252e%252f%252e%252e%252f%252e%252e%252fetc/passwd'; do echo "$(curl -s -o /dev/null -w '%{http_code}' "http://intranet:8080/v/path-traversal-filter/fixed/it/runbooks?page=$p") $p"; done
-```
-
-The trace shows `refused: …` with the value as the handler got it, after PHP's one decoding: the
-double-encoded one arrives as `%2e%2e%2f…`.
+four runbooks still open from the list, Guest Wi-Fi included. The trace shows `refused: …` with the
+value as the handler got it, after PHP's one decoding: the double-encoded one arrives as
+`%2e%2e%2f…`.
 
 ## Why
 
@@ -135,6 +137,13 @@ return rawurldecode($p);
 
 - The loop is a correct `../` remover. But the `rawurldecode` after it changes the string again,
   and `%2e%2e%2f` passes the filter as text and leaves the decoder as `../`.
+- Follow `%252e%252e%252f` through the layers. The browser sends it as written: the URL parser
+  leaves `%25` in a query alone (and never resolves `..` there). The gateway passes the URI on
+  unchanged, and Apache hands the query string to PHP without decoding it. PHP decodes the query
+  **once**, as `$_GET` does (the intranet parses it with `parse_str`): `%25` is `%`, so the handler
+  gets `%2e%2e%2f…`. The filter finds no `../` in that, and `rawurldecode` turns it into `../`.
+- Encoding it once is not enough: `%2e%2e%2f` is already `../` when PHP has parsed the query, and
+  the loop removes it.
 - Every layer that decodes is one more chance: the filter must see the value exactly as the file
   system will, and here it sees it one decoding too early.
 - And `../` is not the only way to name a path: an absolute one (`/etc/passwd`), a backslash on

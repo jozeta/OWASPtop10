@@ -17,7 +17,7 @@ import type { Browser, Page } from "playwright";
 import { splitAddress } from "../../presenter/client/address-typing.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import type { Variant } from "../../presenter/src/content/parse.ts";
-import { ORIGINS, clearIntranetTmp, inAttacker, resetA01Portal, resetA02Portal, resetA02Shop, resetA07Portal, resetA10 } from "./helpers.ts";
+import { ORIGINS, clearIntranetTmp, inAttacker, resetA01Portal, resetA02Portal, resetA02Shop, resetA07Portal, resetA10, shopSql } from "./helpers.ts";
 
 const CONTENT = new URL("../../content", import.meta.url).pathname;
 const VARS = { collector: new URL(ORIGINS.collector).host };
@@ -39,6 +39,11 @@ after(async () => {
   await resetA02Shop();
   await resetA02Portal();
   await clearIntranetTmp();
+  // sqli-second-order's walk signs up hostile names and changes the admin's password (the lesson's
+  // Change password step): put the shop's users back as seeded.
+  await shopSql(
+    "DELETE FROM users WHERE username NOT IN ('admin','erik.lund','anna.berg','sofia.nyman','lars.holm','maja.ek','nils.strand','ida.sund'); UPDATE users SET password_hash = MD5('nordvik-admin-demo-only') WHERE username = 'admin'", // secret-scan:allow
+  );
 });
 
 /** Posts nordvik:fill to the Victim frame (from the presenter's window, its parent) and returns the answer. */

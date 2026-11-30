@@ -22,6 +22,11 @@ guide-3-why: The same login, sent as a plain HTTP request: `--data-urlencode` ca
 guide-4-why: `-b` sends the stolen admin session back, so the back office opens with no browser and no password at all.
 guide-5-why: The naive fix blocks `--` and ` OR `, but not `#`. MySQL treats `#` as a comment to the end of the line too, so the password check is cut off again.
 guide-6-why: Again the password is never compared: the query is `WHERE username = 'admin'` once more, and the blocklist saw nothing it knew.
+guide-7-field: customer
+guide-8-field: secret
+guide-8-submit: default
+guide-7-why: Fixed sends the query text and the values apart, as bound parameters, so the quote and `-- -` stay inside the username value.
+guide-8-why: The query still asks for a user named `admin' -- -` with the password `x`. There is none, so the sign-in is refused.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-auth-bypass
 ---
@@ -56,8 +61,9 @@ The shop takes you straight into its **back office**: "Welcome back, admin", the
 latest orders and, under *Customers*, every customer's email address. The address bar shows you're now on
 `…/admin`. The trace strip below shows the query the shop ran, with your input inside it.
 
-**2. The same attack from the attacker box.** No browser needed. First, send the login with the
-payload and keep the session cookie the shop hands back:
+**2. The same attack from the attacker box (optional).** Skip this part when time is short: it repeats
+step 1 without a browser. First, send the login with the payload and keep the session cookie the shop
+hands back:
 
 ```attacker-terminal
 curl -s -c ~/shop.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://shop:3000/v/sqli-auth-bypass/vulnerable/login --data-urlencode "customer=admin' -- -" -d secret=x
@@ -86,8 +92,20 @@ x
 
 You're in the back office again.
 
-**4. Fixed.** Switch to *Fixed* (press `3`) and try both payloads. Each one is now just a strange
-username that doesn't exist. The trace shows a query that never changes, with your input listed
+**4. Fixed.** Switch to *Fixed* (press `3`) and try the first payload again:
+
+```victim
+admin' -- -
+```
+
+with any password:
+
+```victim
+x
+```
+
+"Invalid username or password.": the payload is now just a strange username that doesn't exist, and
+`admin' #` fares the same. The trace shows a query that never changes, with your input listed
 separately as parameters. A real account still works: `erik.lund` with the password
 `lingonberry-2021`.
 

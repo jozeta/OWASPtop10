@@ -1,6 +1,6 @@
 import { after, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, cookiePair, demoFences, getPage, inAttacker, postForm, readTrace, shopSql } from "./helpers.ts";
+import { ORIGINS, cookiePair, demoFences, getPage, postForm, readTrace, shopSql } from "./helpers.ts";
 
 const base = (mode: string) => `${ORIGINS.shop}/v/sqli-second-order/${mode}`;
 const HOSTILE = "admin' -- -";
@@ -117,27 +117,21 @@ test("fixed: changing the password ends the user's other sessions and renews thi
   assert.match(page.text, /Your password has been changed\./);
 });
 
-test("the lesson's commands take over the admin", async () => {
-  const fences = await demoFences("A03/sql-injection/second-order.md");
-  assert.equal(fences.length, 4);
-  for (const f of fences) assert.ok(!f.includes("\n"), `one line: ${f}`);
-  assert.match(fences[0]!, /-c ~\/shop\.jar/);
-  assert.match(fences[1]!, /-b ~\/shop\.jar/);
-  assert.match(fences[2]!, /-c ~\/shop\.jar/);
-  // The state the lesson creates before step 2: step 1 has registered `admin' -- -` and set the
-  // admin's password to taken-over-2026 in the browser.
-  const step1 = await registerAndChange("vulnerable", HOSTILE);
-  assert.equal(step1.changed.status, 303);
-  assert.equal((await signIn("vulnerable", "admin", NEW_PASSWORD)).location, "admin");
-  // Step 2's own name and password: the first command prints 303 (a new account, signed in), not a
-  // 200 "That username is taken"; the admin then signs in with the terminal's own password.
-  const r = await inAttacker(fences, 60_000);
-  assert.equal(r.code, 0, r.stderr);
-  const lines = r.stdout.trim().split("\n");
-  assert.equal(lines[0], "303", `registers a new account: ${r.stdout}`);
-  assert.equal(lines[1], "303", `the password change goes through: ${r.stdout}`);
-  assert.match(lines[2] ?? "", /^303 -> http:\/\/shop:3000\/v\/sqli-second-order\/vulnerable\/admin$/);
-  assert.equal(lines[3], "Welcome back, admin");
-  assert.equal((await shopSql("SELECT COUNT(*) FROM users WHERE username = 'admin'' -- -2'")).trim(), "1");
-  assert.match((await signIn("vulnerable", "admin", NEW_PASSWORD)).text, /Invalid username or password\./, "step 2 really changed the admin's password");
+test("the lesson's Demo is the Victim pane only, and its Vulnerable part walks to the back office", async () => {
+  const lesson = "A03/sql-injection/second-order.md";
+  assert.deepEqual(await demoFences(lesson), [], "no attacker-terminal step");
+  assert.deepEqual(await demoFences(lesson, "victim-link"), ["account/password", "login", "account/password"]);
+  const victim = await demoFences(lesson, "victim");
+  assert.deepEqual(victim.slice(0, 6), [HOSTILE, "mallory@example.org", "x", NEW_PASSWORD, "admin", NEW_PASSWORD]);
+  assert.deepEqual(victim.slice(6), ["admin' OR 'a'='b", "mallory@example.org", "x", "admin' -- -4", "mallory@example.org", "x", "taken-over-fixed"]);
+  // The walk as HTTP: sign up, open Change password, set the password, open the sign-in page, sign in as admin.
+  const reg = await postForm(`${base("vulnerable")}/register`, { customer: HOSTILE, address: "mallory@example.org", secret: "x" });
+  assert.equal(reg.status, 303, reg.text);
+  const cookie = cookiePair(reg);
+  assert.match((await getPage(`${base("vulnerable")}/account/password`, cookie)).text, /Change your password/);
+  assert.equal((await changePassword("vulnerable", cookie, NEW_PASSWORD)).status, 303);
+  assert.match((await getPage(`${base("vulnerable")}/login`, cookie)).text, /name="customer"/, "the sign-in page shows its form to a signed-in customer");
+  const admin = await signIn("vulnerable", "admin", NEW_PASSWORD);
+  assert.equal(admin.location, "admin");
+  assert.match((await getPage(`${base("vulnerable")}/admin`, cookiePair(admin))).text, /Welcome back, admin/);
 });

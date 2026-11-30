@@ -857,7 +857,8 @@ test.describe("stage choreography", () => {
   });
 
   test("the terminal stays hidden until the first attacker step, and a lesson without one never shows it", async ({ page }) => {
-    test.setTimeout(400_000);
+    // Nine A03 lessons have no terminal step: each is walked to its end.
+    test.setTimeout(1_500_000);
     await resetTarget("sqli-auth-bypass");
     await projector(page);
     await openGuide(page, "/v/sqli-auth-bypass?step=2");
@@ -868,6 +869,8 @@ test.describe("stage choreography", () => {
     expect((await record(page)).attackerShown).toBe(false);
     const none = GUIDED.filter((v) => !v.guide.some((s) => s.where === "attacker-terminal"));
     test.skip(none.length === 0, "every lesson has a terminal step today");
+    // The walks check which view is shown, not the pace: under reduced motion the text appears at once.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     for (const v of none) {
       await resetTarget(v.meta.id);
       await openGuide(page, `/v/${v.meta.id}?step=2`);
@@ -1384,7 +1387,7 @@ test("a still shows what was typed into a field as it was, and a masked field on
   await step(page); // the password, and Sign in
   await expect(page.locator("[data-victim-address]")).toHaveText(/\/admin$/);
   await page.locator("button[data-guide-back]").click();
-  await expect(count(page)).toHaveText("Step 1 / 6");
+  await expect(count(page)).toHaveText("Step 1 / 8");
   await expect(victimTag(page)).toBeVisible();
   const still = page.frameLocator("iframe[data-still-frame]");
   await expect(still.getByLabel("Customer name")).toHaveValue("admin' -- -");
@@ -1624,14 +1627,14 @@ test(`Reset and replay to here (${via}): sqli-auth-bypass types and submits the 
   await projector(page);
   await openGuide(page, "/v/sqli-auth-bypass?step=2");
   for (let i = 0; i < 3; i++) await step(page);
-  await expect(page.locator("[data-guide-count]")).toHaveText("Step 3 / 6");
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 3 / 8");
   // The reset clears the trace strip (off the stage) and the replayed sign-in puts its query back,
   // so the row from before the reset goes and a new one comes.
   const before = await page.locator("ol[data-trace] li").first().elementHandle();
   await askReplay(page, via);
   await expect.poll(() => before!.evaluate((li) => li.isConnected), { timeout: 90_000 }).toBe(false);
   // The replay ends on step 3, not run, after typing and submitting steps 1 and 2 again by itself.
-  await expect.poll(async () => `${await page.locator("[data-guide-count]").textContent()}|${await stateOf(page).textContent()}`, { timeout: 90_000 }).toBe("Step 3 / 6|");
+  await expect.poll(async () => `${await page.locator("[data-guide-count]").textContent()}|${await stateOf(page).textContent()}`, { timeout: 90_000 }).toBe("Step 3 / 8|");
   await expect(page.locator("ol[data-trace] li").first()).toBeAttached();
   await expect(page.frameLocator("iframe[data-victim]").locator("body")).toContainText("Welcome back, admin");
   await clearLine();

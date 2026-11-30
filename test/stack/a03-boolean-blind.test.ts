@@ -19,8 +19,11 @@ const TRUE = "erik.lund' AND '1'='1";
 const FALSE = "erik.lund' AND '1'='2";
 const F = "admin' AND substring(password_hash,1,1)='f' -- -";
 const ZERO = "admin' AND substring(password_hash,1,1)='0' -- -";
-const N_TRUE = "x\\' OR ascii(substring((SELECT password_hash FROM users WHERE id=1),1,1))=102 -- -";
-const N_FALSE = "x\\' OR ascii(substring((SELECT password_hash FROM users WHERE id=1),1,1))=48 -- -";
+// Naive: the backslash frees the quote, and hex literals (0x61646d696e is 'admin', 0x66 'f', 0x30 '0') need none.
+const N_TRUE = "x\\' OR substring((SELECT password_hash FROM users WHERE username=0x61646d696e),1,1)=0x66 -- -";
+const N_FALSE = "x\\' OR substring((SELECT password_hash FROM users WHERE username=0x61646d696e),1,1)=0x30 -- -";
+// The older payload, numbers through ascii(): still a bypass, kept as a check of the same flaw.
+const N_ASCII = "x\\' OR ascii(substring((SELECT password_hash FROM users WHERE id=1),1,1))=102 -- -";
 
 test("vulnerable: true and false conditions give taken and available", async () => {
   assert.equal(await taken("vulnerable", "erik.lund"), true);
@@ -59,22 +62,32 @@ test("naive: escaped quotes kill the plain oracle (both answers available)", asy
   for (const p of [TRUE, FALSE, F, ZERO]) assert.equal(await taken("naive", p), false, p);
 });
 
-test("naive: a backslash and number comparisons revive it", async () => {
+test("naive: a backslash and hex literals revive it, and the trace shows the SQL the lesson prints", async () => {
   assert.equal(await taken("naive", N_TRUE), true);
   assert.equal(await taken("naive", N_FALSE), false);
+  assert.equal(await taken("naive", N_ASCII), true);
+  assert.deepEqual(await demoFences("A03/sql-injection/boolean-blind.md", "victim"), [TRUE, FALSE, F, ZERO, TRUE, N_TRUE, N_TRUE]);
+  const marker = `x\\' OR substring((SELECT password_hash FROM users WHERE username=0x61646d696e),1,1)=0x66 -- trace-marker-${Date.now()}`;
+  await check("naive", marker);
+  const event = await readTrace("sqli-boolean-blind", (e) => e["mode"] === "naive" && e["kind"] === "sql" && String(e["detail"]).includes(marker.slice(-24)));
+  assert.equal(String(event["detail"]), `SELECT 1 FROM users WHERE username = 'x\\\\' OR substring((SELECT password_hash FROM users WHERE username=0x61646d696e),1,1)=0x66 -- ${marker.slice(marker.indexOf("trace-marker"))}'`);
 });
 
 test("fixed: every payload is just a free username", async () => {
   assert.equal(await taken("fixed", "erik.lund"), true);
   assert.equal(await taken("fixed", "nobody.here"), false);
-  for (const p of [TRUE, FALSE, F, ZERO, N_TRUE, N_FALSE]) assert.equal(await taken("fixed", p), false, p);
+  for (const p of [TRUE, FALSE, F, ZERO, N_TRUE, N_FALSE, N_ASCII]) assert.equal(await taken("fixed", p), false, p);
 });
 
-test("the lesson's loop prints the first eight characters of the admin hash", async () => {
+test("the lesson's loop prints the first eight characters of the admin hash, one query per question", async () => {
   const fences = await demoFences("A03/sql-injection/boolean-blind.md");
   assert.equal(fences.length, 1);
   assert.ok(!fences[0]!.includes("\n"), "one line");
+  assert.match(fences[0]!, /printf %s "\$c"/, "each character is printed as soon as it is found");
   const r = await inAttacker(fences, 60_000);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /^fa19d0b2$/m);
+  // What the trace strip shows while it runs: the loop's questions about the eighth character.
+  const event = await readTrace("sqli-boolean-blind", (e) => e["mode"] === "vulnerable" && e["kind"] === "sql" && String(e["detail"]).includes("substring(password_hash,8,1)='2'"));
+  assert.equal(String(event["detail"]), "SELECT 1 FROM users WHERE username = 'admin' AND substring(password_hash,8,1)='2' -- -'");
 });

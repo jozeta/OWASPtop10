@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, demoFences, getPage, getQuery, inAttacker, readTrace } from "./helpers.ts";
+import { ORIGINS, demoFences, getPage, getQuery, inAttacker, readTrace, traceCursor } from "./helpers.ts";
 
 const base = (mode: string) => `${ORIGINS.shop}/v/sqli-sqlmap/${mode}`;
 const products = (mode: string, category: string) => getQuery(`${base(mode)}/products`, { category });
@@ -48,7 +48,19 @@ test("vulnerable: a quote breaks the page", async () => {
 test("sqlmap finds the parameter and reads the banner", { timeout: SQLMAP_TIMEOUT + 10_000 }, async () => {
   const fence = await fenceFor("/vulnerable/products", "--banner");
   assert.match(fence, /\/vulnerable\/products\?category=2/);
+  // What the lesson tells the room to watch: the trace strip, one sql line per query sqlmap's payloads produced.
+  const cursor = await traceCursor("sqli-sqlmap", "shop", "vulnerable");
   const r = await sqlmap(fence, "sqlmap-t1");
+  const queries = new Set<Record<string, unknown>>();
+  try {
+    await cursor.next((e) => {
+      if (e["mode"] === "vulnerable" && e["kind"] === "sql" && String(e["detail"]).startsWith("SELECT name, price_sek, description FROM products WHERE category_id = ")) queries.add(e);
+      return queries.size >= 20;
+    }, 10_000);
+  } finally {
+    cursor.close();
+  }
+  assert.ok(queries.size >= 20, `${queries.size} sql events during the run`);
   assert.match(r.stdout, /Parameter: category \(GET\)/);
   assert.match(r.stdout, /Type: (boolean-based blind|UNION query)/);
   assert.match(r.stdout, /back-end DBMS: MySQL/);

@@ -10,7 +10,7 @@ order: 70
 cwe: CWE-89
 severity: 4
 severity_reason: A tool dumps the whole database in a minute
-guide-1-why: The category number is pasted into the query unquoted. sqlmap sends boolean, error and UNION payloads (`--technique=BEU`) through `category` and reports the injection it found and the MySQL banner.
+guide-1-why: The category number is pasted into the query unquoted. sqlmap sends boolean, error and UNION payloads (`--technique=BEU`) through `category`, one query each, and reports the injection it found and the MySQL banner.
 guide-2-why: `--tables` makes sqlmap read `information_schema` through the same injection and list the tables of `nordvik`, as the UNION lesson did by hand.
 guide-3-why: `--dump` reads the chosen columns of `users`, row by row, through the injection: every username, email and password hash.
 guide-4-why: The naive fix refuses any request whose `User-Agent` says sqlmap. A 403 to every request, so the tool finds no injection point.
@@ -43,9 +43,10 @@ sqlmap -u 'http://shop:3000/v/sqli-sqlmap/vulnerable/products?category=2' --batc
 
 `--batch` answers sqlmap's questions with the defaults, `--flush-session` forgets earlier runs and
 `--technique=BEU` limits it to boolean, error and UNION payloads (the slow time-based tests would
-add minutes and find nothing new here). Within a minute it reports `Parameter: category (GET)`,
-the injection types it found, `back-end DBMS: MySQL` and the exact version as the banner.
-Now what does the database hold?
+add minutes and find nothing new here). Watch the trace strip while it runs: every query sqlmap's
+payloads produced, one line each, as fast as the tool sends them. Then it reports
+`Parameter: category (GET)`, the injection types it found, `back-end DBMS: MySQL` and the exact
+version as the banner. Now what does the database hold?
 
 ```attacker-terminal
 sqlmap -u 'http://shop:3000/v/sqli-sqlmap/vulnerable/products?category=2' --batch --technique=BEU -D nordvik --tables
@@ -100,14 +101,12 @@ const sql = `SELECT name, price_sek, description FROM products WHERE category_id
   sqlmap needs to see: the page changes when the SQL changes.
 - A number in SQL has no quotes, so there is nothing for the attacker to close. Escaping quotes
   would not have helped here, which is one more reason escaping is not the answer.
-- The page prints no database error (a broken query just says "Something went wrong"), so sqlmap's
-  error-based technique gets nowhere here: it works from what the page shows and hides.
-- sqlmap tried boolean payloads (`AND 1=1` against `AND 1=2`), error payloads (a query that makes
-  MySQL print part of the answer) and UNION payloads (it found that the query has three columns,
-  as you did with `ORDER BY`), then read `information_schema` and the `users` table through the UNION.
-  Nothing it did is new: it is the earlier lessons, automated.
-- The page's own "Something went wrong" for a broken query is already the first hint. A tool
-  does not need to read it; it only needs the page to differ.
+- sqlmap tried boolean payloads (`AND 1=1` against `AND 1=2`) and UNION payloads (it found that the
+  query has three columns, as you did with `ORDER BY`), then read `information_schema` and the `users`
+  table through the UNION. Nothing it did is new: it is the earlier lessons, automated.
+- It tried error payloads too (a query that makes MySQL print part of the answer), and they failed: the
+  page prints no database error, only "Something went wrong". That sentence is still a hint. A broken
+  query looks different from a working one, and a tool needs nothing more than a page that differs.
 
 ## Fix
 

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { ORIGINS, demoFences, getQuery, inAttacker, readTrace, shopSql } from "./helpers.ts";
+import { ORIGINS, demoFences, getQuery, readTrace, shopSql } from "./helpers.ts";
 
 const base = (mode: string) => `${ORIGINS.shop}/v/sqli-error-based/${mode}`;
 const track = (mode: string, order: string) => getQuery(`${base(mode)}/track`, { order });
@@ -104,15 +104,12 @@ test("the header is the same signed in or out", async () => {
   assert.match(account, /Track order/);
 });
 
-test("the lesson's attacker-terminal commands print the hash", async () => {
-  const fences = await demoFences("A03/sql-injection/error-based.md");
-  assert.equal(fences.length, 2);
-  for (const f of fences) assert.ok(!f.includes("\n"), "one line");
-  const r = await inAttacker(fences);
-  assert.equal(r.code, 0, r.stderr);
-  assert.doesNotMatch(r.stdout, /&#39;/, "the lesson's own command decodes the quotes");
-  assert.match(r.stdout, /error: '~admin:/);
-  const out = decode(r.stdout);
-  assert.match(out, /~admin:fa19d0b2cf866d5eb316667e6/);
-  assert.match(out, /~1745a6e/);
+test("the lesson's Demo is the Victim pane only: its victim fences are the payloads these tests send", async () => {
+  assert.deepEqual(await demoFences("A03/sql-injection/error-based.md"), [], "no attacker-terminal step");
+  assert.deepEqual(await demoFences("A03/sql-injection/error-based.md", "victim"), [VERSION, HASH_FIRST, HASH_REST, UPDATEXML, UPDATEXML]);
+  // The second half, as the Track order page shows it in the Victim pane: the seeded hash's tail.
+  const page = decode((await track("vulnerable", HASH_REST)).text);
+  const real = (await shopSql("SELECT password_hash FROM users WHERE username='admin'")).trim();
+  assert.match(page, /<p class="banner-error" role="alert">We couldn't look up that order: XPATH syntax error: '~1745a6e'<\/p>/);
+  assert.ok(real.endsWith("1745a6e"), real);
 });

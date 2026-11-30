@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, demoFences, getPage, getQuery, inAttacker, readTrace } from "./helpers.ts";
+import { ORIGINS, demoFences, getPage, getQuery, readTrace } from "./helpers.ts";
 
 const base = (mode: string) => `${ORIGINS.shop}/v/sqli-union-enumeration/${mode}`;
 const search = (mode: string, q: string, page?: string) => getQuery(`${base(mode)}/search`, { q, ...(page ? { page } : {}) });
@@ -116,11 +116,10 @@ test("fixed: payloads are just search text", async () => {
   assert.deepEqual(rows((await search("fixed", "wool")).text).map((r) => r[0]), ["Wool blanket, fjord blue"]);
 });
 
-test("the lesson's attacker-terminal command dumps the users table", async () => {
-  const fences = await demoFences("A03/sql-injection/union-enumeration.md");
-  assert.equal(fences.length, 1);
-  assert.ok(!fences[0]!.includes("\n"), "one line");
-  const r = await inAttacker(fences);
-  assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /^admin fa19d0b2cf866d5eb316667e61745a6e$/m);
+test("the lesson's Demo is the Victim pane only: its victim fences are the payloads these tests send", async () => {
+  assert.deepEqual(await demoFences("A03/sql-injection/union-enumeration.md"), [], "no attacker-terminal step");
+  // No schemata step: the tables step uses database(), so the A02 schema never shows on screen.
+  assert.deepEqual(await demoFences("A03/sql-injection/union-enumeration.md", "victim"), [ORDER3, ORDER4, VERSION, TABLES, COLUMNS, HASHES, VERSION, BYPASS, BYPASS]);
+  const page = await search("vulnerable", HASHES);
+  assert.ok(rows(page.text).some((x) => x[0] === "admin" && x[1] === "fa19d0b2cf866d5eb316667e61745a6e"), "the dump is the shop's own results table");
 });

@@ -14,27 +14,37 @@ guide-1-field: customer
 guide-2-field: address
 guide-3-field: secret
 guide-3-submit: default
-guide-8-field: customer
-guide-9-field: address
-guide-10-field: secret
-guide-10-submit: default
-guide-11-field: customer
-guide-12-field: address
-guide-13-field: secret
-guide-13-submit: default
+guide-5-field: secret
+guide-5-submit: default
+guide-7-field: customer
+guide-8-field: secret
+guide-8-submit: default
+guide-9-field: customer
+guide-10-field: address
+guide-11-field: secret
+guide-11-submit: default
+guide-12-field: customer
+guide-13-field: address
+guide-14-field: secret
+guide-14-submit: default
+guide-16-field: secret
+guide-16-submit: default
 guide-1-why: The sign-up stores this name exactly as typed (that query is safe). The harm comes later, when another query reads the stored name back and pastes it into its SQL.
 guide-2-why: Any address will do: the address isn't what the attack needs.
-guide-3-why: Signing up stores the account and signs you in as `admin' -- -`. Change password will then build `WHERE username = 'admin' -- -'`, which matches the admin.
-guide-4-why: A second hostile name from the attacker box, `admin' -- -2`: the `2` sits inside the comment, so it changes nothing. `-c` keeps the new account's session.
-guide-5-why: Change password reads our stored name back into `UPDATE ... WHERE username = '...'`, so the comment cuts the query to `WHERE username = 'admin'`: the admin's password changes, not ours.
-guide-6-why: The admin now has the password we chose, so a normal sign-in as `admin` works. `-c` keeps the admin's session.
-guide-7-why: `-b` sends the admin session back: the back office opens.
-guide-8-why: The naive fix refuses `--`, `#` and `/*` at sign-up. This name needs no comment: in the UPDATE it becomes `WHERE username = 'admin' OR 'a'='b'`, and the false `OR` leaves only the admin's row.
-guide-9-why: Any address again: only the stored name matters.
-guide-10-why: Sign up, then change the password: the UPDATE again matches the admin, because the stored name finishes the query by itself.
-guide-11-why: Fixed stores this hostile name as well. Its change-password query uses the account's id as a bound parameter, `WHERE id = ?`, so the stored name never becomes SQL.
-guide-12-why: Any address: nothing about the sign-up changes in Fixed.
-guide-13-why: Sign up, then change the password: in Fixed the UPDATE matches your own account's id, so signing in as `admin` with `taken-over-fixed` fails.
+guide-3-why: Signing up stores the account and signs you in as `admin' -- -`. Nothing odd has happened yet: the name is only text in the database.
+guide-4-why: Change password holds the second query: on submit, the shop reads our stored name back and builds `UPDATE ... WHERE username = 'admin' -- -'` from it.
+guide-5-why: The comment cuts the UPDATE to `WHERE username = 'admin'`, so the shop sets this password on the admin's row, not on ours.
+guide-6-why: To prove it, sign in again from the shop's sign-in page, this time as the admin.
+guide-7-why: The real admin account: we never knew its password.
+guide-8-why: The password we just chose works for `admin`: the back office opens. Change password rewrote the admin's row.
+guide-9-why: The naive fix refuses `--`, `#` and `/*` at sign-up. This name needs no comment: in the UPDATE it becomes `WHERE username = 'admin' OR 'a'='b'`, and the false `OR` leaves only the admin's row.
+guide-10-why: Any address again: only the stored name matters.
+guide-11-why: Signing up stores the name. Change password, then a sign-in as `admin`, works as in Vulnerable: the stored name finishes the query by itself.
+guide-12-why: Fixed stores this hostile name as well. Its change-password query uses the account's id as a bound parameter, `WHERE id = ?`, so the stored name never becomes SQL.
+guide-13-why: Any address: nothing about the sign-up changes in Fixed.
+guide-14-why: Signing up stores the account and signs you in as `admin' -- -4`.
+guide-15-why: The same Change password page as before. In Fixed it updates the row whose id is in your session.
+guide-16-why: "Your password has been changed": your own. Signing in as `admin` with `taken-over-fixed` fails; only `admin' -- -4` has the new password.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-second-order
 ---
@@ -51,10 +61,6 @@ until a second query trusted it. This is **second-order SQL injection** (also ca
 injection). The input was handled correctly at the door, and the flaw is where the data is used.
 
 ## Demo
-
-All three modes share the shop's users, so every step below uses its own hostile name and its own
-new password: each step proves itself, whatever the steps before it did. Repeating the demo? Press
-**Reset** (`R`) first: the names from the last run are still taken.
 
 **1. Vulnerable.** Open *Sign up* and register with this username:
 
@@ -75,37 +81,39 @@ x
 ```
 
 The shop signs you in and shows your account: nothing odd has happened yet. Now open *Change
-password*, type `taken-over-2026` and submit: "Your password has been changed." Sign out and sign in
-as `admin` with `taken-over-2026`. You are in the **back office**: the password you changed was the
-admin's, not yours.
+password*:
 
-**2. The same attack from the attacker box.** Register a second hostile name, `admin' -- -2` (the
-`2` is inside the comment, so it changes nothing), and keep the session. It prints `303`: the shop
-signed the new account in and sent it to its account page.
-
-```attacker-terminal
-curl -s -c ~/shop.jar -o /dev/null -w '%{http_code}\n' -X POST http://shop:3000/v/sqli-second-order/vulnerable/register --data-urlencode "customer=admin' -- -2" -d address=mallory@example.com -d secret=x
+```victim-link
+account/password
 ```
 
-Change "your" password to one only this step uses. `303` again: the change went through.
+and choose a new password:
 
-```attacker-terminal
-curl -s -b ~/shop.jar -o /dev/null -w '%{http_code}\n' -X POST http://shop:3000/v/sqli-second-order/vulnerable/account/password -d secret=taken-over-terminal
+```victim
+taken-over-2026
 ```
 
-Sign in as admin with that password and keep the admin's session:
+"Your password has been changed." Whose? Go to the sign-in page:
 
-```attacker-terminal
-curl -s -c ~/shop.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://shop:3000/v/sqli-second-order/vulnerable/login -d customer=admin -d secret=taken-over-terminal
+```victim-link
+login
 ```
 
-`303 -> …/admin`. Open the back office with it:
+and sign in as the admin:
 
-```attacker-terminal
-curl -s -b ~/shop.jar http://shop:3000/v/sqli-second-order/vulnerable/admin | grep -o 'Welcome back, [^<]*'
+```victim
+admin
 ```
 
-**3. Naive fix.** Switch to *Naive fix* (press `2`) and register `admin' -- -3`: the shop now says
+with the password you just set:
+
+```victim
+taken-over-2026
+```
+
+You are in the **back office**: the password you changed was the admin's, not yours.
+
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and register `admin' -- -3`: the shop now says
 usernames can't contain `--`, `#` or `/*`. Someone blocked the comment characters at sign-up.
 But a comment is not needed: make the stored name finish the query itself, with a condition that
 is false, so the `WHERE` still matches only the admin:
@@ -124,11 +132,11 @@ mallory@example.org
 x
 ```
 
-Register with it, change the password to `taken-over-naive`, sign out and sign in as `admin` with
+Change the password to `taken-over-naive` as before, then sign in as `admin` with
 `taken-over-naive`: the back office again.
 
-**4. Fixed.** Switch to *Fixed* (press `3`) and run the first steps once more, with the name
-`admin' -- -4` and the password `taken-over-fixed`:
+**3. Fixed.** Switch to *Fixed* (press `3`) and run the first steps once more, with the name
+`admin' -- -4`:
 
 ```victim
 admin' -- -4
@@ -139,12 +147,27 @@ mallory@example.org
 ```
 
 ```victim
+x
+```
+
+Open *Change password* again:
+
+```victim-link
+account/password
+```
+
+and set a new one:
+
+```victim
 taken-over-fixed
 ```
 
-The hostile name is stored and "Your password has been changed", but signing in as `admin` with
-`taken-over-fixed` fails: only the account you registered (sign in as `admin' -- -4`) has the new
-password.
+"Your password has been changed", but signing in as `admin` with `taken-over-fixed` fails: only the
+account you registered (sign in as `admin' -- -4`) has the new password.
+
+All three modes share the shop's users, so each part uses its own hostile name and its own new
+password, and proves itself whatever the parts before it did. Repeating the demo? Press **Reset**
+(`R`) first: the names from the last run are still taken.
 
 ## Why
 

@@ -20,7 +20,7 @@ guide-1-why: The `'` closes the username string in the shop's SQL query, and `--
 guide-2-why: The password no longer matters: the query has become `WHERE username = 'admin'`, it returns the admin's row, and the shop signs in whoever that row is.
 guide-3-why: The same login, sent as a plain HTTP request: `--data-urlencode` carries the payload, and `-c` keeps the session cookie the shop hands back after it signs us in as admin.
 guide-4-why: `-b` sends the stolen admin session back, so the back office opens with no browser and no password at all.
-guide-5-why: The naive fix blocks only `--`. MySQL also treats `#` as a comment to the end of the line, so the password check is cut off again.
+guide-5-why: The naive fix blocks `--` and ` OR `, but not `#`. MySQL treats `#` as a comment to the end of the line too, so the password check is cut off again.
 guide-6-why: Again the password is never compared: the query is `WHERE username = 'admin'` once more, and the blocklist saw nothing it knew.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-auth-bypass
@@ -71,7 +71,7 @@ curl -s -b ~/shop.jar http://shop:3000/v/sqli-auth-bypass/vulnerable/admin | gre
 ```
 
 **3. Naive fix.** Switch to *Naive fix* (press `2`) and try the first payload again: the shop now
-says your input contains forbidden characters. Someone added a blocklist for `--`. MySQL has
+says your input contains forbidden characters. Someone added a blocklist for `--` and ` OR `. MySQL has
 another comment syntax, though. Type it as the username:
 
 ```victim

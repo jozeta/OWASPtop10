@@ -117,9 +117,20 @@ export const TITLE_MAX = 120;
 /**
  * The fallback why, from the paragraph after a fence: its first sentence or two, stopping before a
  * sentence that ends in ":" (a lead-in to the next fence), within WHY_MAX; one sentence too long is
- * cut on a word with "…". "" when the paragraph opens with a lead-in.
+ * cut on a word with "…". "" when the paragraph opens with a lead-in, tells what the room sees next
+ * ("Now", "Then", "The page", "The trace"), or leaves less than WHY_MIN characters.
  */
 export function whyFromProse(text: string): string {
+  if (NOT_A_WHY.test(collapse(text))) return "";
+  const why = firstSentences(text);
+  return why.length >= WHY_MIN ? why : "";
+}
+
+/** Below this a fallback says too little to be a why. */
+export const WHY_MIN = 40;
+const NOT_A_WHY = /^(?:Now|Then|The page|The trace)\b/;
+
+function firstSentences(text: string): string {
   const kept: string[] = [];
   for (const s of sentences(text)) {
     if (s.endsWith(":") || kept.length === 2) break;
@@ -242,6 +253,7 @@ export function guideSteps(variant: Variant, file: string): GuideStep[] {
     if (found[copy - 1]!.where !== "victim") throw new ContentError(file, `copy: step ${copy} is a ${found[copy - 1]!.where}, not a victim step`);
   }
   let bots = 0;
+  const ownWhys = Object.values(keys).some((k) => k.why !== undefined);
   return found.map((f, i): GuideStep => {
     const n = i + 1;
     const meta = keys[n] ?? {};
@@ -255,7 +267,8 @@ export function guideSteps(variant: Variant, file: string): GuideStep[] {
     const caption = meta.caption !== undefined ? shortCaption(meta.caption) : f.prose !== null ? shortCaption(f.prose) : DEFAULT_CAPTION[f.where];
     const captionFrom = meta.caption !== undefined ? "front-matter" : f.prose !== null ? "prose" : "default";
     const { title, lead } = splitNarration(caption, f.prose, captionFrom);
-    const why = meta.why ?? (f.after !== null ? whyFromProse(f.after) : "");
+    // A lesson that writes its whys has chosen where none belongs: the fallback is for lessons with none.
+    const why = meta.why ?? (!ownWhys && f.after !== null ? whyFromProse(f.after) : "");
     return {
       n,
       where: f.where,

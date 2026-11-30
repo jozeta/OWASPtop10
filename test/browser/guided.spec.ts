@@ -94,6 +94,42 @@ test("G opens the stage from the lesson page, projector mode or not, with focus 
   await expect(page.locator("#guide")).toBeVisible();
   await expect(count(page)).toHaveText("Step 0 / 7");
   await expect(next(page)).toBeFocused();
+  // Projector mode was for the stage only: Esc puts the viewer's setting back, and it was never saved.
+  expect(await page.evaluate(() => localStorage.getItem("owasptop10.projector"))).not.toBe("1");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#guide")).toBeHidden();
+  await expect(page.locator("html")).not.toHaveAttribute("data-projector", "");
+  await page.reload();
+  await expect(page.locator("html")).not.toHaveAttribute("data-projector", "");
+});
+
+test("G from another step of the lesson goes to the Demo and opens the stage at its first step", async ({ page }) => {
+  for (const from of ["/v/path-traversal?step=1", "/v/path-traversal?step=4"]) {
+    await page.goto(from);
+    await page.locator("[data-deck]").click({ position: { x: 4, y: 4 } });
+    await page.keyboard.press("g");
+    await expect(page).toHaveURL(/[?&]step=2(&|$)/);
+    await expect(page.locator("#guide")).toBeVisible();
+    await expect(count(page)).toHaveText("Step 0 / 7");
+    await expect(next(page)).toBeFocused();
+    expect(await page.evaluate(() => localStorage.getItem("owasptop10.projector"))).not.toBe("1");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("html")).not.toHaveAttribute("data-projector", "");
+  }
+  // A plain visit to the Demo afterwards doesn't open the stage by itself.
+  await page.goto(LESSON);
+  await expect(page.locator("#guide")).toBeHidden();
+});
+
+test("G with projector mode already on: Esc leaves it on", async ({ page }) => {
+  await projector(page);
+  await page.goto(LESSON);
+  await page.locator("[data-deck]").click({ position: { x: 4, y: 4 } });
+  await page.keyboard.press("g");
+  await expect(page.locator("#guide")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#guide")).toBeHidden();
+  await expect(page.locator("html")).toHaveAttribute("data-projector", "");
 });
 
 test("the stage covers the window: only the narration, one view and the bar", async ({ page }) => {
@@ -1369,6 +1405,18 @@ test("the why sits under the status line: muted, the status line's size, the hea
   expect(look.family[0]).toBe(look.family[1]);
   // The muted token, as the intro's lead uses it.
   expect(look.color[0]).toBe(look.color[1]);
+  // Readable on the narration's own background: at least 4.5:1.
+  const ratio = await page.evaluate(() => {
+    const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    const lum = ([r, g, b]: number[]) => {
+      const f = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * f(r!) + 0.7152 * f(g!) + 0.0722 * f(b!);
+    };
+    const fg = lum(rgb(getComputedStyle(document.querySelector("li[data-guide-step]:not([hidden]) .guide-why")!).color));
+    const bg = lum(rgb(getComputedStyle(document.querySelector(".stage-narration")!).backgroundColor));
+    return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+  });
+  expect(ratio).toBeGreaterThanOrEqual(4.5);
 });
 
 test("the stage's margin is thin: about a third of the old one at 1280 and 1920", async ({ page }) => {
@@ -1399,6 +1447,8 @@ for (const [w, h] of [[375, 812], [768, 1024], [1024, 768], [1280, 800], [1920, 
     test.setTimeout(300_000);
     await projector(page);
     const wide: string[] = [];
+    // The slides that need the smallest --fit: listed in the report, so their text can be shortened.
+    const atMin: string[] = [];
     for (const v of GUIDED) {
       // Projector mode's lesson bar needs the wide window: open the stage there, then take the window to the size.
       await page.setViewportSize({ width: 1280, height: 800 });
@@ -1452,7 +1502,9 @@ for (const [w, h] of [[375, 812], [768, 1024], [1024, 768], [1280, 800], [1920, 
           const se = document.scrollingElement!;
           const code = narration.querySelector<HTMLElement>("figure.cmd pre, figure.cmd .cmd-bot");
           const why = items[i]?.querySelector<HTMLElement>(".guide-why") ?? null;
+          const head = items[i]?.querySelector<HTMLElement>(".guide-caption") ?? document.querySelector<HTMLElement>(".stage-title");
           const fsS = 0.875 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+          const fsL = 1.1875 * parseFloat(getComputedStyle(document.documentElement).fontSize);
           return {
             guide: guide.scrollWidth - guide.clientWidth,
             page: se.scrollWidth - se.clientWidth + Math.max(0, se.scrollHeight - se.clientHeight),
@@ -1460,11 +1512,17 @@ for (const [w, h] of [[375, 812], [768, 1024], [1024, 768], [1280, 800], [1920, 
             tall: narration.scrollHeight - narration.clientHeight,
             small: code !== null && parseFloat(getComputedStyle(code).fontSize) < fsS - 0.01,
             whySmall: why !== null && parseFloat(getComputedStyle(why).fontSize) < fsS - 0.01,
+            headSmall: head !== null && parseFloat(getComputedStyle(head).fontSize) < fsL - 0.01,
+            atMin: parseFloat(narration.style.getPropertyValue("--fit") || "1") <= 0.5 + 1e-6,
           };
         }, i);
+        if (g.atMin) atMin.push(`${v.meta.id} step ${i + 1}`);
+        if (g.headSmall) wide.push(`${v.meta.id} step ${i + 1}: headline under --fs-l`);
         if (g.guide > 0 || g.page > 0 || g.across > 0 || (w >= 900 && g.tall > 1) || g.small || g.whySmall) wide.push(`${v.meta.id} step ${i + 1}: guide +${g.guide}px, page +${g.page}px, narration +${g.across}px wide, narration +${g.tall}px tall${g.small ? ", command under --fs-s" : ""}${g.whySmall ? ", why under --fs-s" : ""}`);
       }
     }
+    test.info().annotations.push({ type: "fit-min", description: `${w}×${h}: ${atMin.length === 0 ? "none" : atMin.join(", ")}` });
+    console.log(`fit-min ${w}×${h}: ${atMin.length === 0 ? "none" : atMin.join(", ")}`);
     expect(wide).toEqual([]);
   });
 }

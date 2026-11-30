@@ -637,6 +637,8 @@ export function closeGuide(): void {
   parts.start.setAttribute("aria-expanded", "false");
   parts.live.textContent = "Guided presentation closed";
   parts.start.focus({ preventScroll: true });
+  // main.ts: a projector mode that G turned on for the stage only goes off again.
+  document.dispatchEvent(new Event("presenter:guide-closed"));
 }
 
 function readSteps(root: HTMLElement): StepData[] {

@@ -153,7 +153,7 @@ export function variantView(d: VariantViewData): SafeHtml {
 
   const stepLinks = variant.steps.map(
     (s, i) =>
-      html`<li><a data-step="${i + 1}" href="${href(meta.id, i + 1, mode)}"${i + 1 === step ? raw(' aria-current="step"') : ""}><span class="step-n">${i + 1}</span><span class="step-name">${s.name}</span></a></li>`,
+      html`<li><a data-step="${i + 1}" href="${href(meta.id, i + 1, mode)}"${i + 1 === step ? raw(' aria-current="step"') : ""}${i + 1 === DEMO_STEP && variant.guide.length > 0 ? raw(" data-has-stage") : ""}><span class="step-n">${i + 1}</span><span class="step-name">${s.name}</span></a></li>`,
   );
   const switchLinks = meta.modes.map(
     (m) => html`<a data-mode="${m}" href="${href(meta.id, step, m)}"${m === mode ? raw(' aria-current="true"') : ""}${keyShortcut(MODE_KEYS[m])}>${MODE_LABELS[m]}</a>`,

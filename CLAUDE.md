@@ -150,8 +150,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   terminal step never shows it). A victim-bot step shows no pointer, only the `[data-stage-bot]` status
   ("<the fence's label>…" and a pulsing dot; unhidden before its text is set so a screen reader announces it).
   Below 900 px the narration stacks above the view; at 480 px and below the pills give way to `Vulnerable · 1/3`.
-  `G` (shortcuts.ts, `openGuideByKey` in main.ts) opens the stage from the Demo step at any width, turning projector
-  mode on first, and does nothing while it is open; `data-keyshortcuts="G"` is on the start button.
+  `G` (shortcuts.ts, `openGuideByKey` in main.ts) opens the stage at any width and does nothing while it is open; on
+  another step it follows the Demo link marked `data-has-stage` after a per-tab `sessionStorage` handoff
+  (`owasptop10.guide-open`, honoured for 10 s, read once), so no URL can open the stage. Projector mode that G turns on
+  is never saved and goes off again on `presenter:guide-closed`. `data-keyshortcuts="G"` is on the start button.
   `G`, `Space` (next) and `Shift+R` (replay) follow the single-key switch, `←` `→` and `Esc` (menu, then Reset
   confirmation, then the stage) always work. **Back undoes nothing** (a done step is never run twice);
   **"Reset and replay to here"** uses the existing Reset (`presenter:reset` event) and replays the steps before
@@ -220,8 +222,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   before the fence, or a default), `guide-<n>-why: <text>` (optional, any kind of step, at most 300 characters (`WHY_MAX`
   in `parse.ts`): one or two sentences on why the step and what its command or payload does, shown in muted serif at
   `--fs-s` under the stage's status line, `backticks` as `<code>`; without it the first sentence or two of the paragraph
-  right after the fence, stopping before a lead-in ending in `:` and never the next section's opening, cut to the same
-  bound, else nothing; the A03 SQL injection lessons write one for every step, the reference for the others); and `copy: <n>` (optional: the Demo's payload fence, a `victim` one,
+  right after the fence, stopping before a lead-in ending in `:`, never the next section's opening, a paragraph starting
+  "Now", "Then", "The page" or "The trace", or under 40 characters (`WHY_MIN`), cut to the same bound, and only in a
+  lesson with no `guide-<n>-why` at all, else nothing; the A03 SQL injection lessons write one for every step, the reference for the others); and `copy: <n>` (optional: the Demo's payload fence, a `victim` one,
   that C copies; default the first `victim` fence). A `field` or `submit` key on a step that isn't `victim`, a `why` over 300 characters, an *n* past the Demo, `guide-0`,
   an empty value or a malformed `guide…` key is a ContentError; a `victim` fence is at most 4096
   characters. Write a sign-in or a navigation as its own fences where a walk needs it (each mode has its
@@ -483,7 +486,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   a run on its own (one line, 4096 characters, about 10.4 s, a 15 s client deadline, text never logged). The
   stage never types a command that is not in the lesson.
 - **Keyboard around the terminal.** The terminal frame is `tabindex="-1"` and the client takes back
-  any focus it grabs by itself (terminal-frame.ts); "Go to the terminal" reconnects the frame,
+  any focus it grabs by itself (terminal-frame.ts), back to the element that had it (else `main`); "Go to the terminal" reconnects the frame,
   because `iframe.focus()` from the page only reaches the frame's `<body>`. Single-key shortcuts
   respect the viewer's switch (`owasptop10.shortcuts` in localStorage); keep new single-key
   shortcuts behind it and add `data-keyshortcuts`.

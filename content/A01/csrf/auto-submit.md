@@ -49,8 +49,9 @@ and the password:
 lingonberry-2021
 ```
 
-His **Account** page says "Refunds go to SE00 1111 2222 3333 4444 5555." Now the attacker's page, a
-winter sale at Nordvik Outlet. Show its source from the attacker box:
+His **Account** page says "Refunds go to SE00 1111 2222 3333 4444 5555."
+
+Now the attacker's page, a winter sale at Nordvik Outlet. Show its source from the attacker box:
 
 ```attacker-terminal
 curl -s http://10.68.0.20:8000/csrf/refund/vulnerable | grep -A6 '<form'

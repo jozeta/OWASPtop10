@@ -192,6 +192,8 @@ test("other steps carry no guide", async () => {
   for (const step of [1, 3, 4, 5]) {
     const { body } = await get(srv.base, `/v/sqli-auth-bypass?step=${step}`);
     assert.doesNotMatch(body, /data-guide/, `step ${step}`);
+    // G on this step goes to the Demo, which has a stage.
+    assert.match(body, /<a data-step="2" href="[^"]*" data-has-stage>/, `step ${step}`);
   }
 });
 

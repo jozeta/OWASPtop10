@@ -17,11 +17,12 @@ All notable changes to OWASPtop10 are listed here, newest first.
   terminal. A fill the page refuses no longer gets its button clicked by the pointer.
 - **The stage says why.** Under each step's status line the narration explains, in grey, why the step is done and
   what its command or payload does, from the new optional `guide-<n>-why` front-matter key (at most 300 characters)
-  or else the first sentence or two of the lesson's paragraph after the fence. Every step of the A03 SQL injection
+  or else, in a lesson that writes none, the first sentence or two of the lesson's paragraph after the fence. Every step of the A03 SQL injection
   lessons has one. The dark margin around the stage's card is about a third of what it was, so the card and the
   live view get the room; the iPhone safe areas still hold.
-- **`G` opens the guided presentation** from a lesson's Demo step at any width (projector mode comes on first);
-  it follows the single-key shortcuts switch and does nothing while the stage is open.
+- **`G` opens the guided presentation** at any width, from any step of a lesson (from another step it goes to the
+  Demo first). If projector mode is off it comes on for the stage only and goes off again when the stage closes; the
+  saved setting never changes. `G` follows the single-key shortcuts switch and does nothing while the stage is open.
 - **Terminal type mode.** `POST /api/terminal/send` takes `{ "type": true }`: the attacker's keys service types a
   lesson's command key by key at the stage's pace and presses Enter, `{ "stop": true }` ends a run before Enter,
   and a second send while one runs is a 409. The presenter allows it only for a command a lesson contains

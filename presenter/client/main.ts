@@ -22,10 +22,17 @@ import { initVictimRun } from "./victim-run.ts";
 
 const PROJECTOR_KEY = "owasptop10.projector";
 
-function setProjector(on: boolean): void {
+/** True while projector mode is on only because G opened the stage: closing the stage turns it off again. */
+let projectorForStage = false;
+
+/** remember: false for the stage's own projector mode (G), which is never saved as the viewer's setting. */
+function setProjector(on: boolean, remember = true): void {
   document.documentElement.toggleAttribute("data-projector", on);
   for (const b of document.querySelectorAll("[data-projector-toggle]")) b.setAttribute("aria-pressed", String(on));
   syncLessonBar();
+  if (!remember) return;
+  // The viewer chose (P or the button): that is the setting now, stage or not.
+  projectorForStage = false;
   try {
     localStorage.setItem(PROJECTOR_KEY, on ? "1" : "0");
   } catch {
@@ -53,11 +60,59 @@ function toggleProjector(): boolean {
   return true;
 }
 
-/** G: the guided presentation, as its button opens it; projector mode comes on first, since the stage needs it. Nothing while it is open. */
+/** Set before G leaves another step for the Demo: the Demo page opens the stage if it was set in the last few seconds. */
+const GUIDE_HANDOFF = "owasptop10.guide-open";
+const HANDOFF_MS = 10_000;
+
+/**
+ * G: the guided presentation. On the Demo step it opens as its button does; on another step of the
+ * lesson it goes to the Demo (in the same mode) and opens there. Nothing while the stage is open.
+ */
 function openGuideByKey(): boolean {
-  if (guideOpen() || !document.querySelector("[data-guide-start]")) return false;
-  if (!document.documentElement.hasAttribute("data-projector")) setProjector(true);
-  return openGuide();
+  if (guideOpen()) return false;
+  if (document.querySelector("[data-guide-start]")) return openStage();
+  const demo = document.querySelector<HTMLAnchorElement>(".steps a[data-has-stage]");
+  if (!demo || demo.getAttribute("aria-current") === "step") return false;
+  try {
+    // Per tab and same-origin only: no other page can ask for the stage.
+    sessionStorage.setItem(GUIDE_HANDOFF, String(Date.now()));
+  } catch {
+    // storage blocked: the Demo opens without the stage
+  }
+  location.assign(demo.href);
+  return true;
+}
+
+/** The stage needs projector mode: G turns it on for the stage only, and closing the stage puts the viewer's setting back. */
+function openStage(): boolean {
+  if (!document.documentElement.hasAttribute("data-projector")) {
+    setProjector(true, false);
+    projectorForStage = true;
+  }
+  const opened = openGuide();
+  if (!opened) stageClosed();
+  return opened;
+}
+
+function stageClosed(): void {
+  if (!projectorForStage) return;
+  projectorForStage = false;
+  setProjector(false, false);
+  // The button that had focus is hidden again without projector mode.
+  document.querySelector<HTMLElement>("main")?.focus({ preventScroll: true });
+}
+
+/** On the Demo page after G on another step: open the stage once. */
+function openHandedOffStage(): void {
+  let at: string | null = null;
+  try {
+    at = sessionStorage.getItem(GUIDE_HANDOFF);
+    sessionStorage.removeItem(GUIDE_HANDOFF);
+  } catch {
+    return;
+  }
+  const age = Date.now() - Number(at);
+  if (at !== null && /^\d+$/.test(at) && age >= 0 && age < HANDOFF_MS && document.querySelector("[data-guide-start]")) openStage();
 }
 
 /** Turns the single-key shortcuts on or off: every switch follows, and aria-keyshortcuts only names live keys. */
@@ -137,4 +192,6 @@ initReset();
 // Before onKey: while the stage is open its own keys (Space, Shift+R, Escape) are taken there first,
 // and onKey skips a key the stage took (defaultPrevented), so Shift+R is never also R's Reset.
 initGuide();
+document.addEventListener("presenter:guide-closed", stageClosed);
 document.addEventListener("keydown", onKey);
+openHandedOffStage();

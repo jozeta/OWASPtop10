@@ -800,7 +800,7 @@ html[data-stage] :is(.site-header, .site-footer, .steps-nav, [data-deck], .keys-
 .stage-kicker:empty { display: none; }
 li[data-where^="attacker"] .guide-perspective { color: var(--lingon); }
 .stage-title {
-  font-family: var(--serif); font-weight: 300; font-size: calc(clamp(2rem, 0.6rem + 1.6vw + 2vh, 3.5rem) * var(--fit)); line-height: 1.12;
+  font-family: var(--serif); font-weight: 300; font-size: max(var(--fs-l), calc(clamp(2rem, 0.6rem + 1.6vw + 2vh, 3.5rem) * var(--fit))); line-height: 1.12;
   letter-spacing: -0.015em; font-variation-settings: "opsz" 60; overflow-wrap: anywhere;
 }
 .stage-lead { margin: 0; font-size: calc(var(--fs-l) * var(--fit)); color: var(--muted); }
@@ -809,7 +809,7 @@ li[data-where^="attacker"] .guide-perspective { color: var(--lingon); }
 .guide-steps > li { display: grid; gap: calc(0.75rem * var(--fit)); }
 .guide-section { margin: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .guide-caption {
-  margin: 0.25rem 0 0; font-family: var(--serif); font-weight: 400; font-size: calc(clamp(1.625rem, 0.5rem + 1.2vw + 1.9vh, 2.75rem) * var(--fit));
+  margin: 0.25rem 0 0; font-family: var(--serif); font-weight: 400; font-size: max(var(--fs-l), calc(clamp(1.625rem, 0.5rem + 1.2vw + 1.9vh, 2.75rem) * var(--fit)));
   line-height: 1.2; letter-spacing: -0.01em; font-variation-settings: "opsz" 40; overflow-wrap: anywhere;
 }
 .guide-lead { margin: 0; font-size: calc(var(--fs-l) * var(--fit)); line-height: 1.5; color: color-mix(in srgb, var(--ink) 82%, var(--muted)); overflow-wrap: anywhere; }

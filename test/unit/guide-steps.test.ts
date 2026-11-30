@@ -195,13 +195,36 @@ test("without guide-<n>-why: the first sentence or two of the paragraph right af
 });
 
 test("the fallback why: lead-ins stop it, and a long one is cut on a word to the bound", () => {
-  assert.equal(whyFromProse("`303 -> …/admin`: the shop redirects you. Now use the session to open it:"), "`303 -> …/admin`: the shop redirects you.");
+  assert.equal(whyFromProse("`303 -> …/admin`: the shop redirects you to its back office. Now use the session to open it:"), "`303 -> …/admin`: the shop redirects you to its back office.");
   assert.equal(whyFromProse("Open it:"), "");
   const long = whyFromProse(`${"word ".repeat(80)}end.`);
   assert.ok(long.length <= WHY_MAX && long.endsWith("…"), long);
   // Two sentences that don't fit together: the first alone.
   const a = `${"a".repeat(200)}.`;
   assert.equal(whyFromProse(`${a} ${"b".repeat(200)}.`), a);
+});
+
+test("the fallback why skips what the room sees next and short leftovers", () => {
+  for (const start of ["Now", "Then", "The page", "The trace"]) {
+    assert.equal(whyFromProse(`${start} shows the admin's row in the table, with the hash beside it.`), "", start);
+  }
+  // A word that only starts with one of them still counts.
+  assert.equal(whyFromProse("Thence the query returns the admin's row, so the shop signs you in."), "Thence the query returns the admin's row, so the shop signs you in.");
+  // Under 40 characters: nothing.
+  assert.equal(whyFromProse("You're in the back office again."), "");
+});
+
+test("a lesson that writes any guide-<n>-why gets no fallback for the steps it leaves out", () => {
+  const demo = ["Sign in:", fence("victim", "admin' -- -"), fence("victim-link", "admin"), "The quote closed the username string, so the password was never checked at all."].join("\n\n");
+  const own = parseVariant(lesson(demo, F1 + "guide-1-why: The quote closes the string.\n"), "x.md");
+  assert.deepEqual(own.guide.map((g) => g.why), ["The quote closes the string.", ""]);
+  const none = parseVariant(lesson(demo, F1), "x.md");
+  assert.equal(none.guide[1]!.why, "The quote closed the username string, so the password was never checked at all.");
+});
+
+test("sqli-auth-bypass: the naive why names both blocked strings", async () => {
+  const v = (await loadCatalog(CONTENT_DIR, VARS)).flatMap((c) => c.variants).find((x) => x.meta.id === "sqli-auth-bypass")!;
+  assert.match(v.guide[4]!.why, /`--` and ` OR `/);
 });
 
 test("every A03 SQL injection lesson writes guide-<n>-why for every step", async () => {

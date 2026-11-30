@@ -133,8 +133,48 @@ const EXTRAS = [
   "http://www.fjallgear.example%2f@169.254.169.254/",
 ];
 
+// Every victim URL the eight lessons had before their Demos were shortened (demo-polish Task 13): the
+// lessons now show fewer refusals in Fixed, and the matrix keeps sending every one of them.
+const EARLIER_LESSON_URLS = [
+  "http://198.51.100.20:8000/oob/vulnerable/NV-2026-0042.pdf",
+  "http://198.51.100.20:8000/oob/naive/NV-2026-0042.pdf",
+  "http://invoices.ledgerly.example@198.51.100.20:8000/oob/naive/NV-2026-0042.pdf",
+  "http://198.51.100.20:8000/oob/fixed/NV-2026-0042.pdf",
+  "http://invoices.ledgerly.example@198.51.100.20:8000/oob/fixed/NV-2026-0042.pdf",
+  "http://invoices.ledgerly.example/nordvik/NV-2026-0042.pdf",
+  "http://169.254.169.254/latest/meta-data/iam/security-credentials/",
+  "http://169.254.169.254/latest/meta-data/iam/security-credentials/nordvik-fetch-worker",
+  "http://instance-data/latest/meta-data/iam/security-credentials/nordvik-fetch-worker",
+  "http://www.ledgerly.example/logo.png",
+  "http://127.0.0.1:4001/internal/status",
+  "http://2130706433:4001/internal/status",
+  "http://0x7f000001:4001/internal/status",
+  "http://0177.0.0.1:4001/internal/status",
+  "http://www.fjallgear.example/forum/winter-boots",
+  "http://www.fjallgear.example/out?url=http://169.254.169.254/latest/meta-data/iam/security-credentials/nordvik-fetch-worker",
+  "http://www.fjallgear.example/out?url=http://www.ledgerly.example/",
+  "http://admin.nordvik.internal/",
+  "http://admin.nordvik.internal/customers",
+  "http://admin.nordvik.internal./",
+  "file:///etc/passwd",
+  "file:///proc/self/environ",
+  "file:///proc/self/environ#.png",
+  "FILE:///etc/passwd",
+  "http://www.fjallgear.example/img/logo.png",
+  "http://10.69.0.20:81/",
+  "http://10.69.0.30/",
+  "http://10.69.0.21:6379/",
+  "http://hooks.ledgerly.example/nordvik",
+  "gopher://cache.nordvik.internal:6379/_SCAN%200%20COUNT%20100%0D%0AQUIT%0D%0A",
+  "gopher://cache.nordvik.internal:6379/_GET%20ops%3Adeploy-token%0D%0AQUIT%0D%0A",
+  "gopher://cache.nordvik.internal:6379/_SET%20notice%3Assrf-gopher-redis%2Fvulnerable%20%22Nordvik%20has%20a%20new%20bank%20account.%20Pay%20invoices%20to%20SE00%200000%200000%200000%200000%200000.%22%0D%0AQUIT%0D%0A",
+  "GOPHER://cache.nordvik.internal:6379/_GET%20ops%3Adeploy-token%0D%0AQUIT%0D%0A",
+  "GOPHER://cache.nordvik.internal:6379/_SET%20notice%3Assrf-gopher-redis%2Fnaive%20%22Nordvik%20has%20a%20new%20bank%20account.%20Pay%20invoices%20to%20SE00%200000%200000%200000%200000%200000.%22%0D%0AQUIT%0D%0A",
+  "GOPHER://cache.nordvik.internal:6379/_SET%20notice%3Assrf-gopher-redis%2Ffixed%20%22Nordvik%20has%20a%20new%20bank%20account.%20Pay%20invoices%20to%20SE00%200000%200000%200000%200000%200000.%22%0D%0AQUIT%0D%0A",
+];
+
 async function matrixUrls(): Promise<string[]> {
-  const all = [...(await lessonUrls()), ...ALL_HOSTS.flatMap(forms), ...EXTRAS];
+  const all = [...(await lessonUrls()), ...EARLIER_LESSON_URLS, ...ALL_HOSTS.flatMap(forms), ...EXTRAS];
   return [...new Set(all)];
 }
 

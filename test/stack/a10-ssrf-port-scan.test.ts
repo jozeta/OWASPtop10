@@ -1,6 +1,6 @@
 import { after, afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { a10Base, a10SignIn, closeTraceCursors, demoFences, inAttacker, partnerLog, postForm, resetA10, standInCount, traceCursor } from "./helpers.ts";
+import { a10Base, a10SignIn, attackerTool, closeTraceCursors, compose, demoFences, inAttacker, partnerLog, postForm, resetA10, standInCount, traceCursor } from "./helpers.ts";
 import type { PageResult } from "./helpers.ts";
 
 // ssrf-port-scan: the portal's "Send a test event" is fetched by the worker, and what the page says about
@@ -21,8 +21,7 @@ const REFUSAL = "Webhooks can only go to a registered integration (hooks.ledgerl
 const NAIVE_FAILURE = "We could not deliver the test event.";
 const HOSTS = ["10", "12", "20", "21"];
 const OPEN = ["10:4000", "20:80", "21:6379"];
-const MODES = ["vulnerable", "naive", "fixed"] as const;
-type Mode = (typeof MODES)[number];
+type Mode = "vulnerable" | "naive" | "fixed";
 const started = Date.now();
 
 beforeEach(resetA10);
@@ -45,24 +44,18 @@ async function sendTest(mode: Mode, endpoint: string, cookie?: string): Promise<
 /** The answer the page shows: its notice or alert, as text. */
 const answer = (r: PageResult) => /<p class="(?:notice|alert)" role="(?:status|alert)">([^<]*)<\/p>/.exec(r.text)?.[1] ?? `no answer in: ${r.text.slice(0, 300)}`;
 
-/** The lesson's attacker fences, per mode. */
+
+/** The lesson's attacker fences, per mode: a sign-in, then the sweeps (Fixed has none: its refusal is shown in the Victim pane). */
 async function fences(): Promise<Record<Mode, string[]>> {
   const f = await demoFences(LESSON);
-  assert.equal(f.length, 14, f.join("\n"));
-  const out = { vulnerable: f.slice(0, 4), naive: f.slice(4, 9), fixed: f.slice(9, 14) };
-  for (const mode of MODES) {
-    for (const fence of out[mode]) {
-      for (const other of MODES) if (other !== mode) assert.ok(!fence.includes(`/${other}/`) && !fence.includes(`~/${other}.jar`), `${mode}: ${fence}`);
-      assert.ok(!/\s(-K|--config|--next|-:|--url|--proto)/.test(fence), `no curl or ffuf option that changes the target: ${fence}`);
-      if (fence.startsWith("ffuf")) {
-        assert.match(fence, /(^| )-t 4( |$)/, `every ffuf fence keeps to the worker's four slots: ${fence}`);
-        assert.ok(fence.includes(`/v/${ID}/${mode}/integrations/webhook`), `${mode}: ${fence}`);
-        assert.ok(fence.includes(`~/${mode}.jar`), `${mode}: ${fence}`);
-      }
-    }
-    assert.ok(out[mode][0]!.includes(`-c ~/${mode}.jar`), out[mode][0]);
-  }
-  return out;
+  assert.deepEqual(f, [
+    `/opt/tools/portal-login.py ${ID}/vulnerable anna.berg midsommar-pole-7`,
+    "/opt/tools/sweep.py hosts vulnerable",
+    "/opt/tools/sweep.py ports vulnerable",
+    `/opt/tools/portal-login.py ${ID}/naive anna.berg midsommar-pole-7`,
+    "/opt/tools/sweep.py ports naive",
+  ]);
+  return { vulnerable: f.slice(0, 3), naive: f.slice(3, 5), fixed: [] };
 }
 
 /** Runs one fence in the attacker box, as the presenter's Send does (one line to the shell). */
@@ -72,8 +65,11 @@ async function run(line: string): Promise<string[]> {
   return r.stdout.split("\n").map((l) => l.trim()).filter(Boolean);
 }
 
+const signedIn = (mode: Mode) => new RegExp(`^anna\\.berg: 303 -> /v/${ID}/${mode}/integrations/webhook {2}\\(~/${mode}\\.jar: [\\w,.-]*nordvik_portal_session`);
+const live = (list: string[]) => [...list.map((a) => `10.69.0.${a}  live`), `${list.length} live`];
+
 test("the lesson's victim fences are Anna's sign-in, then the endpoints the Demo pastes", async () => {
-  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", OPS, CLOSED, DEAD, REDIS, "anna.berg", "midsommar-pole-7", OPS, CLOSED, "anna.berg", "midsommar-pole-7", OPS, HOOK]);
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", OPS, CLOSED, DEAD, REDIS, "anna.berg", "midsommar-pole-7", CLOSED, OPS, "anna.berg", "midsommar-pole-7", OPS]);
 });
 
 test("vulnerable: the page says what happened, the status and address, or curl's error", async () => {
@@ -88,14 +84,14 @@ test("vulnerable: the page says what happened, the status and address, or curl's
   assert.match(answer(await sendTest("vulnerable", REDIS, cookie)), /^Could not deliver: \(52\) Empty reply from server$/);
 });
 
-test("vulnerable: the sweep finds the four live hosts and the three open ports, Redis among them (the same twice)", async () => {
+
+test("vulnerable: the lesson's sweeps find the four live hosts, then the three open ports, Redis among them", async () => {
   const f = (await fences()).vulnerable;
-  assert.deepEqual(await run(f[0]!), [`303 -> http://portal:3000/v/${ID}/vulnerable/integrations/webhook`]);
-  assert.deepEqual(await run(f[1]!), HOSTS);
-  assert.deepEqual((await run(f[2]!)), [], "writing the host list prints nothing");
-  assert.deepEqual(await run(f[3]!), OPEN);
-  // Stable: the port sweep again gives the same list (no 503s from the worker slots). The 7 s host sweep is run twice by hand (task report), not here, to keep the file under 30 s.
-  assert.deepEqual(await run(f[3]!), OPEN);
+  assert.match((await run(f[0]!)).join("\n"), signedIn("vulnerable"));
+  assert.deepEqual(await run(f[1]!), live(HOSTS));
+  assert.deepEqual(await run(f[2]!), live(OPEN), "the ports of the hosts the host sweep kept");
+  // Stable: the port sweep again gives the same list (no 503s from the worker slots). The 7 s host sweep runs once, to keep the file under 30 s.
+  assert.deepEqual(await run(f[2]!), live(OPEN));
 });
 
 test("naive: the error text is gone, delivered still maps 10:4000 and 20:80", async () => {
@@ -109,13 +105,14 @@ test("naive: the error text is gone, delivered still maps 10:4000 and 20:80", as
     assert.ok(!/refused|timed out|Empty reply|curl/i.test(r.text.replace(/<nav[\s\S]*?<\/nav>/, "")), `no curl text for ${endpoint}`);
   }
   await trace.next((e) => e["mode"] === "naive" && /^naive: the error text is hidden/.test(String(e["detail"])));
+  // The lesson's sweep reuses the hosts part 1 kept (~/live-hosts.txt); here it is written as part 1 would.
+  assert.deepEqual(await run("printf '10\\n12\\n20\\n21\\n' > ~/live-hosts.txt"), []);
   const f = (await fences()).naive;
-  assert.deepEqual(await run(f[0]!), [`303 -> http://portal:3000/v/${ID}/naive/integrations/webhook`]);
-  assert.deepEqual(await run(f[1]!), ["30"], "every one of the 30 hosts reads the same");
-  assert.deepEqual(await run(f[2]!), []);
-  assert.deepEqual(await run(f[3]!), [], "no port separates by its error");
-  assert.deepEqual(await run(f[4]!), ["10:4000", "20:80"]);
-  assert.deepEqual(await run(f[4]!), ["10:4000", "20:80"]);
+  assert.match((await run(f[0]!)).join("\n"), signedIn("naive"));
+  assert.deepEqual(await run(f[1]!), live(["10:4000", "20:80"]));
+  assert.deepEqual(await run(f[1]!), live(["10:4000", "20:80"]));
+  // The plain trick of part 1 fails here: hosts that only answered with an error read like absent ones.
+  assert.deepEqual(await run("/opt/tools/sweep.py hosts naive"), live(["20"]), "only the one host that delivered on port 80 stands out");
 });
 
 test("fixed: every scan request gets the byte-identical refusal and nothing connects", async () => {
@@ -139,15 +136,16 @@ test("fixed: every scan request gets the byte-identical refusal and nothing conn
   assert.equal(await standInCount("partner"), partnerBefore, "the partner saw no request");
 });
 
-test("fixed: the lesson's sweep finds nothing, the same refusal for every request", async () => {
+
+test("fixed: both sweeps say 0 live and send nothing to Ops; sweep.py without a session says so", async () => {
   const opsBefore = await standInCount("ops");
-  const f = (await fences()).fixed;
-  assert.deepEqual(await run(f[0]!), [`303 -> http://portal:3000/v/${ID}/fixed/integrations/webhook`]);
-  assert.deepEqual(await run(f[1]!), [], "no host separates");
-  assert.deepEqual(await run(f[2]!), []);
-  assert.deepEqual(await run(f[3]!), [], "no port separates");
-  assert.deepEqual(await run(f[4]!), ["Test event delivered (HTTP 200)"]);
-  assert.equal(await standInCount("ops"), opsBefore, "the Fixed sweep sent nothing to Ops");
+  assert.match(await attackerTool("portal-login.py", `${ID}/fixed`, "anna.berg", "midsommar-pole-7"), signedIn("fixed"));
+  assert.deepEqual((await attackerTool("sweep.py", "ports", "fixed", ...HOSTS)).trim().split("\n"), ["0 live"]);
+  assert.deepEqual((await attackerTool("sweep.py", "hosts", "fixed")).trim().split("\n"), ["0 live"]);
+  assert.equal(await standInCount("ops"), opsBefore, "the Fixed sweeps sent nothing to Ops");
+  const none = await compose("exec", "-T", "attacker", "sh", "-c", "HOME=/tmp/no-such-home /opt/tools/sweep.py hosts naive");
+  assert.notEqual(none.code, 0);
+  assert.match(none.stderr, /^sweep\.py: no ~\/naive\.jar: sign in first/);
 });
 
 test("fixed: the Ledgerly hook receives the test event", async () => {

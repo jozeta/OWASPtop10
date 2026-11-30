@@ -15,14 +15,10 @@ const CONTENT_DIR = fileURLToPath(new URL("../../content", import.meta.url));
  * its ids as it cuts them; the ratchet below fails when a listed lesson is within budget. The
  * last task deletes this constant.
  */
-const OVER_BUDGET: ReadonlySet<string> = new Set([
+const OVER_BUDGET: ReadonlySet<string> = new Set<string>([
   "ssrf-redirect",
-  "ssrf-link-preview",
-  "ssrf-blind-callback",
   "ssrf-file-read",
   "ssrf-ip-encoding",
-  "ssrf-cloud-metadata",
-  "ssrf-port-scan",
   "ssrf-gopher-redis",
 ]);
 

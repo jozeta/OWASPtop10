@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { a10Base, a10SignIn, closeTraceCursors, demoFences, inAttacker, postForm, resetA10, standInCount, traceCursor } from "./helpers.ts";
+import { a10Base, a10SignIn, closeTraceCursors, demoFences, postForm, resetA10, standInCount, traceCursor } from "./helpers.ts";
 import type { PageResult } from "./helpers.ts";
 
 // ssrf-link-preview: a message's link preview is fetched by the worker from inside Nordvik's network.
@@ -19,8 +19,7 @@ const THREAD_TITLE = "Which winter boots for Abisko? · Fjallgear";
 const TOKEN = "DEMO-DEPLOY-TOKEN-NOT-REAL"; // secret-scan:allow
 const INTERNAL_REFUSAL = "We do not preview internal addresses.";
 const ALLOWLIST_REFUSAL = "We show previews for links to www.fjallgear.example and www.ledgerly.example.";
-const MODES = ["vulnerable", "naive", "fixed"] as const;
-type Mode = (typeof MODES)[number];
+type Mode = "vulnerable" | "naive" | "fixed";
 
 beforeEach(resetA10);
 afterEach(closeTraceCursors);
@@ -35,31 +34,6 @@ async function preview(mode: Mode, link: string): Promise<PageResult> {
 }
 
 const card = (r: PageResult) => /<article class="link-card"[^>]*><h2>([^<]*)<\/h2>/.exec(r.text)?.[1];
-
-/** The lesson's attacker fences, per mode: the sign-in, then one fence per link. */
-async function fences(): Promise<Record<Mode, string[]>> {
-  const f = await demoFences(LESSON);
-  assert.equal(f.length, 10, f.join("\n"));
-  const out = { vulnerable: f.slice(0, 3), naive: f.slice(3, 6), fixed: f.slice(6, 10) };
-  for (const mode of MODES) {
-    for (const fence of out[mode]) {
-      assert.ok(fence.includes(`/v/${ID}/${mode}/`), `${mode}: ${fence}`);
-      for (const other of MODES) if (other !== mode) assert.ok(!fence.includes(`/${other}/`) && !fence.includes(`~/${other}.jar`), `${mode}: ${fence}`);
-    }
-    assert.ok(out[mode][0]!.includes(`-c ~/${mode}.jar`), out[mode][0]);
-  }
-  return out;
-}
-
-async function runFences(lines: string[]): Promise<string[]> {
-  const out: string[] = [];
-  for (const line of lines) {
-    const r = await inAttacker([line]);
-    assert.equal(r.code, 0, `${line}\n${r.stdout}${r.stderr}`);
-    out.push(r.stdout.trim());
-  }
-  return out;
-}
 
 test("vulnerable: the trace names 10.69.0.20:80 (backend)", async () => {
   const trace = await traceCursor(ID, "portal", "vulnerable");
@@ -80,6 +54,12 @@ test("vulnerable: the preview shows Nordvik Ops and its deploy token", async () 
   assert.ok(r.text.includes(TOKEN), r.text.slice(0, 800));
   const line = await trace.next((e) => e["mode"] === "vulnerable" && e["kind"] === "fetch");
   assert.match(String(line["detail"]), /^fetch worker → 10\.69\.0\.20:80 \(backend\): curl GET http:\/\/admin\.nordvik\.internal\/ → 200 text\/html, /);
+});
+
+test("vulnerable: the card's second line is Ops's description, the deploy token first", async () => {
+  const r = await preview("vulnerable", OPS);
+  const second = /<article class="link-card"[^>]*><h2>[^<]*<\/h2><p>([^<]*)<\/p>/.exec(r.text)?.[1];
+  assert.equal(second, `Deploy token ${TOKEN} · 5 customers · 3 open cases`);
 });
 
 test("vulnerable: the customers page leaks Erik", async () => {
@@ -163,26 +143,6 @@ test("fixed: a slow answer and a huge one are cut off, with no body in the page"
   assert.equal(card(huge), undefined);
 });
 
-test("the lesson's attacker fences: the token on Vulnerable, the refusal and the bypass on Naive, the allowlist on Fixed", async () => {
-  const f = await fences();
-  const [, token, erik] = await (async () => {
-    const [login, ...rest] = f.vulnerable;
-    assert.equal((await runFences([login!]))[0], `303 -> http://portal:3000/v/${ID}/vulnerable/messages`);
-    return [login, ...(await runFences(rest))];
-  })();
-  assert.equal(token, TOKEN);
-  assert.equal(erik, "erik.lund@nordvik.example");
-
-  const [nLogin, nRefused, nBypass] = await runFences(f.naive);
-  assert.equal(nLogin, `303 -> http://portal:3000/v/${ID}/naive/messages`);
-  assert.equal(nRefused, INTERNAL_REFUSAL);
-  assert.equal(nBypass, TOKEN);
-
-  const before = await standInCount("ops");
-  const [fLogin, fAdmin, fDot, fThread] = await runFences(f.fixed);
-  assert.equal(fLogin, `303 -> http://portal:3000/v/${ID}/fixed/messages`);
-  assert.equal(fAdmin, ALLOWLIST_REFUSAL);
-  assert.equal(fDot, ALLOWLIST_REFUSAL);
-  assert.equal(fThread, "Which winter boots for Abisko?");
-  assert.equal(await standInCount("ops"), before, "the Fixed fences sent nothing to Ops");
+test("the Demo runs in the Victim pane only: no attacker-terminal fence", async () => {
+  assert.deepEqual(await demoFences(LESSON), []);
 });

@@ -18,25 +18,39 @@ guide-3-field: link
 guide-3-submit: default
 guide-4-field: link
 guide-4-submit: default
-guide-8-field: customer
-guide-9-field: secret
-guide-9-submit: default
-guide-10-field: link
+guide-5-field: customer
+guide-6-field: secret
+guide-6-submit: default
+guide-7-field: link
+guide-7-submit: default
+guide-8-field: link
+guide-8-submit: default
+guide-9-field: customer
+guide-10-field: secret
 guide-10-submit: default
 guide-11-field: link
 guide-11-submit: default
-guide-15-field: customer
-guide-16-field: secret
-guide-16-submit: default
-guide-17-field: link
-guide-17-submit: default
-guide-18-field: link
-guide-18-submit: default
+guide-12-field: link
+guide-12-submit: default
+guide-1-why: Anna Berg is an ordinary customer of the portal. Her username.
+guide-2-why: Her password. She lands on Messages: a message to customer service, with a Link field whose link the portal previews as a card.
+guide-3-why: The Ops console's own address, which no customer can open. The card reads "Nordvik Ops", and its second line is the deploy token. The trace: fetch worker → 10.69.0.20:80 (backend).
+guide-4-why: The console's customer list, through the same card: erik.lund, his name and his email. Staff-only data, read by a customer through a message.
+guide-5-why: Naive refuses host names that end in .internal. Each mode has its own sign-in.
+guide-6-why: Her password, as before.
+guide-7-why: The console again: "We do not preview internal addresses." The plain link fails now.
+guide-8-why: The same host with a trailing dot. The string does not end in .internal, the resolver finds the same host: "Nordvik Ops", token and all.
+guide-9-why: Fixed previews only the two sites customers share, by exact host name. The same sign-in.
+guide-10-why: Her password.
+guide-11-why: The console: "We show previews for links to www.fjallgear.example and www.ledgerly.example." Refused before any request, so Ops sees nothing.
+guide-12-why: A forum thread customers do share. The card is "Which winter boots for Abisko? · Fjallgear", fetched from the one address the worker checked and pinned.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-link-preview
 ---
 
 ## What
+
+![The A10 network: the customer's link goes to the portal, the portal hands it to the fetch worker, and the worker fetches Nordvik Ops at 10.69.0.20 on the backend network](/img/diagrams/a10-ssrf-link-preview.svg)
 
 Customers write to customer service from the portal's Messages page. Paste a link into a message and
 the portal shows a **preview card**: the page's title, its description and the start of its text. The
@@ -65,55 +79,37 @@ and her password:
 midsommar-pole-7
 ```
 
-She lands on Messages. Paste an ordinary link into the Link field of a message and press *Preview
-link* and the card shows that page. Now paste an address no customer can open from outside, the
-console's:
+She lands on Messages. An ordinary link in the Link field gives an ordinary card. Now paste an address
+no customer can open from outside, the console's:
 
 ```victim
 http://admin.nordvik.internal/
 ```
 
-The card is titled "Nordvik Ops", and its text includes the **deploy token**,
-`DEMO-DEPLOY-TOKEN-NOT-REAL`. The trace strip shows the worker's `curl GET` of that address. The
+The card is titled "Nordvik Ops", and its second line is the console's own description: "Deploy token
+DEMO-DEPLOY-TOKEN-NOT-REAL · 5 customers · 3 open cases". The trace strip names who fetched it and where:
+`fetch worker → 10.69.0.20:80 (backend): curl GET http://admin.nordvik.internal/ → 200 text/html`. The
 console has a second page, the customer list:
 
 ```victim
 http://admin.nordvik.internal/customers
 ```
 
-The card now holds `erik.lund`, his name and his email. Staff-only data, read by a customer through a
-message. The same from the attacker box, signed in as Anna in the same way:
-
-```attacker-terminal
-curl -s -c ~/vulnerable.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/ssrf-link-preview/vulnerable/login -d customer=anna.berg -d secret=midsommar-pole-7
-```
-
-```attacker-terminal
-curl -s -b ~/vulnerable.jar http://portal:3000/v/ssrf-link-preview/vulnerable/messages -d message=Hi --data-urlencode link=http://admin.nordvik.internal/ | grep -o 'DEMO-DEPLOY-TOKEN-NOT-REAL'
-```
-
-```attacker-terminal
-curl -s -b ~/vulnerable.jar http://portal:3000/v/ssrf-link-preview/vulnerable/messages -d message=Hi --data-urlencode link=http://admin.nordvik.internal/customers | grep -o 'erik.lund@nordvik.example'
-```
-
-The token and Erik's address print. Nothing here is an exploit in the usual sense: no payload, no
-broken parser. A message with a link, sent as an ordinary customer.
+The card's text now holds `erik.lund`, his name and his email. Staff-only data, read by a customer
+through a message. Nothing here is an exploit in the usual sense: no payload, no broken parser.
 
 **2. Naive fix.** Switch to *Naive fix* (press `2`) and sign in as Anna again: each mode has its own
-sign-in. Her username:
+sign-in.
 
 ```victim
 anna.berg
 ```
 
-and her password:
-
 ```victim
 midsommar-pole-7
 ```
 
-The developer blocks internal host names. Paste
-the console's address again:
+The developer blocks internal host names. The console's address again:
 
 ```victim
 http://admin.nordvik.internal/
@@ -128,66 +124,35 @@ http://admin.nordvik.internal./
 ```
 
 The card is "Nordvik Ops" again, deploy token and all. The trace says why: `naive filter:
-admin.nordvik.internal. does not end in .internal → allowed`. From the attacker box:
+admin.nordvik.internal. does not end in .internal → allowed`.
 
-```attacker-terminal
-curl -s -c ~/naive.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/ssrf-link-preview/naive/login -d customer=anna.berg -d secret=midsommar-pole-7
-```
-
-```attacker-terminal
-curl -s -b ~/naive.jar http://portal:3000/v/ssrf-link-preview/naive/messages -d message=Hi --data-urlencode link=http://admin.nordvik.internal/ | grep -o 'We do not preview internal addresses.'
-```
-
-```attacker-terminal
-curl -s -b ~/naive.jar http://portal:3000/v/ssrf-link-preview/naive/messages -d message=Hi --data-urlencode link=http://admin.nordvik.internal./ | grep -o 'DEMO-DEPLOY-TOKEN-NOT-REAL'
-```
-
-**3. Fixed.** Switch to *Fixed* (press `3`) and sign in as Anna again: each mode has its own
-sign-in. Her username:
+**3. Fixed.** Switch to *Fixed* (press `3`) and sign in as Anna again.
 
 ```victim
 anna.berg
 ```
 
-and her password:
-
 ```victim
 midsommar-pole-7
 ```
 
-Both addresses get the same answer:
+The console's address:
 
 ```victim
 http://admin.nordvik.internal/
 ```
 
-"We show previews for links to www.fjallgear.example and www.ledgerly.example." The dotted form too,
-and any other host, address or redirect. The trace says `fixed: admin.nordvik.internal is not an
-allowed host → refused`, and Ops never sees a request. A link to a site customers do share still
-works:
+"We show previews for links to www.fjallgear.example and www.ledgerly.example." The dotted form gets the
+same answer, and so does any other host, address or redirect. The trace says `fixed:
+admin.nordvik.internal is not an allowed host → refused`, and Ops never sees a request. A link to a site
+customers do share still works:
 
 ```victim
 http://www.fjallgear.example/forum/winter-boots
 ```
 
-The card is titled "Which winter boots for Abisko? · Fjallgear", fetched from the one address the worker looked up and
-pinned. From the attacker box:
-
-```attacker-terminal
-curl -s -c ~/fixed.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/ssrf-link-preview/fixed/login -d customer=anna.berg -d secret=midsommar-pole-7
-```
-
-```attacker-terminal
-curl -s -b ~/fixed.jar http://portal:3000/v/ssrf-link-preview/fixed/messages -d message=Hi --data-urlencode link=http://admin.nordvik.internal/ | grep -o 'We show previews for links to www.fjallgear.example and www.ledgerly.example.'
-```
-
-```attacker-terminal
-curl -s -b ~/fixed.jar http://portal:3000/v/ssrf-link-preview/fixed/messages -d message=Hi --data-urlencode link=http://admin.nordvik.internal./ | grep -o 'We show previews for links to www.fjallgear.example and www.ledgerly.example.'
-```
-
-```attacker-terminal
-curl -s -b ~/fixed.jar http://portal:3000/v/ssrf-link-preview/fixed/messages -d message=Hi --data-urlencode link=http://www.fjallgear.example/forum/winter-boots | grep -o 'Which winter boots for Abisko?' | head -1
-```
+The card is titled "Which winter boots for Abisko? · Fjallgear", and the trace shows the worker's pinned
+fetch: `fetch worker → 198.51.100.80:80 (internet): pinned GET http://www.fjallgear.example/forum/winter-boots → 200`.
 
 ## Why
 
@@ -214,10 +179,6 @@ if (host === "localhost" || host.endsWith(".internal")) {
 - It tests the text of the host name, not the host. `admin.nordvik.internal.` ends in a dot, so it
   does not end in `.internal`, and the resolver, which treats the dot as the root, finds the same
   service.
-- The check and curl also read a link differently. For `http://x\@admin.nordvik.internal/` the
-  URL parser (WHATWG, which treats `\` as `/`) sees the host `x`, while curl sees the userinfo `x\`
-  and the host `admin.nordvik.internal`: it passes the filter and reaches Ops. A check must use
-  the same parser as the client that fetches, or better, fetch with the very object it checked.
 - A deny list is a list of the forms its author thought of. Addresses (`10.69.0.20`), other names
   and redirects reach the same place. Later lessons in this category take those routes.
 
@@ -275,6 +236,8 @@ The diff below is the real change between the vulnerable and the fixed code:
   parsing.
 - Resolve the name yourself, check every answer, connect to the address you checked, and check every
   redirect hop the same way.
+- Check with the parser that fetches: for `http://x\@admin.nordvik.internal/` Naive's URL parser sees the
+  host `x` and curl sees `admin.nordvik.internal`, so it passes the filter and reaches Ops too.
 - Internal services must not trust the network alone: require authentication, and keep fetch
   workers off networks they have no business on.
 - Add egress control as a second layer: deny-by-default outbound filtering for the worker (a

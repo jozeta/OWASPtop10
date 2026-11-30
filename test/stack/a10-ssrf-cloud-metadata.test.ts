@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { a10Base, a10SignIn, closeTraceCursors, compose, demoFences, inAttacker, postForm, resetA10, standInCount, traceCursor } from "./helpers.ts";
+import { a10Base, a10SignIn, closeTraceCursors, compose, demoFences, postForm, resetA10, standInCount, traceCursor } from "./helpers.ts";
 import type { PageResult } from "./helpers.ts";
 
 // ssrf-cloud-metadata: the portal's logo import is fetched by the worker, which runs on the cloud instance
@@ -19,8 +19,7 @@ const LOGO = "http://www.ledgerly.example/logo.png";
 const KEY = "DEMO-ACCESS-KEY-NOT-REAL"; // secret-scan:allow
 const ADDRESS_REFUSAL = "That address is not allowed.";
 const ALLOWLIST_REFUSAL = "We import logos from www.fjallgear.example and www.ledgerly.example.";
-const MODES = ["vulnerable", "naive", "fixed"] as const;
-type Mode = (typeof MODES)[number];
+type Mode = "vulnerable" | "naive" | "fixed";
 
 beforeEach(resetA10);
 afterEach(closeTraceCursors);
@@ -33,34 +32,8 @@ async function importLogo(mode: Mode, link: string): Promise<PageResult> {
   assert.equal(r.status, 200, r.text.slice(0, 300));
   return r;
 }
-
-/** The lesson's attacker fences, per mode: the sign-in, then one fence per address. */
-async function fences(): Promise<Record<Mode, string[]>> {
-  const f = await demoFences(LESSON);
-  assert.equal(f.length, 12, f.join("\n"));
-  const out = { vulnerable: f.slice(0, 3), naive: f.slice(3, 6), fixed: f.slice(6, 12) };
-  for (const mode of MODES) {
-    for (const fence of out[mode]) {
-      assert.ok(fence.includes(`/v/${ID}/${mode}/`), `${mode}: ${fence}`);
-      for (const other of MODES) if (other !== mode) assert.ok(!fence.includes(`/${other}/`) && !fence.includes(`~/${other}.jar`), `${mode}: ${fence}`);
-    }
-    assert.ok(out[mode][0]!.includes(`-c ~/${mode}.jar`), out[mode][0]);
-  }
-  return out;
-}
-
-async function runFences(lines: string[]): Promise<string[]> {
-  const out: string[] = [];
-  for (const line of lines) {
-    const r = await inAttacker([line]);
-    assert.equal(r.code, 0, `${line}\n${r.stdout}${r.stderr}`);
-    out.push(r.stdout.trim());
-  }
-  return out;
-}
-
 test("the lesson's victim fences are Anna's sign-in, then the addresses the Demo pastes", async () => {
-  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", ROLES, CREDS, "anna.berg", "midsommar-pole-7", CREDS, CREDS_BY_NAME, "anna.berg", "midsommar-pole-7", ROLES, CREDS, CREDS_BY_NAME, LOGO]);
+  assert.deepEqual(await demoFences(LESSON, "victim"), ["anna.berg", "midsommar-pole-7", ROLES, CREDS, "anna.berg", "midsommar-pole-7", CREDS, CREDS_BY_NAME, "anna.berg", "midsommar-pole-7", CREDS_BY_NAME, LOGO]);
 });
 
 test("instance-data resolves, from the worker, to the metadata service's address (the imds alias)", async () => {
@@ -134,23 +107,6 @@ test("fixed: a page on an allowed site that is not an image is refused without i
   assert.ok(!r.text.includes("Abisko"), "nothing of the fetched page");
 });
 
-test("the lesson's attacker fences: the keys on Vulnerable, the refusal and the bypass on Naive, the allowlist on Fixed", async () => {
-  const f = await fences();
-  const [vLogin, vRole, vKey] = await runFences(f.vulnerable);
-  assert.equal(vLogin, `303 -> http://portal:3000/v/${ID}/vulnerable/account/logo`);
-  assert.equal(vRole, "nordvik-fetch-worker");
-  assert.equal(vKey, KEY);
-
-  const [nLogin, nRefused, nBypass] = await runFences(f.naive);
-  assert.equal(nLogin, `303 -> http://portal:3000/v/${ID}/naive/account/logo`);
-  assert.equal(nRefused, ADDRESS_REFUSAL);
-  assert.equal(nBypass, KEY);
-
-  const before = await standInCount("metadata");
-  const [fLogin, fRoles, fCreds, fName, fLogo, fType] = await runFences(f.fixed);
-  assert.equal(fLogin, `303 -> http://portal:3000/v/${ID}/fixed/account/logo`);
-  assert.deepEqual([fRoles, fCreds, fName], [ALLOWLIST_REFUSAL, ALLOWLIST_REFUSAL, ALLOWLIST_REFUSAL]);
-  assert.equal(fLogo, "Logo saved.");
-  assert.equal(fType, "image/png");
-  assert.equal(await standInCount("metadata"), before, "the Fixed fences sent nothing to the metadata service");
+test("the Demo runs in the Victim pane only: no attacker-terminal fence", async () => {
+  assert.deepEqual(await demoFences(LESSON), []);
 });

@@ -1,9 +1,9 @@
 #!/usr/bin/python3 -I
 """Sign in to a lesson's portal page and keep the session in a cookie jar, printing one line.
 
-    portal-login.py <variant>/<mode> <customer> <secret> [--jar <file>]
+    portal-login.py <variant>/<mode> <customer> <secret> [--jar <file>] [--remember]
 
-POSTs the fields customer and secret to http://portal:3000/v/<variant>/<mode>/login (the portal's own listener on the
+POSTs the fields customer and secret (and remember=on, the "Keep me signed in" box, with --remember) to http://portal:3000/v/<variant>/<mode>/login (the portal's own listener on the
 nordvik network; 10.68.0.12:3000 is the same one) and does not follow the redirect. The jar (default ~/<mode>.jar) is a
 curl cookie jar: cookies in it are sent, and the ones the answer sets are written back, so curl -b <jar> works
 afterwards. Prints "<customer>: <status> -> <path of Location>  (~/<jar>: <cookie names>)". Exit 0 on a 303, else 1.
@@ -80,6 +80,7 @@ def main(argv):
     p.add_argument("customer")
     p.add_argument("secret")
     p.add_argument("--jar", metavar="<file>")
+    p.add_argument("--remember", action="store_true", help='tick "Keep me signed in" (remember=on)')
     args = p.parse_args(argv)
     if not TARGET.fullmatch(args.target):
         fail("%r is not <variant>/<mode> (lower-case letters, digits and -, then vulnerable, naive or fixed)" % args.target[:80])
@@ -90,7 +91,7 @@ def main(argv):
     jar = os.path.expanduser(args.jar or "~/%s.jar" % mode)
     shown = "~/" + os.path.basename(jar) if os.path.dirname(os.path.abspath(jar)) == os.path.expanduser("~") else jar
     cookies = read_jar(jar)
-    body = "customer=%s&secret=%s" % (quote(args.customer, safe=""), quote(args.secret, safe=""))
+    body = "customer=%s&secret=%s" % (quote(args.customer, safe=""), quote(args.secret, safe="")) + ("&remember=on" if args.remember else "")
     headers = {"Content-Type": "application/x-www-form-urlencoded", "Host": "%s:%d" % (HOST, PORT)}
     if cookies:
         headers["Cookie"] = "; ".join("%s=%s" % (n, v[0]) for n, v in cookies.items())

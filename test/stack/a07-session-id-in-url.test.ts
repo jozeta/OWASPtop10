@@ -20,19 +20,27 @@ const MODES = ["vulnerable", "naive", "fixed"] as const;
 type Mode = (typeof MODES)[number];
 
 const at = (mode: Mode, path: string) => `${portalBase(ID, mode)}/${path}`;
-const replayFence = (mode: Mode) => `curl -s "http://portal:3000/v/${ID}/${mode}/invoices?sid=${SID}" | grep -o 'Welcome back, [^<]*'`;
 const issuedFence = (mode: Mode) =>
   `sid=$(grep -o 'fixation: sid=[0-9a-f]*' ~/collector.log | tail -1 | cut -d= -f2); curl -s "http://portal:3000/v/${ID}/${mode}/invoices?sid=$sid" | grep -o 'Welcome back, [^<]*'`;
 
-/** The lesson's attacker fences: the chosen sid for each mode, the issued sid for Naive and Fixed. */
-async function fences(): Promise<{ chosen: Record<Mode, string>; issued: Record<"naive" | "fixed", string> }> {
-  const f = await demoFences(LESSON);
-  assert.deepEqual(f, [replayFence("vulnerable"), replayFence("naive"), issuedFence("naive"), replayFence("fixed"), issuedFence("fixed")]);
-  return { chosen: { vulnerable: f[0]!, naive: f[1]!, fixed: f[3]! }, issued: { naive: f[2]!, fixed: f[4]! } };
+/**
+ * The lesson's fences: the chosen sid's replay is a victim-link in every mode (the Victim pane is the attacker's
+ * browser), the issued sid's replay an attacker fence for Naive. Fixed's issued link is no fence any more (the
+ * portal issues no sid to log); the test still runs its replay.
+ */
+async function fences(): Promise<{ chosen: string; issued: Record<"naive" | "fixed", string> }> {
+  assert.deepEqual(await demoFences(LESSON), [issuedFence("naive")]);
+  assert.deepEqual(await demoFences(LESSON, "victim-link"), Array(3).fill(`invoices?sid=${SID}`));
+  assert.deepEqual(await demoFences(LESSON, "attacker-web"), ["phish/portal-sid"]);
+  assert.deepEqual(await demoFences(LESSON, "victim"), [], "Erik signs in in his own browser (the bot)");
+  return { chosen: `invoices?sid=${SID}`, issued: { naive: issuedFence("naive"), fixed: issuedFence("fixed") } };
 }
 
+/** The lesson's victim-link in the attacker's browser (no cookie): Erik's invoices, or the sign-in redirect. */
+const openChosen = (mode: Mode, link: string) => getPage(at(mode, link));
+
 /** The lesson's victim-bot fences, in order: [mode, link]. */
-const BOT = [["vulnerable", "phish/portal-sid"], ["naive", "phish/portal-sid"], ["naive", "phish/portal-sid-issued"], ["fixed", "phish/portal-sid"], ["fixed", "phish/portal-sid-issued"]] as const;
+const BOT = [["vulnerable", "phish/portal-sid"], ["naive", "phish/portal-sid"], ["naive", "phish/portal-sid-issued"], ["fixed", "phish/portal-sid"]] as const;
 
 /** Has the victim bot (Erik) follow the lesson's n-th victim-bot fence's link and sign in: the run's result. */
 async function erikFollows(index: number): Promise<{ ok: boolean; log: string[] }> {
@@ -76,15 +84,23 @@ beforeEach(async () => {
 after(forgetChosenSid);
 afterEach(() => closeTraceCursors());
 
-test("vulnerable: a sid from a link becomes Erik's session", { timeout: 90_000 }, async () => {
+test("vulnerable: a sid from a link becomes Erik's session, and the attacker's browser opens his invoices", { timeout: 90_000 }, async () => {
   const { chosen } = await fences();
+  // The attacker's browser opens the link first: the collector sends it to the real sign-in with the chosen sid.
+  const link = await fetch(`${ORIGINS.collector}/phish/portal-sid/vulnerable`, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
+  assert.equal(link.status, 303);
+  assert.equal(link.headers.get("location"), `${ORIGINS.portal}/v/${ID}/vulnerable/login?sid=${SID}`);
+  assert.equal((await getPage(at("vulnerable", `login?sid=${SID}`))).status, 200, "the sign-in page keeps the chosen sid");
   // Before he signs in, the chosen sid is nobody's.
-  assert.deepEqual(await replay(chosen.vulnerable), { code: 1, out: "" });
+  const before = await openChosen("vulnerable", chosen);
+  assert.equal(before.status, 303);
   const trace = await traceCursor(ID, "portal", "vulnerable");
   const run = await erikFollows(0);
   assert.equal(run.ok, true, JSON.stringify(run));
   await trace.next((e) => e["kind"] === "session" && String(e["detail"]).startsWith(`adopted ${SID.slice(0, 8)}`) && String(e["detail"]).includes("erik.lund"));
-  assert.deepEqual(await replay(chosen.vulnerable), { code: 0, out: WELCOME });
+  const after = await openChosen("vulnerable", chosen);
+  assert.ok(welcomed(after), after.text.slice(0, 300));
+  for (const href of linksOf(after)) assert.match(href, new RegExp(`[?&]sid=${SID}(?:#|$)`), href);
 });
 
 test("every link on Erik's invoices page carries the sid", async () => {
@@ -132,7 +148,9 @@ test("naive: an unknown sid is replaced, an issued one is kept through the sign-
   assert.equal(first.ok, true, JSON.stringify(first));
   const landed = /^signed in → \/v\/session-id-in-url\/naive\/invoices\?sid=([0-9a-f]{64})$/.exec(first.log[0] ?? "")?.[1];
   assert.ok(landed && landed !== SID, first.log.join("\n"));
-  assert.deepEqual(await replay(chosen.naive), { code: 1, out: "" });
+  const refusedNaive = await openChosen("naive", chosen);
+  assert.equal(refusedNaive.status, 303);
+  assert.match(refusedNaive.location, new RegExp(`^/v/${ID}/naive/login\\?sid=(?!${SID})[0-9a-f]{64}$`), "the chosen sid gets the sign-in page and a new sid");
 
   const second = await erikFollows(2);
   assert.equal(second.ok, true, JSON.stringify(second));
@@ -172,13 +190,14 @@ test("fixed: no sid in any link or Location, a URL sid is ignored, and the cooki
   const first = await erikFollows(3);
   assert.equal(first.ok, true, JSON.stringify(first));
   assert.deepEqual(first.log, [`signed in → /v/${ID}/fixed/invoices`], "no sid in Erik's address");
-  assert.deepEqual(await replay(chosen.fixed), { code: 1, out: "" });
+  const refusedFixed = await openChosen("fixed", chosen);
+  assert.equal(refusedFixed.status, 303);
+  assert.equal(refusedFixed.location, `/v/${ID}/fixed/login`);
 
-  // The portal issues no sid, so the attacker's page has none to log and answers 502.
+  // The portal issues no sid, so the attacker's second page has none to log and answers 502 (no fence in the lesson).
   await clearCollector();
-  const second = await erikFollows(4);
-  assert.equal(second.ok, false, JSON.stringify(second));
-  assert.deepEqual(second.log, [`failed: the link did not lead to the sign-in page → ${ORIGINS.collector}/phish/portal-sid-issued/fixed`]);
+  const second = await fetch(`${ORIGINS.collector}/phish/portal-sid-issued/fixed`, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
+  assert.equal(second.status, 502);
   assert.doesNotMatch(await collectorLog(), /fixation:/);
   assert.deepEqual(await replay(issued.fixed), { code: 1, out: "" });
 });

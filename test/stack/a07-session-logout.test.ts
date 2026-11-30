@@ -45,25 +45,26 @@ const invoices = (mode: Mode, cookie: string) => getPage(at(mode, "invoices"), c
 const welcomed = (r: PageResult) => r.status === 200 && r.text.includes(`<h1>${WELCOME}</h1>`);
 const refused = (r: PageResult, mode: Mode) => r.status === 303 && r.location === `/v/${ID}/${mode}/login`;
 
-/** The lesson's eleven attacker fences: per mode the sign-in, the Sign out (with a copy of the jar), then what the thief hands to the attacker's page. */
+/** The lesson's eleven attacker fences: per mode the sign-in (its jar is the thief's copy), Anna's Sign out, then what the thief hands to the attacker's page. */
 async function fences(): Promise<Record<Mode, string[]>> {
   const f = await demoFences(LESSON);
   assert.equal(f.length, 11, f.join("\n"));
   const out = { vulnerable: f.slice(0, 3), naive: f.slice(3, 7), fixed: f.slice(7, 11) };
   for (const mode of MODES) {
     for (const fence of out[mode]) {
-      assert.ok(fence.includes(`/v/${ID}/${mode}/`) || fence.endsWith(`use-cookie.py ${ID}/${mode}`), `${mode}: ${fence}`);
-      for (const other of MODES) if (other !== mode) assert.ok(!fence.includes(`/${other}/`) && !fence.includes(`~/${other}.jar`) && !fence.includes(`stolen-${other}`), `${mode}: ${fence}`);
+      assert.ok(fence.includes(`/v/${ID}/${mode}/`) || fence.includes(`portal-login.py ${ID}/${mode} `) || fence.endsWith(`use-cookie.py ${ID}/${mode}`), `${mode}: ${fence}`);
+      for (const other of MODES) if (other !== mode) assert.ok(!fence.includes(`/${other}/`) && !fence.includes(`-${other}.jar`), `${mode}: ${fence}`);
     }
-    assert.ok(out[mode][0]!.includes("-d remember=on") && out[mode][0]!.includes(`-c ~/${mode}.jar`), out[mode][0]);
-    assert.ok(out[mode][1]!.startsWith(`cp ~/${mode}.jar ~/stolen-${mode}.jar && `), out[mode][1]);
-    // The stolen jar's cookies go to the attacker's page one by one: the session, then (Naive and Fixed) the remember-me token.
-    assert.equal(out[mode][2], `/opt/tools/jar-cookie.py ~/stolen-${mode}.jar ${SESSION} | /opt/tools/use-cookie.py ${ID}/${mode}`);
-    if (mode !== "vulnerable") assert.equal(out[mode][3], `/opt/tools/jar-cookie.py ~/stolen-${mode}.jar ${REMEMBER} | /opt/tools/use-cookie.py ${ID}/${mode}`);
+    assert.equal(out[mode][0], `/opt/tools/portal-login.py ${ID}/${mode} anna.berg ${ANNA.secret} --remember --jar ~/anna-${mode}.jar`);
+    // Anna's browser signs out with the same cookies; the jar (the thief's copy) is only read (-b, no -c).
+    assert.equal(out[mode][1], `curl -s -b ~/anna-${mode}.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\\n' -X POST http://portal:3000/v/${ID}/${mode}/logout`);
+    // The copy's cookies go to the attacker's page one by one: the session, then (Naive and Fixed) the remember-me token.
+    assert.equal(out[mode][2], `/opt/tools/jar-cookie.py ~/anna-${mode}.jar ${SESSION} | /opt/tools/use-cookie.py ${ID}/${mode}`);
+    if (mode !== "vulnerable") assert.equal(out[mode][3], `/opt/tools/jar-cookie.py ~/anna-${mode}.jar ${REMEMBER} | /opt/tools/use-cookie.py ${ID}/${mode}`);
   }
   assert.deepEqual(await demoFences(LESSON, "attacker-web"), Array(5).fill(`phish/use-cookie-${ID}`));
   assert.equal((await demoFences(LESSON, "victim")).length, 0);
-  assert.deepEqual(await demoFences(LESSON, "victim-link"), ["invoices"]);
+  assert.deepEqual(await demoFences(LESSON, "victim-link"), [], "no opening link: the landing shows whose session it is");
   return out;
 }
 
@@ -79,9 +80,10 @@ async function land(mode: Mode, names: string[]): Promise<PageResult> {
 
 /** Runs the sign-in and Sign out fences of a mode: both print the 303 and where it goes. */
 async function signInAndOutInAttacker(mode: Mode, f: string[]): Promise<void> {
-  const login = await inAttacker([f[0]!]);
+  const login = await inAttacker([`rm -f ~/anna-${mode}.jar`, f[0]!]);
   assert.equal(login.code, 0, login.stdout + login.stderr);
-  assert.equal(login.stdout.trim(), `303 -> http://portal:3000/v/${ID}/${mode}/invoices`);
+  // Whose session, and both cookies in the thief's copy, on one line.
+  assert.equal(login.stdout.trim(), `anna.berg: 303 -> /v/${ID}/${mode}/invoices  (~/anna-${mode}.jar: ${SESSION},${REMEMBER})`);
   const logout = await inAttacker([f[1]!]);
   assert.equal(logout.code, 0, logout.stdout + logout.stderr);
   assert.equal(logout.stdout.trim(), `303 -> http://portal:3000/v/${ID}/${mode}/login`);

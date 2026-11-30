@@ -10,6 +10,22 @@ order: 70
 cwe: CWE-613
 severity: 2
 severity_reason: A session lives on after sign-out; needs access to the old session
+guide-1-why: Anna signs in with "Keep me signed in". Her browser gets two cookies, the session and a 30-day remember-me token; the jar is the thief's copy of them.
+guide-2-why: Anna signs out. Her browser sends the same cookies and is told to forget them. The thief's copy is not touched.
+guide-3-why: The thief hands the copied session cookie to the attacker's page, which stands in for the attacker's own browser.
+guide-4-why: The page sets the cookie and opens the portal: "Welcome back, anna.berg", after she signed out. The trace: `session still open on the server, remember-me token still valid`.
+guide-5-why: Naive ends the session on the server at Sign out. The same sign-in, with "Keep me signed in".
+guide-6-why: Anna signs out again.
+guide-7-why: The copied session cookie alone.
+guide-8-why: The sign-in page: that session is dead now. The naive fix works for the session.
+guide-9-why: But a thief copies the whole jar. The remember-me cookie goes to the page too.
+guide-10-why: "Welcome back, anna.berg": no session, so the portal did what "Keep me signed in" promises and started a new one. The trace: `restored from remember-me for anna.berg`.
+guide-11-why: Fixed ends the session and revokes the remember-me token at Sign out. The same sign-in.
+guide-12-why: Anna signs out.
+guide-13-why: The copied session cookie.
+guide-14-why: The sign-in page.
+guide-15-why: Then the remember-me cookie as well: the whole jar.
+guide-16-why: The sign-in page again: the token's row is gone, so no copy of it works. The trace: `session ended, remember-me token revoked`.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 source: portal/src/variants/session-logout
 ---
@@ -31,35 +47,29 @@ copies the cookie jar, signs out with the original and replays the copy.
 
 ## Demo
 
-Anna's own copy of her cookies stands in for a stolen one. The attacker box signs in as her with
-*Keep me signed in*, copies the cookie jar, signs out with the original and replays the copy in the
-Victim pane, which is the attacker's own browser here.
+Anna's own copy of her cookies stands in for a stolen one (an infostealer, a shared computer, an XSS).
+The attacker box signs in as her with *Keep me signed in*, keeps the jar as the thief's copy, and has
+her sign out. The Victim pane is the attacker's own browser here.
 
-**1. Vulnerable.** First look at the portal as the Victim pane sees it: nobody is signed in, so Anna's
-invoices ask for a sign-in.
-
-```victim-link
-invoices
-```
-
-Now the attacker box signs in as Anna with *Keep me signed in*:
+**1. Vulnerable.** Anna signs in, with *Keep me signed in*:
 
 ```attacker-terminal
-curl -s -c ~/vulnerable.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/vulnerable/login -d customer=anna.berg -d secret=midsommar-pole-7 -d remember=on
+/opt/tools/portal-login.py session-logout/vulnerable anna.berg midsommar-pole-7 --remember --jar ~/anna-vulnerable.jar
 ```
 
-`303 -> …/invoices`, and the jar holds `nordvik_portal_session` and `nordvik_portal_remember`. Copy
-the jar (the stolen copy), then sign out with the original:
+`anna.berg: 303 -> /v/session-logout/vulnerable/invoices`, and the jar holds Anna's two cookies,
+`nordvik_portal_session` and `nordvik_portal_remember`. Now she signs out. Her browser sends the
+same cookies; the thief's copy in the jar stays as it is:
 
 ```attacker-terminal
-cp ~/vulnerable.jar ~/stolen-vulnerable.jar && curl -s -b ~/vulnerable.jar -c ~/vulnerable.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/vulnerable/logout
+curl -s -b ~/anna-vulnerable.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/vulnerable/logout
 ```
 
-`303 -> …/login`, and both cookies are gone from `~/vulnerable.jar`. To Anna, she is signed out. Hand the
-session cookie from the copy to the attacker's page:
+`303 -> …/login`: to Anna, she is signed out. Hand the session cookie from the copy to the attacker's
+page:
 
 ```attacker-terminal
-/opt/tools/jar-cookie.py ~/stolen-vulnerable.jar nordvik_portal_session | /opt/tools/use-cookie.py session-logout/vulnerable
+/opt/tools/jar-cookie.py ~/anna-vulnerable.jar nordvik_portal_session | /opt/tools/use-cookie.py session-logout/vulnerable
 ```
 
 and open it in the Victim pane:
@@ -68,35 +78,36 @@ and open it in the Victim pane:
 phish/use-cookie-session-logout
 ```
 
-Anna's invoices, as `anna.berg`: the portal still honours a session its owner ended. The trace strip
-says it plainly: `signed out anna.berg: session still open on the server, remember-me token still
-valid`.
+"Welcome back, anna.berg" and her invoices: the portal still honours a session its owner ended. The
+trace strip says it plainly: `signed out anna.berg: session still open on the server, remember-me
+token still valid`.
 
 **2. Naive fix.** Switch to *Naive fix* (press `2`). The developer now ends the session on the server
-at Sign out. The same four steps from the attacker box:
+at Sign out. The same sign-in and sign-out:
 
 ```attacker-terminal
-curl -s -c ~/naive.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/naive/login -d customer=anna.berg -d secret=midsommar-pole-7 -d remember=on
+/opt/tools/portal-login.py session-logout/naive anna.berg midsommar-pole-7 --remember --jar ~/anna-naive.jar
 ```
 
 ```attacker-terminal
-cp ~/naive.jar ~/stolen-naive.jar && curl -s -b ~/naive.jar -c ~/naive.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/naive/logout
+curl -s -b ~/anna-naive.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/naive/logout
 ```
 
-The copied session cookie is dead now:
+The copied session cookie alone:
 
 ```attacker-terminal
-/opt/tools/jar-cookie.py ~/stolen-naive.jar nordvik_portal_session | /opt/tools/use-cookie.py session-logout/naive
+/opt/tools/jar-cookie.py ~/anna-naive.jar nordvik_portal_session | /opt/tools/use-cookie.py session-logout/naive
 ```
 
 ```attacker-web
 phish/use-cookie-session-logout
 ```
 
-The sign-in page. But a thief copies the whole jar, not one cookie. Add the remember-me cookie:
+The sign-in page: the session is dead now. But a thief copies the whole jar, not one cookie. Add the
+remember-me cookie:
 
 ```attacker-terminal
-/opt/tools/jar-cookie.py ~/stolen-naive.jar nordvik_portal_remember | /opt/tools/use-cookie.py session-logout/naive
+/opt/tools/jar-cookie.py ~/anna-naive.jar nordvik_portal_remember | /opt/tools/use-cookie.py session-logout/naive
 ```
 
 and open the page again; it sets both cookies:
@@ -105,7 +116,7 @@ and open the page again; it sets both cookies:
 phish/use-cookie-session-logout
 ```
 
-`Welcome back, anna.berg`. The session is gone, so the portal did what "Keep me signed in"
+"Welcome back, anna.berg". The session is gone, so the portal did what "Keep me signed in"
 promises: it found a valid remember-me token and started a new session. The trace shows `signed out
 anna.berg: session ended, remember-me token still valid`, then `restored from remember-me for
 anna.berg`.
@@ -113,15 +124,15 @@ anna.berg`.
 **3. Fixed.** Switch to *Fixed* (press `3`) and run the same steps for `fixed`:
 
 ```attacker-terminal
-curl -s -c ~/fixed.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/fixed/login -d customer=anna.berg -d secret=midsommar-pole-7 -d remember=on
+/opt/tools/portal-login.py session-logout/fixed anna.berg midsommar-pole-7 --remember --jar ~/anna-fixed.jar
 ```
 
 ```attacker-terminal
-cp ~/fixed.jar ~/stolen-fixed.jar && curl -s -b ~/fixed.jar -c ~/fixed.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/fixed/logout
+curl -s -b ~/anna-fixed.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/session-logout/fixed/logout
 ```
 
 ```attacker-terminal
-/opt/tools/jar-cookie.py ~/stolen-fixed.jar nordvik_portal_session | /opt/tools/use-cookie.py session-logout/fixed
+/opt/tools/jar-cookie.py ~/anna-fixed.jar nordvik_portal_session | /opt/tools/use-cookie.py session-logout/fixed
 ```
 
 ```attacker-web
@@ -129,7 +140,7 @@ phish/use-cookie-session-logout
 ```
 
 ```attacker-terminal
-/opt/tools/jar-cookie.py ~/stolen-fixed.jar nordvik_portal_remember | /opt/tools/use-cookie.py session-logout/fixed
+/opt/tools/jar-cookie.py ~/anna-fixed.jar nordvik_portal_remember | /opt/tools/use-cookie.py session-logout/fixed
 ```
 
 ```attacker-web

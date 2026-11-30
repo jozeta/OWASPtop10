@@ -10,9 +10,15 @@ order: 80
 cwe: CWE-598
 severity: 3
 severity_reason: A shared link carries one customer's session, and the account with it
-guide-2-field: customer
-guide-3-field: secret
-guide-3-submit: default
+guide-1-why: The attacker's link, in the attacker's own browser: the real Nordvik sign-in, and the address ends in `?sid=a7a7a7a7…`, a sid she chose.
+guide-2-why: Erik gets the link and signs in on it in his own browser. The portal adopts the sid from the address: `adopted a7a7a7a7… for erik.lund`.
+guide-3-why: The attacker opens the address with the sid she chose: Erik's invoices, "Welcome back, erik.lund". She never saw his password.
+guide-4-why: Naive accepts only sids the portal issued. Erik follows the same link: `sid a7a7a7a7… refused (not issued here)`, and he gets a new one.
+guide-5-why: The chosen sid is worth nothing now: the portal's sign-in page.
+guide-6-why: But anyone can get an issued sid: opening the sign-in page is enough. The second link does that, logs the sid and sends Erik on with it. He signs in.
+guide-7-why: The attacker reads that sid from her log and replays it: `Welcome back, erik.lund`. A real sid, so Naive took it, and the sign-in kept it.
+guide-8-why: Fixed keeps the session in a cookie and ignores any sid in the address. Erik follows the first link and signs in.
+guide-9-why: The chosen sid opens nothing: the sign-in page. Erik's own address has no sid to leak.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 source: portal/src/variants/session-id-in-url
 ---
@@ -31,63 +37,46 @@ the same value. That second half is **session fixation** again, this time with n
 
 ## Demo
 
-**1. Vulnerable.** The attacker's link. Open it in the Victim pane: it sends you on to the real
-Nordvik sign-in, and the address bar shows `?sid=a7a7a7a7…`, the sid the attacker chose:
+**1. Vulnerable.** The Victim pane plays the attacker's own browser. Open the attacker's link in it:
+it sends you on to the real Nordvik sign-in, and the address bar shows `?sid=a7a7a7a7…`, the sid the
+attacker chose:
 
 ```attacker-web
 phish/portal-sid
 ```
 
-Play Erik and sign in. His username:
-
-```victim
-erik.lund
-```
-
-and his password:
-
-```victim
-lingonberry-2021
-```
-
-"Welcome back, erik.lund", and the address still ends in `?sid=a7a7a7a7…`. The trace strip shows
-`adopted a7a7a7a7… for erik.lund (the sid in the address)`. Or reset the portal and let Erik do it
-himself: the victim bot follows the same link and signs in.
+She sends Erik the same link. He opens it in his own browser and signs in on the real page:
 
 ```victim-bot
 erik-follows-attacker-link phish/portal-sid
 ```
 
-The attacker never saw his password. From the attacker box, the sid she chose is all she needs:
+The trace strip shows `adopted a7a7a7a7… for erik.lund (the sid in the address)`: his session is the
+sid in the link, and his address bar ends in `?sid=a7a7a7a7…` on every page. The attacker opens the
+same address:
 
-```attacker-terminal
-curl -s "http://portal:3000/v/session-id-in-url/vulnerable/invoices?sid=a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7" | grep -o 'Welcome back, [^<]*'
+```victim-link
+invoices?sid=a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7
 ```
 
-`Welcome back, erik.lund`: she is in Erik's session.
+"Welcome back, erik.lund", his invoices. She never saw his password. Any copy of that address does
+the same: his history, a proxy log, a link he pastes into a chat.
 
 **2. Naive fix.** Switch to *Naive fix* (press `2`). The developer now accepts only sids the portal
-issued: an unknown one is replaced with a new one on the sign-in page. Have Erik follow the same link:
+issued: an unknown one is replaced with a new one on the sign-in page. Erik follows the same link:
 
 ```victim-bot
 erik-follows-attacker-link phish/portal-sid
 ```
 
-The trace shows `sid a7a7a7a7… refused (not issued here): new sid …`, and the replay prints nothing
-(the portal answers with a redirect to its sign-in):
+The trace shows `sid a7a7a7a7… refused (not issued here): new sid …`. The attacker's address:
 
-```attacker-terminal
-curl -s "http://portal:3000/v/session-id-in-url/naive/invoices?sid=a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7" | grep -o 'Welcome back, [^<]*'
+```victim-link
+invoices?sid=a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7
 ```
 
-But anyone can ask the portal for a sid: opening the sign-in page is enough. The attacker's second
-link does exactly that, logs the sid it was given and sends Erik on with it:
-
-```attacker-web
-phish/portal-sid-issued
-```
-
-Open it in the Victim pane and sign in as Erik with the two fences above, or have Erik follow it:
+The sign-in page. But anyone can ask the portal for a sid: opening the sign-in page is enough. The
+attacker's second link does exactly that, logs the sid it was given and sends Erik on with it:
 
 ```victim-bot
 erik-follows-attacker-link phish/portal-sid-issued
@@ -109,24 +98,13 @@ erik-follows-attacker-link phish/portal-sid
 ```
 
 The link still says `?sid=a7a7…`, but the portal ignores it. Erik signs in, gets a session cookie,
-and lands on `invoices` with nothing in his address. The attacker's replay:
+and lands on `invoices` with nothing in his address. The attacker's address:
 
-```attacker-terminal
-curl -s "http://portal:3000/v/session-id-in-url/fixed/invoices?sid=a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7" | grep -o 'Welcome back, [^<]*'
+```victim-link
+invoices?sid=a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7
 ```
 
-Nothing. And the second link has nothing to work with: the portal never hands out a sid, so the
-attacker's page answers 502 and the bot run fails before Erik types anything:
-
-```victim-bot
-erik-follows-attacker-link phish/portal-sid-issued
-```
-
-```attacker-terminal
-sid=$(grep -o 'fixation: sid=[0-9a-f]*' ~/collector.log | tail -1 | cut -d= -f2); curl -s "http://portal:3000/v/session-id-in-url/fixed/invoices?sid=$sid" | grep -o 'Welcome back, [^<]*'
-```
-
-Nothing either.
+The sign-in page. The second link has nothing to work with either: the portal never hands out a sid.
 
 ## Why
 

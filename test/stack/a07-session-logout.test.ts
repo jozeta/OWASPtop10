@@ -72,8 +72,12 @@ async function fences(): Promise<Record<Mode, string[]>> {
 async function land(mode: Mode, names: string[]): Promise<PageResult> {
   const r = await replayUseCookie(ID, mode);
   assert.equal(r.status, 303, `${mode}: something is stashed`);
-  assert.deepEqual(r.setCookies.map((c) => c.split("=")[0]), names);
-  for (const c of r.setCookies) assert.match(c, new RegExp(`; Path=/v/${ID}/${mode}/; HttpOnly; SameSite=Lax$`));
+  const set = r.setCookies.filter((c) => !c.includes("; Max-Age=0;"));
+  assert.deepEqual(set.map((c) => c.split("=")[0]), names);
+  for (const c of set) assert.match(c, new RegExp(`; Path=/v/${ID}/${mode}/; HttpOnly; SameSite=Lax$`));
+  // Every cookie of the lesson it does not set is expired on the same path (a browser may still hold one).
+  const gone = [SESSION, REMEMBER].filter((n) => !names.includes(n)).map((n) => `${n}=; Path=/v/${ID}/${mode}/; Max-Age=0; HttpOnly; SameSite=Lax`);
+  assert.deepEqual(r.setCookies.filter((c) => c.includes("; Max-Age=0;")), gone);
   assert.equal(r.location, `${ORIGINS.portal}/v/${ID}/${mode}/invoices`);
   return r.landing;
 }
@@ -299,4 +303,38 @@ test("a password change anywhere ends the customer's remember-me cookies in ever
   } finally {
     await resetA07Portal();
   }
+});
+
+/** The Victim pane's browser across replays: a cookie stays until a Set-Cookie replaces or expires it. */
+async function replayInBrowser(mode: Mode, jar: Map<string, string>): Promise<PageResult> {
+  const r = await replayUseCookie(ID, mode);
+  assert.equal(r.status, 303, `${mode}: something is stashed`);
+  for (const c of r.setCookies) {
+    const pair = c.split(";")[0]!;
+    const name = pair.slice(0, pair.indexOf("="));
+    if (/; Max-Age=0(;|$)/.test(c)) jar.delete(name);
+    else jar.set(name, pair);
+  }
+  return getPage(r.location, [...jar.values()].join("; "));
+}
+
+test("fixed: after a whole-jar replay, a session-only replay does not sign in with the remember-me cookie the browser kept", async () => {
+  const stash = async (pair: string) => {
+    const r = await inAttacker([`printf '%s' '${pair}' | /opt/tools/use-cookie.py ${ID}/fixed`]);
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+  };
+  const browser = new Map<string, string>();
+  // The first run: Anna's whole jar, still valid, lands in the browser (session and remember-me cookie).
+  const first = await signIn("fixed");
+  await stash(first.session);
+  await stash(first.remember);
+  assert.ok(welcomed(await replayInBrowser("fixed", browser)), "the valid jar lands on Anna's invoices");
+  assert.ok(browser.has(REMEMBER), "the browser now holds a remember-me cookie");
+  // The second run: a session that Sign out ended, replayed on its own.
+  const second = await signIn("fixed", false);
+  await signOut("fixed", second.session);
+  await stash(second.session);
+  const landing = await replayInBrowser("fixed", browser);
+  assert.ok(!browser.has(REMEMBER), "the replay expired the old remember-me cookie");
+  assert.ok(refused(landing, "fixed"), "the dead session alone lands on the sign-in page");
 });

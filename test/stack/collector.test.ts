@@ -368,7 +368,10 @@ test("session-logout: two stashes (session, then remember-me) become two cookies
   assert.equal((await landing("session-logout", "naive")).status, 404, "refusals stash nothing");
   await attackerTool("use-cookie.py", "session-logout/naive", `${session}=sess-1`);
   const first = await landing("session-logout", "naive");
-  assert.deepEqual(first.headers.getSetCookie(), [`${session}=sess-1; Path=/v/session-logout/naive/; HttpOnly; SameSite=Lax`]);
+  // A session-only replay also expires the remember-me cookie on the same path: a browser that kept one from an
+  // earlier replay would otherwise sign in with it, a result the stolen session never gave.
+  const expired = `${remember}=; Path=/v/session-logout/naive/; Max-Age=0; HttpOnly; SameSite=Lax`;
+  assert.deepEqual(first.headers.getSetCookie(), [`${session}=sess-1; Path=/v/session-logout/naive/; HttpOnly; SameSite=Lax`, expired]);
   assert.equal(first.headers.get("location"), `${ORIGINS.portal}/v/session-logout/naive/invoices`);
   await attackerTool("use-cookie.py", "session-logout/naive", `${remember}=rem-1`);
   assert.deepEqual((await landing("session-logout", "naive")).headers.getSetCookie(), [
@@ -379,7 +382,7 @@ test("session-logout: two stashes (session, then remember-me) become two cookies
   await attackerTool("use-cookie.py", "session-logout/naive", `${session}=sess-2`);
   // The session is the first cookie of a jar: stashing it starts a new jar, so an earlier run's remember-me cookie
   // (alive for 10 minutes) never rides along with a "session only" replay.
-  assert.deepEqual((await landing("session-logout", "naive")).headers.getSetCookie(), [`${session}=sess-2; Path=/v/session-logout/naive/; HttpOnly; SameSite=Lax`], "the last stash of a cookie wins, and a new session drops the old remember-me");
+  assert.deepEqual((await landing("session-logout", "naive")).headers.getSetCookie(), [`${session}=sess-2; Path=/v/session-logout/naive/; HttpOnly; SameSite=Lax`, expired], "the last stash of a cookie wins, and a new session drops the old remember-me");
   const log = await collectorLog();
   assert.match(log, /use-cookie: session-logout\/naive nordvik_portal_remember \(5 chars\)$/m);
   assert.doesNotMatch(log, /sess-1|rem-1|sess-2/);

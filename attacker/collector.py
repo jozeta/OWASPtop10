@@ -556,6 +556,14 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 # Every 127.0.0.1 port is the same cookie host, so the portal and the shop get it (as the A07 fixation pages do).
                 self.send_header("Set-Cookie", "%s=%s; Path=%s%s; HttpOnly; SameSite=Lax" % (name, value, path, USE_COOKIE_SUBPATH.get(variant, "")))
+        names = USE_COOKIE[variant][0]
+        if len(names) > 1:
+            # A lesson with several cookies: expire each one this replay does not set, so a cookie the browser kept from
+            # an earlier replay (session-logout's remember-me token) never gives a session-only replay a result of its own.
+            sent = {name for name, _ in pairs}
+            for name in names:
+                if name not in sent:
+                    self.send_header("Set-Cookie", "%s=; Path=%s%s; Max-Age=0; HttpOnly; SameSite=Lax" % (name, path, USE_COOKIE_SUBPATH.get(variant, "")))
         origin = SHOP_ORIGIN if variant in USE_COOKIE_SHOP else PORTAL_ORIGIN
         self.send_header("Location", "%s%s%s" % (origin, path, landing))
         self.send_header("X-Content-Type-Options", "nosniff")

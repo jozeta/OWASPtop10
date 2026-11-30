@@ -14,6 +14,9 @@ presenter's browser; the victim bot and the targets reach it directly on `nordvi
                      address, User-Agent and Authorization (each capped at 200 characters), 200, no body
   GET /log.txt       the last 200 log lines, as text/plain
   GET /              "Loot": the last 30 lines, HTML-escaped, refreshed every 3 s, no scripts
+  GET /loot/oob/<mode>   "Callbacks · <mode>" (D2): the last 20 /oob/<mode>/ lines of the log as a table,
+                     HTML-escaped, refreshed every 3 s, no script but frame.js (the Victim pane's address bar
+                     and the guided stage's stills); the gateway lets the presenter frame it. Not logged.
   GET /<kind>/<page>/<mode>   an attacker page from /opt/pages (PAGES), for one lesson mode (logged)
   GET /phish/portal-sid/<mode>, /phish/portal-sid-issued/<mode>, /phish/sso/<mode>,
       /phish/sso-issued/<mode>   the A07 session fixation links: log a session id, 303 to the target
@@ -29,9 +32,10 @@ presenter's browser; the victim bot and the targets reach it directly on `nordvi
 The attacker pages (the A01 CSRF decoys and the phishing look-alike) are fixed files loaded once at
 start; the A07 fixation pages are PAGES entries of kind "redirect", handled in code with no file. A
 request picks one by an exact (kind, page) key and a mode from MODES, so no request path ever
-reaches the file system. Their placeholders are replaced with constants: {{portal}} (the lesson
+reaches the file system. The one VIEW entry, loot/oob, is drawn from the log in code (oob_page). Their placeholders are replaced with constants: {{portal}} (the lesson
 mode's portal base, as the browser reaches it), {{portal_origin}}, {{presenter}} and {{mode}}. The
-gateway lets the presenter frame /csrf/ and /phish/ (they open in the Victim pane); nothing else.
+gateway lets the presenter frame /csrf/ and /phish/ (they open in the Victim pane) and the three
+/loot/oob/<mode> pages (D2); nothing else.
 
 Everything logged is attacker-controlled, so it is treated as text: the path is percent-decoded
 (a stolen cookie reads as it was sent), control characters become "·" (no forged log lines), the
@@ -56,6 +60,8 @@ from urllib.parse import parse_qs, unquote, urlsplit
 PORT = 8000
 PAGES_DIR = "/opt/pages"
 REDIRECT = "redirect"
+# A page the collector draws from its log (no file, no lesson's variant): the out-of-band callbacks (D2).
+VIEW = "view"
 # (kind, page) -> (file in PAGES_DIR, or "redirect" for a page handled in code; the variant whose
 # modes it attacks). The keys and PAGE_ROUTE match packages/trace/src/attacker-pages.ts
 # (ATTACKER_PAGES, ATTACKER_PAGE), which the presenter and the victim bot check against;
@@ -82,6 +88,7 @@ PAGES = {
     ("phish", "use-cookie-xss-cookie-theft"): (REDIRECT, "xss-cookie-theft"),
     ("phish", "use-cookie-session-logout"): (REDIRECT, "session-logout"),
     ("phish", "use-cookie-mfa-code-brute-force"): (REDIRECT, "mfa-code-brute-force"),
+    ("loot", "oob"): (VIEW, None),
 }
 MODES = ("vulnerable", "naive", "fixed")
 # /pages/<file> -> its content type.
@@ -118,7 +125,7 @@ SHARE_TOKEN = re.compile(r"[A-Za-z0-9_-]{1,128}")
 STASH_ROUTE = re.compile(r"^/use-cookie/([a-z0-9-]{1,40})/([a-z]+)$")
 STASH_VALUE = re.compile(r"[A-Za-z0-9._~+/=%-]{1,1024}")
 STASH_SECONDS = 600
-PAGE_ROUTE = re.compile(r"^/(csrf|phish)/([a-z0-9-]{1,40})/([a-z]+)$")
+PAGE_ROUTE = re.compile(r"^/(csrf|phish|loot)/([a-z0-9-]{1,40})/([a-z]+)$")
 LOG = "/home/kali/collector.log"
 MAX_BODY = 16 * 1024
 MAX_VALUE = 2000
@@ -126,6 +133,12 @@ MAX_OOB_VALUE = 200
 MAX_LOG_BYTES = 1024 * 1024
 LOG_LINES = 200
 LOOT_LINES = 30
+OOB_ROWS = 20
+# One /oob/ line as oob() writes it, anchored at both ends: time, method, path, the caller's address, its
+# User-Agent and Authorization. A line that does not parse (a payload hit, a note, a cut line) is not a callback.
+OOB_LINE = re.compile(
+    r"^(\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d)Z) (GET|HEAD|POST) (/oob/.*?) from=(\d{1,3}(?:\.\d{1,3}){3}) ua=\[(.*)\] auth=\[(.*)\]$"
+)
 # The A07 session fixation ids: the attacker's own picks (portal sid, intranet PHP session id),
 # and the shapes an id the target issued must have before the collector passes it on.
 PORTAL_SID = "a7" * 32
@@ -180,6 +193,70 @@ p {{ color: #b0a993; }}
 """
 
 
+# The out-of-band callbacks of one mode, as the Victim pane shows them: light, like the targets, and small
+# enough that 20 rows fit the pane (the font follows the frame's size; long values wrap, never scroll sideways).
+OOB_PAGE = """<!doctype html>
+<html lang="en" data-presenter-origin="{presenter}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="3">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Callbacks · {mode}</title>
+<style>
+/* 20 rows, the head row and the title line: the font follows the frame's height (and its width), one line per row. */
+html {{ color-scheme: light; font-size: clamp(6px, min(calc((100vh - 30px) / 26.5), 1.35vw), 14px); }}
+body {{ margin: 0; padding: .3rem .6rem; background: #ffffff; color: #1f2328; font: 1rem/1.15 ui-monospace, Menlo, Consolas, monospace; }}
+header {{ display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .8rem; margin: 0 0 .2rem; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }}
+h1 {{ margin: 0; font-size: 1.1rem; line-height: 1.15; font-weight: 700; }}
+p {{ margin: 0; color: #59636e; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }}
+table {{ width: 100%; border-collapse: collapse; }}
+th, td {{ padding: 0 .4rem 0 0; border-bottom: 1px solid #eaeef2; text-align: left; vertical-align: top; overflow-wrap: anywhere; }}
+th {{ font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-weight: 600; color: #59636e; }}
+mark {{ background: #fff1a8; color: #1f2328; }}
+</style>
+<script src="/pages/frame.js" defer></script>
+</head>
+<body>
+{body}
+</body>
+</html>
+"""
+OOB_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'"
+
+
+def oob_rows(mode):
+    """The last OOB_ROWS callbacks whose path starts with /oob/<mode>/, newest first, as parsed tuples."""
+    prefix = "/oob/%s/" % mode
+    found = []
+    for line in reversed(tail(None)):
+        m = OOB_LINE.fullmatch(line)
+        if m and m.group(4).startswith(prefix):
+            found.append(m.groups()[1:])
+            if len(found) == OOB_ROWS:
+                break
+    return found
+
+
+def oob_page(mode):
+    """The callbacks page for `mode` (from MODES): every value from the log is HTML-escaped."""
+    rows = oob_rows(mode)
+    if rows:
+        cells = "".join(
+            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><mark>%s</mark></td><td>%s</td></tr>\n"
+            % tuple(html.escape(v) for v in (time_, method, path, source, auth, ua))
+            for time_, method, path, source, ua, auth in rows
+        )
+        body = (
+            "<header><h1>Callbacks · %s</h1><p>Requests to /oob/%s/ on the collector, newest first (at most %d, times in UTC).</p></header>\n"
+            "<table>\n<thead><tr><th>Time</th><th>Method</th><th>Path</th>"
+            "<th>From</th><th>Authorization</th><th>User-Agent</th></tr></thead>\n"
+            "<tbody>\n%s</tbody>\n</table>"
+        ) % (mode, mode, OOB_ROWS, cells)
+    else:
+        body = "<header><h1>Callbacks · %s</h1></header>\n<p>No callbacks for %s yet.</p>" % (mode, mode)
+    return OOB_PAGE.format(presenter=PRESENTER_ORIGIN, mode=mode, body=body).encode()
+
+
 def port_env(name, default):
     value = os.environ.get(name, default)
     if not re.fullmatch(r"[1-9][0-9]{0,4}", value) or int(value) > 65535:
@@ -203,7 +280,7 @@ def load(name):
 
 
 # Read once at start: a missing file stops the collector instead of failing a lesson later.
-TEMPLATES = {key: load(name) for key, (name, _) in PAGES.items() if name != REDIRECT}
+TEMPLATES = {key: load(name) for key, (name, _) in PAGES.items() if name not in (REDIRECT, VIEW)}
 STATIC_FILES = {name: load(name).encode() for name in STATIC}
 
 
@@ -309,7 +386,8 @@ def clean_oob(value):
 
 
 def tail(count):
-    """The last `count` lines of the log (the file is capped, so this reads at most MAX_LOG_BYTES)."""
+    """The last `count` lines of the log, or all of them for None (the file is capped, so this reads at most
+    MAX_LOG_BYTES)."""
     with lock:
         try:
             with open(LOG, encoding="utf-8", errors="replace") as f:
@@ -404,6 +482,9 @@ class Handler(BaseHTTPRequestHandler):
         if name in STATIC:
             return self.reply(200, STATIC_FILES[name], STATIC[name])
         found = page_key(route)
+        if found and PAGES[found[0]][0] == VIEW:
+            # The attacker reading its own callbacks: not a visit, not logged.
+            return self.reply(200, oob_page(found[1]), "text/html; charset=utf-8", OOB_CSP)
         if found and found[0][1].startswith("use-cookie-"):
             self.record()
             return self.use_cookie(PAGES[found[0]][1], found[1])

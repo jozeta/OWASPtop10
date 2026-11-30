@@ -176,6 +176,19 @@ checks both a listener on the test machine and one in the Docker host's network 
   redirect, so the gateway's `frame-ancestors` is the second lock: a redirect from one of those paths
   to the Loot page still can't be framed. The victim bot visits these pages as Erik (a seeded portal
   customer) and opens only the pages a lesson names (`csrf/<page>`, a fixed name pattern).
+- **The callbacks page, a third framed path (owner decision D2).** `GET /loot/oob/<mode>` (mode
+  `vulnerable`, `naive` or `fixed`, nothing after it) shows the last 20 out-of-band callbacks of that mode
+  (the collector's `/oob/<mode>/` lines: time, method, path, caller, `Authorization`, `User-Agent`) as a
+  table in the Victim pane, so a blind SSRF lesson shows its proof without the terminal. It is its own
+  prefix on purpose: the gateway's location is `~ ^/loot/oob/(vulnerable|naive|fixed)$`, anchored at both
+  ends, and the presenter's `frame-src` lists `/loot/oob/` only, never `/loot/`, so the Loot page (`/`),
+  the log and any other path keep `frame-ancestors 'none'` (a stack test walks the near misses: `/loot/`,
+  a trailing slash, extra path, upper case, `%2e%2e` and `../`). The page is attacker-controlled data
+  shown to the room: every value is HTML-escaped, its CSP is `default-src 'none'; script-src 'self';
+  style-src 'unsafe-inline'` (its one script is the shared `frame.js`, for the address bar and the guided
+  stage's stills; no inline script can run), it is read from the log with an anchored pattern (a line
+  that doesn't parse is skipped), it is not logged itself, and the public listener on the stand-in
+  internet answers 404 there, so an SSRF can't read it. No victim bot action may open it.
 - **Command injection on the intranet.** The intranet's command injection lessons run shell commands
   and PHP code as `www-data` in a read-only container with `cap_drop: [ALL]`, `no-new-privileges` and
   `tmpfs` scratch, on `nordvik` only (no internet, no host route). `ping` has no setuid bit or file

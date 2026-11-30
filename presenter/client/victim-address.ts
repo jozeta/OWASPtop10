@@ -5,7 +5,7 @@
 // an address in the frame's current mode (so a late report from before a mode switch can't win).
 // It is shown with textContent only.
 
-import { ATTACKER_PAGE } from "../../packages/trace/src/attacker-pages.ts";
+import { ATTACKER_PAGE, isAttackerPage } from "../../packages/trace/src/attacker-pages.ts";
 
 export const MAX_ADDRESS = 2048;
 /** How long a loaded page has to report its address before the bar shows only the host. */
@@ -41,14 +41,15 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
 /**
  * The address an attacker page's message names (A01: the collector's `/csrf/<page>/<mode>` and
- * `/phish/<page>/<mode>`), or null unless it is one of those pages in the current `mode` (a lowercase word). Never the
- * collector's loot page or log.
+ * `/phish/<page>/<mode>`; D2: its out-of-band callbacks `/loot/oob/<mode>`), or null unless it is one of
+ * those pages in the current `mode` (a lowercase word). Never the collector's Loot page (`/`) or log.
  */
 export function acceptAttackerLocation(data: unknown, attackerOrigin: string, mode: string): string | null {
   const href = locationHref(data);
   if (href === null || attackerOrigin === "" || !/^[a-z]{1,20}$/.test(mode)) return null;
-  const page = new RegExp(`^${escapeRegExp(attackerOrigin)}/${ATTACKER_PAGE}/${mode}(?:[?#].*)?$`);
-  return page.test(href) ? href : null;
+  const page = new RegExp(`^${escapeRegExp(attackerOrigin)}/(${ATTACKER_PAGE})/${mode}(?:[?#].*)?$`).exec(href);
+  // A listed page only, not any name of an attacker kind (`loot/` holds just `loot/oob`).
+  return page && isAttackerPage(page[1]!) ? href : null;
 }
 
 /**

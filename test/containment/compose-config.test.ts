@@ -246,12 +246,18 @@ test("nginx refuses cross-site requests on 8080, 8090 and 8091, and only the pre
   // (the lessons open them in the Victim pane). nginx doesn't inherit add_header into a location that
   // has its own, so this replaces 'none' there and nowhere else.
   const locations = [...collector.matchAll(/location\s+([^{]+?)\s*\{([^}]*)\}/g)].map((m) => ({ match: m[1]!, body: m[2]! }));
-  assert.deepEqual(locations.map((l) => l.match).sort(), ["/", "~ ^/(csrf|phish)/"], "8091 has exactly the default and the attacker-pages location");
+  assert.deepEqual(locations.map((l) => l.match).sort(), ["/", "~ ^/(csrf|phish)/", "~ ^/loot/oob/(vulnerable|naive|fixed)$"], "8091 has exactly the default, the attacker-pages and the callbacks location");
   const pagesLoc = locations.find((l) => l.match === "~ ^/(csrf|phish)/")!;
   assert.match(pagesLoc.body, /^\s*add_header Content-Security-Policy "frame-ancestors \$presenter_origin" always;\s*proxy_pass http:\/\/10\.68\.0\.20:8000;\s*$/, "attacker pages: presenter-only framing, the collector upstream, nothing else");
   const rootLoc = locations.find((l) => l.match === "/")!;
   assert.doesNotMatch(rootLoc.body, /add_header/, "8091 location / inherits the server's 'none'");
-  assert.equal((collector.match(/frame-ancestors \$presenter_origin/g) ?? []).length, 1, "the presenter exception appears once on 8091");
+  // D2: the second exception, the out-of-band callbacks page of one mode, anchored at both ends, right after
+  // the first, byte for byte: nothing else under /loot/, no trailing slash, no further path.
+  const oob = 'location ~ ^/loot/oob/(vulnerable|naive|fixed)$ { add_header Content-Security-Policy "frame-ancestors $presenter_origin" always; proxy_pass http://10.68.0.20:8000; }';
+  assert.equal(nginx.split(oob).length - 1, 1, "the callbacks location, exactly once in nginx.conf");
+  assert.ok(collector.includes(oob), "the callbacks location is in the 8091 block");
+  assert.ok(collector.indexOf(oob) > collector.indexOf("location ~ ^/(csrf|phish)/"), "after the A01 exception");
+  assert.equal((collector.match(/frame-ancestors \$presenter_origin/g) ?? []).length, 2, "the presenter exceptions appear twice on 8091: the attacker pages and the callbacks page");
   assert.equal((nginx.match(/location ~ \^\/\(csrf\|phish\)\//g) ?? []).length, 1, "exactly one attacker-pages location in nginx.conf");
   for (const m of collector.matchAll(/proxy_pass\s+([^;]+);/g)) assert.equal(m[1], "http://10.68.0.20:8000", "every 8091 proxy_pass is the collector");
   assert.match(nginx, /include \/tmp\/presenter-origin\.conf;/);
@@ -281,12 +287,13 @@ test("fixed addresses", () => {
 });
 
 test("nginx proxies only to literal lab addresses, each the upstream's fixed compose IP, and resolves no names (S1)", () => {
-  const targets = [...nginx.matchAll(/^\s*proxy_pass\s+([^;]+);/gm)].map((m) => m[1]!);
-  // One proxy_pass per server block, except 8091's second one (its attacker-pages location, same upstream).
-  assert.equal(targets.length, Object.keys(UPSTREAMS).length + 1, "one proxy_pass per server block, two on 8091");
+  // Every proxy_pass, also one written on a single-line location (8091's callbacks location); comments are left out.
+  const targets = [...nginx.replace(/#.*$/gm, "").matchAll(/(?:^|[{;]) *proxy_pass\s+([^;]+);/gm)].map((m) => m[1]!);
+  // One proxy_pass per server block, except 8091's second and third (its attacker-pages and callbacks locations, same upstream).
+  assert.equal(targets.length, Object.keys(UPSTREAMS).length + 2, "one proxy_pass per server block, three on 8091");
   for (const port of Object.keys(UPSTREAMS)) {
     const count = (serverBlock(port)?.match(/proxy_pass\s/g) ?? []).length;
-    assert.equal(count, port === "8091" ? 2 : 1, `${port} proxy_pass count`);
+    assert.equal(count, port === "8091" ? 3 : 1, `${port} proxy_pass count`);
   }
   for (const t of targets) assert.match(t, /^http:\/\/10\.6[678]\.0\.\d{1,3}:\d+$/, `proxy_pass ${t} is a literal 10.6x address`);
   for (const [port, [service, net, upPort]] of Object.entries(UPSTREAMS)) {

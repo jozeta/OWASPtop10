@@ -27,6 +27,7 @@ test("followMode leaves everything else alone", () => {
     "login?next=http://evil.example/phish/portal/vulnerable", // not the collector
     `login?next=http://${HOST}/phish/portal/vulnerablex`, // not a mode
     `login?next=http://${HOST}/loot/x/vulnerable`, // not an attacker page
+    `login?next=http://${HOST}/loot/oobx/vulnerable`, // not a listed page of the loot kind
     `login?next=http://${HOST}:1/phish/portal/vulnerable`,
     `search?q=${HOST}`,
   ]) {

@@ -164,3 +164,42 @@ test("the mail port can't post mail: POST /api/messages through 8092 is 403", as
   assert.equal(r.status, 403);
   await r.arrayBuffer();
 });
+
+// D2: the collector's out-of-band callbacks page, /loot/oob/<mode>, is the second exception to 8091's
+// frame-ancestors 'none'. The location is anchored, so no normalisation, case, trailing slash or extra
+// path turns it into a frame of the Loot page or the log.
+const collectorUrl = new URL(ORIGINS.collector);
+
+test("D2: /loot/oob/<mode> frames for the presenter only, and every near miss stays 'none'", async () => {
+  for (const mode of ["vulnerable", "naive", "fixed"]) {
+    const a = await raw(collectorUrl, { host: collectorUrl.host }, `/loot/oob/${mode}`);
+    assert.equal(a.status, 200, mode);
+    assert.deepEqual(frameAncestors(a), [FRAME_ANCESTORS], mode);
+  }
+  for (const path of [
+    "/loot/",
+    "/loot/oob/",
+    "/loot/oob/other",
+    "/loot/oob/vulnerable/",
+    "/loot/oob/vulnerable/x",
+    "/LOOT/oob/vulnerable",
+    "/loot/oob/%2e%2e/log.txt",
+    "/loot/oob/vulnerable/../../log.txt",
+    "/",
+    "/log.txt",
+  ]) {
+    const a = await raw(collectorUrl, { host: collectorUrl.host }, path);
+    assert.deepEqual(frameAncestors(a), ["frame-ancestors 'none'"], `${path} (${a.status})`);
+  }
+  // A refused request for the callbacks page is still refused (the Host and Sec-Fetch-Site checks apply).
+  assert.equal((await raw(collectorUrl, { host: collectorUrl.host, "sec-fetch-site": "cross-site" }, "/loot/oob/vulnerable")).status, 403);
+  assert.equal((await raw(collectorUrl, { host: `localhost:${collectorUrl.port}` }, "/loot/oob/vulnerable")).status, 403);
+});
+
+test("D2: the collector's public listener (the stand-in internet) answers 404 on /loot/oob/<mode>", async () => {
+  const r = await inAttacker(["for m in vulnerable naive fixed; do curl -s -m 5 -o /dev/null -w '%{http_code} ' http://198.51.100.20:8000/loot/oob/$m; done"]);
+  assert.equal(r.stdout.trim(), "404 404 404", r.stdout + r.stderr);
+  // Control: the same listener answers an /oob/ callback.
+  const oob = await inAttacker(["curl -s -m 5 -o /dev/null -w '%{http_code}' http://198.51.100.20:8000/oob/gateway-test-control"]);
+  assert.equal(oob.stdout.trim(), "200", oob.stdout + oob.stderr);
+});

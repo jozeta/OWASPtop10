@@ -3,7 +3,7 @@ import { MODES } from "../../packages/trace/src/types.ts";
 
 /**
  * Whether `text` may be an `attacker-web` fence: exactly one of the collector's attacker pages
- * (ATTACKER_PAGES: `csrf/<page>` or `phish/<page>`, served by attacker/collector.py at
+ * (ATTACKER_PAGES: `csrf/<page>`, `phish/<page>` or `loot/oob`, served by attacker/collector.py at
  * `/<text>/<mode>`). The parser refuses any other text, and the client checks it again before it
  * builds a URL.
  */
@@ -19,6 +19,7 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
  */
 export function followMode(text: string, collectorHost: string, mode: string): string {
   if (collectorHost === "" || !(MODES as readonly string[]).includes(mode)) return text;
-  const page = new RegExp(`(${escapeRegExp(collectorHost)}/${ATTACKER_PAGE}/)(?:${MODES.join("|")})(?![A-Za-z0-9-])`, "g");
-  return text.replace(page, (_whole, head: string) => head + mode);
+  const page = new RegExp(`(${escapeRegExp(collectorHost)}/(${ATTACKER_PAGE})/)(?:${MODES.join("|")})(?![A-Za-z0-9-])`, "g");
+  // A listed page only, not any name of an attacker kind (`loot/` holds just `loot/oob`).
+  return text.replace(page, (whole, head: string, name: string) => (isAttackerPage(name) ? head + mode : whole));
 }

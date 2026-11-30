@@ -1,6 +1,7 @@
 /**
- * The attacker's pages: the A01 CSRF decoys and the phishing look-alike, and the A07 session
- * fixation links (pages that only redirect), that attacker/collector.py serves at
+ * The attacker's pages: the A01 CSRF decoys and the phishing look-alike, the A07 session
+ * fixation links (pages that only redirect), and the out-of-band callbacks of one mode
+ * (`loot/oob`, D2: a view the collector draws from its log), that attacker/collector.py serves at
  * `/<kind>/<page>/<mode>`. Every check of an attacker page uses these: the lesson parser
  * (attacker-web fences, the victim bot's `erik-opens-attacker-page`), the presenter's client (Open in
  * Victim, the address bar) and the victim bot. The collector's own PAGES and PAGE_ROUTE must say the
@@ -11,7 +12,7 @@
 export const PAGE_NAME = "[a-z0-9-]{1,40}";
 
 /** `<kind>/<page>`, as a regular expression source (no anchors). */
-export const ATTACKER_PAGE = `(?:csrf|phish)/${PAGE_NAME}`;
+export const ATTACKER_PAGE = `(?:csrf|phish|loot)/${PAGE_NAME}`;
 
 /** Every page the collector serves, as `<kind>/<page>`. */
 export const ATTACKER_PAGES = [
@@ -36,6 +37,7 @@ export const ATTACKER_PAGES = [
   "phish/use-cookie-xss-cookie-theft",
   "phish/use-cookie-session-logout",
   "phish/use-cookie-mfa-code-brute-force",
+  "loot/oob",
 ] as const;
 
 export type AttackerPage = (typeof ATTACKER_PAGES)[number];
@@ -63,6 +65,6 @@ export function pagesMatching(prefix: string): RegExp {
 }
 
 /** A pattern that matches exactly the collector's pages of one kind (`csrf`), anchored. */
-export function pagesOfKind(kind: "csrf" | "phish"): RegExp {
+export function pagesOfKind(kind: "csrf" | "phish" | "loot"): RegExp {
   return pagesMatching(`${kind}/`);
 }

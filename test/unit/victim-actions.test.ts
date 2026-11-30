@@ -327,3 +327,14 @@ test("runAction gives the run's context the run's own budget as its default time
   assert.equal(result.ok, false);
   assert.deepEqual(timeouts, [4321]);
 });
+
+test("D2: no victim bot action may open the out-of-band callbacks page (loot/oob) or anything under loot/", () => {
+  for (const [action, spec] of Object.entries(VICTIM_ACTIONS)) {
+    if (spec.path === null) continue;
+    for (const path of ["loot/oob", "loot/oob/vulnerable", "loot/", "loot/x"]) assert.doesNotMatch(path, spec.path, `${action}: ${path}`);
+  }
+  for (const action of ["erik-opens-attacker-page", "erik-follows-attacker-link", "henrik-follows-attacker-link"] as const) {
+    assert.throws(() => attackerPageUrl(8091, "loot/oob", "vulnerable", action), RunError, action);
+  }
+  assert.throws(() => parseVictimCommand("erik-opens-attacker-page loot/oob"), VictimCommandError);
+});

@@ -71,6 +71,11 @@ All notable changes to OWASPtop10 are listed here, newest first.
   shrinks the presenter's terminal to part of its pane. A presenter tab in the background disconnects its terminal
   and reconnects when shown again.
 
+- **The attacker's callbacks in the Victim pane.** A lesson's `attacker-web` fence `loot/oob` opens the collector's
+  new *Callbacks* page for the current mode in the Victim pane: the last 20 out-of-band requests to `/oob/<mode>/`
+  (time, method, path, caller, the `Authorization` header highlighted, `User-Agent`), newest first, refreshed every
+  3 seconds, so a blind SSRF's proof shows without the terminal. The gateway lets the presenter frame
+  `/loot/oob/<mode>` only (an anchored location); the Loot page and the log still can't be framed.
 - **Fjordpost Mail in the Victim pane.** A lesson's new `victim-mail` fence (one of the five `@nordvik.example`
   mailboxes) gets Open in Victim, which opens that customer's mailbox sign-in in the Victim pane; the address bar
   follows it. The gateway publishes the mail on its own loopback port, `MAIL_PORT` (default 8092), framed by the

@@ -242,9 +242,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `packages/trace/src/victim.ts`: `admin-reads-support` (no path) or `erik-follows-link login?…`;
   gets a "Run" button that has the victim bot do it, trace kind `browser`; Demo step only, at the top
   level, not in a list or quote), `attacker-terminal` (gets Send) or
-  `attacker-web` (one line, `csrf/<page>` or `phish/<page>`; gets Open in Victim, which loads the
-  collector's `/<text>/<mode>` in the Victim frame, and Copy copies that URL; the presenter's
-  `frame-src` lists only the collector's `/csrf/` and `/phish/` paths). The presenter refuses to start on invalid content. `{{collector}}` is replaced with the collector's host and port; any other
+  `attacker-web` (one line, `csrf/<page>`, `phish/<page>` or `loot/oob`; gets Open in Victim, which loads the
+  collector's `/<text>/<mode>` in the Victim frame, and Copy copies that URL; `loot/oob` is the mode's
+  out-of-band callbacks as a table, D2; the presenter's `frame-src` lists only the collector's `/csrf/`,
+  `/phish/` and `/loot/oob/` paths). The presenter refuses to start on invalid content. `{{collector}}` is replaced with the collector's host and port; any other
   `{{…}}` is an error, and `\{{` writes a literal `{{` (prose and fences alike), e.g. `\{{7*7}}`. The Fix step appends the diff of `targets/<source>/vulnerable.*` → `fixed.*`.
 - `attacker/pages/` and `attacker/wordlists/`: the collector serves `pages/` at `/csrf/<page>/<mode>` and
   `/phish/portal/<mode>` (the CSRF decoys and the phishing look-alike, with `frame.js` and
@@ -452,9 +453,12 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   attacker's collector (`10.68.0.20:8000`): the same Host and `Sec-Fetch-Site` rules, `nordvik` and
   `control` sources denied, and `frame-ancestors 'none'`, **except** `/csrf/` and `/phish/` (the A01
   attacker pages), which send `frame-ancestors $presenter_origin` so the presenter, and only the
-  presenter, can show them in the Victim pane. The presenter's `frame-src` lists those two collector
-  paths only; CSP path matching doesn't survive a redirect, so the gateway's `frame-ancestors` is the
-  second lock. Don't widen either. The Victim pane's address bar follows an attacker page back to the
+  presenter, can show them in the Victim pane, and `^/loot/oob/(vulnerable|naive|fixed)$` (owner decision
+  D2: the collector's `GET /loot/oob/<mode>`, the last 20 `/oob/<mode>/` callbacks, escaped, refreshed every
+  3 s, not logged, 404 on the public listener), one anchored single-line location after the A01 one. The
+  presenter's `frame-src` lists those three collector paths only (`/loot/oob/`, never `/loot/`); CSP path
+  matching doesn't survive a redirect, so the gateway's `frame-ancestors` is the second lock. Don't widen
+  either. The Victim pane's address bar follows an attacker page back to the
   target only under the lesson's own `/v/<variant>/<mode>/`.
 - nginx `proxy_pass`es only to literal fixed IPs and has no `resolver` (the containment test
   checks each against the Compose address). A new target gets a fixed `ipv4_address` on `nordvik`

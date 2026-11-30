@@ -61,8 +61,10 @@ test("every public response carries the security headers", async () => {
     // Fjordpost Mail (D1) is framed as a whole: its sign-in and inbox open in the Victim pane.
     const { shop, portal, intranet, terminal, collector, mail } = deps.config.origins;
     // The guided stage's Victim stills come from the presenter's own /api/snapshot/ only (presenter-snapshot.test.ts).
-    assert.deepEqual(frame, [shop, portal, intranet, terminal, mail, `${collector}/csrf/`, `${collector}/phish/`, `${deps.config.presenterOrigin}/api/snapshot/`].sort());
-    assert.deepEqual(frame.filter((f) => f.startsWith(collector)).sort(), [`${collector}/csrf/`, `${collector}/phish/`], `${p}: nothing else of the collector`);
+    // D2: the out-of-band callbacks page (/loot/oob/<mode>) is its own prefix, never /loot/ (the gateway frames only the three modes).
+    assert.deepEqual(frame, [shop, portal, intranet, terminal, mail, `${collector}/csrf/`, `${collector}/phish/`, `${collector}/loot/oob/`, `${deps.config.presenterOrigin}/api/snapshot/`].sort());
+    assert.deepEqual(frame.filter((f) => f.startsWith(collector)).sort(), [`${collector}/csrf/`, `${collector}/loot/oob/`, `${collector}/phish/`], `${p}: nothing else of the collector`);
+    assert.ok(!frame.includes(`${collector}/loot/`), `${p}: not the whole /loot/ prefix`);
     assert.ok(!frame.includes(collector) && !frame.includes(`${collector}/`), `${p}: the collector's origin is not framable`);
     assert.equal(r.headers.get("x-content-type-options"), "nosniff");
     // CR1: same-origin, not no-referrer: with no-referrer, Fetch-spec browsers (Firefox) send

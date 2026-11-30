@@ -43,7 +43,14 @@ test("CR4: the collector serves exactly ATTACKER_PAGES, by the shared page patte
   const py = readFileSync(new URL("../../attacker/collector.py", import.meta.url), "utf8");
   const block = /^PAGES = \{\n([\s\S]*?)\n\}$/m.exec(py)?.[1] ?? "";
   const redirects: string[] = [];
-  const keys = [...block.matchAll(/^ {4}\("([a-z]+)", "([a-z0-9-]+)"\): \(("[a-z0-9-]+\.html"|"redirect"|REDIRECT), ("[a-z0-9-]+"|None)\),$/gm)].map((m) => {
+  const views: string[] = [];
+  const keys = [...block.matchAll(/^ {4}\("([a-z]+)", "([a-z0-9-]+)"\): \(("[a-z0-9-]+\.html"|"redirect"|REDIRECT|VIEW), ("[a-z0-9-]+"|None)\),$/gm)].map((m) => {
+    if (m[3] === "VIEW") {
+      // A view the collector draws from its log (D2: loot/oob): no file, and it attacks no lesson.
+      assert.equal(m[4], "None", `${m[1]}/${m[2]}: a view names no variant`);
+      views.push(`${m[1]}/${m[2]}`);
+      return `${m[1]}/${m[2]}`;
+    }
     const file = m[3] === "REDIRECT" ? "redirect" : m[3]!.slice(1, -1);
     assert.notEqual(m[4], "None", `${m[1]}/${m[2]} names its variant`);
     // One use-cookie page per lesson, named after it: a stash of another lesson cannot land on this page.
@@ -56,8 +63,9 @@ test("CR4: the collector serves exactly ATTACKER_PAGES, by the shared page patte
   assert.deepEqual(keys, [...ATTACKER_PAGES]);
   assert.deepEqual(redirects, ["phish/portal-sid", "phish/portal-sid-issued", "phish/sso", "phish/sso-issued", ...USE_COOKIE_PAGES], "the fixation pages and the use-cookie pages redirect, with no file");
   const route = /^PAGE_ROUTE = re\.compile\(r"(.*)"\)$/m.exec(py)?.[1];
-  assert.equal(route, `^/(csrf|phish)/(${PAGE_NAME})/([a-z]+)$`);
-  assert.equal(ATTACKER_PAGE, `(?:csrf|phish)/${PAGE_NAME}`);
+  assert.deepEqual(views, ["loot/oob"], "the one view is the out-of-band callbacks page");
+  assert.equal(route, `^/(csrf|phish|loot)/(${PAGE_NAME})/([a-z]+)$`);
+  assert.equal(ATTACKER_PAGE, `(?:csrf|phish|loot)/${PAGE_NAME}`);
   for (const page of ATTACKER_PAGES) assert.match(page, new RegExp(`^${ATTACKER_PAGE}$`), page);
 });
 
@@ -139,6 +147,13 @@ test("pagesMatching takes exactly the listed pages that start with a prefix, anc
   assert.doesNotMatch("phish/portal", sid);
   assert.equal(pagesOfKind("csrf").source, pagesMatching("csrf/").source, "pagesOfKind is pagesMatching(kind/)");
   assert.doesNotMatch("phish/sso", pagesOfKind("csrf"));
+});
+
+test("pagesOfKind(\"loot\") is exactly loot/oob, and no other kind takes it", () => {
+  assert.equal(pagesOfKind("loot").source, "^(?:loot\\/oob)$");
+  assert.match("loot/oob", pagesOfKind("loot"));
+  for (const kind of ["csrf", "phish"] as const) assert.doesNotMatch("loot/oob", pagesOfKind(kind), kind);
+  for (const other of ["loot/", "loot/oob/vulnerable", "loot/oobx", "loot/x"]) assert.doesNotMatch(other, pagesOfKind("loot"), other);
 });
 
 test("pagesMatching cuts only at a name boundary: the name itself, or a longer name after a `-`", () => {

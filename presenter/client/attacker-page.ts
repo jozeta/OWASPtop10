@@ -1,8 +1,9 @@
 // "Open in Victim" for attacker-web figures: loads one of the attacker's pages (the collector's CSRF
-// decoys and phishing look-alike, `<collector>/<csrf|phish>/<page>/<mode>`) into the Victim frame,
-// as if the victim had followed a link to the attacker's site. The text comes from the lesson and was
-// checked by the parser; the built URL is checked again here: it must stay on the collector's origin
-// and name an attacker page, never the loot page or the log.
+// decoys and phishing look-alike, `<collector>/<csrf|phish>/<page>/<mode>`, or its out-of-band
+// callbacks of the mode, `<collector>/loot/oob/<mode>`) into the Victim frame, as if the victim had
+// followed a link to the attacker's site (or, for loot/oob, as the attacker's own browser). The text
+// comes from the lesson and was checked by the parser; the built URL is checked again here: it must
+// stay on the collector's origin and name an attacker page, never the Loot page or the log.
 import { isAttackerWeb } from "../shared/attacker-web.ts";
 import { announce, flashLabel } from "./announce.ts";
 import { revealVictim } from "./pane-layout.ts";

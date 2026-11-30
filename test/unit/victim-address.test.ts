@@ -53,6 +53,14 @@ test("a collector report for an attacker page in the current mode is accepted", 
   assert.equal(acceptMessage(COLLECTOR, msg(`${href}?a=1#b`), ctx("naive")), `${href}?a=1#b`);
   assert.equal(acceptMessage(COLLECTOR, msg(`${COLLECTOR}/phish/portal/naive`), ctx("naive")), `${COLLECTOR}/phish/portal/naive`);
   assert.equal(acceptAttackerLocation(msg(href), COLLECTOR, "naive"), href);
+  // D2: the out-of-band callbacks page reports like the other attacker pages.
+  assert.equal(acceptMessage(COLLECTOR, msg(`${COLLECTOR}/loot/oob/naive`), ctx("naive")), `${COLLECTOR}/loot/oob/naive`);
+});
+
+test("only the listed attacker pages are accepted, not any name of an attacker kind", () => {
+  for (const href of [`${COLLECTOR}/loot/x/naive`, `${COLLECTOR}/loot/oobx/naive`, `${COLLECTOR}/csrf/nosuchpage/naive`, `${COLLECTOR}/phish/other/naive`]) {
+    assert.equal(acceptAttackerLocation(msg(href), COLLECTOR, "naive"), null, href);
+  }
 });
 
 test("a collector report is refused when the current mode is empty or not a plain word", () => {

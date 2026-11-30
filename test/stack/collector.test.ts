@@ -391,3 +391,82 @@ test("two 1024-character session-logout stashes (the longest allowed) still land
   assert.equal(res.headers.getSetCookie().length, 2);
   assert.equal(res.headers.get("location"), `${ORIGINS.portal}/v/session-logout/vulnerable/invoices`);
 });
+
+// --- D2: the out-of-band callbacks of one mode, GET /loot/oob/<mode>, shown in the Victim pane ---
+
+const view = async (mode: string) => {
+  const res = await get(`/loot/oob/${mode}`);
+  return { res, page: await res.text() };
+};
+/** The table's body rows, each as its cells' raw HTML. */
+const rows = (page: string) =>
+  [...(/<tbody>([\s\S]*?)<\/tbody>/.exec(page)?.[1] ?? "").matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((m) => [...m[1]!.matchAll(/<td>([\s\S]*?)<\/td>/g)].map((c) => c[1]!));
+
+test("the view shows a callback of its mode only, with the Authorization value marked", async () => {
+  const auth = "Bearer LEDGERLY-DEMO-KEY-NOT-REAL"; // secret-scan:allow (a fake demo value)
+  assert.equal((await get("/oob/vulnerable/NV-2026-0042.pdf", { headers: { authorization: auth, "user-agent": "Nordvik-Importer/2.1" } })).status, 200);
+  assert.equal((await get("/oob/naive/NV-2026-0042.pdf", { headers: { authorization: "Bearer naive-only" } })).status, 200);
+  // Lines that are not callbacks of the mode: a payload hit that names the path, and an /oob/ path of no mode.
+  await get(`/c?${encodeURIComponent("x /oob/vulnerable/forged from=1.2.3.4 ua=[a] auth=[b]")}`);
+  await get("/oob/vulnerablex/y");
+  const { res, page } = await view("vulnerable");
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") ?? "", /^text\/html; charset=utf-8/);
+  const csp = res.headers.get("content-security-policy") ?? "";
+  assert.match(csp, /^default-src 'none'; script-src 'self'; style-src 'unsafe-inline'/, csp);
+  assert.match(csp, new RegExp(`frame-ancestors ${ORIGINS.presenter.replace(/[.]/g, "\\.")}`), "the gateway lets the presenter frame it");
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  assert.match(page, /<title>Callbacks · vulnerable<\/title>/);
+  assert.match(page, /<meta http-equiv="refresh" content="3">/);
+  assert.match(page, /<html lang="en" data-presenter-origin="http:\/\/127\.0\.0\.1:\d+">/, "reports its address to the presenter");
+  assert.match(page, /<script src="\/pages\/frame\.js" defer><\/script>/);
+  assert.deepEqual([...page.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]), ["Time", "Method", "Path", "From", "Authorization", "User-Agent"]);
+  const body = rows(page);
+  assert.equal(body.length, 1, page);
+  const [time, method, path, from, authCell, ua] = body[0]!;
+  assert.match(time!, /^\d\d:\d\d:\d\d$/);
+  assert.equal(method, "GET");
+  assert.equal(path, "/oob/vulnerable/NV-2026-0042.pdf");
+  assert.match(from!, /^10\.68\.0\.\d+$/);
+  assert.equal(authCell, `<mark>${auth}</mark>`);
+  assert.equal(ua, "Nordvik-Importer/2.1");
+  assert.doesNotMatch(page, /naive-only|forged|vulnerablex/);
+  // The view itself is not a callback, and it is not logged.
+  assert.doesNotMatch(await collectorLog(), /loot/);
+  const naive = rows((await view("naive")).page);
+  assert.equal(naive.length, 1);
+  assert.equal(naive[0]![4], "<mark>Bearer naive-only</mark>");
+  const fixed = await view("fixed");
+  assert.equal(rows(fixed.page).length, 0);
+  assert.match(fixed.page, /No callbacks for fixed yet\./);
+});
+
+test("a callback whose path holds <script> is shown as text", async () => {
+  await get(`/oob/vulnerable/${encodeURIComponent("<script>alert(1)</script>")}`, { headers: { authorization: "<img src=x onerror=alert(2)>", "user-agent": '"><b>ua</b>' } });
+  const { page } = await view("vulnerable");
+  const [row] = rows(page);
+  assert.equal(row![2], "/oob/vulnerable/&lt;script&gt;alert(1)&lt;/script&gt;");
+  assert.equal(row![4], "<mark>&lt;img src=x onerror=alert(2)&gt;</mark>");
+  assert.equal(row![5], "&quot;&gt;&lt;b&gt;ua&lt;/b&gt;");
+  assert.equal([...page.matchAll(/<script\b/gi)].length, 1, "the one script is frame.js");
+  assert.doesNotMatch(page, /<img|<b>/i);
+});
+
+test("the view shows the last 20 callbacks of its mode, newest first", async () => {
+  for (let i = 1; i <= 25; i += 1) await get(`/oob/naive/n${i}`);
+  const body = rows((await view("naive")).page);
+  assert.equal(body.length, 20);
+  assert.deepEqual(body.map((r) => r[2]), Array.from({ length: 20 }, (_, k) => `/oob/naive/n${25 - k}`));
+});
+
+test("the view answers only /loot/oob/<mode>: another mode, a trailing slash or more path is 404", async () => {
+  for (const path of ["/loot/oob/other", "/loot/oob/vulnerable/", "/loot/oob/vulnerable/x", "/loot/oob/", "/loot/oob", "/loot/", "/loot/oob/VULNERABLE"]) {
+    assert.equal((await get(path)).status, 404, path);
+  }
+  assert.equal((await get("/loot/oob/vulnerable", { method: "POST", body: "" })).status, 404, "no POST");
+});
+
+test("the public listener has no view", async () => {
+  const r = await inAttacker(["for m in vulnerable naive fixed; do curl -s -m 5 -o /dev/null -w '%{http_code} ' http://198.51.100.20:8000/loot/oob/$m; done"]);
+  assert.equal(r.stdout.trim(), "404 404 404", r.stdout + r.stderr);
+});

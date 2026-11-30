@@ -124,9 +124,8 @@ const field = (req: Request, name: string): string => {
 
 app.get("/login", (req, res) => {
   const address = typeof req.query["address"] === "string" ? req.query["address"].slice(0, MAX_ADDRESS) : "";
-  // Opening a mailbox that is already signed in shows it, as a mail app does.
-  const current = sessionOf(req);
-  if (current !== undefined && current === normalAddress(address)) return void res.redirect(303, "./");
+  // Always the form, even for a mailbox already signed in: a lesson's mailbox step opens this page and its next step
+  // types the password, so a second run without a Reset must find the field (the inbox is at `./`).
   res.type("html").send(loginPage(presenterOrigin, address));
 });
 

@@ -141,3 +141,40 @@ test("every victim step of every lesson types into a field its page has at that 
   for (const v of variants) problems.push(...(await walk(v)));
   assert.deepEqual(problems, []);
 });
+
+// A mailbox step and the password step after it, twice in one browser without a Reset: the second
+// victim-mail step must open the sign-in form again (not the inbox it is already signed in to), or its
+// password step has no field to type into.
+test("each lesson's mailbox steps run twice in a row without a Reset", { timeout: 300_000 }, async () => {
+  const variants = (await loadCatalog(CONTENT, VARS)).flatMap((c) => c.variants).filter((v) => v.guide.some((s) => s.where === "victim-mail"));
+  assert.ok(variants.length >= 3);
+  const problems: string[] = [];
+  for (const v of variants) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    try {
+      for (const [i, mail] of v.guide.entries()) {
+        const password = v.guide[i + 1];
+        if (mail.where !== "victim-mail" || password?.where !== "victim") continue;
+        for (const round of [1, 2]) {
+          const at = `${v.meta.id} step ${mail.n}, round ${round}`;
+          await navigates(page, () => page.goto(`${ORIGINS.presenter}/v/${v.meta.id}?step=2&mode=${mail.mode}`));
+          const button = page.locator("article[data-deck] figure.cmd").nth(mail.figure).locator("button[data-open-victim]");
+          await navigates(page, () => button.click()).catch(() => problems.push(`${at}: the mailbox didn't load`));
+          const typed = await fillWhenReady(page, password.field!, password.text);
+          if (typed !== "filled") {
+            problems.push(`${at}: ${password.field} answered ${typed}`);
+            continue;
+          }
+          // Sign in, as the step's submit does, so the next round finds the mailbox signed in.
+          let submitted = "";
+          await navigates(page, async () => (submitted = await fill(page, password.field!, password.text, password.submit ?? "default"))).catch(() => undefined);
+          if (submitted !== "filled") problems.push(`${at}: the sign-in answered ${submitted}`);
+        }
+      }
+    } finally {
+      await context.close();
+    }
+  }
+  assert.deepEqual(problems, []);
+});

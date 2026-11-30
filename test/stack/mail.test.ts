@@ -118,15 +118,19 @@ test("the sign-in and sign-out refuse a foreign Origin, and take the mail's own 
   await inAttacker([`rm -f ${jar} ${jar}-x`]);
 });
 
-test("the sign-in page for the signed-in mailbox goes straight to the inbox", async () => {
+test("a mailbox's sign-in page shows its form even when that mailbox is signed in, so the guide's mailbox steps run twice without a Reset", async () => {
   const jar = `/tmp/mail-${randomUUID()}.jar`;
-  const set = await curl(`-c ${jar} -D - -o /dev/null --data-urlencode address=${ANNA} --data-urlencode secret=${ANNA_SECRET} ${MAIL}/login`);
-  assert.match(set, /set-cookie: nordvik_mail_session=[^;]+; Path=\/; HttpOnly; SameSite=Lax\r?$/im, set);
-  const same = await curl(`-b ${jar} -o /dev/null -w '%{http_code} %{redirect_url}' '${MAIL}/login?address=${ANNA}'`);
-  assert.match(same, /^303 http:\/\/10\.68\.0\.15:8025\/$/, same);
-  // The address as a link encodes it: the same mailbox.
-  const encoded = await curl(`-b ${jar} -o /dev/null -w '%{http_code}' '${MAIL}/login?address=${encodeURIComponent(ANNA)}'`);
-  assert.equal(encoded, "303");
+  // The guide's victim-mail step opens login?address=<mailbox>, and its next step types the password. Twice in a row:
+  for (const round of [1, 2]) {
+    const form = await curl(`-b ${jar} -w '\n%{http_code}' '${MAIL}/login?address=${encodeURIComponent(ANNA)}'`);
+    assert.match(form, /\n200$/, `round ${round}: ${form.slice(-200)}`);
+    assert.match(form, new RegExp(`name="address" value="${ANNA.replaceAll(".", "\\.")}"`), `round ${round}`);
+    assert.match(form, /name="secret"/, `round ${round}: the password field is there to type into`);
+    const set = await curl(`-b ${jar} -c ${jar} -D - -o /dev/null --data-urlencode address=${ANNA} --data-urlencode secret=${ANNA_SECRET} ${MAIL}/login`);
+    assert.match(set, /^HTTP\/1\.1 303/m, `round ${round}`);
+    assert.match(set, /set-cookie: nordvik_mail_session=[^;]+; Path=\/; HttpOnly; SameSite=Lax\r?$/im, set);
+    assert.equal(await curl(`-b ${jar} -o /dev/null -w '%{http_code}' ${MAIL}/`), "200", `round ${round}: the inbox`);
+  }
   // Another mailbox's address: its sign-in page, with that address filled in.
   const other = await curl(`-b ${jar} -w '\n%{http_code}' '${MAIL}/login?address=${ERIK}'`);
   assert.match(other, /\n200$/, other.slice(-200));

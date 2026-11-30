@@ -18,3 +18,5 @@ h1 { margin: 0 0 .3rem; font-size: 1.25rem; color: var(--sale); }
 .thanks { margin: .5rem 0 0; padding: .3rem .7rem; border-radius: .4rem; background: var(--soft); }
 .thanks[hidden] { display: none; }
 img[width="1"] { position: absolute; }
+/* Projector mode at 1280 × 800: the Victim pane is about 220 px tall, so the decoy steps down a size to fit it. */
+@media (max-height: 240px) { body { font-size: 13px; } .top, main { padding-top: .5rem; padding-bottom: .5rem; } }

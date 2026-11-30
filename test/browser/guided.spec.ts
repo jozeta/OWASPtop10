@@ -1522,7 +1522,8 @@ interface Proof {
 const WALKS: { category: string; lesson: string; steps: Proof[] }[] = [
   { category: "A01", lesson: "path-traversal", steps: [{ address: /doc=travel-policy\.txt$/ }, { frame: /root:x:0:0/ }, { terminal: true, output: /root:x:0:0:root/ }] },
   { category: "A03", lesson: "sqli-auth-bypass", steps: [{}, { frame: /Welcome back, admin/, address: /\/admin$/ }, { terminal: true }, { terminal: true }] },
-  { category: "A07", lesson: "session-fixation", steps: [{ address: /\/sso\/login/ }, {}, { frame: /henrik\.dahl/ }, { resetFirst: true }, { terminal: true }] },
+  // The attacker's page plants the id, the bot signs Henrik in, the attacker's browser opens the directory as him.
+  { category: "A07", lesson: "session-fixation", steps: [{ address: /\/sso\/login/ }, {}, { frame: /Signed in as henrik\.dahl/ }] },
   { category: "A10", lesson: "ssrf-gopher-redis", steps: [{}, {}, { terminal: true, output: /_GET%20ops%3Adeploy-token%0D%0A/ }, { frame: /DEMO-DEPLOY-TOKEN-NOT-REAL/ }, { terminal: true }, { frame: /\+OK/ }, { frame: /Nordvik has a new bank account/, address: /\/login$/ }] },
 ];
 

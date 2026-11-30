@@ -8,6 +8,10 @@
 * { box-sizing: border-box; }
 html { color-scheme: light; scrollbar-width: none; font-size: clamp(11px, min(5vh, 2.2vw), 18px); }
 html::-webkit-scrollbar { display: none; }
+/* Projector mode at 1280 × 800 leaves the Victim pane about 700 × 220 px, where 5vh is the 11 px floor and a
+   sign-in page with its message runs a few pixels over. In a frame that short (and only there) the base size
+   follows the height a little further down, to 10 px at 220 px, so every page still fits. */
+@media (max-height: 240px) { html { font-size: clamp(10px, calc(5vh - 1px), 11px); } }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
 a { color: var(--accent); }
 h1 { font-size: 1.2rem; margin: 0 0 .35rem; }

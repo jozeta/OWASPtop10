@@ -135,7 +135,8 @@ const EXIT: Record<number, string> = {
 };
 
 /** The names the worker's environment declares: the image's own ENV and the compose file's. An allowlist, so a new variable never reaches curl by accident. */
-export const CURL_ENV_NAMES: readonly string[] = ["HOSTNAME", "HOME", "NODE_ENV", "NODE_VERSION", "YARN_VERSION", "FETCHER_LISTEN", "FETCHER_CLIENTS", "LEDGERLY_API_KEY", "CACHE_URL"];
+// In this order in /proc/self/environ: the key first after PATH, where the file-read lesson's short pane shows it.
+export const CURL_ENV_NAMES: readonly string[] = ["LEDGERLY_API_KEY", "HOSTNAME", "HOME", "NODE_ENV", "NODE_VERSION", "YARN_VERSION", "FETCHER_LISTEN", "FETCHER_CLIENTS", "CACHE_URL"];
 
 /**
  * The environment curl runs in: PATH and the worker's declared variables (CURL_ENV_NAMES), nothing

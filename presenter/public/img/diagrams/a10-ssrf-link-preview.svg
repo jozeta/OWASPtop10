@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 680" role="img" aria-labelledby="t">
 <title id="t">The A10 network: the link preview goes from the portal through the fetch worker to Nordvik Ops on backend.</title>
 <defs>
-<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa5b1"/></marker>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7b8794"/></marker>
 <marker id="arrow-hot" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b4361c"/></marker>
 </defs>
 <rect class="card" width="560" height="680" fill="#ffffff"/>
@@ -68,9 +68,9 @@
 <text x="310" y="583" font-family="system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="18" font-weight="600" fill="#1f2933">Attacker</text>
 <text x="310" y="605" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" fill="#1f2933">198.51.100.20:8000</text>
 </g>
-<polyline points="40,153 24,153 24,516 50,516" fill="none" stroke-linejoin="round" stroke="#9aa5b1" stroke-width="2" marker-end="url(#arrow)"/>
-<polyline points="520,153 536,153 536,516 510,516" fill="none" stroke-linejoin="round" stroke="#9aa5b1" stroke-width="2" marker-end="url(#arrow)"/>
-<polyline points="520,153 536,153 536,586 510,586" fill="none" stroke-linejoin="round" stroke="#9aa5b1" stroke-width="2" marker-end="url(#arrow)"/>
+<polyline points="40,153 24,153 24,516 50,516" fill="none" stroke-linejoin="round" stroke="#7b8794" stroke-width="2" marker-end="url(#arrow)"/>
+<polyline points="520,153 536,153 536,516 510,516" fill="none" stroke-linejoin="round" stroke="#7b8794" stroke-width="2" marker-end="url(#arrow)"/>
+<polyline points="520,153 536,153 536,586 510,586" fill="none" stroke-linejoin="round" stroke="#7b8794" stroke-width="2" marker-end="url(#arrow)"/>
 <polyline points="216,46 262,46" fill="none" stroke-linejoin="round" stroke="#b4361c" stroke-width="5" marker-end="url(#arrow-hot)" data-path="true"/>
 <polyline points="392,76 392,98" fill="none" stroke-linejoin="round" stroke="#b4361c" stroke-width="5" marker-end="url(#arrow-hot)" data-path="true"/>
 <polyline points="280,206 280,228" fill="none" stroke-linejoin="round" stroke="#b4361c" stroke-width="5" marker-end="url(#arrow-hot)" data-path="true"/>

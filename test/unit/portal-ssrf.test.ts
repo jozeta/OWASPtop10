@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createTcp } from "node:net";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
@@ -89,6 +90,22 @@ test("control characters and bidi overrides become a middle dot; a pre keeps its
   assert.match(hook, /a·b·c·d·e·f·g\nh/);
   // eslint-disable-next-line no-control-regex -- the point is that none is left
   assert.doesNotMatch(hook, /[\u0000\u001b\u0085‮⁦\r]/);
+});
+
+test("the logo page's text box is the tall one and reads a NUL as a line break; other control characters stay dots", () => {
+  const environ = "PATH=/usr/bin\u0000LEDGERLY_API_KEY=k\u0000A=\u001bx\u0000";
+  const logo = logoPage(NAV, { result: { kind: "logo", notImage: { contentType: "application/octet-stream", bytes: environ.length, text: environ }, trace: [] }, hasLogo: false });
+  assert.match(logo, /<pre class="body tall">PATH=\/usr\/bin\nLEDGERLY_API_KEY=k\nA=·x\n<\/pre>/);
+  // eslint-disable-next-line no-control-regex -- the point is that none is left
+  assert.doesNotMatch(logo, /[\u0000\u001b]/);
+  // The webhook's box keeps the plain rule: a NUL there is a dot.
+  const hook = webhookPage(NAV, { result: { kind: "webhook", delivered: { status: 200, ms: 1, body: environ }, trace: [] } });
+  assert.match(hook, /<pre class="body">PATH=\/usr\/bin·LEDGERLY_API_KEY=k·A=·x·<\/pre>/);
+});
+
+test("the logo page's tall box holds twelve lines before it scrolls, or what the frame has left", () => {
+  const css = readFileSync(new URL("../../targets/portal/src/public/nordvik.css", import.meta.url), "utf8");
+  assert.match(css, /pre\.body\.tall \{ line-height: 1\.25; max-height: min\(calc\(12 \* 1\.25em \+ \.6rem\), calc\(100vh - 13rem\)\); \}/);
 });
 
 test("a refusal shows the message, leaves the form empty and carries no hidden field", () => {

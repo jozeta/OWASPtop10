@@ -133,6 +133,9 @@ body:has(.service-notice) .bar { min-height: 2.6rem; }
 img.logo { max-height: 3.2rem; max-width: 12rem; border: 1px solid var(--line); border-radius: .4rem; padding: .2rem; }
 pre.body { margin: .3rem 0 0; padding: .3rem .6rem; max-height: 7rem; overflow: auto; background: var(--soft); border-radius: .4rem; font-size: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .alert pre.body { background: #fff; }
+/* The logo page's text box: twelve lines before it scrolls (a credentials document, an environment), or what
+   the frame has left below the form (13rem from the top), so the page itself never scrolls in a short pane. */
+pre.body.tall { line-height: 1.25; max-height: min(calc(12 * 1.25em + .6rem), calc(100vh - 13rem)); }
 
 /* ---- tables: one line per row, long text cut with an ellipsis (the full value is in title) ------ */
 table { width: 100%; border-collapse: collapse; font-size: .85rem; }

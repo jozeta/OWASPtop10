@@ -2,7 +2,9 @@
 // invoice import. Ordinary, safe code: everything the worker sent (titles, snippets, bodies, errors)
 // is untrusted text, so it goes through the auto-escaping `html` tag, control characters become a
 // middle dot, and nothing is put in an attribute but the escaped, quoted form values. A refusal shows
-// its message over an empty form (nothing typed is echoed) and never carries a token.
+// its message over an empty form (nothing typed is echoed) and never carries a token. The logo page's
+// text box is taller (twelve lines) and reads a NUL as a line break, so a NUL-separated file such as
+// /proc/self/environ reads as a list; every other control character is still a middle dot.
 import { SHOWN_TEXT, clip } from "./client.ts";
 import type { FetchResult } from "../../../fetcher/src/types.ts";
 import { QUIET, html, multiLine, oneLine, portal } from "../views.ts";
@@ -14,6 +16,7 @@ const at = (nav: PortalNav, path: string) => `${nav.base}/${path}`;
 const refusal = (r: FetchResult & { kind: "refused" }) => html`<p class="alert" role="alert">${oneLine(r.message)}</p>`;
 const unexpected = html`<p class="alert" role="alert">The link service sent an unexpected answer.</p>`;
 const pre = (body: string | undefined): Safe => (body ? html`<pre class="body">${multiLine(clip(body, SHOWN_TEXT))}</pre>` : html``);
+const logoPre = (body: string | undefined): Safe => (body ? html`<pre class="body tall">${multiLine(clip(body, SHOWN_TEXT).replaceAll("\u0000", "\n"))}</pre>` : html``);
 
 /** The echo of a field's value: only when the answer was not a refusal, so a refusal leaves the form empty. */
 const echo = (result: Result, value: string | undefined): string => (result?.kind === "refused" ? "" : (value ?? ""));
@@ -51,7 +54,7 @@ export function logoPage(nav: PortalNav, s: { result?: Result; hasLogo: boolean;
         : r.kind === "logo" && r.image
           ? html`<p class="notice" role="status">Logo saved.</p>`
           : r.kind === "logo" && r.notImage
-            ? html`<div class="alert" role="alert">That link is not an image (${oneLine(r.notImage.contentType)}, ${r.notImage.bytes} bytes).${pre(r.notImage.text)}</div>`
+            ? html`<div class="alert" role="alert">That link is not an image (${oneLine(r.notImage.contentType)}, ${r.notImage.bytes} bytes).${logoPre(r.notImage.text)}</div>`
             : unexpected;
   return portal(
     "Company logo",

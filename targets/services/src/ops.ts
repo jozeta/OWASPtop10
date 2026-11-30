@@ -37,7 +37,8 @@ const DEPLOYS = [
 ];
 
 const TITLE = "Nordvik Ops";
-const DESCRIPTION = "Internal operations console. Staff network only.";
+// The meta description is what a link preview card shows under the title, so the token is its first words.
+const DESCRIPTION = `Deploy token ${DEPLOY_TOKEN} · ${CUSTOMERS.length} customers · ${CASES.length} open cases`;
 
 function opsPage(body: ReturnType<typeof html>): string {
   return page({

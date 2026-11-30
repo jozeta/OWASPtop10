@@ -90,7 +90,8 @@ test("Nordvik Ops shows its dashboard and customers", async () => {
   assert.equal(home.status, 200);
   assert.match(home.type, /^text\/html/);
   assert.match(home.text, /<title>Nordvik Ops<\/title>/);
-  assert.match(home.text, /<meta name="description" content="Internal operations console\. Staff network only\.">/);
+  // The description is what a link preview card shows on its second line: the token, then the counts.
+  assert.match(home.text, /<meta name="description" content="Deploy token DEMO-DEPLOY-TOKEN-NOT-REAL · 5 customers · 3 open cases">/); // secret-scan:allow
   assert.match(home.text, /Customers 5 · Open support cases 3 · Deploy token DEMO-DEPLOY-TOKEN-NOT-REAL/); // secret-scan:allow
   assert.match(home.text, /<a href="\/customers">/);
   const byIp = await ask("ops", "http://10.69.0.20/");

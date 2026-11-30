@@ -29,7 +29,7 @@ const C = {
   card: "#ffffff",
   ink: "#1f2933",
   muted: "#52606d",
-  line: "#9aa5b1",
+  line: "#7b8794",
   box: "#f5f7fa",
   boxLine: "#7b8794",
   chip: "#ffffff",
@@ -90,8 +90,8 @@ const LESSONS: Record<(typeof A10_DIAGRAMS)[number], Lesson> = {
     routes: CHAIN, // the worker fetches from itself: its own status page lights up
   },
   "ssrf-redirect": {
-    title: "The A10 network: the link preview asks Fjallgear on internet, which answers 302, and the fetch worker follows it to the metadata service on imds.",
-    caption: "Fjallgear answers 302 → the metadata service",
+    title: "The A10 network: first the link preview asks Fjallgear on internet, which answers 302; then the fetch worker follows it to the metadata service on imds.",
+    caption: "1 Fjallgear answers 302 → 2 the metadata service",
     hot: ["partner", "metadata"],
     routes: [...CHAIN, "internet-partner", "imds-metadata"],
   },
@@ -234,6 +234,14 @@ export function diagram(variant: string): string {
     // Fjallgear's answer, beside the internet frame's name: the worker follows it to the metadata service.
     out.push(`<rect x="${L.x + L.w - 68}" y="${L.bottom.y + 12}" width="56" height="26" rx="4" fill="${C.accent}"/>`);
     out.push(`<text x="${L.x + L.w - 40}" y="${L.bottom.y + 31}" font-family="${MONO}" font-size="${FS_MONO}" font-weight="600" text-anchor="middle" fill="#ffffff">302</text>`);
+    // The two hops in order, on the margins they run down: 1 to Fjallgear (right), 2 to the metadata service (left).
+    const midY = Math.round((L.worker.y + 53 + L.bottom.y + 98) / 2);
+    for (const [n, r, x] of [[1, "internet-partner", 536], [2, "imds-metadata", 24]] as const) {
+      out.push(`<g data-step="${n}" data-route="${r}">`);
+      out.push(`<circle cx="${x}" cy="${midY}" r="13" fill="${C.accent}" stroke="${C.card}" stroke-width="2"/>`);
+      out.push(`<text x="${x}" y="${midY + 6}" font-family="${SANS}" font-size="${FS_MONO}" font-weight="700" text-anchor="middle" fill="#ffffff">${n}</text>`);
+      out.push(`</g>`);
+    }
   }
   out.push(`<line x1="${L.x}" y1="${H - 26}" x2="${L.x + 30}" y2="${H - 26}" stroke="${C.accent}" stroke-width="5"/>`);
   out.push(`<text x="${L.x + 42}" y="${H - 20}" font-family="${SANS}" font-size="${FS}" font-weight="600" fill="${C.accent}">${esc(lesson.caption)}</text>`);

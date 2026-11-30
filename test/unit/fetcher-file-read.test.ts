@@ -74,6 +74,11 @@ test("curlEnv: the child gets the worker's own environment, without proxy, curl 
   assert.deepEqual(curlEnv(declared), { PATH: "/usr/local/bin:/usr/bin:/bin", ...declared });
 });
 
+test("curlEnv: the Ledgerly key comes right after PATH, so the file-read lesson's short Victim pane shows it unscrolled", () => {
+  const env = curlEnv({ CACHE_URL: "redis://c", HOSTNAME: "h", LEDGERLY_API_KEY: "DEMO-LEDGERLY-API-KEY-NOT-REAL", PATH: "/p" }); // secret-scan:allow
+  assert.deepEqual(Object.keys(env), ["PATH", "LEDGERLY_API_KEY", "HOSTNAME", "CACHE_URL"]);
+});
+
 test("fixed: file: and FILE: are refused by the scheme check before any resolution or connection", async () => {
   for (const url of ["file:///etc/passwd", "FILE:///etc/passwd", "file:///proc/self/environ#.png", "file://localhost/etc/passwd"]) {
     const calls: string[] = [];

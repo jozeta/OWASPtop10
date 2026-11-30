@@ -40,6 +40,7 @@ const FORBIDDEN: [RegExp, string][] = [
   [/\bon[a-z]+\s*=/i, "an on…= handler"],
   [/href\s*=\s*["']\s*(?!#)/i, "an href that isn't a local #fragment"],
   [/javascript:/i, "javascript:"],
+  [/data:/i, "a data: URL"],
   [/https?:\/\/(?!www\.w3\.org\/2000\/svg")/i, "an external URL"],
   [/@import/i, "@import"],
   [/url\(\s*(?!#)/i, "url() other than url(#…)"],
@@ -62,6 +63,7 @@ test("the checks themselves catch each forbidden pattern", () => {
     '<a href="http://x">',
     '<a xlink:href="http://x">',
     '<a href="javascript:x">',
+    '<path d="M0" src="data:text/html,x"/>',
     "<style>@import 'x';</style>",
     '<rect fill="url(http://x)"/>',
     "<foreignObject/>",
@@ -98,6 +100,21 @@ test("each lesson's path ends where the lesson's attack ends", () => {
   }
   assert.match(diagram("ssrf-redirect"), />302</);
   assert.match(diagram("ssrf-port-scan"), /10\.69\.0\.21:6379/);
+});
+
+test("ssrf-redirect's two hops are numbered in order: 1 to Fjallgear, 2 to the metadata service", () => {
+  const svg = diagram("ssrf-redirect");
+  const steps = [...svg.matchAll(/<g data-step="(\d)" data-route="([a-z-]+)">/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(steps, [["1", "internet-partner"], ["2", "imds-metadata"]]);
+  assert.match(svg, /<g data-step="1"[^>]*>\n<circle [^>]*\/>\n<text [^>]*>1<\/text>\n<\/g>/);
+  assert.match(svg, />1 Fjallgear answers 302 → 2 the metadata service</);
+  for (const id of A10_DIAGRAMS) if (id !== "ssrf-redirect") assert.doesNotMatch(diagram(id), /data-step=/, id);
+});
+
+test("the routes that are not the lesson's path are drawn in the darker grey", () => {
+  const svg = diagram("ssrf-link-preview");
+  assert.match(svg, /<polyline [^>]*stroke="#7b8794" stroke-width="2" marker-end="url\(#arrow\)"/);
+  assert.doesNotMatch(svg, /#9aa5b1/);
 });
 
 test("the addresses are the stack's: docker-compose.yml names each one the diagrams draw", () => {

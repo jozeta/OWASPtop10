@@ -3,8 +3,9 @@
 
     jar-cookie.py <jar> [<name>]
 
-The name defaults to nordvik_portal_session. curl's #HttpOnly_ lines are read too. Exit 1 when the jar has no such
-cookie. Use it where a fence needs the value: -b "$(/opt/tools/jar-cookie.py ~/vulnerable.jar)".
+The name defaults to nordvik_portal_session. curl's #HttpOnly_ lines are read too. A jar shared by several lessons
+(portal-login.py keeps one cookie per domain, path and name) can hold the name on several paths: the last one, the
+most recently set, is printed (the lesson just signed in). Exit 1 when the jar has no such cookie. Use it where a fence needs the value: -b "$(/opt/tools/jar-cookie.py ~/vulnerable.jar)".
 """
 
 import re
@@ -26,6 +27,7 @@ def main(argv):
     except OSError as e:
         print("jar-cookie.py: cannot read %s: %s" % (jar, e.strerror), file=sys.stderr)
         sys.exit(1)
+    found = None
     for line in lines:
         if line.startswith("#HttpOnly_"):
             line = line[len("#HttpOnly_"):]
@@ -33,8 +35,10 @@ def main(argv):
             continue
         fields = line.split("\t")
         if len(fields) >= 7 and fields[5] == name:
-            print("%s=%s" % (name, fields[6].strip()))
-            return
+            found = fields[6].strip()
+    if found is not None:
+        print("%s=%s" % (name, found))
+        return
     print("jar-cookie.py: no %s cookie in %s" % (name, jar), file=sys.stderr)
     sys.exit(1)
 

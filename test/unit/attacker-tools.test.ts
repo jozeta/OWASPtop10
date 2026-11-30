@@ -450,6 +450,74 @@ test("jar-cookie.py prints the HttpOnly session cookie, a named one, and exits 1
   assert.notEqual(py("jar-cookie.py", [JAR, "bad name;"]).status, 0, "a cookie name is a token");
 });
 
+// The per-mode jar (~/<mode>.jar) is shared by every lesson's sign-in: like curl's, it keys a cookie by (domain, path,
+// name), so a second lesson's sign-in keeps the first one's session, and a request sends only the cookies whose path
+// is a prefix of its path. portal-login.py is imported (main() runs only as a script) in a python3 -I child.
+const LOGIN = tool("portal-login.py");
+function loginJar(steps: string): unknown {
+  const script = `
+import importlib.util, json, os, sys, tempfile
+spec = importlib.util.spec_from_file_location("portal_login", ${JSON.stringify(LOGIN)})
+pl = importlib.util.module_from_spec(spec); spec.loader.exec_module(pl)
+jar = os.path.join(tempfile.mkdtemp(), "naive.jar")
+${steps}
+`;
+  const r = spawnSync("python3", ["-I", "-c", script], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout.trim().split("\n").at(-1)!);
+}
+
+test("portal-login.py's jar keeps two lessons' sessions and sends each request only its own lesson's", { skip: !hasPython && "python3 missing" }, () => {
+  const out = loginJar(`
+c = pl.read_jar(jar)
+pl.apply_set_cookie(c, ["nordvik_portal_session=sess-a; Path=/v/idor-invoice-id/naive/; HttpOnly; SameSite=Lax"])
+pl.write_jar(jar, c)
+c = pl.read_jar(jar)
+pl.apply_set_cookie(c, ["nordvik_portal_session=sess-b; Path=/v/mass-assignment/naive/; HttpOnly; SameSite=Lax"])
+pl.write_jar(jar, c)
+c = pl.read_jar(jar)
+print(json.dumps({
+  "count": len(c),
+  "a": pl.cookie_header(c, "/v/idor-invoice-id/naive/login"),
+  "b": pl.cookie_header(c, "/v/mass-assignment/naive/invoices"),
+  "none": pl.cookie_header(c, "/v/idor-invoice-id/naivex/login"),
+  "names": pl.cookie_names(c, "/v/mass-assignment/naive/login"),
+}))`) as { count: number; a: string; b: string; none: string; names: string[] };
+  assert.equal(out.count, 2, "both lessons' sessions survive");
+  assert.equal(out.a, "nordvik_portal_session=sess-a");
+  assert.equal(out.b, "nordvik_portal_session=sess-b");
+  assert.equal(out.none, "", "a path prefix only at a / boundary");
+  assert.deepEqual(out.names, ["nordvik_portal_session"]);
+});
+
+test("portal-login.py's jar replaces and expires a cookie on its own path only", { skip: !hasPython && "python3 missing" }, () => {
+  const out = loginJar(`
+c = {}
+pl.apply_set_cookie(c, ["nordvik_portal_session=a1; Path=/v/a/naive/; HttpOnly", "nordvik_portal_session=b1; Path=/v/b/naive/; HttpOnly"])
+pl.apply_set_cookie(c, ["nordvik_portal_session=a2; Path=/v/a/naive/; HttpOnly"])
+pl.apply_set_cookie(c, ["nordvik_portal_session=; Path=/v/b/naive/; Max-Age=0"])
+pl.write_jar(jar, c)
+print(json.dumps({"a": pl.cookie_header(pl.read_jar(jar), "/v/a/naive/x"), "b": pl.cookie_header(pl.read_jar(jar), "/v/b/naive/x"), "text": open(jar).read()}))`) as { a: string; b: string; text: string };
+  assert.equal(out.a, "nordvik_portal_session=a2");
+  assert.equal(out.b, "");
+  assert.match(out.text, /^#HttpOnly_portal\tFALSE\t\/v\/a\/naive\/\tFALSE\t0\tnordvik_portal_session\ta2$/m, "still a curl jar");
+});
+
+test("jar-cookie.py reads a shared jar the same way: the most recently set cookie of that name", { skip: !hasPython && "python3 missing" }, () => {
+  const out = loginJar(`
+c = {}
+pl.apply_set_cookie(c, ["nordvik_portal_session=sess-a; Path=/v/a/naive/; HttpOnly"])
+pl.apply_set_cookie(c, ["nordvik_portal_session=sess-b; Path=/v/b/naive/; HttpOnly"])
+pl.write_jar(jar, c)
+c = pl.read_jar(jar)
+pl.apply_set_cookie(c, ["nordvik_portal_session=sess-a2; Path=/v/a/naive/; HttpOnly"])
+pl.write_jar(jar, c)
+print(json.dumps(jar))`) as string;
+  const r = py("jar-cookie.py", [out]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "nordvik_portal_session=sess-a2\n", "the lesson signed in last");
+});
+
 test("portal-login.py refuses a variant with a slash, an unknown mode and odd fields before any request", { skip: !hasPython && "python3 missing" }, () => {
   for (const target of ["a/b/vulnerable", "../x/vulnerable", "idor-invoice-id/other", "idor-invoice-id", "IDOR/vulnerable", "x/vulnerable/", ""]) {
     const r = py("portal-login.py", [target, "anna.berg", "secret"]);

@@ -4,6 +4,7 @@
 // for the confirmation (aria-expanded, aria-controls); Escape closes it wherever focus is.
 import { announce } from "./announce.ts";
 import { clearTrace } from "./trace-panel.ts";
+import { PAGE_ID } from "./page-id.ts";
 
 interface Parts {
   button: HTMLButtonElement;
@@ -65,7 +66,8 @@ async function post(): Promise<void> {
     const r = await fetch("/api/reset", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ scope: { kind: "variant", id: parts.variant } }),
+      // The page id: the server clears this tab's stills only.
+      body: JSON.stringify({ scope: { kind: "variant", id: parts.variant }, page: PAGE_ID }),
     });
     if (r.status === 409) {
       setStatus("busy", "Already resetting. It finishes in a moment.");

@@ -897,7 +897,8 @@ How to present with it:
   newest finished step returns to the live view. Back from the fix slide shows the attack's last step as it
   was. A step without a still (a page that has no lab script, such as
   a raw file a link opened, or one too big to keep) shows the live view, with no tag. The stills are kept in the
-  presenter's memory for the stage only: closing the stage or any Reset forgets them. A still is a picture of the
+  presenter's memory for the stage only: closing the stage or a Reset from that tab forgets them (another presenter tab
+  keeps its own). A still is a picture of the
   page, not the page: a text field shows what was typed, a password field only bullets, and images are empty
   boxes of their size. A terminal step ends when its command has ended, so its still shows the output (a command
   still running after 90 s ends the step as done with a note to press Ctrl+C in the terminal before the next

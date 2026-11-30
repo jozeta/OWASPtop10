@@ -1221,6 +1221,28 @@ test("the button says why when the guide can't open", async ({ page }) => {
   await expect(page.locator("[data-guide-start-status]")).toHaveText(/can't start: the page's commands don't match its steps/);
 });
 
+test("a Reset names its page's still id, so the server clears this tab's stills only", async ({ page }) => {
+  await projector(page);
+  await openGuide(page);
+  const stills: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/snapshot") && r.method() === "POST") stills.push((r.postDataJSON() as { page: string }).page);
+  });
+  await step(page); // a victim step: its still is posted under this page's id
+  await expect.poll(() => stills.length).toBeGreaterThan(0);
+  const resets: { page?: string }[] = [];
+  await page.route("**/api/reset", async (r) => {
+    resets.push(r.request().postDataJSON() as { page?: string });
+    await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ restarted: [] }) });
+  });
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("r");
+  await page.locator("[data-reset-yes]").click();
+  await expect(page.locator("[data-reset-status]")).toHaveText(/Reset done/);
+  expect(resets.map((b) => b.page)).toEqual([stills[0]]);
+  expect(new Set(stills).size, "one id per page load").toBe(1);
+});
+
 test("Reset and replay while a reset already runs says so and queues nothing", async ({ page }) => {
   await projector(page);
   await openGuide(page);

@@ -212,6 +212,16 @@ export class SnapshotStore {
     this.#byKey.clear();
   }
 
+  /** Drops one page load's stills (keys `<page>#...`); another tab's stay. */
+  clearPage(page: string): void {
+    for (const [key, id] of this.#byKey) {
+      if (key.startsWith(`${page}#`)) {
+        this.#byKey.delete(key);
+        this.#docs.delete(id);
+      }
+    }
+  }
+
   get size(): number {
     return this.#docs.size;
   }

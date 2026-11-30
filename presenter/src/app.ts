@@ -225,10 +225,14 @@ export function createPublicApp(deps: Deps): express.Express {
   });
 
   app.post("/api/reset", ...guarded, async (req, res) => {
-    const scope = parseScope((req.body as { scope?: unknown } | undefined)?.scope, deps);
+    const body = req.body as { scope?: unknown; page?: unknown } | undefined;
+    const scope = parseScope(body?.scope, deps);
     if (!scope) return void res.status(400).json({ error: "invalid scope" });
-    // Any Reset puts the targets back to their seed: what the stills show is gone, so they go too.
-    snapshots.clear();
+    const pageId = body?.page;
+    if (pageId !== undefined && (typeof pageId !== "string" || !SNAPSHOT_PAGE.test(pageId))) return void res.status(400).json({ error: "invalid page" });
+    // A Reset puts the targets back to their seed: what the resetting page's stills show is gone, so they go too.
+    // Another presenter tab keeps its own (it shows its stills until its own Reset).
+    if (pageId !== undefined) snapshots.clearPage(pageId);
     try {
       const result = await deps.reset(scope);
       // The restarted systems are back at their seed data, so their variants' old trace rows go too.

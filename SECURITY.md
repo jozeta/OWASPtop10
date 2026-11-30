@@ -114,7 +114,7 @@ Only the latest version on the `main` branch receives security fixes.
   nested, allowed attributes once each in order, text with only `&amp; &lt; &gt; &quot;`, style values with
   no `url(`, escape, comment or the like, UTF-8 size capped) and refuses anything else whole. Stills live
   in memory only, under a random 192-bit id, one per page load and step (the newest wins, so two presenter
-  tabs keep their own), at most 48, cleared by every Reset (whatever its outcome), never logged. `GET /api/snapshot/<id>` answers only a same-origin frame (`Sec-Fetch-Site:
+  tabs keep their own), at most 48, cleared by that page's own Reset (whatever its outcome; the Reset names the page's id, so another tab keeps its stills), never logged. `GET /api/snapshot/<id>` answers only a same-origin frame (`Sec-Fetch-Site:
   same-origin`, `Sec-Fetch-Dest: iframe`; anything else 403), with `Content-Security-Policy: sandbox;
   default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'`, `X-Content-Type-Options: nosniff`,
   `Cache-Control: no-store` and `Cross-Origin-Resource-Policy: same-origin`, into an `<iframe sandbox="">`

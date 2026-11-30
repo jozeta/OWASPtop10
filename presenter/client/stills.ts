@@ -15,6 +15,7 @@
 import { ANSI_CLASSES, parseAnsi } from "./ansi.ts";
 import type { StageView } from "./guide-plan.ts";
 import { frameOrigin } from "./victim-address.ts";
+import { PAGE_ID } from "./page-id.ts";
 
 type Still = { kind: "victim"; id: string; address: string } | { kind: "terminal"; text: string };
 
@@ -28,8 +29,6 @@ const stills = new Map<number, Still>();
 /** Changes on clearStills: a capture that started before it is not kept. */
 let generation = 0;
 let counter = 0;
-/** This page load's id for its stills on the server, so another presenter tab keeps its own. */
-const PAGE = `page-${crypto.randomUUID()}`;
 
 interface Parts {
   victimFrame: HTMLIFrameElement;
@@ -142,7 +141,7 @@ export async function captureStill(index: number, view: StageView): Promise<bool
   const address = document.querySelector<HTMLElement>("[data-victim-address]")?.textContent ?? "";
   const html = await askSnapshot();
   if (html === null || gen !== generation) return false;
-  const res = await fetch("/api/snapshot", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ page: PAGE, variant, step: index, html }) }).catch(() => null);
+  const res = await fetch("/api/snapshot", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ page: PAGE_ID, variant, step: index, html }) }).catch(() => null);
   const id = (await json(res))?.["id"];
   if (typeof id !== "string" || !ID.test(id) || gen !== generation) return false;
   stills.set(index, { kind: "victim", id, address });

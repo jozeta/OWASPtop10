@@ -304,11 +304,32 @@ test("a newer still for the same step replaces the older one", async () => {
   assert.equal((await fetch(`${pub.base}/api/snapshot/${b}`, { headers: SAME })).status, 200);
 });
 
-test("any Reset clears every still", async () => {
-  const id = await store();
-  const r = await post("/api/reset", { scope: { kind: "service", name: "shop" } });
+test("a Reset clears the resetting page's stills only: another tab keeps its own", async () => {
+  const OTHER = "page-fedcba9876543210";
+  const mine = await store();
+  const theirs = await store({ page: OTHER, variant: "sqli-auth-bypass", step: 0, html: valid() });
+  const r = await post("/api/reset", { scope: { kind: "service", name: "shop" }, page: PAGE });
   assert.equal(r.status, 200);
-  assert.equal((await fetch(`${pub.base}/api/snapshot/${id}`, { headers: SAME })).status, 404);
+  assert.equal((await fetch(`${pub.base}/api/snapshot/${mine}`, { headers: SAME })).status, 404, "the resetting page's still is gone");
+  assert.equal((await fetch(`${pub.base}/api/snapshot/${theirs}`, { headers: SAME })).status, 200, "the other tab's still stays");
+  // A Reset that names no page (a caller without stills) clears none.
+  assert.equal((await post("/api/reset", { scope: { kind: "service", name: "shop" } })).status, 200);
+  assert.equal((await fetch(`${pub.base}/api/snapshot/${theirs}`, { headers: SAME })).status, 200);
+  // A malformed page id is refused like a bad scope.
+  assert.equal((await post("/api/reset", { scope: { kind: "service", name: "shop" }, page: "../x" })).status, 400);
+});
+
+test("SnapshotStore.clearPage drops one page's stills and keeps the others", () => {
+  const s = new SnapshotStore();
+  const a = s.put("page-aaaaaaaaaaaaaaaa#v#0", "a");
+  const a2 = s.put("page-aaaaaaaaaaaaaaaa#v#1", "a2");
+  const b = s.put("page-bbbbbbbbbbbbbbbb#v#0", "b");
+  s.clearPage("page-aaaaaaaaaaaaaaaa");
+  assert.equal(s.get(a), undefined);
+  assert.equal(s.get(a2), undefined);
+  assert.equal(s.get(b), "b");
+  assert.equal(s.size, 1);
+  assert.equal(s.put("page-aaaaaaaaaaaaaaaa#v#0", "again").length, 32, "the page can store again");
 });
 
 test("the presenter's frame-src lists its own snapshot path and nothing else of its origin", async () => {

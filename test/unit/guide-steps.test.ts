@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CAPTION_MAX, FILL_MAX, copyFigure, shortCaption, splitNarration } from "../../presenter/src/content/guide.ts";
+import { CAPTION_MAX, FILL_MAX, WHY_MAX, copyFigure, shortCaption, splitNarration, whyFromProse } from "../../presenter/src/content/guide.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { ContentError, demoStep, parseVariant } from "../../presenter/src/content/parse.ts";
 import type { Variant } from "../../presenter/src/content/parse.ts";
@@ -120,36 +120,95 @@ test("captions are plain text: Markdown marks and inline code lose their syntax"
   assert.equal(v.guide[0]!.caption, "Open invoices/4 now, here.");
 });
 
-test("narration: the caption's first sentence is the title, the next ones are the why", () => {
+test("narration: the caption's first sentence is the title, the next ones are the lead", () => {
   assert.deepEqual(splitNarration("Sign in as Erik. The form sends the name as typed. Nothing is escaped. More.", null, "prose"), {
     title: "Sign in as Erik.",
-    why: "The form sends the name as typed. Nothing is escaped.",
+    lead: "The form sends the name as typed. Nothing is escaped.",
   });
   // A dot inside code doesn't end a sentence when a long caption is cut to its trailing sentences either.
   const code = `The page runs window.addEventListener in a handler ${"and more ".repeat(25)}there. Open the link:`;
   assert.equal(shortCaption(code), "Open the link:");
   // A dot inside a word or an address doesn't end a sentence.
-  assert.deepEqual(splitNarration("Open travel-policy.txt on 10.68.0.13. It is public.", null, "prose"), { title: "Open travel-policy.txt on 10.68.0.13.", why: "It is public." });
+  assert.deepEqual(splitNarration("Open travel-policy.txt on 10.68.0.13. It is public.", null, "prose"), { title: "Open travel-policy.txt on 10.68.0.13.", lead: "It is public." });
 });
 
-test("a front-matter caption keeps the prose as its why", () => {
-  assert.deepEqual(splitNarration("Steal the cookie", "First. Second. Third.", "front-matter"), { title: "Steal the cookie", why: "Second. Third." });
+test("a front-matter caption keeps the prose as its lead", () => {
+  assert.deepEqual(splitNarration("Steal the cookie", "First. Second. Third.", "front-matter"), { title: "Steal the cookie", lead: "Second. Third." });
 });
 
-test("no more text, no why", () => {
-  assert.equal(splitNarration("Open the travel policy:", null, "prose").why, "");
-  assert.equal(splitNarration("Steal the cookie", null, "front-matter").why, "");
-  assert.equal(splitNarration("Type this into the Victim pane.", null, "default").why, "");
+test("no more text, no lead", () => {
+  assert.equal(splitNarration("Open the travel policy:", null, "prose").lead, "");
+  assert.equal(splitNarration("Steal the cookie", null, "front-matter").lead, "");
+  assert.equal(splitNarration("Type this into the Victim pane.", null, "default").lead, "");
   const long = splitNarration(`${"word ".repeat(40)}end.`, null, "prose");
   assert.ok(long.title.length <= 120 && long.title.endsWith("…"));
 });
 
-test("every lesson's steps carry a title of at most 120 and a why of at most 240 characters", async () => {
+test("every lesson's steps carry a title of at most 120, a lead of at most 240 and a why of at most 300 characters", async () => {
   for (const v of (await loadCatalog(CONTENT_DIR, VARS)).flatMap((c) => c.variants)) {
     for (const s of v.guide) {
       assert.ok(s.title.length > 0 && s.title.length <= 120, `${v.meta.id} step ${s.n} title`);
-      assert.ok(s.why.length <= 240, `${v.meta.id} step ${s.n} why`);
+      assert.ok(s.lead.length <= 240, `${v.meta.id} step ${s.n} lead`);
+      assert.ok(s.why.length <= WHY_MAX, `${v.meta.id} step ${s.n} why`);
     }
+  }
+});
+
+test("guide-<n>-why: the step's why, as written (inline code kept in backticks)", () => {
+  const v = parseVariant(lesson(FOUR, F1 + "guide-1-why: The quote closes the `name` string.\nguide-4-why: Erik is signed in.\n"), "x.md");
+  assert.equal(v.guide[0]!.why, "The quote closes the `name` string.");
+  assert.equal(v.guide[3]!.why, "Erik is signed in.");
+});
+
+test("guide-<n>-why: empty, past the Demo, too long or malformed is a ContentError", () => {
+  refused(() => parseVariant(lesson(FOUR, F1 + "guide-1-why: \n"), "x.md"), /guide-1-why is empty/);
+  refused(() => parseVariant(lesson(FOUR, F1 + "guide-5-why: More.\n"), "x.md"), /guide-5 names a step the Demo doesn't have/);
+  refused(() => parseVariant(lesson(FOUR, F1 + `guide-1-why: ${"x".repeat(WHY_MAX + 1)}\n`), "x.md"), /guide-1-why is longer than 300 characters/);
+  assert.equal(parseVariant(lesson(FOUR, F1 + `guide-1-why: ${"x".repeat(WHY_MAX)}\n`), "x.md").guide[0]!.why.length, WHY_MAX);
+  refused(() => parseVariant(lesson(FOUR, F1 + "guide-1-whys: More.\n"), "x.md"), /unknown front matter key "guide-1-whys"/);
+  refused(() => parseVariant(lesson(FOUR, F1 + "guide-0-why: More.\n"), "x.md"), /guide steps count from 1/);
+});
+
+test("without guide-<n>-why: the first sentence or two of the paragraph right after the fence", () => {
+  const demo = [
+    "**1. Vulnerable.** Sign in:",
+    fence("victim", "admin' -- -"),
+    "The quote closes the `username` string. The `--` comments out the rest. A third sentence. Then sign in:",
+    fence("victim", "x"),
+    "Then open the back office:",
+    fence("victim-link", "admin"),
+    fence("victim-link", "orders"),
+    "**2. Naive fix.** This paragraph starts the next section.",
+    fence("victim-link", "admin"),
+  ].join("\n\n");
+  const v = parseVariant(lesson(demo, F1 + "guide-2-field: secret\n"), "x.md");
+  assert.deepEqual(v.guide.map((s) => s.why), [
+    "The quote closes the `username` string. The `--` comments out the rest.",
+    // The paragraph after it only leads in to the next fence.
+    "",
+    // A fence right after: nothing.
+    "",
+    // The next section's opening is not this step's why.
+    "",
+    "",
+  ]);
+});
+
+test("the fallback why: lead-ins stop it, and a long one is cut on a word to the bound", () => {
+  assert.equal(whyFromProse("`303 -> …/admin`: the shop redirects you. Now use the session to open it:"), "`303 -> …/admin`: the shop redirects you.");
+  assert.equal(whyFromProse("Open it:"), "");
+  const long = whyFromProse(`${"word ".repeat(80)}end.`);
+  assert.ok(long.length <= WHY_MAX && long.endsWith("…"), long);
+  // Two sentences that don't fit together: the first alone.
+  const a = `${"a".repeat(200)}.`;
+  assert.equal(whyFromProse(`${a} ${"b".repeat(200)}.`), a);
+});
+
+test("every A03 SQL injection lesson writes guide-<n>-why for every step", async () => {
+  const sqli = (await loadCatalog(CONTENT_DIR, VARS)).flatMap((c) => c.variants).filter((v) => v.meta.id.startsWith("sqli-"));
+  assert.ok(sqli.length >= 6);
+  for (const v of sqli) {
+    for (const s of v.guide) assert.ok(v.meta.guide?.[s.n]?.why !== undefined, `${v.meta.id} step ${s.n} has no guide-${s.n}-why`);
   }
 });
 

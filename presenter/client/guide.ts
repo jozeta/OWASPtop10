@@ -663,12 +663,13 @@ function readSteps(root: HTMLElement): StepData[] {
 
 // ---- the narration's fit: as large as the column allows -------------------------------------------
 
-const FIT_MIN = 0.6;
+const FIT_MIN = 0.5;
 const FIT_STEP = 0.05;
 
 /**
  * Sets --fit on the narration (the CSS multiplies its type by it): 1 when the slide fits, stepped down
- * until it does, at most to 0.6. Run when what the narration holds or its size changes (a
+ * until it does, at most to 0.5 (the narration's padding and the command's height cap shrink with it; the command
+ * and the why keep --fs-s). Run when what the narration holds or its size changes (a
  * ResizeObserver), and only then: changing --fit resizes the content too, and the key stops that loop.
  */
 function initFit(root: HTMLElement): void {

@@ -16,6 +16,12 @@ guide-2-submit: default
 guide-5-field: customer
 guide-6-field: secret
 guide-6-submit: default
+guide-1-why: The `'` closes the username string in the shop's SQL query, and `-- -` comments out the rest of the line, so the `AND password_hash = ...` check never runs.
+guide-2-why: The password no longer matters: the query has become `WHERE username = 'admin'`, it returns the admin's row, and the shop signs in whoever that row is.
+guide-3-why: The same login, sent as a plain HTTP request: `--data-urlencode` carries the payload, and `-c` keeps the session cookie the shop hands back after it signs us in as admin.
+guide-4-why: `-b` sends the stolen admin session back, so the back office opens with no browser and no password at all.
+guide-5-why: The naive fix blocks only `--`. MySQL also treats `#` as a comment to the end of the line, so the password check is cut off again.
+guide-6-why: Again the password is never compared: the query is `WHERE username = 'admin'` once more, and the blocklist saw nothing it knew.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-auth-bypass
 ---

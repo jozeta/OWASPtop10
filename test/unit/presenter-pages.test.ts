@@ -170,8 +170,10 @@ test("the Demo step carries the stage: one hidden item per fence, in order, with
   assert.match(body, /<div class="guide-pointer" data-guide-pointer aria-hidden="true" hidden><\/div>/);
   // The title and the why are escaped text; the whole caption stays for the live region.
   assert.match(body, /data-caption="&lt;b&gt;bold&lt;\/b&gt; &amp; co"/);
-  assert.match(body, /<p class="stage-kicker guide-perspective"><\/p><h3 class="guide-caption">&lt;b&gt;bold&lt;\/b&gt; &amp; co<\/h3><p class="guide-why">Log in as the admin without knowing the password\.<\/p>/);
-  assert.match(body, /<div class="guide-slot" data-guide-slot><\/div><p class="guide-state" data-guide-state><\/p>/);
+  assert.match(body, /<p class="stage-kicker guide-perspective"><\/p><h3 class="guide-caption">&lt;b&gt;bold&lt;\/b&gt; &amp; co<\/h3><p class="guide-lead">Log in as the admin without knowing the password\.<\/p>/);
+  // The why sits under the status line: escaped text, inline code as <code>; a step without one has none.
+  assert.match(body, /<div class="guide-slot" data-guide-slot><\/div><p class="guide-state" data-guide-state><\/p><p class="guide-why">The quote closes the &lt;i&gt;name&lt;\/i&gt; and <code>--<\/code> comments out the rest\.<\/p><\/li>/);
+  assert.match(body, /data-where="attacker-terminal"[^>]*hidden>.*?<p class="guide-state" data-guide-state><\/p><\/li>/);
   assert.ok(!/<script(?![^>]*\bsrc=)/.test(body), "no inline scripts");
   // The stage sits after the deck, before the Victim panel it lays over the card.
   assert.ok(body.indexOf("data-deck") < body.indexOf('id="guide"'));

@@ -28,6 +28,16 @@ guide-9-field: q
 guide-9-submit: default
 guide-10-field: q
 guide-10-submit: default
+guide-1-why: The `'` closes the search string in `LIKE '%...%'`, and `-- -` comments out the rest. `ORDER BY 3` only works if the query has at least three columns.
+guide-2-why: `ORDER BY 4` fails, so the query has exactly three columns: a UNION must select three too.
+guide-3-why: `UNION SELECT` appends our own row to the product list: the version and the database account appear in the page's own table, where a product name and description would be.
+guide-4-why: `information_schema.schemata` lists every database the shop's account can see, one row each.
+guide-5-why: `information_schema.tables`, filtered to `database()`, lists the tables of the shop's own database.
+guide-6-why: `information_schema.columns` lists the columns of `users` and their types, so we know what to select next.
+guide-7-why: Now the data itself: every username and its password hash, shown as products by the shop's own search page.
+guide-8-why: The same UNION from the attacker box: `grep` picks the username and hash cells out of the result table, and `sed` puts a space between them.
+guide-9-why: The naive fix deletes the words `union select` from the input, so what is left is a broken query: "Search is unavailable right now."
+guide-10-why: MySQL reads a comment `/**/` between two words as whitespace. The filter looks for `union select` with a space and misses it, and the database still runs the UNION.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-union-enumeration
 ---

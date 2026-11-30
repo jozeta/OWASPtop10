@@ -112,12 +112,17 @@ export interface VariantMeta {
   copy?: number;
 }
 
-/** `guide-<n>: caption`, `guide-<n>-field: name`, `guide-<n>-submit: default | name`. */
+/** `guide-<n>: caption`, `guide-<n>-field: name`, `guide-<n>-submit: default | name`, `guide-<n>-why: text`. */
 export interface GuideMeta {
   caption?: string;
   field?: string;
   submit?: string;
+  /** One or two sentences under the step's status line: why the step, and what its command or payload does. */
+  why?: string;
 }
+
+/** The longest guide-<n>-why, and the bound the fallback from the prose is cut to. */
+export const WHY_MAX = 300;
 
 export interface Variant {
   meta: VariantMeta;
@@ -126,7 +131,7 @@ export interface Variant {
   guide: GuideStep[];
 }
 
-const GUIDE_KEY = /^guide-(\d+)(?:-(field|submit))?$/;
+const GUIDE_KEY = /^guide-(\d+)(?:-(field|submit|why))?$/;
 
 /** Collects the guide keys; a malformed key, step 0, an empty value or a bad field name is a ContentError. */
 function guideMeta(data: Record<string, string>, file: string): Record<number, GuideMeta> | undefined {
@@ -134,7 +139,7 @@ function guideMeta(data: Record<string, string>, file: string): Record<number, G
   for (const [key, value] of Object.entries(data)) {
     if (!key.startsWith("guide")) continue;
     const m = GUIDE_KEY.exec(key);
-    if (!m) throw new ContentError(file, `unknown front matter key "${key}" (guide keys are guide-<n>, guide-<n>-field and guide-<n>-submit)`);
+    if (!m) throw new ContentError(file, `unknown front matter key "${key}" (guide keys are guide-<n>, guide-<n>-field, guide-<n>-submit and guide-<n>-why)`);
     const n = Number(m[1]);
     if (!Number.isSafeInteger(n) || n < 1 || m[1]!.startsWith("0")) throw new ContentError(file, `${key}: guide steps count from 1`);
     if (value === "") throw new ContentError(file, `${key} is empty`);
@@ -145,6 +150,9 @@ function guideMeta(data: Record<string, string>, file: string): Record<number, G
     } else if (m[2] === "submit") {
       if (value !== "default" && !FIELD_NAME.test(value)) throw new ContentError(file, `${key}: "${value}" is not "default" or a button name`);
       entry.submit = value;
+    } else if (m[2] === "why") {
+      if (value.length > WHY_MAX) throw new ContentError(file, `${key} is longer than ${WHY_MAX} characters`);
+      entry.why = value;
     } else {
       entry.caption = value;
     }

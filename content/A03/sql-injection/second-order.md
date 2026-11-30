@@ -22,6 +22,19 @@ guide-11-field: customer
 guide-12-field: address
 guide-13-field: secret
 guide-13-submit: default
+guide-1-why: The sign-up stores this name exactly as typed (that query is safe). The harm comes later, when another query reads the stored name back and pastes it into its SQL.
+guide-2-why: Any address will do: the address isn't what the attack needs.
+guide-3-why: Signing up stores the account and signs you in as `admin' -- -`. Change password will then build `WHERE username = 'admin' -- -'`, which matches the admin.
+guide-4-why: A second hostile name from the attacker box, `admin' -- -2`: the `2` sits inside the comment, so it changes nothing. `-c` keeps the new account's session.
+guide-5-why: Change password reads our stored name back into `UPDATE ... WHERE username = '...'`, so the comment cuts the query to `WHERE username = 'admin'`: the admin's password changes, not ours.
+guide-6-why: The admin now has the password we chose, so a normal sign-in as `admin` works. `-c` keeps the admin's session.
+guide-7-why: `-b` sends the admin session back: the back office opens.
+guide-8-why: The naive fix refuses `--`, `#` and `/*` at sign-up. This name needs no comment: in the UPDATE it becomes `WHERE username = 'admin' OR 'a'='b'`, and the false `OR` leaves only the admin's row.
+guide-9-why: Any address again: only the stored name matters.
+guide-10-why: Sign up, then change the password: the UPDATE again matches the admin, because the stored name finishes the query by itself.
+guide-11-why: Fixed stores this hostile name as well. Its change-password query uses the account's id as a bound parameter, `WHERE id = ?`, so the stored name never becomes SQL.
+guide-12-why: Any address: nothing about the sign-up changes in Fixed.
+guide-13-why: Sign up, then change the password: in Fixed the UPDATE matches your own account's id, so signing in as `admin` with `taken-over-fixed` fails.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-second-order
 ---

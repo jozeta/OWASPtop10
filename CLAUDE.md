@@ -217,8 +217,12 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   (`SHARED` in `guide-steps.test.ts`), or the attacker's pages; `test/stack/guide-fields.test.ts` then
   checks every victim step against the real page at that moment of the walk), `guide-<n>-submit: default | <button name>` (optional: press
   the form's button after typing), `guide-<n>: <one line>` (optional caption; otherwise the paragraph
-  before the fence, or a default); and `copy: <n>` (optional: the Demo's payload fence, a `victim` one,
-  that C copies; default the first `victim` fence). A key on a step that isn't `victim`, an *n* past the Demo, `guide-0`,
+  before the fence, or a default), `guide-<n>-why: <text>` (optional, any kind of step, at most 300 characters (`WHY_MAX`
+  in `parse.ts`): one or two sentences on why the step and what its command or payload does, shown in muted serif at
+  `--fs-s` under the stage's status line, `backticks` as `<code>`; without it the first sentence or two of the paragraph
+  right after the fence, stopping before a lead-in ending in `:` and never the next section's opening, cut to the same
+  bound, else nothing; the A03 SQL injection lessons write one for every step, the reference for the others); and `copy: <n>` (optional: the Demo's payload fence, a `victim` one,
+  that C copies; default the first `victim` fence). A `field` or `submit` key on a step that isn't `victim`, a `why` over 300 characters, an *n* past the Demo, `guide-0`,
   an empty value or a malformed `guide…` key is a ContentError; a `victim` fence is at most 4096
   characters. Write a sign-in or a navigation as its own fences where a walk needs it (each mode has its
   own sessions, so a section in another mode that types into a signed-in page starts with a sign-in) and exactly

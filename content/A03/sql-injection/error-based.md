@@ -16,6 +16,11 @@ guide-2-field: order
 guide-2-submit: default
 guide-5-field: order
 guide-5-submit: default
+guide-1-why: The order number is pasted into the query unquoted. `extractvalue` fails on `~` as an XPath, and MySQL's error message quotes that text, now carrying `version()`; the page prints the error as it is.
+guide-2-why: The same trick with a subquery: the error now carries the admin's username and password hash, joined with `concat`. MySQL shows at most 32 characters of it.
+guide-3-why: The same request from the attacker box: `grep` pulls the database's error out of the page, and `sed` turns the HTML-escaped quote back into `'`.
+guide-4-why: `substring(password_hash, 26)` asks for the hash from character 26 on, so the part the first error cut off fits inside the 32 characters MySQL shows.
+guide-5-why: The naive fix blocks the word `extractvalue`. `updatexml` fails on an invalid XPath the same way and quotes it in the error, so the same hash comes out.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-error-based
 ---

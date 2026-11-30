@@ -748,8 +748,11 @@ What a slide shows:
 
 - **The narration** (left): a small caps label saying who acts (`Victim · the browser`, `Victim ·
   automatic` for a victim-bot run, `Attacker · terminal`, `Attacker · web page`), the step's title, a
-  sentence or two of why, and the command or text as a read-only code block. There are no Copy, Send,
-  Open or Run buttons: the stage does the action.
+  sentence or two of lead-in, the command or text as a read-only code block, the step's status
+  (*Running…*, *Done*) and, under it in grey, **why**: what this step is for and what its command or
+  payload does (for `admin' -- -`: the quote closes the username in the shop's SQL query and `-- -`
+  comments out the password check). There are no Copy, Send, Open or Run buttons: the stage does the
+  action.
 - **One live view** (right): the Victim pane (a white browser window with its address bar) **or** the
   attacker terminal, never both. A change of view is a short slide (300 ms, instant under reduced
   motion). A lesson whose Demo has no terminal step never shows the terminal at all.
@@ -887,7 +890,10 @@ One Docker Compose stack:
   `severity` (1 to 5) and a one-line `severity_reason` are required. The guided presentation reads
   `guide-<n>-field: <name>` (required for every `victim` fence: the form control it types into, *n*
   counting the Demo's command fences from 1), `guide-<n>-submit: default` or a button's name (press
-  the form's button after typing) and an optional one-line caption `guide-<n>:`. `copy: <n>` names the
+  the form's button after typing), an optional one-line caption `guide-<n>:` and an optional
+  `guide-<n>-why:` (one or two sentences, at most 300 characters, on why the step and what its
+  command or payload does; without it the stage takes the first sentence or two of the paragraph right
+  after the fence). `copy: <n>` names the
   Demo's payload, the `victim` fence that `C` copies (default: the first `victim` fence); set it when
   the Demo signs in before it types the attack.
   Commands sit in fenced blocks (indented by up to three spaces, as in Markdown) whose info string

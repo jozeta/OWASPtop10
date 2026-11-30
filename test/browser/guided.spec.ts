@@ -1342,6 +1342,54 @@ test(`Reset and replay to here (${via}): sqli-auth-bypass types and submits the 
 });
 }
 
+test("the why sits under the status line: muted, the status line's size, the headline's serif, code as code", async ({ page }) => {
+  test.setTimeout(90_000);
+  await openStage(page, "/v/sqli-auth-bypass?step=2");
+  await step(page);
+  const shown = page.locator("li[data-guide-step]:not([hidden])");
+  await expect(stateOf(page)).toHaveText("Done");
+  const why = shown.locator(".guide-why");
+  await expect(why).toBeVisible();
+  await expect(why).toContainText("comments out the rest of the line");
+  await expect(why.locator("code").first()).toHaveText("'");
+  const look = await shown.evaluate((li) => {
+    const css = (sel: string) => getComputedStyle(li.querySelector(sel)!);
+    const state = li.querySelector("[data-guide-state]")!;
+    const w = li.querySelector(".guide-why")!;
+    return {
+      after: state.nextElementSibling === w,
+      below: w.getBoundingClientRect().top >= state.getBoundingClientRect().bottom - 1,
+      size: [css(".guide-why").fontSize, css("[data-guide-state]").fontSize],
+      family: [css(".guide-why").fontFamily, css(".guide-caption").fontFamily],
+      color: [css(".guide-why").color, getComputedStyle(document.querySelector(".stage-lead")!).color],
+    };
+  });
+  expect(look.after && look.below).toBe(true);
+  expect(look.size[0]).toBe(look.size[1]);
+  expect(look.family[0]).toBe(look.family[1]);
+  // The muted token, as the intro's lead uses it.
+  expect(look.color[0]).toBe(look.color[1]);
+});
+
+test("the stage's margin is thin: about a third of the old one at 1280 and 1920", async ({ page }) => {
+  await openStage(page);
+  for (const [w, h] of [[1280, 800], [1920, 1080]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    // The insets, not the box: the card's opening animation moves the box for a moment.
+    const inset = await page.locator(".stage-card").evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return [cs.left, cs.top, cs.right].map(parseFloat);
+    });
+    // About a third of the old margin, min(2.5vw, 2.5rem) (rem grows in projector mode).
+    const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    const third = Math.min(0.025 * w, 2.5 * rem) / 3;
+    for (const [k, px] of inset.entries()) {
+      expect(px, `${w}: ${["left", "top", "right"][k]}`).toBeGreaterThanOrEqual(6);
+      expect(px, `${w}: ${["left", "top", "right"][k]}`).toBeLessThanOrEqual(third + 1.5);
+    }
+  }
+});
+
 // ---- every lesson's guide fits sideways at both stage sizes ----------------------------------------
 
 const GUIDED = (await loadCatalog(new URL("../../content", import.meta.url).pathname, { collector: new URL(ORIGINS.collector).host })).flatMap((c) => c.variants).filter((v) => v.guide.length > 0);
@@ -1403,6 +1451,7 @@ for (const [w, h] of [[375, 812], [768, 1024], [1024, 768], [1280, 800], [1920, 
           const narration = document.querySelector<HTMLElement>(".stage-narration")!;
           const se = document.scrollingElement!;
           const code = narration.querySelector<HTMLElement>("figure.cmd pre, figure.cmd .cmd-bot");
+          const why = items[i]?.querySelector<HTMLElement>(".guide-why") ?? null;
           const fsS = 0.875 * parseFloat(getComputedStyle(document.documentElement).fontSize);
           return {
             guide: guide.scrollWidth - guide.clientWidth,
@@ -1410,9 +1459,10 @@ for (const [w, h] of [[375, 812], [768, 1024], [1024, 768], [1280, 800], [1920, 
             across: narration.scrollWidth - narration.clientWidth,
             tall: narration.scrollHeight - narration.clientHeight,
             small: code !== null && parseFloat(getComputedStyle(code).fontSize) < fsS - 0.01,
+            whySmall: why !== null && parseFloat(getComputedStyle(why).fontSize) < fsS - 0.01,
           };
         }, i);
-        if (g.guide > 0 || g.page > 0 || g.across > 0 || (w >= 900 && g.tall > 1) || g.small) wide.push(`${v.meta.id} step ${i + 1}: guide +${g.guide}px, page +${g.page}px, narration +${g.across}px wide, narration +${g.tall}px tall${g.small ? ", command under --fs-s" : ""}`);
+        if (g.guide > 0 || g.page > 0 || g.across > 0 || (w >= 900 && g.tall > 1) || g.small || g.whySmall) wide.push(`${v.meta.id} step ${i + 1}: guide +${g.guide}px, page +${g.page}px, narration +${g.across}px wide, narration +${g.tall}px tall${g.small ? ", command under --fs-s" : ""}${g.whySmall ? ", why under --fs-s" : ""}`);
       }
     }
     expect(wide).toEqual([]);
@@ -1425,10 +1475,11 @@ test("stage below 900 px: the scrolling narration is reachable and scrolls by ke
   await page.goto("/v/ecb-prefs-cookie?step=2");
   await page.getByRole("button", { name: "Guided presentation" }).click();
   await expect(page.locator("#guide")).toBeVisible();
-  await page.setViewportSize({ width: 768, height: 1024 });
+  // A short window, so the slide overflows its 38vh box even at the smallest --fit.
+  await page.setViewportSize({ width: 768, height: 600 });
   await expect(page.locator(".stage-narration")).toHaveAttribute("tabindex", "0");
   await expect(page.locator(".stage-narration")).toHaveAttribute("aria-label", "Narration");
-  // The longest slide (step 9 overflows its 38vh box): show it as the fit test does.
+  // The longest slide (step 9): show it as the fit test does.
   await page.evaluate(async () => {
     const items = [...document.querySelectorAll<HTMLElement>("li[data-guide-step]")];
     document.querySelectorAll<HTMLElement>("[data-deck] figure.cmd").forEach((f, j) => (f.dataset["guideTest"] = String(j)));

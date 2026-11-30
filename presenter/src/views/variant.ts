@@ -45,6 +45,11 @@ export function keyShortcut(key: string): SafeHtml {
   return html` aria-keyshortcuts="${key}" data-keyshortcuts="${key}"`;
 }
 
+/** Text with `code` spans: each span becomes <code>, everything is escaped by the html tag; an unpaired backtick stays text. */
+export function withInlineCode(text: string): SafeHtml[] {
+  return text.split(/(`[^`]+`)/).map((part) => (part.length > 2 && part.startsWith("`") && part.endsWith("`") ? html`<code>${part.slice(1, -1)}</code>` : html`${part}`));
+}
+
 function href(id: string, step: number, mode: Mode): string {
   return `/v/${id}?step=${step}&mode=${mode}`;
 }
@@ -71,7 +76,7 @@ function stageView(variant: Variant): SafeHtml {
   const steps = variant.guide;
   const items = steps.map(
     (s) =>
-      html`<li data-guide-step data-n="${s.n}" data-where="${s.where}" data-figure="${s.figure}" data-mode="${s.mode}" data-caption="${s.caption}"${s.botIndex !== undefined ? html` data-bot-index="${s.botIndex}"` : ""}${s.field !== undefined ? html` data-field="${s.field}"` : ""}${s.submit !== undefined ? html` data-submit="${s.submit}"` : ""} hidden><p class="stage-kicker guide-perspective"></p>${s.section !== "" ? html`<p class="guide-section">${s.section}</p>` : ""}<h3 class="guide-caption">${s.title}</h3>${s.why !== "" ? html`<p class="guide-why">${s.why}</p>` : ""}<div class="guide-slot" data-guide-slot></div><p class="guide-state" data-guide-state></p></li>`,
+      html`<li data-guide-step data-n="${s.n}" data-where="${s.where}" data-figure="${s.figure}" data-mode="${s.mode}" data-caption="${s.caption}"${s.botIndex !== undefined ? html` data-bot-index="${s.botIndex}"` : ""}${s.field !== undefined ? html` data-field="${s.field}"` : ""}${s.submit !== undefined ? html` data-submit="${s.submit}"` : ""} hidden><p class="stage-kicker guide-perspective"></p>${s.section !== "" ? html`<p class="guide-section">${s.section}</p>` : ""}<h3 class="guide-caption">${s.title}</h3>${s.lead !== "" ? html`<p class="guide-lead">${s.lead}</p>` : ""}<div class="guide-slot" data-guide-slot></div><p class="guide-state" data-guide-state></p>${s.why !== "" ? html`<p class="guide-why">${withInlineCode(s.why)}</p>` : ""}</li>`,
   );
   const first = steps[0]?.mode;
   const pills = variant.meta.modes.map(

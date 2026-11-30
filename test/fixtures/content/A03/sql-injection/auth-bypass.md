@@ -11,6 +11,7 @@ severity: 3
 severity_reason: A fixture lesson
 guide-1: <b>bold</b> & co
 guide-1-field: customer
+guide-1-why: The quote closes the <i>name</i> and `--` comments out the rest.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-auth-bypass
 ---

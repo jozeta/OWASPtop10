@@ -5,7 +5,9 @@
 import { Marked } from "marked";
 import type { Token, Tokens } from "marked";
 import type { Mode } from "../../../packages/trace/src/types.ts";
-import { ContentError, commandTargetOf, demoStep } from "./parse.ts";
+import { ContentError, WHY_MAX, commandTargetOf, demoStep } from "./parse.ts";
+
+export { WHY_MAX };
 import type { CommandTarget, GuideMeta, Variant } from "./parse.ts";
 
 export interface GuideStep {
@@ -26,7 +28,13 @@ export interface GuideStep {
   captionFrom: "front-matter" | "prose" | "default";
   /** The stage's title: the caption's first sentence (at most 120 characters). */
   title: string;
-  /** The stage's why: one or two sentences more (at most 240 characters), or "". */
+  /** The stage's lead: one or two sentences more of the caption (at most 240 characters), or "". */
+  lead: string;
+  /**
+   * Under the status line: why this step, and what its command or payload does (at most WHY_MAX
+   * characters): `guide-<n>-why`, else the start of the paragraph right after the fence, else "".
+   * Inline code is kept in backticks; the view renders it as <code>.
+   */
   why: string;
   /** victim only: the form control's name. */
   field?: string;
@@ -66,6 +74,19 @@ function plain(tokens: readonly Token[] | undefined): string {
 
 const collapse = (s: string) => s.replace(/\s+/g, " ").trim();
 
+/** As plain(), but a code span keeps its backticks (one without a backtick inside), so the why can show it as code. */
+function withCode(tokens: readonly Token[] | undefined): string {
+  let out = "";
+  for (const t of tokens ?? []) {
+    const withKids = t as Token & { tokens?: Token[]; text?: string };
+    if (t.type === "codespan" && typeof withKids.text === "string") out += withKids.text.includes("`") ? withKids.text : `\`${withKids.text}\``;
+    else if (t.type === "br") out += " ";
+    else if (withKids.tokens && withKids.tokens.length > 0) out += withCode(withKids.tokens);
+    else if (typeof withKids.text === "string") out += withKids.text;
+  }
+  return out;
+}
+
 /** Sentences end at . ! or ? followed by a space or the end, so a dot inside a file name, an address or code doesn't end one. */
 function sentences(text: string): string[] {
   return collapse(text).split(/(?<=[.!?])\s+/).filter((x) => x !== "");
@@ -94,15 +115,35 @@ export function shortCaption(text: string, max = CAPTION_MAX): string {
 export const TITLE_MAX = 120;
 
 /**
- * The stage's narration of a step: the caption's first sentence is its title, and the why is the
+ * The fallback why, from the paragraph after a fence: its first sentence or two, stopping before a
+ * sentence that ends in ":" (a lead-in to the next fence), within WHY_MAX; one sentence too long is
+ * cut on a word with "…". "" when the paragraph opens with a lead-in.
+ */
+export function whyFromProse(text: string): string {
+  const kept: string[] = [];
+  for (const s of sentences(text)) {
+    if (s.endsWith(":") || kept.length === 2) break;
+    kept.push(s);
+  }
+  if (kept.length === 0) return "";
+  const both = kept.join(" ");
+  if (both.length <= WHY_MAX) return both;
+  if (kept[0]!.length <= WHY_MAX) return kept[0]!;
+  const cut = kept[0]!.slice(0, WHY_MAX - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 0 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/**
+ * The stage's narration of a step: the caption's first sentence is its title, and the lead is the
  * caption's next one or two sentences, or, for a caption from the front matter, the last two of the
  * paragraph before the fence. "" when there is nothing more to say.
  */
-export function splitNarration(caption: string, prose: string | null, from: GuideStep["captionFrom"]): { title: string; why: string } {
+export function splitNarration(caption: string, prose: string | null, from: GuideStep["captionFrom"]): { title: string; lead: string } {
   const own = sentences(caption);
   const title = shortCaption(own[0] ?? "", TITLE_MAX);
   const more = from === "front-matter" ? (prose === null ? [] : sentences(prose).slice(-2)) : own.slice(1, 3);
-  return { title, why: more.length === 0 ? "" : shortCaption(more.join(" "), CAPTION_MAX) };
+  return { title, lead: more.length === 0 ? "" : shortCaption(more.join(" "), CAPTION_MAX) };
 }
 
 interface Found {
@@ -111,6 +152,8 @@ interface Found {
   mode: Mode;
   section: string;
   prose: string | null;
+  /** The paragraph right after the fence (code spans in backticks), or null. */
+  after: string | null;
 }
 
 /** Walks the Demo's blocks in document order: sections from top-level paragraphs, captions from the last paragraph before each fence. */
@@ -119,9 +162,17 @@ function walk(markdown: string, modes: readonly Mode[], file: string): Found[] {
   let mode: Mode = "vulnerable";
   let section = "";
   let prose: string | null = null;
+  // The step whose fence came last, until the next block: a paragraph then is its "after".
+  let pending: Found | null = null;
   const paragraph = (tokens: Token[] | undefined, topLevel: boolean) => {
     const first = tokens?.[0];
     let rest = tokens ?? [];
+    const opensSection = topLevel && first?.type === "strong" && SECTION.test(collapse(plain((first as Tokens.Strong).tokens)));
+    if (pending !== null && !opensSection) {
+      const text = collapse(withCode(tokens));
+      pending.after = text === "" ? null : text;
+    }
+    pending = null;
     if (topLevel && first?.type === "strong") {
       const m = SECTION.exec(collapse(plain((first as Tokens.Strong).tokens)));
       if (m) {
@@ -139,17 +190,25 @@ function walk(markdown: string, modes: readonly Mode[], file: string): Found[] {
   };
   const blocks = (tokens: Token[], topLevel: boolean) => {
     for (const t of tokens) {
+      if (t.type === "space") continue;
       if (t.type === "paragraph") paragraph((t as Tokens.Paragraph).tokens, topLevel);
       else if (t.type === "text" && (t as Tokens.Text).tokens) paragraph((t as Tokens.Text).tokens, false);
-      else if (t.type === "code") {
-        const where = commandTargetOf((t as Tokens.Code).lang ?? "");
-        if (where) {
-          found.push({ where, text: (t as Tokens.Code).text.replace(/\s+$/, ""), mode, section, prose });
-          prose = null;
-        }
-      } else if (t.type === "list") for (const item of (t as Tokens.List).items) blocks(item.tokens, false);
-      else if (t.type === "blockquote") blocks((t as Tokens.Blockquote).tokens, false);
+      else {
+        pending = null;
+        if (t.type === "code") {
+          const where = commandTargetOf((t as Tokens.Code).lang ?? "");
+          if (where) {
+            const f: Found = { where, text: (t as Tokens.Code).text.replace(/\s+$/, ""), mode, section, prose, after: null };
+            found.push(f);
+            pending = f;
+            prose = null;
+          }
+        } else if (t.type === "list") for (const item of (t as Tokens.List).items) blocks(item.tokens, false);
+        else if (t.type === "blockquote") blocks((t as Tokens.Blockquote).tokens, false);
+      }
     }
+    // A fence that ends a list item or a quote has no paragraph after it there.
+    if (!topLevel) pending = null;
   };
   blocks(lexer.lexer(markdown), true);
   return found;
@@ -195,7 +254,8 @@ export function guideSteps(variant: Variant, file: string): GuideStep[] {
     if (f.where === "victim" && meta.field === undefined) throw new ContentError(file, `guide-${n}-field: a victim step must name the field it types into`);
     const caption = meta.caption !== undefined ? shortCaption(meta.caption) : f.prose !== null ? shortCaption(f.prose) : DEFAULT_CAPTION[f.where];
     const captionFrom = meta.caption !== undefined ? "front-matter" : f.prose !== null ? "prose" : "default";
-    const { title, why } = splitNarration(caption, f.prose, captionFrom);
+    const { title, lead } = splitNarration(caption, f.prose, captionFrom);
+    const why = meta.why ?? (f.after !== null ? whyFromProse(f.after) : "");
     return {
       n,
       where: f.where,
@@ -207,6 +267,7 @@ export function guideSteps(variant: Variant, file: string): GuideStep[] {
       caption,
       captionFrom,
       title,
+      lead,
       why,
       ...(meta.field !== undefined ? { field: meta.field } : {}),
       ...(meta.submit !== undefined ? { submit: meta.submit } : {}),

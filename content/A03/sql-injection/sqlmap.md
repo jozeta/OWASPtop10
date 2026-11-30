@@ -10,6 +10,12 @@ order: 70
 cwe: CWE-89
 severity: 4
 severity_reason: A tool dumps the whole database in a minute
+guide-1-why: The category number is pasted into the query unquoted. sqlmap sends boolean, error and UNION payloads (`--technique=BEU`) through `category` and reports the injection it found and the MySQL banner.
+guide-2-why: `--tables` makes sqlmap read `information_schema` through the same injection and list the tables of `nordvik`, as the UNION lesson did by hand.
+guide-3-why: `--dump` reads the chosen columns of `users`, row by row, through the injection: every username, email and password hash.
+guide-4-why: The naive fix refuses any request whose `User-Agent` says sqlmap. A 403 to every request, so the tool finds no injection point.
+guide-5-why: `--random-agent` sends a browser's `User-Agent`. The query is still built from the input, so the injection is back.
+guide-6-why: Fixed accepts only one to three digits and sends the number as a bound parameter, so no payload changes the query: nothing is injectable.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-sqlmap
 ---

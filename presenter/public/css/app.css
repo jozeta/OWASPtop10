@@ -732,9 +732,10 @@ html[data-projector] .deck-head .btn.guide-start { display: inline-flex; }
 .guide-start-status:empty { display: none; }
 
 html[data-stage] {
-  /* The card's margin: at least the notch and the home indicator's room on every side, so the card,
-     the live view and the bar's controls keep clear of them (the bar adds the bottom one itself). */
-  --stage-pad: max(clamp(1rem, 2.5vw, 2.5rem), env(safe-area-inset-top, 0px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  /* The card's margin: thin, so the card and the live view get the room, but at least the notch and the
+     home indicator's room on every side, so the card, the live view and the bar's controls keep clear of
+     them (the bar adds the bottom one itself). */
+  --stage-pad: max(clamp(0.375rem, 0.85vw, 0.875rem), env(safe-area-inset-top, 0px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
   --stage-bar-h: calc(64px + env(safe-area-inset-bottom, 0px));
   /* The narration's share of the card: a fraction, so the fixed Victim panel can be placed from it. */
   --stage-narr: 0.34;
@@ -785,7 +786,7 @@ html[data-stage] :is(.site-header, .site-footer, .steps-nav, [data-deck], .keys-
   --fit: 1;
   min-width: 0; min-height: 0; overflow-y: auto; box-sizing: border-box;
   display: flex; flex-direction: column; justify-content: center;
-  padding: clamp(1.25rem, 1rem + 1vw + 1vh, 3rem);
+  padding: calc(clamp(1.25rem, 1rem + 1vw + 1vh, 3rem) * var(--fit));
   background: var(--lg-sidebar-d); border-right: 1px solid var(--rule);
 }
 .stage-modepos { display: none; }
@@ -811,20 +812,24 @@ li[data-where^="attacker"] .guide-perspective { color: var(--lingon); }
   margin: 0.25rem 0 0; font-family: var(--serif); font-weight: 400; font-size: calc(clamp(1.625rem, 0.5rem + 1.2vw + 1.9vh, 2.75rem) * var(--fit));
   line-height: 1.2; letter-spacing: -0.01em; font-variation-settings: "opsz" 40; overflow-wrap: anywhere;
 }
-.guide-why { margin: 0; font-size: calc(var(--fs-l) * var(--fit)); line-height: 1.5; color: color-mix(in srgb, var(--ink) 82%, var(--muted)); overflow-wrap: anywhere; }
+.guide-lead { margin: 0; font-size: calc(var(--fs-l) * var(--fit)); line-height: 1.5; color: color-mix(in srgb, var(--ink) 82%, var(--muted)); overflow-wrap: anywhere; }
 .guide-slot:empty { display: none; }
 .guide-slot { margin-top: 0.5rem; }
 /* The command is read, not used, on the stage: the step's own controls act for it. */
 .stage figure.cmd { margin: 0; grid-template-columns: minmax(0, 1fr); border-style: solid; border-color: var(--rule); }
 .stage figure.cmd::before, .stage figure.cmd figcaption { display: none; }
-/* The command keeps --fs-s at least; a long one scrolls inside its block, so the narration fits. */
+/* The command keeps --fs-s at least; a long one scrolls inside its block (whose cap shrinks with --fit), so the narration fits. */
 .stage figure.cmd pre, .stage figure.cmd .cmd-bot {
-  grid-row: 1; padding: 0.625rem 0.875rem; max-height: min(12rem, 24vh); overflow-y: auto;
+  grid-row: 1; padding: 0.625rem 0.875rem; max-height: calc(min(12rem, 24vh) * var(--fit)); overflow-y: auto;
   font-size: var(--fs-s); line-height: 1.45;
 }
 .guide-state { margin: 0; min-height: 1.5em; font-size: var(--fs-s); color: var(--muted); overflow-wrap: anywhere; }
 .guide-state[data-status="done"] { color: var(--ok); font-weight: 600; }
 .guide-state[data-status="failed"] { color: var(--bad); }
+/* Under the status line: why the step, and what its command does. The status line's size (--fs-s, never
+   scaled by --fit, like the command), in the headline's serif, muted. */
+.guide-why { margin: calc(-0.375rem * var(--fit)) 0 0; font-family: var(--serif); font-size: var(--fs-s); line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.guide-why code { font-family: var(--mono); font-size: 0.9em; padding: 0.0625rem 0.3125rem; border-radius: var(--r-s); background: var(--code-bg); color: var(--ink); }
 
 /* The right-hand box: empty on its own, the live pane lies over it. */
 .stage-view { position: relative; min-width: 0; min-height: 0; }

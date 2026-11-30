@@ -22,6 +22,13 @@ guide-6-field: customer
 guide-6-submit: default
 guide-7-field: customer
 guide-7-submit: default
+guide-1-why: The `'` ends the username string, and `AND '1'='1` borrows the query's own closing quote. The condition is true, so the row for `erik.lund` is still found: "Already taken."
+guide-2-why: `'1'='2'` is false, so no row matches: "Available." The page now answers true or false for any condition we add.
+guide-3-why: `substring(password_hash,1,1)='f'` asks whether the hash's first character is `f`; `-- -` comments out the closing quote. "Taken" means yes.
+guide-4-why: The same question with `0`: "Available" means no. One question per guess, at most sixteen per hex character.
+guide-5-why: The loop asks for us: for each position it tries every hex digit and prints the one the page calls taken, so the hash comes out one character at a time.
+guide-6-why: The naive fix escapes every `'` as `\'`, so the whole text is one username nobody has: "Available", even though `erik.lund` exists.
+guide-7-why: The shop turns our `\'` into `\\'`: an escaped backslash, then a quote that ends the string. The comparison with a number (`=102`, an `f`) needs no quotes, so the escaping has nothing to catch.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-boolean-blind
 ---

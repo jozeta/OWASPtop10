@@ -12,8 +12,14 @@ severity: 2
 severity_reason: Runs script in one victim's browser, if they open a crafted link
 guide-1-field: city
 guide-1-submit: default
-guide-3-field: city
-guide-3-submit: default
+guide-2-field: city
+guide-2-submit: default
+guide-4-field: city
+guide-4-submit: default
+guide-1-why: The page's own `stores.js` reads the city from the address and writes it with `innerHTML`, so the browser builds the `img`, `x` fails to load, and `onerror` replaces the store list.
+guide-2-why: The naive fix is a server filter: any request with `<` or `>` in it is refused. The form puts the city in `?city=`, so the server sees the tag and blocks it.
+guide-3-why: The script also reads `#city=`, and a browser never sends the part after `#` to the server. The filter sees a plain `/stores`, and the script writes the tag into the page again.
+guide-4-why: Fixed writes the city with `textContent`, so a tag is only text: "Stores near <img src=x …>" and no image is built.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-dom
 ---
@@ -36,45 +42,40 @@ an address after `#` is never sent to the server.
 `Stores near Bergen` and the Bergen store is listed. Now type a tag instead of a city:
 
 ```victim
-<img src=x onerror="document.querySelector('.store-list').textContent='All stores are closed. Our shop has moved: nordvik-outlet.example'">
+<img src=x onerror="document.querySelector('.store-list').textContent='Shop moved: nordvik-outlet.example'">
 ```
 
-The list of stores is replaced by "All stores are closed. Our shop has moved: nordvik-outlet.example".
+The list of stores is replaced by "Shop moved: nordvik-outlet.example".
 The script wrote the tag into the page, the browser built an `img`, could not load `x`, and ran the
 `onerror` code. The page is the real shop; the words are the attacker's.
 
-**2. Find the sink.** The attacker does not need the source code. The script is a file the shop sends
-to everyone, and the sink is in it:
+The attacker does not need the source code to find this: the script is a file the shop sends to
+everyone, `stores.js`, and the sink, `innerHTML`, is in it.
 
-```attacker-terminal
-curl -s http://shop:3000/v/xss-dom/vulnerable/stores.js | grep -n innerHTML
-```
-
-**3. Naive fix.** Switch to *Naive fix* (press `2`) and type the same tag. The shop answers "Your
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and type the same tag. The shop answers "Your
 request was blocked by our security filter." It refuses any request with `<` or `>` in it:
 
 ```victim
-<img src=x onerror="document.querySelector('.store-list').textContent='All stores are closed. Our shop has moved: nordvik-outlet.example'">
+<img src=x onerror="document.querySelector('.store-list').textContent='Shop moved: nordvik-outlet.example'">
 ```
 
-The filter is real, and you can see it from the attacker box:
-
-```attacker-terminal
-curl -s -o /dev/null -w '%{http_code}\n' -G http://shop:3000/v/xss-dom/naive/stores --data-urlencode 'city=<img src=x>'
-```
-
-But the script also reads the city from the part after `#`, and a browser never sends that part to
+The filter is real: the page you get is the shop's refusal. But the script also reads the city from the part after `#`, and a browser never sends that part to
 the server. Open this link, as a customer would:
 
 ```victim-link
-stores#city=<img src=x onerror="document.querySelector('.store-list').textContent='All stores are closed. Our shop has moved: nordvik-outlet.example'">
+stores#city=<img src=x onerror="document.querySelector('.store-list').textContent='Shop moved: nordvik-outlet.example'">
 ```
 
 The server saw a request for `/stores` and nothing else. The script read the address, wrote the tag,
 and the list is replaced again.
 
-**4. Fixed.** Switch to *Fixed* (press `3`) and try both: the form and the link. The line reads
-`Stores near <img src=x …>` as plain text and no image is built.
+**3. Fixed.** Switch to *Fixed* (press `3`) and try the tag again:
+
+```victim
+<img src=x onerror="document.querySelector('.store-list').textContent='Shop moved: nordvik-outlet.example'">
+```
+
+The line reads `Stores near <img src=x …>` as plain text and no image is built. The link does the same.
 
 ## Why
 

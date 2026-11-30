@@ -131,11 +131,13 @@ test("a payload that beacons for ever still lets the run finish", { timeout: 60_
 });
 
 const LESSON = "A03/xss/cookie-theft.md";
-const TAIL = "tail -n 3 ~/collector.log";
+const CUSTOMERS = "grep 'POST /c' ~/collector.log | tail -1";
 const STASH = (mode: string) => `grep -o 'nordvik_session=[0-9a-f]*' ~/collector.log | tail -1 | /opt/tools/use-cookie.py ${variant}/${mode}`;
 
 test("the lesson's fences are the ones these tests replay", async () => {
-  assert.deepEqual(await demoFences(LESSON), [TAIL, STASH("vulnerable"), TAIL, TAIL, TAIL]);
+  // No log-reading tails: the Loot page shows the requests. The stash is the attacker's tool, and the
+  // customer list is Naive's landing.
+  assert.deepEqual(await demoFences(LESSON), [STASH("vulnerable"), CUSTOMERS]);
   assert.deepEqual(await demoFences(LESSON, "attacker-web"), [`phish/use-cookie-${variant}`]);
   assert.deepEqual(await demoFences(LESSON, "victim-bot"), Array(4).fill("admin-reads-support"));
 });
@@ -146,7 +148,7 @@ test("vulnerable: the stolen cookie is replayed in the Victim pane and the back 
   assert.equal((await post("vulnerable", victim)).status, 200);
   await botReadsInbox("vulnerable");
   await waitFor(STOLEN);
-  const out = await inAttacker([TAIL, STASH("vulnerable")]);
+  const out = await inAttacker([STASH("vulnerable")]);
   assert.equal(out.code, 0, out.stderr);
   assert.match(out.stdout, /Stashed nordvik_session for xss-cookie-theft\/vulnerable/);
   const r = await replayUseCookie(variant, "vulnerable");
@@ -169,6 +171,10 @@ test("naive: HttpOnly leaves no cookie to hand over, and the vulnerable mode's s
   assert.equal((await post("naive", FETCH_PAYLOAD)).status, 200);
   await botReadsInbox("naive");
   await waitFor(/POST \/c admin@nordvik\.example/);
+  // The lesson's last Naive step prints that line: the shop's customer list.
+  const list = await inAttacker([CUSTOMERS]);
+  assert.equal(list.code, 0, list.stderr);
+  assert.match(list.stdout, /POST \/c admin@nordvik\.example .*anna\.berg@nordvik\.example/);
 });
 
 test("fixed: the same message reaches no collector and leaves no cookie to hand over", { timeout: 90_000 }, async () => {

@@ -17,9 +17,25 @@ guide-2-submit: default
 guide-3-field: to
 guide-4-field: note
 guide-4-submit: default
-guide-6-field: to
-guide-7-field: note
-guide-7-submit: default
+guide-5-field: to
+guide-6-field: note
+guide-6-submit: default
+guide-7-field: to
+guide-8-field: note
+guide-8-submit: default
+guide-9-field: to
+guide-10-field: note
+guide-10-submit: default
+guide-1-why: The card is for Anna: the recipient is always escaped, so the attack goes in the message.
+guide-2-why: The filter deletes `<script>` tags and keeps the rest as HTML. The tags are gone, their text is left, and nothing runs.
+guide-3-why: The same recipient again: only the message changes.
+guide-4-why: An `img` that fails to load runs its `onerror`, and the filter only looked for `<script>`: the handler rewrites the recipient line.
+guide-5-why: The same card in Naive: Anna again.
+guide-6-why: The naive filter also refuses `on…=` after whitespace, so the shop answers "Your message contains HTML we don't allow."
+guide-7-why: And Anna once more, for the bypass.
+guide-8-why: An HTML parser accepts `/` where a person writes a space: `<svg/onload=…>` has no whitespace before `onload`, so the pattern never matches and the handler runs.
+guide-9-why: The same card in Fixed.
+guide-10-why: Fixed escapes the whole message, then turns back only `<b>`, `<i>` and their closing tags, so the `svg` is only text and nothing runs.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-filter-bypass
 ---
@@ -63,25 +79,25 @@ Anna
 with this message:
 
 ```victim
-<img src=x onerror="document.querySelector('.gift-to').textContent='Our shop has moved: nordvik-outlet.example'">
+<img src=x onerror="document.querySelector('.gift-to').textContent='Shop moved: nordvik-outlet.example'">
 ```
 
-The recipient line now reads "Our shop has moved: nordvik-outlet.example". The filter looked for
+The recipient line now reads "Shop moved: nordvik-outlet.example". The filter looked for
 `<script>`, and this has none.
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`) and send the image again. The shop now also refuses
-a message that has an `on…=` attribute after whitespace, and answers "Your message contains HTML we
-don't allow." The filter grew a second entry.
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and send the image again, for Anna:
 
-But an HTML parser accepts `/` where a person writes a space. Look at what the shop sends back for an
-`<svg/onload=…>` from the attacker box:
-
-```attacker-terminal
-curl -s -G http://shop:3000/v/xss-filter-bypass/naive/giftcard -d to=Anna -d amount=500 --data-urlencode "note=<svg/onload=\"document.querySelector('.gift-to').textContent='Our shop has moved: nordvik-outlet.example'\">" | grep -o '<svg[^>]*>'
+```victim
+Anna
 ```
 
-The whole tag is there, untouched: there is no whitespace before `onload`, so the filter's pattern never
-matched. Send it from the Victim pane too, for Anna:
+```victim
+<img src=x onerror="document.querySelector('.gift-to').textContent='Shop moved: nordvik-outlet.example'">
+```
+
+The shop now also refuses a message that has an `on…=` attribute after whitespace, and answers "Your
+message contains HTML we don't allow." The filter grew a second entry. But an HTML parser accepts `/`
+where a person writes a space. For Anna:
 
 ```victim
 Anna
@@ -90,14 +106,23 @@ Anna
 with this message:
 
 ```victim
-<svg/onload="document.querySelector('.gift-to').textContent='Our shop has moved: nordvik-outlet.example'">
+<svg/onload="document.querySelector('.gift-to').textContent='Shop moved: nordvik-outlet.example'">
 ```
 
-The notice is back. (The `<svg>` is rendered in the message, after the recipient line, and `onload`
-runs when the element has been parsed: that is why the line it rewrites has to come before it.)
+There is no whitespace before `onload`, so the filter's pattern never matched, and the notice is back
+(`onload` runs once the `<svg>` has been parsed, after the recipient line).
 
-**3. Fixed.** Switch to *Fixed* (press `3`) and send all of them again. Every payload shows up as text,
-and `<b>Grattis</b> på födelsedagen!` is still bold.
+**3. Fixed.** Switch to *Fixed* (press `3`) and send the bypass again, for Anna:
+
+```victim
+Anna
+```
+
+```victim
+<svg/onload="document.querySelector('.gift-to').textContent='Shop moved: nordvik-outlet.example'">
+```
+
+It shows up as text, and so does every other payload. `<b>Grattis</b> på födelsedagen!` is still bold.
 
 ## Why
 

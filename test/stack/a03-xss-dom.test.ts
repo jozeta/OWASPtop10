@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, demoFences, getPage, getQuery, inAttacker, readTrace } from "./helpers.ts";
+import { ORIGINS, demoFences, getPage, getQuery, readTrace } from "./helpers.ts";
 
 const base = (mode: string) => `${ORIGINS.shop}/v/xss-dom/${mode}`;
 const MODES = ["vulnerable", "naive", "fixed"];
-const PAYLOAD = `<img src=x onerror="document.querySelector('.store-list').textContent='All stores are closed. Our shop has moved: nordvik-outlet.example'">`;
+const PAYLOAD = `<img src=x onerror="document.querySelector('.store-list').textContent='Shop moved: nordvik-outlet.example'">`;
 
 test("every mode serves the same finder page, and the sink is only in the script", async () => {
   const pages: string[] = [];
@@ -78,12 +78,11 @@ test("fixed: the strict CSP is sent", async () => {
   await other.text();
 });
 
-test("the lesson's terminal commands find the sink and the 400", async () => {
-  const fences = await demoFences("A03/xss/dom-based.md");
-  assert.equal(fences.length, 2);
-  for (const f of fences) assert.ok(!f.includes("\n"), "one line");
-  const r = await inAttacker(fences);
-  assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /innerHTML/);
-  assert.match(r.stdout, /(^|\n)400\n?/);
+test("the lesson's Demo is the Victim pane only; the sink it names is in stores.js and Naive's filter answers 400", async () => {
+  const lesson = "A03/xss/dom-based.md";
+  assert.deepEqual(await demoFences(lesson), [], "no attacker-terminal step");
+  assert.deepEqual(await demoFences(lesson, "victim"), [PAYLOAD, PAYLOAD, PAYLOAD]);
+  assert.deepEqual(await demoFences(lesson, "victim-link"), [`stores#city=${PAYLOAD}`]);
+  assert.match((await getPage(`${base("vulnerable")}/stores.js`)).text, /innerHTML/);
+  assert.equal((await getQuery(`${base("naive")}/stores`, { city: "<img src=x>" })).status, 400);
 });

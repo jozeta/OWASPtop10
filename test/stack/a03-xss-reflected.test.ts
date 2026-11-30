@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, demoFences, getQuery, inAttacker, readTrace } from "./helpers.ts";
+import { ORIGINS, demoFences, getQuery, readTrace } from "./helpers.ts";
 
 const base = (mode: string) => `${ORIGINS.shop}/v/xss-reflected/${mode}`;
 const search = (mode: string, q: string) => getQuery(`${base(mode)}/search`, { q });
 
-const NOTICE = "Our shop has moved: nordvik-outlet.example";
+const NOTICE = "Shop moved: nordvik-outlet.example";
 const IMG = `<img src=x onerror="document.querySelector('h1').textContent='${NOTICE}'">`;
 const BREAKOUT = `";document.querySelector('h1').textContent='${NOTICE}';//`;
 
@@ -69,11 +69,10 @@ test("a search is traced", async () => {
   assert.ok(event);
 });
 
-test("the lesson's attacker-terminal command shows the raw tag", async () => {
-  const fences = await demoFences("A03/xss/reflected.md");
-  assert.equal(fences.length, 1);
-  assert.ok(!fences[0]!.includes("\n"), "one line");
-  const r = await inAttacker(fences);
-  assert.equal(r.code, 0, r.stderr);
-  assert.ok(r.stdout.includes("<h1>Results for “<img"), r.stdout);
+test("the lesson's Demo is the Victim pane only: its payloads are the ones these tests send, and the tag is raw in the page", async () => {
+  const lesson = "A03/xss/reflected.md";
+  assert.deepEqual(await demoFences(lesson), [], "no attacker-terminal step");
+  assert.deepEqual(await demoFences(lesson, "victim"), [IMG, IMG, BREAKOUT, BREAKOUT]);
+  assert.deepEqual(await demoFences(lesson, "victim-link"), [`search?q=${IMG}`]);
+  assert.ok((await search("vulnerable", IMG)).text.includes(`<h1>Results for “${IMG}”</h1>`));
 });

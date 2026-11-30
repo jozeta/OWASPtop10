@@ -12,12 +12,23 @@ severity: 5
 severity_reason: Steals the admin's session and takes the back office over
 guide-1-field: message
 guide-1-submit: default
-guide-6-field: message
-guide-6-submit: default
-guide-9-field: message
-guide-9-submit: default
-guide-12-field: message
-guide-12-submit: default
+guide-5-field: message
+guide-5-submit: default
+guide-7-field: message
+guide-7-submit: default
+guide-10-field: message
+guide-10-submit: default
+guide-1-why: The inbox writes a message into the admin's page unencoded. This one builds an `img` whose `onerror` requests the collector with `document.cookie` in the address: the admin's session, if a script can read it.
+guide-2-why: The victim bot plays the shop's admin: it signs in and opens the Support inbox, and the message's `onerror` runs in the admin's browser.
+guide-3-why: The collector logged the request with `nordvik_session=…` in it. `grep` takes the last one out of its log, and `use-cookie.py` stashes it for this lesson and mode.
+guide-4-why: The attacker's page sets the stolen cookie in this browser and opens the back office: the shop greets us as the admin, and no password was typed.
+guide-5-why: The naive fix marks the session cookie `HttpOnly`, so `document.cookie` no longer holds it. The same message still runs.
+guide-6-why: The admin reads the inbox again. The collector gets the request, ending in an empty `c?`: the script ran, but found no cookie to read.
+guide-7-why: The script runs in the admin's page, so `fetch('customers')` carries the admin's own cookie. It reads the Customers page and `sendBeacon` posts every address on it to the collector.
+guide-8-why: The admin opens the inbox, and the message reads the back office as the admin.
+guide-9-why: The collector's log: one `POST /c` line whose body is the shop's customer list. `HttpOnly` hid the cookie, not the admin's session.
+guide-10-why: Fixed encodes every message and sends `script-src 'self'`, so the tag is shown as text and no handler runs.
+guide-11-why: The admin reads the inbox: the message is plain text, and nothing new reaches the collector.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-cookie-theft
 ---
@@ -52,14 +63,9 @@ The shop thanks you for the message. Now the admin reads the inbox:
 admin-reads-support
 ```
 
-The admin saw a message with a broken image and nothing else. The collector saw the request the image's
-`onerror` made, with the admin's cookie in it:
-
-```attacker-terminal
-tail -n 3 ~/collector.log
-```
-
-Hand the session token from the log to the attacker's page:
+The admin saw a message with a broken image and nothing else. The collector saw the request the
+image's `onerror` made, with the admin's cookie in it: `GET /c?nordvik_session=…` on the collector's
+[Loot page](http://{{collector}}/). Hand the session token from its log to the attacker's page:
 
 ```attacker-terminal
 grep -o 'nordvik_session=[0-9a-f]*' ~/collector.log | tail -1 | /opt/tools/use-cookie.py xss-cookie-theft/vulnerable
@@ -83,12 +89,8 @@ so `document.cookie` no longer shows it. Post the same message and have the admi
 admin-reads-support
 ```
 
-```attacker-terminal
-tail -n 3 ~/collector.log
-```
-
-The request still arrives, so the script still ran, but it ends in an empty `c?`: there was no cookie to
-read, and the session stolen in the first part is no use here (each mode has its own sessions). The
+The request still arrives on the [Loot page](http://{{collector}}/), so the script still ran, but it
+ends in an empty `c?`: there was no cookie to read, and the session stolen in the first part is no use here (each mode has its own sessions). The
 attacker does not need the cookie. The script runs in the admin's page, so every request it makes
 carries the admin's cookie anyway. This message reads the back office's Customers page **as the admin**
 and sends every email address on it to the collector:
@@ -101,11 +103,14 @@ and sends every email address on it to the collector:
 admin-reads-support
 ```
 
+The newest `POST /c` in the collector's log is the customer list (the Loot page shows it too):
+
 ```attacker-terminal
-tail -n 3 ~/collector.log
+grep 'POST /c' ~/collector.log | tail -1
 ```
 
-One line in the log is a `POST /c` with the customer list: `admin@nordvik.example erik.lund@nordvik.example …`.
+`POST /c admin@nordvik.example erik.lund@nordvik.example …`: every customer's address, read by the
+admin's own browser.
 
 **3. Fixed.** Switch to *Fixed* (press `3`). The Send and Run buttons act in the mode you are in now.
 Post the first message again and have the admin read it:
@@ -118,11 +123,7 @@ Post the first message again and have the admin read it:
 admin-reads-support
 ```
 
-```attacker-terminal
-tail -n 3 ~/collector.log
-```
-
-Nothing new reaches the collector: the last lines are the old ones. To see why, sign in as `admin`
+Nothing new reaches the collector: the [Loot page](http://{{collector}}/) still ends with the old lines. To see why, sign in as `admin`
 (password `nordvik-admin-demo-only`) in the Victim pane and open the Support inbox: the messages,
 including the ones posted in the other modes, show as text. Reset the shop to remove them.
 

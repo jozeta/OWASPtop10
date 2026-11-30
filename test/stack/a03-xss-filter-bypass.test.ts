@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, demoFences, getQuery, inAttacker, readTrace } from "./helpers.ts";
+import { ORIGINS, demoFences, getQuery, readTrace } from "./helpers.ts";
 
 const variant = "xss-filter-bypass";
 const base = (mode: string) => `${ORIGINS.shop}/v/${variant}/${mode}`;
-const MOVED = "document.querySelector('.gift-to').textContent='Our shop has moved: nordvik-outlet.example'";
+const MOVED = "document.querySelector('.gift-to').textContent='Shop moved: nordvik-outlet.example'";
 const BOLD = "<b>Grattis</b> på födelsedagen!";
 const SCRIPT = "<script>document.title='x'</script>Hej";
 const IMG = `<img src=x onerror="${MOVED}">`;
@@ -13,11 +13,8 @@ const REFUSED = "Your message contains HTML we don&#39;t allow.";
 const card = (mode: string, note: string, extra: Record<string, string> = {}) => getQuery(`${base(mode)}/giftcard`, { to: "Anna", amount: "500", note, ...extra });
 
 test("the lesson's fences are the payloads the tests use", async () => {
-  assert.deepEqual(await demoFences("A03/xss/filter-bypass.md", "victim"), ["Anna", SCRIPT, "Anna", IMG, "Anna", SVG]);
-  assert.equal(
-    (await demoFences("A03/xss/filter-bypass.md"))[0],
-    `curl -s -G http://shop:3000/v/xss-filter-bypass/naive/giftcard -d to=Anna -d amount=500 --data-urlencode "note=<svg/onload=\\"${MOVED}\\">" | grep -o '<svg[^>]*>'`,
-  );
+  assert.deepEqual(await demoFences("A03/xss/filter-bypass.md", "victim"), ["Anna", SCRIPT, "Anna", IMG, "Anna", IMG, "Anna", SVG, "Anna", SVG]);
+  assert.deepEqual(await demoFences("A03/xss/filter-bypass.md"), [], "no attacker-terminal step");
 });
 
 test("every mode serves the designer: a form, then the card with the recipient before the note", async () => {
@@ -106,8 +103,7 @@ test("fixed: everything is encoded except b and i, and a strict CSP is sent", as
   await res.text();
 });
 
-test("the lesson's terminal command prints the raw svg tag", { timeout: 60_000 }, async () => {
-  const out = await inAttacker(await demoFences("A03/xss/filter-bypass.md"));
-  assert.equal(out.code, 0, out.stderr);
-  assert.equal(out.stdout.trim(), SVG);
+test("naive sends the svg tag back untouched, the bypass the lesson types in the Victim pane", async () => {
+  assert.ok((await card("naive", SVG)).text.includes(SVG));
+  assert.ok((await card("naive", IMG)).text.includes(REFUSED));
 });

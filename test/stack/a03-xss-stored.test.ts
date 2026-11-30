@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { ORIGINS, demoFences, getQuery, inAttacker, readTrace, resetXssRows, shopSql } from "./helpers.ts";
 
 const base = (mode: string) => `${ORIGINS.shop}/v/xss-stored/${mode}`;
-const NOTICE = "Sold out. Our shop has moved: nordvik-outlet.example";
+const NOTICE = "Shop moved: nordvik-outlet.example";
 const IMG = `<img src=x onerror="document.querySelector('.stock').textContent='${NOTICE}'">`;
 
 beforeEach(resetXssRows);
@@ -81,8 +81,11 @@ test("naive: the text is escaped, but a nickname is not, and its length isn't ch
   assert.ok(!r.text.includes("<img src=x"), "no raw tag");
   await resetXssRows();
 
-  const [fence] = await demoFences("A03/xss/stored.md");
+  const [fence, ...more] = await demoFences("A03/xss/stored.md");
   assert.ok(fence);
+  assert.deepEqual(more, [], "one attacker-terminal step: the curl that the form's maxlength can't stop");
+  assert.deepEqual(await demoFences("A03/xss/stored.md", "victim"), ["Mallory", IMG, "Mallory", IMG, "Mallory", IMG]);
+  assert.deepEqual(await demoFences("A03/xss/stored.md", "victim-link"), ["product/2"], "the landing after the curl, in the Victim pane");
   assert.ok(IMG.length > 24, "the payload is longer than the form's limit");
   const out = await inAttacker([fence]);
   assert.equal(out.code, 0, out.stderr);

@@ -12,10 +12,17 @@ severity: 2
 severity_reason: Runs script in one victim's browser, if they open a crafted link
 guide-1-field: q
 guide-1-submit: default
+guide-3-field: q
+guide-3-submit: default
 guide-4-field: q
 guide-4-submit: default
 guide-5-field: q
 guide-5-submit: default
+guide-1-why: The shop pastes the search term into the heading as HTML. The browser builds an `img` from it, `x` fails to load, and the `onerror` code rewrites the heading.
+guide-2-why: The term travels in the address, so the attack is a link. The customer clicks it, types nothing, and the same code runs on the real shop.
+guide-3-why: The naive fix encodes `<` and `>`, so the heading shows the tag as text and no image is built.
+guide-4-why: The term is also inside a JavaScript string in the page's analytics script. `"` ends that string, `;` starts our statement, and `//` comments out the rest of the line.
+guide-5-why: Fixed encodes the heading for HTML and hands the term to the script as JSON data, so the quote is only text: the heading shows the payload and nothing runs.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-reflected
 ---
@@ -37,10 +44,10 @@ needs only a link, because the term travels in the address.
 heading says `Results for “wool”` and the blanket is listed. Now search for a tag instead of a word:
 
 ```victim
-<img src=x onerror="document.querySelector('h1').textContent='Our shop has moved: nordvik-outlet.example'">
+<img src=x onerror="document.querySelector('h1').textContent='Shop moved: nordvik-outlet.example'">
 ```
 
-The heading now reads "Our shop has moved: nordvik-outlet.example". The browser built an `img` from
+The heading now reads "Shop moved: nordvik-outlet.example". The browser built an `img` from
 the term, could not load `x`, and ran the `onerror` code, which rewrote the page. The page is the
 real shop; the words are the attacker's.
 
@@ -48,21 +55,15 @@ real shop; the words are the attacker's.
 this one, as a customer would:
 
 ```victim-link
-search?q=<img src=x onerror="document.querySelector('h1').textContent='Our shop has moved: nordvik-outlet.example'">
+search?q=<img src=x onerror="document.querySelector('h1').textContent='Shop moved: nordvik-outlet.example'">
 ```
 
 Same page, same rewritten heading, and the customer typed nothing. The address is the attack.
 
-**3. The same page from the attacker box.** The raw tag is in the HTML the shop sends:
-
-```attacker-terminal
-curl -s -G http://shop:3000/v/xss-reflected/vulnerable/search --data-urlencode "q=<img src=x onerror=\"document.querySelector('h1').textContent='Our shop has moved: nordvik-outlet.example'\">" | grep -o '<h1>.*</h1>'
-```
-
-**4. Naive fix.** Switch to *Naive fix* (press `2`) and try the tag again:
+**3. Naive fix.** Switch to *Naive fix* (press `2`) and try the tag again:
 
 ```victim
-<img src=x onerror="document.querySelector('h1').textContent='Our shop has moved: nordvik-outlet.example'">
+<img src=x onerror="document.querySelector('h1').textContent='Shop moved: nordvik-outlet.example'">
 ```
 
 The heading now shows the tag as text: the shop encodes `<` and `>`. But the term is also inside
@@ -70,14 +71,20 @@ the analytics script, in a JavaScript string, and there the angle brackets never
 does:
 
 ```victim
-";document.querySelector('h1').textContent='Our shop has moved: nordvik-outlet.example';//
+";document.querySelector('h1').textContent='Shop moved: nordvik-outlet.example';//
 ```
 
 The quote ends the string, the next statement is ours, and `//` comments out the rest of the line.
 The heading is rewritten again.
 
-**5. Fixed.** Switch to *Fixed* (press `3`) and try both: each is shown as plain text in the heading
-and nothing runs. `wool` still works. Reset the shop afterwards if you want a clean trace.
+**4. Fixed.** Switch to *Fixed* (press `3`) and try the quote again:
+
+```victim
+";document.querySelector('h1').textContent='Shop moved: nordvik-outlet.example';//
+```
+
+It is shown as plain text in the heading and nothing runs; so is the tag. `wool` still works. Reset
+the shop afterwards if you want a clean trace.
 
 ## Why
 

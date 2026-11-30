@@ -14,6 +14,20 @@ copy: 2
 guide-1-field: nickname
 guide-2-field: review
 guide-2-submit: default
+guide-3-field: nickname
+guide-4-field: review
+guide-4-submit: default
+guide-7-field: nickname
+guide-8-field: review
+guide-8-submit: default
+guide-1-why: Any nickname will do for the first post: the attack is in the review text.
+guide-2-why: The shop stores the review and writes it into the product page unencoded, so every visitor's browser builds the `img`, fails to load `x` and runs `onerror`, which rewrites the stock line.
+guide-3-why: The same review in Naive: the nickname first, as before.
+guide-4-why: The naive fix escapes the review text, so the tag shows as text and the stock line stays. The nickname is still written raw.
+guide-5-why: The form's `maxlength="24"` is only in the browser. curl posts the payload as the nickname, at any length, and the shop stores it.
+guide-6-why: Every visitor of the product now gets the stored nickname as markup: the stock line is rewritten again.
+guide-7-why: Fixed encodes every field, so the reviews posted in the other modes already show as text here. Post the attack once more.
+guide-8-why: The `html` tag escapes the review, a strict CSP blocks inline handlers, and the server refuses nicknames over 24 characters: the tag is only text.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-stored
 ---
@@ -40,29 +54,54 @@ Mallory
 five stars, and this as the review text:
 
 ```victim
-<img src=x onerror="document.querySelector('.stock').textContent='Sold out. Our shop has moved: nordvik-outlet.example'">
+<img src=x onerror="document.querySelector('.stock').textContent='Shop moved: nordvik-outlet.example'">
 ```
 
-The page now says "Sold out. Our shop has moved: nordvik-outlet.example" where the stock line was.
+The page now says "Shop moved: nordvik-outlet.example" where the stock line was.
 Reload the Victim pane (press `1` again): the review is not in the address any more, it is in the shop's
 database, so the next customer to open the product sees the same notice. Nobody was sent a link.
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`) and post the same review. The review now shows as
-text, and the stock line is untouched: the shop escapes the review text. It does not escape the
-nickname, because "the form only allows 24 characters". That limit is the browser's: the field has
-`maxlength="24"`, and nothing on the server checks it. Post the review from the attacker box instead,
-with the payload as the nickname:
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and post the same review:
 
-```attacker-terminal
-curl -s -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://shop:3000/v/xss-stored/naive/product/2/reviews --data-urlencode "nickname=<img src=x onerror=\"document.querySelector('.stock').textContent='Sold out. Our shop has moved: nordvik-outlet.example'\">" --data-urlencode "review=Lovely and warm." -d stars=5
+```victim
+Mallory
 ```
 
-The shop answers `303` and sends the browser back to the product page. Reload the Victim pane (press
-`2` again): the "Lovely and warm." review is there, and the stock line has been rewritten.
+```victim
+<img src=x onerror="document.querySelector('.stock').textContent='Shop moved: nordvik-outlet.example'">
+```
+
+The review now shows as text, and the stock line is untouched: the shop escapes the review text. It
+does not escape the nickname, because "the form only allows 24 characters". That limit is the
+browser's: the field has `maxlength="24"`, and nothing on the server checks it. Post the review from
+the attacker box instead, with the payload as the nickname:
+
+```attacker-terminal
+curl -s -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://shop:3000/v/xss-stored/naive/product/2/reviews --data-urlencode "nickname=<img src=x onerror=\"document.querySelector('.stock').textContent='Shop moved: nordvik-outlet.example'\">" --data-urlencode "review=Lovely and warm." -d stars=5
+```
+
+The shop answers `303` and sends the browser back to the product page. Open the product the way any
+customer does:
+
+```victim-link
+product/2
+```
+
+The "Lovely and warm." review is there, and the stock line has been rewritten.
 
 **3. Fixed.** Switch to *Fixed* (press `3`). The reviews posted in the other modes are in the same
-database, and here they show as plain text: the tag is visible, nothing runs. Try both attacks again;
-the nickname from curl is refused with "Nicknames can have at most 24 characters."
+database, and here they show as plain text: the tag is visible, nothing runs. Post the attack again:
+
+```victim
+Mallory
+```
+
+```victim
+<img src=x onerror="document.querySelector('.stock').textContent='Shop moved: nordvik-outlet.example'">
+```
+
+It is shown as text too, and the nickname from curl is refused with "Nicknames can have at most 24
+characters."
 
 ## Why
 

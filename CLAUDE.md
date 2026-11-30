@@ -155,14 +155,16 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   (`owasptop10.guide-open`, honoured for 10 s, read once), so no URL can open the stage. Projector mode that G turns on
   is never saved and goes off again on `presenter:guide-closed`. `data-keyshortcuts="G"` is on the start button.
   `G`, `Space` (next) and `Shift+R` (replay) follow the single-key switch, `←` `→` and `Esc` (menu, then Reset
-  confirmation, then the stage) always work. **Back undoes nothing** (a done step is never run twice);
+  confirmation, then the stage) always work. **Back undoes nothing** (a done step is never run twice) and
+  **shows the step as it was** (a still with an "As it was" tag, `client/stills.ts`; see the presenter rules);
   **"Reset and replay to here"** uses the existing Reset (`presenter:reset` event) and replays the steps before
   the shown one at the reduced pace. A fill the page refused or replaced never gets its button clicked by the
   pointer (`refused` in `perform`). `test/browser/guided.spec.ts`.
   `nordvik:fill` is the one message that changes a target page: `frame.js` (byte-identical in
   `targets/shop/src/public/`, `targets/portal/src/public/`, `targets/intranet/www/static/`,
   `mail/src/public/` and `attacker/pages/`; `test/unit/attacker-pages.test.ts` checks the five copies) accepts it only from the
-  parent at the page's `data-presenter-origin` and fills only the named text field (SECURITY.md). Its typing is
+  parent at the page's `data-presenter-origin` and fills only the named text field (SECURITY.md); `nordvik:snapshot`
+  (same sender rules) only reads the page, for the stage's stills (below, "Back shows the step as it was"). Its typing is
   bounded: `delays` (one wait per code point: the first at most 3000 ms, the others 1000 ms, 120 000 ms in all)
   and `submitDelay` (at most 3000 ms) are refused as `bad-message` outside those bounds, so no message keeps a
   page typing for long.
@@ -485,6 +487,19 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   before its Enter (Esc on the stage), a second send or type while one runs is a 409 `busy`, and `keys.py` bounds
   a run on its own (one line, 4096 characters, about 10.4 s, a 15 s client deadline, text never logged). The
   stage never types a command that is not in the lesson.
+  **Back shows the step as it was** (`client/stills.ts`): at each step's end the stage keeps a still of its view,
+  and `showsStill` (`guide-state.ts`) shows it on an earlier ended step, with an "As it was" tag; the newest ended
+  step is live; a missing still is the live view. Terminal: `GET /api/terminal/screen` (keys.py's `{"screen": true}`
+  on `/send`, a read-only `tmux capture-pane -p -e`, last 64 KiB), parsed by `client/ansi.ts` (SGR only, spans with
+  fixed class names, `textContent`). Victim: `frame.js` answers `nordvik:snapshot` (same sender rules as
+  `nordvik:fill`) with the page in a narrow grammar (its `SNAP_*` lists = `SNAPSHOT_*` in `presenter/src/snapshot.ts`,
+  checked by `test/unit/presenter-snapshot.test.ts`); `POST /api/snapshot` (exact `Origin`) accepts only that
+  grammar, whole or nothing, into an in-memory `SnapshotStore` (192-bit random ids, newest per step, at most 48,
+  cleared by every Reset, never logged); `GET /api/snapshot/<id>` answers only `Sec-Fetch-Site: same-origin` +
+  `Sec-Fetch-Dest: iframe` (`sameOriginOnly` in `security.ts`) with `SNAPSHOT_CSP` (`sandbox; default-src 'none';
+  style-src 'unsafe-inline'; img-src data:`), `nosniff`, `no-store`, into an `<iframe sandbox="">`. The presenter's
+  `frame-src` lists that path of its own origin and nothing else of it. Never insert snapshot markup into the
+  presenter's page, never widen its grammar with a URL-bearing attribute or a script-capable element.
 - **Keyboard around the terminal.** The terminal frame is `tabindex="-1"` and the client takes back
   any focus it grabs by itself (terminal-frame.ts), back to the element that had it (else `main`); "Go to the terminal" reconnects the frame,
   because `iframe.focus()` from the page only reaches the frame's `<body>`. Single-key shortcuts

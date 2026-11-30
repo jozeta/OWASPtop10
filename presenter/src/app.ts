@@ -14,7 +14,8 @@ import { diffModes } from "./diff.ts";
 import type { DiffLine } from "./diff.ts";
 import type { SafeHtml } from "./html.ts";
 import type { ResetResult, ResetScope } from "./reset.ts";
-import { requirePresenterOrigin, securityHeaders } from "./security.ts";
+import { requirePresenterOrigin, sameOriginOnly, securityHeaders } from "./security.ts";
+import { SNAPSHOT_CSP, SNAPSHOT_ID, SnapshotStore, snapshotDocument } from "./snapshot.ts";
 import { TerminalBusyError, TerminalTextError, validateTerminalText } from "./terminal.ts";
 import type { createKeysClient } from "./terminal.ts";
 import { traceIngest, traceStream } from "./trace/routes.ts";
@@ -72,6 +73,20 @@ const STATIC_OPTIONS = { index: false, dotfiles: "ignore", redirect: false } as 
 // is 32 KB as well.
 const TRACE_BODY_LIMIT = "32kb";
 const API_BODY_LIMIT = "32kb";
+// A Victim still: at most 512 KiB of UTF-8 markup (MAX_SNAPSHOT_BYTES), JSON-escaped (frame.js's
+// markup is mostly ASCII; every attribute quote becomes \"), so 1.5 MB with room to spare.
+const SNAPSHOT_BODY_LIMIT = "1536kb";
+
+/** `{ variant, step, html }` of a still: a known lesson and one of its guide steps; else null. */
+function snapshotKey(input: unknown, catalog: CatalogEntry[]): { key: string; html: unknown } | null {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return null;
+  const o = input as Record<string, unknown>;
+  if (Object.keys(o).some((k) => k !== "variant" && k !== "step" && k !== "html")) return null;
+  const found = typeof o["variant"] === "string" ? findVariant(catalog, o["variant"]) : undefined;
+  const step = o["step"];
+  if (!found || typeof step !== "number" || !Number.isInteger(step) || step < 0 || step >= found.variant.guide.length) return null;
+  return { key: `${found.variant.meta.id}#${step}`, html: o["html"] };
+}
 
 function page(res: Response, status: number, title: string, body: SafeHtml, version: string): void {
   res.status(status).type("html").send(layout(title, body, version).__html);
@@ -168,9 +183,41 @@ export function createPublicApp(deps: Deps): express.Express {
 
   const guarded = [requirePresenterOrigin(config), express.json({ limit: API_BODY_LIMIT })];
 
+  // "Back shows the step as it was" (the guided stage): the Victim pane's stills, in memory only and
+  // never logged. The markup is hostile (see snapshot.ts): stored only in frame.js's grammar, served
+  // only to a same-origin frame, as a sandboxed document with no scripts.
+  const snapshots = new SnapshotStore();
+  app.post("/api/snapshot", requirePresenterOrigin(config), express.json({ limit: SNAPSHOT_BODY_LIMIT }), (req, res) => {
+    const found = snapshotKey(req.body, catalog);
+    const doc = found ? snapshotDocument(found.html) : null;
+    if (!found || doc === null) return void res.status(400).json({ error: "invalid snapshot" });
+    res.json({ id: snapshots.put(found.key, doc) });
+  });
+  app.get("/api/snapshot/:id", sameOriginOnly("iframe"), (req, res) => {
+    const id = String(req.params["id"]);
+    const doc = SNAPSHOT_ID.test(id) ? snapshots.get(id) : undefined;
+    res.setHeader("Cache-Control", "no-store");
+    if (doc === undefined) return void res.status(404).json({ error: "not found" });
+    res.setHeader("Content-Security-Policy", SNAPSHOT_CSP);
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    res.status(200).type("text/html; charset=utf-8").send(doc);
+  });
+
+  // The terminal's still: the pane's text (keys.py's read-only capture-pane), for the page's own fetch.
+  app.get("/api/terminal/screen", sameOriginOnly("empty"), async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      res.json({ text: await deps.keys.screen() });
+    } catch {
+      res.status(502).json({ error: "the terminal's screen couldn't be read" });
+    }
+  });
+
   app.post("/api/reset", ...guarded, async (req, res) => {
     const scope = parseScope((req.body as { scope?: unknown } | undefined)?.scope, deps);
     if (!scope) return void res.status(400).json({ error: "invalid scope" });
+    // Any Reset puts the targets back to their seed: what the stills show is gone, so they go too.
+    snapshots.clear();
     try {
       const result = await deps.reset(scope);
       // The restarted systems are back at their seed data, so their variants' old trace rows go too.

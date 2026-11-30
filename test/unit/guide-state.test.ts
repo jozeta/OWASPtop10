@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { back, busy, cleared, finished, initialState, next, replayNext, startReplay } from "../../presenter/client/guide-state.ts";
+import { back, busy, cleared, finished, initialState, next, replayNext, showsStill, startReplay } from "../../presenter/client/guide-state.ts";
 
 test("the intro is index -1 and every step starts todo", () => {
   assert.deepEqual(initialState(3), { index: -1, status: ["todo", "todo", "todo"], replayTo: null });
@@ -105,4 +105,39 @@ test("replay stops at a failed step", () => {
   assert.equal(s.replayTo, null);
   assert.equal(s.index, 1);
   assert.equal(replayNext(s).run, null);
+});
+
+test("Back shows a still only on an ended step that a later step followed; the newest ended step is live", () => {
+  const run = (s: ReturnType<typeof initialState>, ok = true) => {
+    const r = next(s);
+    return finished(r.state, r.run!, ok);
+  };
+  let s = run(run(run(initialState(4)))); // steps 0, 1, 2 done
+  assert.equal(showsStill(s), false, "on the newest done step: live");
+  s = back(s);
+  assert.equal(s.index, 1);
+  assert.equal(showsStill(s), true);
+  s = back(back(s));
+  assert.equal(s.index, -1);
+  assert.equal(showsStill(s), false, "the intro: live");
+  s = next(next(s).state).state;
+  assert.equal(s.index, 1);
+  assert.equal(showsStill(s), true);
+  s = next(s).state;
+  assert.equal(s.index, 2);
+  assert.equal(showsStill(s), false, "Next onto the newest done step returns to live");
+  // A failed step counts as ended; a running one is live.
+  const failed = run(run(initialState(3)), false);
+  assert.equal(showsStill(back(failed)), true);
+  assert.equal(showsStill(failed), false);
+  const running = next(run(initialState(3))).state;
+  assert.equal(showsStill({ ...running, index: 0 }), true, "a step followed by a running one is a still");
+  // After a Reset nothing has ended, so nothing is a still.
+  assert.equal(showsStill(cleared(back(s))), false);
+  // A replay lands on its target, not run: the step before it is the newest ended one, live.
+  let r = startReplay({ ...s, index: 2 });
+  for (let step = replayNext(r); step.run !== null; step = replayNext(r)) r = finished(step.state, step.run, true);
+  r = replayNext(r).state;
+  assert.equal(r.index, 2);
+  assert.equal(showsStill(back(r)), false);
 });

@@ -20,6 +20,18 @@ All notable changes to OWASPtop10 are listed here, newest first.
   or else, in a lesson that writes none, the first sentence or two of the lesson's paragraph after the fence. Every step of the A03 SQL injection
   lessons has one. The dark margin around the stage's card is about a third of what it was, so the card and the
   live view get the room; the iPhone safe areas still hold.
+- **Back shows the step as it was.** On the guided stage, Back moves to the previous slide and shows its view as
+  it looked when that step ended, as a still picture with a small *As it was* tag; nothing re-runs and nothing is
+  undone, and Next onto the newest finished step returns to the live view. A terminal step's still is the pane's
+  text in its colours (the keys service's read-only `{"screen": true}`, a `tmux capture-pane -p -e`, its last 64 KiB,
+  served to the page as `GET /api/terminal/screen`). A Victim step's still is the page itself: `frame.js` answers
+  the new `nordvik:snapshot` (same sender rules as `nordvik:fill`) with its DOM and computed styles in a narrow
+  grammar (no script, handler, URL, frame, object, image or form value; at most 512 KiB), the presenter checks
+  that grammar again (`POST /api/snapshot`, anything else refused whole), keeps it in memory under a random id
+  (the newest per step, at most 48, cleared by any Reset, never logged) and serves it at `/api/snapshot/<id>` to
+  a same-origin frame only, with `Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline';
+  img-src data:` into an `<iframe sandbox="">`. The presenter's `frame-src` adds only that path of its own origin.
+  A step without a still shows the live view, with no tag.
 - **`G` opens the guided presentation** at any width, from any step of a lesson (from another step it goes to the
   Demo first). If projector mode is off it comes on for the stage only and goes off again when the stage closes; the
   saved setting never changes. `G` follows the single-key shortcuts switch and does nothing while the stage is open.

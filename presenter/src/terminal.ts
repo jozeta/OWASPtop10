@@ -28,7 +28,12 @@ export interface KeysClient {
   type(text: string, o: { instant: boolean }): Promise<void>;
   /** Stops a type run before its Enter; fine when nothing runs. */
   stop(): Promise<void>;
+  /** The pane's text with its SGR colours (keys.py's read-only capture-pane), at most MAX_SCREEN characters. */
+  screen(): Promise<string>;
 }
+
+/** The terminal still's text: keys.py sends at most 64 KiB; the presenter keeps at most this many characters of it. */
+export const MAX_SCREEN = 64 * 1024;
 
 const SEND_TIMEOUT_MS = 5000;
 // A type run is bounded by keys.py at about 10.4 s plus the tmux calls.
@@ -63,5 +68,17 @@ export function createKeysClient(keysUrl: string, fetchImpl: typeof fetch = fetc
       }
     },
     stop: () => post({ stop: true }, SEND_TIMEOUT_MS),
+    screen: async () => {
+      let res: Response;
+      try {
+        res = await fetchImpl(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ screen: true }), signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+      } catch {
+        throw new Error("the keys service isn't reachable");
+      }
+      if (!res.ok) throw new Error(`the keys service answered ${res.status}`);
+      const text = ((await res.json().catch(() => null)) as { text?: unknown } | null)?.text;
+      if (typeof text !== "string") throw new Error("the keys service sent an unexpected answer");
+      return text.length > MAX_SCREEN ? text.slice(-MAX_SCREEN) : text;
+    },
   };
 }

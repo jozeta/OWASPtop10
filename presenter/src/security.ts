@@ -25,6 +25,8 @@ export function securityHeaders(config: Config) {
       config.origins.mail,
       `${config.origins.collector}/csrf/`,
       `${config.origins.collector}/phish/`,
+      // The guided stage's Victim stills (snapshot.ts), by path: nothing else of the presenter's own origin.
+      `${config.presenterOrigin}/api/snapshot/`,
     ].join(" ")}`,
     "frame-ancestors 'none'",
     "object-src 'none'",
@@ -37,6 +39,22 @@ export function securityHeaders(config: Config) {
     // same-origin, not no-referrer: with no-referrer, Fetch-spec browsers (Firefox) send `Origin: null`
     // on same-origin POSTs, which requirePresenterOrigin refuses. Other origins still get no referrer.
     res.setHeader("Referrer-Policy", "same-origin");
+    next();
+  };
+}
+
+/**
+ * For a GET only the presenter's own page may make: the browser's Fetch Metadata must say same-origin,
+ * with the request's destination `dest` (`iframe` for a still's frame, `empty` for the page's fetch). A
+ * request without them (an old browser, a script outside a browser) is refused, as is one from a target
+ * page (same-site, not same-origin) or another site.
+ */
+export function sameOriginOnly(dest: "iframe" | "empty") {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (req.get("sec-fetch-site") !== "same-origin" || req.get("sec-fetch-dest") !== dest) {
+      res.status(403).json({ error: "forbidden" });
+      return;
+    }
     next();
   };
 }

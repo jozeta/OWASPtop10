@@ -102,3 +102,25 @@ test("every lesson's rendered terminal figure text equals its guide step's text 
   }
   assert.ok(checked > 20, `checked ${checked} terminal figures`);
 });
+
+test("the keys client reads the screen with { screen: true }, keeps at most 64 KiB of it, and refuses an odd answer", async () => {
+  const bodies: unknown[] = [];
+  let answer: unknown = { text: "\u001b[31mkali\u001b[0m$ " };
+  const fake = (async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    return new Response(JSON.stringify(answer), { status: 200, headers: { "content-type": "application/json" } });
+  }) as unknown as typeof fetch;
+  const client = createKeysClient("http://10.67.0.20:7001", fake);
+  assert.equal(await client.screen(), "\u001b[31mkali\u001b[0m$ ");
+  assert.deepEqual(bodies, [{ screen: true }]);
+  answer = { text: `${"x".repeat(70_000)}tail` };
+  const long = await client.screen();
+  assert.equal(long.length, 64 * 1024);
+  assert.ok(long.endsWith("tail"));
+  for (const odd of [{}, { text: 5 }, null, ["x"]]) {
+    answer = odd;
+    await assert.rejects(client.screen(), /unexpected answer/);
+  }
+  const failing = createKeysClient("http://10.67.0.20:7001", (async () => new Response("{}", { status: 502 })) as unknown as typeof fetch);
+  await assert.rejects(failing.screen(), /answered 502/);
+});

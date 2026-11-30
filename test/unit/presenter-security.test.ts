@@ -59,7 +59,8 @@ test("every public response carries the security headers", async () => {
     // (/log.txt) must not load in a presenter frame.
     // Fjordpost Mail (D1) is framed as a whole: its sign-in and inbox open in the Victim pane.
     const { shop, portal, intranet, terminal, collector, mail } = deps.config.origins;
-    assert.deepEqual(frame, [shop, portal, intranet, terminal, mail, `${collector}/csrf/`, `${collector}/phish/`].sort());
+    // The guided stage's Victim stills come from the presenter's own /api/snapshot/ only (presenter-snapshot.test.ts).
+    assert.deepEqual(frame, [shop, portal, intranet, terminal, mail, `${collector}/csrf/`, `${collector}/phish/`, `${deps.config.presenterOrigin}/api/snapshot/`].sort());
     assert.deepEqual(frame.filter((f) => f.startsWith(collector)).sort(), [`${collector}/csrf/`, `${collector}/phish/`], `${p}: nothing else of the collector`);
     assert.ok(!frame.includes(collector) && !frame.includes(`${collector}/`), `${p}: the collector's origin is not framable`);
     assert.equal(r.headers.get("x-content-type-options"), "nosniff");

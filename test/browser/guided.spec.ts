@@ -2,7 +2,7 @@
 // the lesson's own Demo fences, the step's real figure sits in the narration, and one view shows at a time.
 // Lifecycle and failure cases here; the per-lesson walks follow at the end of the file.
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { ORIGINS, compose } from "../stack/helpers.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { VICTIM_ACTIONS } from "../../packages/trace/src/victim.ts";
@@ -1167,6 +1167,206 @@ test("Back undoes nothing: Next onto a done step shows it without running it aga
   await expect(stateOf(page)).toHaveText("Done");
   await page.waitForTimeout(500);
   expect(sends).toEqual(["POST"]);
+});
+
+// ---- Back shows the step as it was (stills.ts, snapshot.ts) ---------------------------------------
+
+const SHOTS = new URL("../../.superpowers/sdd/2026-11-29-guided-stage/", import.meta.url).pathname;
+const victimTag = (page: Page) => page.locator(".pane-victim [data-still-tag]");
+const terminalTag = (page: Page) => page.locator(".pane-attacker [data-still-tag]");
+const stillFrame = (page: Page) => page.locator("iframe[data-still-frame]");
+/** A still's id is served to a same-origin frame only: the test asks as one would. */
+const snapshotStatus = async (src: string) => (await fetch(`${ORIGINS.presenter}${src}`, { headers: { "sec-fetch-site": "same-origin", "sec-fetch-dest": "iframe", "sec-fetch-mode": "navigate" } })).status;
+
+/**
+ * A "ran:" message from anywhere but the live target page (whose own CSP decides about the XSS there)
+ * lands in window.stillRan: a still that ran a script would post it from an opaque origin ("null").
+ */
+async function watchOpaqueMessages(page: Page): Promise<void> {
+  await page.addInitScript((live) => {
+    const w = window as unknown as { stillRan: string[] };
+    w.stillRan = [];
+    window.addEventListener("message", (e) => {
+      if (String(e.data).startsWith("ran:") && e.origin !== live) w.stillRan.push(`${e.origin} ${String(e.data)}`);
+    });
+  }, ORIGINS.intranet);
+}
+/** The route's real answer with another body (its own headers, CSP included, minus a stale length). */
+async function fulfillWith(route: Route, body: (text: string) => string, extra: Record<string, string> = {}): Promise<Record<string, string>> {
+  // route.fetch() replays the request without the browser's Fetch Metadata; `extra` puts back what the route needs.
+  const res = await route.fetch({ headers: { ...route.request().headers(), ...extra } });
+  const headers = res.headers();
+  delete headers["content-length"];
+  await route.fulfill({ status: res.status(), headers, body: body(await res.text()) });
+  return headers;
+}
+const stillRan = (page: Page) => page.evaluate(() => (window as unknown as { stillRan: string[] }).stillRan);
+/** The slide transition has ended (for a screenshot of the still, not of its fade). */
+async function settled(page: Page): Promise<void> {
+  await expect(page.locator("html")).not.toHaveAttribute("data-stage-transition", /.*/);
+  await page.waitForTimeout(400);
+}
+
+test("Back shows each step as it was, with its tag: the terminal's text and the Victim page; Next on the newest returns to live", async ({ page }) => {
+  test.setTimeout(240_000);
+  await resetTarget("path-traversal");
+  await clearLine();
+  await projector(page);
+  await openGuide(page);
+  const addresses: string[] = [];
+  const sends: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/terminal/send") || r.url().endsWith("/api/victim/run")) sends.push(r.url());
+  });
+  // Victim, victim, terminal, victim (Naive's salaries file).
+  for (let i = 0; i < 4; i++) {
+    await step(page);
+    await expect(stateOf(page), `step ${i + 1}`).toHaveText("Done");
+    addresses.push((await page.locator("[data-victim-address]").textContent()) ?? "");
+  }
+  await expect(victimTag(page)).toBeHidden();
+  await expect(page.locator(".victim-panel")).not.toHaveAttribute("data-still", /.*/);
+  const liveSrc = await page.locator("iframe[data-victim]").getAttribute("src");
+
+  // Back onto the terminal step: its text as it was, in the terminal's look, tagged.
+  await page.locator("button[data-guide-back]").click();
+  await expect(count(page)).toHaveText("Step 3 / 7");
+  await expect(page.locator("[data-still-terminal]")).toBeVisible();
+  await expect(terminalTag(page)).toBeVisible();
+  await expect(terminalTag(page)).toHaveText("As it was");
+  await expect(page.locator("[data-still-terminal] pre")).toContainText("root:x:0:0:root");
+  // Only spans of the parser's own classes, with text in them.
+  const kinds = await page.locator("[data-still-terminal] pre *").evaluateAll((els) => [...new Set(els.map((e) => `${e.tagName}${e.className === "" ? "" : `.${e.className.split(" ").every((c: string) => /^ansi-[a-z0-9-]+$/.test(c)) ? "ansi" : e.className}`}`))]);
+  expect(kinds.every((k) => k === "SPAN" || k === "SPAN.ansi")).toBe(true);
+  await expect(page.locator("iframe[data-terminal]")).toHaveAttribute("src", /./);
+  await settled(page);
+  await page.screenshot({ path: `${SHOTS}task-8b-still-terminal-1280x800.png` });
+
+  // Back onto step 2: the Victim page as it was (the /etc/passwd page), tagged, its address too.
+  await page.locator("button[data-guide-back]").click();
+  await expect(count(page)).toHaveText("Step 2 / 7");
+  await expect(page.locator("[data-still-terminal]")).toBeHidden();
+  await expect(stillFrame(page)).toBeVisible();
+  await expect(stillFrame(page)).toHaveAttribute("src", /^\/api\/snapshot\/[A-Za-z0-9_-]{32}$/);
+  await expect(stillFrame(page)).toHaveAttribute("sandbox", "");
+  await expect(victimTag(page)).toBeVisible();
+  await expect(victimTag(page)).toHaveText("As it was");
+  await expect(page.frameLocator("iframe[data-still-frame]").locator("body")).toContainText("root:x:0:0:root");
+  await expect(page.locator("[data-victim-address]")).toHaveText(addresses[1]!);
+  expect(await page.locator("iframe[data-victim]").getAttribute("src"), "the live frame is untouched").toBe(liveSrc);
+  await settled(page);
+  await page.screenshot({ path: `${SHOTS}task-8b-still-victim-1280x800.png` });
+
+  // Back onto step 1, then Next twice: each still in turn; Next onto step 4 is live again, no tag.
+  await page.locator("button[data-guide-back]").click();
+  await expect(count(page)).toHaveText("Step 1 / 7");
+  await expect(page.frameLocator("iframe[data-still-frame]").locator("body")).toContainText(/travel/i);
+  await expect(page.locator("[data-victim-address]")).toHaveText(addresses[0]!);
+  await next(page).click();
+  await expect(count(page)).toHaveText("Step 2 / 7");
+  await expect(page.frameLocator("iframe[data-still-frame]").locator("body")).toContainText("root:x:0:0:root");
+  await next(page).click();
+  await expect(count(page)).toHaveText("Step 3 / 7");
+  await expect(terminalTag(page)).toBeVisible();
+  await next(page).click();
+  await expect(count(page)).toHaveText("Step 4 / 7");
+  await expect(stillFrame(page)).toBeHidden();
+  await expect(victimTag(page)).toBeHidden();
+  await expect(terminalTag(page)).toBeHidden();
+  await expect(page.locator(".victim-panel")).not.toHaveAttribute("data-still", /.*/);
+  await expect(page.locator("[data-victim-address]")).toHaveText(addresses[3]!);
+  await expect(stateOf(page)).toHaveText("Done");
+  expect(sends.filter((u) => u.endsWith("/api/terminal/send")), "nothing ran again").toHaveLength(1);
+  await clearLine();
+});
+
+test("a still never runs a script: frame.js leaves an XSS out, and the still's CSP sandbox stops one that got through", async ({ page }) => {
+  test.setTimeout(180_000);
+  await resetTarget("path-traversal");
+  await watchOpaqueMessages(page);
+  const MARKER = "XSS-MARKER-TEXT";
+  const hostile =
+    `<div id="xss">${MARKER}<img src="x" onerror="parent.postMessage('ran:img','*')">` +
+    `<script>parent.postMessage('ran:script','*')</script>` +
+    `<a href="javascript:parent.postMessage('ran:link','*')">link</a>` +
+    `<div onmouseover="parent.postMessage('ran:hover','*')" style="width:200px;height:50px">hover</div>` +
+    `<iframe src="${ORIGINS.collector}/"></iframe><object data="x"></object>` +
+    `<input name="secret" value="hunter2"></div>`;
+  // The travel policy's page, as an XSS would have left it.
+  await page.route((u) => u.href.includes("doc=travel-policy.txt"), async (route) => {
+    await fulfillWith(route, (text) => text.replace("</body>", `${hostile}</body>`));
+  });
+  await projector(page);
+  await openGuide(page);
+  await step(page);
+  await step(page);
+  await page.locator("button[data-guide-back]").click();
+  await expect(count(page)).toHaveText("Step 1 / 7");
+  await expect(victimTag(page)).toBeVisible();
+  const still = page.frameLocator("iframe[data-still-frame]");
+  await expect(still.locator("body")).toContainText(MARKER);
+  // Stripped in the stored copy: the markup the presenter serves has none of it.
+  const src = (await stillFrame(page).getAttribute("src"))!;
+  const served = await (await fetch(`${ORIGINS.presenter}${src}`, { headers: { "sec-fetch-site": "same-origin", "sec-fetch-dest": "iframe" } })).text();
+  expect(served).toContain(MARKER);
+  for (const gone of [/<script/i, /onerror|onmouseover|onclick/i, /javascript:/i, /<iframe/i, /<object/i, /<img/i, /hunter2/, /href=|src=/i]) expect(served, String(gone)).not.toMatch(gone);
+  await stillFrame(page).hover();
+  await page.mouse.move(200, 300);
+  await page.waitForTimeout(800);
+  expect(await stillRan(page)).toEqual([]);
+
+  // Defence in depth: the same served document with a script in it anyway (as if the checks missed
+  // it) runs nothing, because the presenter serves it with CSP sandbox into an iframe sandbox="".
+  let headers: Record<string, string> = {};
+  await page.route("**/api/snapshot/*", async (route) => {
+    headers = await fulfillWith(
+      route,
+      () => `<!doctype html><html><head><script>parent.postMessage('ran:csp-script','*')</script></head><body onload="parent.postMessage('ran:onload','*')">${MARKER}-INJECTED<img src="data:," onerror="parent.postMessage('ran:csp-img','*')"><svg onload="parent.postMessage('ran:svg','*')"></svg></body></html>`,
+      { "sec-fetch-site": "same-origin", "sec-fetch-dest": "iframe", "sec-fetch-mode": "navigate" },
+    );
+  });
+  await next(page).click();
+  await expect(count(page)).toHaveText("Step 2 / 7");
+  await page.locator("button[data-guide-back]").click();
+  await expect(count(page)).toHaveText("Step 1 / 7");
+  await expect(still.locator("body")).toContainText(`${MARKER}-INJECTED`);
+  expect(headers["content-security-policy"]).toBe("sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+  await page.waitForTimeout(1000);
+  expect(await stillRan(page)).toEqual([]);
+});
+
+test("/api/snapshot refuses a cross-origin page; a still's id can't be guessed; Reset forgets every still", async ({ page }) => {
+  test.setTimeout(300_000);
+  await resetTarget("path-traversal");
+  await clearLine();
+  await projector(page);
+  await openGuide(page);
+  for (let i = 0; i < 3; i++) await step(page);
+  await page.locator("button[data-guide-back]").click();
+  await expect(count(page)).toHaveText("Step 2 / 7");
+  await expect(victimTag(page)).toBeVisible();
+  const src = (await stillFrame(page).getAttribute("src"))!;
+  expect(await snapshotStatus(src)).toBe(200);
+  // A target page (same site, another origin) can neither store nor read a still.
+  const fromTarget = page.frames().find((f) => f.url().startsWith(ORIGINS.intranet))!;
+  const tried = await fromTarget.evaluate(async ({ presenter, path }) => {
+    const store = await fetch(`${presenter}/api/snapshot`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ variant: "path-traversal", step: 0, html: "<html><head></head><body></body></html>" }) }).then((r) => r.status, () => "blocked");
+    const read = await fetch(`${presenter}${path}`, { mode: "no-cors" }).then((r) => `${r.type}:${r.status}`, () => "blocked");
+    return { store, read };
+  }, { presenter: ORIGINS.presenter, path: src });
+  expect(tried.store === 403 || tried.store === "blocked").toBe(true);
+  expect(tried.read, "an opaque answer at most, never the still").not.toMatch(/^(basic|cors):200$/);
+  expect(await snapshotStatus(`/api/snapshot/${"A".repeat(32)}`)).toBe(404);
+  expect(await (await fetch(`${ORIGINS.presenter}${src}`)).status, "no Fetch Metadata, no still").toBe(403);
+  // Reset (and replay to here): the old still is gone, and the replayed step 1 has a new one.
+  await menuItem(page, "replay");
+  await page.locator("[data-reset-yes]").click();
+  await expect(page.locator("[data-victim-address]")).toHaveText(/doc=travel-policy\.txt$/, { timeout: 90_000 });
+  await expect(count(page)).toHaveText("Step 2 / 7", { timeout: 30_000 });
+  expect(await snapshotStatus(src)).toBe(404);
+  await expect(victimTag(page)).toBeHidden();
+  await expect(stillFrame(page)).toBeHidden();
+  await clearLine();
 });
 
 test("a hand-picked mode is switched back before a step of another section", async ({ page }) => {

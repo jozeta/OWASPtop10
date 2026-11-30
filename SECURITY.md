@@ -99,6 +99,30 @@ Only the latest version on the `main` branch receives security fixes.
   presenter frame the targets, and a fill carries only the lesson's own public text. Since D1 the presenter
   can also type into Fjordpost Mail's sign-in (a lesson's `victim` fence after a `victim-mail` one: the
   mailbox password, a published demo value), by the same rules.
+- **A page in the Victim pane can hand the presenter HTML: `nordvik:snapshot`** (the guided stage's
+  "Back shows the step as it was"). At the end of each Victim step the presenter asks the page, by the
+  same sender rules as `nordvik:fill`, for a still; `frame.js` answers with the page serialised in a narrow
+  grammar (an allowlist of tags, attributes and computed style properties; no script, event handler, link
+  or other URL, frame, object, image, form action, or form value; at most 512 KiB). That markup is
+  **hostile**: a lesson may have XSS'd the page, and any script on it can post its own answer. So the
+  presenter never repairs or trusts it. `POST /api/snapshot` (the presenter's exact `Origin`, JSON, a known
+  lesson and step) accepts only frame.js's exact grammar (`presenter/src/snapshot.ts`: allowed tags properly
+  nested, allowed attributes once each in order, text with only `&amp; &lt; &gt; &quot;`, style values with
+  no `url(`, escape, comment or the like, UTF-8 size capped) and refuses anything else whole. Stills live
+  in memory only, under a random 192-bit id, one per step (the newest wins), at most 48, cleared by every
+  Reset, never logged. `GET /api/snapshot/<id>` answers only a same-origin frame (`Sec-Fetch-Site:
+  same-origin`, `Sec-Fetch-Dest: iframe`; anything else 403), with `Content-Security-Policy: sandbox;
+  default-src 'none'; style-src 'unsafe-inline'; img-src data:`, `X-Content-Type-Options: nosniff`,
+  `Cache-Control: no-store` and `Cross-Origin-Resource-Policy: same-origin`, into an `<iframe sandbox="">`
+  (no allow flags); the presenter's own `frame-src` lists only that path of its origin, and the presenter
+  never inserts the markup into its own page. The terminal's still is `GET /api/terminal/screen` (the
+  same same-origin rule, `Sec-Fetch-Dest: empty`): keys.py's read-only `tmux capture-pane -p -e`, its last
+  64 KiB, which the client parses into text runs with class names from a fixed set (`client/ansi.ts`: only
+  SGR is read, every other escape sequence and control character is dropped) and writes with
+  `textContent`. Accepted: a still can show whatever an XSS put on the page (text and allowed styles, as the
+  live page showed it a moment before), and a page's script can make its own step's still a different
+  picture, up to 512 KiB of inert markup in a script-less, opaque-origin frame. A still is the room's own
+  demo; it carries nothing the live pane didn't.
 
 ### Trust boundaries
 

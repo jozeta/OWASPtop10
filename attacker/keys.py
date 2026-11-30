@@ -9,6 +9,9 @@ POST /send, one JSON body, anything else -> 404. Listens on ATTACKER_BIND:7001 o
    "instant"?: bool}                         types it key by key, waits, presses Enter     -> 204
   {"stop": true}                             stops a type run before its Enter             -> 204
                                              (200 {"entered": true} when Enter was already pressed)
+  {"screen": true}                           reads the pane's text, colours kept           -> 200 {"text"}
+                                             (a read-only `tmux capture-pane -p -e`, its last 64 KiB:
+                                             the guided stage's still of a terminal step)
 While any send or type run is in progress (a plain Send takes a moment too, so overlapping Sends can
 get this as well) every send or type is refused with 409 {"error": "busy"}; a type run that was
 stopped, or that ran past its wall-clock deadline, answers 409 {"error": "stopped"} and never presses
@@ -92,6 +95,9 @@ def parse_body(body):
         return None
     if "stop" in body:
         return ("stop", None, False) if body == {"stop": True} else None
+    if "screen" in body:
+        # `is True`: in Python 1 == True, and only the JSON literal true is a screen read.
+        return ("screen", None, False) if len(body) == 1 and body["screen"] is True else None
     text = validate(body.get("text"))
     if text is None:
         return None
@@ -215,6 +221,26 @@ def press_enter():
     tmux("send-keys", "-t", TARGET, "Enter")
 
 
+MAX_SCREEN = 64 * 1024  # bytes of the pane's text: a full pane with its colours is a few KiB
+
+
+def bound_screen(data):
+    """The last MAX_SCREEN bytes, from a line start (never inside an escape sequence), as text."""
+    if len(data) > MAX_SCREEN:
+        tail = data[-MAX_SCREEN:]
+        cut = tail.find(b"\n")
+        data = tail[cut + 1 :] if cut >= 0 else b""
+    return data.decode("utf-8", errors="replace")
+
+
+def capture_screen():
+    """The pane's text with its SGR colours (-e). Read-only: capture-pane changes nothing in the session."""
+    r = subprocess.run(["tmux", "capture-pane", "-p", "-e", "-t", TARGET], capture_output=True, timeout=5)
+    if r.returncode != 0:
+        raise OSError("tmux failed")
+    return bound_screen(r.stdout)
+
+
 TYPIST = Typist(send_keys, press_enter, time.sleep)
 
 
@@ -253,6 +279,12 @@ class Handler(BaseHTTPRequestHandler):
         if parsed is None:
             return self.reply(400, {"error": "invalid text"})
         kind, text, instant = parsed
+        if kind == "screen":
+            # Not under RUN_LOCK: reading the pane never types, so it may run beside a Send.
+            try:
+                return self.reply(200, {"text": capture_screen()})
+            except (OSError, subprocess.TimeoutExpired):
+                return self.reply(502, {"error": "tmux failed"})
         if kind == "stop":
             if TYPIST.stop() == "late":
                 return self.reply(200, {"entered": True})
@@ -274,7 +306,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(204)
 
     def log_message(self, fmt, *args):
-        # Never log the typed text; the request line has only the path.
+        # Never log the typed text or the screen; the request line has only the path.
         sys.stderr.write("keys: %s\n" % (fmt % args))
 
 

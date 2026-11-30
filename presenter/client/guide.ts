@@ -15,7 +15,9 @@
 // victim-bot step shows no pointer, only a status line saying what the victim's browser does.
 //
 // Rules (owner): Back undoes nothing; a done step is never run twice; "Reset and replay to here" uses
-// the existing Reset (its own confirmation) and then replays every step before the shown one.
+// the existing Reset (its own confirmation) and then replays every step before the shown one. Back shows
+// the step as it was: each step's view is kept as a still when it ends (stills.ts), and an earlier ended
+// step shows its still with an "As it was" tag; the newest one shows the live view.
 //
 // Every run (a step, a replay) carries the session's token. Closing the stage (Exit, Escape, P,
 // pagehide) or opening it again changes the token, so a run still in flight stops at its next await:
@@ -29,12 +31,13 @@ import { perspectiveLabel, stagePlan, viewFor } from "./guide-plan.ts";
 import type { GuideWhere, StageView } from "./guide-plan.ts";
 import { distanceTo, hidePointer, pointTo } from "./guide-pointer.ts";
 import type { Rect } from "./guide-pointer.ts";
-import { back, busy, cleared, finished, initialState, next, replayNext, startReplay } from "./guide-state.ts";
+import { back, busy, cleared, finished, initialState, next, replayNext, showsStill, startReplay } from "./guide-state.ts";
 import type { GuideState } from "./guide-state.ts";
 import { stageLayout } from "./pane-layout.ts";
 import { requestReset, resetRunning } from "./reset.ts";
 import type { ResetOutcome } from "./reset.ts";
 import { singleKeysOn } from "./shortcut-setting.ts";
+import { captureStill, clearStills, hasStill, hideStill, initStills, showStill } from "./stills.ts";
 import { setMode } from "./switch.ts";
 import { frameOrigin } from "./victim-address.ts";
 import { fillReasonText, fillVictim, stopFill } from "./victim-fill.ts";
@@ -247,6 +250,9 @@ function show(): void {
   });
   if (i >= 0) placeFigure(i);
   else figures.forEach(returnHome);
+  // An earlier ended step shows its still (if it has one); anything else shows the live view.
+  if (showsStill(state)) showStill(i);
+  else hideStill();
   const s = shownStep();
   for (const pill of parts.pills) {
     if (s && pill.dataset["stagePill"] === s.mode) pill.setAttribute("aria-current", "step");
@@ -265,7 +271,8 @@ function show(): void {
 function speak(): void {
   if (!parts || !isOpen) return;
   const s = steps[state.index];
-  parts.live.textContent = s ? `Step ${state.index + 1} of ${steps.length}. ${s.section !== "" ? `${s.section}. ` : ""}${s.caption}` : `${steps.length} steps. Press Next to start.`;
+  const asItWas = showsStill(state) && hasStill(state.index) ? " Shown as it was at the end of that step." : "";
+  parts.live.textContent = s ? `Step ${state.index + 1} of ${steps.length}. ${s.section !== "" ? `${s.section}. ` : ""}${s.caption}${asItWas}` : `${steps.length} steps. Press Next to start.`;
 }
 
 // ---- performing one step --------------------------------------------------------------------------
@@ -469,6 +476,12 @@ async function runStep(i: number, replay: boolean, token: number): Promise<boole
   // A short pause before the step reports its end (and the next slide may turn), so the result is seen.
   await wait(pauses(reduced).afterActionMs);
   if (token !== session) return false;
+  // The view as this step ended, for Back later. In the background: the next step need not wait, and a
+  // Back that comes before it is kept shows the live view, then the still once it is (refreshStill).
+  const view = viewFor(steps[i]!.where);
+  void captureStill(i, view).then((kept) => {
+    if (kept && token === session) refreshStill(i);
+  });
   state = finished(state, i, ok);
   show();
   // The outcome, for screen readers too: the card's status line is inside the stage's own region.
@@ -500,7 +513,15 @@ async function onNext(): Promise<void> {
   await runStep(r.run, false, session);
 }
 
-/** Back only moves: onto a step of the other view the slide turns too, and nothing runs. */
+/** A still that has just been kept for step i shows at once when Back is already on that step. */
+function refreshStill(i: number): void {
+  if (isOpen && state.index === i && showsStill(state)) {
+    showStill(i);
+    speak();
+  }
+}
+
+/** Back only moves (onto a step of the other view the slide turns too) and nothing runs: an earlier step shows its still. */
 function onBack(): void {
   const before = state;
   state = back(state);
@@ -556,6 +577,8 @@ function onReset(e: Event): void {
   if (outcome === "done") {
     // The targets are back to their seed: nothing counts as done, except a step still running,
     // which only its own end may change (cleared keeps it). A replay never starts under a running step.
+    // The stills show what is gone now: the server forgot them, and so does the stage.
+    clearStills();
     state = cleared(state);
     if (asked && !busy(state)) void replay();
     else {
@@ -597,6 +620,7 @@ function open(): void {
   isOpen = true;
   state = initialState(steps.length);
   failures.clear();
+  clearStills();
   turn += 1;
   document.documentElement.removeAttribute(TRANSITION);
   botStatus(null);
@@ -622,6 +646,7 @@ export function closeGuide(): void {
   stepAbort = null;
   stopFill();
   stopTerminalTyping();
+  clearStills();
   for (const fig of figures) returnHome(fig);
   for (const home of homes.values()) home.remove();
   homes.clear();
@@ -787,6 +812,7 @@ export function initGuide(): void {
     if (menuOpen() && !(to instanceof Node && more.parentElement?.contains(to))) setMenu(false);
   });
   initFit(root);
+  initStills();
   // A click anywhere outside the menu closes it.
   document.addEventListener("click", (e) => {
     if (menuOpen() && !(e.target instanceof Element && e.target.closest(".stage-more"))) setMenu(false);

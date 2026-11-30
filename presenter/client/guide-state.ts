@@ -64,6 +64,17 @@ export function startReplay(s: GuideState): GuideState {
   return { index: -1, status: s.status.map(() => "todo"), replayTo: Math.max(0, s.index) };
 }
 
+/**
+ * Back shows the step as it was (owner): the shown step is a still when it has ended (done or failed)
+ * and a later step has run or is running since, so the live view shows a later moment. The newest ended
+ * step, the intro and a step still to do show the live view.
+ */
+export function showsStill(s: GuideState): boolean {
+  const shown = s.status[s.index];
+  if (s.index < 0 || (shown !== "done" && shown !== "failed")) return false;
+  return s.status.some((x, i) => i > s.index && x !== "todo");
+}
+
 /** The next replay step to perform, or null when the replay has reached its target (then shown, not run). */
 export function replayNext(s: GuideState): { state: GuideState; run: number | null } {
   if (s.replayTo === null || busy(s)) return { state: s, run: null };

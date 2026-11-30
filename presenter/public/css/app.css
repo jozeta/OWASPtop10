@@ -931,6 +931,36 @@ html[data-stage] .pane-attacker {
   --sheet: var(--term-bg); --ink: var(--term-ink); --muted: var(--term-dim); --rule: rgba(255, 255, 255, .1);
   color: var(--ink); background: var(--sheet); border-color: var(--rule);
 }
+/* Back shows the step as it was (client/stills.ts): a still over the live view, and its tag. The Victim
+   still is a sandboxed frame of the presenter's own /api/snapshot/<id>; the terminal still is text in
+   the terminal's own look (attacker/entrypoint.sh's ttyd theme and font). */
+.victim-frame .still-frame { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; border: 0; background: #fff; }
+.still-terminal {
+  position: absolute; inset: 0; z-index: 2; overflow: auto; background: #1c1b19; color: #e9e4d8;
+}
+.still-terminal pre {
+  margin: 0; padding: 0; font: 15px/1.2 ui-monospace, Menlo, Consolas, monospace; white-space: pre; color: inherit; background: none;
+}
+.still-terminal[hidden], .still-frame[hidden], .still-tag[hidden] { display: none; }
+.still-tag {
+  /* Bottom right: a target's header (who is signed in, "Welcome back, admin") stays in view. */
+  position: absolute; bottom: 0.75rem; right: 0.75rem; z-index: 3; margin: 0; padding: 0.25rem 0.75rem;
+  border-radius: 999px; font-size: var(--fs-s); font-weight: 600; letter-spacing: 0.01em; line-height: 1.4;
+  color: #3d2f0a; background: #f4e3b5; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); pointer-events: none;
+}
+.ansi-bold { font-weight: 700; }
+.ansi-dim { opacity: 0.7; }
+.ansi-italic { font-style: italic; }
+.ansi-underline { text-decoration: underline; }
+.ansi-fg-0 { color: #1c1b19; } .ansi-fg-1 { color: #d9776a; } .ansi-fg-2 { color: #8fb573; } .ansi-fg-3 { color: #d6b25e; }
+.ansi-fg-4 { color: #7fa6c9; } .ansi-fg-5 { color: #b894c4; } .ansi-fg-6 { color: #79b8b0; } .ansi-fg-7 { color: #e9e4d8; }
+.ansi-fg-8 { color: #7d776a; } .ansi-fg-9 { color: #e8958a; } .ansi-fg-10 { color: #a8c98f; } .ansi-fg-11 { color: #e4c77f; }
+.ansi-fg-12 { color: #9dbcd9; } .ansi-fg-13 { color: #ccaed6; } .ansi-fg-14 { color: #96ccc5; } .ansi-fg-15 { color: #f7f3ea; }
+.ansi-bg-0 { background: #1c1b19; } .ansi-bg-1 { background: #d9776a; } .ansi-bg-2 { background: #8fb573; } .ansi-bg-3 { background: #d6b25e; }
+.ansi-bg-4 { background: #7fa6c9; } .ansi-bg-5 { background: #b894c4; } .ansi-bg-6 { background: #79b8b0; } .ansi-bg-7 { background: #e9e4d8; }
+.ansi-bg-8 { background: #7d776a; } .ansi-bg-9 { background: #e8958a; } .ansi-bg-10 { background: #a8c98f; } .ansi-bg-11 { background: #e4c77f; }
+.ansi-bg-12 { background: #9dbcd9; } .ansi-bg-13 { background: #ccaed6; } .ansi-bg-14 { background: #96ccc5; } .ansi-bg-15 { background: #f7f3ea; }
+.ansi-fg-bg { color: #1c1b19; } .ansi-bg-fg { background: #e9e4d8; }
 
 
 /* Below the side-by-side width the narration sits above the view, at a fixed share of the height. */

@@ -299,6 +299,8 @@ and a matrix that crosses every lesson's forgery with every Fixed, and:
 - **Guided presentation stage.** A full-window dark stage plays a Demo as slides: one view at a time (the Victim
   pane or the terminal), a pointer that clicks, text typed key by key at a human pace (terminal commands typed and
   run), and *Reset and replay to here* (see [Guided presentation](#guided-presentation)).
+- **Back shows the step as it was.** On the stage, Back shows each earlier step as a still picture of how its
+  view looked when it ended, with an *As it was* tag; Next onto the newest step is live again.
 - **Micro-animations**, short and decorative, all off under reduced motion.
 
 ### Unreleased, earlier (A10 server-side request forgery, A07 authentication, A01 access control, and the A03 SQL, NoSQL, XSS and command injection lessons)
@@ -780,8 +782,15 @@ How to present with it:
     like, from the lesson's own label) with a pulsing dot shows until the run ends.
   - About 600 ms after the action the step says *Done* (the result stays on screen before the next slide).
   - If a step of another section needs another mode (Naive fix, Fixed), the stage switches the mode first.
-- **Back** (`←` or the round button) shows the previous step again. It undoes nothing: a step that ran
-  stays *Done*, and Next onto it shows it without running it a second time.
+- **Back** (`←` or the round button) shows the previous step again, **as it was**: the view as it looked when
+  that step ended, as a still picture with a small *As it was* tag in its corner (the terminal's text in its
+  colours, or the page in the Victim pane with its address). Nothing runs again and nothing is undone: a step
+  that ran stays *Done*, Next onto it shows its still without running it a second time, and Next onto the
+  newest finished step returns to the live view. A step without a still (a page that has no lab script, such as
+  a raw file a link opened, or one too big to keep) shows the live view, with no tag. The stills are kept in the
+  presenter's memory for the stage only: closing the stage or any Reset forgets them. A still is a picture of the
+  page, not the page: what someone typed into its fields is left out (a button's label stays), and images are
+  empty boxes of their size.
 - **More → Reset and replay to here** (also `Shift+R`) asks to reset the lab (the usual Reset
   confirmation, shown over the stage), then replays every step before the shown one and stops on it, not
   yet run. It resets the lesson's target only, as Reset does: files the attacker box wrote (its cookie

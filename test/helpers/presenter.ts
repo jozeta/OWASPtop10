@@ -17,7 +17,7 @@ type KeysClient = ReturnType<typeof createKeysClient>;
 
 /** A keys-client double that accepts everything; override what a test watches. */
 export function noKeys(over: Partial<KeysClient> = {}): KeysClient {
-  return { send: async () => {}, type: async () => {}, stop: async () => {}, ...over };
+  return { send: async () => {}, type: async () => {}, stop: async () => {}, screen: async () => "", ...over };
 }
 
 export async function makeDeps(over: Partial<Deps> & { env?: Record<string, string>; targetsDir?: string } = {}): Promise<Deps> {

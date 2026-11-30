@@ -336,6 +336,13 @@ test("nginx 8080, 8090 and 8091 blocks deny target/control sources and check the
   assert.doesNotMatch(nginx, /8079/, "the internal trace port is never proxied");
 });
 
+test("only the presenter's port takes a body over nginx's 1 MiB default: 2m, for a still (POST /api/snapshot, at most 1536 KiB)", () => {
+  assert.equal((nginx.match(/client_max_body_size/g) ?? []).length, 1, "exactly one client_max_body_size in nginx.conf");
+  assert.match(serverBlock("8080") ?? "", /\n {4}client_max_body_size 2m;\n/, "8080 takes 2m");
+  const app = readFileSync(new URL("../../presenter/src/app.ts", import.meta.url), "utf8");
+  assert.match(app, /const SNAPSHOT_BODY_LIMIT = "1536kb";/, "the presenter's own limit stays under the gateway's");
+});
+
 test("no service escapes its sandbox: no host/shared namespaces, privileged mode or devices", () => {
   for (const [name, s] of entries) {
     assert.notEqual(s.privileged, true, `${name} privileged`);

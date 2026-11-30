@@ -35,6 +35,20 @@ function raw(url: URL, headers: Record<string, string>, path = "/", method = "GE
   });
 }
 
+test("a still's POST over nginx's 1 MiB default reaches the presenter through 8080 (its own limit decides)", async () => {
+  // 1.2 MiB of JSON: under the presenter's 1536 KiB, over nginx's default. The presenter answers (a 400 for a still it
+  // doesn't know), never the gateway's 413.
+  const body = JSON.stringify({ page: "x", variant: "path-traversal", step: 0, html: "a".repeat(1_250_000) });
+  const res = await fetch(`${ORIGINS.presenter}/api/snapshot`, { method: "POST", headers: { origin: ORIGINS.presenter, "content-type": "application/json" }, body, signal: AbortSignal.timeout(10_000) });
+  const text = await res.text();
+  assert.notEqual(res.status, 413, text.slice(0, 200));
+  assert.doesNotMatch(text, /nginx|Request Entity Too Large/i);
+  // Over 2 MiB the gateway refuses it.
+  const big = await fetch(`${ORIGINS.presenter}/api/snapshot`, { method: "POST", headers: { origin: ORIGINS.presenter, "content-type": "application/json" }, body: "x".repeat(2_200_000), signal: AbortSignal.timeout(10_000) });
+  assert.equal(big.status, 413);
+  await big.body?.cancel();
+});
+
 const upgrade = (origin: string) =>
   raw(terminal, {
     host: terminal.host,

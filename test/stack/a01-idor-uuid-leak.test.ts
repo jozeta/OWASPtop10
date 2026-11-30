@@ -61,7 +61,7 @@ test("vulnerable: the listing returns every customer's open invoices, and a leak
 test("naive: the server filters by the customer parameter, which the client controls", async () => {
   const cookie = await anna("naive");
   const own = await listing("naive", cookie, "status=open");
-  assert.deepEqual(own.map((r) => r.number), ["NV-2021-0192"]);
+  assert.deepEqual(own.map((r) => r.number), ["NV-2021-0192", "NV-2021-0205"]);
   assert.ok(own.every((r) => r.customer_id === 3));
 
   const eriks = await listing("naive", cookie, "status=open&customer=2");
@@ -86,7 +86,7 @@ test("fixed: the listing ignores the parameter, and Erik's UUID is a 404 like a 
   const cookie = await anna("fixed");
   for (const query of ["status=open", "status=open&customer=2"]) {
     const rows = await listing("fixed", cookie, query);
-    assert.deepEqual(rows.map((r) => [r.number, r.customer_id]), [["NV-2021-0192", 3]], query);
+    assert.deepEqual(rows.map((r) => [r.number, r.customer_id]), [["NV-2021-0192", 3], ["NV-2021-0205", 3]], query);
   }
   const ownUuid = await uuidOf("NV-2021-0192");
   const own = await getPage(`${base("fixed")}/invoice/${ownUuid}`, cookie);

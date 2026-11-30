@@ -34,19 +34,23 @@ CREATE TABLE invoices (
 );
 
 -- Mixed owners on purpose: later lessons show one customer reading another customer's invoice.
-INSERT INTO invoices (customer_id, number, description, amount_sek, status, issued, due) VALUES
-  (2, 'NV-2021-0101', 'Birch wood cutting board, Dala horse',  548, 'paid',   '2021-09-03', '2021-10-03'),
-  (2, 'NV-2021-0144', 'Wool blanket, fjord blue',             1290, 'paid',   '2021-10-12', '2021-11-11'),
-  (2, 'NV-2021-0187', 'Lingonberry jam, 6 jars',               414, 'open',   '2021-11-20', '2021-12-20'),
-  (3, 'NV-2021-0102', 'Linen tea towel sets, 3',               567, 'paid',   '2021-09-03', '2021-10-03'),
-  (3, 'NV-2021-0159', 'Reindeer hide seat pad',                595, 'paid',   '2021-10-28', '2021-11-27'),
-  (3, 'NV-2021-0192', 'Ceramic coffee mugs, 4',                636, 'open',   '2021-11-22', '2021-12-22'),
-  (4, 'NV-2021-0121', 'Cardamom bun baking kit, 2',            258, 'paid',   '2021-09-30', '2021-10-30'),
-  (4, 'NV-2021-0170', 'Wool blanket, fjord blue, 2',          2580, 'overdue','2021-10-15', '2021-11-14'),
-  (5, 'NV-2021-0133', 'Dala horse, red, 5',                    995, 'paid',   '2021-10-05', '2021-11-04'),
-  (5, 'NV-2021-0176', 'Birch wood cutting boards, 3',         1047, 'open',   '2021-11-08', '2021-12-08'),
-  (5, 'NV-2021-0201', 'Ceramic coffee mug, tea towels',        348, 'open',   '2021-11-25', '2021-12-25'),
-  (1, 'NV-2021-0001', 'Staff order: cabin bench seat pads',   2975, 'paid',   '2021-08-15', '2021-09-14');
+-- The public ids are fixed (random-looking v4 UUIDs written here), so a lesson can name one; invoices made
+-- later still get gen_random_uuid(). Anna's second open invoice (id 13, issued in December so the November
+-- report is unchanged) lets vertical-admin-api's Naive part mark another invoice paid without a reset.
+INSERT INTO invoices (customer_id, number, description, amount_sek, status, issued, due, public_id) VALUES
+  (2, 'NV-2021-0101', 'Birch wood cutting board, Dala horse',  548, 'paid',   '2021-09-03', '2021-10-03', '8b5204d7-d3d7-461b-8f5d-d07b00ada803'),
+  (2, 'NV-2021-0144', 'Wool blanket, fjord blue',             1290, 'paid',   '2021-10-12', '2021-11-11', '790fdcfa-a2bf-43ca-922d-fa315798be3e'),
+  (2, 'NV-2021-0187', 'Lingonberry jam, 6 jars',               414, 'open',   '2021-11-20', '2021-12-20', '704288b9-d4e7-4498-b424-dce8bbc8b1b4'),
+  (3, 'NV-2021-0102', 'Linen tea towel sets, 3',               567, 'paid',   '2021-09-03', '2021-10-03', '677b6a9c-8d41-4f81-a910-e225856089d6'),
+  (3, 'NV-2021-0159', 'Reindeer hide seat pad',                595, 'paid',   '2021-10-28', '2021-11-27', '0faf759a-b4fa-431a-8805-b9b9d5c2d6d2'),
+  (3, 'NV-2021-0192', 'Ceramic coffee mugs, 4',                636, 'open',   '2021-11-22', '2021-12-22', '358f549c-19a8-4671-aac7-099bf9edd408'),
+  (4, 'NV-2021-0121', 'Cardamom bun baking kit, 2',            258, 'paid',   '2021-09-30', '2021-10-30', '399160ea-0bec-46bd-a82a-303ec48e5ed3'),
+  (4, 'NV-2021-0170', 'Wool blanket, fjord blue, 2',          2580, 'overdue','2021-10-15', '2021-11-14', '6b167da3-7f10-41d6-b28a-40ec6b1136d2'),
+  (5, 'NV-2021-0133', 'Dala horse, red, 5',                    995, 'paid',   '2021-10-05', '2021-11-04', '24ac550e-44d7-473e-a49c-e13a92cc24c1'),
+  (5, 'NV-2021-0176', 'Birch wood cutting boards, 3',         1047, 'open',   '2021-11-08', '2021-12-08', '89b53ddc-3538-4dc7-afb7-fbeb474a2017'),
+  (5, 'NV-2021-0201', 'Ceramic coffee mug, tea towels',        348, 'open',   '2021-11-25', '2021-12-25', 'a32e8982-e369-4a52-b369-7dc1cdd82386'),
+  (1, 'NV-2021-0001', 'Staff order: cabin bench seat pads',   2975, 'paid',   '2021-08-15', '2021-09-14', '18827013-ceb2-462b-8e68-3a8110afbbeb'),
+  (3, 'NV-2021-0205', 'Juniper butter knives, 2',              452, 'open',   '2021-12-01', '2021-12-31', '39937836-d42f-4ce9-87cd-072904673f8d');
 
 -- Account settings: where e-invoices and refunds go. The IBANs are obviously fake (SE00 …).
 CREATE TABLE customer_settings (

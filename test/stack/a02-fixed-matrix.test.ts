@@ -216,8 +216,8 @@ test("tokens: no forged, expired, foreign or other-mode token opens either API o
   // Cookie mode has no token endpoint: the token only ever travels as the HttpOnly cookie.
   assert.equal((await postJson(`${portalBase("token-in-localstorage", "fixed")}/api/v2/token`, { username: ANNA.user, password: ANNA.secret })).status, 404, "token-in-localstorage/fixed: no token endpoint");
 
-  // The legitimate flow, with exact contents: Anna her own three invoices, Erik his, the admin the customer table.
-  const ANNAS = ["NV-2021-0192", "NV-2021-0159", "NV-2021-0102"];
+  // The legitimate flow, with exact contents: Anna her own four invoices, Erik his, the admin the customer table.
+  const ANNAS = ["NV-2021-0205", "NV-2021-0192", "NV-2021-0159", "NV-2021-0102"];
   const ERIKS = ["NV-2021-0187", "NV-2021-0144", "NV-2021-0101"];
   for (const f of JWT_FIXED) {
     const as = (t: string) => (f.cookie ? { cookie: t } : { bearer: t });

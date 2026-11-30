@@ -216,8 +216,10 @@ export const A01_PORTAL_SEED = {
     { id: 4, username: "sofia.nyman", fullName: "Sofia Nyman", email: "sofia.nyman@nordvik.example", city: "Lulea", secret: "cloudberry-jam-3", role: "customer", iban: "SE00 1111 2222 3333 4444 5557" }, // secret-scan:allow
     { id: 5, username: "lars.holm", fullName: "Lars Holm", email: "lars.holm@nordvik.example", city: "Ostersund", secret: "northern-lights-9", role: "customer", iban: "SE00 1111 2222 3333 4444 5558" }, // secret-scan:allow
   ],
-  /** Invoice statuses by id (1 to 12). */
-  invoiceStatuses: ["paid", "paid", "open", "paid", "paid", "open", "paid", "overdue", "paid", "open", "open", "paid"],
+  /** Invoice statuses by id (1 to 13; 13 is Anna's second open invoice, NV-2021-0205). */
+  invoiceStatuses: ["paid", "paid", "open", "paid", "paid", "open", "paid", "overdue", "paid", "open", "open", "paid", "open"],
+  /** Fixed public ids the lessons name (idor-uuid-leak), as the seed writes them. */
+  publicIds: { "NV-2021-0187": "704288b9-d4e7-4498-b424-dce8bbc8b1b4", "NV-2021-0192": "358f549c-19a8-4671-aac7-099bf9edd408" } as Readonly<Record<string, string>>,
 };
 
 /** A SQL string literal (the seed values are constants, but quote them properly anyway). */
@@ -342,6 +344,17 @@ export async function demoFence(lesson: string, where: string, match: RegExp | s
   const hits = (await demoFences(lesson, where)).filter((t) => (typeof match === "string" ? t.includes(match) : new RegExp(match.source, match.flags.replace(/[gy]/g, "")).test(t)));
   if (hits.length !== 1) throw new Error(`${lesson}: expected one ${where} Demo fence matching ${String(match)}, found ${hits.length}`);
   return hits[0]!;
+}
+
+/**
+ * The attacker's output as lines, with portal-login.py's jar list cut to the portal session: the jar
+ * (`~/<mode>.jar`) is shared by every lesson, so it may still hold another lesson's cookies.
+ */
+export function attackerLines(stdout: string): string[] {
+  return stdout
+    .trim()
+    .split("\n")
+    .map((l) => l.replace(/ {2}\((~\/[\w-]+\.jar): ([\w,.-]+)\)$/, (all, jar: string, names: string) => (names.split(",").includes("nordvik_portal_session") ? `  (${jar}: nordvik_portal_session)` : all)));
 }
 
 /** Runs the lines in the attacker box's shell, from / (read-only; the jar lives in the home directory). */

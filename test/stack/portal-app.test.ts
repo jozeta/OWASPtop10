@@ -270,7 +270,10 @@ test("the seed has public ids, due dates, settings for every customer and no del
   assert.equal((await portalSql("SELECT count(*) FROM delegates")).trim(), "0");
   // The ids the lessons name.
   assert.equal((await portalSql("SELECT string_agg(id::text, ',' ORDER BY id) FROM invoices WHERE customer_id = 2")).trim(), "1,2,3");
-  assert.equal((await portalSql("SELECT string_agg(id::text, ',' ORDER BY id) FROM invoices WHERE customer_id = 3")).trim(), "4,5,6");
+  assert.equal((await portalSql("SELECT string_agg(id::text, ',' ORDER BY id) FROM invoices WHERE customer_id = 3")).trim(), "4,5,6,13");
+  // The public ids are fixed in the seed, so a lesson can name Erik's.
+  for (const [number, id] of Object.entries(A01_PORTAL_SEED.publicIds)) assert.equal((await portalSql(`SELECT public_id FROM invoices WHERE number = '${number}'`)).trim(), id, number);
+  assert.equal((await portalSql("SELECT number || '|' || status || '|' || amount_sek || '|' || issued FROM invoices WHERE id = 13")).trim(), "NV-2021-0205|open|452|2021-12-01");
   assert.equal((await portalSql("SELECT username FROM customers WHERE id = 1")).trim(), "admin");
 });
 

@@ -25,8 +25,8 @@ function assertTable(text: string, label: string): void {
   for (const c of A01_PORTAL_SEED.customers) {
     assert.match(text, new RegExp(`<td[^>]*>${c.username.replace(".", "\\.")}</td><td[^>]*>${c.fullName}</td><td[^>]*>${c.email.replace(/\./g, "\\.")}</td><td[^>]*>${c.city}</td>`), `${label}: ${c.username}`);
   }
-  // Anna's one open invoice (NV-2021-0192) is 636 SEK; Lars has two (1 047 + 348).
-  assert.match(text, /anna\.berg@nordvik\.example<\/td><td[^>]*>Malmo<\/td><td class="num">636 SEK<\/td>/, label);
+  // Anna has two open invoices (636 + 452 SEK); Lars has two (1 047 + 348).
+  assert.match(text, /anna\.berg@nordvik\.example<\/td><td[^>]*>Malmo<\/td><td class="num">1 088 SEK<\/td>/, label);
   assert.match(text, /lars\.holm@nordvik\.example<\/td><td[^>]*>Ostersund<\/td><td class="num">1 395 SEK<\/td>/, label);
   assert.match(text, /<a class="button" href="export\.csv[^"]*" download>Download CSV<\/a>/, label);
 }
@@ -127,7 +127,7 @@ test("the CSV route has the same check", async () => {
     const lines = r.text.trim().split("\r\n");
     assert.equal(lines[0], "username,full_name,email,city,open_sek", label);
     assert.equal(lines.length, 6, label);
-    assert.ok(lines.includes('"anna.berg","Anna Berg","anna.berg@nordvik.example","Malmo",636'), `${label}: ${lines.join(" | ")}`);
+    assert.ok(lines.includes('"anna.berg","Anna Berg","anna.berg@nordvik.example","Malmo",1088'), `${label}: ${lines.join(" | ")}`);
   };
   const refused = (r: Awaited<ReturnType<typeof csv>>, label: string) => {
     assert.equal(r.status, 403, label);

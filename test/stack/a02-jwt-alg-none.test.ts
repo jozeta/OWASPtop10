@@ -18,7 +18,7 @@ const stash = (mode: Mode) => `/opt/tools/use-cookie.py ${ID}/${mode}`;
 const forge = (alg: string, ...claims: string[]) => `/opt/tools/jwt.py forge --alg ${alg} ${claims.join(" ")}`.trim();
 // Newest first, as the portal lists them.
 const ERIK = ["NV-2021-0187", "NV-2021-0144", "NV-2021-0101"];
-const ANNAS = ["NV-2021-0192", "NV-2021-0159", "NV-2021-0102"];
+const ANNAS = ["NV-2021-0205", "NV-2021-0192", "NV-2021-0159", "NV-2021-0102"];
 
 beforeEach(resetA02Portal);
 afterEach(() => closeTraceCursors());

@@ -510,7 +510,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   waits for the command**: keys.py answers only when `#{pane_current_command}` is the shell again (`QUIET_POLLS`
   samples, at most `WAIT_S` 90 s, then `200 {"running": true}`, which the stage shows as a failed step), so the
   presenter's `TYPE_TIMEOUT_MS` is 120 s; the typing itself keeps its 15 s deadline. A type run carries the page's
-  `run` id and `stopTerminalTyping` names it, so a stop that reaches keys.py first still stops that run.
+  `run` id and `stopTerminalTyping` names it, so a stop that reaches keys.py first still stops that run. A type run
+  that finds another program in front of the pane's login shell is refused with 409 "still running" and types
+  nothing; on a 409 busy the page sends a bare `{stop: true}`, so a reloaded tab's old run can't hold the terminal.
 - **Keyboard around the terminal.** The terminal frame is `tabindex="-1"` and the client takes back
   any focus it grabs by itself (terminal-frame.ts), back to the element that had it (else `main`); "Go to the terminal" reconnects the frame,
   because `iframe.focus()` from the page only reaches the frame's `<body>`. Single-key shortcuts

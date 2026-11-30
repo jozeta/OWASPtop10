@@ -348,7 +348,8 @@ test("a second send while typing is busy (409), and stop prevents the Enter", { 
   assert.equal((await request).status, 409, "the stopped run answers 409");
   await wait(1000);
   const lines = await joinedLines();
-  assert.ok(typedPrefix(lines.at(-1) ?? "", CMD) >= 3, `the line holds a prefix of the command: ${lines.at(-1)}`);
+  // The stopped run clears what it had typed (keys.py: C-e, C-u), so no prefix waits for a later Enter.
+  assert.ok(typedPrefix(lines.at(-1) ?? "", CMD) < 3, `the line holds no prefix of the command: ${lines.at(-1)}`);
   assert.equal(await outputs(), outputsBefore, "and nothing ran");
   assert.equal((await typeRequest({ stop: true })).status, 204, "a stop with nothing running is fine");
   await clearLine();

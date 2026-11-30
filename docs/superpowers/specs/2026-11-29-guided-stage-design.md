@@ -150,3 +150,20 @@ on the still view so the room knows it is a picture, not the live page.
   the pane's foreground command is the shell again (at most 90 s, then "still running", and the step fails with
   that), so the still holds the output and a replay never types into a running program. Each type run carries a
   run id that its stop names, so an Esc that arrives first still stops it.
+
+## One attack, then the fix (owner, 2026-11-30)
+
+The guided presentation no longer walks Vulnerable, then Naive fix, then Fixed. It shows **the attack from start to
+end, in order** (the Demo's Vulnerable section, every step, victim and attacker views as the attack needs them), and
+then **one closing slide: the fix**, in text and code.
+
+- **The fix slide.** Left: the lesson's `## Fix` text (its lead and bullets, inline code kept, in the narration's
+  type). Right, in place of the live view: the real diff `vulnerable.* → fixed.*` that the Fix step already renders
+  (same source, same escaping), large and readable, scrolling inside its box if long; its file name above it. No
+  pointer, no typing. Perspective label `THE FIX`.
+- **Bar.** The three section pills become two: `1 Attack` and `2 Fix`; `Step n / N` counts the attack's steps plus
+  the fix slide. The ≤480 px mode text becomes `Attack · n/N` or `Fix`.
+- **Naive and Fixed** stay in the ordinary lesson page (keys 1/2/3, the Demo's sections); the stage does not run them.
+  Reset and replay, Back stills, G, Esc, the pace and the why text work as before, over the attack steps.
+- The `guide-<n>-*` keys keep counting every Demo fence, so lesson files do not change; the stage just uses the
+  Vulnerable section's steps.

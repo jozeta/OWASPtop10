@@ -16,10 +16,13 @@ guide-2-field: host
 guide-2-submit: default
 guide-3-field: host
 guide-3-submit: default
-guide-4-field: host
-guide-4-submit: default
-guide-6-field: host
-guide-6-submit: default
+guide-5-field: host
+guide-5-submit: default
+guide-1-why: The page hands `ping -c 2 -W 1 <host>` to a shell. The `;` ends the ping command and starts ours: `id` runs on the intranet server, and its output is printed under ping's.
+guide-2-why: `$( )` is command substitution: the shell runs `id -un` first and pastes its output, `www-data`, in as the host, so the answer hides inside ping's error.
+guide-3-why: The naive fix refuses `;`, `&` and `|`, the characters from one incident report. `$( )` has none of them, so the same trick still runs.
+guide-4-why: A line break ends a command too. A single-line field can't hold one, but a link can: `%0a` decodes to a newline, and the shell runs `id` after the ping.
+guide-5-why: Fixed allows only letters, digits, dots and hyphens in a host, and runs ping from an argument list with no shell: the payload is refused before anything runs.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
 source: intranet/src/variants/cmdi-append
 ---
@@ -46,32 +49,19 @@ address* and press Ping. Two replies come back. Now add a second command after a
 ```
 
 The ping runs as before, and under it a new line: `uid=33(www-data) gid=33(www-data)
-groups=33(www-data)`. That is the output of `id`, run on the intranet server as the Apache user.
-The other separators work the same way. Each of these prints its own command's output:
-
-```victim
-10.68.0.11 && hostname
-```
-
-```victim
-x | id
-```
+groups=33(www-data)`. That is the output of `id`, run on the intranet server as the Apache user. The
+trace shows the shell command and how long it took (`finished after …`). The other separators work
+the same way: `10.68.0.11 && hostname` prints the server's name, and `x | id` prints `id` again. One
+more is different:
 
 ```victim
 $(id -un)
 ```
 
-The last one is the odd one: the shell runs `id -un` first and pastes `www-data` in as the host, so
-the answer hides inside ping's error, `ping: www-data: …`.
+The shell runs `id -un` first and pastes `www-data` in as the host, so the answer hides inside ping's
+error, `ping: www-data: …`.
 
-**2. The same from the attacker box.** The page is an ordinary form with a `host` parameter, so a
-script can drive it:
-
-```attacker-terminal
-curl -s -G http://intranet:8080/v/cmdi-append/vulnerable/it/network --data-urlencode "host=10.68.0.11; id" | grep -o 'uid=[^<]*'
-```
-
-**3. Naive fix.** Switch to *Naive fix* (press `2`) and send `10.68.0.11; id` again. The page now says
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and send `10.68.0.11; id` again. The page now says
 "That host name contains characters we don't allow." The developer read the incident report, which
 showed `;`, `&&` and `|`, and refused those three characters. Try the one that was not in the report:
 
@@ -87,14 +77,15 @@ link. `%0a` is a line break in a URL:
 it/network?host=10.68.0.11%0aid
 ```
 
-The ping, then `uid=33(www-data)…`. From the attacker box:
+The ping, then `uid=33(www-data)…`.
 
-```attacker-terminal
-curl -s "http://intranet:8080/v/cmdi-append/naive/it/network?host=10.68.0.11%0aid" | grep -o 'uid=[^<]*'
+**3. Fixed.** Switch to *Fixed* (press `3`) and try the first payload again:
+
+```victim
+10.68.0.11; id
 ```
 
-**4. Fixed.** Switch to *Fixed* (press `3`) and try every payload above. Each one gets "Enter a host
-name or an IPv4 address." and nothing runs. `10.68.0.11` still answers, and a name that does not
+"Enter a host name or an IPv4 address.", and nothing runs; every other payload above gets the same. `10.68.0.11` still answers, and a name that does not
 exist gets ping's own error. The trace shows the command as an argument list, marked `(no shell)`.
 
 ## Why

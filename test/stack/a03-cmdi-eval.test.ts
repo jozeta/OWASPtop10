@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, demoFences, getPage, getQuery, inAttacker, intranetExec, readTrace } from "./helpers.ts";
+import { ORIGINS, demoFences, getPage, getQuery, intranetExec, readTrace } from "./helpers.ts";
 
 // cmdi-eval: Finance's Quick calculator runs `eval('return ' . $expr . ';')`. PHP code is not a
 // shell command, but PHP can run one.
@@ -147,13 +147,8 @@ echo json_encode($out);`);
   assert.doesNotMatch(source.stdout, /\beval\s*\(/, "the parser never evals");
 });
 
-test("the lesson's attacker-terminal fence prints uid=33", async () => {
-  const fences = await demoFences("A03/command-injection/eval.md");
-  assert.ok(fences.length >= 1);
-  for (const fence of fences) {
-    assert.ok(!fence.includes("\n"), "one line");
-    const r = await inAttacker([fence]);
-    assert.equal(r.code, 0, r.stderr);
-    assert.ok(r.stdout.includes("uid=33(www-data)"), `${fence}: ${r.stdout}`);
-  }
+test("the lesson's Demo is the Victim pane only: its payloads are the ones these tests send", async () => {
+  const lesson = "A03/command-injection/eval.md";
+  assert.deepEqual(await demoFences(lesson), [], "no attacker-terminal step");
+  assert.deepEqual(await demoFences(lesson, "victim"), ["shell_exec('id')", "implode(' ', scandir('/var/www/src'))", "('shell_ex' . 'ec')('id')", "shell_exec('id')"]);
 });

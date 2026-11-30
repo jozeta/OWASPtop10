@@ -4,6 +4,15 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **The A03 lessons, shorter and on screen.** Every A03 step has a `guide-<n>-why`. Nine lessons now run in the
+  Victim pane alone (error-based, UNION, second-order, reflected, DOM and filter-bypass XSS, and the three command
+  injections): the curl repeats are gone. Error-based reads the hash's second half in the Track order page's own
+  error box; UNION drops its schemata step; boolean-blind's Naive bypass is one idea (the backslash, with hex
+  literals instead of quotes) and shows the SQL the shop builds; second-order walks to the back office in the
+  Victim pane; the XSS defacement reads `Shop moved: nordvik-outlet.example`; the keylogger's link says
+  `Please sign in.` with a shorter handler on `document`, and the attacker signs in as Erik in the Victim pane;
+  cookie theft points to the Loot page instead of `tail`; cmdi-blind's call back lands on the collector's
+  Callbacks page (`loot/oob`) and its delay in the trace. Most Fixed parts now have their own fences.
 - **Diagrams in lessons.** A lesson can show a network diagram: a self-hosted SVG under `/img/diagrams/`, with alt
   text, on a white card in both themes. Any other image source makes the presenter refuse to start. Eight A10
   diagrams draw Nordvik's SSRF network (portal, fetch worker, backend, imds, internet) with each lesson's path in

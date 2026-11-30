@@ -14,8 +14,14 @@ guide-1-field: expr
 guide-1-submit: default
 guide-2-field: expr
 guide-2-submit: default
+guide-3-field: expr
+guide-3-submit: default
 guide-4-field: expr
 guide-4-submit: default
+guide-1-why: The calculator runs `eval('return ' . $expr . ';')`, so the expression is PHP code. `shell_exec('id')` runs `id` in a shell, and its output comes back as "the result".
+guide-2-why: PHP needs no shell to read the server: `scandir` lists the application's own source folder, and `implode` joins the names into one line.
+guide-3-why: The naive fix refuses names such as `shell_exec`. But PHP calls a function whose name is a string, and `'shell_ex' . 'ec'` builds that string at run time, where the regular expression never looks.
+guide-4-why: Fixed never runs the expression: it parses numbers, `+ - * /`, brackets and `%` itself, so a function call is not a calculation it knows.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html
 source: intranet/src/variants/cmdi-eval
 ---
@@ -49,13 +55,9 @@ PHP evaluated: `eval: return shell_exec('id');`. It needs no shell at all to rea
 implode(' ', scandir('/var/www/src'))
 ```
 
-**2. The same from the attacker box.** The calculator is an ordinary form with an `expr` parameter:
+The page lists the PHP files the intranet runs, `app.php` and `layout.php` among them.
 
-```attacker-terminal
-curl -s -G http://intranet:8080/v/cmdi-eval/vulnerable/finance/calculator --data-urlencode "expr=shell_exec('id')" | grep -o 'uid=[^<]*'
-```
-
-**3. Naive fix.** Switch to *Naive fix* (press `2`) and send `shell_exec('id')` again. The page now says
+**2. Naive fix.** Switch to *Naive fix* (press `2`) and send `shell_exec('id')` again. The page now says
 "Calculations can't call functions." The developer refused expressions that contain the names of
 the functions that run commands. But PHP can call a function whose name is a string, and a string
 can be put together from pieces:
@@ -65,14 +67,15 @@ can be put together from pieces:
 ```
 
 `= uid=33(www-data)…` again. Neither `'shell_ex'` nor `'ec'` is on the list; PHP joins them and calls
-`shell_exec`. From the attacker box:
+`shell_exec`.
 
-```attacker-terminal
-curl -s -G http://intranet:8080/v/cmdi-eval/naive/finance/calculator --data-urlencode "expr=('shell_ex' . 'ec')('id')" | grep -o 'uid=[^<]*'
+**3. Fixed.** Switch to *Fixed* (press `3`) and try the first payload again:
+
+```victim
+shell_exec('id')
 ```
 
-**4. Fixed.** Switch to *Fixed* (press `3`) and try both payloads. Each gets "That isn't a
-calculation we can do." and nothing runs. The examples still work, and so do brackets, a minus sign
+"That isn't a calculation we can do.", and nothing runs; the split name gets the same answer. The examples still work, and so do brackets, a minus sign
 and per cent: `200 * 25%` is `= 50`.
 
 ## Why
@@ -97,8 +100,7 @@ if (preg_match('/\b(system|exec|shell_exec|passthru|popen|proc_open|eval|assert)
 - A list of names is a blocklist, and PHP has thousands of functions: `file_get_contents`,
   `scandir`, `mail`, `fsockopen`. The list will always be short of one.
 - It can't even stop the ones it names. `('shell_ex' . 'ec')('id')` calls `shell_exec` without the
-  word ever appearing in the input (the split goes inside the word: a quote is a word boundary, so
-  `('shell_' . 'exec')` is still caught): PHP calls a function from a string at run time, and a regular
+  word ever appearing in the input: PHP calls a function from a string at run time, and a regular
   expression only sees the text before it runs.
 
 ## Fix

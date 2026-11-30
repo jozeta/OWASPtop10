@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, compose, demoFences, getPage, getQuery, inAttacker, readTrace } from "./helpers.ts";
+import { ORIGINS, compose, demoFences, getPage, getQuery, readTrace } from "./helpers.ts";
 
 // cmdi-append: IT's Network check pastes the host into `ping … <host>` and runs it in a shell.
 
@@ -132,14 +132,13 @@ test("the output is escaped and keeps only the last 14 lines", async () => {
   assert.equal(lines[0], "18");
 });
 
-test("the lesson's attacker-terminal fences print uid=33", async () => {
-  const fences = await demoFences("A03/command-injection/appending.md");
-  assert.ok(fences.length >= 2, "a fence for Vulnerable and one for Naive");
-  for (const fence of fences) {
-    assert.ok(!fence.includes("\n"), "one line");
-    const r = await inAttacker([fence]);
-    assert.equal(r.code, 0, r.stderr);
-    assert.ok(r.stdout.includes("uid=33(www-data)"), `${fence}: ${r.stdout}`);
-  }
+test("the lesson's Demo is the Victim pane only: its payloads are the ones these tests send", async () => {
+  const lesson = "A03/command-injection/appending.md";
+  assert.deepEqual(await demoFences(lesson), [], "no attacker-terminal step");
+  assert.deepEqual(await demoFences(lesson, "victim"), ["10.68.0.11; id", "$(id -un)", "$(id -un)", "10.68.0.11; id"]);
+  assert.deepEqual(await demoFences(lesson, "victim-link"), ["it/network?host=10.68.0.11%0aid"]);
+  // The two separators the lesson names in one sentence print their own command's output.
+  assert.match((await ping("vulnerable", "x | id")).text, /uid=33\(www-data\)/);
+  assert.doesNotMatch((await ping("vulnerable", "10.68.0.11 && hostname")).text, /class="alert"/);
 });
 

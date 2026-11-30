@@ -20,7 +20,7 @@ guide-13-field: customer
 guide-14-field: secret
 guide-14-submit: default
 guide-1-why: Erik is the victim. He signs in to the portal as he does every day.
-guide-2-why: His password. He lands on My invoices; his Account page says where his e-invoices go: erik.lund@nordvik.example.
+guide-2-why: His password. He lands on My invoices. His e-invoices go to his own address, erik.lund@nordvik.example, as his Account page will show.
 guide-3-why: The attacker's page, as the attacker box fetches it, cut to the attack: a 1 × 1 `<img>` whose `src` is the portal's e-invoice link with the attacker's address.
 guide-4-why: Erik opens the attacker's sale while he is signed in. His browser loads the image, so it requests the link with his session cookie: the decoy's other port is the same site.
 guide-5-why: His Account page: "E-invoices go to billing@nordvik-outlet.example." The GET link saved whatever address it was given.
@@ -70,7 +70,7 @@ and the password:
 lingonberry-2021
 ```
 
-He lands on **My invoices**. His **Account** page says "E-invoices go to erik.lund@nordvik.example."
+He lands on **My invoices**. His e-invoices go to his own address (his **Account** page says "E-invoices go to erik.lund@nordvik.example.").
 Now the attacker's side. Nordvik Outlet is a page the attacker controls: a winter sale, and one more
 line at the bottom. Show the page's source from the attacker box:
 

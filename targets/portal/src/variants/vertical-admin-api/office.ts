@@ -140,9 +140,12 @@ const BUNDLE_TAG = new Safe('<script src="../portal.js" defer></script>');
 
 /** An invoice number as the portal issues them; anything else is a 404 before any query. */
 const NUMBER = /^NV-\d{4}-\d{4}$/;
-/** The page lists the five open invoices due first: as many one-line rows as fit the frame (1280×800). */
-const OPEN_SHOWN = 5;
-const OPEN_SQL = `SELECT i.number, c.full_name, i.amount_sek, i.status, i.due
+/**
+ * The page lists the four open invoices due first and a count of the rest: as much as fits the frame (1280×800).
+ * `total` (every open invoice, before the LIMIT) lets the page say how many more there are.
+ */
+const OPEN_SHOWN = 4;
+const OPEN_SQL = `SELECT i.number, c.full_name, i.amount_sek, i.status, i.due, count(*) OVER () AS total
   FROM invoices i JOIN customers c ON c.id = i.customer_id
  WHERE i.status <> 'paid' ORDER BY i.due, i.id LIMIT ${OPEN_SHOWN}`;
 const PAID_SQL = "UPDATE invoices SET status = 'paid' WHERE number = $1 AND status <> 'paid' RETURNING number, status";
@@ -153,7 +156,15 @@ interface OpenRow {
   amount_sek: number;
   status: string;
   due: Date;
+  /** A bigint count: node-postgres reads it as a string. */
+  total: string;
 }
+
+/** "And 1 more open invoice." under the table when the LIMIT left some out, else nothing. */
+const moreLine = (rows: OpenRow[]) => {
+  const more = rows.length ? Number(rows[0]!.total) - rows.length : 0;
+  return more > 0 ? html`<p class="muted small" data-office-more>And ${String(more)} more open invoice${more === 1 ? "" : "s"}.</p>` : "";
+};
 
 async function run<T extends object>(deps: PortalDeps, sql: string, params: unknown[]): Promise<T[]> {
   traceSql(deps, sql, params);
@@ -204,7 +215,7 @@ ${
         (r) =>
           html`<tr><td class="nowrap">${r.number}</td><td class="cell-clip" title="${r.full_name}">${r.full_name}</td><td class="nowrap">${day(r.due)}</td><td>${badge(r.status)}</td><td class="num">${sek(r.amount_sek)}</td><td class="act"><button type="button" class="small" data-mark-paid="${r.number}">Mark paid</button></td></tr>`,
       )}</tbody>
-</table>`
+</table>${moreLine(rows)}`
     : html`<p class="muted">No open invoices.</p>`
 }
 ${BUNDLE_TAG}

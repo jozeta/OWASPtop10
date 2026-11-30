@@ -89,11 +89,12 @@ test("the back office's Open invoices page has a Mark paid button per invoice an
     const r = await getPage(`${base(mode)}/admin/invoices`, cookie);
     assert.equal(r.status, 200, mode);
     assert.match(r.text, /<h1>Open invoices<\/h1>/, mode);
-    for (const n of ["NV-2021-0170", "NV-2021-0176", "NV-2021-0187", ANNAS, "NV-2021-0201"]) {
+    for (const n of ["NV-2021-0170", "NV-2021-0176", "NV-2021-0187", ANNAS]) {
       assert.match(r.text, new RegExp(`<button type="button" class="small" data-mark-paid="${n}">Mark paid</button>`), `${mode}: ${n}`);
     }
     assert.doesNotMatch(r.text, /NV-2021-0101/, `${mode}: paid invoices are not listed`);
-    assert.equal(r.text.match(/data-mark-paid=/g)?.length, 5, `${mode}: the five due first, as many as fit the pane`);
+    assert.equal(r.text.match(/data-mark-paid=/g)?.length, 4, `${mode}: the four due first, as many as fit the pane with the count line`);
+    assert.match(r.text, /<p class="muted small" data-office-more>And 2 more open invoices\.<\/p>/, `${mode}: the two left out (NV-2021-0201, NV-2021-0205) are counted`);
     assert.match(r.text, /<script src="\.\.\/portal\.js" defer><\/script>/, mode);
     assert.doesNotMatch(r.text, /<script(?![^>]*\bsrc=)[^>]*>/, `${mode}: no inline script`);
     assert.match(r.text, /<script src="\/static\/frame\.js" defer><\/script>/, mode);

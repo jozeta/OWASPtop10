@@ -110,11 +110,12 @@ test("the lesson's loop prints all five customers' names", async () => {
   const fences = await demoFences("A01/idor/numeric-id.md");
   assert.equal(fences.length, 2);
   for (const f of fences) assert.ok(!f.includes("\n"), "one line");
+  assert.equal(fences[0], "/opt/tools/portal-login.py idor-invoice-id/vulnerable anna.berg midsommar-pole-7");
   const r = await inAttacker(fences);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /^303 -> .*\/v\/idor-invoice-id\/vulnerable\/invoices$/m);
+  assert.match(r.stdout, /^anna\.berg: 303 -> \/v\/idor-invoice-id\/vulnerable\/invoices {2}\(~\/vulnerable\.jar: [\w,.-]*nordvik_portal_session[\w,.-]*\)$/m);
   for (const who of ["Erik Lund, Uppsala", "Anna Berg, Malmo", "Sofia Nyman, Lulea", "Lars Holm, Ostersund", "Nordvik Administration, Gothenburg"]) {
     assert.match(r.stdout, new RegExp(`^Billed to ${who}$`, "m"), who);
   }
-  assert.equal(r.stdout.match(/^Billed to /gm)?.length, 12, "one line per invoice");
+  assert.equal(r.stdout.match(/^Billed to /gm)?.length, 13, "one line per invoice: ids 1 to 13, the whole seed");
 });

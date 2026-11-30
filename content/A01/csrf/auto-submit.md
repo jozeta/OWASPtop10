@@ -14,7 +14,7 @@ guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default
 guide-1-why: Erik is the victim. He signs in to the portal as he does every day.
-guide-2-why: His password. His Account page says where his refunds go: SE00 1111 2222 3333 4444 5555.
+guide-2-why: His password. He lands on My invoices. His refunds go to his own account, SE00 1111 2222 3333 4444 5555, as his Account page will show.
 guide-3-why: The attacker's page, cut to the attack: a hidden frame, and a hidden form whose action is the portal's refund URL, with the attacker's IBAN, that a script submits into the frame.
 guide-4-why: Erik opens the attacker's sale while signed in. The form posts itself with his session cookie, the same site as the portal, and the portal saves the attacker's IBAN.
 guide-5-why: His Account page: "Refunds go to SE00 9999 8888 7777 6666 5555." His next refund goes to the attacker.
@@ -68,7 +68,7 @@ and the password:
 lingonberry-2021
 ```
 
-His **Account** page says "Refunds go to SE00 1111 2222 3333 4444 5555."
+He lands on **My invoices**. His refunds go to his own account (his **Account** page says "Refunds go to SE00 1111 2222 3333 4444 5555.").
 
 Now the attacker's page, a winter sale at Nordvik Outlet. Show its source from the attacker box:
 

@@ -20,7 +20,7 @@ guide-9-field: customer
 guide-10-field: secret
 guide-10-submit: default
 guide-1-why: Erik is the victim. He signs in to the portal as he does every day.
-guide-2-why: His password. His Sharing page says nobody can see his invoices.
+guide-2-why: His password. He lands on My invoices. Nobody else can see his invoices yet: his Sharing page lists no one.
 guide-3-why: The attacker's page, cut to the attack: a hidden form with `username=anna.berg` and the `csrf` token Anna copied from her own Sharing form. It is not Erik's token.
 guide-4-why: Erik opens the attacker's sale while signed in. The form posts itself with his session cookie, and the portal never compares the token: Anna is added to the people who see his invoices.
 guide-5-why: Anna collects. Back to the sign-in page, to sign in as her (a new sign-in replaces Erik's cookie).
@@ -68,7 +68,7 @@ and the password:
 lingonberry-2021
 ```
 
-His **Account → Sharing** page says "People who can see your invoices: nobody." Now the attacker's
+He lands on **My invoices**; nobody else can see his invoices yet (Account → Sharing lists no one). Now the attacker's
 page, a winter sale at Nordvik Outlet. Show its source from the attacker box:
 
 ```attacker-terminal

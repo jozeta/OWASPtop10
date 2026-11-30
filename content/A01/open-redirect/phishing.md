@@ -16,6 +16,12 @@ guide-3-submit: default
 guide-4-field: customer
 guide-5-field: secret
 guide-5-submit: default
+guide-11-field: customer
+guide-12-field: secret
+guide-12-submit: default
+guide-13-field: customer
+guide-14-field: secret
+guide-14-submit: default
 guide-1-why: The link in the attacker's email. It really is the portal's own sign-in page; only `next`, where the portal sends Erik after he signs in, is the attacker's page.
 guide-2-why: Erik checks the address, sees the real portal and signs in.
 guide-3-why: His password. The portal redirects to whatever `next` says: the attacker's look-alike, which says his session timed out. Look at the address bar.
@@ -25,11 +31,15 @@ guide-6-why: The victim bot does the same in its own headless Chromium: it opens
 guide-7-why: The attacker's collector logged what the look-alike received: Erik's name and password.
 guide-8-why: The attacker signs in as Erik on the real portal with the captured password: a 303 to his invoices.
 guide-9-why: The same email link on Naive. The naive fix allows only a `next` that starts with `/` and not `//`; after the sign-in Erik lands on his own invoices.
-guide-10-why: The second link: `next=/%5C…`, a backslash. It starts with `/`, not `//`, so the check lets it through, but the browser reads `/\` as `//`: another host, the look-alike again.
-guide-11-why: The collector has his password again.
-guide-12-why: The email link on Fixed: Erik lands on his own invoices.
-guide-13-why: The backslash on Fixed: his invoices again. Fixed allows only a short path of letters, digits, `/` and `-`.
-guide-14-why: The collector has nothing for this mode: no output.
+guide-10-why: The second link: `next=/%5C…`, a backslash. It starts with `/`, not `//`, so the check lets it through.
+guide-11-why: Erik signs in on the real portal again.
+guide-12-why: His password. The browser reads the redirect's `/\` as `//`: another host, the look-alike again. Look at the address bar.
+guide-13-why: He signs in on the look-alike, as before.
+guide-14-why: And his password: it goes to the attacker's server, and he lands on his real invoices.
+guide-15-why: The collector has his password again, from Naive's look-alike.
+guide-16-why: The email link on Fixed: Erik lands on his own invoices.
+guide-17-why: The backslash on Fixed: his invoices again. Fixed allows only a short path of letters, digits, `/` and `-`.
+guide-18-why: The collector has nothing for this mode: no output.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
 source: portal/src/variants/open-redirect
 ---
@@ -123,14 +133,33 @@ lands on his own invoices. Now the attacker's second link. Its `next` is `/%5C` 
 login?next=/%5C{{collector}}/phish/portal/naive
 ```
 
-Sign Erik in again. `redirect to: /\127.0.0.1:8091/phish/portal/naive`: it starts with `/`, and the
-second character is a backslash, not a slash. But the browser reads a backslash in an `http:` URL as
-a slash, so the Location `/\127.0.0.1:8091/…` is `//127.0.0.1:8091/…` to it: another host. The
-address bar shows `127.0.0.1:8091/phish/portal/naive`, the look-alike again. Sign in on it, and the
-collector has his password again:
+Sign Erik in again:
+
+```victim
+erik.lund
+```
+
+```victim
+lingonberry-2021
+```
+
+`redirect to: /\127.0.0.1:8091/phish/portal/naive`: it starts with `/`, and the second character is a
+backslash, not a slash. But the browser reads a backslash in an `http:` URL as a slash, so the
+Location `/\127.0.0.1:8091/…` is `//127.0.0.1:8091/…` to it: another host. The address bar shows
+`127.0.0.1:8091/phish/portal/naive`, the look-alike again. Erik signs in on it:
+
+```victim
+erik.lund
+```
+
+```victim
+lingonberry-2021
+```
+
+and the collector has his password again:
 
 ```attacker-terminal
-grep 'POST /phish' ~/collector.log | tail -1
+grep 'POST /phish/portal/naive' ~/collector.log | tail -1
 ```
 
 `POST /phish/portal/naive customer=erik.lund&secret=lingonberry-2021`.

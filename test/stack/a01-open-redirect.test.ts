@@ -148,13 +148,13 @@ test("the lesson's fences sign the attacker in as Erik", { timeout: 120_000 }, a
     `login?next=/%5C${COLLECTOR_HOST}/phish/portal/fixed`,
   ]);
   assert.deepEqual(await demoFences(LESSON, "victim-bot"), [`erik-follows-portal-link login?next=http://${COLLECTOR_HOST}/phish/portal/vulnerable`], "one bot run, Vulnerable's");
-  // Erik signs in twice in the Victim pane on Vulnerable: the real sign-in, then the look-alike's form.
-  assert.deepEqual(await demoFences(LESSON, "victim"), ["erik.lund", "lingonberry-2021", "erik.lund", "lingonberry-2021"]);
+  // Erik signs in twice in the Victim pane, on Vulnerable and on Naive's backslash link: the real sign-in, then the look-alike's form.
+  assert.deepEqual(await demoFences(LESSON, "victim"), Array(4).fill(["erik.lund", "lingonberry-2021"]).flat());
   const terminal = await demoFences(LESSON);
   assert.deepEqual(terminal, [
     "grep 'POST /phish' ~/collector.log | tail -1",
     "/opt/tools/portal-login.py open-redirect/vulnerable erik.lund lingonberry-2021 --jar ~/erik-vulnerable.jar",
-    "grep 'POST /phish' ~/collector.log | tail -1",
+    "grep 'POST /phish/portal/naive' ~/collector.log | tail -1",
     "grep 'POST /phish/portal/fixed' ~/collector.log",
   ]);
 

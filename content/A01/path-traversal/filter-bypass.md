@@ -14,7 +14,7 @@ guide-1-why: The page as staff use it: the name in `?page=` is joined onto the r
 guide-2-why: The pentest's payload. The filter removes every `../`, and what is left, `etc/passwd`, is a name in the runbooks folder that doesn't exist.
 guide-3-why: `str_replace` makes one pass. In each `....//` it removes the `../` in the middle, and the characters on both sides close up into a new `../`: the server's account list.
 guide-4-why: The naive fix strips `../` until none is left, so the four dots are refused now.
-guide-5-why: The runbooks list, with a new runbook whose name has a space: Guest Wi-Fi.
+guide-5-why: The runbooks list. One of them, Guest Wi-Fi, has a space in its name.
 guide-6-why: The link Guest Wi-Fi carries: `page=guest%2520wifi.md`. The links are encoded twice, so the handler decodes the name once more, after the filter.
 guide-7-why: `../` encoded twice. PHP decodes it once to `%2e%2e%2f`, the filter finds no `../` in that, and the decoding after the filter turns it into `../`.
 guide-8-why: Fixed decodes first, keeps only the file name and accepts only a runbook the folder has: the four dots are refused.
@@ -80,7 +80,7 @@ now; the order is not. Look at the runbooks:
 it/runbooks
 ```
 
-**Guest Wi-Fi** is new, and its name has a space. Open it, as clicking it does:
+**Guest Wi-Fi**'s name has a space. Open it, as clicking it does:
 
 ```victim-link
 it/runbooks?page=guest%2520wifi.md

@@ -17,8 +17,8 @@ guide-1-why: Anna is an ordinary customer, and the attacker. She signs in with h
 guide-2-why: Her own password. My invoices lists her four invoices, each linked by its row number: `invoices/4` and so on.
 guide-3-why: Her oldest invoice, by its number in the address: "Billed to Anna Berg, Malmo".
 guide-4-why: One number lower: invoice 1 is Erik's. The page loads the invoice by its id and never asks whose it is.
-guide-5-why: The attacker box signs in as Anna and keeps her session cookie, so a loop can ask for every number.
-guide-6-why: The ids are consecutive: invoices 1 to 12, one request each, and the line that says who each is billed to. Every customer, from one ordinary login.
+guide-5-why: The attacker box signs in as Anna and keeps her session cookie in `~/vulnerable.jar`, so a loop can ask for every number.
+guide-6-why: The ids are consecutive: invoices 1 to 13, one request each, and the line that says who each is billed to. Every customer, from one ordinary login.
 guide-7-why: The naive fix checks the owner on the invoice page only. The Print view is a route of its own, without the check: Erik's invoice again.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html
 source: portal/src/variants/idor-invoice-id
@@ -73,17 +73,17 @@ else.
 in as Anna and keep the session cookie:
 
 ```attacker-terminal
-curl -s -c ~/portal.jar -o /dev/null -w '%{http_code} -> %{redirect_url}\n' -X POST http://portal:3000/v/idor-invoice-id/vulnerable/login -d customer=anna.berg -d secret=midsommar-pole-7
+/opt/tools/portal-login.py idor-invoice-id/vulnerable anna.berg midsommar-pole-7
 ```
 
-`303 -> …/invoices`: signed in. Now ask for invoices 1 to 12 and keep the line that says who each
-one is billed to:
+`anna.berg: 303 -> …/invoices`: signed in, the cookie in `~/vulnerable.jar`. Now ask for invoices 1 to
+13 and keep the line that says who each one is billed to:
 
 ```attacker-terminal
-for i in 1 2 3 4 5 6 7 8 9 10 11 12; do curl -s -b ~/portal.jar http://portal:3000/v/idor-invoice-id/vulnerable/invoices/$i | grep -o 'Billed to [^<]*'; done
+for i in $(seq 13); do curl -s -b ~/vulnerable.jar http://portal:3000/v/idor-invoice-id/vulnerable/invoices/$i | grep -o 'Billed to [^<]*'; done
 ```
 
-Twelve lines: every customer's name and city, the staff account's included, from one ordinary
+Thirteen lines: every customer's name and city, the staff account's included, from one ordinary
 customer login.
 
 **3. Naive fix.** Switch to *Naive fix* (press `2`), sign in as Anna again (each mode has its own

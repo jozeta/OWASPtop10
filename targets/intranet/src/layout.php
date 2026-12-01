@@ -15,7 +15,7 @@ function nordvik_e(string $s): string
  */
 const NORDVIK_PAGES = [
     'IT' => ['it/network' => 'Network check', 'it/logs' => 'Log viewer', 'it/runbooks' => 'Runbooks'],
-    'Finance' => ['finance/archive' => 'Invoice archive', 'finance/calculator' => 'Quick calculator'],
+    'Finance' => ['finance/archive' => 'Invoice archive', 'finance/calculator' => 'Quick calculator', 'finance/import' => 'Supplier e-invoices'],
     'Marketing' => ['marketing/letters' => 'Letter templates'],
     'HR' => ['hr/policies' => 'Policies'],
     'Staff handbook' => ['index.php' => 'Handbook', 'travel.php' => 'Travel policy', 'admin/' => 'Handbook admin'],

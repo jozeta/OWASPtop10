@@ -33,6 +33,9 @@ COPY targets/intranet/data /var/www/data
 COPY --from=handbook /out/vulnerable /var/www/handbook/vulnerable
 COPY --from=handbook /out/naive /var/www/handbook/naive
 COPY --from=handbook /out/fixed /var/www/handbook/fixed
+# A05 xxe-file-read: the payment run's file transfer settings, next to Finance's app (outside the web root), read-only
+# and owned by root. Written here, before USER, because www-data could not; the value is the plan's fake one.
+RUN mkdir -p /var/www/data/finance && printf '; Bankgirot file transfer: the weekly supplier payment run\nhost = sftp.bankgirot.example\nuser = nordvik-payments\npassword = DEMO-BANKGIROT-SFTP-NOT-REAL\n' > /var/www/data/finance/bankgirot.ini && chmod 0444 /var/www/data/finance/bankgirot.ini # secret-scan:allow
 # Run as www-data: no setuid/chown needed, so no capabilities. The pid, lock and run dirs are tmpfs (see docker-compose.yml).
 USER www-data
 EXPOSE 8080

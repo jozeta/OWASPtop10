@@ -93,6 +93,15 @@ button { display: inline-flex; align-items: center; min-height: 2.2rem; padding:
 .handbook-drafts li { margin: 0 0 .2rem; }
 .handbook-drafts ul { margin: .1rem 0 .3rem; padding-left: 1rem; font-size: .85rem; color: var(--muted); }
 
+/* ---- Finance's Supplier e-invoices (A05 xxe-file-read): the pasted XML, then the preview ------------ */
+.import-form label { flex: 1 1 18rem; }
+.import-form textarea { width: 100%; resize: vertical; font: .75rem/1.3 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.invoice-preview { border-collapse: collapse; margin: 0 0 .3rem; font-size: .9rem; }
+.invoice-preview th, .invoice-preview td { padding: .1rem 1.2rem .1rem 0; border-bottom: 1px solid var(--line); text-align: left; }
+.invoice-preview th { font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.invoice-preview .amount { font-variant-numeric: tabular-nums; }
+.invoice-note-head { margin: 0 0 .15rem; font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+
 /* ---- a phone: the sidebar goes above the content --------------------------------------------- */
 @media (max-width: 600px) {
   .layout { grid-template-columns: minmax(0, 1fr); }

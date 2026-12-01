@@ -49,4 +49,9 @@ return [
         'naive' => __DIR__ . '/variants/default-credentials/naive.php',
         'fixed' => __DIR__ . '/variants/default-credentials/fixed.php',
     ],
+    'xxe-file-read' => [
+        'vulnerable' => __DIR__ . '/variants/xxe-file-read/vulnerable.php',
+        'naive' => __DIR__ . '/variants/xxe-file-read/naive.php',
+        'fixed' => __DIR__ . '/variants/xxe-file-read/fixed.php',
+    ],
 ];

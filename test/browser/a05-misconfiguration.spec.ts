@@ -63,6 +63,17 @@ const HB_DRAFTS: Shows = { selector: ".handbook-drafts", text: /Salary review 20
 const HB_LANDING = { selector: "main", text: /Signed in as handbook[\s\S]*Drafts[\s\S]*Salary review 2022 \(HR only, draft\)/ };
 const HB_PASSWORD = /^\+ {4}'admin_password' => 'Midnattsol-Handbook-19',$/m;
 
+// xxe-file-read: the Victim pane is the attacker's own browser on Finance's page. Vulnerable's invoice shows
+// /etc/passwd, then the payment run's SFTP settings in the note; Naive refuses file:// and the bare path reads the
+// file; Fixed refuses any DOCTYPE and still previews a plain invoice.
+const XXE = "A05/xxe/invoice-import.md";
+// The Demo's order: Vulnerable P1, P2; Naive P2, P3; Fixed P3, the plain invoice (P2 and P3 appear twice).
+const [XXE_PASSWD, XXE_FILE_URL, , XXE_BARE, , XXE_PLAIN] = await demoFences(XXE, "victim");
+const xxePreview = (xml: string | undefined, shows: Shows): Step => ({ fill: { xml: xml! }, submit: "button[type=submit]", shows });
+const XXE_NOTE = (text: RegExp): Shows => ({ selector: ".invoice-note", text });
+const XXE_SFTP = XXE_NOTE(/password = DEMO-BANKGIROT-SFTP-NOT-REAL/);
+const XXE_EXPANDED = /invoice import: DOCTYPE with external entity → expanded/;
+
 const CASES: TerminalCase[] = [
   {
     variant: "default-credentials",
@@ -174,6 +185,32 @@ const CASES: TerminalCase[] = [
     absent: [".handbook-drafts"],
     trace: [/handbook: sign-in refused/],
     afterwards: { run: [await hbFence("/v/exposed-git/fixed/FUZZ")], prints: /^\s*$/ },
+  },
+  {
+    variant: "xxe-file-read",
+    target: "intranet",
+    mode: "vulnerable",
+    steps: [xxePreview(XXE_PASSWD, XXE_NOTE(/root:x:0:0:root:\/root:\/bin\/bash/)), xxePreview(XXE_FILE_URL, XXE_SFTP)],
+    landing: { selector: "main", text: /Fjällgear AB[\s\S]*12 450[\s\S]*user = nordvik-payments\s*password = DEMO-BANKGIROT-SFTP-NOT-REAL/ },
+    trace: [XXE_EXPANDED],
+  },
+  {
+    variant: "xxe-file-read",
+    target: "intranet",
+    mode: "naive",
+    steps: [xxePreview(XXE_FILE_URL, { selector: "p.alert", text: /Invoices may not point to files\./ }), xxePreview(XXE_BARE, XXE_SFTP)],
+    landing: XXE_SFTP,
+    absent: ["p.alert"],
+    trace: [/invoice import: refused \(file:\/\/\)/, XXE_EXPANDED],
+  },
+  {
+    variant: "xxe-file-read",
+    target: "intranet",
+    mode: "fixed",
+    steps: [xxePreview(XXE_BARE, { selector: "p.alert", text: /Invoices with a DOCTYPE are not accepted\./ }), xxePreview(XXE_PLAIN, XXE_NOTE(/Winter boots, 30 pairs/))],
+    landing: { selector: ".invoice-preview", text: /Fjällgear AB\s*FG-2021-1188\s*12 450/ },
+    absent: ["p.alert"],
+    trace: [/invoice import: refused \(DOCTYPE\)/],
   },
 ];
 

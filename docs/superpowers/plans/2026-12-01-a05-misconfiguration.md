@@ -58,11 +58,11 @@ different, so the three are not the same lesson:
 | id | Vulnerable lands on | Naive: the plain attack is refused visibly, then | Fixed |
 |---|---|---|---|
 | `default-credentials` | Fjordprint's print queue as admin, then HR's November payslips (Victim) | `admin`/`admin` gives "Wrong account name or password.", then `service`/`fjordprint` opens the queue | both refused |
-| `verbose-errors` | the debug page with `REPORTS_DATABASE_URL` (Victim), then every customer's refund account from `psql` (terminal) | the page shows only "Something went wrong" and a reference, then the JSON API leaks the same settings (Victim) | both generic, with a reference |
+| `verbose-errors` | the debug page with `REPORTS_DATABASE_URL` (Victim), then every customer's open invoices from `psql` (terminal) | the page shows only "Something went wrong" and a reference, then the JSON API leaks the same settings (Victim) | both generic, with a reference |
 | `debug-switch-user` | "Welcome back, admin" in the shop's back office (Victim) | `_debug/` is Not found, then `?_switch_user=admin` still works | "You may not switch to another user." |
 | `exposed-git` | `Index of …/.git` (Victim), then the history's admin password, then "Handbook admin" with the HR draft (Victim) | `.git/` is a 404 (Victim), then the backup archive has the same history | nothing found; the old password is refused |
 | `xxe-file-read` | `/etc/passwd`, then the payment run's SFTP password, in the invoice preview (Victim) | "Invoices may not point to files.", then a bare path reads the file | "Invoices with a DOCTYPE are not accepted." |
-| `public-bucket` | the bucket's `ListBucketResult` XML, then the customer export CSV (Victim) | `AccessDenied` (Victim), then `aws s3 ls` with the attacker's own AWS account (terminal), then the CSV (Victim) | `AccessDenied` everywhere |
+| `public-bucket` | the bucket's `ListBucketResult` XML naming `labels/2021-11-30/`, then Erik's shipping label, name, street address and phone, as a picture (Victim) | `AccessDenied` naming the bucket (Victim), then `aws s3 ls` with the attacker's own AWS account (terminal), then the label (Victim) | `AccessDenied` everywhere |
 | `cors-reflect-origin` | the attacker's page greets Erik with his refund account (Victim), then the callbacks page shows it arrived (`loot/oob`) | the copied request is refused, then the simple request without a preflight works | both refused |
 | `clickjacking` | the attacker's "build view" shows Portal → Accept under "Claim your prize"; the bot clicks, and Erik's Sharing page shows "Anna Berg can see your invoices." (Victim) | the requests page refuses to be framed (the frame shows Chromium's refusal), then the Overview card is framed and clicked | every page refuses to be framed |
 
@@ -73,6 +73,10 @@ different, so the three are not the same lesson:
 - **Exposed `.env` or backup file**: merged into `exposed-git`, as the demo review recommended. The backup
   archive is Naive's bypass (the same deploy mistake, another leftover), `.env` is in the leftovers wordlist,
   and Fixed's rule refuses every dotfile and archive.
+- **The public bucket** keeps its own lesson, but what leaks is **shipping labels** (SVG images with a
+  customer's name, street address and phone), not a customer export. A01's `forced-browsing` already lands on
+  "the November customer export", and a `text/csv` object downloads instead of showing in the sandboxed
+  Victim frame (no `allow-downloads`), so the pane would stay blank. A label is a picture in the pane.
 - **"Debug console left on"**: built as `debug-switch-user`. A web debugger's REPL would repeat A03's
   `cmdi-eval` (code execution). A toolbar's switch user is the real production finding (Symfony's
   `?_switch_user=`, Django-hijack, Laravel's "log in as"), and the takeover lands on a page.
@@ -163,20 +167,73 @@ wrong>`. None of them widens containment; the one item that would is under "Owne
 - **R15.** Ruling: per-mode state everywhere: share requests and delegates carry `scope =
   'clickjacking/<mode>'` in new tables; bucket names end in the mode; Fjordprint and handbook sessions sit
   on the mode's path; the storage stand-in is read-only for everyone (no write API), so it holds no state
-  to reset — A02 and A10 found leftovers from another mode to be the commonest cause of false failures —
+  to reset (R20) — A02 and A10 found leftovers from another mode to be the commonest cause of false failures —
   cost if wrong: none.
 - **R16.** Ruling: no version bump; the owner numbers releases (four A03 lessons are still paused) — the
   standing rule — cost if wrong: none.
 
+Added after the pre-flight review (`.superpowers/sdd/2026-12-01-a05/preflight.md`):
+
+- **R17.** Ruling: **one machine-wide stack lock**, in the main checkout:
+  `mkdir /Users/zeta/Desktop/code/OWASPtop10/.superpowers/stack.lock`, with an `owner` file inside, and
+  `rm -rf` when done (also when the run fails). Never run stack or browser tests, and never rebuild or recreate
+  the stack, while it exists (retry every 30 s). Also wait while any older per-plan lock
+  `/Users/zeta/Desktop/code/OWASPtop10/.superpowers/sdd/*/stack.lock` exists. Task 1 corrects CLAUDE.md's
+  stack-lock rule to say the same — `docker-compose.yml` has `name: owasptop10`, so every checkout and
+  worktree drives one shared stack, and a lock inside one worktree protects nothing; building from the a05
+  worktree also swaps the shared stack's images and bind mounts (the databases' `init.sql`) to a05 until main
+  is rebuilt — cost if wrong: an A05 run resets or rebuilds the stack under another session's tests, and both
+  report false failures.
+- **R18.** Ruling: `public-bucket` leaks shipping labels, `labels/2021-11-30/order-1042.svg`, `order-1043.svg`
+  and `order-1044.svg`, served as `image/svg+xml`; no `exports/` — see "Dropped or merged" — cost if wrong: if
+  the owner prefers the CSV, store it as `text/plain; charset=utf-8` (an upload with the wrong type is
+  realistic) and accept the overlap with A01.
+- **R19.** Ruling: `account` and `editor` join `SIGN_IN_FIELDS` in `guide-steps.test.ts`, and
+  `default-credentials` and `exposed-git` set no `copy:` — those lessons type only account names and passwords,
+  which that test is built to recognise — cost if wrong: none.
+- **R20.** Ruling: `storage` uses the shared `standIn` (`targets/services/src/standin.ts`) and its `LISTEN`
+  variable, `96m`/32 pids, and stays **out** of the shop's `resetWith` (it keeps the `nordvik.resettable` label,
+  so Reset everything and the containment rule still cover it) — it holds no state, and one pattern for every
+  stand-in keeps the tests and docs uniform — cost if wrong: SigV4 routing on Express instead of `node:http`.
+- **R21.** Ruling: Apache includes only `IncludeOptional /var/www/src/variants/exposed-git/*.conf`, and a static
+  test asserts no other variant folder holds a `.conf` — config should load only what one lesson needs — cost if
+  wrong: one more line when a second Apache-config lesson comes.
+- **R22.** Ruling: `resetA05Portal()` calls `resetA01Portal()` first, then does the A05 deletes — A05 lessons
+  read seeded invoices and refund accounts that A01 lessons change (`customer_settings` is unscoped) — cost if
+  wrong: about 100 ms per test.
+- **R23.** Ruling: the attacker image sets `ENV PAGER=cat PSQL_PAGER=cat AWS_PAGER=""`, `/opt/aws/config` has
+  `cli_pager =`, and every `git` fence uses `git --no-pager` — a pager waiting for a key would freeze a guided
+  Send in front of the room — cost if wrong: none.
+- **R24.** Ruling: the clickjacking frame is placed by **negative offsets inside an `overflow: hidden` box**,
+  not by a fragment, unless spike 1 shows the fragment puts Accept at (0,0) on both pages at 1280 and 1920
+  widths; the numbers are pinned in `clickjack.css`. The bot reports the frame's final URL, and Naive's and
+  Fixed's tests assert Chromium's error URL, not only "still pending" — offsets don't depend on page length or
+  scroll limits, and a missed click must fail a test — cost if wrong: a click that misses, which only the URL
+  assertion catches.
+- **R25.** Ruling: clickjacking keeps the sharing outcome, and its Why contrasts it with A01
+  `csrf-token-unchecked` in one sentence (a real click, so the form's token does not help) — the same landing
+  makes the difference the lesson — cost if wrong: the room thinks it saw A01 again; a different action is a
+  small change.
+- **R26.** Ruling: `verbose-errors`' search lives at `invoices/search?from=` and `api/invoices/search?from=`
+  (not `invoices`, which `createPortal` owns); the results page links "Download as JSON", which is how Naive's
+  part finds the API on screen; `psql` reads every customer's **open invoices** (not the refund accounts CORS
+  shows) — no route conflict, a visible discovery, and a payload unlike CORS's — cost if wrong: none.
+- **R27.** Ruling: `git-dumper` is pinned by version, and the Dockerfile comment says it writes paths the server
+  chooses, so it is run only against the lab; its fence is `rm -rf ~/handbook-vulnerable && git-dumper …`, so a
+  second run or "Reset and replay" works (git-dumper refuses a non-empty folder, and `/home/kali` survives a
+  lesson Reset) — cost if wrong: none.
+- **R28.** Ruling: the `demo-budget` lesson count goes up by one in each lesson task (57 → 65) — it asserts the
+  number of lessons — cost if wrong: CI fails after the first lesson.
+
 **Containment (unchanged invariants; Task 2 extends the tests):**
 - `storage` is hardened like a target: `*locked` (read-only, tmpfs `/tmp`, `no-new-privileges`,
-  `cap_drop: [ALL]`), user `node`, label `nordvik.resettable: "true"`, `mem_limit: 64m`, `pids_limit: 32`,
-  `nordvik` only at the fixed `10.68.0.16` (below `.128`), no `ports`, a healthcheck. It listens on
-  `STORAGE_LISTEN` (`10.68.0.16:9000`, plus `127.0.0.1:9000` for its health check), with no default and no
-  wildcard (refuse to start, as `parseBind` does).
+  `cap_drop: [ALL]`), user `node`, label `nordvik.resettable: "true"`, `mem_limit: 96m`, `pids_limit: 32`,
+  `nordvik` only at the fixed `10.68.0.16` (below `.128`), no `ports`, a healthcheck. It is a `standIn` (R20):
+  `LISTEN: 10.68.0.16:9000`, which `standin.ts` already checks (no `127.*`, no `0.0.0.0`; it adds the loopback
+  listener for `/healthz` itself and refuses to start on a bad value).
 - No gateway file changes. No presenter CSP change. No new `cap_add`. No new network. The attacker joins
   nothing new.
-- `presenter/src/config.ts`: the shop's `resetWith` becomes `["mysql", "mongo", "storage"]`.
+- `presenter/src/config.ts` is unchanged: `storage` is not in the shop's `resetWith` (R20).
 
 **Fake secrets:**
 - Keys, tokens and service passwords are obviously fake, on their own line, with `secret-scan:allow`:
@@ -189,7 +246,8 @@ wrong>`. None of them widens containment; the one item that would is under "Owne
     password `Skrivare#Nordvik-2021`, and Fixed's `henrik.dahl` password `Lyktgubbe-Skrivare-77`;
   - the handbook editor `handbook`'s old password `Midnattsol-Handbook-19`, and Fixed's rotated
     `Kvällssol-Handbok-22`.
-- None of these may appear in any wordlist.
+- None of these may appear in any wordlist, except the factory `admin`, which is already a word in several
+  (a factory default is public by definition; the Task 1 test says so).
 
 **Vulnerable-on-purpose marking** (as before):
 - Every `vulnerable.*` and `naive.*` file starts with `// VULNERABLE ON PURPOSE: A05 <id>` (`#` in
@@ -202,7 +260,8 @@ wrong>`. None of them widens containment; the one item that would is under "Owne
 - Front matter: `category: A05`; `target`; `entry`; `modes: vulnerable, naive, fixed`; `order`; `cwe`;
   `severity` and `severity_reason` (below); `cheatsheet`; `source`.
 - `guide-<n>-field` (and `-submit` where a form is sent) for every `victim` fence, `guide-<n>-why` (at most
-  300 characters) for **every** step, and `copy: <n>` when sign-ins come before the payload.
+  300 characters) for **every** step, and `copy: <n>` when sign-ins come before the payload (none in a lesson
+  that types only sign-in values, R19).
 - Exactly `## What`, `## Demo`, `## Why`, `## Fix`, `## Recap`. The Demo has three parts, `**1. Vulnerable.**`,
   `**2. Naive fix.**` and `**3. Fixed.**`. Each part starts with its own sign-in where its pages need one,
   because each mode has its own sessions.
@@ -212,7 +271,7 @@ wrong>`. None of them widens containment; the one item that would is under "Owne
 - **R1 budget:** at most 18 fences in the Demo and 10 distinct (`test/unit/demo-budget.test.ts`). The counts
   below are each lesson's plan; cut, never raise.
 - The terminal appears only where it is the real tool: `git-dumper`, `git log`, `tar`, `ffuf`, `psql`
-  and `aws`. No `grep -o` landing, no `curl | grep` proof.
+  and `aws`. No `grep -o` landing, no `curl | grep` proof. No fence may open a pager (R23).
 - Why fence-quotes the flawed line of `vulnerable.*` and of `naive.*`; `lesson-quotes.test.ts` checks the
   bytes (Task 3 adds the A05 directories and `apache` fences). Fix centres on the diff. Recap links the CWE
   and the OWASP Cheat Sheet.
@@ -222,11 +281,11 @@ wrong>`. None of them widens containment; the one item that would is under "Owne
 | id | `target` | `entry` | `cwe` | `severity` | `severity_reason` | `cheatsheet` (under `https://cheatsheetseries.owasp.org/cheatsheets/`) |
 |---|---|---|---|---|---|---|
 | `default-credentials` | intranet | `login` | CWE-1392 | 4 | The print server's factory password opens every document the staff print, payslips included | `Authentication_Cheat_Sheet.html` |
-| `verbose-errors` | portal | `login` | CWE-209 | 4 | The error page hands out a database password that reads every customer's refund account | `Error_Handling_Cheat_Sheet.html` |
+| `verbose-errors` | portal | `login` | CWE-209 | 4 | The error page hands out a database password that reads every customer's open invoices | `Error_Handling_Cheat_Sheet.html` |
 | `debug-switch-user` | shop | `login` | CWE-489 | 5 | Any signed-in customer becomes the shop's admin | `Attack_Surface_Analysis_Cheat_Sheet.html` |
 | `exposed-git` | intranet | `index.php` | CWE-527 | 4 | The source's history gives the handbook's admin password, still valid | `Secrets_Management_Cheat_Sheet.html` |
 | `xxe-file-read` | intranet | `finance/import` | CWE-611 | 4 | Reads any file the web server can, the payment run's credentials included | `XML_External_Entity_Prevention_Cheat_Sheet.html` |
-| `public-bucket` | shop | `products` | CWE-732 | 4 | Anyone can list the bucket and download every customer's contact details | `Secure_Cloud_Architecture_Cheat_Sheet.html` |
+| `public-bucket` | shop | `products` | CWE-732 | 4 | Anyone can list the bucket and read every shipping label: names, home addresses, phones | `Secure_Cloud_Architecture_Cheat_Sheet.html` |
 | `cors-reflect-origin` | portal | `login` | CWE-942 | 3 | Any site Erik visits reads his account and refund details | `HTML5_Security_Cheat_Sheet.html` |
 | `clickjacking` | portal | `login` | CWE-1021 | 3 | One click on a game page shares Erik's invoices with the attacker | `Clickjacking_Defense_Cheat_Sheet.html` |
 
@@ -242,8 +301,12 @@ external entities", "Cloud storage", "CORS", "Clickjacking". `source`: `<system>
   `test/browser/a05-misconfiguration.spec.ts` (Task 3 creates it empty).
 - `beforeEach` resets with the helper Task 3 names; `afterEach(closeTraceCursors)`; one file at a time;
   fences are picked with `demoFence(lesson, where, match)`, never by index.
-- **The stack lock:** `mkdir .superpowers/sdd/a05-misconfiguration/stack.lock`, `owner` inside, `rm -rf`
-  when done (also on failure). Never run stack or browser tests while it exists. Close presenter tabs first.
+- **The stack lock (R17):** `mkdir /Users/zeta/Desktop/code/OWASPtop10/.superpowers/stack.lock` (the main
+  checkout, machine-wide), your name in `owner` inside, `rm -rf` when done, also on failure. Wait while it or any
+  `/Users/zeta/Desktop/code/OWASPtop10/.superpowers/sdd/*/stack.lock` exists. Close presenter tabs first.
+- **The demo-budget count:** each lesson task raises `demo-budget.test.ts`'s lesson count by one (R28).
+- **Terminal fences in stack tests** run through `inAttacker` with a 10 s timeout, so a pager or a prompt
+  fails the test instead of hanging (R23).
 - **No fake demos:** for every lesson, Vulnerable lands, Naive refuses the plain attack and its bypass
   lands, and Fixed refuses both while the legitimate use still works. Write the failing test first.
 - Matched texts avoid apostrophes ("You may not switch to another user.").
@@ -286,7 +349,7 @@ Then these five, most likely to bite first:
      these answer 404 with no file body: `/.git/HEAD`, `/.git/`, `/%2egit/HEAD`, `//.git/HEAD`,
      `/.git%2FHEAD`, `/./.git/HEAD`, and on Fixed `/.env`, `/config.php`, `/handbook-backup.tar.gz`,
      `/HANDBOOK-BACKUP.TAR.GZ`.
-   - Owner: Task 9 (CDN). `assets/../`, `assets/%2e%2e/`, `assets//exports/x.csv`, `assets/?prefix=`,
+   - Owner: Task 9 (CDN). `assets/../`, `assets/%2e%2e/`, `assets//labels/2021-11-30/order-1042.svg`, `assets/?prefix=`,
      `assets/?list-type=2` and a key of 201 characters each give an `AccessDenied` or `InvalidRequest` XML,
      never a listing on Fixed.
 3. **An XML trick Fixed doesn't expect.** The likely ones are a parameter entity, a `PUBLIC` identifier,
@@ -307,10 +370,10 @@ Then these five, most likely to bite first:
 
 ---
 
-### Task 1: Spikes, and the attacker box's new tools
+### Task 1: The stack lock, spikes, and the attacker box's new tools
 
 **Files:**
-- Modify: `attacker/Dockerfile`, `test/stack/attacker.test.ts`.
+- Modify: `CLAUDE.md` (the stack-lock rule, R17), `attacker/Dockerfile`, `test/stack/attacker.test.ts`.
 - Create: `attacker/wordlists/a05-leftovers.txt`, `attacker/aws/config`, `test/unit/a05-wordlists.test.ts`.
 
 **Interfaces:**
@@ -318,15 +381,25 @@ Then these five, most likely to bite first:
   - `git`, `git-dumper`, `psql` and `aws` on the attacker's `PATH`;
   - `AWS_CONFIG_FILE=/opt/aws/config` and `AWS_SHARED_CREDENTIALS_FILE=/opt/aws/credentials` in the
     image's `ENV`, both read-only. The `[default]` profile is the attacker's own account (keys above),
-    with `region = eu-north-1`, `endpoint_url = http://storage:9000` and `s3 =\n  addressing_style = path`;
+    with `region = eu-north-1`, `endpoint_url = http://storage:9000`, `cli_pager =`, and an `s3` section with
+    `addressing_style = path`;
+  - `ENV PAGER=cat PSQL_PAGER=cat AWS_PAGER=""` in the image (R23);
   - `/opt/wordlists/a05-leftovers.txt`.
 
-- [ ] **Step 1: Spikes (no commit; results into the ledger).** Throwaway pages and containers on the
+- [ ] **Step 0: The lock rule (R17), committed on its own.** In CLAUDE.md's "The stack lock" rule, replace
+  the per-worktree path with the machine-wide one: `mkdir /Users/zeta/Desktop/code/OWASPtop10/.superpowers/stack.lock`
+  (the main checkout, whatever checkout you work in), `owner` inside, `rm -rf` when done or failed, retry every
+  30 s, and also wait while an older `.superpowers/sdd/*/stack.lock` exists in the main checkout. Add one
+  sentence on why: `docker-compose.yml`'s `name: owasptop10` makes one stack for every worktree, and
+  `docker compose up --build` from a worktree swaps the shared stack's images and bind mounts to that worktree
+  until main is rebuilt. Commit "CLAUDE.md: one machine-wide stack lock in the main checkout".
+- [ ] **Step 1: Spikes (no commit; results into the ledger), under the lock.** Throwaway pages and containers on the
   running stack. Each answer decides one form in a later task:
   1. **Chromium framing:** take the presenter at 8080, a collector `/csrf/…` page and a portal page. With no
      CSP, the portal page shows in the nested frame. With `frame-ancestors http://127.0.0.1:8080` it shows
-     Chromium's refusal. A fragment (`…/requests#request-accept`) scrolls the cross-origin frame to that
-     element. Task 11 relies on all three.
+     Chromium's refusal, and the frame's URL is `chrome-error://chromewebdata/`. Measure where the Accept
+     buttons of `account/sharing/requests` and `overview` sit at 1280 and 1920 widths; R24 picks negative
+     offsets in an `overflow: hidden` box unless a fragment puts both at (0,0). Task 11 pins the numbers.
   2. **Chromium CORS:** on a collector page at 8091, a `credentials: "include"` fetch to 8082 sends the
      portal's `SameSite=Lax` cookie (same site). An `X-Requested-With` header causes an `OPTIONS`
      preflight. A plain GET does not. Task 10 relies on this; if it fails, apply R9's fallback.
@@ -336,35 +409,41 @@ Then these five, most likely to bite first:
      `SYSTEM "file:/var/www/…"` (one slash), which `stripos($xml, 'file://')` also misses.
   4. **Kali packages:** `apt-cache policy git git-dumper postgresql-client awscli`. If `git-dumper` is not
      in Kali, install it with `pip install --break-system-packages git-dumper==<the version pip shows
-     today>` into `/opt/git-dumper`, pinned in the Dockerfile with a comment. If `awscli` is v1 or absent,
+     today>` into `/opt/git-dumper`, pinned in the Dockerfile with a comment. Either way, the comment says
+     git-dumper writes paths the server chooses (it has had advisories for that), so it runs only against the
+     lab (R27). Confirm it refuses a non-empty output folder. If `awscli` is v1 or absent,
      use the AWS CLI v2 installer for the build's architecture, by version and checksum.
   5. **psql from the attacker** to `postgres:5432` with a SCRAM role (the official image's default `host all
-     all all scram-sha-256`).
+     all all scram-sha-256`), and that `PSQL_PAGER=cat` keeps a 30-row result from paging.
   6. **AWS CLI against a stub:** run `aws s3 ls s3://b`, `aws s3 ls s3://b --recursive`, `aws s3 cp
      s3://b/k -`, with and without `--no-sign-request`, against a netcat or Node stub. Record the exact
      requests (method, path, query, the headers it signs, `x-amz-content-sha256`, any checksum headers).
      Task 2's stand-in must answer exactly these.
-  7. **Apache:** `IncludeOptional /var/www/src/variants/*/*.conf` loads a file with an `Alias` outside the
-     document root. `RedirectMatch 404` answers the intranet's 404. `mod_autoindex` is enabled in the base
+  7. **Apache:** `IncludeOptional /var/www/src/variants/exposed-git/*.conf` loads a file with an `Alias`
+     outside the document root. `RedirectMatch 404` answers the intranet's 404. `mod_autoindex` is enabled in the base
      image (Debian enables it).
 - [ ] **Step 2: Failing tests.**
   - `a05-wordlists.test.ts`: the leftovers list contains, in this order, `.git/HEAD`, `.git/config`,
     `.env`, `.env.bak`, `config.php.bak`, `config.php~`, `.DS_Store`, `backup.zip`, `backup.tar.gz`,
     `handbook-backup.tar.gz`, `site.tar.gz`, `db.sql`, `dump.sql`, `.svn/entries`, `.htpasswd`,
-    `phpinfo.php`, `server-status` (17 lines, no duplicates, none longer than 40 characters). No
-    A05 password appears in any wordlist.
+    `phpinfo.php`, `server-status` (17 lines, no duplicates, none longer than 40 characters). No A05
+    password appears in any wordlist, except the factory `admin` (already in `a02-passwords.txt`,
+    `a02-jwt-secrets.txt`, `a07-customers.txt` and `common-paths.txt`; a factory default is public by
+    definition, and the test says so in a comment).
   - `attacker.test.ts`:
     - "the attacker has git, git-dumper, psql and aws" (each `--version` exits 0);
     - "aws reads the attacker's own profile from /opt/aws" (`aws configure get aws_access_key_id` prints
       the attacker's key);
-    - "/opt/aws is read-only".
+    - "/opt/aws is read-only";
+    - "PAGER, PSQL_PAGER and AWS_PAGER are set, and a long psql result and aws s3 ls return within 10 s
+      through inAttacker" (no pager waits for a key).
 - [ ] **Step 3:** run them → FAIL.
 - [ ] **Step 4: Implement.**
   - Write `/opt/aws/credentials` in the Dockerfile with one `RUN printf` whose line ends with
     `# secret-scan:allow`. `config` is copied from `attacker/aws/config`.
   - Extend the Dockerfile's `chmod 0555`/`0444` lines to `/opt/aws`.
   - Comment each new package with its lesson, as the Dockerfile does.
-- [ ] **Step 5:** `npm run check`; under the stack lock, `docker compose up -d --build --wait attacker`;
+- [ ] **Step 5:** `npm run check`; under the stack lock (R17), `docker compose up -d --build --wait attacker`;
   `node --test test/stack/attacker.test.ts` → PASS.
 - [ ] **Step 6: Commit** "A05 attacker tools: git-dumper, psql, the AWS CLI and a leftovers wordlist".
 
@@ -380,9 +459,8 @@ Then these five, most likely to bite first:
 - Modify:
   - `docker-compose.yml` (service `storage`; the shop gets `STORAGE_URL: http://10.68.0.16:9000` and
     `depends_on: storage: service_healthy`);
-  - `presenter/src/config.ts` (the shop's `resetWith`);
   - `test/containment/compose-config.test.ts` (`MEMBERSHIP`, `FIXED_IPS` gains `storage: 10.68.0.16`,
-    `NEW_LIMITS` gains `storage: ["64m", 32]`);
+    `NEW_LIMITS` gains `storage: ["96m", 32]`);
   - `test/stack/containment-runtime.test.ts` (the resettable list gains `storage`, in sorted order);
   - the `nordvik` network's comment (the fixed addresses are `.11`–`.16` and `.20`).
 
@@ -416,7 +494,8 @@ Then these five, most likely to bite first:
   secret: "DEMO-ATTACKER-SECRET-KEY-NOT-REAL" }`, with `secret-scan:allow`. It is the stand-in's copy of
   "any AWS account", and the lesson says so.
 - `xml.ts`: `listV1(bucket, keys)`, `listV2(bucket, keys, { prefix, delimiter, encodingType })`,
-  `error(code, message, resource)`. Real S3 element names: `ListBucketResult`, `Contents`, `Key`,
+  `error(code, message, resource)`. An `AccessDenied` on a bucket carries `<Resource>/<bucket>/</Resource>`,
+  so Naive's refusal names `nordvik-shop-assets-naive` on screen. Real S3 element names: `ListBucketResult`, `Contents`, `Key`,
   `LastModified`, `ETag`, `Size`, `StorageClass`, `KeyCount`, `CommonPrefixes`, and `Error` with `Code`,
   `Message`, `Resource` and `RequestId`. A request id is 16 random hex characters.
 - **Routes** (path-style only):
@@ -430,9 +509,13 @@ Then these five, most likely to bite first:
 - **Seed** (`seed.ts`, the same objects in each mode's bucket `nordvik-shop-assets-<mode>`):
   - `products/wool-blanket.svg`, `products/birch-cutting-board.svg`, `products/lingonberry-jam.svg`
     (simple, safe SVGs: shapes only, no script or links);
-  - `exports/customers-2021-11.csv` with the header `name,email,phone,city,club_points` and one row per
-    shop customer. Erik's row is `Erik Lund,erik.lund@nordvik.example,070-000 00 02,Uppsala,1240`;
-    phones run `070-000 00 01` to `070-000 00 08`;
+  - three shipping labels (R18), `labels/2021-11-30/order-1042.svg`, `order-1043.svg` and `order-1044.svg`:
+    a 400×240 label with "Nordvik AB · Return address Hamngatan 4, 411 06 Göteborg", a barcode drawn with
+    rects, the order number, and the recipient in large type. 1042 is "Erik Lund, Kungsgatan 12, 753 21
+    Uppsala, 070-000 00 02"; 1043 is "Anna Berg, Södra Förstadsgatan 8, 211 43 Malmö, 070-000 00 03"; 1044
+    is "Sofia Nyman, Storgatan 21, 972 31 Luleå, 070-000 00 04". All fictional; text and shapes only, no
+    script, link, `foreignObject` or external reference;
+  - every object's `Content-Type` is pinned in `seed.ts` (`image/svg+xml` for all six);
   - `LastModified` `2021-11-30T07:12:00.000Z`.
 - **The three mode files** (the lesson quotes these lines):
   - vulnerable: statement `Sid: "PublicRead"`, `Action: ["s3:GetObject", "s3:ListBucket"]`, `Resource:
@@ -446,32 +529,35 @@ Then these five, most likely to bite first:
 
 - [ ] **Step 1: Failing unit tests.**
   - `storage-policy`: each mode's config against the four (caller × action) cases and the key
-    `exports/customers-2021-11.csv`. Vulnerable allows all four. Naive allows `GetObject` for both callers,
+    `labels/2021-11-30/order-1042.svg`. Vulnerable allows all four. Naive allows `GetObject` for both callers,
     and `ListBucket` for `aws` only. Fixed allows `GetObject` only under `products/`. A config with `*` in
     the middle of a resource throws.
   - `storage-sigv4`: a request signed by the AWS CLI (recorded in the spike, Step 1.6, and kept as a
     fixture with its date) verifies. A changed byte in the path, the query or a signed header is
     `"invalid"`. An unknown key is `"invalid"`. A date 16 minutes old is `"invalid"`. No header is
     anonymous.
-  - `storage-xml`: element names, keys escaped (`&`, `<`), `encoding-type=url` URL-encodes keys.
+  - `storage-xml`: element names, keys escaped (`&`, `<`), `encoding-type=url` URL-encodes keys, and the
+    `AccessDenied` `Resource`.
+  - `seed`: every SVG has no `<script`, `on…=` attribute, `href`, `foreignObject` or `url(`.
 - [ ] **Step 2: Failing stack and static tests.**
-  - Static: "storage is locked, resettable, user node, 64m/32, nordvik only at 10.68.0.16, no ports, and
-    STORAGE_LISTEN has no wildcard".
+  - Static: "storage is locked, resettable, user node, 96m/32, nordvik only at 10.68.0.16, no ports, LISTEN
+    is 10.68.0.16:9000, and it is in no service's resetWith".
   - Runtime: "storage is read-only, non-root, capability-free, bounded"; "storage is on no network but
     nordvik".
   - `a05-services.test.ts`:
     - "the shop reaches storage at 10.68.0.16:9000 and an anonymous list of the vulnerable bucket is a
-      ListBucketResult with exports/customers-2021-11.csv";
+      ListBucketResult with labels/2021-11-30/order-1042.svg";
     - "aws s3 ls from the attacker: --no-sign-request lists vulnerable, is AccessDenied on naive and
       fixed; the attacker's own profile lists naive; fixed stays AccessDenied";
-    - "aws s3 cp of the export: allowed on vulnerable and naive, AccessDenied on fixed; aws s3 cp of a
+    - "aws s3 cp of a label: allowed on vulnerable and naive, AccessDenied on fixed; aws s3 cp of a
       product image is allowed in every mode";
     - "PUT, DELETE and POST are 405 in every mode, signed or not";
     - "/healthz answers only on loopback".
 - [ ] **Step 3:** run → FAIL.
-- [ ] **Step 4: Implement.** `storage.ts` runs on `node:http` (no Express needed), reads `STORAGE_LISTEN`,
-  caps a request head at 16 KB and refuses a body. The Compose service uses the services image
-  (`command: ["node", "targets/services/src/storage.ts"]`) with a `/healthz` healthcheck.
+- [ ] **Step 4: Implement.** `storage.ts` is `standIn("storage")` (R20) with Express routes, a 16 KB request
+  head and no body accepted. The Compose service uses the services image (`command: ["node",
+  "targets/services/src/storage.ts"]`, env `LISTEN: 10.68.0.16:9000`) with the stand-ins' `/healthz`
+  healthcheck.
 - [ ] **Step 5:** `npm run check`; under the lock, `docker compose up -d --build --wait`; run
   `a05-services`, `containment-runtime` and the static containment test → PASS.
 - [ ] **Step 6: Commit** "A05 storage: an S3-compatible bucket stand-in on nordvik, with per-mode bucket
@@ -488,8 +574,9 @@ Then these five, most likely to bite first:
   - `attacker/collector.py` (`PAGES`, `STATIC`, a `CORS_PAGE_CSP` for the two CORS pages);
   - `packages/trace/src/attacker-pages.ts` (`ATTACKER_PAGES` gains the six pages);
   - `packages/trace/src/victim.ts` (`erik-plays-attacker-game`), `victim/src/actions.ts`;
-  - `test/stack/helpers.ts`, `test/unit/lesson-quotes.test.ts`, `test/unit/guide-steps.test.ts` (`SHARED`
-    if a new shared module needs it), `test/unit/diff.test.ts`, `test/unit/attacker-pages.test.ts`;
+  - `test/stack/helpers.ts`, `test/unit/lesson-quotes.test.ts` (`FENCE_LANGUAGES[".conf"] = "apache"`),
+    `test/unit/guide-steps.test.ts` (`SIGN_IN_FIELDS` gains `account` and `editor`, R19; `SHARED` if a new
+    shared module needs it), `test/unit/diff.test.ts`, `test/unit/attacker-pages.test.ts`;
   - `test/unit/victim-actions.test.ts`.
 - Create: `test/browser/a05-misconfiguration.spec.ts` (an empty case table, using `victim-cases.ts`).
 
@@ -499,12 +586,16 @@ Then these five, most likely to bite first:
     "prize-overview-reveal")` → their files, variant `clickjacking`;
   - `("csrf", "cors-account")` and `("csrf", "cors-account-simple")` → their files, variant
     `cors-reflect-origin`.
-- **The clickjacking pages** ("Nordvik Outlet · Winter prize draw", `outlet.css` and `clickjack.css`, no
-  form, no inline script):
-  - a 360×64 px `<iframe id="target" scrolling="no">` absolutely placed under a 360×64 px
-    `<button id="bait" type="button">Claim your prize</button>`;
-  - `prize*` frames `{{portal}}/account/sharing/requests#request-accept`, and `prize-overview*` frames
-    `{{portal}}/overview#overview-accept`;
+- **Every new page** starts `<html lang="en" data-presenter-origin="{{presenter}}">`, loads `<script
+  src="/pages/frame.js" defer>`, and has no inline script and no `style=` attribute (all styling in
+  `clickjack.css` and `outlet.css`). `STATIC` gains `clickjack.css` and `cors.js`.
+- **The clickjacking pages** ("Nordvik Outlet · Winter prize draw", no form):
+  - a 360×64 px box `<div class="window">` (`overflow: hidden`) holding `<iframe id="target"
+    scrolling="no">`, 1280×900 px and moved by negative `top`/`left` so the portal's Accept button sits
+    in the box (R24). The numbers come from spike 1 and live in `clickjack.css` as `.requests` and
+    `.overview` classes. Over the box sits a 360×64 px `<button id="bait" type="button">Claim your
+    prize</button>`;
+  - `prize*` frames `{{portal}}/account/sharing/requests`, and `prize-overview*` frames `{{portal}}/overview`;
   - Erik's pages give the frame `opacity: 0.0001`. The `-reveal` build views give it `opacity: 0.5`, a 2 px
     dashed outline and the caption "Build view: the portal's frame, lined up under the prize button";
   - the bait has `pointer-events: none`, so the click goes through to the frame.
@@ -520,20 +611,30 @@ Then these five, most likely to bite first:
   - `CORS_PAGE_CSP` is `PAGE_CSP` plus `; connect-src 'self' <PORTAL_ORIGIN>` (R13).
 - **Victim action:** `"erik-plays-attacker-game": { who: "erik.lund", target: "portal", label: "Erik,
   signed in to the portal, plays the attacker's prize game", path: /^csrf\/prize(-overview)?$/ }`.
+  A literal pattern on purpose, with a comment saying why: `pagesMatching("csrf/prize")` would also take the
+  `-reveal` build views.
   - It signs in on the lesson's mode as the existing portal actions do, then opens the page for the mode.
   - It waits for `#target` to load (at most 5 s), then `page.mouse.click` at the centre of `#bait`, then
     waits 1 s.
-  - `ok: true` when the click was made. Its log names the page and "clicked the prize button".
+  - `ok: true` when the click was made. Its log names the page, "clicked the prize button", and the
+    frame's final URL (`frame: <url>`): the portal's address when the frame loaded, `chrome-error://…` when the
+    portal refused to be framed (R24). Tests read that line.
 - `test/stack/helpers.ts` gains:
-  - `resetA05Portal(): Promise<void>`, which `DELETE`s `a05_delegates` and sets every `a05_share_requests`
-    row back to `pending` (Task 11 creates the tables);
+  - `resetA05Portal(): Promise<void>`, which first calls `resetA01Portal()` (R22), then `DELETE`s
+    `a05_delegates` and sets every `a05_share_requests` row back to `pending` (Task 11 creates the tables);
   - `resetA05Intranet = clearIntranetTmp`;
-  - `a05Base(id, mode)`, which picks `portalBase`, `intranetBase` or the shop's base by the lesson's target.
+  - `shopBase(id, mode)`, and `a05Base(id, mode): string`, which returns `${origin}/v/${id}/${mode}/` **with**
+    the trailing slash for all three targets (the lesson's target picks the origin).
 - `lesson-quotes.test.ts`: `const A05 = ["default-credentials", "error-handling", "debug-features",
-  "exposed-files", "xxe", "cloud-storage", "cors", "clickjacking"]`. An `apache` fence is checked against
-  the variant's `.conf` files, as `php` fences are checked against `.php`.
-- `diff.test.ts`: a variant folder with `vulnerable.conf` and `fixed.conf` (and PHP files beside them)
-  diffs the `.conf` pair; `firstCodeChange` skips `#` comment lines.
+  "exposed-files", "xxe", "cloud-storage", "cors", "clickjacking"]`. `FENCE_LANGUAGES` gains `.conf →
+  apache`, so an `apache` fence is checked against the variant's `.conf` files; that is the only quote-tooling
+  change.
+- `diff.test.ts`: a regression test only. `presenter/src/diff.ts` already reads any `<mode>.*` (`modeFile`),
+  and `COMMENT_ONLY` already treats `#` lines as comments, so a folder with `vulnerable.conf`, `fixed.conf`
+  and PHP beside them diffs the `.conf` pair with no code change.
+- `attacker-pages.test.ts`: its "exactly one `<img>` or `<form>`" rule is scoped to an explicit list of the A01
+  decoys (the six `csrf-einvoice*`, `csrf-refund*`, `csrf-sharing*` pages). The frame.js,
+  `data-presenter-origin` and no-`style=` rules keep applying to every page, the new ones included.
 
 - [ ] **Step 1: Failing tests.**
   - Unit:
@@ -542,6 +643,7 @@ Then these five, most likely to bite first:
       unchanged";
     - "no attacker page contains `secret-scan`, `{{` after rendering, or an inline script";
     - the victim action's path pattern refuses `csrf/prize-reveal` and `csrf/sharing`;
+    - `SIGN_IN_FIELDS` treats `account` and `editor` as sign-in fields;
     - the A05 lesson-quotes directories;
     - the `.conf` diff.
   - Stack (`collector.test.ts`): each new page renders for each mode with the portal base, and
@@ -567,8 +669,9 @@ Then these five, most likely to bite first:
    - every step has a `guide-<n>-why`.
 4. Run → PASS. Add the browser rows (one per mode: play the lesson's `victim`/`victim-link`/`attacker-web`
    steps in the Victim frame, assert the landing text, and that it fits at 1280×800 and 1920×950). Run
-   `npx playwright test test/browser/a05-misconfiguration.spec.ts` → PASS. Then `npm run check` (budget,
-   quotes, guide fields).
+   `npx playwright test test/browser/a05-misconfiguration.spec.ts` → PASS. Raise `demo-budget.test.ts`'s
+   lesson count by one (R28: 57 → 58 in Task 4, … 65 in Task 11). Then `npm run check` (budget, quotes, guide
+   fields).
 5. **Commit** with the given message.
 
 Fence tables give, per Demo fence: the part, the fence kind, the exact text, and the guide keys. `<m>` is
@@ -586,7 +689,9 @@ disabled.
 **Files:**
 - `targets/intranet/src/variants/default-credentials/{vulnerable,naive,fixed}.php`;
 - `printer.php`, the shared plumbing: pages, sessions and jobs;
-- `targets/intranet/www/static/fjordprint.css` (its own vendor look, light);
+- `targets/intranet/www/static/fjordprint.css` (its own vendor look, light). `printer.php`'s page shell is
+  its own, so it carries `<html data-presenter-origin="<PRESENTER_ORIGIN>">` and `/static/frame.js` itself,
+  as `layout.php` does (the address bar and the stage's stills need both; a test asserts them);
 - `targets/intranet/src/variants.php`;
 - `content/A05/default-credentials/print-server.md`;
 - `test/stack/a05-default-credentials.test.ts`.
@@ -645,58 +750,66 @@ disabled.
 | F | victim | `admin` / `admin` | as above, refused |
 | F | victim | `service` / `fjordprint` | as above, refused |
 
-`copy:` names V's password fence.
+No `copy:` (only sign-ins are typed; `account` is a sign-in field, R19).
 
 - [ ] Steps 1–5. Tests:
   - "vulnerable: the guide lists the defaults; admin/admin opens the queue; job 1042 shows the payslips";
   - "naive: admin/admin is refused; service/fjordprint opens the queue as Service technician";
   - "fixed: both refused; henrik.dahl with his own password opens the queue";
   - "every FJORDPRINT cookie's Path is the mode's base";
+  - "every Fjordprint page carries data-presenter-origin and /static/frame.js";
   - the trace lines.
 - Commit "A05 default credentials: Fjordprint's factory accounts".
 
 ### Task 5: `verbose-errors`: a debug error page with the app's settings
 
-**Story.** The invoice search has a "From date" field. A date it can't read makes Postgres throw. The
-portal runs with its development error page, which (like Django's or Laravel's debug pages) prints the
-error, the SQL, the stack, the request and the app's settings. The settings include the reporting
-database's URL, password and all. The attacker connects with `psql` and reads every customer's refund
-account. Naive switches the HTML error page to production, but the JSON API keeps its own error handler,
-copied from a tutorial. Fixed answers both with a generic message and a reference; the details go to the
-server's log.
+**Story.** The portal has an invoice search with a "From date" field. A date it can't read makes Postgres
+throw. The portal runs with its development error page, which (like Django's or Laravel's debug pages)
+prints the error, the SQL, the stack, the request and the app's settings. The settings include the
+reporting database's URL, password and all. The attacker connects with `psql` and reads every customer's
+open invoices. Naive switches the HTML error page to production. But the results page's "Download as JSON"
+link leads to the JSON API, which keeps its own error handler, copied from a tutorial. Fixed answers both
+with a generic message and a reference, and the details go to the server's log.
 
 **Files:**
 - `targets/portal/src/variants/verbose-errors/{vulnerable,naive,fixed}.ts`;
-- `search.ts`, the shared plumbing: invoices page, API, reports pool, the two error renderers;
+- `search.ts`, the shared plumbing: search page, API, reports pool, `DEBUG_SETTINGS`, the two error renderers;
 - `targets/portal/db/init.sql` (the role);
 - `docker-compose.yml` (portal env `REPORTS_DATABASE_URL`, `secret-scan:allow`);
 - `content/A05/error-handling/debug-error-page.md`;
 - `test/stack/a05-verbose-errors.test.ts`;
-- `test/unit/portal-a05.test.ts` (renderers escape everything).
+- `test/unit/portal-a05.test.ts` (the renderers escape everything).
 
 **Interfaces:**
 - `init.sql`:
   - `CREATE ROLE portal_reports LOGIN PASSWORD 'DEMO-REPORTS-DB-PASSWORD-NOT-REAL'; -- secret-scan:allow`;
   - `GRANT SELECT (id, username, full_name, email, city) ON customers TO portal_reports;`;
-  - `GRANT SELECT ON customer_settings, invoices TO portal_reports;`.
+  - `GRANT SELECT ON invoices TO portal_reports;`.
 - `search.ts`: `searchRouter(deps: PortalDeps, policy: ErrorPolicy): Router`, with `type ErrorPolicy = {
-  page: "detailed" | "generic"; api: "detailed" | "generic" }`. Routes, signed in:
-  - `invoices?from=<text>`;
-  - `api/invoices?from=<text>`.
+  page: "detailed" | "generic"; api: "detailed" | "generic" }`. The mode's router mounts `searchRouter`
+  beside `createPortal`; neither route exists in `createPortal` (R26). Routes, signed in:
+  - `invoices/search?from=<text>`: the form, then the results table and a "Download as JSON" link to
+    `api/invoices/search?from=<the same text>`;
+  - `api/invoices/search?from=<text>`.
   - Both run `SELECT number, description, amount_sek, status, issued FROM invoices WHERE customer_id = $1 AND
     issued >= $2::date ORDER BY issued DESC` on a pool from `REPORTS_DATABASE_URL`, with bound parameters.
 - Mode lines:
   - vulnerable: `page: "detailed", api: "detailed"`;
   - naive: `page: "generic", api: "detailed"`;
   - fixed: `page: "generic", api: "generic"`.
-- **The detailed page** (`<h1>` "DatabaseError at /invoices"), with sections:
+- **`DEBUG_SETTINGS`** (a constant list in `search.ts`, what the debug renderer reports):
+  - `NODE_ENV`, reported as the literal `development` (the debug renderer is the development one; the portal's
+    own environment is not changed);
+  - `REPORTS_DATABASE_URL`, `FETCHER_URL` and `MAIL_URL`, read from `process.env`. Compose gives the portal
+    `MAIL_URL: http://10.68.0.15:8025/api/messages` if it has no such variable yet.
+- **The detailed page** (`<h1>` "DatabaseError at /invoices/search"), with sections:
   - "Message": `invalid input syntax for type date: "last-week"`;
   - "Query";
   - "Stack" (the real `err.stack`);
   - "Request" (method, path, query);
   - "Settings": `NODE_ENV = development`, `REPORTS_DATABASE_URL =
-    postgresql://portal_reports:DEMO-REPORTS-DB-PASSWORD-NOT-REAL@postgres:5432/nordvik`, `FETCHER_URL =
-    http://10.69.0.10:4000`, `MAIL_API = http://10.68.0.15:8025/api/messages`.
+    postgresql://portal_reports:DEMO-REPORTS-DB-PASSWORD-NOT-REAL@postgres:5432/nordvik`, `FETCHER_URL`,
+    `MAIL_URL`.
   - The detailed JSON has the same fields: `error`, `query`, `stack`, `request`, `settings`.
 - **Generic:**
   - page: "Something went wrong" and "Reference: <8 hex>";
@@ -704,36 +817,39 @@ server's log.
   - the details go to `console.error` with the reference.
 - **Trace:**
   - `sql` for the query;
-  - `note` `error page: detailed, settings shown`, `error: reference 1a2b3c4d, details in the server log`
+  - `note` `error page: detailed, settings shown` and `error: reference 1a2b3c4d, details in the server log`
     (the real reference).
 
-**Demo fences** (13, 5 distinct):
+**Demo fences** (14, 6 distinct):
 
 | part | kind | text | guide |
 |---|---|---|---|
 | V | victim | `anna.berg` | field `customer` |
 | V | victim | `midsommar-pole-7` | field `secret`, submit `default` |
-| V | victim-link | `invoices?from=last-week` | |
-| V | attacker-terminal | `psql 'postgresql://portal_reports:DEMO-REPORTS-DB-PASSWORD-NOT-REAL@postgres/nordvik' -c 'SELECT c.full_name, c.email, s.refund_iban FROM customers c JOIN customer_settings s ON s.customer_id = c.id ORDER BY c.id'` | |
-| N | victim | sign-in (2) | |
-| N | victim-link | `invoices?from=last-week` (generic) | |
-| N | victim-link | `api/invoices?from=last-week` (settings in JSON) | |
+| V | victim-link | `invoices/search?from=last-week` | |
+| V | attacker-terminal | `psql 'postgresql://portal_reports:DEMO-REPORTS-DB-PASSWORD-NOT-REAL@postgres/nordvik' -c "SELECT c.full_name, c.email, i.number, i.amount_sek FROM customers c JOIN invoices i ON i.customer_id = c.id WHERE i.status <> 'paid' ORDER BY c.id"` | |
+| N | victim | the sign-in (2) | |
+| N | victim-link | `invoices/search?from=last-week` (generic, with a reference) | |
+| N | victim-link | `invoices/search?from=2021-10-01` (results, and the "Download as JSON" link the room can read) | |
+| N | victim-link | `api/invoices/search?from=last-week` (the settings, in JSON) | |
 | N | attacker-terminal | the same `psql` | |
-| F | victim | sign-in (2) | |
-| F | victim-link | `invoices?from=last-week` | |
-| F | victim-link | `api/invoices?from=last-week` | |
+| F | victim | the sign-in (2) | |
+| F | victim-link | `invoices/search?from=last-week` | |
+| F | victim-link | `api/invoices/search?from=last-week` | |
 
-`copy: 2` (the password): `copy:` must name a `victim` fence, and V's only `victim` fences are the
-sign-in. The payload is a link, which has its own Copy button.
+No `copy:` (only sign-ins are typed, R19).
 
 - [ ] Steps 1–5. Tests:
   - "vulnerable: the page shows the settings with the reports URL and its password";
-  - "naive: the page is generic with a reference, the API returns the settings";
-  - "fixed: page and API generic, no `postgresql://`, `DEMO-REPORTS`, `at ` stack frames or `/app/` paths in
-    either";
+  - "naive: the page is generic with a reference; the results page links api/invoices/search; the API
+    returns the settings";
+  - "fixed: page and API generic, with no `postgresql://`, no `DEMO-REPORTS`, no stack frame (`/\n\s+at /`)
+    and no `/app/` path in either";
   - "every mode: from=2021-10-01 lists NV-2021-0159 and NV-2021-0192 for Anna";
-  - "psql from the attacker prints Erik's email and SE00 1111 2222 3333 4444 5555";
-  - "portal_reports cannot read password_hash, and cannot INSERT, UPDATE or DELETE anything";
+  - "psql from the attacker (the lesson's fence, through inAttacker, 10 s) prints erik.lund@nordvik.example
+    and NV-2021-0187" (after `resetA05Portal`, R22);
+  - "portal_reports cannot read password_hash or customer_settings, and cannot INSERT, UPDATE or DELETE
+    anything";
   - the trace lines.
 - Commit "A05 verbose errors: a debug page hands out the reporting database".
 
@@ -790,7 +906,7 @@ still works. Fixed lets only admins switch (and the toolbar is off).
   `victim-link` `_debug/`, then `victim-link` `account?_switch_user=admin` (lands on "Welcome back, admin").
 - N: the sign-in (2), `victim-link` `_debug/` (Not found), `victim-link` `account?_switch_user=admin`.
 - F: the sign-in (2), `victim-link` `account?_switch_user=admin` (refused).
-- `copy: 2`.
+- No `copy:` (only sign-ins are typed, R19).
 
 - [ ] Steps 1–5. Tests:
   - "vulnerable: every page has the strip; the profiler's Security panel names switch user; Anna switches
@@ -821,7 +937,8 @@ built site from `public/`, refuses every dotfile and archive, and the password w
 - `targets/intranet/Dockerfile`: a stage `handbook` from `alpine/git` (`image:tag@sha256:<multi-arch
   digest>`, as the containment test requires) runs `make-repo.sh` into `/out`; the final stage copies
   `/out/{vulnerable,naive,fixed}` to `/var/www/handbook/`, and ships no git;
-- `targets/intranet/zz-nordvik.conf`: `IncludeOptional /var/www/src/variants/*/*.conf`;
+- `targets/intranet/zz-nordvik.conf`: `IncludeOptional /var/www/src/variants/exposed-git/*.conf` (R21; a
+  static test asserts that no other variant folder holds a `.conf`);
 - `targets/intranet/data/handbook-editors.php`;
 - `content/A05/exposed-files/git-folder.md`;
 - `test/stack/a05-exposed-git.test.ts`.
@@ -836,8 +953,9 @@ built site from `public/`, refuses every dotfile and archive, and the password w
      reads the editor's hash from `/var/www/data/handbook-editors.php`.
 - The script's output:
   - `/out/vulnerable/`: the checkout with `.git`;
-  - `/out/naive/`: the same, plus `handbook-backup.tar.gz` (`tar czf` of the checkout as `handbook/`,
-    `.git` included, mtime fixed);
+  - `/out/naive/`: the same, plus `handbook-backup.tar.gz`, the checkout as `handbook/` with `.git`
+    included, made reproducibly: `tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf -
+    handbook | gzip -n` (so its bytes are the same on every build);
   - `/out/fixed/`: the checkout with the site copied into `public/` (no `config.php` history in
     `public/`, no `.git`, no archive).
 - **`handbook-editors.php`** returns `['vulnerable' => <bcrypt of Midnattsol-Handbook-19>, 'naive' => <the
@@ -870,28 +988,31 @@ built site from `public/`, refuses every dotfile and archive, and the password w
   Apache's static answers post nothing, and the lesson says the trace stays quiet while the files are
   downloaded ("no application code ran").
 
-**Demo fences** (17, 8 distinct; one under the cap, so add nothing):
+**Demo fences** (18, 9 distinct; at the cap, so add nothing):
 
 | part | kind | text |
 |---|---|---|
 | V | attacker-terminal | `ffuf -s -mc 200 -w /opt/wordlists/a05-leftovers.txt -u http://intranet:8080/v/exposed-git/vulnerable/FUZZ` |
 | V | victim-link | `.git/` |
-| V | attacker-terminal | `git-dumper http://intranet:8080/v/exposed-git/vulnerable/.git/ ~/handbook-vulnerable` |
+| V | attacker-terminal | `rm -rf ~/handbook-vulnerable && git-dumper http://intranet:8080/v/exposed-git/vulnerable/.git/ ~/handbook-vulnerable` |
 | V | attacker-terminal | `git --no-pager -C ~/handbook-vulnerable log -p -S admin_password` |
 | V | victim-link | `admin/` |
 | V | victim | `handbook` (field `editor`) |
 | V | victim | `Midnattsol-Handbook-19` (field `secret`, submit) |
 | N | attacker-terminal | the `ffuf` line for naive (finds `handbook-backup.tar.gz` only) |
 | N | victim-link | `.git/` (404) |
-| N | attacker-terminal | `curl -s http://intranet:8080/v/exposed-git/naive/handbook-backup.tar.gz \| tar xz -C ~ --transform s/^handbook/handbook-naive/ && git --no-pager -C ~/handbook-naive log -p -S admin_password` |
+| N | attacker-terminal | `mkdir -p ~/naive && curl -s http://intranet:8080/v/exposed-git/naive/handbook-backup.tar.gz \| tar xz -C ~/naive` |
+| N | attacker-terminal | `git --no-pager -C ~/naive/handbook log -p -S admin_password` |
 | N | victim-link | `admin/` |
 | N | victim | the sign-in (2) |
 | F | attacker-terminal | the `ffuf` line for fixed (nothing) |
 | F | victim-link | `admin/` |
 | F | victim | the sign-in with the old password (2), refused |
 
-The `ffuf` and `admin/` fences count once each (they differ only in the mode word). `copy:` names V's
-password fence.
+The `ffuf` and `admin/` fences count once each (they differ only in the mode word); the two `git log`
+fences differ in the folder, so they count twice. Both `git-dumper` and the archive fence can be run again
+(R27: the `rm -rf` and `mkdir -p` keep a second run or "Reset and replay" working). No `copy:` (only sign-ins
+are typed; `editor` is a sign-in field, R19).
 
 - [ ] Steps 1–5. Tests:
   - "the repository's head commit id is the same on two builds" (static: run `make-repo.sh` twice in a
@@ -919,7 +1040,8 @@ entity expansion or DTD loading and refuses any DOCTYPE.
 - `targets/intranet/src/variants/xxe-file-read/{vulnerable,naive,fixed}.php`;
 - `import.php`, the shared plumbing: the page, the preview and the field reader;
 - `targets/intranet/Dockerfile`: writes `/var/www/data/finance/bankgirot.ini` with one `RUN printf … #
-  secret-scan:allow` (R14), mode `0444`, owner root;
+  secret-scan:allow` (R14), mode `0444`, owner root, **before** `USER www-data` (after it, the write would
+  fail);
 - `targets/intranet/src/variants.php`;
 - `content/A05/xxe/invoice-import.md`;
 - `test/stack/a05-xxe-file-read.test.ts`.
@@ -967,23 +1089,28 @@ entity expansion or DTD loading and refuses any DOCTYPE.
 
 ### Task 9: `public-bucket`: the shop's assets bucket lists itself
 
-**Story.** The shop's product photos come from a bucket behind Nordvik's CDN at `assets/`. Marketing once
-saved the November customer export in the same bucket. The bucket lets anyone list it, so the CDN's root
-shows S3's listing. Naive took "everyone" off the listing, but its ACL still grants READ to *Authenticated
-Users*, which means any AWS account, the attacker's free one included. Fixed allows only `GetObject` on
-`products/*`, and no listing.
+**Story.** The shop's product photos come from a bucket behind Nordvik's CDN at `assets/`. The warehouse's
+label printer saves each day's shipping labels to the same bucket. The bucket lets anyone list it, so the
+CDN's root shows S3's listing, and `labels/2021-11-30/` is in it. One click shows Erik's shipping label: his
+name, home address and phone. Naive took "everyone" off the listing. The refusal names the bucket, and its
+ACL still grants READ to *Authenticated Users*, which means any AWS account, the attacker's free one
+included. Fixed allows only `GetObject` on `products/*`, and no listing. This is not A01's forced browsing:
+nothing is guessed; the storage itself tells anyone who asks (R18).
 
 **Files:**
 - `targets/shop/src/a05/cdn.ts`, registered for all three modes of `public-bucket` in
   `targets/shop/src/variants/index.ts`. The deciding code is the bucket config from Task 2.
-- `targets/shop/src/storefront.ts`: an optional `productImage?: (p: Product) => string | undefined`, used on
-  `products`.
+- `targets/shop/src/storefront.ts`: an optional `productImage?: (p: Product) => string | undefined`.
 - `content/A05/cloud-storage/public-bucket.md`;
 - `test/stack/a05-public-bucket.test.ts`.
 
 **Interfaces:**
-- `cdn.ts`: `cdnStorefront(deps: ShopDeps): Router` is the storefront with `productImage = (p) =>
-  assets/products/<slug>.svg`, plus:
+- `cdn.ts`: `cdnStorefront(deps: ShopDeps): Router` is the storefront with:
+  - `productImage` from the map `PRODUCT_IMAGES = { 1: "birch-cutting-board", 2: "wool-blanket", 5:
+    "lingonberry-jam" }` (product id → `assets/products/<name>.svg`); products without an entry show no
+    image;
+  - `GET products`, which `cdn.ts` mounts itself with the existing `productsPage` view (the storefront has no
+    `products` route of its own; only `sqli-sqlmap` mounts that view today);
   - `GET assets/` → `GET <STORAGE_URL>/nordvik-shop-assets-<mode>/` (ListObjects v1, unsigned);
   - `GET assets/<key>` → `GET <STORAGE_URL>/<bucket>/<key>`, where the key matches
     `^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$`, with no `..` and no `//`; anything else gets the CDN's own
@@ -991,27 +1118,32 @@ Users*, which means any AWS account, the attacker's free one included. Fixed all
   - The CDN forwards no query string and no cookie, passes `Content-Type`, `ETag`, `Last-Modified` and the
     status code, and adds `x-cache: Miss from cdn` and `via: 1.1 cdn.nordvik-cloud.example`.
   - 3 s timeout; the body is capped at 1 MiB.
-- **Trace** (`fetch`): `cdn: GET /nordvik-shop-assets-<mode>/ → 200 ListBucketResult (4 keys)` or `→ 403
+- **Trace** (`fetch`): `cdn: GET /nordvik-shop-assets-<mode>/ → 200 ListBucketResult (6 keys)` or `→ 403
   AccessDenied`.
-- Pages that are XML or CSV carry no `frame.js` (Global Constraints).
+- The XML answers carry no `frame.js` (Global Constraints). The SVG labels render as pictures in the
+  sandboxed Victim frame.
 
 **Demo fences** (8, 3 distinct):
-- V: `victim-link` `assets/` (the listing, with `exports/customers-2021-11.csv`), then `victim-link`
-  `assets/exports/customers-2021-11.csv` (the CSV).
-- N: `victim-link` `assets/` (AccessDenied), then `attacker-terminal` `aws s3 ls
-  s3://nordvik-shop-assets-naive --recursive`, then `victim-link` the CSV.
-- F: `victim-link` `assets/`, the `aws` fence for fixed, `victim-link` the CSV: all AccessDenied.
+- V: `victim-link` `assets/` (the listing, with `labels/2021-11-30/order-1042.svg`), then `victim-link`
+  `assets/labels/2021-11-30/order-1042.svg` (Erik's label, a picture).
+- N: `victim-link` `assets/` (`AccessDenied`, with `<Resource>/nordvik-shop-assets-naive/</Resource>`: the
+  bucket's name), then `attacker-terminal` `aws s3 ls s3://nordvik-shop-assets-naive --recursive`, then
+  `victim-link` the label.
+- F: `victim-link` `assets/`, the `aws` fence for fixed, `victim-link` the label: all `AccessDenied`.
 - The What says the attacker's AWS profile is their own account, made for free, and that "Authenticated
   Users" means any AWS account, not Nordvik's.
 
 - [ ] Steps 1–5. Tests:
-  - "vulnerable: assets/ is a ListBucketResult naming the export; the CSV has erik.lund@nordvik.example";
-  - "naive: assets/ is AccessDenied; aws s3 ls with the attacker's profile lists the export; the CSV
-    through the CDN has Erik's row";
-  - "fixed: assets/, the CSV and aws s3 ls are AccessDenied; products/wool-blanket.svg loads as
+  - "vulnerable: assets/ is a ListBucketResult naming the three labels; order-1042.svg is image/svg+xml with
+    Erik Lund and Kungsgatan 12";
+  - "naive: assets/ is AccessDenied naming the bucket; the lesson's aws fence (through inAttacker, 10 s) lists
+    the labels; the label through the CDN is Erik's";
+  - "fixed: assets/, the label and aws s3 ls are AccessDenied; products/wool-blanket.svg loads as
     image/svg+xml";
   - Review Focus 2's CDN paths;
   - "the products page shows three product images from assets/";
+  - browser rows: the label shows in the Victim frame as an image with text (the frame's document is an
+    `svg` root containing "Erik Lund"), not a download;
   - the trace lines.
 - Commit "A05 public bucket: a listable assets bucket and an Authenticated Users grant".
 
@@ -1063,7 +1195,7 @@ allows exactly the partner's origin on every response.
 - N: the sign-in (2), `csrf/cors-account` ("We could not reach your Nordvik account."),
   `csrf/cors-account-simple` (greets Erik), `loot/oob`.
 - F: the sign-in (2), `csrf/cors-account`, `csrf/cors-account-simple` (both cannot reach).
-- `copy: 2`.
+- No `copy:` (only sign-ins are typed, R19).
 
 - [ ] Steps 1–5. Tests (with Node's `fetch` and explicit `Origin` headers, then the Victim pane rows):
   - "vulnerable: OPTIONS and GET echo http://127.0.0.1:8091 with credentials";
@@ -1082,9 +1214,10 @@ allows exactly the partner's origin on every response.
 **Story.** Anna asks Erik, through the portal, to share his invoices; he'd never agree. The portal sends no
 `frame-ancestors`, so Anna's prize-game page frames the portal's sharing request page, invisible, with its
 Accept button exactly under "Claim your prize". Erik, signed in, clicks the prize, and Anna can now see his
-invoices. The form's CSRF token does not help: the click happens on the real page. Naive adds the header
-to the Account pages only, and the same request has an Accept button on the Overview. Fixed sends it on
-every response.
+invoices. The form's CSRF token does not help, because the click happens on the real page. The Why says
+that in one sentence against A01's `csrf-token-unchecked`, which ends the same way through a forged request
+(R25). Naive adds the header to the Account pages only, and the same request has an Accept button on the
+Overview. Fixed sends it on every response.
 
 **Files:**
 - `targets/portal/src/variants/clickjacking/{vulnerable,naive,fixed}.ts`;
@@ -1106,10 +1239,13 @@ every response.
     `portal`.
 - `requests.ts`: `clickjackingRouter(deps: PortalDeps, frameAncestors: FrameAncestors): Router`, with `type
   FrameAncestors = (path: string, own: string) => string | undefined`.
+  - `path` is `req.path` relative to the mode's mount (`/account/sharing/requests`, `/overview`).
   - `own` is the site's allowed ancestor, `PRESENTER_ORIGIN` (R10).
-  - The first middleware removes the portal-wide CSP and, when the function returns a value, sets
-    `Content-Security-Policy: frame-ancestors <value>`. This runs on every answer of the mode, 404 and
-    errors included.
+  - The router's first middleware removes the portal-wide CSP and, when the function returns a value, sets
+    `Content-Security-Policy: frame-ancestors <value>`. It runs on every answer of the mode, 404 and errors
+    included.
+  - It is mounted before `createPortal`'s router, and its `GET overview` renders the standard Overview view
+    with the request card above it.
 - Mode lines:
   - vulnerable: `const frameAncestors: FrameAncestors = () => undefined;`;
   - naive: `(path, own) => (path.startsWith("/account/") ? own : undefined)`;
@@ -1121,8 +1257,9 @@ every response.
   - `account/sharing`: "Anna Berg can see your invoices." once accepted, else "Nobody else can see your
     invoices.";
   - `shared`: Anna's "Shared with you: Erik Lund, 3 invoices".
-  - Both forms sit at the top of their page's main column, so the fragment puts the button in the frame's
-    top-left 360×64.
+  - Both forms sit at the top of their page's main column. `clickjack.css`'s offsets for `.requests` and
+    `.overview` (Task 3, R24, measured in spike 1) put each Accept button inside the 360×64 window at 1280 and
+    1920 widths.
 - **Trace:**
   - `note` `framing: no frame-ancestors on /account/sharing/requests`;
   - `note` `framing: frame-ancestors on /account/sharing/requests`;
@@ -1137,20 +1274,21 @@ every response.
   `erik-plays-attacker-game csrf/prize-overview`, `victim-link` `account/sharing`.
 - F: the sign-in (2), `attacker-web` `csrf/prize-reveal`, `attacker-web` `csrf/prize-overview-reveal` (both
   refused).
-- `copy: 2`. The What opens with one sentence on why the bot clicks (Erik is someone else, and only a
-  real click reaches a frame from another origin).
+- No `copy:` (only sign-ins are typed, R19). The What opens with one sentence on why the bot clicks (Erik is
+  someone else, and only a real click reaches a frame from another origin).
 
 - [ ] Steps 1–5. Tests:
   - headers: "vulnerable: no frame-ancestors on any route"; "naive: frame-ancestors on /account/* only, none
     on /overview"; "fixed: frame-ancestors on 200, 303, 404 and 500 answers" (Review Focus 4);
-  - "vulnerable: the bot's click on csrf/prize accepts, and Erik's Sharing page shows Anna";
-  - "naive: the bot on csrf/prize leaves the request pending; on csrf/prize-overview it accepts";
-  - "fixed: neither page's click changes anything";
+  - "vulnerable: the bot's log has `frame: <the portal's requests URL>`, and Erik's Sharing page shows Anna";
+  - "naive: the bot on csrf/prize logs `frame: chrome-error://…` and the request stays pending; on
+    csrf/prize-overview it logs the portal's Overview URL and accepts";
+  - "fixed: both runs log `frame: chrome-error://…`, and nothing changes" (R24: a missed click cannot pass);
   - "the accept POST without the token is refused in every mode" (the token is real, and clickjacking goes
     around it);
-  - browser rows: in the build view, the frame's `#request-accept` is visible on V, and on N and F the
-    frame's URL is Chromium's error page (`chrome-error://`); the Victim pane still shows the Fixed portal's
-    own pages;
+  - browser rows: in the build view, the frame's `#request-accept` is visible inside `.window` on V, and on N
+    and F the frame's URL is Chromium's error page (`chrome-error://`); the Victim pane still shows the Fixed
+    portal's own pages;
   - the trace lines.
 - Commit "A05 clickjacking: a prize game clicks the portal's Accept".
 
@@ -1166,8 +1304,8 @@ from Task 3.
     Fixed refusal, and the legitimate use from Review Focus 1 still works.
   - The cross-cutting sweep over every A05 Fixed base:
     - `ffuf` with `a05-leftovers.txt` finds nothing;
-    - no answer contains `REPORTS_DATABASE_URL`, `DEMO-`, ` at ` stack frames, `/app/targets/`, "Switch
-      user: on" or `ListBucketResult`;
+    - no answer contains `REPORTS_DATABASE_URL`, `DEMO-`, a stack frame (`/\n\s+at /`), `/app/targets/`,
+      "Switch user: on" or `ListBucketResult`;
     - no answer echoes `Origin: http://127.0.0.1:8091`;
     - every HTML answer carries a `frame-ancestors` that does not include the collector's origin;
     - no answer carries `X-Powered-By`.
@@ -1184,7 +1322,8 @@ from Task 3.
 - `README.md`:
   - the eight A05 lessons;
   - the `storage` stand-in (what it is, and that it is not published);
-  - the settings table: `STORAGE_LISTEN`, `STORAGE_URL` and `REPORTS_DATABASE_URL`, each with its default;
+  - the settings table: storage's `LISTEN`, the shop's `STORAGE_URL`, and the portal's `REPORTS_DATABASE_URL`
+    and `MAIL_URL`, each with its default;
   - a screenshot grid with captions: Fjordprint's queue, the debug page's settings, the shop's switch to
     admin, `Index of …/.git`, the XXE preview, the bucket's listing, the attacker's refund page, and the
     clickjacking build view.
@@ -1195,7 +1334,9 @@ from Task 3.
   - Layout (A05 code per system, `storage`, the Apache confs as mode files, the new attacker pages and the
     bot action, the lesson-quotes directories);
   - Network layout (`storage` at `10.68.0.16:9000`; fixed addresses `.11`–`.16`, `.20`);
-  - the A05 rules (R15's per-mode state, R14's file, R13's CSP).
+  - the A05 rules (R15's per-mode state, R14's file, R13's CSP, R23's pagers);
+  - the stale use-cookie wording: `phish/use-cookie/<mode>` is now `phish/use-cookie-<variant>` everywhere it is
+    still written the old way (the stack-lock rule was fixed in Task 1).
 - `SECURITY.md`:
   - `storage` in the trust-boundaries table;
   - the collector's CORS pages' `connect-src`;
@@ -1206,15 +1347,18 @@ from Task 3.
   - R4 (a profile later);
   - O1 below;
   - anything the run found;
-  - the accepted items: Apache-drawn pages have no stills; the bucket stand-in implements only the
-    requests the lessons make.
+  - the accepted items: Apache-drawn pages and the bucket's XML have no stills, and each such stage step
+    waits up to 3 s for one (`SNAPSHOT_WAIT_MS`) before showing the live view; the bucket stand-in implements
+    only the requests the lessons make.
 - `.claude-standards`: every new vulnerable file with its Semgrep result, the realistic demo passwords,
   and R14.
 - `docs/screenshots/*`. **No version bump** (R16).
 
 - [ ] **Step 1:** Semgrep on the whole repo (as Task 12 Step 3) → no findings.
-- [ ] **Step 2:** `npm run check`. Then, holding the lock and with no presenter tab open, `docker compose
-  down && docker compose up -d --build --wait && npm run test:stack && npm run test:browser` → all PASS.
+- [ ] **Step 2:** `npm run check`. Then, holding the machine-wide lock (R17) and with no presenter tab open,
+  `docker compose down && docker compose up -d --build --wait && npm run test:stack && npm run test:browser` →
+  all PASS. Afterwards, say in the report that the shared stack now runs a05's images and bind mounts until
+  main is rebuilt.
   Note the added run time.
 - [ ] **Step 3:** Retake the screenshots (1280 px, light theme), and update the README grid with a caption
   under each image.

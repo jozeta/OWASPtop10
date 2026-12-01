@@ -192,6 +192,30 @@ test("fixed: ffuf finds nothing; .git/HEAD, .env, config.php and the archive (an
   await adminOpens("fixed", NEW_SECRET);
 });
 
+test("the handbook's pages have its own sidebar (no Directory), and its 404 links back to the handbook's index.php from any depth", async () => {
+  for (const mode of ["vulnerable", "naive", "fixed"] as const) {
+    const b = `/v/exposed-git/${mode}/`;
+    const home = `<a href="${b}index.php"`;
+    // Under ErrorDocument the 404 runs for the missing URL, so a relative link would resolve against it.
+    for (const path of ["no-such-page.php", "admin/no-such-page.php", ".git/index.php", "a/b/c/"]) {
+      if (mode === "vulnerable" && path.startsWith(".git/")) continue; // Vulnerable serves the checkout's .git.
+      const r = await rawGet(b + path);
+      notFound(r, `${mode} ${path}`);
+      assert.ok(r.text.includes(`<p>${home}>Back to the handbook</a></p>`), `${mode} ${path}: an absolute link to the handbook`);
+      assert.doesNotMatch(r.text, /aria-current/, `${mode} ${path}: no page of the sidebar is the 404`);
+      assert.doesNotMatch(r.text, />Directory</, `${mode} ${path}: no Directory`);
+      assert.ok(r.text.includes(`<li>${home}>Handbook</a></li>`), `${mode} ${path}: the sidebar's way back`);
+    }
+    for (const [path, label] of [["index.php", "Handbook"], ["travel.php", "Travel policy"], ["admin/", "Handbook admin"]] as const) {
+      const r = await getPage(`${base(mode)}${path}`);
+      assert.equal(r.status, 200, `${mode} ${path}`);
+      assert.doesNotMatch(r.text, />Directory</, `${mode} ${path}: no Directory`);
+      assert.ok(r.text.includes(`<a href="${b}${path}" aria-current="page">${label}</a>`), `${mode} ${path}: the open page`);
+      assert.equal((r.text.match(/aria-current/g) ?? []).length, 1, `${mode} ${path}: one current page`);
+    }
+  }
+});
+
 test("each mode's conf patterns match only its own base", async () => {
   // Naive's and Fixed's rules leave Vulnerable's .git alone, and Fixed's archive rule leaves Naive's archive alone.
   assert.equal((await rawGet("/v/exposed-git/vulnerable/.git/HEAD")).status, 200);

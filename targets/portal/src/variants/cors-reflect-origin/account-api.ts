@@ -89,7 +89,7 @@ export function accountApiRouter(deps: PortalDeps, policy: CorsPolicy): Router {
         html`<div class="head-row"><h1>Welcome back, ${user.username}</h1>
 <form method="post" action="${p.base}/logout"><button type="submit" class="secondary">Sign out</button></form></div>
 <section class="widget" aria-labelledby="account-heading"><h2 id="account-heading">Your account</h2>
-<dl class="facts account-facts" data-account>
+<dl class="facts account-facts" data-account data-api="${p.base}/api/account">
 <div><dt>Name</dt><dd data-field="name">…</dd></div>
 <div><dt>City</dt><dd data-field="city">…</dd></div>
 <div><dt>Refund account</dt><dd data-field="refundAccount">…</dd></div>

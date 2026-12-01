@@ -97,6 +97,25 @@ function handbook_sign_out(): void
 }
 
 /**
+ * The handbook's own sidebar: the handbook's front page, and the page `$active` when it is another one, marked as
+ * the open page. The handbook is a site of its own, so it has no intranet Directory; on the 404 (`$active` '') no
+ * page is the open one.
+ */
+function handbook_sidebar(string $active, string $base): string
+{
+    $pages = NORDVIK_PAGES['Staff handbook'];
+    $link = static function (string $path) use ($active, $base, $pages): string {
+        $current = $path === $active ? ' aria-current="page"' : '';
+        return '<li><a href="' . nordvik_e($base . $path) . '"' . $current . '>' . nordvik_e($pages[$path]) . '</a></li>';
+    };
+    $items = $link('index.php');
+    if ($active !== 'index.php' && isset($pages[$active])) {
+        $items .= $link($active);
+    }
+    return '<nav class="sidebar" aria-label="Staff handbook"><h2>Staff handbook</h2><ul>' . $items . '</ul></nav>';
+}
+
+/**
  * Sends a whole page: the intranet's look, with the handbook's page `$active` open in the sidebar. The top bar
  * names the signed-in editor, and nobody before a sign-in (the handbook is open to the whole office network).
  */
@@ -106,11 +125,11 @@ function handbook_page(string $title, string $active, string $mainHtml, ?string 
     http_response_code($status);
     header('Content-Type: text/html; charset=utf-8');
     if ($editor !== null) {
-        echo nordvik_page($title, $active, $mainHtml, $base, ['username' => $editor, 'title' => 'Handbook editor'], 'admin/?signout');
+        echo nordvik_page($title, $active, $mainHtml, $base, ['username' => $editor, 'title' => 'Handbook editor'], 'admin/?signout', handbook_sidebar($active, $base));
         return;
     }
     echo nordvik_shell($title, $base, '', '<div class="layout">
-' . nordvik_sidebar($active, $base) . '
+' . handbook_sidebar($active, $base) . '
 <main>
 ' . $mainHtml . '
 </main>

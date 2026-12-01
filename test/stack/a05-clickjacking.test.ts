@@ -132,11 +132,17 @@ test("fixed: frame-ancestors on 200, 303, 404 and 500 answers", async () => {
   expect(await get(`${base("fixed")}overview`), "overview signed out");
   expect(await post(`${base("fixed")}login`, { customer: "erik.lund", secret: "lingonberry-2021" }, ""), "the sign-in"); // secret-scan:allow
   const { csrf } = await acceptForm("fixed", cookie);
-  // An id Postgres can't hold as an integer: the database refuses it, and the portal answers its error page.
-  const broken = await post(`${base("fixed")}account/sharing/requests/9999999999/accept`, { csrf }, cookie);
+  // An id no request can have (past Postgres's integer) is the portal's 404, never a database error.
+  for (const id of ["9999999999", "2147483648", "1".repeat(40)]) {
+    const tooBig = await post(`${base("fixed")}account/sharing/requests/${id}/accept`, { csrf }, cookie);
+    assert.equal(tooBig.status, 404, id);
+    expect(tooBig, `id ${id}`);
+  }
+  // A path Express cannot decode (not UTF-8; the gateway passes it) reaches the mode's error handler: the error page.
+  const broken = await post(`${base("fixed")}account/sharing/requests/%E0%A4/accept`, { csrf }, cookie);
   assert.equal(broken.status, 500);
   assert.match(await broken.text(), /Something went wrong\. Please try again\./);
-  expect(broken, "a database error");
+  expect(broken, "an error");
   assert.deepEqual([...seen].sort(), [200, 303, 404, 500]);
   assert.equal(await requestStatus("fixed"), "pending");
 });

@@ -365,7 +365,7 @@ checks both a listener on the test machine and one in the Docker host's network 
   purpose, and the attacker reads open invoices with `psql` from the attacker box: like every database on `nordvik`,
   Postgres is reachable from there (the lesson says a database should not be reachable from where users are). The
   role is read-only: `SELECT` on named columns of `customers` and `invoices` only (no password hash, no `public_id`),
-  no `TEMP` (revoked from `PUBLIC`), at most 5 connections and a 5 s statement timeout; a stack test tries the
+  no `TEMP` (revoked from `PUBLIC`), at most 10 connections (the search's own pool takes 3) and a 5 s statement timeout; a stack test tries the
   escalation paths (writes, other tables, functions, `COPY … PROGRAM`, role changes) and each is refused. Its
   password is a fake value (`DEMO-REPORTS-DB-PASSWORD-NOT-REAL`).
 - **Storage (A05).** The `storage` stand-in is on `nordvik` only, publishes no port and is hardened like a target

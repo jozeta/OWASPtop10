@@ -156,19 +156,23 @@ test("verbose-errors: the lesson's bad dates on the page and the API are generic
   assert.match(good.text, /NV-2021-0159/);
 });
 
-test("debug-switch-user: the profiler and the switch are the shop's 404 for Anna; Anna stays Anna and the admin stays the admin", async () => {
+test("debug-switch-user: the profiler is the shop's 404 and the switch means nothing; Anna stays Anna and the admin stays the admin", async () => {
   const shop = async (user: string, secret: string) => cookieNamed(await call(`${fixed("debug-switch-user")}login`, { form: { customer: user, secret } }), "nordvik_session");
   const anna = await shop("anna.berg", SECRETS.anna);
   const admin = await shop("admin", SECRETS.shopAdmin);
   const links = await attackFences("debug-switch-user", "victim-link");
   assert.deepEqual(links, ["_debug/", "account?_switch_user=admin"]);
-  for (const link of links) {
-    for (const [who, cookie] of [["Anna", anna], ["nobody", undefined]] as const) {
-      const r = await call(`${fixed("debug-switch-user")}${link}`, { cookie });
-      assert.equal(r.status, 404, `${link} as ${who}`);
-      assert.match(r.text, /<h1>Not found<\/h1><p class="muted">We could not find that page\.<\/p>/, `${link} as ${who}`);
-      assert.deepEqual(r.cookies, [], `${link} as ${who}: no new session`);
-    }
+  for (const [who, cookie] of [["Anna", anna], ["nobody", undefined]] as const) {
+    // The profiler's address: the shop's 404, the same answer as any address it does not have.
+    const debug = await call(`${fixed("debug-switch-user")}_debug/`, { cookie });
+    const nowhere = await call(`${fixed("debug-switch-user")}nowhere/`, { cookie });
+    assert.deepEqual([debug.status, debug.text], [404, "Not found"], `_debug/ as ${who}`);
+    assert.deepEqual([debug.status, debug.text], [nowhere.status, nowhere.text], `_debug/ as ${who}: as any unknown address`);
+    // The switch: the same answer as the page without it.
+    const sw = await call(`${fixed("debug-switch-user")}account?_switch_user=admin`, { cookie });
+    const plain = await call(`${fixed("debug-switch-user")}account`, { cookie });
+    assert.deepEqual([sw.status, sw.location, sw.text], [plain.status, plain.location, plain.text], `the switch as ${who}`);
+    for (const r of [debug, sw]) assert.deepEqual(r.cookies, [], `as ${who}: no new session`);
   }
   assert.match((await call(`${fixed("debug-switch-user")}account`, { cookie: anna })).text, /<h1>Welcome back, anna\.berg<\/h1>/);
   assert.equal((await call(`${fixed("debug-switch-user")}admin`, { cookie: anna })).location, "/v/debug-switch-user/fixed/account", "Anna is no admin");

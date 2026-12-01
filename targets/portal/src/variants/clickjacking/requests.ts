@@ -169,7 +169,8 @@ export function clickjackingRouter(deps: PortalDeps, frameAncestors: FrameAncest
     req.body ??= {};
     if (!sameToken(field(req, FIELD_CSRF), user.csrf)) return refuse(req, res, 403, MESSAGES.expired);
     const id = String(req.params["id"] ?? "");
-    if (!/^\d+$/.test(id)) return next();
+    // Nine digits at most: every id fits Postgres's integer, so a longer one is the portal's 404, not a database error.
+    if (!/^\d{1,9}$/.test(id)) return next();
     try {
       if (decision === "accept") {
         const [requester] = await query<{ username: string }>(ACCEPT_SQL, [id, scope, user.id]);

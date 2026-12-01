@@ -16,7 +16,8 @@ export type DebugPolicy = {
   toolbar: boolean;
   /**
    * May this signed-in user switch to another one? `false`: the feature is off, and any `_switch_user` (`_exit`
-   * included) answers the shop's 404, whoever asks, without touching the session.
+   * included) means nothing: the request goes on as if the parameter were not there, whoever asks, and the session
+   * is untouched.
    */
   canSwitch: false | ((actor: { username: string; role: string }) => boolean);
 };
@@ -39,16 +40,13 @@ export function debugToolbar(deps: ShopDeps, policy: DebugPolicy): Pick<Storefro
 
   const strip = (req: Request): Safe | undefined =>
     policy.toolbar
-      ? html`<aside class="dev-toolbar" aria-label="Developer toolbar">Dev toolbar · ${req.res?.statusCode ?? 200} · ${elapsed(req)} ms · 3 queries · Switch user: on · <a href="${base}/_debug/">Profiler</a></aside>`
+      ? html`<aside class="dev-toolbar" aria-label="Developer toolbar">Dev toolbar · ${req.res?.statusCode ?? 200} · ${elapsed(req)} ms · Switch user: on · <a href="${base}/_debug/">Profiler</a></aside>`
       : undefined;
 
   function extend(router: Router, ctx: StorefrontContext): void {
     const navOf = (req: Request): ShopNav => ({ base, user: ctx.userOf(req)?.username, afterMain: strip(req) });
     const notice = (req: Request, res: Response, status: number, title: string, message: string) =>
       res.status(status).type("html").setHeader("cache-control", "no-store").send(noticePage(navOf(req), title, message));
-
-    /** The shop's answer to an address it does not have. */
-    const notFound = (req: Request, res: Response) => notice(req, res, 404, "Not found", "We could not find that page.");
 
     /** A new session as `user`, on the mode's path; the old one ends. */
     const become = (req: Request, res: Response, user: SessionUser) => {
@@ -57,14 +55,15 @@ export function debugToolbar(deps: ShopDeps, policy: DebugPolicy): Pick<Storefro
       res.redirect(303, landing(user));
     };
 
-    async function switchUser(req: Request, res: Response): Promise<void> {
+    async function switchUser(req: Request, res: Response, next: () => void): Promise<void> {
       const actor = ctx.sessions.get(tokenOf(req));
       const wanted = req.query[SWITCH_PARAM];
       const name = typeof wanted === "string" ? wanted.slice(0, NAME_MAX) : "";
       const canSwitch = policy.canSwitch;
       if (canSwitch === false) {
+        // No listener in production: the request goes on to the page it names, as with any unknown parameter.
         trace(`switch user: ${actor?.username ?? "anonymous"} → ${name} refused (switching is off)`);
-        notFound(req, res);
+        next();
         return;
       }
       if (!actor) {
@@ -107,11 +106,12 @@ export function debugToolbar(deps: ShopDeps, policy: DebugPolicy): Pick<Storefro
         next();
         return;
       }
-      switchUser(req, res).catch(next);
+      switchUser(req, res, next).catch(next);
     });
-    router.get("/_debug/", async (req, res) => {
+    router.get("/_debug/", async (req, res, next) => {
+      // Without the toolbar there is no profiler: the shop's 404, as for any address it does not have.
       if (!policy.toolbar) {
-        notFound(req, res);
+        next();
         return;
       }
       const [[server]] = (await deps.db.query(VERSION_SQL)) as unknown as [Array<{ version: string }>];

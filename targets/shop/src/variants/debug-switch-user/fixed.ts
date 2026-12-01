@@ -1,5 +1,6 @@
 // Fixed: no debug tools in production. The toolbar is off, and so is switch user: `_switch_user` means nothing
-// here, so it answers the shop's 404 for anyone, admins included, and no GET can change who is signed in.
+// here (the page answers as without it, for anyone, admins included), `_debug/` is the shop's 404, and no GET can
+// change who is signed in.
 import { createStorefront } from "../../storefront.ts";
 import type { ModeFactory } from "../index.ts";
 import { debugToolbar } from "./toolbar.ts";

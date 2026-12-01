@@ -118,6 +118,29 @@ test("S3's answers to the wrong bucket, key or signature: NoSuchBucket, NoSuchKe
   assert.match(bad.stdout, /<Code>SignatureDoesNotMatch<\/Code>/, bad.stdout);
 });
 
+test("a listing honours max-keys, start-after, marker and continuation-token: the AWS CLI pages through all six keys two at a time", async () => {
+  const bucket = storageBucket("vulnerable");
+  // --page-size 2: the CLI asks for max-keys=2 and follows NextContinuationToken until IsTruncated is false.
+  const paged = await aws(`aws s3api list-objects-v2 --no-sign-request --bucket ${bucket} --page-size 2 --query 'Contents[].Key' --output text`);
+  assert.equal(paged.exit, 0, paged.out);
+  assert.equal(paged.out.trim().split(/\s+/).length, 6, paged.out);
+  const first = await storageRequest(`/${bucket}?list-type=2&max-keys=2`);
+  assert.equal(first.status, 200, first.text);
+  assert.match(first.text, /<KeyCount>2<\/KeyCount>/);
+  assert.match(first.text, /<IsTruncated>true<\/IsTruncated>/);
+  assert.match(first.text, /<NextContinuationToken>[A-Za-z0-9_-]+<\/NextContinuationToken>/);
+  const after = await storageRequest(`/${bucket}?list-type=2&start-after=products/birch-cutting-board.svg`);
+  assert.equal([...after.text.matchAll(/<Key>([^<]+)<\/Key>/g)].map((m) => m[1]).join(" "), "products/lingonberry-jam.svg products/wool-blanket.svg");
+  const v1 = await storageRequest(`/${bucket}?marker=labels/2021-11-30/order-1044.svg&max-keys=1`);
+  assert.match(v1.text, /<Contents><Key>products\/birch-cutting-board\.svg<\/Key>/);
+  assert.match(v1.text, /<IsTruncated>true<\/IsTruncated>/);
+  for (const q of ["max-keys=abc", "max-keys=-1", "list-type=2&continuation-token=not.a.token"]) {
+    const r = await storageRequest(`/${bucket}?${q}`);
+    assert.equal(r.status, 400, q);
+    assert.match(r.text, /<Code>InvalidArgument<\/Code>/, q);
+  }
+});
+
 test("PUT, DELETE and POST are 405 in every mode, signed or not", async () => {
   for (const mode of MODES) {
     for (const path of [`/${storageBucket(mode)}`, `/${storageBucket(mode)}/${PRODUCT}`, `/${storageBucket(mode)}/uploads/new.svg`]) {

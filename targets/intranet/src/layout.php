@@ -55,8 +55,9 @@ function nordvik_sidebar(string $active, string $base): string
  * `/` for the plain intranet or `/v/<variant>/<mode>/` inside a lesson. `$mainHtml` is already escaped.
  * With `$staff` (the signed-in account of an SSO lesson) the top bar shows that account and Sign out;
  * without it, the plain intranet's implicit staff (staff-session.php). `$signOut` is where Sign out posts, under `$base`.
+ * `$sidebarHtml` replaces the intranet's sidebar (a site of its own, such as the staff handbook, has its own).
  */
-function nordvik_page(string $title, string $active, string $mainHtml, string $base, ?array $staff = null, string $signOut = 'sso/logout'): string
+function nordvik_page(string $title, string $active, string $mainHtml, string $base, ?array $staff = null, string $signOut = 'sso/logout', ?string $sidebarHtml = null): string
 {
     $who = $staff ?? nordvik_staff();
     $top = '<span class="who">Signed in as <strong>' . nordvik_e($who['username']) . '</strong> · ' . nordvik_e($who['title']) . '</span>';
@@ -64,7 +65,7 @@ function nordvik_page(string $title, string $active, string $mainHtml, string $b
         $top .= '<form class="signout" method="post" action="' . nordvik_e($base . $signOut) . '" autocomplete="off"><button type="submit">Sign out</button></form>';
     }
     return nordvik_shell($title, $base, $top, '<div class="layout">
-' . nordvik_sidebar($active, $base) . '
+' . ($sidebarHtml ?? nordvik_sidebar($active, $base)) . '
 <main>
 ' . $mainHtml . '
 </main>

@@ -57,6 +57,8 @@ async function serve(mode: Mode): Promise<{ base: string; events: Ev[]; close: (
   const app = express();
   app.use(express.urlencoded({ extended: false }));
   app.use(`/v/${ID}/${mode}`, VARIANTS[ID]![mode]!(deps));
+  // As server.ts: an address no route answered.
+  app.use((_req, res) => void res.status(404).type("text").send("Not found"));
   const server = app.listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
   const { port } = server.address() as AddressInfo;
@@ -75,7 +77,7 @@ async function signIn(base: string, user: string): Promise<string> {
   return r.headers.getSetCookie()[0]!.split(";")[0]!;
 }
 
-const STRIP = /<aside class="dev-toolbar" aria-label="Developer toolbar">Dev toolbar · 200 · \d+ ms · 3 queries · Switch user: on · <a href="\/v\/debug-switch-user\/vulnerable\/_debug\/">Profiler<\/a><\/aside>/;
+const STRIP = /<aside class="dev-toolbar" aria-label="Developer toolbar">Dev toolbar · 200 · \d+ ms · Switch user: on · <a href="\/v\/debug-switch-user\/vulnerable\/_debug\/">Profiler<\/a><\/aside>/;
 const SECURITY = "Switch user: on, for any signed-in user. Add ?_switch_user=&lt;customer name&gt; to any address.";
 
 test("the mode policies are the brief's", () => {
@@ -157,9 +159,7 @@ test("naive: no strip, _debug/ is 404, the switch still lands on admin", async (
     const account = await get(`${s.base}/account`, anna);
     assert.doesNotMatch(account.text, /dev-toolbar|Dev toolbar/);
     const debug = await get(`${s.base}/_debug/`, anna);
-    assert.equal(debug.status, 404);
-    assert.match(debug.text, /<h1>Not found<\/h1>/);
-    assert.ok(!debug.text.includes("Switch user"));
+    assert.deepEqual([debug.status, debug.text], [404, "Not found"], "the shop's 404, as for any address it does not have");
     const sw = await get(`${s.base}/account?_switch_user=admin`, anna);
     assert.equal(sw.status, 303);
     assert.equal(sw.location, `/v/${ID}/naive/admin`);
@@ -169,24 +169,30 @@ test("naive: no strip, _debug/ is 404, the switch still lands on admin", async (
   }
 });
 
-test("fixed: switching is off; every _switch_user, _exit included, is the 404 Not found, for anyone, and the session is unchanged", async () => {
+test("fixed: switching is off; every _switch_user, _exit included, means nothing: the page as without it, for anyone, the session unchanged; _debug/ is the shop's 404", async () => {
   const s = await serve("fixed");
   try {
     const anna = await signIn(s.base, "anna.berg");
     const admin = await signIn(s.base, "admin");
-    const notFound = async (path: string, cookie: string, what: string) => {
+    /** The same answer as the address without the parameter: status, location and body, and no new session. */
+    const same = async (path: string, cookie: string, what: string) => {
       const r = await get(`${s.base}${path}`, cookie);
-      assert.equal(r.status, 404, what);
-      assert.match(r.text, /<h1>Not found<\/h1><p class="muted">We could not find that page\.<\/p>/, what);
+      const plain = await get(`${s.base}${path.slice(0, path.indexOf("?"))}`, cookie);
+      assert.deepEqual([r.status, r.location], [plain.status, plain.location], what);
+      assert.equal(r.text.replace(/\d+ ms/g, ""), plain.text.replace(/\d+ ms/g, ""), what);
       assert.equal(r.setCookie, "", `${what}: no new session`);
+      return r;
     };
-    await notFound("/account?_switch_user=admin", anna, "Anna to admin");
-    await notFound("/account?_switch_user=admin", "", "no session");
-    await notFound("/admin?_switch_user=erik.lund", admin, "admin to erik.lund");
-    await notFound("/admin?_switch_user=_exit", admin, "admin _exit");
-    await notFound("/account?_switch_user=_exit", anna, "Anna _exit");
-    // The unknown-route 404 is the same page.
-    await notFound("/_debug/", anna, "the profiler");
+    assert.match((await same("/account?_switch_user=admin", anna, "Anna to admin")).text, /Welcome back, anna\.berg/);
+    assert.equal((await same("/account?_switch_user=admin", "", "no session")).location, `/v/${ID}/fixed/login`);
+    assert.match((await same("/admin?_switch_user=erik.lund", admin, "admin to erik.lund")).text, /<span class="greeting">Welcome back, admin<\/span>/);
+    await same("/admin?_switch_user=_exit", admin, "admin _exit");
+    await same("/account?_switch_user=_exit", anna, "Anna _exit");
+    // The profiler's address is the shop's 404, the same answer as any address it does not have.
+    const debug = await get(`${s.base}/_debug/`, anna);
+    const nowhere = await get(`${s.base}/nowhere/`, anna);
+    assert.deepEqual([debug.status, debug.text], [404, "Not found"], "the profiler");
+    assert.deepEqual([debug.status, debug.text], [nowhere.status, nowhere.text], "the same as any unknown address");
     assert.match((await get(`${s.base}/account`, anna)).text, /Welcome back, anna\.berg/, "Anna stays herself");
     assert.match((await get(`${s.base}/admin`, admin)).text, /<span class="greeting">Welcome back, admin<\/span>/, "admin stays admin");
     assert.deepEqual(

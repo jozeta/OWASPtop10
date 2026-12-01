@@ -1,7 +1,8 @@
 // A05 debug-switch-user: the shop's developer toolbar left on in production. Vulnerable has the strip on every page,
 // the profiler at `_debug/` (its Security panel names switch user) and the switch-user listener for any signed-in
 // user, so Anna's `account?_switch_user=admin` lands in the back office. Naive turns the toolbar off, but the
-// listener is not part of it. Fixed has no switching at all: the parameter is the shop's 404.
+// listener is not part of it. Fixed has no switching at all: the parameter means nothing (the page as without it), and
+// the profiler's address is the shop's 404.
 import { afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { a05Base, closeTraceCursors, demoFences, getPage, postForm, restoreShopUsers, traceCursor } from "./helpers.ts";
@@ -12,7 +13,7 @@ const LESSON = "A05/debug-features/switch-user.md";
 type Mode = "vulnerable" | "naive" | "fixed";
 const base = (mode: Mode) => a05Base(ID, mode);
 const SECRETS: Record<string, string> = { "anna.berg": "midsommar-pole-7", admin: "nordvik-admin-demo-only" }; // secret-scan:allow
-const STRIP = /<aside class="dev-toolbar" aria-label="Developer toolbar">Dev toolbar · 200 · \d+ ms · 3 queries · Switch user: on · <a href="\/v\/debug-switch-user\/vulnerable\/_debug\/">Profiler<\/a><\/aside>/;
+const STRIP = /<aside class="dev-toolbar" aria-label="Developer toolbar">Dev toolbar · 200 · \d+ ms · Switch user: on · <a href="\/v\/debug-switch-user\/vulnerable\/_debug\/">Profiler<\/a><\/aside>/;
 const SECURITY = "Switch user: on, for any signed-in user. Add ?_switch_user=&lt;customer name&gt; to any address.";
 const WELCOME_ADMIN = /<span class="greeting">Welcome back, admin<\/span>/;
 
@@ -87,28 +88,29 @@ test("naive: no strip, _debug/ is 404, the switch still lands on admin", async (
   const anna = await signIn("naive", "anna.berg");
   for (const path of ["", "login", "account"]) assert.doesNotMatch((await getPage(`${base("naive")}${path}`, anna)).text, /dev-toolbar|Dev toolbar/, `/${path}`);
   const debug = await getPage(`${base("naive")}_debug/`, anna);
-  assert.equal(debug.status, 404);
-  assert.match(debug.text, /<h1>Not found<\/h1>/);
-  assert.ok(!debug.text.includes("Switch user"), "no profiler");
+  assert.deepEqual([debug.status, debug.text], [404, "Not found"], "the shop's 404, as for any address it does not have");
   const admin = await switchTo("naive", anna, "admin", "admin");
   assert.match((await getPage(`${base("naive")}admin`, admin)).text, WELCOME_ADMIN);
 });
 
-test("fixed: switching is off: the switch and _exit are the 404 Not found for Anna and for the admin, and both sessions are unchanged", async () => {
+test("fixed: switching is off: the switch and _exit mean nothing (the page as without them) for Anna and for the admin, both sessions are unchanged, and _debug/ is the shop's 404", async () => {
   const anna = await signIn("fixed", "anna.berg");
   const admin = await signIn("fixed", "admin");
   assert.doesNotMatch((await getPage(`${base("fixed")}account`, anna)).text, /dev-toolbar/);
-  const notFound = async (path: string, cookie: string | undefined, what: string) => {
+  /** The same status, redirect and page as the address without the parameter, and no new session. */
+  const same = async (path: string, cookie: string | undefined, what: string) => {
     const r = await getPage(`${base("fixed")}${path}`, cookie);
-    assert.equal(r.status, 404, what);
-    assert.match(r.text, /<h1>Not found<\/h1><p class="muted">We could not find that page\.<\/p>/, what);
+    const plain = await getPage(`${base("fixed")}${path.slice(0, path.indexOf("?"))}`, cookie);
+    assert.deepEqual([r.status, r.location, r.text], [plain.status, plain.location, plain.text], what);
     assert.deepEqual(r.setCookies, [], `${what}: no new session`);
+    return r;
   };
-  await notFound("_debug/", anna, "the profiler");
-  await notFound("account?_switch_user=admin", anna, "Anna to admin");
-  await notFound("account?_switch_user=admin", undefined, "no session");
-  await notFound("admin?_switch_user=erik.lund", admin, "admin to erik.lund");
-  await notFound("admin?_switch_user=_exit", admin, "admin _exit");
+  assert.match((await same("account?_switch_user=admin", anna, "Anna to admin")).text, /<h1>Welcome back, anna\.berg<\/h1>/);
+  assert.equal((await same("account?_switch_user=admin", undefined, "no session")).location, `/v/${ID}/fixed/login`);
+  assert.match((await same("admin?_switch_user=erik.lund", admin, "admin to erik.lund")).text, WELCOME_ADMIN);
+  await same("admin?_switch_user=_exit", admin, "admin _exit");
+  const debug = await getPage(`${base("fixed")}_debug/`, anna);
+  assert.deepEqual([debug.status, debug.text], [404, "Not found"], "the profiler: the shop's 404");
   assert.match((await getPage(`${base("fixed")}account`, anna)).text, /<h1>Welcome back, anna\.berg<\/h1>/, "Anna is still Anna");
   assert.equal((await getPage(`${base("fixed")}admin`, anna)).location, `/v/${ID}/fixed/account`, "and not an admin");
   assert.match((await getPage(`${base("fixed")}admin`, admin)).text, WELCOME_ADMIN, "the admin is still the admin");

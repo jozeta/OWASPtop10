@@ -28,7 +28,7 @@ payslips are in the queue; naive changed only admin's password, `service`/`fjord
 built-in account), `verbose-errors` (portal, `invoices/search?from=`: the debug page shows `REPORTS_DATABASE_URL` and
 `psql` reads every open invoice; naive's page is generic but `api/invoices/search` still leaks), `debug-switch-user`
 (shop: the toolbar's `?_switch_user=admin`; naive hides the toolbar, not the switch; fixed has no switching at all,
-every `_switch_user` and `_debug/` is the shop's 404), `exposed-git` (intranet handbook: `ffuf`, `Index of …/.git`,
+`_switch_user` means nothing and `_debug/` is the shop's plain 404), `exposed-git` (intranet handbook: `ffuf`, `Index of …/.git`,
 `git-dumper`, `git --no-pager log -S`, the editor's old password; naive's Apache rule refuses `.git` but
 `handbook-backup.tar.gz` holds the history; fixed refuses dotfiles and archives, password rotated),
 `xxe-file-read` (intranet, Finance's e-invoice import: `/etc/passwd`, then `bankgirot.ini`; naive refuses `file://`,
@@ -356,8 +356,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   finalhandler but keeping the site's `frame-ancestors`; `test/unit/target-error-answer.test.ts`). Storage:
   `targets/services/src/storage.ts` with `storage/{policy,sigv4,xml,seed}.ts`; the bucket policies (the fix) are
   `services/src/variants/public-bucket/<mode>.ts`, so that lesson's `source` is `services/src/variants/public-bucket`.
-  Attacker: `aws/config` (the attacker's own fake AWS account, `cli_pager =`), `git-dumper-constraints.txt` (every
-  package of the git-dumper venv pinned), `wordlists/a05-leftovers.txt`, and the pages `csrf/prize`,
+  Attacker: `aws/config` (the attacker's own fake AWS account, `cli_pager =`), `git-dumper-requirements.txt` (every
+  package of the git-dumper venv pinned by version and hash, `--require-hashes`), `wordlists/a05-leftovers.txt`, and the pages `csrf/prize`,
   `csrf/prize-overview` with their `-reveal` build views (`clickjack.css`, offsets pinned) and `csrf/cors-account`,
   `csrf/cors-account-simple` (`cors.js`). The victim bot's `erik-plays-attacker-game` signs Erik in, opens a prize
   page (never a build view), makes a real `page.mouse.click` on the bait and logs the frame's final URL
@@ -673,7 +673,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   terminal fences through `inAttacker` with a 10 s bound, so a pager fails a test. `git-dumper` writes paths the
   server chooses: run only against the lab, into a fresh folder (`rm -rf ~/handbook-<mode> &&`). Fixed `clickjacking`
   sends `frame-ancestors <presenter origin>` only, no `X-Frame-Options` (`SAMEORIGIN` or `DENY` would refuse the
-  presenter's own Victim frame). `portal_reports` is read-only (named columns, no `public_id`, no `TEMP`, 5
+  presenter's own Victim frame). `portal_reports` is read-only (named columns, no `public_id`, no `TEMP`, 10
   connections, a 5 s statement timeout). Pages Apache draws (`Index of`, plain files) and the bucket's XML have no
   `frame.js`: no still on the stage (each such step waits `SNAPSHOT_WAIT_MS`, 3 s, then shows the live view).
 - **Stack tests run one at a time** (`npm run test:stack` does): the victim bot does one run at a time

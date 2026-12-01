@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import express from "express";
 import type { AddressInfo } from "node:net";
 import type pg from "pg";
@@ -179,6 +180,13 @@ const preflight = (url: string, origin: string, path = "api/account") =>
 const corsGet = (url: string, cookie: string, origin?: string, path = "api/account") => fetch(`${url}/${path}`, { headers: { cookie, ...(origin ? { origin } : {}) } });
 const corsOf = (r: Response) => ({ origin: r.headers.get("access-control-allow-origin"), credentials: r.headers.get("access-control-allow-credentials") });
 
+test("cors-reflect-origin: the Overview's widget fetches the address in data-api, never one relative to the page", () => {
+  const widget = readFileSync(new URL("../../targets/portal/src/public/a05/account-widget.js", import.meta.url), "utf8");
+  assert.match(widget, /fetch\(api, \{/);
+  assert.match(widget, /const api = list\.dataset\.api;/);
+  assert.doesNotMatch(widget, /fetch\(["'`]/, "no literal, page-relative address");
+});
+
 test("cors-reflect-origin: TRUSTED is the partner's origin only, and the mode lines are the brief's", async () => {
   assert.deepEqual(TRUSTED, [PARTNER]);
   const { readFile } = await import("node:fs/promises");
@@ -215,7 +223,11 @@ test("cors-reflect-origin: every mode serves Erik's account to his own Overview,
       const html = await overview.text();
       assert.equal(overview.status, 200, mode);
       assert.match(html, /<h1>Welcome back, erik\.lund<\/h1>/);
-      assert.match(html, /<dl class="facts account-facts" data-account>/);
+      // The widget's API address is absolute, so overview/ (a trailing slash) reads the same API.
+      for (const path of ["overview", "overview/"]) {
+        const page = await (await fetch(`${s.url}/${path}`, { headers: { cookie: s.cookie } })).text();
+        assert.ok(page.includes(`<dl class="facts account-facts" data-account data-api="/v/cors-reflect-origin/${mode}/api/account">`), `${mode} ${path}`);
+      }
       assert.match(html, /<script src="\/static\/a05\/account-widget\.js" defer><\/script>/);
       const gone = await fetch(`${s.url}/overview`, { redirect: "manual" });
       assert.equal(gone.status, 303, mode);
@@ -315,7 +327,7 @@ test("cors-reflect-origin: a long Origin is cut in the trace", async () => {
 test("the account widget asks its own API with X-Requested-With and writes text only", async () => {
   const { readFile } = await import("node:fs/promises");
   const js = await readFile(new URL("../../targets/portal/src/public/a05/account-widget.js", import.meta.url), "utf8");
-  assert.match(js, /fetch\("api\/account", \{ credentials: "same-origin", headers: \{ "X-Requested-With": "XMLHttpRequest" \} \}\)/);
+  assert.match(js, /fetch\(api, \{ credentials: "same-origin", headers: \{ "X-Requested-With": "XMLHttpRequest" \} \}\)/);
   assert.match(js, /textContent/);
   assert.doesNotMatch(js, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/);
 });
@@ -390,7 +402,7 @@ test("clickjacking: the mode lines are the brief's", async () => {
   assert.match(fixed, /^const frameAncestors: FrameAncestors = \(_path, own\) => own;$/m);
 });
 
-test("clickjacking: each mode's frame-ancestors on the pages, a 404 and a database error", async () => {
+test("clickjacking: each mode's frame-ancestors on the pages, a 404 and an error", async () => {
   const want = {
     vulnerable: { overview: null, requests: null, sharing: null, shared: null, missing: null, accountMissing: null, error: null },
     naive: { overview: null, requests: FRAMED, sharing: FRAMED, shared: null, missing: null, accountMissing: FRAMED, error: FRAMED },
@@ -411,10 +423,18 @@ test("clickjacking: each mode's frame-ancestors on the pages, a 404 and a databa
         const page = await (await at("account/sharing/requests")).text();
         const csrf = /<form id="request-accept"[^>]*>\s*<input type="hidden" name="csrf" value="([0-9a-f]{64})">/.exec(page)?.[1];
         assert.ok(csrf, page);
-        const broken = await postForm(`${s.url}/account/sharing/requests/9999999999/accept`, s.cookie, `csrf=${csrf}`);
+        // An id past Postgres's integer never reaches the database: it is the portal's 404.
+        for (const id of ["9999999999", "2147483648", "1".repeat(40)]) {
+          const tooBig = await postForm(`${s.url}/account/sharing/requests/${id}/accept`, s.cookie, `csrf=${csrf}`);
+          assert.equal(tooBig.status, 404, `${mode} ${id}`);
+          assert.equal(cspOf(tooBig), w.accountMissing, `${mode} ${id}`);
+        }
+        assert.equal(s.state.status, "pending", `${mode}: nothing accepted`);
+        // A path Express can't decode reaches the mode's error handler.
+        const broken = await postForm(`${s.url}/account/sharing/requests/%E0%A4/accept`, s.cookie, `csrf=${csrf}`);
         assert.equal(broken.status, 500, mode);
         assert.equal(cspOf(broken), w.error, `${mode} 500`);
-        assert.doesNotMatch(await broken.text(), /out of range|csrf/, "the error page names no detail and carries no token");
+        assert.doesNotMatch(await broken.text(), /URI|decode|csrf/, "the error page names no detail and carries no token");
       } finally {
         s.close();
       }

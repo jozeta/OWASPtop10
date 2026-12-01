@@ -23,15 +23,16 @@ RUN apt-get update \
 # `psql` with the leaked reporting role's URL), awscli (public-bucket: Kali ships the AWS CLI v2, so no
 # installer is needed) and libxml2-utils (public-bucket: `xmllint --format -` indents the bucket's XML), from the
 # Kali repo and unpinned like the packages above.
-# git-dumper (exposed-git) is not in Kali, so it comes from PyPI, pinned by version, in a venv of its own.
+# git-dumper (exposed-git) is not in Kali, so it comes from PyPI, pinned by version and hash, in a venv of its own.
 # It writes paths the server it dumps chooses (it has had advisories for that, and 1.0.9 only warns about a
 # non-empty output folder), so it is run only against the lab, into a fresh folder (the lesson's fence
 # starts with `rm -rf`).
-# Its dependencies are pinned too (git-dumper-constraints.txt), so a rebuild gets the tested versions.
-COPY git-dumper-constraints.txt /tmp/git-dumper-constraints.txt
+# Its dependencies are listed too, each with its files' SHA-256 (git-dumper-requirements.txt): --require-hashes and
+# --no-deps install exactly those files, nothing resolved, or fail.
+COPY git-dumper-requirements.txt /tmp/git-dumper-requirements.txt
 RUN python3 -m venv /opt/git-dumper \
- && /opt/git-dumper/bin/pip install --no-cache-dir --disable-pip-version-check -c /tmp/git-dumper-constraints.txt git-dumper==1.0.9 \
- && rm /tmp/git-dumper-constraints.txt \
+ && /opt/git-dumper/bin/pip install --no-cache-dir --disable-pip-version-check --require-hashes --no-deps -r /tmp/git-dumper-requirements.txt \
+ && rm /tmp/git-dumper-requirements.txt \
  && ln -s /opt/git-dumper/bin/git-dumper /usr/local/bin/git-dumper
 
 COPY tmux.conf /etc/tmux.conf

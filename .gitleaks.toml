@@ -7,8 +7,14 @@ title = "gitleaks config (tools/standards/templates/gitleaks.toml)"
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
 description = "Deliberately fake values, marked like the pre-commit hook's exception"
 regexTarget = "line"
+regexes = ['''secret-scan:allow''']
+
+[[allowlists]]
 # DEMO-…-NOT-REAL is how the lab spells a fake secret; a lesson's terminal fence (sent as it is) can't carry the marker.
-regexes = ['''secret-scan:allow''', '''DEMO-[A-Z-]+-NOT-REAL''']
+# Only in the finding's own match: a real secret elsewhere on the same line is still reported.
+description = "The lab's DEMO-...-NOT-REAL fake values"
+regexTarget = "match"
+regexes = ['''DEMO-[A-Z-]+-NOT-REAL''']

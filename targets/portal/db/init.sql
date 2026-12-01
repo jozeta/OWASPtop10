@@ -153,7 +153,8 @@ GRANT SELECT, INSERT ON a05_delegates TO portal;
 -- every customer's invoices and write nothing. No role attributes or memberships, at most five connections, and a
 -- statement runs at most five seconds; nobody but the owner makes temporary tables in this database.
 CREATE ROLE portal_reports LOGIN PASSWORD 'DEMO-REPORTS-DB-PASSWORD-NOT-REAL'; -- secret-scan:allow
-ALTER ROLE portal_reports CONNECTION LIMIT 5;
+-- Ten: the verbose-errors search's own pool takes three of them, so a room's psql sessions leave the search room.
+ALTER ROLE portal_reports CONNECTION LIMIT 10;
 ALTER ROLE portal_reports SET statement_timeout = '5s';
 GRANT SELECT (id, username, full_name, email, city) ON customers TO portal_reports;
 GRANT SELECT (id, customer_id, number, description, amount_sek, status, issued, due) ON invoices TO portal_reports;

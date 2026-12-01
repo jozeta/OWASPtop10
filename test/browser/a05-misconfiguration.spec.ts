@@ -37,14 +37,15 @@ const VE_GENERIC_JSON = /\{"error":"Something went wrong","reference":"[0-9a-f]{
 
 // debug-switch-user: the Victim pane is the attacker's own browser, signed in as Anna. Vulnerable's pages carry the
 // developer toolbar's strip, the profiler names switch user, and Anna's switch lands in the back office; Naive's
-// profiler is gone but the switch still lands; Fixed has no switching (the shop's 404).
+// profiler's address is the shop's plain 404 but the switch still lands; Fixed has no switching (the parameter means
+// nothing: Anna's own account).
 const SWITCH = "A05/debug-features/switch-user.md";
 const [SU_USER, SU_SECRET] = await demoFences(SWITCH, "victim");
 const [SU_DEBUG, SU_SWITCH] = await demoFences(SWITCH, "victim-link");
 const SU_SIGN_IN = (strip: boolean): Step => ({
   fill: { customer: SU_USER!, secret: SU_SECRET! },
   submit: "button[type=submit]",
-  shows: strip ? { selector: "body", text: /Welcome back, anna\.berg[\s\S]*Dev toolbar · 200 · \d+ ms · 3 queries · Switch user: on · Profiler/ } : { selector: "h1", text: /Welcome back, anna\.berg/ },
+  shows: strip ? { selector: "body", text: /Welcome back, anna\.berg[\s\S]*Dev toolbar · 200 · \d+ ms · Switch user: on · Profiler/ } : { selector: "h1", text: /Welcome back, anna\.berg/ },
 });
 const suAdmin = (mode: string): Step => ({ goto: SU_SWITCH!, address: `${ORIGINS.shop}/v/debug-switch-user/${mode}/admin`, shows: { selector: ".greeting", text: /Welcome back, admin/ } });
 const SU_ADMIN_LANDING: Shows = { selector: ".greeting", text: /Welcome back, admin/ };
@@ -206,7 +207,7 @@ const CASES: (TerminalCase & { before?: () => Promise<void> })[] = [
     variant: "debug-switch-user",
     target: "shop",
     mode: "naive",
-    steps: [SU_SIGN_IN(false), { goto: SU_DEBUG!, shows: { selector: "h1", text: /Not found/ } }, suAdmin("naive")],
+    steps: [SU_SIGN_IN(false), { goto: SU_DEBUG!, plain: true, shows: { selector: "body", text: /^Not found$/ } }, suAdmin("naive")],
     landing: SU_ADMIN_LANDING,
     absent: [".dev-toolbar"],
     trace: [SU_ALLOWED],
@@ -215,8 +216,8 @@ const CASES: (TerminalCase & { before?: () => Promise<void> })[] = [
     variant: "debug-switch-user",
     target: "shop",
     mode: "fixed",
-    steps: [SU_SIGN_IN(false), { goto: SU_SWITCH!, shows: { selector: "main", text: /Not found[\s\S]*We could not find that page\./ } }],
-    landing: { selector: "main", text: /Not found[\s\S]*We could not find that page\./ },
+    steps: [SU_SIGN_IN(false), { goto: SU_SWITCH!, shows: { selector: "h1", text: /Welcome back, anna\.berg/ } }],
+    landing: { selector: "h1", text: /Welcome back, anna\.berg/ },
     absent: [".dev-toolbar", ".greeting"],
     trace: [/switch user: anna\.berg → admin refused \(switching is off\)/],
   },
@@ -424,4 +425,19 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const la
 test("the A05 case table is valid", () => {
   expect(new Set(CASES.map((c) => `${c.variant}/${c.mode}/${c.name ?? ""}`)).size).toBe(CASES.length);
   for (const c of CASES) for (const s of c.steps) if (s.submit !== undefined || s.goto !== undefined) expect(s.shows, `${c.variant}/${c.mode}: a page-loading step says what it shows`).toBeDefined();
+});
+
+// The Overview's widget reads the API from the address the page gives it, not one relative to the page's own URL, so
+// a trailing slash (`overview/`) still loads Erik's account.
+test("cors-reflect-origin: the Overview's widget loads at overview and at overview/ in every mode", async ({ page }) => {
+  for (const mode of ["vulnerable", "naive", "fixed"]) {
+    const base = `${ORIGINS.portal}/v/cors-reflect-origin/${mode}/`;
+    const signIn = await page.request.post(`${base}login`, { form: { customer: CO_USER!, secret: CO_SECRET! }, maxRedirects: 0 });
+    expect(signIn.status(), mode).toBe(303);
+    for (const path of ["overview", "overview/"]) {
+      await page.goto(`${base}${path}`);
+      await expect(page.locator('dd[data-field="name"]'), `${mode} ${path}`).toHaveText("Erik Lund");
+      await expect(page.locator("[data-account-status]"), `${mode} ${path}`).toHaveText("");
+    }
+  }
 });

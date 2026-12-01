@@ -22,15 +22,23 @@ All notable changes to OWASPtop10 are listed here, newest first.
   read-only bucket per mode, bucket policies, one ACL grant and SigV4 signature checks, implementing only the
   requests the lessons make. The shop reaches it through its CDN path (`assets/`, the new `STORAGE_URL`); it is
   hardened like a target (read-only, no capabilities, non-root, 96 MB, 32 processes, an 8 KiB request head).
-- **The attacker's new tools.** `git`, `git-dumper` (PyPI, in a venv of its own, every package pinned), `psql`, the
+- **The attacker's new tools.** `git`, `git-dumper` (PyPI, in a venv of its own, every package pinned by version and hash), `psql`, the
   AWS CLI v2 with the attacker's own fake AWS account, `xmllint`, and the wordlist `a05-leftovers.txt`; pagers are
   off so no fence waits for a key. New collector pages: the CORS lesson's refund checks and the clickjacking
   lesson's prize games with their build views; the victim bot's new action `erik-plays-attacker-game` makes a real
   mouse click.
 - **The portal's read-only reporting role** `portal_reports` (`REPORTS_DATABASE_URL`): it may read only the
   customers' names, email addresses and cities and the invoices' plain columns (no password hash, no `public_id`), has no
-  `TEMP`, at most 5 connections and a 5 s statement timeout. Like every database on `nordvik`, the attacker box can
+  `TEMP`, at most 10 connections (the invoice search's own pool takes 3, so a room's `psql` sessions leave it room)
+  and a 5 s statement timeout. Like every database on `nordvik`, the attacker box can
   reach it; the lesson says a database should not be reachable from where users are.
+- **A05 fixes.** The staff handbook's "Page not found" links back to the handbook from any address, and its pages
+  have the handbook's own sidebar (no intranet Directory, no open page on the 404). The Overview's account widget
+  also loads at `overview/`. Fixed `debug-switch-user`'s `?_switch_user` now means nothing (the page as without it)
+  and its `_debug/` is the shop's plain 404, so neither tells an attacker a listener exists; the toolbar's strip no
+  longer shows a fixed query count. A sharing request id past the database's integer is the portal's 404, not an
+  error. The storage stand-in honours `max-keys`, `start-after`, `marker` and `continuation-token` as S3 does.
+  gitleaks allows the lab's `DEMO-…-NOT-REAL` values only in a finding's own match, not the whole line.
 - **Error answers keep their framing header.** The shop's and the portal's last error handler answer a body
   over the limit, an unknown charset or a failed query in plain text with the status's own words, as Express
   does, but keep the site's `frame-ancestors` (Express's own handler replaced it).

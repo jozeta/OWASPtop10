@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { error, listV1, listV2 } from "../../targets/services/src/storage/xml.ts";
+import { error, listOptions, listV1, listV2 } from "../../targets/services/src/storage/xml.ts";
 import type { StoredObject } from "../../targets/services/src/storage/xml.ts";
 import { OBJECTS } from "../../targets/services/src/storage/seed.ts";
 
@@ -48,6 +48,70 @@ test("encoding-type=url URL-encodes keys and prefixes, as S3 does", () => {
   assert.match(products, /<Key>products\/a%26b%3Cc%3E\.svg<\/Key>/);
   assert.match(products, /<Key>products\/wool\+blanket\.svg<\/Key>/);
   assert.match(products, /<Prefix>products\/<\/Prefix>/);
+});
+
+const keysOf = (xml: string): string[] => [...xml.matchAll(/<(?:Key|CommonPrefixes><Prefix)>([^<]*)</g)].map((m) => m[1]!);
+const tag = (xml: string, name: string): string | undefined => new RegExp(`<${name}>([^<]*)</${name}>`).exec(xml)?.[1];
+
+test("ListObjects v2 pages by max-keys and continuation-token, as S3 does: KeyCount, IsTruncated, NextContinuationToken", () => {
+  const seen: string[] = [];
+  let token: string | undefined;
+  for (let page = 0; page < 3; page++) {
+    const xml = listV2("b", KEYS, { maxKeys: 2, ...(token === undefined ? {} : { continuationToken: token }) });
+    assert.match(xml, /<MaxKeys>2<\/MaxKeys>/);
+    assert.equal(tag(xml, "KeyCount"), page < 2 ? "2" : "0", `page ${page}`);
+    if (token !== undefined) assert.equal(tag(xml, "ContinuationToken"), token, "the token is echoed");
+    seen.push(...keysOf(xml));
+    token = tag(xml, "NextContinuationToken");
+    if (page === 0) {
+      assert.equal(tag(xml, "IsTruncated"), "true");
+      assert.ok(token, "a next token");
+    }
+    if (page === 1) {
+      assert.equal(tag(xml, "IsTruncated"), "false", "the last two keys end the listing");
+      assert.equal(token, undefined, "no next token on the last page");
+      break;
+    }
+  }
+  const xmlKey = (k: string) => k.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  assert.deepEqual(seen, KEYS.map((o) => xmlKey(o.key)).sort(), "every key once, in order");
+});
+
+test("start-after (v2) and marker (v1) list only the keys after them, and are echoed", () => {
+  const v2 = listV2("b", KEYS, { startAfter: "products/a&b<c>.svg" });
+  assert.deepEqual(keysOf(v2), ["products/wool blanket.svg", "readme.txt"]);
+  assert.equal(tag(v2, "StartAfter"), "products/a&amp;b&lt;c&gt;.svg");
+  const v1 = listV1("b", KEYS, { marker: "labels/2021-11-30/order-1042.svg" });
+  assert.equal(keysOf(v1).length, 3);
+  assert.equal(tag(v1, "Marker"), "labels/2021-11-30/order-1042.svg");
+  // v1 truncated: NextMarker only with a delimiter, as S3; the client otherwise goes on from the last key.
+  const first = listV1("b", KEYS, { maxKeys: 1, delimiter: "/" });
+  assert.deepEqual(keysOf(first), ["labels/"]);
+  assert.equal(tag(first, "IsTruncated"), "true");
+  assert.equal(tag(first, "NextMarker"), "labels/");
+  const second = listV1("b", KEYS, { maxKeys: 1, delimiter: "/", marker: "labels/" });
+  assert.deepEqual(keysOf(second), ["products/"], "a marker on a common prefix skips that whole prefix");
+  assert.equal(tag(listV1("b", KEYS, { maxKeys: 1 }), "NextMarker"), undefined);
+  // max-keys=0: nothing, and not truncated (a client would otherwise loop).
+  const none = listV2("b", KEYS, { maxKeys: 0 });
+  assert.deepEqual(keysOf(none), []);
+  assert.equal(tag(none, "IsTruncated"), "false");
+});
+
+test("listOptions reads the query as S3 does and refuses what it can't honour with InvalidArgument", () => {
+  const q = (s: string) => listOptions(new URLSearchParams(s));
+  assert.deepEqual(q(""), { prefix: "", delimiter: "", maxKeys: 1000 });
+  assert.deepEqual(q("max-keys=5000"), { prefix: "", delimiter: "", maxKeys: 1000 }, "capped at 1000");
+  assert.deepEqual(q("prefix=p/&max-keys=2&start-after=p/a"), { prefix: "p/", delimiter: "", maxKeys: 2, startAfter: "p/a" });
+  assert.deepEqual(q("marker=p/a"), { prefix: "", delimiter: "", maxKeys: 1000, marker: "p/a" });
+  for (const bad of ["max-keys=abc", "max-keys=-1", "max-keys=", "max-keys=1.5", "max-keys=99999999999999999999", "continuation-token=not*a*token", "continuation-token="]) {
+    const r = q(bad);
+    assert.ok("error" in r, bad);
+  }
+  const page = listV2("b", KEYS, { maxKeys: 1 });
+  const token = tag(page, "NextContinuationToken")!;
+  const r = q(`continuation-token=${encodeURIComponent(token)}`);
+  assert.ok(!("error" in r) && r.continuationToken === token, "a token the listing handed out is accepted");
 });
 
 test("an error carries Code, Message, Resource and a 16-hex RequestId; AccessDenied on a bucket names /<bucket>/", () => {

@@ -207,8 +207,9 @@ test("portal_reports cannot read password_hash, public_id or customer_settings, 
   for (const [i, sql] of refused.entries()) {
     assert.match(out[i]!, new RegExp(`^exit ${i} [1-9]\\d* .*permission denied`), `${sql}: ${out[i]}`);
   }
-  // Its attributes: no superuser, role, database, RLS-bypass or replication rights, no role memberships, five
-  // connections at most, and every statement cut off after five seconds.
+  // Its attributes: no superuser, role, database, RLS-bypass or replication rights, no role memberships, ten
+  // connections at most (the search's own pool takes three, so a room's psql sessions leave it room), and every
+  // statement cut off after five seconds.
   const role = await inAttacker(
     [
       `psql '${PSQL_URL}' -At -c "SELECT rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls OR rolreplication, rolconnlimit, array_to_string(rolconfig, ',') FROM pg_roles WHERE rolname = current_user" -c "SELECT count(*) FROM pg_auth_members WHERE member = 'portal_reports'::regrole"`,
@@ -216,7 +217,7 @@ test("portal_reports cannot read password_hash, public_id or customer_settings, 
     10_000,
   );
   assert.equal(role.code, 0, role.stderr);
-  assert.deepEqual(role.stdout.trim().split("\n"), ["f|5|statement_timeout=5s", "0"]);
+  assert.deepEqual(role.stdout.trim().split("\n"), ["f|10|statement_timeout=5s", "0"]);
   const started = Date.now();
   const sleep = await inAttacker([`psql '${PSQL_URL}' -c "SELECT pg_sleep(10)" 2>&1; echo "exit $?"`], 15_000);
   const took = Date.now() - started;

@@ -770,7 +770,7 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   `portal_reports` pool; every rendered value escaped; text capped at 4 KB) is safe code. The leaked role
 #   (init.sql) may SELECT named columns only: invoices' id, customer_id, number, description, amount_sek, status,
 #   issued and due (no public_id) and customers' id, username, full_name, email and city (no password_hash, role,
-#   settings or write); TEMP is revoked from PUBLIC, CONNECTION LIMIT 5, statement_timeout 5s. A stack test proves the
+#   settings or write); TEMP is revoked from PUBLIC, CONNECTION LIMIT 10 (the search pool takes 3), statement_timeout 5s. A stack test proves the
 #   refusals and tries the escalation paths (other tables, writes, COPY ... PROGRAM, role changes, functions). The attacker box reaching postgres:5432
 #   on nordvik is the lesson (psql), by design: it was already reachable under the image's pg_hba, the role adds a
 #   credential, not reach.
@@ -781,8 +781,9 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   `?_switch_user=admin` opens the back office; Naive turns the toolbar off but keeps the listener. Both files start
 #   with "VULNERABLE ON PURPOSE: A05 debug-switch-user"; the flawed lines carry a bare "nosemgrep -- intentional demo
 #   vulnerability" (Semgrep p/default with --disable-nosem reports no rule there). fixed.ts has no switching at all
-#   (`canSwitch: false`: any `_switch_user`, `_exit` included, is the shop's 404 for anyone, session untouched, so no
-#   state-changing GET remains).
+#   (`canSwitch: false`: any `_switch_user`, `_exit` included, means nothing: the request goes on to its page as
+#   without it, for anyone, session untouched, so no state-changing GET remains), and `_debug/` falls through to the
+#   shop's plain 404, so neither answer differs from an unknown parameter or address.
 #   toolbar.ts (the strip, the profiler and the listener: GET only, a session first, one bound lookup by name capped at
 #   64 characters, a new session on the mode's path that remembers `switchedFrom` for `_exit`, the old one destroyed,
 #   every value escaped) is safe code. The storefront's `extend` and `afterMain` options exist for it.
@@ -881,8 +882,8 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 # - R14, the payment run's file: /var/www/data/finance/bankgirot.ini is written at image build by one `RUN printf` line
 #   of targets/intranet/Dockerfile that carries `# secret-scan:allow`, so the file the room sees has no lab marker in it
 #   (a visible marker is a lab tell); its password is the fake DEMO-BANKGIROT-SFTP-NOT-REAL.
-# - The attacker image's git-dumper (PyPI, not in Kali) is pinned with every dependency (attacker/git-dumper-constraints.txt,
-#   pip -c; test/unit/a05-attacker-image.test.ts), in a venv of its own; it writes paths the server chooses, so lessons
+# - The attacker image's git-dumper (PyPI, not in Kali) is pinned with every dependency by version and SHA-256
+#   (attacker/git-dumper-requirements.txt, pip --require-hashes --no-deps; test/unit/a05-attacker-image.test.ts), in a venv of its own; it writes paths the server chooses, so lessons
 #   run it only against the lab, into a fresh folder.
 # - Semgrep: the whole repo with p/default at ERROR is 0 findings; with --disable-nosem on the A05 folders the only
 #   reports are the two detected-bcrypt-hash lines above (default-credentials naive.php and fixed.php), suppressed with

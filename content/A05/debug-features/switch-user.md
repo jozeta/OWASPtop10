@@ -25,11 +25,11 @@ guide-3-why: The strip's Profiler link. The profiler lists the request, its quer
 guide-4-why: The Security panel's own recipe, on any page. The shop starts a new session as admin and opens the back office, "Welcome back, admin".
 guide-5-why: The naive fix switched the toolbar off. Sign in again in this mode:
 guide-6-why: The same password. Each mode has its own sessions. No strip along the bottom this time.
-guide-7-why: The profiler's address: "Not found". The toolbar and its profiler are gone.
+guide-7-why: The profiler's address: the shop's plain "Not found", as for any address it does not have. The toolbar and its profiler are gone.
 guide-8-why: The same switch. The listener is a separate feature, and nobody switched it off: the back office again, "Welcome back, admin".
 guide-9-why: Fixed has no debug tools in production, switch user included. Sign in once more:
 guide-10-why: And the password.
-guide-11-why: The same switch: "Not found", as for any address the shop does not have. Anna stays Anna, and an admin gets the same answer.
+guide-11-why: The same switch: My account, as Anna. The parameter means nothing here, like any unknown parameter, and an admin gets the page as without it too.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Attack_Surface_Analysis_Cheat_Sheet.html
 source: shop/src/variants/debug-switch-user
 ---
@@ -61,7 +61,7 @@ and her password:
 midsommar-pole-7
 ```
 
-My account opens, and along the bottom runs **Dev toolbar · 200 · … ms · 3 queries · Switch user: on ·
+My account opens, and along the bottom runs **Dev toolbar · 200 · … ms · Switch user: on ·
 Profiler**. Open the profiler:
 
 ```victim-link
@@ -95,7 +95,7 @@ No strip along the bottom. The profiler:
 _debug/
 ```
 
-"Not found": the toolbar and its profiler are off. The switch, though, is not part of the toolbar:
+"Not found", the shop's plain answer for any address it does not have: the toolbar and its profiler are off. The switch, though, is not part of the toolbar:
 
 ```victim-link
 account?_switch_user=admin
@@ -120,9 +120,10 @@ The same switch:
 account?_switch_user=admin
 ```
 
-**Not found**, the same page as any address the shop does not have. Anna is still signed in as herself, and the
-trace shows `switch user: anna.berg → admin refused (switching is off)`. The admin gets the same answer: in
-production nobody switches users, so no link or page can change who is signed in.
+**Welcome back, anna.berg**: My account, as if the parameter were not there. Anna is still signed in as herself,
+and the trace shows `switch user: anna.berg → admin refused (switching is off)`. The admin gets the same: in
+production nobody switches users, so no link or page can change who is signed in, and no answer tells the
+attacker that a listener was ever there.
 
 ## Why
 

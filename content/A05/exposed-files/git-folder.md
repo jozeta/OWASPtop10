@@ -27,7 +27,7 @@ guide-5-why: The handbook's own admin page, linked from its front page.
 guide-6-why: The editor name, from the same config.php.
 guide-7-why: The password from the 2019 commit. It still works: Handbook admin, "Signed in as handbook", and HR's draft salary review at the top of the drafts.
 guide-8-why: The naive fix blocks .git in Apache. The same wordlist: .git is gone, but handbook-backup.tar.gz answers 200.
-guide-9-why: The folder that was listed a moment ago: the intranet's "Page not found".
+guide-9-why: The folder that was listed a moment ago: the handbook's own "Page not found". Apache refuses .git now.
 guide-10-why: The deploy script's backup of the checkout, unpacked. It is the whole folder, .git included.
 guide-11-why: The same history, from the backup: the 2019 commit with the password.
 guide-12-why: Handbook admin, in this mode.
@@ -120,7 +120,7 @@ ffuf -s -mc 200 -w /opt/wordlists/a05-leftovers.txt -u http://intranet:8080/v/ex
 .git/
 ```
 
-The intranet's "Page not found". The archive is the deploy script's backup of the checkout, left next to it:
+The handbook's "Page not found". The archive is the deploy script's backup of the checkout, left next to it:
 
 ```attacker-terminal
 mkdir -p ~/naive && curl -s http://intranet:8080/v/exposed-git/naive/handbook-backup.tar.gz | tar xz -C ~/naive
@@ -206,13 +206,13 @@ RedirectMatch 404 "^/v/exposed-git/naive/\.git(/.*)?$"
 ```apache
 Alias "/v/exposed-git/fixed" "/var/www/handbook/fixed/public"
 RedirectMatch 404 "^/v/exposed-git/fixed/(.*/)?\."
-RedirectMatch 404 "(?i)^/v/exposed-git/fixed/.*\.(tar\.gz|tgz|zip|bak|old|sql|swp)$"
+RedirectMatch 404 "(?i)^/v/exposed-git/fixed/.*(\.(tar\.gz|tgz|tar|gz|zip|7z|bak|old|orig|sql|swp)|~)$"
 ```
 
 - **Serve a build, not a checkout.** The deploy copies the site into `public/` and Apache's root is that
   folder: no `.git`, no `config.php`, no backups. Settings and secrets stay outside the web root.
 - **Refuse dotfiles and archives anyway.** A second lock for the next mistake: `.git`, `.env`, `.htpasswd`
-  and every backup or dump answer 404, in any letter case.
+  and every backup, editor leftover (`~`, `.orig`) or dump answer 404, in any letter case.
 - **Rotate a secret that was ever committed.** The fix that matters most here is not in Apache: the
   editor's password was changed when it moved out of the repository, so the history holds nothing that
   works. Rewriting history does not help once anyone has a copy.

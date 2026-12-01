@@ -1,12 +1,12 @@
 #!/bin/sh
 # The staff handbook's git history (A05 exposed-git), made at image build in a discarded stage of
 # targets/intranet/Dockerfile. Three commits by Henrik Dahl with fixed dates and file modes, so the object ids,
-# and the backup archive's bytes, are the same on every build. The first commit has the editor's password in
+# and the files make-archive.sh packs, are the same on every build. The first commit has the editor's password in
 # config.php; the third moves it out of the repository (the server keeps its hash) and never changes it.
 #
 # Usage: make-repo.sh <the site's folder> <out folder>. Writes <out>/vulnerable (the checkout with .git),
-# <out>/naive (the same, plus handbook-backup.tar.gz of the checkout, .git included) and <out>/fixed (the
-# checkout without .git, the site built into public/).
+# <out>/naive (the same; make-archive.sh adds its backup archive in a later stage) and <out>/fixed (the checkout
+# without .git, the site built into public/).
 set -eu
 umask 022
 
@@ -35,6 +35,7 @@ mkdir -p "$repo/admin"
 # 1. The site, without the travel page, and the editor's password in config.php.
 OLD_SECRET='Midnattsol-Handbook-19' # secret-scan:allow (the lesson's demo password, in the history on purpose)
 cp "$site/lib.php" "$repo/lib.php"
+cp "$site/not-found.php" "$repo/not-found.php"
 cp "$site/admin/index.php" "$repo/admin/index.php"
 sed '/travel\.php/d' "$site/index.php" > "$repo/index.php"
 cat > "$repo/config.php" <<'PHP'
@@ -62,20 +63,18 @@ cp "$site/config.php" "$repo/config.php"
 commit '2021-09-20T08:47:00+02:00' 'Read the admin password from the server, not the repo'
 
 # The index holds the files' stat data (times, inode numbers): rebuild it from HEAD without any, so the archive
-# below is the same on every build. git refreshes it the first time it compares the files.
+# make-archive.sh packs is the same on every build. git refreshes it the first time it compares the files.
 rm "$repo/.git/index"
 git -C "$repo" read-tree HEAD
 
 mkdir -p "$out"
 cp -a "$repo" "$out/vulnerable"
 cp -a "$repo" "$out/naive"
-# The deploy script's backup of the checkout, .git included, left beside it.
-(cd "$work" && tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - handbook | gzip -n) > "$out/naive/handbook-backup.tar.gz"
 
 # Fixed: the files of HEAD without .git, and the site built into public/, the only folder Apache serves.
 mkdir -p "$out/fixed/public/admin"
 git -C "$repo" archive HEAD | tar -x -C "$out/fixed"
-cp "$repo/index.php" "$repo/travel.php" "$repo/lib.php" "$out/fixed/public/"
+cp "$repo/index.php" "$repo/travel.php" "$repo/lib.php" "$repo/not-found.php" "$out/fixed/public/"
 cp "$repo/admin/index.php" "$out/fixed/public/admin/index.php"
 
 rm -rf "$work"

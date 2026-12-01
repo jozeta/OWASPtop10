@@ -1,10 +1,16 @@
 # Build context: the repository root (see docker-compose.yml).
 # A05 exposed-git: the staff handbook's git history, made in a stage of its own and discarded, so the image ships
-# the three checkouts but no git. GNU tar and gzip make the backup archive the same on every build.
+# the three checkouts but no git. Nothing is installed: the stages use only what their pinned images have.
 FROM alpine/git:v2.54.1@sha256:27279f417b0d0f6267fe22468fb12ecc2dd84783e6b44a6642d1c31f61e174b7 AS handbook
-RUN apk add --no-cache tar gzip
 COPY targets/intranet/src/variants/exposed-git /src
 RUN sh /src/make-repo.sh /src/handbook /out
+
+# Naive's backup archive of the checkout, with the php image's GNU tar and gzip (busybox's cannot make it the same
+# on every build).
+FROM php:8.3-apache@sha256:28e8ffe3a7265b554113c252d42f1367edcc7f2d4d925f87c31b8529e1e58fcd AS archive
+COPY --from=handbook /out/naive /out/naive
+COPY targets/intranet/src/variants/exposed-git/make-archive.sh /make-archive.sh
+RUN sh /make-archive.sh /out/naive /out/handbook-backup.tar.gz
 
 FROM php:8.3-apache@sha256:28e8ffe3a7265b554113c252d42f1367edcc7f2d4d925f87c31b8529e1e58fcd
 # Listen on 8080 (no privileged port), and serve the same on the default virtual host.
@@ -32,6 +38,7 @@ COPY targets/intranet/data /var/www/data
 # The handbook's three copies (A05 exposed-git), served only through the Alias in each mode's .conf.
 COPY --from=handbook /out/vulnerable /var/www/handbook/vulnerable
 COPY --from=handbook /out/naive /var/www/handbook/naive
+COPY --from=archive /out/handbook-backup.tar.gz /var/www/handbook/naive/handbook-backup.tar.gz
 COPY --from=handbook /out/fixed /var/www/handbook/fixed
 # A05 xxe-file-read: the payment run's file transfer settings, next to Finance's app (outside the web root), read-only
 # and owned by root. Written here, before USER, because www-data could not; the value is the plan's fake one.

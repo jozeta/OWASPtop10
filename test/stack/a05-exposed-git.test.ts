@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { request } from "node:http";
 import { promisify } from "node:util";
 import { ORIGINS, a05Base, closeTraceCursors, compose, demoFence, demoFences, getPage, inAttacker, postForm, resetA05Intranet, traceCursor } from "./helpers.ts";
@@ -66,9 +67,18 @@ function refused(r: PageResult, what: string): void {
   assert.doesNotMatch(r.text, /Salary review/, what);
   assert.equal(r.setCookies.filter((c) => c.startsWith("HANDBOOK=")).length, 0, `${what}: no session`);
 }
-/** The intranet's own 404 page, not a file of the checkout. */
-function notFound(r: { status: number; text: string }, what: string): void {
+/**
+ * A 404 with nothing of the repository and nobody signed in. Unless `bare` (Apache's own answer, as for an encoded
+ * slash), it is the handbook's own "Page not found", with nobody signed in: the Victim pane is the attacker's
+ * browser, not a staff member's.
+ */
+function notFound(r: { status: number; text: string }, what: string, bare = false): void {
   assert.equal(r.status, 404, what);
+  assert.doesNotMatch(r.text, /Signed in as/, `${what}: nobody signed in`);
+  if (!bare) {
+    assert.match(r.text, /<h1>Page not found<\/h1>/, `${what}: the handbook's 404 page`);
+    assert.match(r.text, /<script src="\/static\/frame\.js" defer><\/script>/, `${what}: frame.js`);
+  }
   assert.doesNotMatch(r.text, /ref: refs\/heads\/main|repositoryformatversion|Index of|admin_password/, `${what}: nothing of the repository`);
   assert.ok(!r.text.startsWith(GZIP), `${what}: no archive`);
 }
@@ -98,15 +108,22 @@ test("the lesson's fences are the brief's", async () => {
 
 test("the repository's head commit id is the same on two builds, and the deployed one is that commit", async () => {
   const run = promisify(execFile);
-  // The Dockerfile's own handbook stage (alpine/git with GNU tar and gzip), from the build cache.
-  const { stdout: image } = await run("docker", ["build", "-q", "--target", "handbook", "-f", "targets/intranet/Dockerfile", "."], { cwd: ROOT, timeout: 300_000 });
-  const script = "set -e; for o in /a /b; do sh /src/make-repo.sh /src/handbook $o; git -C $o/vulnerable rev-parse HEAD; sha256sum $o/naive/handbook-backup.tar.gz | cut -d' ' -f1; done";
-  const { stdout } = await run("docker", ["run", "--rm", "--network", "none", "--entrypoint", "sh", image.trim(), "-c", script], { timeout: 120_000 });
-  const [headA, tarA, headB, tarB] = stdout.trim().split("\n");
+  const stage = async (target: string) =>
+    (await run("docker", ["build", "-q", "--target", target, "-f", "targets/intranet/Dockerfile", "."], { cwd: ROOT, timeout: 300_000 })).stdout.trim();
+  const inStage = async (image: string, script: string) =>
+    (await run("docker", ["run", "--rm", "--network", "none", "--entrypoint", "sh", image, "-c", `set -e; ${script}`], { timeout: 120_000 })).stdout.trim().split("\n");
+  // The Dockerfile's handbook stage (alpine/git): two runs give the same commit, and the same files and modes in Naive's checkout.
+  const tree = "(cd $o/naive && find . | sort | xargs stat -c '%a %n' && find . -type f | sort | xargs sha256sum) | sha256sum | cut -d' ' -f1";
+  const [headA, treeA, headB, treeB] = await inStage(await stage("handbook"), `for o in /a /b; do sh /src/make-repo.sh /src/handbook $o; git -C $o/vulnerable rev-parse HEAD; ${tree}; done`);
   assert.match(headA ?? "", /^[0-9a-f]{40}$/);
   assert.equal(headB, headA, "the same commit id on two builds");
+  assert.equal(treeB, treeA, "the same checkout, byte for byte and mode for mode, on two builds");
+  // The archive stage (the pinned php image's GNU tar and gzip, no network): two runs give the same bytes, and those are the bytes Naive serves.
+  const [tarA, tarB] = await inStage(await stage("archive"), "for o in /a /b; do sh /make-archive.sh /out/naive $o.tar.gz; sha256sum $o.tar.gz | cut -d' ' -f1; done");
   assert.match(tarA ?? "", /^[0-9a-f]{64}$/);
   assert.equal(tarB, tarA, "the same archive bytes on two builds");
+  const served = await fetch(`${base("naive")}handbook-backup.tar.gz`);
+  assert.equal(createHash("sha256").update(Buffer.from(await served.arrayBuffer())).digest("hex"), tarA, "the intranet serves that archive");
   const deployed = await getPage(`${base("vulnerable")}.git/refs/heads/main`);
   assert.equal(deployed.status, 200);
   assert.equal(deployed.text.trim(), headA, "the intranet serves that commit");
@@ -144,7 +161,7 @@ test("vulnerable: ffuf lists .git/HEAD and .git/config; .git/ is an Index of; gi
 
 test("naive: every spelling of .git answers 404 with no body from the repo; ffuf finds only handbook-backup.tar.gz; the archive's history has the password; it opens Handbook admin", async () => {
   const b = "/v/exposed-git/naive";
-  for (const p of ["/.git/HEAD", "/.git/", "/.git", "/%2egit/HEAD", "//.git/HEAD", "/.git%2FHEAD", "/./.git/HEAD", "/.git/config", "/admin/../.git/HEAD"]) notFound(await rawGet(b + p), `naive${p}`);
+  for (const p of ["/.git/HEAD", "/.git/", "/.git", "/%2egit/HEAD", "//.git/HEAD", "/.git%2FHEAD", "/./.git/HEAD", "/.git/config", "/admin/../.git/HEAD"]) notFound(await rawGet(b + p), `naive${p}`, p.includes("%2F"));
   // The intranet's own 404 page (ErrorDocument), with its look.
   const page404 = await rawGet(`${b}/.git/`);
   assert.match(page404.text, /<h1>Page not found<\/h1>/);
@@ -162,8 +179,9 @@ test("naive: every spelling of .git answers 404 with no body from the repo; ffuf
 test("fixed: ffuf finds nothing; .git/HEAD, .env, config.php and the archive (any case) are 404; the old password is refused; index.php is 200; the changed password opens Handbook admin", async () => {
   assert.deepEqual(await ffufHits("fixed"), []);
   const b = "/v/exposed-git/fixed";
-  for (const p of ["/.git/HEAD", "/.git/", "/%2egit/HEAD", "//.git/HEAD", "/.git%2FHEAD", "/./.git/HEAD", "/.env", "/config.php", "/lib.php/../config.php", "/handbook-backup.tar.gz", "/HANDBOOK-BACKUP.TAR.GZ", "/backup.zip", "/admin/.htpasswd", "/public/index.php"]) {
-    notFound(await rawGet(b + p), `fixed${p}`);
+  for (const p of ["/.git/HEAD", "/.git/", "/%2egit/HEAD", "//.git/HEAD", "/.git%2FHEAD", "/./.git/HEAD", "/.env", "/config.php", "/lib.php/../config.php", "/handbook-backup.tar.gz", "/HANDBOOK-BACKUP.TAR.GZ", "/backup.zip", "/admin/.htpasswd", "/public/index.php",
+    "/config.php~", "/index.php~", "/INDEX.PHP.ORIG", "/config.php.orig", "/handbook.tar", "/handbook.TAR", "/site.gz", "/handbook.7z", "/Handbook.7Z"]) {
+    notFound(await rawGet(b + p), `fixed${p}`, p.includes("%2F"));
   }
   const index = await getPage(`${base("fixed")}index.php`);
   assert.equal(index.status, 200);
@@ -186,7 +204,10 @@ test("each mode's conf patterns match only its own base", async () => {
   notFound(await rawGet("/v/exposed-git/fixed/handbook-backup.tar.gz"), "fixed archive");
   notFound(await rawGet("/v/exposed-git/vulnerable/handbook-backup.tar.gz"), "vulnerable has no archive");
   // A neighbouring prefix is no mode's base.
-  notFound(await rawGet("/v/exposed-git/vulnerablex/.git/HEAD"), "vulnerablex");
+  // (the intranet router's own 404: no mode serves that path)
+  const neighbour = await rawGet("/v/exposed-git/vulnerablex/.git/HEAD");
+  assert.equal(neighbour.status, 404, "vulnerablex");
+  assert.doesNotMatch(neighbour.text, /ref: refs\/heads\/main/, "vulnerablex");
   // Only the old password opens Vulnerable and Naive; only the new one opens Fixed.
   refused(await signIn("vulnerable", "handbook", NEW_SECRET), "vulnerable: the new password");
   refused(await signIn("naive", "handbook", NEW_SECRET), "naive: the new password");

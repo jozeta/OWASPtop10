@@ -790,9 +790,10 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   `Options +Indexes`, so `.git` is listed and downloadable; Naive refuses only `.git` (`RedirectMatch 404`) and
 #   serves the deploy script's backup archive beside it (handbook-backup.tar.gz, `.git` included). Both start with
 #   "# VULNERABLE ON PURPOSE: A05 exposed-git" (Semgrep reports nothing on .conf, so no nosemgrep). fixed.conf
-#   serves only the built `public/` folder and answers 404 for every dotfile and archive. Each mode's ErrorDocument
-#   404 is the intranet's own page. The history (make-repo.sh, in a discarded alpine/git stage; the image ships no
-#   git) has the editor's demo password `Midnattsol-Handbook-19` in its first commit on purpose (the script's line
+#   serves only the built `public/` folder and answers 404 for every dotfile, archive and editor leftover (`~`,
+#   `.orig`). Each mode's ErrorDocument 404 is the handbook's own not-found.php (nobody signed in). The history
+#   (make-repo.sh, in a discarded alpine/git stage; the backup archive in a stage FROM the pinned php image,
+#   make-archive.sh; nothing installed, the image ships no git) has the editor's demo password `Midnattsol-Handbook-19` in its first commit on purpose (the script's line
 #   carries secret-scan:allow); it still opens Handbook admin on Vulnerable and Naive, and Fixed's was changed
 #   (`Kvällssol-Handbok-22`). data/handbook-editors.php holds their bcrypt hashes with the bcrypt-hash rule's
 #   nosemgrep and secret-scan:allow, as staff-accounts.php does. The handbook's pages (handbook/: index.php,

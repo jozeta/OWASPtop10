@@ -21,7 +21,7 @@ test("no other variant folder holds a .conf", () => {
   assert.deepEqual(holders, ["exposed-git/fixed.conf", "exposed-git/naive.conf", "exposed-git/vulnerable.conf"]);
 });
 
-test("each exposed-git mode's conf names only its own base and folder, and sends its 404s to the intranet's page", () => {
+test("each exposed-git mode's conf names only its own base and folder, and sends its 404s to the handbook's own page", () => {
   for (const mode of ["vulnerable", "naive", "fixed"]) {
     const conf = read(`exposed-git/${mode}.conf`);
     const bases = [...conf.matchAll(/\/v\/exposed-git\/(\w+)/g)].map((m) => m[1]);
@@ -29,7 +29,7 @@ test("each exposed-git mode's conf names only its own base and folder, and sends
     assert.deepEqual([...new Set(bases)], [mode], `${mode}.conf names only /v/exposed-git/${mode}`);
     const folders = [...conf.matchAll(/\/var\/www\/handbook\/(\w+)/g)].map((m) => m[1]);
     assert.deepEqual([...new Set(folders)], [mode], `${mode}.conf serves only its own copy`);
-    assert.match(conf, new RegExp(`<Location "/v/exposed-git/${mode}/">\\n {4}ErrorDocument 404 /index\\.php\\n</Location>`), mode);
+    assert.match(conf, new RegExp(`<Location "/v/exposed-git/${mode}/">\\n {4}ErrorDocument 404 /v/exposed-git/${mode}/not-found\\.php\\n</Location>`), mode);
     assert.equal(conf.startsWith("# VULNERABLE ON PURPOSE: A05 exposed-git\n"), mode !== "fixed", `${mode}: the marker`);
   }
 });

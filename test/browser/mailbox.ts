@@ -94,8 +94,13 @@ export async function openMailboxInVictim(page: Page, size: { width: number; hei
   });
   expect(seen, "the newest reset link is visible without scrolling").toEqual({ list: 0, inFrame: true, inList: true });
 
-  // A second Open in Victim, now signed in: straight to the inbox.
+  // A second Open in Victim, still signed in: the sign-in form again (C3), so the next step can type the
+  // password on a second run without a Reset; signing in again lands on the inbox.
   await page.locator("button[data-test-mail]").click();
+  await expect(frame.locator("h1")).toHaveText("Sign in to your mailbox");
+  await expect(frame.locator("input[name=address]")).toHaveValue(ADDRESS);
+  await frame.locator("input[name=secret]").fill(MAILBOXES[ADDRESS]!);
+  await frame.getByRole("button", { name: "Sign in" }).click();
   await expect(frame.locator("h1")).toHaveText("Inbox");
   await expect(bar).toHaveText(`${ORIGINS.mail}/`);
   await frame.getByRole("button", { name: "Sign out" }).click();

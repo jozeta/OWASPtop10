@@ -16,12 +16,13 @@ RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ttyd tmux netcat-traditional curl sqlmap ffuf hydra python3 iproute2 ca-certificates \
       john python3-z3 \
-      git postgresql-client awscli python3-venv \
+      git postgresql-client awscli libxml2-utils python3-venv \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home --uid 1000 --shell /bin/bash kali
 # A05: git (exposed-git: `git --no-pager log` on the dumped history), postgresql-client (verbose-errors:
-# `psql` with the leaked reporting role's URL) and awscli (public-bucket: Kali ships the AWS CLI v2, so no
-# installer is needed), from the Kali repo and unpinned like the packages above.
+# `psql` with the leaked reporting role's URL), awscli (public-bucket: Kali ships the AWS CLI v2, so no
+# installer is needed) and libxml2-utils (public-bucket: `xmllint --format -` indents the bucket's XML), from the
+# Kali repo and unpinned like the packages above.
 # git-dumper (exposed-git) is not in Kali, so it comes from PyPI, pinned by version, in a venv of its own.
 # It writes paths the server it dumps chooses (it has had advisories for that, and 1.0.9 only warns about a
 # non-empty output folder), so it is run only against the lab, into a fresh folder (the lesson's fence

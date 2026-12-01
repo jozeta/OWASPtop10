@@ -375,17 +375,18 @@ test("the presenter refuses to type text that is not a lesson's own command", as
   assert.doesNotMatch((await joinedLines()).join("\n"), /not-a-lesson/);
 });
 
-// A05: git-dumper (exposed-git), psql (verbose-errors) and the AWS CLI (public-bucket).
+// A05: git-dumper (exposed-git), psql (verbose-errors), the AWS CLI and xmllint (public-bucket).
 const ATTACKER_AWS_KEY = "DEMO-ATTACKER-ACCESS-KEY-NOT-REAL"; // secret-scan:allow (the attacker's own fake account)
 
-test("the attacker has git, git-dumper, psql and aws", async () => {
+test("the attacker has git, git-dumper, psql, aws and xmllint", async () => {
   // git-dumper 1.0.9 has no --version flag; --help exits 0 and names the tool.
-  const r = await inAttacker(["git --version", "git-dumper --help | head -1", "psql --version", "aws --version"], 30_000);
+  const r = await inAttacker(["git --version", "git-dumper --help | head -1", "psql --version", "aws --version", "xmllint --version 2>&1 | head -1"], 30_000);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /^git version \d/m);
   assert.match(r.stdout, /^usage: git-dumper /m);
   assert.match(r.stdout, /^psql \(PostgreSQL\) \d/m);
   assert.match(r.stdout, /^aws-cli\/2\./m, "the AWS CLI v2");
+  assert.match(r.stdout, /^xmllint: using libxml version \d/m, "xmllint (public-bucket indents the bucket's XML)");
 });
 
 test("aws reads the attacker's own profile from /opt/aws", async () => {

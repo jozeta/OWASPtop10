@@ -72,26 +72,30 @@ function isCdnAnswer(r: Answer, what: string): void {
   assert.equal(r.headers["via"], "1.1 cdn.nordvik-cloud.example", what);
   const csp = String(r.headers["content-security-policy"] ?? "");
   assert.match(csp, /(^|; )default-src 'none'(;|$)/, `${what}: ${csp}`);
-  // An object (the SVG label) is sandboxed too; an XML answer is not, so the browser's XML viewer can draw it.
-  if (r.type.startsWith("application/xml")) assert.doesNotMatch(csp, /sandbox|script-src/, `${what}: ${csp}`);
-  else assert.match(csp, /(^|; )sandbox(;|$)/, `${what}: ${csp}`);
+  assert.match(csp, /(^|; )sandbox(;|$)/, `${what}: ${csp}`);
+  assert.doesNotMatch(csp, /unsafe-inline|script-src/, `${what}: ${csp}`);
   assert.equal(r.headers["x-content-type-options"], "nosniff", what);
   assert.equal(r.headers["set-cookie"], undefined, `${what}: no cookie`);
   assert.doesNotMatch(r.text, /frame\.js/, `${what}: the bucket's answers carry no frame.js`);
 }
 
-/** The lesson's own aws fence for a mode, run in the attacker box with the 10 s bound (R23). */
-async function lessonAws(mode: Mode): Promise<{ exit: number; out: string }> {
-  const fence = await demoFence(LESSON, "attacker-terminal", bucket(mode));
+/** A lesson's own terminal fence, picked by its content, run in the attacker box with the 10 s bound (R23). */
+async function lessonFence(match: string): Promise<{ exit: number; out: string }> {
+  const fence = await demoFence(LESSON, "attacker-terminal", match);
   const r = await inAttacker([`${fence} 2>&1; echo "EXIT=$?"`], 10_000);
   const m = /EXIT=(\d+)\s*$/.exec(r.stdout);
   assert.ok(m, `no exit code from: ${fence}\n${r.stdout}${r.stderr}`);
   return { exit: Number(m[1]), out: r.stdout.slice(0, m.index) };
 }
+const lessonAws = (mode: Mode) => lessonFence(`s3://${bucket(mode)}`);
+const lessonCurl = (mode: Mode) => lessonFence(`/v/${ID}/${mode}/assets/`);
+const SHOP_NORDVIK = "http://10.68.0.11:3000";
 
-test("the lesson's fences are the brief's: assets/ and the label in each part, the aws listing on Naive and Fixed", async () => {
-  assert.deepEqual(await demoFences(LESSON, "victim-link"), ["assets/", `assets/${LABEL}`, "assets/", `assets/${LABEL}`, "assets/", `assets/${LABEL}`]);
-  assert.deepEqual(await demoFences(LESSON, "attacker-terminal"), [`aws s3 ls s3://${bucket("naive")} --recursive`, `aws s3 ls s3://${bucket("fixed")} --recursive`]);
+test("the lesson's fences: the listing with curl and xmllint in each part, the aws listing on Naive and Fixed, the label in the pane", async () => {
+  assert.deepEqual(await demoFences(LESSON, "victim-link"), [`assets/${LABEL}`, `assets/${LABEL}`, `assets/${LABEL}`]);
+  const curl = (mode: Mode) => `curl -s ${SHOP_NORDVIK}/v/${ID}/${mode}/assets/ | xmllint --format -`;
+  const aws = (mode: Mode) => `aws s3 ls s3://${bucket(mode)} --recursive`;
+  assert.deepEqual(await demoFences(LESSON, "attacker-terminal"), [curl("vulnerable"), curl("naive"), aws("naive"), curl("fixed"), aws("fixed")]);
   assert.deepEqual(await demoFences(LESSON, "victim"), []);
 });
 
@@ -99,6 +103,11 @@ test("vulnerable: assets/ is a ListBucketResult naming the three labels; order-1
   const list = await get("vulnerable", "assets/");
   isListing(list, "vulnerable", "assets/");
   isCdnAnswer(list, "assets/");
+  // The lesson's terminal fence: the same listing, indented by xmllint, one key per line.
+  const shown = await lessonCurl("vulnerable");
+  assert.equal(shown.exit, 0, shown.out);
+  assert.match(shown.out, /^<ListBucketResult xmlns="http:\/\/s3\.amazonaws\.com\/doc\/2006-03-01\/">$/m, shown.out);
+  for (const n of [1042, 1043, 1044]) assert.match(shown.out, new RegExp(`^ +<Key>labels/2021-11-30/order-${n}\\.svg</Key>$`, "m"), shown.out);
   assert.deepEqual(keys(list.text).sort(), [
     "labels/2021-11-30/order-1042.svg",
     "labels/2021-11-30/order-1043.svg",
@@ -117,6 +126,10 @@ test("naive: assets/ is AccessDenied naming the bucket; the lesson's aws fence l
   const list = await get("naive", "assets/");
   isDenied(list, "assets/", `/${bucket("naive")}/`);
   isCdnAnswer(list, "assets/");
+  const shown = await lessonCurl("naive");
+  assert.equal(shown.exit, 0, shown.out);
+  assert.match(shown.out, /^ +<Code>AccessDenied<\/Code>$/m, shown.out);
+  assert.match(shown.out, new RegExp(`^ +<Resource>/${bucket("naive")}/</Resource>$`, "m"), shown.out);
   const ls = await lessonAws("naive");
   assert.equal(ls.exit, 0, ls.out);
   for (const n of [1042, 1043, 1044]) assert.match(ls.out, new RegExp(`^2021-11-30 \\d\\d:\\d\\d:\\d\\d +\\d+ labels/2021-11-30/order-${n}\\.svg$`, "m"), ls.out);
@@ -125,6 +138,9 @@ test("naive: assets/ is AccessDenied naming the bucket; the lesson's aws fence l
 
 test("fixed: assets/, the label and aws s3 ls are AccessDenied; products/wool-blanket.svg loads as image/svg+xml", async () => {
   isDenied(await get("fixed", "assets/"), "assets/", `/${bucket("fixed")}/`);
+  const shown = await lessonCurl("fixed");
+  assert.match(shown.out, /^ +<Code>AccessDenied<\/Code>$/m, shown.out);
+  assert.doesNotMatch(shown.out, /ListBucketResult|order-104/);
   isDenied(await get("fixed", `assets/${LABEL}`), "the label");
   const ls = await lessonAws("fixed");
   assert.notEqual(ls.exit, 0, ls.out);
@@ -198,4 +214,11 @@ test("the trace shows the CDN's listing, the refusal and the label", async () =>
     const denied = await cur.next((e) => e["mode"] === mode && e["kind"] === "fetch");
     assert.equal(denied["detail"], `cdn: GET /${bucket(mode)}/ → 403 AccessDenied`);
   }
+
+  // A product picture's 200 is not traced (each page shows three); a label's refusal is.
+  const fix = await traceCursor(ID, "shop", "fixed");
+  await get("fixed", "assets/products/wool-blanket.svg");
+  await get("fixed", `assets/${LABEL}`);
+  const first = await fix.next((e) => e["mode"] === "fixed" && e["kind"] === "fetch");
+  assert.equal(first["detail"], `cdn: GET /${bucket("fixed")}/${LABEL} → 403 AccessDenied`);
 });

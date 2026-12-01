@@ -20,15 +20,8 @@ export const plainKey = (key: string): boolean => KEY.test(key) && !key.includes
 
 const TIMEOUT_MS = 3000;
 const MAX_BODY = 1024 * 1024;
-/**
- * The bucket's answers are files, not pages: nothing in them runs, and only the presenter may frame them. An
- * object (an SVG label) is also sandboxed. An XML answer (a listing, an error) is not: the browser's own XML viewer,
- * which draws it as a readable tree in a top-level tab, does not run in a sandboxed document and needs inline
- * styles; `default-src 'none'` still keeps any script in it from running.
- */
-export const CDN_CSP = `default-src 'none'; style-src 'unsafe-inline'; frame-ancestors ${presenterOrigin}`;
-export const CDN_OBJECT_CSP = `default-src 'none'; sandbox; frame-ancestors ${presenterOrigin}`;
-const isXml = (type: string): boolean => /^application\/xml\s*(;|$)/i.test(type);
+/** The bucket's answers are files, not pages: nothing in them runs (sandboxed), and only the presenter may frame them. */
+export const CDN_CSP = `default-src 'none'; sandbox; frame-ancestors ${presenterOrigin}`;
 const PASSED = ["content-type", "etag", "last-modified"] as const;
 
 const bucketOf = (deps: ShopDeps): string => `nordvik-shop-assets-${deps.mode}`;
@@ -45,8 +38,8 @@ function storageUrl(): string | undefined {
   }
 }
 
-function cdnHeaders(res: Response, type: string): void {
-  res.setHeader("Content-Security-Policy", isXml(type) ? CDN_CSP : CDN_OBJECT_CSP);
+function cdnHeaders(res: Response): void {
+  res.setHeader("Content-Security-Policy", CDN_CSP);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("x-cache", "Miss from cdn");
   res.setHeader("via", "1.1 cdn.nordvik-cloud.example");
@@ -54,7 +47,7 @@ function cdnHeaders(res: Response, type: string): void {
 
 /** The CDN's own error document (S3's element names, so a client reads it like the bucket's). */
 function cdnError(res: Response, status: number, code: string, message: string): void {
-  cdnHeaders(res, "application/xml");
+  cdnHeaders(res);
   const requestId = randomBytes(8).toString("hex").toUpperCase();
   res.status(status).type("application/xml").send(`<?xml version="1.0" encoding="UTF-8"?>\n<Error><Code>${code}</Code><Message>${message}</Message><RequestId>${requestId}</RequestId></Error>`);
 }
@@ -119,8 +112,11 @@ async function serveAsset(deps: ShopDeps, key: string, res: Response): Promise<v
     return;
   }
   const type = upstream.headers.get("content-type") ?? "";
-  deps.trace({ variant: deps.variant, mode: deps.mode, kind: "fetch", detail: `cdn: GET ${path} → ${summary(upstream.status, type, body)}` });
-  cdnHeaders(res, type);
+  // A product picture that loads is the shop working (three on every page): only the rest is traced.
+  if (!(upstream.status === 200 && key.startsWith("products/"))) {
+    deps.trace({ variant: deps.variant, mode: deps.mode, kind: "fetch", detail: `cdn: GET ${path} → ${summary(upstream.status, type, body)}` });
+  }
+  cdnHeaders(res);
   for (const h of PASSED) {
     const v = upstream.headers.get(h);
     if (v !== null) res.setHeader(h, v);

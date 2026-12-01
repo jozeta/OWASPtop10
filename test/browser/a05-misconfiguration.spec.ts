@@ -74,16 +74,15 @@ const XXE_NOTE = (text: RegExp): Shows => ({ selector: ".invoice-note", text });
 const XXE_SFTP = XXE_NOTE(/password = DEMO-BANKGIROT-SFTP-NOT-REAL/);
 const XXE_EXPANDED = /invoice import: DOCTYPE with external entity → expanded/;
 
-// public-bucket: the Victim pane is the attacker's own browser on the shop's products page. Vulnerable's assets/ is
-// the bucket's own listing and the label is Erik's (an SVG document: shown, not downloaded); Naive's assets/ is
-// AccessDenied naming the bucket, the attacker's own AWS account lists it, and the label opens; Fixed refuses all
-// three. The bucket's XML and SVG answers carry no frame.js (the plan's Global Constraints): `plain` steps.
+// public-bucket: the Victim pane is the attacker's own browser on the shop's products page, and the listing is read in
+// the terminal (curl | xmllint: a browser frame shows XML as run-together text). Vulnerable's listing names the labels
+// and the label in the pane is Erik's (an SVG document: shown, not downloaded); Naive's listing is AccessDenied naming
+// the bucket, the attacker's own AWS account lists it, and the label opens; Fixed refuses all three.
 const BUCKET = "A05/cloud-storage/public-bucket.md";
-const BK_AWS = (mode: string) => demoFence(BUCKET, "attacker-terminal", `nordvik-shop-assets-${mode}`);
+const BK_AWS = (mode: string) => demoFence(BUCKET, "attacker-terminal", `s3://nordvik-shop-assets-${mode}`);
+const BK_CURL = (mode: string) => demoFence(BUCKET, "attacker-terminal", `/v/public-bucket/${mode}/assets/`);
 const bkOpen = (n: number, text: RegExp): Step => ({ openLink: n, plain: true, shows: { selector: ":root", text } });
-const BK_LISTING = /nordvik-shop-assets-vulnerable[\s\S]*labels\/2021-11-30\/order-1042\.svg/;
-const BK_DENIED = (mode: string) => new RegExp(`AccessDenied[\\s\\S]*/nordvik-shop-assets-${mode}/`);
-// The label is the frame's document itself: an svg root element, with Erik's name and address in it.
+const BK_DENIED = (mode: string) => new RegExp(`<Code>AccessDenied</Code>[\\s\\S]*<Resource>/nordvik-shop-assets-${mode}/</Resource>`);
 const BK_LABEL: Shows = { selector: "svg:root", text: /Erik Lund[\s\S]*Kungsgatan 12[\s\S]*753 21 Uppsala/ };
 const BK_ROOT_DENIED: Shows = { selector: ":root", text: /AccessDenied/ };
 
@@ -243,7 +242,8 @@ const CASES: TerminalCase[] = [
     variant: "public-bucket",
     target: "shop",
     mode: "vulnerable",
-    steps: [bkOpen(0, BK_LISTING), bkOpen(1, /Erik Lund/)],
+    attacker: { run: [await BK_CURL("vulnerable")], prints: /^ +<Key>labels\/2021-11-30\/order-1042\.svg<\/Key>$/m },
+    steps: [bkOpen(0, /Erik Lund/)],
     landing: BK_LABEL,
     trace: [/cdn: GET \/nordvik-shop-assets-vulnerable\/ → 200 ListBucketResult \(6 keys\)/, /cdn: GET \/nordvik-shop-assets-vulnerable\/labels\/2021-11-30\/order-1042\.svg → 200 image\/svg\+xml/],
   },
@@ -251,7 +251,8 @@ const CASES: TerminalCase[] = [
     variant: "public-bucket",
     target: "shop",
     mode: "naive",
-    steps: [bkOpen(2, BK_DENIED("naive")), bkOpen(3, /Erik Lund/)],
+    attacker: { run: [await BK_CURL("naive")], prints: BK_DENIED("naive") },
+    steps: [bkOpen(1, /Erik Lund/)],
     landing: BK_LABEL,
     trace: [/cdn: GET \/nordvik-shop-assets-naive\/ → 403 AccessDenied/],
     afterwards: { run: [await BK_AWS("naive")], prints: /labels\/2021-11-30\/order-1042\.svg[\s\S]*order-1043\.svg[\s\S]*order-1044\.svg/ },
@@ -260,7 +261,8 @@ const CASES: TerminalCase[] = [
     variant: "public-bucket",
     target: "shop",
     mode: "fixed",
-    steps: [bkOpen(4, BK_DENIED("fixed")), bkOpen(5, /AccessDenied/)],
+    attacker: { run: [await BK_CURL("fixed")], prints: BK_DENIED("fixed") },
+    steps: [bkOpen(2, /AccessDenied/)],
     landing: BK_ROOT_DENIED,
     absent: ["svg"],
     trace: [/cdn: GET \/nordvik-shop-assets-fixed\/ → 403 AccessDenied/],
@@ -314,6 +316,12 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const la
       await useLayout(page, layout.projector);
       // The Callbacks page lists the mode's last 20 callbacks: start from an empty log so it fits the pane.
       if (c.collector) await clearCollector();
+      if (c.attacker) {
+        // The lesson's terminal fence that comes before the Victim steps, with the same 10 s bound.
+        const r = await inAttacker(c.attacker.run, 10_000);
+        expect(r.code, r.stderr).toBe(0);
+        expect(r.stdout).toMatch(c.attacker.prints);
+      }
       await play(page, c);
       if (c.afterwards) {
         // The lesson's terminal fence for the same mode, with the 10 s bound every A05 terminal fence has (R23).

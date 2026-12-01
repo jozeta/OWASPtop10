@@ -319,8 +319,8 @@ test("cdn: assets/ is the bucket's listing, unsigned, with no query and no cooki
     assert.equal(r.headers["x-cache"], "Miss from cdn");
     assert.equal(r.headers["via"], "1.1 cdn.nordvik-cloud.example");
     assert.equal(r.headers["x-content-type-options"], "nosniff");
-    // An XML answer is not sandboxed (the browser's XML viewer needs it), but runs nothing: default-src 'none'.
-    assert.match(String(r.headers["content-security-policy"]), /^default-src 'none'; style-src 'unsafe-inline'; frame-ancestors http:\/\/127\.0\.0\.1:8080$/);
+    // Every answer of the CDN, an XML listing included, is sandboxed and runs nothing.
+    assert.match(String(r.headers["content-security-policy"]), /^default-src 'none'; sandbox; frame-ancestors http:\/\/127\.0\.0\.1:8080$/);
     assert.equal(s.seen.length, 1);
     assert.equal(s.seen[0]!.url, "/nordvik-shop-assets-vulnerable/");
     for (const h of ["cookie", "authorization", "x-amz-date"]) assert.equal(s.seen[0]!.headers[h], undefined, h);
@@ -399,6 +399,9 @@ test("cdn: the products page shows an image for the products the map names, and 
   try {
     const r = await rawGet(s.port, `${s.path}/products`);
     assert.equal(r.status, 200);
+    // Loading the pictures puts nothing in the trace: a product's 200 is not traced.
+    for (const src of [...r.text.matchAll(/<img class="card-img" src="([^"]+)"/g)].map((m) => m[1]!)) assert.equal((await rawGet(s.port, src)).status, 200);
+    assert.deepEqual(s.events, []);
     const imgs = [...r.text.matchAll(/<img class="card-img" src="([^"]+)" alt="" width="\d+" height="\d+">/g)].map((m) => m[1]);
     assert.deepEqual(imgs, [`${s.path}/assets/products/birch-cutting-board.svg`, `${s.path}/assets/products/wool-blanket.svg`, `${s.path}/assets/products/lingonberry-jam.svg`]);
     assert.match(r.text, /<article class="card"><h2 title="Dala horse, red">/, "no image for the horse");

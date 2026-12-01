@@ -376,8 +376,12 @@ test("copy: <n> names the Demo's payload fence; it must be a victim step that ex
 });
 
 /** Fields a sign-in or an identity goes into: a plain value typed there is a name or a password, not a payload. */
-const SIGN_IN_FIELDS = new Set(["customer", "secret", "staff", "password", "member", "code", "nickname", "to", "email", "address", "name"]);
+const SIGN_IN_FIELDS = new Set(["customer", "secret", "staff", "password", "member", "code", "nickname", "to", "email", "address", "name", "account", "editor"]);
 const PLAIN = /^[\w.@! -]+$/;
+
+test("R19: the A05 sign-in labels (Fjordprint's Account, the handbook's Editor) count as sign-in fields", () => {
+  for (const field of ["account", "editor", "customer", "secret"]) assert.ok(SIGN_IN_FIELDS.has(field), field);
+});
 
 test("every lesson's copy fence is a payload, not a bare sign-in value, when the Demo has a payload", async () => {
   const variants = (await loadCatalog(CONTENT_DIR, VARS)).flatMap((c) => c.variants);

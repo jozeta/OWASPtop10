@@ -94,3 +94,27 @@ test("diffModes fails clearly when a mode file is missing", async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("a folder of Apache .conf mode files beside PHP diffs the .conf pair, and # lines count as comments", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "diff-"));
+  try {
+    await writeFile(join(dir, "vulnerable.conf"), "# VULNERABLE ON PURPOSE: A05 exposed-git\nAlias /v/x/vulnerable/ /var/www/h/\nOptions +Indexes\n");
+    await writeFile(join(dir, "fixed.conf"), "# Fixed: no listings.\nAlias /v/x/fixed/ /var/www/h/\nOptions -Indexes\n");
+    await writeFile(join(dir, "router.php"), "<?php\necho 'x';\n");
+    assert.equal(await modeFile(dir, "vulnerable"), "vulnerable.conf");
+    assert.equal(await modeFile(dir, "fixed"), "fixed.conf");
+    const lines = await diffModes(dir, "vulnerable", "fixed");
+    assert.deepEqual(lines, [
+      { type: "del", text: "# VULNERABLE ON PURPOSE: A05 exposed-git" },
+      { type: "del", text: "Alias /v/x/vulnerable/ /var/www/h/" },
+      { type: "del", text: "Options +Indexes" },
+      { type: "add", text: "# Fixed: no listings." },
+      { type: "add", text: "Alias /v/x/fixed/ /var/www/h/" },
+      { type: "add", text: "Options -Indexes" },
+    ]);
+    assert.equal(isCommentOnly("# VULNERABLE ON PURPOSE: A05 exposed-git"), true);
+    assert.equal(firstCodeChange(lines), 1, "the diff opens on the first directive, not the header comment");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

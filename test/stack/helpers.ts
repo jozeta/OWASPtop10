@@ -697,3 +697,39 @@ export async function storageRequest(path: string, opts: { signed?: boolean; met
   if (!/^\d{3}$/.test(status ?? "")) throw new Error(`storageRequest ${method} ${path} failed: ${r.stdout}${r.stderr}`);
   return { status: Number(status), text: rest.join("\n"), location: "", setCookies: [], contentType };
 }
+
+// --- A05 (lessons) ---
+
+/** A shop lesson mode's base URL, without a trailing slash (as `portalBase`): `http://127.0.0.1:8081/v/<id>/<mode>`. */
+export const shopBase = (id: string, mode: string): string => `${ORIGINS.shop}/v/${id}/${mode}`;
+
+/** Each A05 lesson's target, as the plan's lesson table and the lesson's front matter say. */
+export const A05_TARGETS: Readonly<Record<string, "shop" | "portal" | "intranet">> = {
+  "default-credentials": "intranet",
+  "verbose-errors": "portal",
+  "debug-switch-user": "shop",
+  "exposed-git": "intranet",
+  "xxe-file-read": "intranet",
+  "public-bucket": "shop",
+  "cors-reflect-origin": "portal",
+  clickjacking: "portal",
+};
+
+/** An A05 lesson mode's base URL on its target's published port, **with** the trailing slash: `<origin>/v/<id>/<mode>/`. */
+export function a05Base(id: string, mode: string): string {
+  const target = A05_TARGETS[id];
+  if (target === undefined) throw new Error(`a05Base: ${id} is not an A05 lesson`);
+  return `${ORIGINS[target]}/v/${id}/${mode}/`;
+}
+
+/**
+ * resetA01Portal (R22: A05 lessons read the seeded invoices and refund accounts A01 lessons change), then
+ * what the clickjacking lesson changes: no delegates, and every share request back to pending (Task 11's tables).
+ */
+export async function resetA05Portal(): Promise<void> {
+  await resetA01Portal();
+  await portalSql("BEGIN; DELETE FROM a05_delegates; UPDATE a05_share_requests SET status = 'pending'; COMMIT;");
+}
+
+/** What the intranet A05 lessons leave under /tmp: the same folders as every intranet lesson. */
+export const resetA05Intranet = clearIntranetTmp;

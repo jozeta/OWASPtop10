@@ -11,6 +11,11 @@ const USE_COOKIE_PAGES = ["cleartext-login", "ecb-prefs-cookie", "jwt-alg-none",
 const pages = new URL("../../attacker/pages/", import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, pages), "utf8");
 const lessonPages = readdirSync(pages).filter((f) => /^(csrf|phish)-.*\.html$/.test(f));
+// The A01 CSRF decoys: one forged request each (an <img> or an auto-submitted <form>) on the winter-sale page.
+const A01_DECOYS = ["csrf-einvoice.html", "csrf-einvoice-quiet.html", "csrf-refund.html", "csrf-refund-json.html", "csrf-sharing.html", "csrf-sharing-notoken.html"];
+// The A05 pages: the clickjacking prize game (Erik's pages and the attacker's build views) and the CORS refund check.
+const PRIZE_PAGES = ["csrf-prize.html", "csrf-prize-reveal.html", "csrf-prize-overview.html", "csrf-prize-overview-reveal.html"];
+const CORS_PAGES = ["csrf-cors-account.html", "csrf-cors-account-simple.html"];
 
 test("frame.js is the shop's frame.js, byte for byte", () => {
   assert.equal(read("frame.js"), readFileSync(new URL("../../targets/shop/src/public/frame.js", import.meta.url), "utf8"));
@@ -34,6 +39,8 @@ test("every page the collector serves exists", () => {
     "csrf-sharing.html",
     "csrf-sharing-notoken.html",
     "phish-portal.html",
+    ...PRIZE_PAGES,
+    ...CORS_PAGES,
   ]) {
     assert.ok(lessonPages.includes(name), name);
   }
@@ -85,7 +92,8 @@ test("every csrf and phish page targets {{portal}}, reports to the presenter and
 
 test("inside an <img> or <form> start tag, every attribute is on a line of its own", () => {
   const attr = /^ {2}[\w-]+(=("[^"\n]*"|'[^'\n]*'))?>?$/;
-  for (const name of lessonPages.filter((n) => n.startsWith("csrf-"))) {
+  assert.deepEqual(lessonPages.filter((n) => n.startsWith("csrf-")).sort(), [...A01_DECOYS, ...PRIZE_PAGES, ...CORS_PAGES].sort(), "every csrf page is listed");
+  for (const name of A01_DECOYS) {
     const tags = [...read(name).matchAll(/<(img|form)\b[^>]*>/g)].map((m) => m[0]);
     assert.equal(tags.length, 1, `${name}: one attack element`);
     const [first, ...rest] = tags[0]!.split("\n");
@@ -114,7 +122,7 @@ test("the CSRF decoys carry their exact request", () => {
   assert.match(notoken, /action="\{\{portal\}\}\/account\/sharing"/);
   assert.match(notoken, /name="username" value="anna\.berg"/);
   assert.doesNotMatch(notoken, /name="csrf"/);
-  for (const name of lessonPages.filter((n) => n.startsWith("csrf-"))) {
+  for (const name of A01_DECOYS) {
     const page = read(name);
     assert.match(page, /Nordvik Outlet: winter sale, up to 60 % off/, `${name} decoy`);
     assert.match(page, /Thanks for visiting!/, `${name} thanks`);
@@ -176,27 +184,160 @@ import json
 src = open(${JSON.stringify(new URL("../../attacker/collector.py", import.meta.url).pathname)}).read().replace('PAGES_DIR = "/opt/pages"', 'PAGES_DIR = ${JSON.stringify(new URL("../../attacker/pages", import.meta.url).pathname)}')
 ns = {"__name__": "collector_under_test"}
 exec(compile(src, "collector.py", "exec"), ns)
-print(json.dumps({"%s/%s/%s" % (k[0][0], k[0][1], k[1]): v.decode() for k, v in ns["RENDERED"].items() if k[0][0] == "csrf" or k[0][1] == "portal"}))
+print(json.dumps({"%s/%s/%s" % (k[0][0], k[0][1], k[1]): v.decode() for k, v in ns["RENDERED"].items()}))
 `;
   const r = spawnSync("python3", ["-I", "-c", code], { encoding: "utf8", env: { COLLECTOR_BIND: "127.0.0.1" } });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
 };
 
-test("a rendered page has no placeholder and no scan marker", { skip: !hasPython && "python3 missing" }, () => {
+test("no attacker page contains secret-scan, {{ after rendering, or an inline script", { skip: !hasPython && "python3 missing" }, () => {
   const all = rendered();
-  assert.ok(Object.keys(all).length >= 21, "every csrf page in every mode");
+  assert.ok(Object.keys(all).length >= 39, "every page in every mode");
+  for (const name of [...PRIZE_PAGES, ...CORS_PAGES]) {
+    const page = name.slice(0, -".html".length).replace("-", "/");
+    for (const mode of ["vulnerable", "naive", "fixed"]) assert.ok(all[`${page}/${mode}`], `${page}/${mode} is rendered`);
+  }
   for (const [key, page] of Object.entries(all)) {
     assert.doesNotMatch(page, /\{\{/, key);
     assert.doesNotMatch(page, /secret-scan/, key);
+    for (const tag of page.match(/<script\b[^>]*>/gi) ?? []) assert.match(tag, /\bsrc="\/pages\/[a-z-]+\.js"/, `${key}: ${tag}`);
+    assert.doesNotMatch(page, /<script\b[^>]*>[^<]+<\/script>/i, `${key}: a script with a body`);
+    assert.doesNotMatch(page, /\son[a-z]+=/i, `${key}: an inline event handler`);
   }
 });
 
 test("each page's attack element is on lines of its own", { skip: !hasPython && "python3 missing" }, () => {
+  const decoys = A01_DECOYS.map((f) => f.slice("csrf-".length, -".html".length));
   for (const [key, page] of Object.entries(rendered())) {
-    if (!key.startsWith("csrf/")) continue;
+    if (!decoys.some((d) => key.startsWith(`csrf/${d}/`))) continue;
     const lines = page.split("\n").filter((l) => /<img|<form/.test(l));
     assert.equal(lines.length, 1, `${key}: one line holds the attack element`);
     assert.match(lines[0]!, /^<(img|form)$/, `${key}: ${lines[0]}`);
   }
+});
+
+// ---- A05: the clickjacking prize game and the CORS refund check -------------------------------
+
+/** The collector's PAGES keys whose page gets CORS_PAGE_CSP, and every page's CSP, as the collector computes them. */
+const csps = (): Record<string, string> => {
+  const code = `
+import json
+src = open(${JSON.stringify(new URL("../../attacker/collector.py", import.meta.url).pathname)}).read().replace('PAGES_DIR = "/opt/pages"', 'PAGES_DIR = ${JSON.stringify(new URL("../../attacker/pages", import.meta.url).pathname)}')
+ns = {"__name__": "collector_under_test"}
+exec(compile(src, "collector.py", "exec"), ns)
+out = {"%s/%s" % k: ns["page_csp"](k) for k in ns["TEMPLATES"]}
+out["PAGE_CSP"] = ns["PAGE_CSP"]
+out["STATIC"] = json.dumps(ns["STATIC"])
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", code], { encoding: "utf8", env: { COLLECTOR_BIND: "127.0.0.1" } });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+};
+
+test("the CORS pages' CSP allows connect-src to the portal only, and every other page's CSP is unchanged", { skip: !hasPython && "python3 missing" }, () => {
+  const all = csps();
+  const base = all["PAGE_CSP"]!;
+  assert.equal(base, "default-src 'none'; script-src 'self'; style-src 'self' http://127.0.0.1:8082; font-src data:; img-src 'self' http://127.0.0.1:8082; form-action 'self' http://127.0.0.1:8082; frame-src 'self' http://127.0.0.1:8082; base-uri 'none'");
+  assert.doesNotMatch(base, /connect-src/, "PAGE_CSP itself has no connect-src");
+  for (const [key, csp] of Object.entries(all)) {
+    if (key === "PAGE_CSP" || key === "STATIC") continue;
+    if (key === "csrf/cors-account" || key === "csrf/cors-account-simple") assert.equal(csp, `${base}; connect-src 'self' http://127.0.0.1:8082`, key);
+    else assert.equal(csp, base, key);
+  }
+});
+
+test("the collector serves clickjack.css and cors.js as static files, with their content types", { skip: !hasPython && "python3 missing" }, () => {
+  const statics = JSON.parse(csps()["STATIC"]!) as Record<string, string>;
+  assert.equal(statics["clickjack.css"], "text/css; charset=utf-8");
+  assert.equal(statics["cors.js"], "text/javascript; charset=utf-8");
+});
+
+test("the A05 pages are registered for their variants", () => {
+  const py = readFileSync(new URL("../../attacker/collector.py", import.meta.url), "utf8");
+  for (const page of ["prize", "prize-reveal", "prize-overview", "prize-overview-reveal"]) {
+    assert.ok(py.includes(`    ("csrf", "${page}"): ("csrf-${page}.html", "clickjacking"),`), page);
+  }
+  for (const page of ["cors-account", "cors-account-simple"]) {
+    assert.ok(py.includes(`    ("csrf", "${page}"): ("csrf-${page}.html", "cors-reflect-origin"),`), page);
+  }
+});
+
+test("the prize pages: a 360×64 window over the portal's page, the bait over it, and no form", () => {
+  const frames: Record<string, string> = {
+    "csrf-prize.html": "{{portal}}/account/sharing/requests",
+    "csrf-prize-reveal.html": "{{portal}}/account/sharing/requests",
+    "csrf-prize-overview.html": "{{portal}}/overview",
+    "csrf-prize-overview-reveal.html": "{{portal}}/overview",
+  };
+  for (const name of PRIZE_PAGES) {
+    const page = read(name);
+    assert.match(page, /^<!doctype html>\n<html lang="en" data-presenter-origin="\{\{presenter\}\}">/, `${name} starts with the presenter origin`);
+    assert.match(page, /<title>Nordvik Outlet · Winter prize draw<\/title>/, `${name} title`);
+    assert.ok(page.includes('<link rel="stylesheet" href="/pages/outlet.css">'), `${name} outlet.css`);
+    assert.ok(page.includes('<link rel="stylesheet" href="/pages/clickjack.css">'), `${name} clickjack.css`);
+    assert.doesNotMatch(page, /<form\b/i, `${name} has no form`);
+    assert.doesNotMatch(page, /<img\b/i, `${name} has no image`);
+    const window = /<div class="window">\s*<iframe ([^>]*)><\/iframe>\s*<\/div>/.exec(page);
+    assert.ok(window, `${name}: the window holds the frame`);
+    const cls = name.includes("overview") ? "overview" : "requests";
+    assert.equal(window[1], `id="target" class="${cls}" src="${frames[name]}" scrolling="no" title="Prize draw"`, `${name} frame`);
+    assert.ok(page.includes('<button id="bait" type="button">Claim your prize</button>'), `${name} bait`);
+    const reveal = name.endsWith("-reveal.html");
+    assert.equal(/<body class="reveal">/.test(page), reveal, `${name}: the build view's body class`);
+    assert.equal(page.includes("Build view: the portal's frame, lined up under the prize button"), reveal, `${name}: the build view's caption`);
+    if (!reveal) assert.match(page, /<body>/, `${name}: Erik's page has a plain body`);
+  }
+});
+
+test("clickjack.css: the window is 360×64 and clips, the frame is 1280×900, invisible for Erik and half-visible in the build view", () => {
+  const css = read("clickjack.css");
+  const rule = (selector: string) => {
+    const m = new RegExp(`^${selector.replace(/[.#*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`, "m").exec(css);
+    assert.ok(m, `clickjack.css has ${selector}`);
+    return m[1]!;
+  };
+  const window = rule(".window");
+  for (const d of ["position: relative;", "width: 360px;", "height: 64px;", "overflow: hidden;"]) assert.ok(window.includes(d), `.window ${d}`);
+  const frame = rule("#target");
+  for (const d of ["position: absolute;", "width: 1280px;", "height: 900px;", "border: 0;", "opacity: 0.0001;"]) assert.ok(frame.includes(d), `#target ${d}`);
+  const bait = rule("#bait");
+  for (const d of ["position: absolute;", "width: 360px;", "height: 64px;", "pointer-events: none;"]) assert.ok(bait.includes(d), `#bait ${d}`);
+  // The offsets: negative top (and left where the button is wider than the box), pinned per page.
+  for (const cls of [".requests", ".overview"]) {
+    const r = rule(cls);
+    assert.match(r, /left: -?\d+px;/, `${cls} left`);
+    assert.match(r, /top: -\d+px;/, `${cls} top`);
+  }
+  assert.ok(rule(".reveal #target").includes("opacity: 0.5;"), "the build view shows the frame at half opacity");
+  assert.ok(rule(".reveal .window").includes("outline: 2px dashed"), "the build view outlines the frame's window");
+  assert.doesNotMatch(css, /@import|url\(/, "no outside resources");
+});
+
+test("the CORS pages: one main with the API, the mode and whether to preflight, and cors.js", () => {
+  for (const name of CORS_PAGES) {
+    const page = read(name);
+    assert.match(page, /^<!doctype html>\n<html lang="en" data-presenter-origin="\{\{presenter\}\}">/, `${name} starts with the presenter origin`);
+    assert.match(page, /<title>Nordvik Outlet · Check your refund<\/title>/, `${name} title`);
+    assert.ok(page.includes('<script src="/pages/cors.js" defer></script>'), `${name} loads cors.js`);
+    const preflight = name === "csrf-cors-account.html" ? "yes" : "no";
+    assert.ok(page.includes(`<main data-api="{{portal}}/api/account" data-mode="{{mode}}" data-preflight="${preflight}">`), `${name} main`);
+    assert.match(page, /<p id="refund" role="status"><\/p>/, `${name}: the line cors.js fills`);
+    assert.doesNotMatch(page, /<form\b|<img\b|<iframe\b/i, `${name} has no form, image or frame`);
+  }
+});
+
+test("cors.js reads the account with credentials, writes text only, and beacons the refund to its own /oob/", () => {
+  const js = read("cors.js");
+  assert.ok(js.includes('credentials: "include"'));
+  assert.ok(js.includes('"X-Requested-With": "XMLHttpRequest"'));
+  assert.ok(js.includes('main.dataset["preflight"] === "yes"'), "the header only when the page asks for a preflight");
+  assert.ok(js.includes("navigator.sendBeacon("));
+  assert.ok(js.includes('location.origin + "/oob/" + '), "the beacon goes to the collector's own origin");
+  assert.ok(js.includes('.replace(/\\s+/g, "")'), "the refund account without spaces");
+  assert.ok(js.includes("Your gift card is on its way."));
+  assert.ok(js.includes("We could not reach your Nordvik account."));
+  assert.ok(js.includes(".textContent = "));
+  assert.doesNotMatch(js, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/);
 });

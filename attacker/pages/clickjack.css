@@ -1,0 +1,25 @@
+/*
+ * The A05 prize game (clickjacking): a 360 × 64 px window over the portal's page, with the bait button on top.
+ * The bait lets clicks through (pointer-events: none), so a real click lands on the portal's Accept button in the
+ * frame beneath. The frame is 1280 × 900 px whatever the outer page's width, so its offsets do not depend on the
+ * Victim pane's size; the portal's pages fit 1280 × 900 without scrolling, so a fragment could not move them (R24).
+ */
+.stage { position: relative; width: 360px; height: 64px; margin: .6rem 0 0; }
+.window { position: relative; width: 360px; height: 64px; overflow: hidden; }
+#target { position: absolute; width: 1280px; height: 900px; border: 0; opacity: 0.0001; }
+/*
+ * The offsets put the portal's Accept button under the bait's centre (where the bot clicks). Provisional, from
+ * Task 1's spike 1 (an Accept form at the top of the portal's main column: button at x 82, y 67, 99 × 43 in a
+ * 1280-wide frame); Task 11 re-measures them on the real pages and pins them here.
+ */
+.requests { left: 48px; top: -56px; }
+.overview { left: 48px; top: -56px; }
+#bait { position: absolute; top: 0; left: 0; z-index: 2; width: 360px; height: 64px; margin: 0; border: 0; border-radius: .5rem; background: #1f7a3e; color: #fff; font: 700 1.15rem/1 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .02em; pointer-events: none; }
+.fine { margin: .5rem 0 0; color: var(--muted); font-size: .8rem; }
+/* The build view: what the attacker looks at while lining the frame up, and what the room sees. */
+.reveal #target { opacity: 0.5; }
+.reveal .window { outline: 2px dashed #b4321f; outline-offset: 0; }
+.reveal #bait { opacity: 0.55; }
+.caption { margin: .5rem 0 0; color: #b4321f; font-weight: 600; font-size: .85rem; }
+/* Projector mode at 1280 × 800: the Victim pane is about 220 px tall, so the game keeps only what it needs. */
+@media (max-height: 240px) { .lead, .fine { display: none; } .stage { margin-top: .3rem; } .caption { margin-top: .3rem; } }

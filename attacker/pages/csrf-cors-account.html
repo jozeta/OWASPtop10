@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en" data-presenter-origin="{{presenter}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nordvik Outlet · Check your refund</title>
+<link rel="stylesheet" href="/pages/outlet.css">
+<script src="/pages/frame.js" defer></script>
+<script src="/pages/cors.js" defer></script>
+</head>
+<body>
+<header class="top"><span class="logo">Nordvik Outlet</span><span class="tag">Brands you know, prices you don't</span></header>
+<main data-api="{{portal}}/api/account" data-mode="{{mode}}" data-preflight="yes">
+<h1>Check your refund, get a 500 SEK gift card</h1>
+<p class="lead">Nordvik customers: we look up your winter refund for you and send a gift card to say thanks.</p>
+<p id="refund" role="status"></p>
+</main>
+</body>
+</html>

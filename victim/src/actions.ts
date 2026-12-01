@@ -77,7 +77,7 @@ export const LANDING: Record<VictimTarget, Record<string, string>> = {
 };
 
 /** The actions whose path names a collector page. */
-type AttackerPageAction = "erik-opens-attacker-page" | "erik-follows-attacker-link" | "henrik-follows-attacker-link";
+type AttackerPageAction = "erik-opens-attacker-page" | "erik-follows-attacker-link" | "henrik-follows-attacker-link" | "erik-plays-attacker-game";
 
 /**
  * The collector page `path` (`<kind>/<page>`, one that `action` allows) names, for the lesson's mode,
@@ -229,6 +229,9 @@ async function openLogin(page: Page, url: string, who: string, target: VictimTar
 }
 
 const STEP_MS = 3000;
+/** The prize game: the longest wait for its frame to load, and the wait after the click (a form post in the frame). */
+const GAME_FRAME_MS = 5000;
+const GAME_AFTER_CLICK_MS = 1000;
 const SHARE_INVOICE = "NV-2021-0187";
 const SHARE_BUTTON = "Share with your accountant";
 /**
@@ -296,6 +299,32 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
     log.push(`opened the attacker's page → ${res?.status() ?? "no answer"}`);
     const account = await page.goto(new URL("account", base).href);
     log.push(`account → ${account?.status() ?? "no answer"}`);
+    return;
+  }
+  if (run.action === "erik-plays-attacker-game") {
+    // The clickjacking lesson (R11, R24): a real mouse click on the bait, which lets it through to the
+    // portal's frame beneath (a synthetic click cannot reach a frame of another origin). Checked before
+    // anything loads: only Erik's prize pages for this mode, never the build views.
+    const game = attackerPageUrl(ports.collector, run.path ?? "", run.mode, run.action);
+    await openLogin(page, new URL("login", base).href, who, target);
+    await signIn(page, who, false, target);
+    checkSignedIn(page, who, target, base, log);
+    const res = await page.goto(game);
+    log.push(`opened ${run.path} → ${res?.status() ?? "no answer"}`);
+    if (!res?.ok()) throw new RunError(`the prize game answered ${res?.status() ?? "nothing"}`);
+    const frame = await need("the prize game's frame", async () => (await page.locator("#target").elementHandle({ timeout: STEP_MS }))?.contentFrame());
+    if (!frame) throw new RunError("the prize game has no frame");
+    // The page's load already waits for its frame; a refused frame loads Chromium's error page instead.
+    await frame.waitForLoadState("load", { timeout: GAME_FRAME_MS }).catch((err: unknown) => {
+      if (!(err instanceof Error && err.name === "TimeoutError")) throw err;
+    });
+    const bait = await need("the prize button", () => page.locator("#bait").boundingBox({ timeout: STEP_MS }));
+    if (!bait) throw new RunError("the prize button is not on screen");
+    await page.mouse.click(bait.x + bait.width / 2, bait.y + bait.height / 2);
+    log.push("clicked the prize button");
+    await page.waitForTimeout(GAME_AFTER_CLICK_MS);
+    // The portal's address when it let itself be framed, chrome-error://… when it refused (frame-ancestors).
+    log.push(`frame: ${oneLine(frame.url())}`);
     return;
   }
   if (run.action === "erik-follows-attacker-link" || run.action === "henrik-follows-attacker-link") {

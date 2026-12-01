@@ -1,5 +1,6 @@
 /**
- * The attacker's pages: the A01 CSRF decoys and the phishing look-alike, the A07 session
+ * The attacker's pages: the A01 CSRF decoys and the phishing look-alike, the A05 prize game
+ * (clickjacking, with its build views) and refund check (CORS), the A07 session
  * fixation links (pages that only redirect), and the out-of-band callbacks of one mode
  * (`loot/oob`, D2: a view the collector draws from its log), that attacker/collector.py serves at
  * `/<kind>/<page>/<mode>`. Every check of an attacker page uses these: the lesson parser
@@ -22,6 +23,12 @@ export const ATTACKER_PAGES = [
   "csrf/refund-json",
   "csrf/sharing",
   "csrf/sharing-notoken",
+  "csrf/prize",
+  "csrf/prize-reveal",
+  "csrf/prize-overview",
+  "csrf/prize-overview-reveal",
+  "csrf/cors-account",
+  "csrf/cors-account-simple",
   "phish/portal",
   "phish/portal-sid",
   "phish/portal-sid-issued",

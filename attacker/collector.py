@@ -32,7 +32,7 @@ presenter's browser; the victim bot and the targets reach it directly on `nordvi
   GET /pages/<file>  the attacker pages' scripts and stylesheet (STATIC)
   anything else      404
 
-The attacker pages (the A01 CSRF decoys and the phishing look-alike) are fixed files loaded once at
+The attacker pages (the A01 CSRF decoys and the phishing look-alike, the A05 prize game and refund check) are fixed files loaded once at
 start; the A07 fixation pages are PAGES entries of kind "redirect", handled in code with no file. A
 request picks one by an exact (kind, page) key and a mode from MODES, so no request path ever
 reaches the file system. The one VIEW entry, loot/oob, is drawn from the log in code (oob_page). Their placeholders are replaced with constants: {{portal}} (the lesson
@@ -76,6 +76,12 @@ PAGES = {
     ("csrf", "refund-json"): ("csrf-refund-json.html", "csrf-auto-post"),
     ("csrf", "sharing"): ("csrf-sharing.html", "csrf-token-unchecked"),
     ("csrf", "sharing-notoken"): ("csrf-sharing-notoken.html", "csrf-token-unchecked"),
+    ("csrf", "prize"): ("csrf-prize.html", "clickjacking"),
+    ("csrf", "prize-reveal"): ("csrf-prize-reveal.html", "clickjacking"),
+    ("csrf", "prize-overview"): ("csrf-prize-overview.html", "clickjacking"),
+    ("csrf", "prize-overview-reveal"): ("csrf-prize-overview-reveal.html", "clickjacking"),
+    ("csrf", "cors-account"): ("csrf-cors-account.html", "cors-reflect-origin"),
+    ("csrf", "cors-account-simple"): ("csrf-cors-account-simple.html", "cors-reflect-origin"),
     ("phish", "portal"): ("phish-portal.html", "open-redirect"),
     ("phish", "portal-sid"): ("redirect", "session-id-in-url"),
     ("phish", "portal-sid-issued"): ("redirect", "session-id-in-url"),
@@ -100,6 +106,8 @@ STATIC = {
     "frame.js": "text/javascript; charset=utf-8",
     "outlet.css": "text/css; charset=utf-8",
     "masked.css": "text/css; charset=utf-8",
+    "clickjack.css": "text/css; charset=utf-8",
+    "cors.js": "text/javascript; charset=utf-8",
 }
 # The use-cookie stash (A02's R15, extended by the A03 and A07 lessons that replay a stolen session): the variants
 # whose stolen or forged value lands in the Victim pane as a cookie: variant -> (the cookie names it sets, the
@@ -282,6 +290,16 @@ PAGE_CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self' {p}; font-src data:; img-src 'self' {p}; "
     "form-action 'self' {p}; frame-src 'self' {p}; base-uri 'none'"
 ).format(p=PORTAL_ORIGIN)
+# The A05 CORS pages (R13): their script reads the portal's account API and beacons to the collector's own /oob/,
+# so they, and only they, may connect: to themselves and to the portal. The presenter's CSP and the gateway are
+# unchanged; this is the attacker page's own policy.
+CORS_PAGES = (("csrf", "cors-account"), ("csrf", "cors-account-simple"))
+CORS_PAGE_CSP = PAGE_CSP + "; connect-src 'self' " + PORTAL_ORIGIN
+
+
+def page_csp(key):
+    """The CSP of the attacker page (kind, page): CORS_PAGE_CSP for the CORS pages, PAGE_CSP for every other."""
+    return CORS_PAGE_CSP if key in CORS_PAGES else PAGE_CSP
 
 
 def load(name):
@@ -512,7 +530,7 @@ class Handler(BaseHTTPRequestHandler):
             # The attacker reading its own decoy (a lesson's curl) is not a visit: no loot line.
             if self.client_address[0] != self.server.server_address[0]:
                 self.record()
-            return self.reply(200, RENDERED[found], "text/html; charset=utf-8", PAGE_CSP)
+            return self.reply(200, RENDERED[found], "text/html; charset=utf-8", page_csp(found[0]))
         self.reply(404)
 
     def fixation(self, page, mode):

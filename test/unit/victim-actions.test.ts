@@ -333,8 +333,35 @@ test("D2: no victim bot action may open the out-of-band callbacks page (loot/oob
     if (spec.path === null) continue;
     for (const path of ["loot/oob", "loot/oob/vulnerable", "loot/", "loot/x"]) assert.doesNotMatch(path, spec.path, `${action}: ${path}`);
   }
-  for (const action of ["erik-opens-attacker-page", "erik-follows-attacker-link", "henrik-follows-attacker-link"] as const) {
+  for (const action of ["erik-opens-attacker-page", "erik-follows-attacker-link", "henrik-follows-attacker-link", "erik-plays-attacker-game"] as const) {
     assert.throws(() => attackerPageUrl(8091, "loot/oob", "vulnerable", action), RunError, action);
   }
   assert.throws(() => parseVictimCommand("erik-opens-attacker-page loot/oob"), VictimCommandError);
+});
+
+test("A05: erik-plays-attacker-game opens Erik's prize pages only, never the build views or another decoy", () => {
+  const spec = VICTIM_ACTIONS["erik-plays-attacker-game"];
+  assert.equal(spec.who, "erik.lund");
+  assert.equal(spec.target, "portal");
+  assert.equal(spec.label, "Erik, signed in to the portal, plays the attacker's prize game");
+  for (const yes of ["csrf/prize", "csrf/prize-overview"]) assert.match(yes, spec.path, yes);
+  for (const no of ["csrf/prize-reveal", "csrf/prize-overview-reveal", "csrf/sharing", "csrf/cors-account", "csrf/prize/vulnerable", "csrf/prizex", "phish/prize", "csrf/prize-overview-x"]) {
+    assert.doesNotMatch(no, spec.path, no);
+  }
+  assert.equal(attackerPageUrl(8091, "csrf/prize", "naive", "erik-plays-attacker-game"), "http://127.0.0.1:8091/csrf/prize/naive");
+  assert.equal(attackerPageUrl(8091, "csrf/prize-overview", "fixed", "erik-plays-attacker-game"), "http://127.0.0.1:8091/csrf/prize-overview/fixed");
+  for (const no of ["csrf/prize-reveal", "csrf/sharing", "csrf/einvoice"]) assert.throws(() => attackerPageUrl(8091, no, "vulnerable", "erik-plays-attacker-game"), RunError, no);
+  assert.deepEqual(parseRun({ action: "erik-plays-attacker-game", path: "csrf/prize", variant: "clickjacking", mode: "vulnerable" }), {
+    action: "erik-plays-attacker-game",
+    path: "csrf/prize",
+    variant: "clickjacking",
+    mode: "vulnerable",
+  });
+  for (const body of [
+    { action: "erik-plays-attacker-game", variant: "clickjacking", mode: "vulnerable" },
+    { action: "erik-plays-attacker-game", path: "csrf/prize-reveal", variant: "clickjacking", mode: "vulnerable" },
+    { action: "erik-plays-attacker-game", path: "csrf/sharing", variant: "clickjacking", mode: "vulnerable" },
+  ]) {
+    assert.throws(() => parseRun(body), RunError, JSON.stringify(body));
+  }
 });

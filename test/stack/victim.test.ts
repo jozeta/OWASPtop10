@@ -329,3 +329,28 @@ test("A02: a Wi-Fi run is ok:false when the proxy is down, and cleans up after i
     assert.equal(back.code, 0, "the proxy listens again on :3128");
   }
 });
+
+test("A05: Erik signs in, opens the prize game, and the bot really clicks the bait; the log names the page and the frame's final URL", { timeout: 60_000 }, async () => {
+  await resetA01Portal();
+  // The sign-in is the lesson mode's (any portal variant signs Erik in the same way); the page frames the
+  // clickjacking lesson's requests page for that mode, whatever it answers.
+  const r = await runFromPresenter({ action: "erik-plays-attacker-game", path: "csrf/prize", variant: "csrf-token-unchecked", mode: "vulnerable" });
+  assert.match(r.stdout, /^STATUS 200$/m, r.stdout + r.stderr);
+  const result = parseResult(r.stdout);
+  assert.equal(result.ok, true, r.stdout);
+  assert.equal(result.log[0], "signed in → /v/csrf-token-unchecked/vulnerable/invoices", r.stdout);
+  assert.equal(result.log[1], "opened csrf/prize → 200", r.stdout);
+  assert.equal(result.log[2], "clicked the prize button", r.stdout);
+  // Until Task 11 mounts the clickjacking variant, the portal answers that page with its site-wide
+  // frame-ancestors (the presenter only), so Chromium refuses the frame: the bot reports its error page (R24).
+  // Task 11's tests cover the frame that loads (the portal's own URL).
+  assert.equal(result.log[3], "frame: chrome-error://chromewebdata/", r.stdout);
+  assert.equal(result.log.length, 4, r.stdout);
+});
+
+test("A05: the prize game's build views and other decoys are not the bot's to open (400)", async () => {
+  for (const path of ["csrf/prize-reveal", "csrf/prize-overview-reveal", "csrf/sharing", "loot/oob"]) {
+    const r = await runFromPresenter({ action: "erik-plays-attacker-game", path, variant: "clickjacking", mode: "vulnerable" });
+    assert.match(r.stdout, /^STATUS 400$/m, `${path}: ${r.stdout}`);
+  }
+});

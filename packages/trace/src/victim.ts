@@ -5,8 +5,8 @@ import type { Mode } from "./types.ts";
  * What the victim bot can be told to do. The contract is shared by the presenter (which validates the
  * lesson fences and relays Run) and the victim service (which runs the action in headless Chromium).
  * `target` is the app the user signs in to. `path` is relative to that target's mode base
- * (`/v/<variant>/<mode>/`), except for `erik-opens-attacker-page` and the `…-follows-attacker-link`
- * actions, where it names one of the collector's pages (`<kind>/<page>`, from ATTACKER_PAGES, opened
+ * (`/v/<variant>/<mode>/`), except for `erik-opens-attacker-page`, `erik-plays-attacker-game` and the
+ * `…-follows-attacker-link` actions, where it names one of the collector's pages (`<kind>/<page>`, from ATTACKER_PAGES, opened
  * for the lesson's mode): the csrf decoys, or the A07 fixation links; `null` means the action takes
  * none. A lesson may use an action only when its `target` is the lesson's.
  */
@@ -20,6 +20,9 @@ export const VICTIM_ACTIONS = {
   "erik-signs-in-on-wifi": { who: "erik.lund", target: "portal", label: "Erik signs in to the portal from the hotel Wi-Fi", path: null },
   "erik-shares-invoice": { who: "erik.lund", target: "portal", label: "Erik shares his latest invoice with his accountant", path: null },
   "erik-opens-help-link": { who: "erik.lund", target: "portal", label: "Erik, signed in to the Nordvik app, opens a help link", path: /^help#q=[^\s]{1,1500}$/ },
+  // A literal pattern on purpose: pagesMatching("csrf/prize") would also take the -reveal build views, which
+  // show the room the frame and are never the page Erik plays.
+  "erik-plays-attacker-game": { who: "erik.lund", target: "portal", label: "Erik, signed in to the portal, plays the attacker's prize game", path: /^csrf\/prize(-overview)?$/ },
 } as const;
 
 export type VictimTarget = (typeof VICTIM_ACTIONS)[keyof typeof VICTIM_ACTIONS]["target"];

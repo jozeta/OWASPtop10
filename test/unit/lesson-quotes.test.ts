@@ -12,7 +12,7 @@ const ROOT = new URL("../../", import.meta.url).pathname;
 const QUOTED_FROM = { Why: ["vulnerable", "naive"], Fix: ["fixed"] } as const;
 // A fence must quote at least one line this long, so it cannot pass on `}` and `)` alone.
 const MIN_QUOTE = 8;
-const FENCE_LANGUAGES: Record<string, string> = { ".ts": "ts", ".php": "php" };
+const FENCE_LANGUAGES: Record<string, string> = { ".ts": "ts", ".php": "php", ".conf": "apache" };
 
 /** The lesson files of `content/<category>/<dir>` (or of `<root>/<category>/<dir>`); none when it doesn't exist yet. */
 function lessons(category: string, dir: string, root = join(ROOT, "content")): string[] {
@@ -31,7 +31,7 @@ function step(text: string, name: string): string {
 
 /**
  * The problems of one lesson's quotes against the variant's source directory (`vulnerable.*`,
- * `fixed.*`): the extension of `vulnerable.*` decides the fence language (`ts`, `php`). Empty when fine.
+ * `fixed.*`): the extension of `vulnerable.*` decides the fence language (`ts`, `php`, `apache` for `.conf`). Empty when fine.
  */
 export function checkLessonQuotes(lessonText: string, sourceDir: string): string[] {
   const problems: string[] = [];
@@ -43,7 +43,7 @@ export function checkLessonQuotes(lessonText: string, sourceDir: string): string
     // The first mode's file must exist; the others (naive.*) count when they do.
     const sourceFiles = modes.map((mode) => files.find((f) => f.startsWith(`${mode}.`) && extname(f) === ext));
     if (!language || !sourceFiles[0]) {
-      problems.push(`${name}: no vulnerable.ts/.php and ${modes[0]} file in ${sourceDir}`);
+      problems.push(`${name}: no vulnerable.ts/.php/.conf and ${modes[0]} file in ${sourceDir}`);
       continue;
     }
     const sources = sourceFiles.filter((f) => f !== undefined).map((f) => ({ file: f, code: readFileSync(join(sourceDir, f), "utf8") }));
@@ -128,7 +128,26 @@ const A02 = ["cleartext-transport", "password-storage", "encryption-mode", "key-
 
 const A10 = ["internal-services", "cloud-metadata", "port-scanning", "blind-ssrf", "filter-bypass", "local-files", "protocol-smuggling"];
 
-for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d)), ...A02.map((d) => lessons("A02", d)), ...A07.map((d) => lessons("A07", d)), ...A10.map((d) => lessons("A10", d))].flat()) {
+const A05 = ["default-credentials", "error-handling", "debug-features", "exposed-files", "xxe", "cloud-storage", "cors", "clickjacking"];
+
+test("checkLessonQuotes: an apache fence is checked against the variant's .conf files", () => {
+  const dir = join(ROOT, "test/fixtures/lesson-quotes/conf");
+  const VULN = "Options +Indexes";
+  const NAIVE = "RedirectMatch 404 ^/v/fixture/naive/\\.git/$";
+  const FIX = "Options -Indexes";
+  const lesson = (why: string[], fix: string) => `## Why\n\n${why.map((w) => `\`\`\`apache\n${w}\n\`\`\`\n\n`).join("")}## Fix\n\n\`\`\`apache\n${fix}\n\`\`\`\n\n## Recap\n`;
+  assert.deepEqual(checkLessonQuotes(lesson([VULN, NAIVE], FIX), dir), []);
+  assert.match(checkLessonQuotes(lesson([FIX], FIX), dir)[0]!, /^Why quotes a line that is not in vulnerable\.conf or naive\.conf: Options -Indexes$/);
+  assert.match(checkLessonQuotes(lesson([VULN], VULN), dir)[0]!, /^Fix quotes a line that is not in fixed\.conf: Options \+Indexes$/);
+  // A ts or php fence is not an apache fence: the step then has none.
+  assert.deepEqual(checkLessonQuotes(`## Why\n\n\`\`\`php\n${VULN}\n\`\`\`\n\n## Fix\n\n\`\`\`apache\n${FIX}\n\`\`\`\n`, dir), ["Why has no apache fence"]);
+});
+
+test("the A05 lesson directories are the eight the plan names", () => {
+  assert.deepEqual(A05, ["default-credentials", "error-handling", "debug-features", "exposed-files", "xxe", "cloud-storage", "cors", "clickjacking"]);
+});
+
+for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d)), ...A02.map((d) => lessons("A02", d)), ...A05.map((d) => lessons("A05", d)), ...A07.map((d) => lessons("A07", d)), ...A10.map((d) => lessons("A10", d))].flat()) {
   test(`${file.split("/content/")[1]}: Why quotes vulnerable.* and Fix quotes fixed.*, line for line`, () => {
     const text = readFileSync(file, "utf8");
     const source = /^source:\s*(\S+)/m.exec(text)?.[1];

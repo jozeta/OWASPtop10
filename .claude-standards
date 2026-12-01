@@ -746,6 +746,19 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   hook's token patterns match none of these plain words.
 #
 # A05 (Security Misconfiguration):
+# - targets/intranet/src/variants/default-credentials/{vulnerable,naive}.php (A05 default-credentials, CWE-1392) are
+#   vulnerable on purpose: Vulnerable's Fjordprint console keeps both factory accounts (`'admin' => factory('admin')`,
+#   `'service' => factory('fjordprint')`), which the vendor's Administrator's guide on the console lists; Naive gives
+#   admin a chosen password (bcrypt) but keeps the service account's factory password. Both files start with
+#   "VULNERABLE ON PURPOSE: A05 default-credentials"; the factory lines carry a bare "nosemgrep -- intentional demo
+#   vulnerability" (Semgrep p/default with --disable-nosem reports no rule there). fixed.php lists only henrik.dahl
+#   with a chosen password. The two bcrypt hashes (naive's admin, fixed's henrik.dahl: demo passwords published in the
+#   lesson, `Skrivare#Nordvik-2021` and `Lyktgubbe-Skrivare-77`) carry
+#   "nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash" with that reason and
+#   secret-scan:allow, as staff-accounts.php's do; it is the only suppression in fixed.php, and not a flaw marker.
+#   printer.php (pages, PHP sessions named FJORDPRINT per variant and mode under /tmp/fjordprint-sessions, cookie on
+#   the mode's path, HttpOnly, SameSite=Lax, strict mode, a new id at sign-in; factory passwords compared with
+#   hash_equals after the same bcrypt work as the rest; the trace names the account, never the password) is safe code.
 # - targets/services/src/variants/public-bucket/{vulnerable,naive}.ts (A05 public-bucket, CWE-732) are vulnerable on
 #   purpose: Vulnerable's bucket policy lets Principal "*" ListBucket and GetObject on the whole bucket; Naive drops the
 #   public listing but still lets anyone read every object, and its ACL grants READ to "AuthenticatedUsers" (any AWS

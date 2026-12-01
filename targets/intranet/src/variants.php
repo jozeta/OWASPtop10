@@ -44,4 +44,9 @@ return [
         'naive' => __DIR__ . '/variants/session-fixation/naive.php',
         'fixed' => __DIR__ . '/variants/session-fixation/fixed.php',
     ],
+    'default-credentials' => [
+        'vulnerable' => __DIR__ . '/variants/default-credentials/vulnerable.php',
+        'naive' => __DIR__ . '/variants/default-credentials/naive.php',
+        'fixed' => __DIR__ . '/variants/default-credentials/fixed.php',
+    ],
 ];

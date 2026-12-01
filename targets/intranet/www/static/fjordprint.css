@@ -1,0 +1,71 @@
+/* Fjordprint Print Manager: a vendor's web console, so its own look (a slate bar and a print-blue accent), not
+   Nordvik's green. Light only, like every Nordvik system: in the presenter it must never look like the terminal.
+   Compact, as the intranet's pages are: every page fits the Victim pane without scrolling. The base size follows the
+   frame (vh/vw are the frame's) and every size is in rem. */
+:root { --bg: #f4f6f8; --ink: #1d2430; --muted: #5b6575; --bar: #26313f; --on-bar: #ffffff; --accent: #1f5fa8; --accent-soft: #e6eef8; --card: #ffffff; --line: #dde2e8; --alert: #a3261b; --alert-soft: #fbeceb; }
+* { box-sizing: border-box; }
+html { color-scheme: light; scrollbar-width: none; font-size: clamp(11px, min(5vh, 2.2vw), 18px); }
+html::-webkit-scrollbar { display: none; }
+/* A very short Victim pane (projector mode at 1280 × 800 leaves about 220 px): the base size follows the height a
+   little further down, to 10 px, so every page still fits. */
+@media (max-height: 240px) { html { font-size: clamp(10px, calc(5vh - 1px), 11px); } }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--accent); }
+h1 { font-size: 1.2rem; margin: 0 0 .25rem; }
+h2 { font-size: .95rem; margin: .5rem 0 .3rem; }
+code { font: .9em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--accent-soft); padding: 0 .25rem; border-radius: .2rem; }
+
+/* ---- the bar and the footer ------------------------------------------------------------------ */
+.fp-top { display: flex; align-items: center; gap: .8rem; min-height: 2.5rem; padding: 0 max(1rem, env(safe-area-inset-left)); background: var(--bar); color: var(--on-bar); }
+.fp-brand { display: inline-flex; white-space: nowrap; align-items: center; gap: .45rem; color: var(--on-bar); font-weight: 700; text-decoration: none; letter-spacing: .02em; }
+.fp-brand span { font-weight: 400; opacity: .8; }
+/* The vendor's mark: three stacked sheets of paper, drawn in CSS. */
+.fp-mark { width: 1rem; height: 1rem; border-radius: .15rem; background: linear-gradient(var(--on-bar) 0 22%, transparent 22% 39%, #8fb4e3 39% 61%, transparent 61% 78%, var(--on-bar) 78%); }
+.fp-device { font-size: .75rem; opacity: .75; }
+.fp-who { margin-left: auto; font-size: .8rem; white-space: nowrap; }
+.fp-signout { margin: 0; }
+.fp-signout button { white-space: nowrap; min-height: 1.8rem; padding: .1rem .7rem; border: 1px solid rgb(255 255 255 / .6); background: transparent; color: var(--on-bar); font-size: .8rem; }
+.fp-foot { padding: .4rem max(1rem, env(safe-area-inset-left)); font-size: .75rem; color: var(--muted); }
+.fp-main { padding: .6rem 1rem; }
+.fp-muted { color: var(--muted); margin: 0 0 .5rem; font-size: .85rem; }
+
+/* ---- cards, forms and alerts ----------------------------------------------------------------- */
+.fp-card { background: var(--card); border: 1px solid var(--line); border-radius: .4rem; padding: .6rem .9rem; }
+.fp-login { max-width: 24rem; margin: .2rem auto 0; }
+.fp-signin { display: grid; gap: .35rem; margin: 0; }
+.fp-signin label { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-items: center; column-gap: .6rem; font-size: .8rem; font-weight: 600; }
+.fp-signin button { justify-self: start; }
+input { min-height: 2.1rem; padding: .25rem .55rem; border: 1px solid #c3cad3; border-radius: .3rem; background: var(--card); color: var(--ink); font: inherit; font-size: 1rem; min-width: 0; }
+input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { display: inline-flex; align-items: center; min-height: 2.1rem; padding: .25rem 1rem; border: 0; border-radius: .3rem; background: var(--accent); color: #ffffff; font: inherit; font-weight: 600; cursor: pointer; }
+/* A password is a text field drawn as dots by a font (browsers offer to save a type="password" field). */
+@font-face { font-family: "Nordvik Dots"; src: url(nordvik-dots.woff) format("woff"); font-display: block; }
+.masked { font-family: "Nordvik Dots", monospace; }
+.alert { margin: 0 0 .4rem; padding: .3rem .6rem; border-left: 3px solid var(--alert); background: var(--alert-soft); color: var(--alert); font-size: .85rem; }
+
+/* ---- the Administrator's guide: the chapter, and the sign-in panel beside it --------------------- */
+.fp-guide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 15rem); gap: .9rem; align-items: start; }
+.fp-doc h2 { margin-top: .3rem; }
+.fp-side h2 { margin-top: 0; }
+.fp-side .fp-signin label { grid-template-columns: minmax(0, 1fr); row-gap: .1rem; }
+.fp-table { border-collapse: collapse; width: 100%; background: var(--card); font-size: .85rem; }
+.fp-table th, .fp-table td { text-align: left; padding: .2rem .5rem; border: 1px solid var(--line); }
+.fp-table th { background: var(--accent-soft); font-weight: 600; }
+.fp-note { margin: .4rem 0 0; font-weight: 600; font-size: .85rem; }
+
+/* ---- the queue and a job --------------------------------------------------------------------- */
+.fp-jobs { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: .4rem; }
+.fp-jobs li { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr) auto; gap: .6rem; align-items: center; padding: .3rem .7rem; border-top: 1px solid var(--line); }
+.fp-jobs li:first-child { border-top: 0; }
+.fp-jobs a { font-weight: 600; font-variant-numeric: tabular-nums; }
+.fp-status { font-size: .75rem; color: var(--muted); }
+.fp-crumb { margin: 0 0 .2rem; font-size: .8rem; color: var(--muted); }
+.fp-paper { margin: 0; max-width: 30rem; background: #ffffff; border: 1px solid var(--line); box-shadow: 0 1px 3px rgb(29 36 48 / .12); padding: .5rem .9rem .6rem; }
+.fp-paper figcaption { font-size: .7rem; color: var(--muted); }
+.fp-paper-head { margin: .2rem 0 .3rem; font-weight: 700; }
+.fp-paper ul { margin: 0; padding-left: 1rem; font-size: .9rem; }
+
+/* A narrower frame: the device's name leaves the bar (the account and Sign out keep one line); a narrow one puts the
+   guide's sign-in panel under the chapter. */
+@media (max-width: 760px) { .fp-device { display: none; } }
+@media (max-width: 560px) { .fp-guide { grid-template-columns: minmax(0, 1fr); } }

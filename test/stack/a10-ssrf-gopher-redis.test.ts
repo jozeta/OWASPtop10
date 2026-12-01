@@ -44,7 +44,7 @@ const answer = (r: PageResult) => /<p class="(?:notice|alert)" role="(?:status|a
 /** The text of the answer's `<pre>`, un-escaped. */
 function shown(r: PageResult): string {
   const m = /<pre class="body">([\s\S]*?)<\/pre>/.exec(r.text);
-  assert.ok(m, r.text.slice(0, 800));
+  assert.ok(m, `no <pre> under: ${answer(r)}`);
   return m[1]!.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;|&#x27;/g, "'").replace(/&amp;/g, "&");
 }
 

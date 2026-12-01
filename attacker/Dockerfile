@@ -27,8 +27,11 @@ RUN apt-get update \
 # It writes paths the server it dumps chooses (it has had advisories for that, and 1.0.9 only warns about a
 # non-empty output folder), so it is run only against the lab, into a fresh folder (the lesson's fence
 # starts with `rm -rf`).
+# Its dependencies are pinned too (git-dumper-constraints.txt), so a rebuild gets the tested versions.
+COPY git-dumper-constraints.txt /tmp/git-dumper-constraints.txt
 RUN python3 -m venv /opt/git-dumper \
- && /opt/git-dumper/bin/pip install --no-cache-dir --disable-pip-version-check git-dumper==1.0.9 \
+ && /opt/git-dumper/bin/pip install --no-cache-dir --disable-pip-version-check -c /tmp/git-dumper-constraints.txt git-dumper==1.0.9 \
+ && rm /tmp/git-dumper-constraints.txt \
  && ln -s /opt/git-dumper/bin/git-dumper /usr/local/bin/git-dumper
 
 COPY tmux.conf /etc/tmux.conf

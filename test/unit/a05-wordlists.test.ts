@@ -67,3 +67,14 @@ test("the factory admin is already public: it is a word in the older lists", () 
     assert.ok(read(list).split("\n").includes("admin"), `admin is in ${list}`);
   }
 });
+
+test("the exemption is exactly the one factory password that is admin: every other factory password is checked", () => {
+  const variants = new URL("../../targets/intranet/src/variants/default-credentials/", import.meta.url);
+  const factories = ["vulnerable.php", "naive.php", "fixed.php"].flatMap((f) =>
+    [...readFileSync(new URL(f, variants), "utf8").matchAll(/factory\('([^']*)'\)/g)].map((m) => m[1]!),
+  );
+  assert.ok(factories.length > 0, "the factory passwords are found");
+  const exempt = factories.filter((p) => !A05_SECRETS.includes(p));
+  assert.deepEqual([...new Set(exempt)], ["admin"], "admin is the only factory password the wordlist check leaves out");
+  assert.ok(!A05_SECRETS.includes("admin"));
+});

@@ -245,6 +245,8 @@ function printer_app(array $accounts): Closure
             return fjordprint_guide_page($req);
         }
         if ($req->path === 'logout') {
+            // No CSRF token on purpose: a forged sign-out only ends this lab session, and the lesson is the
+            // factory accounts. A GET never signs out (it only goes to the sign-in page).
             if ($req->method === 'POST') {
                 fjordprint_end($req);
             }

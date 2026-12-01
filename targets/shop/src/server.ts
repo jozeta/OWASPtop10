@@ -1,10 +1,10 @@
 import express from "express";
 import type { NextFunction, Request, Response } from "express";
-import { STATUS_CODES } from "node:http";
 import { fileURLToPath } from "node:url";
 import { createTracer } from "../../../packages/trace/src/client.ts";
 import { MODES } from "../../../packages/trace/src/types.ts";
 import { connectWithRetry } from "./db.ts";
+import { errorAnswer } from "./error-answer.ts";
 import { seedPasswordStore } from "./a02/password-store.ts";
 import { connectMongo } from "./mongo.ts";
 import { homePage } from "./views.ts";
@@ -66,12 +66,6 @@ for (const [variant, modes] of Object.entries(VARIANTS)) {
 app.use((_req: Request, res: Response) => {
   res.status(404).type("text").send("Not found");
 });
-app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
-  if (res.headersSent) return next(err);
-  const given = (err as { status?: unknown }).status;
-  const status = typeof given === "number" && given >= 400 && given < 600 ? given : 500;
-  if (status >= 500) console.error(err);
-  res.status(status).type("text").send(STATUS_CODES[status] ?? "Error");
-});
+app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => errorAnswer(err, res, next));
 
 app.listen(3000, "0.0.0.0", () => console.log("Nordvik shop on :3000"));

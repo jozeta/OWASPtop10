@@ -80,7 +80,9 @@ export function verify(req: SignedRequest, accounts: ReadonlyMap<string, Account
   const d = AMZ_DATE.exec(amzDate);
   if (!d) return "invalid";
   const signedAt = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(d[4]), Number(d[5]), Number(d[6]));
-  if (!Number.isFinite(signedAt) || Math.abs(now - signedAt) > MAX_SKEW_MS) return "invalid";
+  // Strict: the date must write back the same (no month 13 or minute 74 that Date.UTC would carry over).
+  if (!Number.isFinite(signedAt) || new Date(signedAt).toISOString().replace(/[-:]|\.\d{3}/g, "") !== amzDate) return "invalid";
+  if (Math.abs(now - signedAt) > MAX_SKEW_MS) return "invalid";
   if (amzDate.slice(0, 8) !== scopeDate) return "invalid";
 
   const payload = req.headers["x-amz-content-sha256"];

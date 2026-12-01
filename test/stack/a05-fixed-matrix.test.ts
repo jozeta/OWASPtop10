@@ -3,8 +3,8 @@
 // legitimate use still works (Review Focus 1). Then one sweep over every A05 Fixed base: ffuf with the leftovers
 // wordlist finds nothing, and no answer (pages, APIs, redirects, 404s, refusals and errors, each asked with the
 // collector's Origin) leaks a setting, a fake secret, a stack frame, a container path, the switch-user strip or a
-// bucket listing, echoes the collector's origin, lets the collector frame an HTML page, or names its framework in
-// X-Powered-By.
+// bucket listing, echoes the collector's origin, lets the collector frame an HTML page (or any shop or portal answer),
+// or names its framework in X-Powered-By.
 import { after, afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { ORIGINS, a05Base, closeTraceCursors, compose, demoFence, demoFences, inAttacker, portalSql, resetA05Intranet, resetA05Portal, restoreShopUsers } from "./helpers.ts";
@@ -40,6 +40,8 @@ async function attackFences(id: Id, where: string): Promise<string[]> {
 }
 
 const COLLECTOR = new URL(ORIGINS.collector).origin;
+const SHOP_BASE = `${new URL(ORIGINS.shop).origin}/`;
+const PORTAL_BASE = `${new URL(ORIGINS.portal).origin}/`;
 const PRESENTER = new URL(ORIGINS.presenter).origin;
 const SECRETS = {
   anna: "midsommar-pole-7", // secret-scan:allow
@@ -90,10 +92,13 @@ function clean(a: Answer, what: string): void {
   const acao = a.headers.get("access-control-allow-origin");
   assert.ok(acao !== COLLECTOR && acao !== "*", `${what}: Access-Control-Allow-Origin ${acao}`);
   assert.equal(a.headers.get("x-powered-by"), null, `${what}: X-Powered-By`);
-  if (/^text\/html/i.test(a.headers.get("content-type") ?? "")) {
+  // The shop and the portal set frame-ancestors on every answer (pages, APIs, redirects, 404s, errors); the intranet
+  // (Apache) on every HTML answer.
+  const node = what.includes(SHOP_BASE) || what.includes(PORTAL_BASE);
+  if (node || /^text\/html/i.test(a.headers.get("content-type") ?? "")) {
     const csp = a.headers.get("content-security-policy") ?? "";
     const directive = csp.split(";").map((d) => d.trim()).find((d) => d.toLowerCase().startsWith("frame-ancestors "));
-    assert.ok(directive, `${what} (${a.status}): an HTML answer with no frame-ancestors (${csp || "no CSP"})`);
+    assert.ok(directive, `${what} (${a.status}): an answer with no frame-ancestors (${csp || "no CSP"})`);
     const sources = directive.split(/\s+/).slice(1);
     for (const s of sources) assert.ok(s === PRESENTER || s === "'self'" || s === "'none'", `${what}: frame-ancestors allows ${s}`);
   }
@@ -181,11 +186,19 @@ test("exposed-git: the lesson's ffuf, git-dumper and archive fences find nothing
     assert.equal(r.out.trim(), "", `${toFixed(f)}: no hits`);
   }
   const dumper = toFixed(await demoFence(LESSONS["exposed-git"], "attacker-terminal", "git-dumper"));
+  assert.match(dumper, /~\/handbook-fixed$/, dumper);
   await terminal(dumper);
   const naiveArchive = toFixed(await demoFence(LESSONS["exposed-git"], "attacker-terminal", "handbook-backup.tar.gz"));
+  assert.match(naiveArchive, /-C ~\/fixed$/, naiveArchive);
+  await terminal("rm -rf ~/fixed/handbook");
   await terminal(naiveArchive);
+  // Nothing was dumped or unpacked, so the history checks below are not vacuous: there is no repository to read.
+  const left = await terminal("find ~/handbook-fixed ~/fixed -type f 2>/dev/null | wc -l");
+  assert.equal(left.out.trim(), "0", `git-dumper and the archive left no file: ${left.out}`);
   for (const log of fences.filter((f) => f.startsWith("git ")).map(toFixed)) {
     const r = await terminal(log);
+    assert.notEqual(r.exit, 0, `${log}: there is no repository`);
+    assert.match(r.out, /not a git repository|cannot change to/i, `${log}: ${r.out}`);
     assert.doesNotMatch(r.out, /admin_password|Midnattsol/, `${log}: no history`);
   }
   for (const path of [".git/", ".git/HEAD", ".git/config", "handbook-backup.tar.gz"]) {

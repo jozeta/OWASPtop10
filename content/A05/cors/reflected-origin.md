@@ -168,8 +168,9 @@ preflight: (origin) => (origin && TRUSTED.includes(origin) ? origin : undefined)
 response: (origin) => origin,
 ```
 
-- A preflight happens only for requests that are not "simple": a custom header like `X-Requested-With`, a JSON
-  body, a method other than GET, HEAD or POST. A plain GET with a cookie has none.
+- A preflight happens only for requests that are not "simple": a custom header like `X-Requested-With`, a
+  `Content-Type` such as `application/json`, a method other than GET, HEAD or POST. A plain GET with a cookie
+  has none.
 - What the browser checks on the actual answer is that answer's own `Access-Control-Allow-Origin`. The preflight
   was never the gate.
 
@@ -189,9 +190,12 @@ response: allowlisted,
 - **On every answer.** The preflight is only a question; the answer that carries the data must make the same
   decision.
 - **Credentials only for origins you trust completely.** A page on an allowed origin can read everything its
-  visitor can. Without credentials, a reflected origin reads only public data.
+  visitor can. Without credentials, a reflected origin reads only what needs no session.
 - **`Vary: Origin`.** The answer depends on the request's origin, so every answer says so, and no cache hands one
   origin's answer, with its `Access-Control-Allow-Origin`, to another.
+- **CORS decides who may read, not who may send.** A refused origin's request still reaches the server with the
+  cookie; only its answer is withheld. An API that changes state needs CSRF defences of its own (a session-bound
+  token and an exact `Origin` check), whatever its CORS headers say.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

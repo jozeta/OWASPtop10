@@ -147,9 +147,10 @@ test("/healthz answers only on loopback", async () => {
   assert.doesNotMatch(fromShop.stdout, /^200 ok$/m);
 });
 
-test("a request head over 16 KiB is refused before any route runs", async () => {
-  const small = await storageRequest(`/${storageBucket("fixed")}/${PRODUCT}`, { headers: { "X-Pad": "a".repeat(8 * 1024) } });
+test("a request head over 8 KiB is refused before any route runs", async () => {
+  const small = await storageRequest(`/${storageBucket("fixed")}/${PRODUCT}`, { headers: { "X-Pad": "a".repeat(6 * 1024) } });
   assert.equal(small.status, 200);
-  const big = await storageRequest(`/${storageBucket("fixed")}/${PRODUCT}`, { headers: { "X-Pad": "a".repeat(20 * 1024) } });
+  // 10 KiB is under Node's own 16 KiB default, so only the stand-in's 8 KiB bound refuses it.
+  const big = await storageRequest(`/${storageBucket("fixed")}/${PRODUCT}`, { headers: { "X-Pad": "a".repeat(10 * 1024) } });
   assert.equal(big.status, 431);
 });

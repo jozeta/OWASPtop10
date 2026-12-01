@@ -25,7 +25,7 @@ guide-11-submit: default
 guide-12-field: account
 guide-13-field: secret
 guide-13-submit: default
-guide-1-why: The sign-in page's footer links the vendor's Administrator's guide, open to anyone on the office network. Its table "Default accounts" lists two, with their passwords.
+guide-1-why: This opens the vendor's Administrator's guide, the link in the sign-in page's footer, open to anyone on the office network. Its table "Default accounts" lists two, with their passwords.
 guide-2-why: The first factory account, as the guide prints it: `admin`.
 guide-3-why: Its factory password, also `admin`. Nobody changed it at install: the print queue opens, "Signed in as admin (Administrator)".
 guide-4-why: HR's payslip run, held at the printer. The preview shows its first page: the CEO's salary, then Finance's. Everything the staff print passes through this queue.

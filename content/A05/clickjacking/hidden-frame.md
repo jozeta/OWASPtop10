@@ -114,8 +114,8 @@ the same request has an Accept button on the Overview too. Anna's second build v
 csrf/prize-overview-reveal
 ```
 
-The Overview's card lines up under the bait, and the trace shows `framing: no frame-ancestors on /overview`. Erik
-plays this game:
+The Overview's card lines up under the bait, and the trace shows `framing: no frame-ancestors on /overview` once
+more (the first came when Erik's sign-in landed on his Overview). Erik plays this game:
 
 ```victim-bot
 erik-plays-attacker-game csrf/prize-overview
@@ -197,8 +197,9 @@ const frameAncestors: FrameAncestors = (_path, own) => own;
 - **`frame-ancestors 'self'`, or `'none'`.** A production site sends `'self'` (it frames itself) or `'none'`.
   Here the presenter's origin stands in for the site itself, so the portal still shows in the Victim pane;
   `frame-ancestors` checks every ancestor, so the attacker's page between the two is refused.
-- **`X-Frame-Options: DENY` for old browsers.** It is the older header; when both are sent, browsers that know
-  `frame-ancestors` use it and ignore `X-Frame-Options`.
+- **`X-Frame-Options` for old browsers, paired with it.** `DENY` matches `frame-ancestors 'none'` and
+  `SAMEORIGIN` matches `'self'`; browsers that know `frame-ancestors` use it and ignore `X-Frame-Options`. The lab
+  sends neither: the presenter's frame stands in for the site itself, and `SAMEORIGIN` would refuse it.
 - **Not a frame-busting script.** Code that tries to break out of a frame (`if (top !== self) …`) is stopped by
   the attacker's `sandbox` attribute, which blocks the page's scripts or its top navigation.
 
@@ -208,8 +209,8 @@ The diff below is the real change between the vulnerable and the fixed code:
 
 - A page that may be framed by any site can have its buttons clicked by the site's visitors, unseen: their session,
   their CSRF token and their own click.
-- Send `Content-Security-Policy: frame-ancestors 'self'` (or `'none'`) on every response, and `X-Frame-Options:
-  DENY` for old browsers.
+- Send `Content-Security-Policy: frame-ancestors 'self'` (or `'none'`) on every response, and the matching
+  `X-Frame-Options: SAMEORIGIN` (or `DENY`) for old browsers.
 - Protect the whole site, not the page you thought of: every page that can trigger an action is a target.
 - Frame-busting scripts and `SameSite` cookies are not the defence; the header is.
 - Weakness: [CWE-1021: Improper Restriction of Rendered UI Layers or Frames](https://cwe.mitre.org/data/definitions/1021.html).

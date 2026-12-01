@@ -1,6 +1,6 @@
 import express from "express";
 import type { NextFunction, Request, Response } from "express";
-import http, { STATUS_CODES } from "node:http";
+import http from "node:http";
 import https from "node:https";
 import { listenOrExit } from "./listen.ts";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,7 @@ import { MODES } from "../../../packages/trace/src/types.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
 import { createPortal } from "./account.ts";
 import { connectWithRetry } from "./db.ts";
+import { errorAnswer } from "./error-answer.ts";
 import { parseBind } from "./bind.ts";
 import { a10ResetHook } from "./ssrf/index.ts";
 import { homePage, notFoundPage } from "./views.ts";
@@ -103,13 +104,7 @@ app.use((req: Request, res: Response) => {
 // Any error a route or the body parser passed on (a body over the limit, an unknown charset, a failed query): a plain
 // answer with the status's own words, nothing of the error. Express's own final handler would do the same but replace
 // the Content-Security-Policy, and so the frame-ancestors set above (or by a lesson mode), with its own.
-app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
-  if (res.headersSent) return next(err);
-  const given = (err as { status?: unknown }).status;
-  const status = typeof given === "number" && given >= 400 && given < 600 ? given : 500;
-  if (status >= 500) console.error(err);
-  res.status(status).type("text").setHeader("cache-control", "no-store").send(STATUS_CODES[status] ?? "Error");
-});
+app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => errorAnswer(err, res, next));
 
 // PORTAL_BIND lists the addresses to listen on (compose: its nordvik address and loopback, for the health
 // check and the tests' hook), so the portal's backend address (A10) serves nothing: the fetch worker and

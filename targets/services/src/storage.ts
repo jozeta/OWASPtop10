@@ -30,7 +30,8 @@ const LIST_PARAMS = new Set(["list-type", "prefix", "delimiter", "encoding-type"
 // S3's key limit, in UTF-8 bytes.
 const MAX_KEY_BYTES = 1024;
 
-const { app, start } = standIn("storage", async () => true, { maxHeaderSize: 16 * 1024 });
+// 8 KiB, half of Node's default, so test/stack/a05-services.test.ts can tell the bound from the default.
+const { app, start } = standIn("storage", async () => true, { maxHeaderSize: 8 * 1024 });
 app.set("etag", false);
 
 function xml(res: Response, status: number, code: string, message: string, resource: string): void {

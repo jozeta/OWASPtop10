@@ -724,11 +724,16 @@ export function a05Base(id: string, mode: string): string {
 
 /**
  * resetA01Portal (R22: A05 lessons read the seeded invoices and refund accounts A01 lessons change), then
- * what the clickjacking lesson changes: no delegates, and every share request back to pending (Task 11's tables).
+ * what the clickjacking lesson changes: no delegates, and every share request back to pending. Those tables come
+ * with Task 11, and lessons before it reset with this too, so that part runs only where they exist; the A01 part
+ * always runs.
  */
 export async function resetA05Portal(): Promise<void> {
   await resetA01Portal();
-  await portalSql("BEGIN; DELETE FROM a05_delegates; UPDATE a05_share_requests SET status = 'pending'; COMMIT;");
+  await portalSql(`DO $$ BEGIN
+  IF to_regclass('public.a05_delegates') IS NOT NULL THEN DELETE FROM a05_delegates; END IF;
+  IF to_regclass('public.a05_share_requests') IS NOT NULL THEN UPDATE a05_share_requests SET status = 'pending'; END IF;
+END $$;`);
 }
 
 /** What the intranet A05 lessons leave under /tmp: the same folders as every intranet lesson. */

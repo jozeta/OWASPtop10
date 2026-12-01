@@ -784,6 +784,20 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   toolbar.ts (the strip, the profiler and the listener: GET only, a session first, one bound lookup by name capped at
 #   64 characters, a new session on the mode's path that remembers `switchedFrom` for `_exit`, the old one destroyed,
 #   every value escaped) is safe code. The storefront's `extend` and `afterMain` options exist for it.
+# - targets/intranet/src/variants/exposed-git/{vulnerable,naive}.conf (A05 exposed-git, CWE-527) are vulnerable on
+#   purpose. They are Apache configuration, the only .conf files zz-nordvik.conf includes (R21; a unit test checks
+#   that no other variant folder holds one): Vulnerable's Alias points at the handbook's git checkout with
+#   `Options +Indexes`, so `.git` is listed and downloadable; Naive refuses only `.git` (`RedirectMatch 404`) and
+#   serves the deploy script's backup archive beside it (handbook-backup.tar.gz, `.git` included). Both start with
+#   "# VULNERABLE ON PURPOSE: A05 exposed-git" (Semgrep reports nothing on .conf, so no nosemgrep). fixed.conf
+#   serves only the built `public/` folder and answers 404 for every dotfile and archive. Each mode's ErrorDocument
+#   404 is the intranet's own page. The history (make-repo.sh, in a discarded alpine/git stage; the image ships no
+#   git) has the editor's demo password `Midnattsol-Handbook-19` in its first commit on purpose (the script's line
+#   carries secret-scan:allow); it still opens Handbook admin on Vulnerable and Naive, and Fixed's was changed
+#   (`Kvällssol-Handbok-22`). data/handbook-editors.php holds their bcrypt hashes with the bcrypt-hash rule's
+#   nosemgrep and secret-scan:allow, as staff-accounts.php does. The handbook's pages (handbook/: index.php,
+#   travel.php, admin/, lib.php, config.php) are safe code: escaped output, sessions named HANDBOOK per copy under
+#   /tmp/handbook-sessions, cookie on the mode's path, HttpOnly, SameSite=Lax, strict mode, a new id at sign-in.
 # - targets/services/src/variants/public-bucket/{vulnerable,naive}.ts (A05 public-bucket, CWE-732) are vulnerable on
 #   purpose: Vulnerable's bucket policy lets Principal "*" ListBucket and GetObject on the whole bucket; Naive drops the
 #   public listing but still lets anyone read every object, and its ACL grants READ to "AuthenticatedUsers" (any AWS

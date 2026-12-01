@@ -160,7 +160,7 @@ export async function intranetExec(code: string): Promise<{ code: number; stdout
 
 /** Removes what the intranet lessons leave under /tmp: archives, the sign-in failure counters, the staff sessions and Fjordprint's sessions. */
 export async function clearIntranetTmp(): Promise<void> {
-  await compose("exec", "-T", "intranet", "sh", "-c", "rm -rf /tmp/archives /tmp/nordvik-sso /tmp/nordvik-sso-sessions /tmp/fjordprint-sessions");
+  await compose("exec", "-T", "intranet", "sh", "-c", "rm -rf /tmp/archives /tmp/nordvik-sso /tmp/nordvik-sso-sessions /tmp/fjordprint-sessions /tmp/handbook-sessions");
 }
 
 /**

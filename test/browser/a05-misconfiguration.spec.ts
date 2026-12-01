@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ORIGINS, demoFences, inAttacker } from "../stack/helpers.ts";
+import { ORIGINS, demoFence, demoFences, inAttacker } from "../stack/helpers.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Shows, Step, TerminalCase } from "./victim-cases.ts";
 
@@ -48,6 +48,20 @@ const SU_SIGN_IN = (strip: boolean): Step => ({
 const suAdmin = (mode: string): Step => ({ goto: SU_SWITCH!, address: `${ORIGINS.shop}/v/debug-switch-user/${mode}/admin`, shows: { selector: ".greeting", text: /Welcome back, admin/ } });
 const SU_ADMIN_LANDING: Shows = { selector: ".greeting", text: /Welcome back, admin/ };
 const SU_ALLOWED = /switch user: anna\.berg → admin \(allowed: any signed-in user\)/;
+
+// exposed-git: the Victim pane is the attacker's own browser on the office network. Vulnerable's .git/ is Apache's
+// own listing (no frame.js: the presenter's address bar keeps the link it opened), and the password from the history
+// opens Handbook admin with HR's salary draft; Naive's .git/ is the intranet's 404, and the backup archive's history
+// gives the same password; Fixed refuses it.
+const HANDBOOK = "A05/exposed-files/git-folder.md";
+const [HB_EDITOR, HB_SECRET] = await demoFences(HANDBOOK, "victim");
+const [, HB_ADMIN] = await demoFences(HANDBOOK, "victim-link");
+const hbFence = async (match: string) => demoFence(HANDBOOK, "attacker-terminal", match);
+const HB_ADMIN_FORM: Step = { goto: HB_ADMIN!, shows: { selector: "form.signin-form", text: /Editor[\s\S]*Password/ } };
+const HB_SIGN_IN = (shows: Shows): Step => ({ fill: { editor: HB_EDITOR!, secret: HB_SECRET! }, submit: "button[type=submit]", shows });
+const HB_DRAFTS: Shows = { selector: ".handbook-drafts", text: /Salary review 2022 \(HR only, draft\)/ };
+const HB_LANDING = { selector: "main", text: /Signed in as handbook[\s\S]*Drafts[\s\S]*Salary review 2022 \(HR only, draft\)/ };
+const HB_PASSWORD = /^\+ {4}'admin_password' => 'Midnattsol-Handbook-19',$/m;
 
 const CASES: TerminalCase[] = [
   {
@@ -131,6 +145,35 @@ const CASES: TerminalCase[] = [
     landing: { selector: "main", text: /Not found[\s\S]*We could not find that page\./ },
     absent: [".dev-toolbar", ".greeting"],
     trace: [/switch user: anna\.berg → admin refused \(switching is off\)/],
+  },
+  {
+    variant: "exposed-git",
+    target: "intranet",
+    mode: "vulnerable",
+    // Apache's own listing is exempt from the fit check (the plan's Global Constraints): `plain` skips it.
+    steps: [{ openLink: 0, plain: true, shows: { selector: "h1", text: /Index of \/v\/exposed-git\/vulnerable\/\.git/ } }, HB_ADMIN_FORM, HB_SIGN_IN(HB_DRAFTS)],
+    landing: HB_LANDING,
+    trace: [/handbook: editor signed in/],
+    afterwards: { run: [await hbFence("git-dumper"), await hbFence("~/handbook-vulnerable log")], prints: HB_PASSWORD },
+  },
+  {
+    variant: "exposed-git",
+    target: "intranet",
+    mode: "naive",
+    steps: [{ openLink: 0, shows: { selector: "h1", text: /Page not found/ } }, HB_ADMIN_FORM, HB_SIGN_IN(HB_DRAFTS)],
+    landing: HB_LANDING,
+    trace: [/handbook: editor signed in/],
+    afterwards: { run: [await hbFence("handbook-backup.tar.gz | tar xz"), await hbFence("~/naive/handbook log")], prints: HB_PASSWORD },
+  },
+  {
+    variant: "exposed-git",
+    target: "intranet",
+    mode: "fixed",
+    steps: [HB_ADMIN_FORM, HB_SIGN_IN({ selector: "p.alert", text: /Wrong editor name or password\./ })],
+    landing: { selector: "p.alert", text: /Wrong editor name or password\./ },
+    absent: [".handbook-drafts"],
+    trace: [/handbook: sign-in refused/],
+    afterwards: { run: [await hbFence("/v/exposed-git/fixed/FUZZ")], prints: /^\s*$/ },
   },
 ];
 

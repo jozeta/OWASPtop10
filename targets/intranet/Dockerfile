@@ -1,4 +1,11 @@
 # Build context: the repository root (see docker-compose.yml).
+# A05 exposed-git: the staff handbook's git history, made in a stage of its own and discarded, so the image ships
+# the three checkouts but no git. GNU tar and gzip make the backup archive the same on every build.
+FROM alpine/git:v2.54.1@sha256:27279f417b0d0f6267fe22468fb12ecc2dd84783e6b44a6642d1c31f61e174b7 AS handbook
+RUN apk add --no-cache tar gzip
+COPY targets/intranet/src/variants/exposed-git /src
+RUN sh /src/make-repo.sh /src/handbook /out
+
 FROM php:8.3-apache@sha256:28e8ffe3a7265b554113c252d42f1367edcc7f2d4d925f87c31b8529e1e58fcd
 # Listen on 8080 (no privileged port), and serve the same on the default virtual host.
 COPY targets/intranet/apache-ports.conf /etc/apache2/ports.conf
@@ -22,6 +29,10 @@ COPY targets/intranet/www /var/www/html
 # Application code and data live outside the document root so they are never served directly.
 COPY targets/intranet/src /var/www/src
 COPY targets/intranet/data /var/www/data
+# The handbook's three copies (A05 exposed-git), served only through the Alias in each mode's .conf.
+COPY --from=handbook /out/vulnerable /var/www/handbook/vulnerable
+COPY --from=handbook /out/naive /var/www/handbook/naive
+COPY --from=handbook /out/fixed /var/www/handbook/fixed
 # Run as www-data: no setuid/chown needed, so no capabilities. The pid, lock and run dirs are tmpfs (see docker-compose.yml).
 USER www-data
 EXPOSE 8080

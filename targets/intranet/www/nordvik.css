@@ -85,6 +85,14 @@ button { display: inline-flex; align-items: center; min-height: 2.2rem; padding:
   main:has(> .output) > .output { flex: 0 1 auto; min-height: 3em; }
 }
 
+/* ---- the staff handbook (A05 exposed-git): its chapters, and the editor's drafts --------------- */
+.handbook-chapters { margin: 0 0 .6rem; padding-left: 1.2rem; }
+.handbook-chapters li { margin: 0 0 .25rem; }
+.handbook-h2 { margin: .4rem 0 .25rem; font-size: 1rem; }
+.handbook-drafts { margin: 0; padding-left: 1.2rem; }
+.handbook-drafts li { margin: 0 0 .2rem; }
+.handbook-drafts ul { margin: .1rem 0 .3rem; padding-left: 1rem; font-size: .85rem; color: var(--muted); }
+
 /* ---- a phone: the sidebar goes above the content --------------------------------------------- */
 @media (max-width: 600px) {
   .layout { grid-template-columns: minmax(0, 1fr); }

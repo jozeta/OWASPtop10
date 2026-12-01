@@ -18,6 +18,7 @@ const NORDVIK_PAGES = [
     'Finance' => ['finance/archive' => 'Invoice archive', 'finance/calculator' => 'Quick calculator'],
     'Marketing' => ['marketing/letters' => 'Letter templates'],
     'HR' => ['hr/policies' => 'Policies'],
+    'Staff handbook' => ['index.php' => 'Handbook', 'travel.php' => 'Travel policy', 'admin/' => 'Handbook admin'],
 ];
 
 /** The presenter's origin: pages tell it their address (frame.js) so its address bar shows the real URL. */
@@ -53,14 +54,14 @@ function nordvik_sidebar(string $active, string $base): string
  * A whole page. `$active` is the open page's path under `$base` ('' for the directory); `$base` is
  * `/` for the plain intranet or `/v/<variant>/<mode>/` inside a lesson. `$mainHtml` is already escaped.
  * With `$staff` (the signed-in account of an SSO lesson) the top bar shows that account and Sign out;
- * without it, the plain intranet's implicit staff (staff-session.php).
+ * without it, the plain intranet's implicit staff (staff-session.php). `$signOut` is where Sign out posts, under `$base`.
  */
-function nordvik_page(string $title, string $active, string $mainHtml, string $base, ?array $staff = null): string
+function nordvik_page(string $title, string $active, string $mainHtml, string $base, ?array $staff = null, string $signOut = 'sso/logout'): string
 {
     $who = $staff ?? nordvik_staff();
     $top = '<span class="who">Signed in as <strong>' . nordvik_e($who['username']) . '</strong> · ' . nordvik_e($who['title']) . '</span>';
     if ($staff !== null) {
-        $top .= '<form class="signout" method="post" action="' . nordvik_e($base . 'sso/logout') . '" autocomplete="off"><button type="submit">Sign out</button></form>';
+        $top .= '<form class="signout" method="post" action="' . nordvik_e($base . $signOut) . '" autocomplete="off"><button type="submit">Sign out</button></form>';
     }
     return nordvik_shell($title, $base, $top, '<div class="layout">
 ' . nordvik_sidebar($active, $base) . '

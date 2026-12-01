@@ -68,8 +68,10 @@ function xxe_local_files_only(int &$loaded): Closure
 /**
  * The lab's bound on amplification, before any mode parses (see XXE_MAX_REFERENCES): the document is UTF-8, or UTF-16
  * with a byte order mark, declares no other encoding, and holds at most XXE_MAX_REFERENCES `&`. An encoding that spells
- * `&` differently (UTF-7's `+ACY-`, EBCDIC) would hide references from the count, so it is refused. A UTF-16 document
- * without a mark is counted on its bytes, where every `&` is still the byte 0x26.
+ * `&` differently (UTF-7's `+ACY-`, EBCDIC) would hide references from the count, so it is refused. Every encoding
+ * declaration in the document counts, wherever it stands: a UTF-8 byte order mark (which libxml skips before it reads
+ * the declaration) or anything else in front of one does not hide it. A UTF-16 document without a mark is counted on
+ * its bytes, where every `&` is still the byte 0x26 (and each `&#…;` character reference starts with one).
  */
 function xxe_within_bounds(string $xml): bool
 {
@@ -81,8 +83,13 @@ function xxe_within_bounds(string $xml): bool
         return false;
     }
     $plain = str_replace("\0", '', $text);
-    if (preg_match('/^\s*<\?xml\b[^>]*?\bencoding\s*=\s*["\']([^"\']*)["\']/', $plain, $m) === 1 && !in_array(strtolower($m[1]), XXE_ENCODINGS, true)) {
+    if (preg_match_all('/<\?xml\b[^>]*?\bencoding\s*=\s*["\']?([^"\'\s?>]*)/i', $plain, $m) === false) {
         return false;
+    }
+    foreach ($m[1] as $encoding) {
+        if (!in_array(strtolower($encoding), XXE_ENCODINGS, true)) {
+            return false;
+        }
     }
     return substr_count($text, '&') <= XXE_MAX_REFERENCES;
 }

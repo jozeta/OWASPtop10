@@ -194,6 +194,26 @@ test("the lab's bounds: an encoding that spells & differently (UTF-7, EBCDIC) is
   assert.equal(previews(await preview("fixed", LEGIT.replace('<?xml version="1.0"?>', '<?xml version="1.0" encoding="UTF-8"?>')), "declared UTF-8"), "Winter boots, 30 pairs");
 });
 
+test("the lab's bounds: a byte order mark or anything else before the declaration does not hide its encoding", async () => {
+  // A UTF-8 BOM before a UTF-7 declaration: libxml reads the rest as UTF-7, so each `+ACY-a;` is a reference the
+  // count of `&` would not see. 40 of them would copy /etc/passwd 40 times on an unbounded Vulnerable.
+  const doc = (decl: string) => `${decl}<!DOCTYPE Invoice [<!ENTITY a SYSTEM "/etc/passwd">]><Invoice><Supplier>Fjallgear AB</Supplier><Number>FG-2021-1188</Number><Amount>12450</Amount><Note>${"+ACY-a;".repeat(40)}</Note></Invoice>`;
+  const utf7 = '<?xml version="1.0" encoding="UTF-7"?>';
+  const cases: [string, Buffer][] = [
+    ["UTF-8 BOM, then UTF-7", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(doc(utf7))])],
+    ["UTF-8 BOM, then UTF-7 in single quotes", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(doc("<?xml version='1.0' encoding='utf-7'?>"))])],
+    ["UTF-16 BOM, then UTF-7", Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(doc(utf7), "utf16le")])],
+    ["whitespace, then UTF-7", Buffer.from(` \n${doc(utf7)}`)],
+  ];
+  for (const mode of ["vulnerable", "naive", "fixed"] as const) {
+    for (const [name, bytes] of cases) refused(await previewBytes(mode, bytes), INVALID, `${mode} ${name}`);
+  }
+  // A BOM before an ordinary invoice is fine: it is how some systems write UTF-8.
+  const bom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(LEGIT.replace('<?xml version="1.0"?>', '<?xml version="1.0" encoding="UTF-8"?>'))]);
+  assert.equal(previews(await previewBytes("fixed", bom), "fixed BOM legit"), "Winter boots, 30 pairs");
+  assert.equal(previews(await previewBytes("vulnerable", Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(P1)])), "vulnerable BOM P1").split("\n")[0], "root:x:0:0:root:/root:/bin/bash");
+});
+
 test("bad input: empty, oversized, not XML and the wrong document are not valid e-invoices", async () => {
   refused(await preview("vulnerable", ""), INVALID, "empty");
   refused(await preview("vulnerable", "Winter boots"), INVALID, "not XML");

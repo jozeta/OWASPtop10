@@ -111,6 +111,11 @@ button.small { min-height: 1.5rem; padding: .05rem .6rem; font-size: .78rem; }
 .setting { padding: .3rem 0; border-bottom: 1px solid var(--line); }
 .setting p { margin: 0; }
 .setting form { margin-top: .3rem; }
+/* A05 clickjacking: a sharing request at the top of the main column, its Decline and Accept on the same line. */
+.share-request { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: 0 0 .6rem; padding: .35rem .7rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--soft); }
+.share-request .share-request-text { flex: 1 1 14rem; margin: 0; font-size: 1rem; font-weight: 600; }
+.share-request form { margin: 0; }
+p.owner { font-weight: 600; margin: .3rem 0; }
 .shared { margin-top: .4rem; }
 h2.owner { font-size: .95rem; margin: .5rem 0 .3rem; }
 

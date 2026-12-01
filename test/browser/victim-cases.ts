@@ -59,6 +59,8 @@ interface Actions {
    * redirects to another origin, so the step lands somewhere its own action doesn't name).
    */
   address?: string | RegExp;
+  /** A check of the step's own once its page shows (A05's build views look inside the attacker page's frame). */
+  then?: (page: Page) => Promise<void>;
 }
 
 /**
@@ -169,6 +171,7 @@ export async function play(page: Page, c: Case): Promise<void> {
     if (step.address !== undefined) await expect(page.locator("[data-victim-address]")).toHaveText(step.address);
     // Every page a step reaches is checked, not only the last one.
     if (step.shows) await expect(frame.locator(step.plain ? (step.shows.selector === ":root" ? ":root" : "body") : step.shows.selector).first()).toContainText(step.shows.text);
+    if (step.then) await step.then(page);
     if (c.across) seen += (await frame.locator(c.across.selector).first().innerText()) + "\n";
     if (!step.plain) expect(await overflow(), `step ${i + 1} fits the pane`).toBeLessThanOrEqual(0);
   }

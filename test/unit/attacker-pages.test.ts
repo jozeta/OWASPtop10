@@ -304,10 +304,10 @@ test("clickjack.css: the window is 360×64 and clips, the frame is 1280×900, in
   for (const d of ["position: absolute;", "width: 1280px;", "height: 900px;", "border: 0;", "opacity: 0.0001;"]) assert.ok(frame.includes(d), `#target ${d}`);
   const bait = rule("#bait");
   for (const d of ["position: absolute;", "width: 360px;", "height: 64px;", "pointer-events: none;"]) assert.ok(bait.includes(d), `#bait ${d}`);
-  // The offsets: negative top (and left where the button is wider than the box), pinned per page.
+  // The offsets (R24): negative left and top, pinned per page from the real Accept buttons (Task 11 measured them).
   for (const cls of [".requests", ".overview"]) {
     const r = rule(cls);
-    assert.match(r, /left: -?\d+px;/, `${cls} left`);
+    assert.match(r, /left: -\d+px;/, `${cls} left`);
     assert.match(r, /top: -\d+px;/, `${cls} top`);
   }
   assert.ok(rule(".reveal #target").includes("opacity: 0.5;"), "the build view shows the frame at half opacity");

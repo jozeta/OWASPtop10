@@ -827,6 +827,17 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   API's constant bound query, the CORS step: Vary: Origin on every answer under api/, the trace's Origin cut at 120
 #   characters) and public/a05/account-widget.js (same-origin fetch, textContent only) are safe code. The attacker's
 #   refund-check pages and their connect-src are Task 3's (collector CORS_PAGE_CSP); no gateway or presenter CSP change.
+# - targets/portal/src/variants/clickjacking/{vulnerable,naive}.ts (A05 clickjacking, CWE-1021) are vulnerable on
+#   purpose: Vulnerable's portal sends no frame-ancestors (its router drops the site-wide one), so the collector's prize
+#   game frames Erik's Sharing requests page invisibly and the victim bot's real click lands on Accept; Naive sends
+#   frame-ancestors on /account/* only, so the Overview's card with the same Accept can still be framed. Both start with
+#   "VULNERABLE ON PURPOSE: A05 clickjacking"; the FrameAncestors line carries a bare "nosemgrep -- intentional demo
+#   vulnerability" (Semgrep p/default with --disable-nosem reports no rule there). fixed.ts sends frame-ancestors
+#   <PRESENTER_ORIGIN> on every answer (200, 303, 404, 500), R10: the presenter stands in for 'self'. requests.ts (the
+#   pages, the bound queries on a05_share_requests and a05_delegates, scoped per mode, the session-token check on every
+#   accept and decline, the error page that carries no token) is safe code. The portal role may only SELECT and
+#   UPDATE (status) a05_share_requests and SELECT, INSERT a05_delegates. No gateway or presenter CSP change; the attacker
+#   pages are Task 3's (offsets pinned in clickjack.css).
 # - targets/services/src/variants/public-bucket/{vulnerable,naive}.ts (A05 public-bucket, CWE-732) are vulnerable on
 #   purpose: Vulnerable's bucket policy lets Principal "*" ListBucket and GetObject on the whole bucket; Naive drops the
 #   public listing but still lets anyone read every object, and its ACL grants READ to "AuthenticatedUsers" (any AWS

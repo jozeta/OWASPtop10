@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { ORIGINS, clearCollector, demoFence, demoFences, inAttacker } from "../stack/helpers.ts";
+import type { Page } from "@playwright/test";
+import { ORIGINS, clearCollector, demoFence, demoFences, inAttacker, resetA05Portal } from "../stack/helpers.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Shows, Step, TerminalCase } from "./victim-cases.ts";
 
@@ -100,7 +101,43 @@ const coRefund = (mode: string) => new RegExp(`/oob/${mode}/refund/erik\\.lund/S
 const CO_ATTACKER = new URL(ORIGINS.collector).origin;
 const coTrace = (what: string) => new RegExp(`cors: ${what} from ${CO_ATTACKER.replace(/[.]/g, "\\.")} → `);
 
-const CASES: TerminalCase[] = [
+// clickjacking: the Victim pane is Erik's browser, and the build views are what the room sees of the attacker's prize
+// game (the frame at half opacity). Vulnerable's requests page lines up under the bait, and the victim bot's real click
+// accepts Anna's request; Naive refuses the requests page (Chromium's error page in the frame), and the Overview's card
+// lines up and accepts; Fixed refuses both, and the Victim pane still shows its own pages. Attacker fences, in page
+// order: V 0 prize-reveal; N 1 prize-reveal, 2 prize-overview-reveal; F 3 prize-reveal, 4 prize-overview-reveal.
+// Victim-bot fences: V 0, N 1. Victim-link fences (account/sharing): V 0, N 1. Each row starts from the seed.
+const CLICKJACKING = "A05/clickjacking/hidden-frame.md";
+const [CJ_USER, CJ_SECRET] = await demoFences(CLICKJACKING, "victim");
+const CJ_SIGN_IN: Step = { fill: { customer: CJ_USER!, secret: CJ_SECRET! }, submit: "button[type=submit]", shows: { selector: "main", text: /Anna Berg asks to see your invoices\.[\s\S]*Welcome back, erik\.lund/ } };
+const CJ_BUILD_VIEW: Shows = { selector: ".caption", text: /Build view: the portal.s frame, lined up under the prize button/ };
+const CJ_SHARED: Shows = { selector: ".setting", text: /Anna Berg can see your invoices\./ };
+const CJ_NOT_SHARED: Shows = { selector: ".setting", text: /Nobody else can see your invoices\./ };
+const cjTrace = (text: string) => new RegExp(`^${text.replace(/[./]/g, "\\$&")}$`);
+/** The portal's frame inside the attacker's page, inside the Victim frame. */
+async function cjFrame(page: Page) {
+  const victim = await (await page.locator("iframe[data-victim]").elementHandle())?.contentFrame();
+  return (await victim?.locator("#target").elementHandle())?.contentFrame();
+}
+/** The portal page loaded in the attacker's frame, and its Accept button is inside the bait's window. */
+const cjLinedUp = (form: string) => async (page: Page) => {
+  const game = page.frameLocator("iframe[data-victim]");
+  const button = game.frameLocator("#target").locator(`${form} button`);
+  await expect(button).toBeVisible();
+  await expect(button).toHaveText("Accept");
+  const win = (await game.locator(".window").boundingBox())!;
+  const b = (await button.boundingBox())!;
+  expect(b.x, "the button's left edge is inside the window").toBeGreaterThanOrEqual(win.x);
+  expect(b.y, "its top").toBeGreaterThanOrEqual(win.y);
+  expect(b.x + b.width, "its right edge").toBeLessThanOrEqual(win.x + win.width);
+  expect(b.y + b.height, "its bottom").toBeLessThanOrEqual(win.y + win.height);
+};
+/** The portal refused the attacker's frame: Chromium's error page is in its place. */
+const cjRefused = async (page: Page) => {
+  await expect.poll(async () => (await cjFrame(page))?.url(), { message: "the frame is Chromium's error page" }).toMatch(/^chrome-error:\/\//);
+};
+
+const CASES: (TerminalCase & { before?: () => Promise<void> })[] = [
   {
     variant: "default-credentials",
     target: "intranet",
@@ -307,6 +344,55 @@ const CASES: TerminalCase[] = [
     collector: { none: /\/oob\/fixed\// },
     trace: [new RegExp(`${coTrace("preflight").source}refused \\(not on the list\\)`), new RegExp(`${coTrace("GET api/account").source}refused \\(not on the list\\)`)],
   },
+  {
+    variant: "clickjacking",
+    target: "portal",
+    mode: "vulnerable",
+    name: "build view",
+    before: resetA05Portal,
+    steps: [CJ_SIGN_IN, { openAttacker: 0, shows: CJ_BUILD_VIEW, then: cjLinedUp("#request-accept") }],
+    landing: CJ_BUILD_VIEW,
+    trace: [cjTrace("framing: no frame-ancestors on /account/sharing/requests")],
+  },
+  {
+    variant: "clickjacking",
+    target: "portal",
+    mode: "vulnerable",
+    name: "game",
+    before: resetA05Portal,
+    steps: [CJ_SIGN_IN, { runVictim: 0 }, { openLink: 0, shows: CJ_SHARED }],
+    landing: CJ_SHARED,
+    trace: [cjTrace("sharing: erik.lund accepted anna.berg")],
+  },
+  {
+    variant: "clickjacking",
+    target: "portal",
+    mode: "naive",
+    name: "build views",
+    before: resetA05Portal,
+    steps: [CJ_SIGN_IN, { openAttacker: 1, shows: CJ_BUILD_VIEW, then: cjRefused }, { openAttacker: 2, shows: CJ_BUILD_VIEW, then: cjLinedUp("#overview-accept") }],
+    landing: CJ_BUILD_VIEW,
+    trace: [cjTrace("framing: frame-ancestors on /account/sharing/requests"), cjTrace("framing: no frame-ancestors on /overview")],
+  },
+  {
+    variant: "clickjacking",
+    target: "portal",
+    mode: "naive",
+    name: "game",
+    before: resetA05Portal,
+    steps: [CJ_SIGN_IN, { runVictim: 1 }, { openLink: 1, shows: CJ_SHARED }],
+    landing: CJ_SHARED,
+    trace: [cjTrace("sharing: erik.lund accepted anna.berg")],
+  },
+  {
+    variant: "clickjacking",
+    target: "portal",
+    mode: "fixed",
+    before: resetA05Portal,
+    steps: [CJ_SIGN_IN, { openAttacker: 3, shows: CJ_BUILD_VIEW, then: cjRefused }, { openAttacker: 4, shows: CJ_BUILD_VIEW, then: cjRefused }, { goto: "account/sharing", shows: CJ_NOT_SHARED }],
+    landing: CJ_NOT_SHARED,
+    trace: [cjTrace("framing: frame-ancestors on /account/sharing/requests"), cjTrace("framing: frame-ancestors on /overview")],
+  },
 ];
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
@@ -316,6 +402,8 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const la
       await useLayout(page, layout.projector);
       // The Callbacks page lists the mode's last 20 callbacks: start from an empty log so it fits the pane.
       if (c.collector) await clearCollector();
+      // A lesson whose rows change its data starts each from the seed.
+      if (c.before) await c.before();
       if (c.attacker) {
         // The lesson's terminal fence that comes before the Victim steps, with the same 10 s bound.
         const r = await inAttacker(c.attacker.run, 10_000);

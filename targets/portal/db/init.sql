@@ -123,6 +123,30 @@ CREATE TABLE share_links (
 );
 GRANT SELECT, INSERT ON share_links TO portal;
 
+-- A05 clickjacking: a customer asks another to see their invoices, and the owner accepts or declines on the portal.
+-- `scope` is the lesson mode (`clickjacking/<mode>`), so each mode has its own request and its own delegates. The seed
+-- is one pending request from Anna (3) to Erik (2) per mode; the portal only answers a request (its status) and adds
+-- the delegate it creates (the tests' reset puts both back as postgres).
+CREATE TABLE a05_share_requests (
+  id SERIAL PRIMARY KEY,
+  scope VARCHAR(80) NOT NULL,
+  owner_id INT NOT NULL REFERENCES customers(id),
+  requester_id INT NOT NULL REFERENCES customers(id),
+  status VARCHAR(8) NOT NULL DEFAULT 'pending'
+);
+CREATE TABLE a05_delegates (
+  scope VARCHAR(80) NOT NULL,
+  owner_id INT NOT NULL,
+  delegate_id INT NOT NULL,
+  PRIMARY KEY (scope, owner_id, delegate_id)
+);
+INSERT INTO a05_share_requests (scope, owner_id, requester_id) VALUES
+  ('clickjacking/vulnerable', 2, 3),
+  ('clickjacking/naive', 2, 3),
+  ('clickjacking/fixed', 2, 3);
+GRANT SELECT, UPDATE (status) ON a05_share_requests TO portal;
+GRANT SELECT, INSERT ON a05_delegates TO portal;
+
 -- A05 verbose-errors: the reporting database user the invoice search runs as (REPORTS_DATABASE_URL). Read-only:
 -- the invoices' columns but public_id (A01 idor-uuid-leak's guess-proof ids), and the customers' public columns
 -- (never password_hash or role), nothing else. Its URL is what the lesson's debug error page leaks, so it can read

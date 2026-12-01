@@ -308,7 +308,8 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
     const game = attackerPageUrl(ports.collector, run.path ?? "", run.mode, run.action);
     await openLogin(page, new URL("login", base).href, who, target);
     await signIn(page, who, false, target);
-    checkSignedIn(page, who, target, base, log);
+    // The clickjacking lesson's customers land on the Overview (its request card).
+    checkSignedIn(page, who, target, base, log, false, "overview");
     const res = await page.goto(game);
     log.push(`opened ${run.path} → ${res?.status() ?? "no answer"}`);
     if (!res?.ok()) throw new RunError(`the prize game answered ${res?.status() ?? "nothing"}`);

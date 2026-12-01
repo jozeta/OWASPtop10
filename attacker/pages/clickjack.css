@@ -8,12 +8,13 @@
 .window { position: relative; width: 360px; height: 64px; overflow: hidden; }
 #target { position: absolute; width: 1280px; height: 900px; border: 0; opacity: 0.0001; }
 /*
- * The offsets put the portal's Accept button under the bait's centre (where the bot clicks). Provisional, from
- * Task 1's spike 1 (an Accept form at the top of the portal's main column: button at x 82, y 67, 99 × 43 in a
- * 1280-wide frame); Task 11 re-measures them on the real pages and pins them here.
+ * The offsets put the portal's Accept button under the bait's centre (180, 32), where the bot clicks. Measured on the
+ * real pages in the 1280 × 900 frame (Task 11): the request card sits at the top of the main column on both pages, its
+ * Accept button at x 1085, y 74, 99 × 43 (centre 1135, 95), so 180 − 1135 and 32 − 95. The button then fills the
+ * middle of the 360 × 64 window with room on every side, whatever the outer page's width.
  */
-.requests { left: 48px; top: -56px; }
-.overview { left: 48px; top: -56px; }
+.requests { left: -955px; top: -63px; }
+.overview { left: -955px; top: -63px; }
 #bait { position: absolute; top: 0; left: 0; z-index: 2; width: 360px; height: 64px; margin: 0; border: 0; border-radius: .5rem; background: #1f7a3e; color: #fff; font: 700 1.15rem/1 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .02em; pointer-events: none; }
 .fine { margin: .5rem 0 0; color: var(--muted); font-size: .8rem; }
 /* The build view: what the attacker looks at while lining the frame up, and what the room sees. */

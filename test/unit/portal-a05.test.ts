@@ -6,6 +6,7 @@ import type pg from "pg";
 import type { ErrorPolicy, ErrorReport, Reports } from "../../targets/portal/src/variants/verbose-errors/search.ts";
 import { DEBUG_SETTINGS, SEARCH_SQL, debugSettings, detailedJson, detailedPage, genericJson, genericPage, searchRouter } from "../../targets/portal/src/variants/verbose-errors/search.ts";
 import { ACCOUNT_SQL, TRUSTED } from "../../targets/portal/src/variants/cors-reflect-origin/account-api.ts";
+import { ACCEPT_SQL, COUNTS_SQL, PENDING_SQL } from "../../targets/portal/src/variants/clickjacking/requests.ts";
 import { VARIANTS } from "../../targets/portal/src/variants/index.ts";
 import type { PortalDeps } from "../../targets/portal/src/variants/index.ts";
 import type { Tracer } from "../../packages/trace/src/client.ts";
@@ -321,4 +322,147 @@ test("the account widget asks its own API with X-Requested-With and writes text 
 
 test("cors-reflect-origin is registered in all three modes", () => {
   assert.deepEqual(Object.keys(VARIANTS["cors-reflect-origin"] ?? {}).sort(), ["fixed", "naive", "vulnerable"]);
+});
+
+// ---- clickjacking: the sharing request pages and their framing header -------------------------------------------
+
+const PRESENTER = process.env["PRESENTER_ORIGIN"] ?? "http://127.0.0.1:8080";
+const FRAMED = `frame-ancestors ${PRESENTER}`;
+
+/** The portal's database for the sharing request: Erik's sign-in, his pending request from Anna, and the accept. */
+function requestsDb(state: { status: string; accepted: number }) {
+  return {
+    query: async (sql: string, params: unknown[]) => {
+      if (sql.includes("crypt($2, COALESCE(c.password_hash, $3))")) return { rows: [{ id: 2, username: "erik.lund", role: "customer", email: "erik.lund@nordvik.example" }], rowCount: 1 };
+      if (sql === PENDING_SQL) return state.status === "pending" ? { rows: [{ id: 1, full_name: "Anna Berg" }], rowCount: 1 } : { rows: [], rowCount: 0 };
+      if (sql === ACCEPT_SQL) {
+        // node-postgres rejects an id Postgres can't hold as an integer.
+        if (String(params[0]).length > 9) throw new Error('value "9999999999" is out of range for type integer');
+        if (state.status !== "pending") return { rows: [], rowCount: 0 };
+        state.status = "accepted";
+        state.accepted++;
+        return { rows: [{ username: "anna.berg" }], rowCount: 1 };
+      }
+      if (sql === COUNTS_SQL) return { rows: [{ n: "3", open: "1" }], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
+    },
+  } as unknown as pg.Pool;
+}
+
+async function serveRequests(mode: "vulnerable" | "naive" | "fixed", events: Ev[], state = { status: "pending", accepted: 0 }) {
+  const factory = VARIANTS["clickjacking"]?.[mode];
+  assert.ok(factory, `clickjacking/${mode} is registered`);
+  const deps: PortalDeps = { db: requestsDb(state), trace: (e) => void events.push(e), variant: "clickjacking", mode };
+  const app = express();
+  // As server.ts: the portal-wide header first, the 404 after every router.
+  app.use((_req, res, next) => {
+    res.setHeader("Content-Security-Policy", FRAMED);
+    next();
+  });
+  app.use(express.urlencoded({ extended: false }));
+  app.use(`/v/clickjacking/${mode}`, factory(deps));
+  app.use((_req, res) => void res.status(404).send("not found"));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v/clickjacking/${mode}`;
+  const res = await fetch(`${url}/login`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "customer=erik.lund&secret=x" });
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get("location"), "overview", "a customer lands on the Overview");
+  assert.equal(res.headers.get("content-security-policy"), mode === "fixed" ? FRAMED : null, `${mode}: the sign-in's redirect`);
+  const cookie = res.headers.getSetCookie()[0]!.split(";")[0]!;
+  return { url, cookie, state, close: () => server.close() };
+}
+
+const cspOf = (r: Response) => r.headers.get("content-security-policy");
+const postForm = (url: string, cookie: string, body: string) => fetch(url, { method: "POST", redirect: "manual", headers: { cookie, "content-type": "application/x-www-form-urlencoded" }, body });
+
+test("clickjacking: the mode lines are the brief's", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const src = (m: string) => readFile(new URL(`../../targets/portal/src/variants/clickjacking/${m}.ts`, import.meta.url), "utf8");
+  const vul = await src("vulnerable");
+  assert.ok(vul.startsWith("// VULNERABLE ON PURPOSE: A05 clickjacking\n"));
+  assert.match(vul, /^const frameAncestors: FrameAncestors = \(\) => undefined; \/\/ nosemgrep/m);
+  const naive = await src("naive");
+  assert.ok(naive.startsWith("// VULNERABLE ON PURPOSE: A05 clickjacking\n"));
+  assert.match(naive, /^const frameAncestors: FrameAncestors = \(path, own\) => \(path\.startsWith\("\/account\/"\) \? own : undefined\); \/\/ nosemgrep/m);
+  const fixed = await src("fixed");
+  assert.doesNotMatch(fixed, /nosemgrep|VULNERABLE ON PURPOSE/);
+  assert.match(fixed, /^const frameAncestors: FrameAncestors = \(_path, own\) => own;$/m);
+});
+
+test("clickjacking: each mode's frame-ancestors on the pages, a 404 and a database error", async () => {
+  const want = {
+    vulnerable: { overview: null, requests: null, sharing: null, shared: null, missing: null, accountMissing: null, error: null },
+    naive: { overview: null, requests: FRAMED, sharing: FRAMED, shared: null, missing: null, accountMissing: FRAMED, error: FRAMED },
+    fixed: { overview: FRAMED, requests: FRAMED, sharing: FRAMED, shared: FRAMED, missing: FRAMED, accountMissing: FRAMED, error: FRAMED },
+  } as const;
+  const errors: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => void errors.push(args.join(" "));
+  try {
+    for (const mode of ["vulnerable", "naive", "fixed"] as const) {
+      const s = await serveRequests(mode, []);
+      try {
+        const w = want[mode];
+        const at = (path: string) => fetch(`${s.url}/${path}`, { redirect: "manual", headers: { cookie: s.cookie } });
+        for (const [key, path] of [["overview", "overview"], ["requests", "account/sharing/requests"], ["sharing", "account/sharing"], ["shared", "shared"], ["missing", "nothing"], ["accountMissing", "account/nothing"]] as const) {
+          assert.equal(cspOf(await at(path)), w[key], `${mode} ${path}`);
+        }
+        const page = await (await at("account/sharing/requests")).text();
+        const csrf = /<form id="request-accept"[^>]*>\s*<input type="hidden" name="csrf" value="([0-9a-f]{64})">/.exec(page)?.[1];
+        assert.ok(csrf, page);
+        const broken = await postForm(`${s.url}/account/sharing/requests/9999999999/accept`, s.cookie, `csrf=${csrf}`);
+        assert.equal(broken.status, 500, mode);
+        assert.equal(cspOf(broken), w.error, `${mode} 500`);
+        assert.doesNotMatch(await broken.text(), /out of range|csrf/, "the error page names no detail and carries no token");
+      } finally {
+        s.close();
+      }
+    }
+  } finally {
+    console.error = original;
+  }
+});
+
+test("clickjacking: the requests page and the Overview carry the Accept forms at the top of the main column", async () => {
+  const s = await serveRequests("vulnerable", []);
+  try {
+    const requests = await (await fetch(`${s.url}/account/sharing/requests`, { headers: { cookie: s.cookie } })).text();
+    assert.match(requests, /<main>\s*<section class="share-request" aria-label="Sharing request">\s*<h1 class="share-request-text">Anna Berg asks to see your invoices\.<\/h1>/);
+    assert.match(requests, /<form id="request-accept" method="post" action="\/v\/clickjacking\/vulnerable\/account\/sharing\/requests\/1\/accept" autocomplete="off">\s*<input type="hidden" name="csrf" value="[0-9a-f]{64}">\s*<button type="submit">Accept<\/button>/);
+    const overview = await (await fetch(`${s.url}/overview`, { headers: { cookie: s.cookie } })).text();
+    assert.match(overview, /<main>\s*<section class="share-request" aria-label="Sharing request">\s*<p class="share-request-text">Anna Berg asks to see your invoices\.<\/p>/);
+    assert.match(overview, /<form id="overview-accept" method="post" action="\/v\/clickjacking\/vulnerable\/overview\/requests\/1\/accept" autocomplete="off">\s*<input type="hidden" name="csrf" value="[0-9a-f]{64}">\s*<button type="submit">Accept<\/button>/);
+    assert.match(overview, /<h1>Welcome back, erik\.lund<\/h1>/);
+  } finally {
+    s.close();
+  }
+});
+
+test("clickjacking: the accept needs the session's token, then traces who accepted", async () => {
+  const events: Ev[] = [];
+  const s = await serveRequests("fixed", events);
+  try {
+    for (const body of ["", "csrf=", `csrf=${"0".repeat(64)}`]) {
+      const r = await postForm(`${s.url}/account/sharing/requests/1/accept`, s.cookie, body);
+      assert.equal(r.status, 403, body);
+      assert.equal(cspOf(r), FRAMED);
+    }
+    assert.equal(s.state.accepted, 0);
+    const page = await (await fetch(`${s.url}/overview`, { headers: { cookie: s.cookie } })).text();
+    const csrf = /name="csrf" value="([0-9a-f]{64})"/.exec(page)![1]!;
+    const ok = await postForm(`${s.url}/overview/requests/1/accept`, s.cookie, `csrf=${csrf}`);
+    assert.equal(ok.status, 303);
+    assert.equal(ok.headers.get("location"), "/v/clickjacking/fixed/overview");
+    assert.equal(s.state.accepted, 1);
+    assert.ok(events.some((e) => e.kind === "session" && e.detail === "sharing: erik.lund accepted anna.berg"));
+    await fetch(`${s.url}/account/sharing/requests`, { headers: { cookie: s.cookie } });
+    assert.ok(events.some((e) => e.kind === "note" && e.detail === "framing: frame-ancestors on /account/sharing/requests"));
+  } finally {
+    s.close();
+  }
+});
+
+test("clickjacking is registered in all three modes", () => {
+  assert.deepEqual(Object.keys(VARIANTS["clickjacking"] ?? {}).sort(), ["fixed", "naive", "vulnerable"]);
 });

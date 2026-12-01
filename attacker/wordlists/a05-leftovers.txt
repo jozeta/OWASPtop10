@@ -1,0 +1,17 @@
+.git/HEAD
+.git/config
+.env
+.env.bak
+config.php.bak
+config.php~
+.DS_Store
+backup.zip
+backup.tar.gz
+handbook-backup.tar.gz
+site.tar.gz
+db.sql
+dump.sql
+.svn/entries
+.htpasswd
+phpinfo.php
+server-status

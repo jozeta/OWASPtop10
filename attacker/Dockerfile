@@ -16,8 +16,19 @@ RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ttyd tmux netcat-traditional curl sqlmap ffuf hydra python3 iproute2 ca-certificates \
       john python3-z3 \
+      git postgresql-client awscli python3-venv \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home --uid 1000 --shell /bin/bash kali
+# A05: git (exposed-git: `git --no-pager log` on the dumped history), postgresql-client (verbose-errors:
+# `psql` with the leaked reporting role's URL) and awscli (public-bucket: Kali ships the AWS CLI v2, so no
+# installer is needed), from the Kali repo and unpinned like the packages above.
+# git-dumper (exposed-git) is not in Kali, so it comes from PyPI, pinned by version, in a venv of its own.
+# It writes paths the server it dumps chooses (it has had advisories for that, and 1.0.9 only warns about a
+# non-empty output folder), so it is run only against the lab, into a fresh folder (the lesson's fence
+# starts with `rm -rf`).
+RUN python3 -m venv /opt/git-dumper \
+ && /opt/git-dumper/bin/pip install --no-cache-dir --disable-pip-version-check git-dumper==1.0.9 \
+ && ln -s /opt/git-dumper/bin/git-dumper /usr/local/bin/git-dumper
 
 COPY tmux.conf /etc/tmux.conf
 COPY keys.py /opt/keys.py
@@ -34,8 +45,11 @@ COPY pages /opt/pages
 COPY wordlists /opt/wordlists
 # hex4.txt: the 65 536 four-digit hex strings 0000 to ffff (A02 predictable tokens), made here and not kept in the repo.
 RUN python3 -c "print('\\n'.join('%04x' % i for i in range(65536)))" > /opt/wordlists/hex4.txt
-RUN chmod 0555 /opt/keys.py /opt/collector.py /opt/wifi.py /opt/entrypoint.sh /opt/pages /opt/wordlists /opt/tools \
- && chmod 0444 /opt/pages/* /opt/wordlists/* \
+# The attacker's own AWS account (A05 public-bucket), fake keys: the config is copied, the credentials written here.
+COPY aws/config /opt/aws/config
+RUN printf '[default]\naws_access_key_id = DEMO-ATTACKER-ACCESS-KEY-NOT-REAL\naws_secret_access_key = DEMO-ATTACKER-SECRET-KEY-NOT-REAL\n' > /opt/aws/credentials # secret-scan:allow
+RUN chmod 0555 /opt/keys.py /opt/collector.py /opt/wifi.py /opt/entrypoint.sh /opt/pages /opt/wordlists /opt/tools /opt/aws \
+ && chmod 0444 /opt/pages/* /opt/wordlists/* /opt/aws/* \
  && chmod 0555 /opt/tools/*
 
 USER kali
@@ -43,6 +57,10 @@ WORKDIR /home/kali
 # The shell inside tmux must run in a UTF-8 locale, or readline treats each byte of non-ASCII text
 # as a Meta key. The entrypoint forces the same values.
 ENV TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8
+# No pager may wait for a key in front of the room (A05: psql, the AWS CLI; git fences use --no-pager).
+# The AWS CLI reads the attacker's own profile from the read-only /opt/aws.
+ENV PAGER=cat PSQL_PAGER=cat AWS_PAGER="" \
+    AWS_CONFIG_FILE=/opt/aws/config AWS_SHARED_CREDENTIALS_FILE=/opt/aws/credentials
 # ttyd and keys bind to ATTACKER_BIND only (the address on the `front` network), the collector to
 # COLLECTOR_BIND (the address on `nordvik`) and COLLECTOR_PUBLIC_BIND (on the stand-in `internet`, A10);
 # the first two have no defaults, the entrypoint refuses to start without them. The Wi-Fi proxy binds to

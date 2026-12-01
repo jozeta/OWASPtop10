@@ -374,3 +374,79 @@ test("the presenter refuses to type text that is not a lesson's own command", as
   await wait(300);
   assert.doesNotMatch((await joinedLines()).join("\n"), /not-a-lesson/);
 });
+
+// A05: git-dumper (exposed-git), psql (verbose-errors) and the AWS CLI (public-bucket).
+const ATTACKER_AWS_KEY = "DEMO-ATTACKER-ACCESS-KEY-NOT-REAL"; // secret-scan:allow (the attacker's own fake account)
+
+test("the attacker has git, git-dumper, psql and aws", async () => {
+  // git-dumper 1.0.9 has no --version flag; --help exits 0 and names the tool.
+  const r = await inAttacker(["git --version", "git-dumper --help | head -1", "psql --version", "aws --version"], 30_000);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^git version \d/m);
+  assert.match(r.stdout, /^usage: git-dumper /m);
+  assert.match(r.stdout, /^psql \(PostgreSQL\) \d/m);
+  assert.match(r.stdout, /^aws-cli\/2\./m, "the AWS CLI v2");
+});
+
+test("aws reads the attacker's own profile from /opt/aws", async () => {
+  const r = await inAttacker([
+    "aws configure get aws_access_key_id",
+    "aws configure get region",
+    "aws configure get endpoint_url",
+    "aws configure get s3.addressing_style",
+    'echo "files=$AWS_CONFIG_FILE $AWS_SHARED_CREDENTIALS_FILE"',
+  ], 30_000);
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split("\n"), [
+    ATTACKER_AWS_KEY,
+    "eu-north-1",
+    "http://storage:9000",
+    "path",
+    "files=/opt/aws/config /opt/aws/credentials",
+  ]);
+});
+
+test("/opt/aws is read-only", async () => {
+  const r = await inAttacker([
+    "stat -c '%a %U %n' /opt/aws /opt/aws/config /opt/aws/credentials",
+    "touch /opt/aws/x 2>/dev/null; echo \"touch=$?\"",
+    "echo x >> /opt/aws/config 2>/dev/null; echo \"append=$?\"",
+  ]);
+  assert.match(r.stdout, /^555 root \/opt\/aws$/m);
+  assert.match(r.stdout, /^444 root \/opt\/aws\/config$/m);
+  assert.match(r.stdout, /^444 root \/opt\/aws\/credentials$/m);
+  assert.match(r.stdout, /^touch=[1-9]/m);
+  assert.match(r.stdout, /^append=[1-9]/m);
+});
+
+test("PAGER, PSQL_PAGER and AWS_PAGER are set, and a long psql result and aws s3 ls return within 10 s through inAttacker", async () => {
+  // `aws configure get` exits 1 for a key that is not set, so rc=0 with an empty value means `cli_pager =`.
+  const env = await inAttacker(['cp=$(aws configure get cli_pager); rc=$?; printf "%s|%s|%s|%s|%s\\n" "${PAGER-unset}" "${PSQL_PAGER-unset}" "${AWS_PAGER-unset}" "$rc" "$cp"'], 30_000);
+  assert.equal(env.stdout.trim(), "cat|cat||0|", "PAGER=cat, PSQL_PAGER=cat, AWS_PAGER empty, cli_pager set and empty");
+  // Both run on a 24-row terminal (script gives them a pty), where a pager would wait for a key.
+  const onTty = (cmd: string) => `script -qec ${JSON.stringify(`stty rows 24 cols 80; ${cmd}`)} /dev/null < /dev/null`;
+  const psql = await inAttacker([
+    onTty("PGPASSWORD=nordvik-demo-not-secret psql -h postgres -U portal -d nordvik -c 'SELECT n FROM generate_series(1, 60) AS n'"), // secret-scan:allow
+  ], 10_000);
+  assert.equal(psql.code, 0, psql.stderr);
+  assert.match(psql.stdout, /^\s+60\r?$/m, "all 60 rows are printed");
+  assert.match(psql.stdout, /\(60 rows\)/);
+  // A stub S3 on the attacker's loopback answers any listing with 60 keys (the storage stand-in comes in Task 2).
+  const stub = [
+    "import http.server",
+    "keys = ''.join('<Contents><Key>k%02d.txt</Key><LastModified>2021-11-30T08:00:00.000Z</LastModified><Size>1</Size></Contents>' % i for i in range(60))",
+    "body = ('<?xml version=\"1.0\" encoding=\"UTF-8\"?><ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>b</Name><Prefix></Prefix><KeyCount>60</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated>' + keys + '</ListBucketResult>').encode()",
+    "class H(http.server.BaseHTTPRequestHandler):",
+    "    def do_GET(self):",
+    "        self.send_response(200); self.send_header('content-type', 'application/xml'); self.send_header('content-length', str(len(body))); self.end_headers(); self.wfile.write(body)",
+    "    def log_message(self, *a): pass",
+    "http.server.HTTPServer(('127.0.0.1', 9099), H).serve_forever()",
+  ].join("\n");
+  const aws = await inAttacker([
+    `echo ${Buffer.from(stub).toString("base64")} | base64 -d > /tmp/s3-stub.py`,
+    "(timeout 9 python3 -I /tmp/s3-stub.py >/dev/null 2>&1 &) ; sleep 0.5",
+    onTty("aws --endpoint-url http://127.0.0.1:9099 s3 ls s3://b"),
+  ], 10_000);
+  assert.equal(aws.code, 0, aws.stderr);
+  assert.match(aws.stdout, /k59\.txt/, "the last key is printed");
+});

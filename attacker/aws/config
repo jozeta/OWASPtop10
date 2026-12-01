@@ -1,0 +1,8 @@
+# The attacker's own AWS CLI profile (A05 public-bucket): the attacker's own account at the lab's
+# S3-compatible stand-in. The keys are in /opt/aws/credentials, written by the Dockerfile (fake).
+[default]
+region = eu-north-1
+endpoint_url = http://storage:9000
+cli_pager =
+s3 =
+    addressing_style = path

@@ -64,6 +64,9 @@ import { vulnerable as verticalVulnerable } from "./vertical-admin-api/vulnerabl
 import { fixed as verboseErrorsFixed } from "./verbose-errors/fixed.ts";
 import { naive as verboseErrorsNaive } from "./verbose-errors/naive.ts";
 import { vulnerable as verboseErrorsVulnerable } from "./verbose-errors/vulnerable.ts";
+import { fixed as corsFixed } from "./cors-reflect-origin/fixed.ts";
+import { naive as corsNaive } from "./cors-reflect-origin/naive.ts";
+import { vulnerable as corsVulnerable } from "./cors-reflect-origin/vulnerable.ts";
 
 export interface PortalDeps {
   /** The portal's own role: reads its tables, changes password hashes, keeps reset codes. */
@@ -99,6 +102,7 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "mfa-code-brute-force": { vulnerable: mfaBruteVulnerable, naive: mfaBruteNaive, fixed: mfaBruteFixed },
   "mfa-step-skipped": { vulnerable: mfaSkipVulnerable, naive: mfaSkipNaive, fixed: mfaSkipFixed },
   "verbose-errors": { vulnerable: verboseErrorsVulnerable, naive: verboseErrorsNaive, fixed: verboseErrorsFixed },
+  "cors-reflect-origin": { vulnerable: corsVulnerable, naive: corsNaive, fixed: corsFixed },
   ...A10_VARIANTS,
   ...A02_VARIANTS,
 };

@@ -816,6 +816,17 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   any nesting makes at most about 256 copies of an 8 KiB file (2 MiB). Without it, 16 KB of `&a;` copied a 7 KB file
 #   5 000 times (37 MB, 150 MB RSS, measured); a 1 MiB file OOM-killed the intranet. libxml's own entity-loop check
 #   refuses a billion-laughs document in every mode.
+# - targets/portal/src/variants/cors-reflect-origin/{vulnerable,naive}.ts (A05 cors-reflect-origin, CWE-942) are
+#   vulnerable on purpose: Vulnerable's account API answers every Origin with that origin and
+#   Access-Control-Allow-Credentials: true, on the preflight and on the answer (`preflight: (origin) => origin`,
+#   `response: (origin) => origin`); Naive checks the exact allowlist on the preflight only and still echoes any origin
+#   on the answer, so a simple GET (no X-Requested-With) reads the account. Both files start with "VULNERABLE ON
+#   PURPOSE: A05 cors-reflect-origin"; the echoing lines carry a bare "nosemgrep -- intentional demo vulnerability"
+#   (Semgrep p/default with --disable-nosem reports no rule there). fixed.ts uses one exact allowlist
+#   (TRUSTED = https://partners.nordvik.example, whole-string compare) for both. account-api.ts (the Overview, the
+#   API's constant bound query, the CORS step: Vary: Origin on every answer under api/, the trace's Origin cut at 120
+#   characters) and public/a05/account-widget.js (same-origin fetch, textContent only) are safe code. The attacker's
+#   refund-check pages and their connect-src are Task 3's (collector CORS_PAGE_CSP); no gateway or presenter CSP change.
 # - targets/services/src/variants/public-bucket/{vulnerable,naive}.ts (A05 public-bucket, CWE-732) are vulnerable on
 #   purpose: Vulnerable's bucket policy lets Principal "*" ListBucket and GetObject on the whole bucket; Naive drops the
 #   public listing but still lets anyone read every object, and its ACL grants READ to "AuthenticatedUsers" (any AWS

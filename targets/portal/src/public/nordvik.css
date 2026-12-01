@@ -102,6 +102,8 @@ button.small { min-height: 1.5rem; padding: .05rem .6rem; font-size: .78rem; }
 .facts dt { font-size: .72rem; color: var(--muted); }
 .facts dd { margin: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .facts .amount { font-variant-numeric: tabular-nums; }
+/* cors-reflect-origin's account widget: the refund account gets the room it needs. */
+.account-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); }
 .print { max-width: 36rem; }
 .print .brand { margin: 0 0 .2rem; }
 .print p { margin: 0 0 .5rem; }

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ORIGINS, demoFence, demoFences, inAttacker } from "../stack/helpers.ts";
+import { ORIGINS, clearCollector, demoFence, demoFences, inAttacker } from "../stack/helpers.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Shows, Step, TerminalCase } from "./victim-cases.ts";
 
@@ -86,6 +86,20 @@ const BK_DENIED = (mode: string) => new RegExp(`AccessDenied[\\s\\S]*/nordvik-sh
 // The label is the frame's document itself: an svg root element, with Erik's name and address in it.
 const BK_LABEL: Shows = { selector: "svg:root", text: /Erik Lund[\s\S]*Kungsgatan 12[\s\S]*753 21 Uppsala/ };
 const BK_ROOT_DENIED: Shows = { selector: ":root", text: /AccessDenied/ };
+
+// cors-reflect-origin: the Victim pane is Erik's browser. He signs in (his Overview's widget reads his own account),
+// then visits the attacker's refund check. Vulnerable's page reads his account through the echoed origin and sends
+// it to the collector (loot/oob); Naive refuses the copied request's preflight, and the simple request without
+// X-Requested-With lands; Fixed refuses both. Attacker fences, in page order: V 0 cors-account, 1 loot/oob; N 2
+// cors-account, 3 cors-account-simple, 4 loot/oob; F 5 cors-account, 6 cors-account-simple.
+const CORS = "A05/cors/reflected-origin.md";
+const [CO_USER, CO_SECRET] = await demoFences(CORS, "victim");
+const CO_SIGN_IN: Step = { fill: { customer: CO_USER!, secret: CO_SECRET! }, submit: "button[type=submit]", shows: { selector: ".account-facts", text: /Erik Lund[\s\S]*Refund account\s*SE00 1111 2222 3333 4444 5555/ } };
+const CO_GREETS: Shows = { selector: "#refund", text: /Hi Erik Lund! Your refunds go to SE00 1111 2222 3333 4444 5555\./ };
+const CO_UNREACHED: Shows = { selector: "#refund", text: /We could not reach your Nordvik account\./ };
+const coRefund = (mode: string) => new RegExp(`/oob/${mode}/refund/erik\\.lund/SE0011112222333344445555`);
+const CO_ATTACKER = new URL(ORIGINS.collector).origin;
+const coTrace = (what: string) => new RegExp(`cors: ${what} from ${CO_ATTACKER.replace(/[.]/g, "\\.")} → `);
 
 const CASES: TerminalCase[] = [
   {
@@ -253,6 +267,44 @@ const CASES: TerminalCase[] = [
     // The fence fails on Fixed (AccessDenied, exit 254): `; true` lets the row read what it printed.
     afterwards: { run: [`${await BK_AWS("fixed")} 2>&1; true`], prints: /\(AccessDenied\) when calling the ListObjectsV2 operation: Access Denied/ },
   },
+  {
+    variant: "cors-reflect-origin",
+    target: "portal",
+    mode: "vulnerable",
+    steps: [CO_SIGN_IN, { openAttacker: 0, shows: CO_GREETS }, { openAttacker: 1, shows: { selector: "tbody", text: coRefund("vulnerable") } }],
+    landing: { selector: "tbody", text: coRefund("vulnerable") },
+    collector: { matches: [coRefund("vulnerable")] },
+    trace: [new RegExp(`${coTrace("preflight").source}allowed`), new RegExp(`${coTrace("GET api/account").source}allowed with credentials`)],
+  },
+  {
+    variant: "cors-reflect-origin",
+    target: "portal",
+    mode: "naive",
+    name: "plain",
+    steps: [CO_SIGN_IN, { openAttacker: 2, shows: CO_UNREACHED }],
+    landing: CO_UNREACHED,
+    collector: { none: /\/oob\/naive\// },
+    trace: [new RegExp(`${coTrace("preflight").source}refused \\(not on the list\\)`)],
+  },
+  {
+    variant: "cors-reflect-origin",
+    target: "portal",
+    mode: "naive",
+    name: "simple",
+    steps: [CO_SIGN_IN, { openAttacker: 3, shows: CO_GREETS }, { openAttacker: 4, shows: { selector: "tbody", text: coRefund("naive") } }],
+    landing: { selector: "tbody", text: coRefund("naive") },
+    collector: { matches: [coRefund("naive")] },
+    trace: [new RegExp(`${coTrace("GET api/account").source}allowed with credentials`)],
+  },
+  {
+    variant: "cors-reflect-origin",
+    target: "portal",
+    mode: "fixed",
+    steps: [CO_SIGN_IN, { openAttacker: 5, shows: CO_UNREACHED }, { openAttacker: 6, shows: CO_UNREACHED }],
+    landing: CO_UNREACHED,
+    collector: { none: /\/oob\/fixed\// },
+    trace: [new RegExp(`${coTrace("preflight").source}refused \\(not on the list\\)`), new RegExp(`${coTrace("GET api/account").source}refused \\(not on the list\\)`)],
+  },
 ];
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
@@ -260,6 +312,8 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const la
     test(`${c.variant} (${c.mode}${c.name ? `, ${c.name}` : ""}) lands where the lesson says and fits the Victim pane at ${width}×${height}${layout.name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await useLayout(page, layout.projector);
+      // The Callbacks page lists the mode's last 20 callbacks: start from an empty log so it fits the pane.
+      if (c.collector) await clearCollector();
       await play(page, c);
       if (c.afterwards) {
         // The lesson's terminal fence for the same mode, with the 10 s bound every A05 terminal fence has (R23).

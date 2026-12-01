@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import type pg from "pg";
 import type { ErrorPolicy, ErrorReport, Reports } from "../../targets/portal/src/variants/verbose-errors/search.ts";
 import { DEBUG_SETTINGS, SEARCH_SQL, debugSettings, detailedJson, detailedPage, genericJson, genericPage, searchRouter } from "../../targets/portal/src/variants/verbose-errors/search.ts";
+import { ACCOUNT_SQL, TRUSTED } from "../../targets/portal/src/variants/cors-reflect-origin/account-api.ts";
 import { VARIANTS } from "../../targets/portal/src/variants/index.ts";
 import type { PortalDeps } from "../../targets/portal/src/variants/index.ts";
 import type { Tracer } from "../../packages/trace/src/client.ts";
@@ -135,4 +136,189 @@ test("searchRouter: each policy answers the page and the API as it says", async 
 
 test("verbose-errors is registered in all three modes", () => {
   assert.deepEqual(Object.keys(VARIANTS["verbose-errors"] ?? {}).sort(), ["fixed", "naive", "vulnerable"]);
+});
+
+// ---- cors-reflect-origin: the account API and its CORS policy ---------------------------------------------------
+
+const ATTACKER = "http://127.0.0.1:8091";
+const PARTNER = "https://partners.nordvik.example";
+const ERIK_ACCOUNT = { customer: "erik.lund", name: "Erik Lund", email: "erik.lund@nordvik.example", city: "Uppsala", refundAccount: "SE00 1111 2222 3333 4444 5555", openInvoices: 1 };
+
+/** The portal's database for the account API: the sign-in check (Erik, any password) and the account query. */
+const accountDb = {
+  query: async (sql: string, params: unknown[]) => {
+    if (sql.includes("crypt($2, COALESCE(c.password_hash, $3))")) return { rows: [{ id: 2, username: "erik.lund", role: "customer", email: "erik.lund@nordvik.example" }], rowCount: 1 };
+    if (sql === ACCOUNT_SQL) {
+      assert.deepEqual(params, [2]);
+      return { rows: [{ username: "erik.lund", full_name: "Erik Lund", email: "erik.lund@nordvik.example", city: "Uppsala", refund_iban: "SE00 1111 2222 3333 4444 5555", open_invoices: "1" }], rowCount: 1 };
+    }
+    return { rows: [], rowCount: 0 };
+  },
+} as unknown as pg.Pool;
+
+async function serveCors(mode: "vulnerable" | "naive" | "fixed", events: Ev[]) {
+  const factory = VARIANTS["cors-reflect-origin"]?.[mode];
+  assert.ok(factory, `cors-reflect-origin/${mode} is registered`);
+  const deps: PortalDeps = { db: accountDb, trace: (e) => void events.push(e), variant: "cors-reflect-origin", mode };
+  const app = express();
+  app.use(express.urlencoded({ extended: false }));
+  app.use(`/v/cors-reflect-origin/${mode}`, factory(deps));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v/cors-reflect-origin/${mode}`;
+  const res = await fetch(`${url}/login`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "customer=erik.lund&secret=x" });
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get("location"), "overview", "a customer lands on the Overview");
+  const cookie = res.headers.getSetCookie()[0]!.split(";")[0]!;
+  return { url, cookie, close: () => server.close() };
+}
+
+const preflight = (url: string, origin: string, path = "api/account") =>
+  fetch(`${url}/${path}`, { method: "OPTIONS", headers: { origin, "access-control-request-method": "GET", "access-control-request-headers": "x-requested-with" } });
+const corsGet = (url: string, cookie: string, origin?: string, path = "api/account") => fetch(`${url}/${path}`, { headers: { cookie, ...(origin ? { origin } : {}) } });
+const corsOf = (r: Response) => ({ origin: r.headers.get("access-control-allow-origin"), credentials: r.headers.get("access-control-allow-credentials") });
+
+test("cors-reflect-origin: TRUSTED is the partner's origin only, and the mode lines are the brief's", async () => {
+  assert.deepEqual(TRUSTED, [PARTNER]);
+  const { readFile } = await import("node:fs/promises");
+  const src = (m: string) => readFile(new URL(`../../targets/portal/src/variants/cors-reflect-origin/${m}.ts`, import.meta.url), "utf8");
+  const vul = await src("vulnerable");
+  assert.ok(vul.startsWith("// VULNERABLE ON PURPOSE: A05 cors-reflect-origin\n"));
+  assert.match(vul, /^ {4}preflight: \(origin\) => origin, \/\/ nosemgrep/m);
+  assert.match(vul, /^ {4}response: \(origin\) => origin, \/\/ nosemgrep/m);
+  const naive = await src("naive");
+  assert.ok(naive.startsWith("// VULNERABLE ON PURPOSE: A05 cors-reflect-origin\n"));
+  assert.match(naive, /^ {4}preflight: \(origin\) => \(origin && TRUSTED\.includes\(origin\) \? origin : undefined\),$/m);
+  assert.match(naive, /^ {4}response: \(origin\) => origin, \/\/ nosemgrep/m);
+  const fixed = await src("fixed");
+  assert.doesNotMatch(fixed, /nosemgrep|VULNERABLE ON PURPOSE/);
+  assert.match(fixed, /^ {4}preflight: allowlisted,$/m);
+  assert.match(fixed, /^ {4}response: allowlisted,$/m);
+});
+
+test("cors-reflect-origin: every mode serves Erik's account to his own Overview, and 401 signed out, with Vary: Origin", async () => {
+  for (const mode of ["vulnerable", "naive", "fixed"] as const) {
+    const s = await serveCors(mode, []);
+    try {
+      const own = await corsGet(s.url, s.cookie);
+      assert.equal(own.status, 200, mode);
+      assert.deepEqual(await own.json(), ERIK_ACCOUNT, mode);
+      assert.equal(own.headers.get("vary"), "Origin", mode);
+      assert.equal(own.headers.get("cache-control"), "no-store", mode);
+      assert.deepEqual(corsOf(own), { origin: null, credentials: null }, `${mode}: no Origin, no CORS headers`);
+      const out = await fetch(`${s.url}/api/account`, { headers: { origin: PARTNER } });
+      assert.equal(out.status, 401, mode);
+      assert.deepEqual(await out.json(), { error: "Sign in first." }, mode);
+      assert.equal(out.headers.get("vary"), "Origin", mode);
+      const overview = await fetch(`${s.url}/overview`, { headers: { cookie: s.cookie } });
+      const html = await overview.text();
+      assert.equal(overview.status, 200, mode);
+      assert.match(html, /<h1>Welcome back, erik\.lund<\/h1>/);
+      assert.match(html, /<dl class="facts account-facts" data-account>/);
+      assert.match(html, /<script src="\/static\/a05\/account-widget\.js" defer><\/script>/);
+      const gone = await fetch(`${s.url}/overview`, { redirect: "manual" });
+      assert.equal(gone.status, 303, mode);
+    } finally {
+      s.close();
+    }
+  }
+});
+
+test("cors-reflect-origin vulnerable: OPTIONS and GET echo http://127.0.0.1:8091 with credentials", async () => {
+  const events: Ev[] = [];
+  const s = await serveCors("vulnerable", events);
+  try {
+    const pre = await preflight(s.url, ATTACKER);
+    assert.equal(pre.status, 204);
+    assert.deepEqual(corsOf(pre), { origin: ATTACKER, credentials: "true" });
+    assert.equal(pre.headers.get("access-control-allow-methods"), "GET");
+    assert.equal(pre.headers.get("access-control-allow-headers"), "X-Requested-With");
+    assert.equal(pre.headers.get("access-control-max-age"), "0");
+    assert.equal(pre.headers.get("vary"), "Origin");
+    const get = await corsGet(s.url, s.cookie, ATTACKER);
+    assert.deepEqual(corsOf(get), { origin: ATTACKER, credentials: "true" });
+    assert.deepEqual(await get.json(), ERIK_ACCOUNT);
+    // Anything at all is echoed, `null` included.
+    assert.equal(corsOf(await corsGet(s.url, s.cookie, "null")).origin, "null");
+    const notes = events.filter((e) => e.kind === "note").map((e) => e.detail);
+    assert.deepEqual(notes.slice(0, 2), [`cors: preflight from ${ATTACKER} → allowed`, `cors: GET api/account from ${ATTACKER} → allowed with credentials`]);
+  } finally {
+    s.close();
+  }
+});
+
+test("cors-reflect-origin naive: OPTIONS from 8091 has no ACAO, GET echoes it", async () => {
+  const events: Ev[] = [];
+  const s = await serveCors("naive", events);
+  try {
+    const pre = await preflight(s.url, ATTACKER);
+    assert.equal(pre.status, 204);
+    assert.deepEqual(corsOf(pre), { origin: null, credentials: null });
+    assert.equal(pre.headers.get("access-control-allow-headers"), null);
+    assert.equal(pre.headers.get("vary"), "Origin");
+    const get = await corsGet(s.url, s.cookie, ATTACKER);
+    assert.deepEqual(corsOf(get), { origin: ATTACKER, credentials: "true" });
+    assert.deepEqual(corsOf(await preflight(s.url, PARTNER)), { origin: PARTNER, credentials: "true" });
+    const notes = events.filter((e) => e.kind === "note").map((e) => e.detail);
+    assert.deepEqual(notes, [`cors: preflight from ${ATTACKER} → refused (not on the list)`, `cors: GET api/account from ${ATTACKER} → allowed with credentials`, `cors: preflight from ${PARTNER} → allowed`]);
+  } finally {
+    s.close();
+  }
+});
+
+test("cors-reflect-origin fixed: neither echoes 8091; the partner origin gets ACAO and Vary: Origin on OPTIONS and GET; look-alikes are refused", async () => {
+  const events: Ev[] = [];
+  const s = await serveCors("fixed", events);
+  try {
+    for (const origin of [ATTACKER, "null", "http://127.0.0.1:8082.evil.example", `${PARTNER}/`, PARTNER.toUpperCase(), "http://partners.nordvik.example", `${PARTNER}.evil.example`, "http://127.0.0.1:8082"]) {
+      const pre = await preflight(s.url, origin);
+      assert.deepEqual(corsOf(pre), { origin: null, credentials: null }, `OPTIONS ${origin}`);
+      assert.equal(pre.headers.get("vary"), "Origin");
+      const get = await corsGet(s.url, s.cookie, origin);
+      assert.deepEqual(corsOf(get), { origin: null, credentials: null }, `GET ${origin}`);
+      assert.equal(get.headers.get("vary"), "Origin");
+      for (const path of ["api/nothing", "api/account/x"]) {
+        assert.deepEqual(corsOf(await corsGet(s.url, s.cookie, origin, path)), { origin: null, credentials: null }, `GET ${path} ${origin}`);
+        assert.deepEqual(corsOf(await preflight(s.url, origin, path)), { origin: null, credentials: null }, `OPTIONS ${path} ${origin}`);
+      }
+    }
+    const pre = await preflight(s.url, PARTNER);
+    assert.deepEqual(corsOf(pre), { origin: PARTNER, credentials: "true" });
+    assert.equal(pre.headers.get("vary"), "Origin");
+    const get = await corsGet(s.url, s.cookie, PARTNER);
+    assert.deepEqual(corsOf(get), { origin: PARTNER, credentials: "true" });
+    assert.equal(get.headers.get("vary"), "Origin");
+    assert.deepEqual(await get.json(), ERIK_ACCOUNT);
+    const notes = events.filter((e) => e.kind === "note").map((e) => e.detail);
+    assert.equal(notes[0], `cors: preflight from ${ATTACKER} → refused (not on the list)`);
+    assert.equal(notes[1], `cors: GET api/account from ${ATTACKER} → refused (not on the list)`);
+    assert.ok(notes.includes(`cors: GET api/account from ${PARTNER} → allowed with credentials`));
+  } finally {
+    s.close();
+  }
+});
+
+test("cors-reflect-origin: a long Origin is cut in the trace", async () => {
+  const events: Ev[] = [];
+  const s = await serveCors("vulnerable", events);
+  try {
+    await corsGet(s.url, s.cookie, `http://${"a".repeat(500)}.example`);
+    const note = events.find((e) => e.kind === "note")!.detail;
+    assert.ok(note.length < 220, note);
+    assert.match(note, /…/);
+  } finally {
+    s.close();
+  }
+});
+
+test("the account widget asks its own API with X-Requested-With and writes text only", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const js = await readFile(new URL("../../targets/portal/src/public/a05/account-widget.js", import.meta.url), "utf8");
+  assert.match(js, /fetch\("api\/account", \{ credentials: "same-origin", headers: \{ "X-Requested-With": "XMLHttpRequest" \} \}\)/);
+  assert.match(js, /textContent/);
+  assert.doesNotMatch(js, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/);
+});
+
+test("cors-reflect-origin is registered in all three modes", () => {
+  assert.deepEqual(Object.keys(VARIANTS["cors-reflect-origin"] ?? {}).sort(), ["fixed", "naive", "vulnerable"]);
 });

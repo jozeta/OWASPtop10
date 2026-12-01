@@ -17,11 +17,13 @@ for explaining attacks in front of an audience, not for working through alone.
 > only. Never change that, and never run the stack on a shared or exposed machine. See
 > [SECURITY.md](SECURITY.md) for the threat model.
 
-**Version:** 0.2.0 (released) · **Status:** the foundation is built and five categories are live, 57 lessons
+**Version:** 0.2.0 (released) · **Status:** the foundation is built and six categories are live, 65 lessons
 in all (listed under [The lessons](#the-lessons) and in "Unreleased" in the changelog): A01 Broken Access Control
 has thirteen (customer portal and staff intranet), A02 Cryptographic Failures nine (the portal's Wi-Fi sign-in,
 cookies, tokens and share links, and the shop's password table and Club key), A03 Injection sixteen (six SQL
-injection, one NoSQL injection, six XSS and three command injection lessons), A07 Identification and Authentication
+injection, one NoSQL injection, six XSS and three command injection lessons), A05 Security Misconfiguration eight
+(a print server's factory accounts, a debug error page, a developer toolbar, a deployed `.git` folder, an XML
+import, a public bucket, a CORS policy and a missing framing header), A07 Identification and Authentication
 Failures eleven (portal and intranet sign-ins, sessions, reset and sign-in codes) and A10 Server-Side Request
 Forgery eight (the portal's previews, logo and invoice imports and webhook test, all fetched by a separate worker).
 Four more A03 lessons wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The other categories
@@ -47,7 +49,7 @@ follow, one minor version each; 1.0 is all ten. The full design is in [docs/supe
     <td width="50%"><img src="docs/screenshots/a07-mailbox.png" alt="Fjordpost Mail in the Victim pane: Anna's inbox at 127.0.0.1:8092 opens Reset your Nordvik password with the reset link and its token"><br>A07, the customer's mailbox: a <code>victim-mail</code> fence opens Anna's Fjordpost inbox in the Victim pane, with the reset link whose token the lesson then predicts.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page of The Broken Lab: the OWASP Top 10 lab, 2021 edition, with its ten categories as cards; A01 (13 variants), A02 (9), A03 (16), A07 (11) and A10 (8) are live; under the grid, More labs are on the way"><br>The home page: the OWASP Top 10 lab is the first section, with A01, A02, A03, A07 and A10 live, and a note where more labs will appear.</td>
+    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page of The Broken Lab: the OWASP Top 10 lab, 2021 edition, with its ten categories as cards; A01 (13 variants), A02 (9), A03 (16), A05 (8), A07 (11) and A10 (8) are live; under the grid, More labs are on the way"><br>The home page: the OWASP Top 10 lab is the first section, with A01, A02, A03, A05, A07 and A10 live, and a note where more labs will appear.</td>
     <td width="50%"><img src="docs/screenshots/demo.png" alt="Demo step: lesson text with copyable payloads, and the Victim pane as a white browser window showing the Nordvik back office with Welcome back, admin, above the black attacker terminal"><br>The Demo step: the payload took the Victim pane into Nordvik's back office as admin; the address bar shows <code>…/admin</code>.</td>
   </tr>
   <tr>
@@ -115,6 +117,22 @@ follow, one minor version each; 1.0 is all ten. The full design is in [docs/supe
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/a02-collector-token.png" alt="The attacker's collector Loot page with Erik's API token sent by the help page's script"><br>A02, client-side storage: the collector's loot after the XSS sent Erik's token from localStorage.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a05-fjordprint-queue.png" alt="Default-credentials lesson: Fjordprint's print queue in the Victim pane, Signed in as admin (Administrator), with three held jobs, HR's November payslips first"><br>A05, default credentials: the print server's factory <code>admin</code> / <code>admin</code>, printed in the vendor's own guide, opens the queue with HR's payslips in it.</td>
+    <td width="50%"><img src="docs/screenshots/a05-debug-settings.png" alt="Verbose-errors lesson: the portal's development error page in the Victim pane, its settings table showing REPORTS_DATABASE_URL with the reporting role's user and fake password"><br>A05, verbose errors: a bad date in the invoice search shows the development error page, and its settings hand out the reporting database's URL.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a05-switch-admin.png" alt="Debug-switch-user lesson: the shop's back office in the Victim pane, Welcome back, admin, reached from Anna's session with ?_switch_user=admin; the developer toolbar strip along the bottom"><br>A05, debug features: the developer toolbar's <code>?_switch_user=admin</code> turns Anna, a customer, into the shop's admin.</td>
+    <td width="50%"><img src="docs/screenshots/a05-git-index.png" alt="Exposed-git lesson: Apache's Index of /v/exposed-git/vulnerable/.git listing in the Victim pane, with COMMIT_EDITMSG, HEAD and config among its files"><br>A05, exposed files: Apache lists the handbook's <code>.git</code> folder, which <code>git-dumper</code> then downloads whole.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a05-xxe-preview.png" alt="XXE lesson: the intranet's e-invoice import preview in the Victim pane, the invoice's note showing the payment run's SFTP settings with user nordvik-payments and a fake password"><br>A05, XML external entities: the invoice's note is a file of the server, here the payment run's SFTP settings.</td>
+    <td width="50%"><img src="docs/screenshots/a05-bucket-listing.png" alt="Public-bucket lesson: the attacker's terminal shows the bucket's ListBucketResult, indented by xmllint, naming labels/2021-11-30/order-1042.svg; the Victim pane shows Erik's shipping label"><br>A05, a public bucket: <code>curl | xmllint</code> lists the shop's assets bucket, shipping labels included, and Erik's label opens as a picture.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a05-cors-refund.png" alt="CORS lesson: the attacker's refund-check page in the Victim pane greets Erik Lund by name with his refund account, read from the portal's account API with his cookie"><br>A05, CORS: the attacker's page reads Erik's account from the portal, because the API echoes any origin with credentials.</td>
+    <td width="50%"><img src="docs/screenshots/a05-clickjacking-build.png" alt="Clickjacking lesson: the attacker's build view in the Victim pane, the portal's Sharing requests page at half opacity in a frame, its Accept button lined up under Claim your prize"><br>A05, clickjacking: the build view shows the portal's Accept lined up under the prize button; Erik's copy has the frame invisible.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/projector.png" alt="Projector mode on the IDOR lesson: the lesson title, category, CWE and cheat sheet links in the thin top bar beside the brand; the Victim pane, Attacker terminal, trace strip and Reset fixed on the right from the bar down; the Demo step's text on the left"><br>Projector mode: the lesson's header sits in the top bar, the Victim and Attacker column is fixed on the right, and only the lesson text scrolls.</td>
@@ -240,6 +258,44 @@ Four more A03 lessons (not in the table) are paused until the owner decides on t
 time-based blind injection and stacked queries), and two on the intranet (a template injection and a
 reverse shell); see [docs/backlog.md](docs/backlog.md).
 
+### A05 Security Misconfiguration
+
+On the staff intranet, the customer portal and the shop, in teaching order. Each lesson is an ordinary system
+deployed with the wrong setting; the flaw is in the configuration, not in a line of business logic. Each Naive fix
+is a plausible half-measure that a second attack walks around, and Fixed shows both attacks refused and the
+legitimate use still working. On the intranet and the bucket the Victim pane is the attacker's own browser; on
+the portal and the shop it is the victim's (Erik) or the attacker signed in as an ordinary customer (Anna), as
+each lesson's What says.
+
+| # | Lesson | Where | What it shows |
+| --- | --- | --- | --- |
+| 1 | The print server still has its factory accounts (`default-credentials`) | intranet, Fjordprint (the print server's console) | The vendor's guide, linked from the sign-in page, lists `admin` / `admin`; the queue opens and HR's payslips are in it. The naive setup wizard changed the admin password, not the technician's `service` / `fjordprint`; Fixed ships no built-in account. |
+| 2 | The error page hands out the database password (`verbose-errors`) | portal, Invoices, Search | A bad date shows the development error page with the app's settings, `REPORTS_DATABASE_URL` included, and `psql` from the attacker box reads every customer's open invoices with it. The naive fix turns the page off, but the JSON API's errors still carry the settings; Fixed answers with a reference only. |
+| 3 | The developer toolbar lets any customer become the admin (`debug-switch-user`) | shop, every page | The toolbar's strip and profiler are on, and `?_switch_user=admin` turns Anna into the admin ("Welcome back, admin"). The naive fix hides the toolbar but leaves the switch; Fixed has no debug features at all (every `_switch_user` and `_debug/` is the shop's 404). |
+| 4 | The handbook's `.git` folder keeps its admin password (`exposed-git`) | intranet, the staff handbook | `ffuf` finds `.git/` (`Index of …/.git`), `git-dumper` downloads it and `git log -S` finds the editor's old password, still valid. The naive Apache rule refuses `.git`, but the deploy's backup archive has the same history; Fixed's `fixed.conf` refuses every dotfile and archive and the password is rotated. The mode files are Apache configuration. |
+| 5 | The e-invoice import reads the server's files (`xxe-file-read`) | intranet, Finance, E-invoice import | An invoice's DOCTYPE declares an external entity, and the preview prints `/etc/passwd`, then the payment run's SFTP settings. The naive fix refuses `file://`, and a bare path is read the same; Fixed refuses any DOCTYPE. |
+| 6 | The shop's assets bucket lists itself, shipping labels included (`public-bucket`) | shop, the CDN path `assets/` and the `storage` bucket | The bucket lets anyone list it: `curl | xmllint` shows `labels/2021-11-30/`, and Erik's shipping label (name, address, phone) opens as a picture. The naive policy refuses the anonymous listing but lets "any AWS account" list it, so `aws s3 ls` with the attacker's own account works; Fixed lets the public read only `products/`, and nobody list the bucket. |
+| 7 | The account API trusts any origin (`cors-reflect-origin`) | portal, the Overview's account widget | `api/account` echoes any `Origin` with credentials, so the attacker's page greets Erik with his refund account and sends it to the collector. The naive fix checks the origin on the preflight only, and a request with no preflight still reads it; Fixed has an exact allowlist on every answer. |
+| 8 | A prize game clicks the portal's Accept (`clickjacking`) | portal, Sharing requests and the Overview | The portal sends no `frame-ancestors`, so the attacker's prize game lays it, invisible, under "Claim your prize"; the victim bot's real click accepts Anna's request. The naive fix protects the Sharing requests page, and the Overview's card has the same Accept; Fixed sends `frame-ancestors` on every answer. |
+
+What is new for these lessons:
+
+- **The `storage` stand-in** (`targets/services/src/storage.ts`, `10.68.0.16:9000`) is Nordvik's object storage:
+  an S3-compatible service with one bucket per mode, bucket policies, SigV4 signature checks and only the read
+  requests the lessons make (it has no write API and keeps no state). It is on `nordvik` only and **has no
+  published port**: the Victim pane reaches it through the shop's CDN path (`/v/public-bucket/<mode>/assets/`,
+  as a CDN fronts a bucket), and the attacker box as `storage:9000`.
+- **The attacker box's new tools:** `git` and `git-dumper` (in a venv of its own, every package pinned), `psql`,
+  the AWS CLI v2 (with the attacker's own fake AWS account in `/opt/aws`), `xmllint`, and the wordlist
+  `a05-leftovers.txt` (17 files a careless deploy leaves behind). Pagers are off (`PAGER=cat`, `PSQL_PAGER=cat`,
+  `AWS_PAGER=""`, `git --no-pager`), so no fence waits for a key.
+- **New attacker pages** on the collector: the CORS lesson's two "refund check" pages (`csrf/cors-account` and
+  `csrf/cors-account-simple`), and the clickjacking lesson's prize games (`csrf/prize`, `csrf/prize-overview`)
+  with their build views (`…-reveal`, the hidden frame at half opacity, so the room sees what lines up under the
+  bait). The victim bot's new action `erik-plays-attacker-game` makes a real mouse click on a game.
+- **The intranet's handbook history** is built when the intranet image is built, in a stage that is thrown away,
+  and the `.git` folder and the backup archive are what Apache serves from the handbook's web root.
+
 ### A07 Identification and Authentication Failures
 
 On the staff intranet's single sign-on (Linnea, Henrik and ten more staff) and the customer portal's sign-in,
@@ -313,9 +369,21 @@ finds `10.69.0.10:4000`, `10.69.0.20:80` and `10.69.0.21:6379`, not the portal.
 
 ## What's new
 
-### Unreleased (shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
+### Unreleased (A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
 
-**Shorter, more visual lessons and a guided stage** (the newest changes):
+**A05 Security Misconfiguration: 8 lessons** (the newest changes):
+
+- **Eight misconfigured systems**, listed under [The lessons](#a05-security-misconfiguration): a print server
+  with its factory accounts, a development error page that hands out a database URL, a developer toolbar whose
+  switch user makes any customer the admin, a deployed `.git` folder, an XML import that reads the server's files,
+  a public bucket of shipping labels, an account API that trusts any origin, and a prize game that clicks the
+  portal's Accept. Every Fixed refuses every payload of its lesson while the legitimate use still works.
+- **`storage`, Nordvik's object storage:** an S3-compatible stand-in with no published port, read through the
+  shop's CDN path and by the attacker's AWS CLI.
+- **New attacker tools:** `git-dumper`, `git`, `psql`, the AWS CLI, `xmllint` and a leftovers wordlist, and new
+  collector pages (the refund checks and the prize games with their build views); the victim bot's real click.
+
+**Shorter, more visual lessons and a guided stage:**
 
 - **Every A01, A03, A07 and A10 lesson rewritten for the room.** Fewer terminal steps (A10 from 96 to 8, A01
   from 84 to 41, A07 from 96 to 57), results on the target's own pages in the Victim pane, Naive's refusal on
@@ -576,6 +644,9 @@ export them before running the tests against a stack with changed ports.
 | `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | shop, portal | `mysql` / `postgres`, `nordvik`, `shop` / `portal`, demo value | The target's database connection. The demo passwords are deliberately fake. |
 | `MONGO_HOST`, `MONGO_DB`, `MONGO_USER`, `MONGO_PASSWORD` | shop | `mongo`, `club`, `shop`, demo value | The Nordvik Club's MongoDB connection (the credentials go in as driver options, not in the URL). The demo password is deliberately fake. |
 | `MAIL_URL` | portal | `http://10.68.0.15:8025/api/messages` | Where the portal posts customers' emails (the `mail` service). |
+| `REPORTS_DATABASE_URL` | portal | `postgresql://portal_reports:DEMO-REPORTS-DB-PASSWORD-NOT-REAL@postgres:5432/nordvik` (Compose) | The read-only reporting role the A05 invoice search runs as (`verbose-errors`); the lesson's debug page shows this setting. The password is deliberately fake. |
+| `STORAGE_URL` | shop | `http://10.68.0.16:9000` (Compose) | Where the shop's CDN path (`assets/`, A05 `public-bucket`) reads the `storage` stand-in. |
+| `LISTEN` | storage (and the A10 stand-ins) | none: required (Compose: `10.68.0.16:9000`) | The stand-in's address on its network (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). Its `/healthz` answers on loopback only. |
 | `MAIL_LISTEN` | mail | `10.68.0.15:8025` | The mail service's address on `nordvik` (a specific IPv4 address and port; `0.0.0.0` is refused). |
 | `MAIL_SENDERS` | mail | `10.68.0.12` | Comma-separated addresses that may post mail (the portal). Everything else gets a 403. |
 | `FETCHER_LISTEN` | fetcher | none: required (Compose: `10.69.0.10:4000`) | The worker's API address on `backend` (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). Its status page is always `127.0.0.1:4001`, inside the container. |
@@ -724,6 +795,25 @@ to fifteen fences.
   strip shows Erik's real link when the victim bot shares. The `ffuf` sweep of the naive part tries 65 536 links.
 - **Reset** the lesson's system (the shop, or the portal with its Postgres) between parts when the data changed;
   the attacker box's jars and pot files stay.
+
+### A05 Security Misconfiguration
+
+The lessons are listed under [The lessons](#a05-security-misconfiguration). Each part (Vulnerable, Naive fix,
+Fixed) has its own one-line fences and its own sign-in where its pages need one.
+
+- **Five lessons run in the Victim pane alone** (`default-credentials`, `debug-switch-user`, `xxe-file-read`,
+  `cors-reflect-origin` and `clickjacking`); the terminal is used only where it is the real tool: `ffuf`, `git-dumper`, `git log` and `tar`
+  for the handbook, `psql` with the leaked reporting URL, `curl | xmllint` and `aws s3 ls` for the bucket.
+- **The clickjacking lesson:** open the build view (`csrf/prize-reveal`, `attacker-web`) to show the room the
+  portal's frame at half opacity under the bait, then press **Run** on `erik-plays-attacker-game`: the victim bot
+  clicks the game as Erik, and his Sharing page (`victim-link`) shows the result.
+- **The CORS lesson:** Erik signs in, then **Open in Victim** on the attacker's page; the collector's
+  **Callbacks** page (`loot/oob`) shows that his refund account arrived.
+- **Pages drawn by Apache** (the `Index of …/.git` listing, a plain file) and the bucket's XML have no `frame.js`,
+  so the address bar shows the address the fence opened, and on the stage Back shows the live view of such a step
+  instead of a still (each such step waits up to 3 s for one).
+- **Reset** the portal before showing the clickjacking lesson's mode a second time: an accepted sharing request
+  stays accepted, so the next game has nothing to click. The bucket holds no state and needs no Reset.
 
 ### A07 Identification and Authentication Failures
 
@@ -968,16 +1058,18 @@ One Docker Compose stack:
 | `intranet` | Nordvik staff intranet, PHP 8.3 on Apache; the command injection lessons and the staff sign-on of the A07 lessons | `nordvik` |
 | `mail` | Fjordpost Mail: the customers' mail provider (a mail catcher, one mailbox per customer, in memory); published on `127.0.0.1:8092` through the gateway for the Victim pane, resets with the portal | `nordvik` |
 | `victim` | The victim bot: headless Chromium (Playwright) driven only by the presenter's Run button; no published port | `nordvik` |
-| `attacker` | Kali with ttyd, tmux, sqlmap, ffuf, hydra, curl and netcat, and the collector (`collector.py`: the Loot and Callbacks pages and the CSRF and phishing pages on `127.0.0.1:8091`; a second listener on `internet` answers `/oob/` only) | `nordvik`, `front`, `internet` |
+| `attacker` | Kali with ttyd, tmux, sqlmap, ffuf, hydra, john, curl, netcat, git, git-dumper, psql, the AWS CLI and xmllint, and the collector (`collector.py`: the Loot and Callbacks pages and the CSRF and phishing pages on `127.0.0.1:8091`; a second listener on `internet` answers `/oob/` only) | `nordvik`, `front`, `internet` |
 | `resetter` | Node; the only container with the Docker socket | `control` |
 | `fetcher` | Nordvik's fetch worker: fetches the portal's previews, logos, webhooks and imports (A10); never on `nordvik`; no published port | `backend`, `imds`, `internet` |
 | `ops`, `metadata`, `partner` | The A10 stand-ins: Nordvik Ops (`admin.nordvik.internal`), a cloud metadata service (`169.254.169.254`) and the stand-in internet (Fjallgear and Ledgerly); one image; no published port | `backend` / `imds` / `internet` |
 | `redis` | The portal's cache (`cache.nordvik.internal`), ACL without `CONFIG`, `MODULE`, `REPLICAOF`, `SAVE` and scripting; no published port | `backend` |
+| `storage` | Nordvik's object storage (A05): an S3-compatible stand-in at `10.68.0.16:9000`, one read-only bucket per mode; the shop's CDN path and the attacker's AWS CLI read it; no published port | `nordvik` |
 
 - **Networks.** `edge` is the gateway's only connection to the host. `front` (`10.67.0.0/24`)
   carries the presenter's public app (`10.67.0.10`) and the attacker's terminal and keys service
   (`10.67.0.20`); no target joins it. `nordvik` (`10.68.0.0/24`) holds the targets, their
-  databases, `mail` (`10.68.0.15:8025`), the attacker, the gateway and the presenter's trace intake (`10.68.0.10:8079`).
+  databases, `mail` (`10.68.0.15:8025`), `storage` (`10.68.0.16:9000`), the attacker, the gateway and the presenter's
+  trace intake (`10.68.0.10:8079`).
   `control` (`10.66.0.0/24`) holds only the presenter and the resetter (`10.66.0.20:7000`).
   The A10 networks are `backend` (`10.69.0.0/24`: fetcher `.10`, portal `.12`, Ops `.20`, Redis `.21`), `imds`
   (`169.254.169.0/24`: fetcher, metadata `169.254.169.254`) and `internet` (`198.51.100.0/24`, TEST-NET-2:

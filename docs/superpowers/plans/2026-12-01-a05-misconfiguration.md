@@ -337,7 +337,8 @@ Then these five, most likely to bite first:
    - Owners: Tasks 4–11. Each Fixed test also proves the legitimate use:
      - Henrik signs in to Fjordprint with his own password;
      - Anna's invoice search with `from=2021-10-01` lists `NV-2021-0159`;
-     - the shop's admin switches to `erik.lund`;
+     - the shop's admin opens its own back office (Task 6's ruling: Fixed has no switching at all, so every
+       `_switch_user` and `_debug/` is the shop's 404 and sets no cookie);
      - the handbook's `index.php` answers 200;
      - a plain Fjällgear invoice previews with "12 450";
      - `assets/products/wool-blanket.svg` loads as `image/svg+xml`;
@@ -913,8 +914,8 @@ still works. Fixed lets only admins switch (and the toolbar is off).
     to admin and the admin page says Welcome back, admin";
   - "vulnerable: without a session, ?_switch_user redirects to login";
   - "naive: no strip, _debug/ is 404, the switch still lands on admin";
-  - "fixed: the switch is 403 You may not switch to another user.; admin switches to erik.lund and _exit
-    returns";
+  - "fixed: every _switch_user and _debug/ is the shop's 404 with no Set-Cookie; the admin's back office still
+    opens" (Task 6's ruling replaced the plan's admin-only switch);
   - "a switched session is not signed in under another mode's base";
   - the trace lines.
 - Commit "A05 debug features: switch user left on in production".

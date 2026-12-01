@@ -4,6 +4,37 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A05 Security Misconfiguration: 8 lessons.** Each is an ordinary Nordvik system deployed with the wrong setting,
+  with Vulnerable, Naive fix and Fixed modes, stack tests for every mode and rows in the browser table:
+  `default-credentials` (Fjordprint, the intranet's print server console, still has its factory accounts; HR's
+  payslips are in its queue), `verbose-errors` (the portal's invoice search shows a development error page with
+  the reporting database's URL, and `psql` reads every customer's open invoices with it), `debug-switch-user` (the
+  shop's developer toolbar and its `?_switch_user=` make any customer the admin), `exposed-git` (the staff
+  handbook's `.git` folder and backup archive give the editor's old, still valid password; the mode files are
+  Apache configuration), `xxe-file-read` (Finance's e-invoice import resolves external entities and previews
+  `/etc/passwd` and the payment run's SFTP settings), `public-bucket` (the shop's assets bucket lists itself and
+  serves customers' shipping labels), `cors-reflect-origin` (the portal's account API echoes any origin with
+  credentials, so the attacker's page reads Erik's refund account) and `clickjacking` (the portal sends no
+  `frame-ancestors`, and the victim bot's real click on a prize game accepts Anna's request to see Erik's
+  invoices). Every Fixed mode refuses every payload of its lesson (`test/stack/a05-fixed-matrix.test.ts`).
+- **`storage`, Nordvik's object storage.** A new internal service (`targets/services/src/storage.ts`, the
+  stand-ins' image) at `10.68.0.16:9000` on `nordvik`, with no published port: an S3-compatible stand-in with one
+  read-only bucket per mode, bucket policies, one ACL grant and SigV4 signature checks, implementing only the
+  requests the lessons make. The shop reaches it through its CDN path (`assets/`, the new `STORAGE_URL`); it is
+  hardened like a target (read-only, no capabilities, non-root, 96 MB, 32 processes, an 8 KiB request head).
+- **The attacker's new tools.** `git`, `git-dumper` (PyPI, in a venv of its own, every package pinned), `psql`, the
+  AWS CLI v2 with the attacker's own fake AWS account, `xmllint`, and the wordlist `a05-leftovers.txt`; pagers are
+  off so no fence waits for a key. New collector pages: the CORS lesson's refund checks and the clickjacking
+  lesson's prize games with their build views; the victim bot's new action `erik-plays-attacker-game` makes a real
+  mouse click.
+- **The portal's read-only reporting role** `portal_reports` (`REPORTS_DATABASE_URL`): it may read only the
+  customers' names, email addresses and cities and the invoices' plain columns (no password hash, no `public_id`), has no
+  `TEMP`, at most 5 connections and a 5 s statement timeout. Like every database on `nordvik`, the attacker box can
+  reach it; the lesson says a database should not be reachable from where users are.
+- **Error answers keep their framing header.** The shop's and the portal's last error handler answer a body
+  over the limit, an unknown charset or a failed query in plain text with the status's own words, as Express
+  does, but keep the site's `frame-ancestors` (Express's own handler replaced it).
+
 - **Stage fixes.** A terminal step types onto an empty prompt (leftover text is cleared first, and again when a
   run is stopped), and a command still running after 90 s ends its step as done with a note to press Ctrl+C
   before the next command, so Next moves on. A Reset clears only that tab's stills. Fjordpost Mail's sign-in page

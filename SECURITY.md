@@ -144,7 +144,7 @@ Seven Docker networks, all but `edge` `internal: true` (no internet, no route to
 | --- | --- | --- |
 | `edge` | Docker default | `gateway` only. Its ports are published on `127.0.0.1`. |
 | `front` | `10.67.0.0/24` | `gateway`, `presenter` (public app, `10.67.0.10:8080`), `attacker` (ttyd `:7681` and the keys service `:7001`, both on `10.67.0.20` only) |
-| `nordvik` | `10.68.0.0/24` | the targets and their databases, `victim` (`10.68.0.14:7002`), `mail` (`10.68.0.15:8025`), `attacker` (collector `10.68.0.20:8000`), `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
+| `nordvik` | `10.68.0.0/24` | the targets and their databases, `victim` (`10.68.0.14:7002`), `mail` (`10.68.0.15:8025`), `storage` (A05, `10.68.0.16:9000`, no published port), `attacker` (collector `10.68.0.20:8000`), `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
 | `control` | `10.66.0.0/24` | `presenter` and `resetter` (`10.66.0.20:7000`) only |
 | `backend` (A10) | `10.69.0.0/24` | `fetcher` (`10.69.0.10:4000`), `portal` (`10.69.0.12`, joined but not listening there), `ops` (`10.69.0.20:80`, alias `admin.nordvik.internal`), `redis` (`10.69.0.21:6379`, alias `cache.nordvik.internal`) |
 | `imds` (A10) | `169.254.169.0/24` | `fetcher` (`169.254.169.10`) and `metadata` (`169.254.169.254:80`, alias `instance-data`) |
@@ -230,6 +230,11 @@ checks both a listener on the test machine and one in the Docker host's network 
   session cookie for a target path in the victim's browser (ports don't isolate cookies) and a page can
   fetch a session id from a target for the attacker. Both serve the lessons only: the pages are the
   collector's own files, framed only by the presenter, and the victim bot opens only a page a lesson names.
+- **The CORS attacker pages (A05 `cors-reflect-origin`).** Every attacker page gets the collector's `PAGE_CSP`
+  (no `connect-src`). The two CORS pages, and only they, get `PAGE_CSP` plus `connect-src 'self' <portal origin>`
+  (`page_csp` in `collector.py`): their script reads the portal's account API with Erik's cookie and beacons the
+  answer to the collector's own `/oob/`. That is the attacker page's own policy; the presenter's CSP and the gateway
+  are unchanged, and the pages are still framed only by the presenter.
 - **The fetch worker and the three A10 networks.** The A10 lessons make a server fetch what the attacker
   asks, so the worker (`fetcher`, "Nordvik's fetch worker") is built so that its reach is the lesson and
   nothing else. It is on `backend`, `imds` and `internet` only and never on `nordvik`, `front`, `control`
@@ -356,6 +361,23 @@ checks both a listener on the test machine and one in the Docker host's network 
   For the A01 lessons the `portal` role may also update a customer's role and password hash, an
   invoice's status, the account settings and the sharing rows. That widening is lab data only (fake
   customers, fake IBANs); the role still can't rename a customer, change an amount or delete settings.
+- **The reporting role `portal_reports` (A05 `verbose-errors`).** The lesson's debug page hands out its URL on
+  purpose, and the attacker reads open invoices with `psql` from the attacker box: like every database on `nordvik`,
+  Postgres is reachable from there (the lesson says a database should not be reachable from where users are). The
+  role is read-only: `SELECT` on named columns of `customers` and `invoices` only (no password hash, no `public_id`),
+  no `TEMP` (revoked from `PUBLIC`), at most 5 connections and a 5 s statement timeout; a stack test tries the
+  escalation paths (writes, other tables, functions, `COPY … PROGRAM`, role changes) and each is refused. Its
+  password is a fake value (`DEMO-REPORTS-DB-PASSWORD-NOT-REAL`).
+- **Storage (A05).** The `storage` stand-in is on `nordvik` only, publishes no port and is hardened like a target
+  (read-only root, no capabilities, `no-new-privileges`, user `node`, 96 MB, 32 processes, an 8 KiB request head).
+  It has no write API (PUT, DELETE and POST are 405 in every mode, signed or not) and holds no state. The shop reaches
+  it through its CDN path at a literal address (`STORAGE_URL`), whose answers carry `default-src 'none'; sandbox`
+  and `frame-ancestors` the presenter, so an SVG label in the Victim pane runs nothing; the attacker box reaches it
+  as `storage:9000` with the AWS CLI and a fake account of its own. Its `/healthz` answers on loopback only.
+- **Apache includes (A05 `exposed-git`).** The intranet's `zz-nordvik.conf` includes only
+  `/var/www/src/variants/exposed-git/*.conf`, the lesson's three mode files; a static test asserts no other variant
+  folder holds a `.conf`, so a lesson can't change the web server's configuration elsewhere. The handbook's git
+  history and backup archive are built in discarded image stages and contain only fake content.
 - **Targets → presenter.** Targets reach only the trace intake. The presenter's public app listens on
   `front`, which no target joins.
 - **Presenter page → presenter API.** Reset and Send to terminal require the presenter's exact
@@ -380,7 +402,9 @@ checks both a listener on the test machine and one in the Docker host's network 
   afterwards. Inside the container, loopback forwarders map `127.0.0.1:<SHOP_PORT>` to the shop and
   `127.0.0.1:<PORTAL_PORT>` to the portal, `127.0.0.1:<INTRANET_PORT>` to the intranet and `127.0.0.1:<COLLECTOR_PORT>` to the
   collector, so the bot uses the same URLs as the presenter's browser; nothing else is forwarded (not the mail: the bot
-  never reads a mailbox).
+  never reads a mailbox). One action makes a real mouse click (A05 `erik-plays-attacker-game`, clickjacking): it
+  opens only Erik's prize pages on the collector for the run's mode (a literal pattern, never the build views), clicks
+  the bait's centre once and logs the frame's final URL; a click cannot reach a page the run did not open.
 - **Presenter → attacker keys service.** Send to terminal only types validated text into the
   terminal (no control characters, so no Enter); the presenter runs it by pressing Enter. The guided
   stage's **type mode** (`POST /api/terminal/send` with `type: true`) types key by key and presses Enter

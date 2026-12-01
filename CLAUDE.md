@@ -20,8 +20,27 @@ Reference only: the old ASP.NET site at
 reuse its structure: ten category cards, a table of contents, an About page). The sibling
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
-Status: 0.2.0 released, with the A01, A02, A03, A07 and A10 work under "Unreleased" (no version bump until the
-owner numbers the release: four A03 lessons are paused, see below). **A02 is live: 9 lessons**
+Status: 0.2.0 released, with the A01, A02, A03, A05, A07 and A10 work under "Unreleased" (no version bump until the
+owner numbers the release: four A03 lessons are paused, see below). **A05 is live: 8 lessons** (`content/A05/…`,
+orders 10 to 80; plan docs/superpowers/plans/2026-12-01-a05-misconfiguration.md):
+`default-credentials` (intranet, Fjordprint the print server's console: its guide prints `admin`/`admin`, HR's
+payslips are in the queue; naive changed only admin's password, `service`/`fjordprint` remains; fixed ships no
+built-in account), `verbose-errors` (portal, `invoices/search?from=`: the debug page shows `REPORTS_DATABASE_URL` and
+`psql` reads every open invoice; naive's page is generic but `api/invoices/search` still leaks), `debug-switch-user`
+(shop: the toolbar's `?_switch_user=admin`; naive hides the toolbar, not the switch; fixed has no switching at all,
+every `_switch_user` and `_debug/` is the shop's 404), `exposed-git` (intranet handbook: `ffuf`, `Index of …/.git`,
+`git-dumper`, `git --no-pager log -S`, the editor's old password; naive's Apache rule refuses `.git` but
+`handbook-backup.tar.gz` holds the history; fixed refuses dotfiles and archives, password rotated),
+`xxe-file-read` (intranet, Finance's e-invoice import: `/etc/passwd`, then `bankgirot.ini`; naive refuses `file://`,
+a bare path reads the same; fixed refuses any DOCTYPE), `public-bucket` (shop's CDN path `assets/` over `storage`:
+the listing via `curl | xmllint`, then Erik's shipping label; naive refuses anonymous listing, "any AWS account" still
+lists with `aws s3 ls`; fixed: public read of `products/` only), `cors-reflect-origin` (portal `api/account`
+echoes any origin with credentials; naive checks the preflight only, the simple GET still reads; fixed exact
+allowlist on every answer, `Vary: Origin`) and `clickjacking` (portal sends no `frame-ancestors`; the bot's real
+click on `csrf/prize` accepts Anna's sharing request; naive protects `account/sharing/requests` only, the Overview's
+card is framed; fixed sends `frame-ancestors` on every answer). Stack tests reset with `resetA05Portal` (calls
+`resetA01Portal` first), `resetA05Intranet` and `restoreShopUsers`; `test/stack/a05-fixed-matrix.test.ts` runs every
+lesson's payloads against its Fixed and sweeps every Fixed base. **A02 is live: 9 lessons**
 (`content/A02/…`, orders 10 to 90): on the portal `cleartext-login` (the hotel Wi-Fi: Erik's sign-in crosses the
 attacker's proxy), `ecb-prefs-cookie` (AES-ECB, then CBC, in the preferences cookie), `jwt-alg-none`,
 `jwt-weak-secret` (both end in the Try it console at `api`), `random-share-link` (`Math.random()`, then a 2-byte
@@ -98,7 +117,7 @@ The demo-polish pass (docs/superpowers/plans/2026-11-29-demo-polish.md) rewrote 
 land in the Victim pane (Fjordpost Mail, the Callbacks page, use-cookie pages), with a `guide-<n>-why` for every step
 and every lesson within R1's budget (below); the guided stage (docs/superpowers/specs/2026-11-29-guided-stage-design.md)
 plays the attack, then the fix. Next: the owner's decisions in docs/backlog.md (the four paused A03 lessons first),
-then one plan per category in the spec's order (A05, A06, A08, A04, A09).
+then one plan per category in the spec's order (A06, A08, A04, A09).
 
 ## Commands
 
@@ -261,8 +280,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   first word counts) tagged `victim`, `victim-link` (a relative path under the mode, one line; gets
   Open in Victim), `victim-mail` (one line, exactly one of `MAILBOX_ADDRESSES` in
   `packages/trace/src/mailboxes.ts`, the five `@nordvik.example` mailboxes; Demo step only, at the top level;
-  gets Open in Victim, which loads Fjordpost Mail's `/login?address=<address>` in the Victim frame, straight
-  to the inbox when that mailbox is signed in, and Copy copies that URL; a guide step like a victim-link,
+  gets Open in Victim, which loads Fjordpost Mail's `/login?address=<address>` in the Victim frame (always the
+  sign-in form, even for a mailbox already signed in, so a mailbox step runs again without a Reset), and Copy copies that URL; a guide step like a victim-link,
   and a `victim` step after it types into the mail page's `address` or `secret`), `victim-bot` (one line, `<action>` or `<action> <path>`, from
   `packages/trace/src/victim.ts`: `admin-reads-support` (no path) or `erik-follows-link login?…`;
   gets a "Run" button that has the victim bot do it, trace kind `browser`; Demo step only, at the top
@@ -315,7 +334,34 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `credential-stuffing`, `password-spraying`, `user-enumeration`, `session-management`, `password-reset`,
   `mfa`; A10's: `internal-services`, `cloud-metadata`, `port-scanning`, `blind-ssrf`, `filter-bypass`,
   `local-files`, `protocol-smuggling`; A02's: `cleartext-transport`, `password-storage`, `encryption-mode`,
-  `key-management`, `jwt`, `randomness`, `client-storage`), so a lesson can't quote code that no longer exists.
+  `key-management`, `jwt`, `randomness`, `client-storage`; A05's: `default-credentials`, `error-handling`,
+  `debug-features`, `exposed-files`, `xxe`, `cloud-storage`, `cors`, `clickjacking`, where a `.conf` mode file is
+  quoted in `apache` fences), so a lesson can't quote code that no longer exists.
+- **A05 (Security Misconfiguration) code.** A feature one lesson uses lives in its variant's folder. Intranet (`targets/intranet/src/`):
+  `variants/default-credentials/printer.php` (Fjordprint: sign-in, the vendor's guide, queue, jobs; sessions per mode
+  path; the mode files pass the accounts, `factory()` or `chosen()` bcrypt), `variants/xxe-file-read/import.php`
+  (the import and its preview; `xxe_within_bounds` is the lab's bound, outside the Fix diff: 16 KiB body, an 8 KiB
+  entity loader, at most 16 `&`, UTF-8 or UTF-16 only, every `encoding=` declaration checked unanchored so a BOM can't
+  hide one), `variants/exposed-git/{vulnerable,naive,fixed}.conf` (the mode files **are Apache configuration**,
+  included by `zz-nordvik.conf`'s one `IncludeOptional`; no other variant folder may hold a `.conf`, a static test),
+  `handbook/` (the handbook's pages, `not-found.php` its 404) and `make-repo.sh`/`make-archive.sh` (the git history
+  and the backup, made in discarded stages of `targets/intranet/Dockerfile`, served from `/var/www/handbook/<mode>`);
+  `bankgirot.ini` is written by a `RUN printf` (R14). Portal (`targets/portal/src/`): `variants/verbose-errors/search.ts` (the search, its
+  debug page and the reporting pool), `variants/cors-reflect-origin/account-api.ts` (`api/account`;
+  `public/a05/account-widget.js`), `variants/clickjacking/requests.ts` (sharing requests in `a05_share_requests` and
+  `a05_delegates`, scoped `clickjacking/<mode>`; the mode's `FrameAncestors` decides the header on every answer).
+  Shop (`targets/shop/src/`): `variants/debug-switch-user/toolbar.ts` (the strip, `_debug/` profiler and the switch), `a05/cdn.ts` (the CDN
+  path `assets/` proxying to `STORAGE_URL`, every answer `CDN_CSP`, sandboxed). The shop's and the portal's last
+  handlers are lab plumbing in every mode: a plain 404, and `error-answer.ts` (byte-identical in both, like
+  finalhandler but keeping the site's `frame-ancestors`; `test/unit/target-error-answer.test.ts`). Storage:
+  `targets/services/src/storage.ts` with `storage/{policy,sigv4,xml,seed}.ts`; the bucket policies (the fix) are
+  `services/src/variants/public-bucket/<mode>.ts`, so that lesson's `source` is `services/src/variants/public-bucket`.
+  Attacker: `aws/config` (the attacker's own fake AWS account, `cli_pager =`), `git-dumper-constraints.txt` (every
+  package of the git-dumper venv pinned), `wordlists/a05-leftovers.txt`, and the pages `csrf/prize`,
+  `csrf/prize-overview` with their `-reveal` build views (`clickjack.css`, offsets pinned) and `csrf/cors-account`,
+  `csrf/cors-account-simple` (`cors.js`). The victim bot's `erik-plays-attacker-game` signs Erik in, opens a prize
+  page (never a build view), makes a real `page.mouse.click` on the bait and logs the frame's final URL
+  (`chrome-error://…` when refused).
 - **A02 (Cryptographic Failures) code.** Shop: `targets/shop/src/a02/` (`seed-passwords.ts` the nine demo accounts,
   `password-store.ts` and `argon2-store.ts` the per-mode rows and Fixed's shared argon2id/pepper plumbing,
   `club-ledger.ts` the Club's per-mode grants); the rows live in the separate MySQL schema `nordvik_a02`
@@ -376,9 +422,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   attacker `10.67.0.20` (ttyd `:7681`, keys `:7001`, bound to that address only).
 - `nordvik` (internal, `10.68.0.0/24`): targets, databases, attacker, gateway, and the presenter's
   trace intake `10.68.0.10:8079`. Fixed: shop `10.68.0.11`, portal `10.68.0.12`, intranet
-  `10.68.0.13`, victim `10.68.0.14`, mail `10.68.0.15` and attacker `10.68.0.20` (the collector, `:8000`,
-  bound to that address); everything else takes a dynamic address from `ip_range` `10.68.0.128/25`
-  (the Compose comment on the network lists `.11` to `.15` and `.20` as the fixed ones). `mongo`
+  `10.68.0.13`, victim `10.68.0.14`, mail `10.68.0.15`, storage `10.68.0.16` and attacker `10.68.0.20` (the
+  collector, `:8000`, bound to that address); everything else takes a dynamic address from `ip_range`
+  `10.68.0.128/25` (the Compose comment on the network lists `.11` to `.16` and `.20` as the fixed ones). `mongo`
   (MongoDB 8.0, the shop's Nordvik Club) is one of those: `nordvik` only, no published port, uid
   999, read-only, data on `tmpfs`, resettable; Reset restarts it with the shop (`resetWith` in
   `presenter/src/config.ts`: `mysql` and `mongo` for the shop, `postgres` for the portal).
@@ -395,6 +441,14 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   passwords: admin `postmaster-Fjord-19`, erik `kanelbulle-88`, anna `lingon-sylt-12`, sofia `skargard-sol-3`,
   lars `hamnkrog-41` (`mail/src/mailboxes.ts`, in no wordlist). The mail cookie (`Path=/`) reaches every
   target port (SECURITY.md, Known costs).
+- `storage` (A05, `targets/services`, `10.68.0.16:9000`, `nordvik` only, no port of its own): an S3-compatible
+  stand-in (`standIn`, `LISTEN`; `/healthz` on loopback only; an 8 KiB request head), one bucket per mode
+  (`nordvik-shop-assets-<mode>`), read-only for everyone (no write API: PUT, DELETE and POST are 405), so it holds no
+  state and is in no `resetWith` (its label keeps it in Reset everything). SigV4 is checked (host, `x-amz-date` and
+  the payload hash signed, ±15 min, a strict calendar date, `timingSafeEqual`); only the requests the lessons make are
+  implemented (the AWS CLI 2.38.1 shapes, `test/fixtures/storage-sigv4.json`). Hardened like a target (`*locked`,
+  user `node`, 96m, 32 pids). The shop reads it at `STORAGE_URL` (`http://10.68.0.16:9000`), the attacker box as
+  `storage:9000`. Publishing it (a bucket host in the Victim pane) is owner decision O1 (docs/backlog.md).
 - `victim` (`victim/`, `10.68.0.14:7002`, `nordvik` only, no port): headless Chromium (Playwright)
   that signs in as a seeded shop or portal user for a lesson's `victim-bot` fence (each action's
   `target`). `POST /run` only from
@@ -587,7 +641,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   main checkout, whatever checkout or worktree you work in), write your name into `owner`, and `rm -rf` the
   folder when done, also when the run fails; never run stack or browser tests while it exists (retry every 30 s),
   and also wait while an older per-plan lock `/Users/zeta/Desktop/code/OWASPtop10/.superpowers/sdd/*/stack.lock`
-  exists. Close presenter tabs first. Rebuild or recreate the stack only while holding it. Why one lock:
+  exists. On a fresh clone `.superpowers/` may not exist yet: `mkdir -p` it first (never `mkdir -p` the lock itself,
+  which would not fail when it is taken). A stale lock (its owner's run ended without removing it): check that no
+  test or build of theirs is still running (`ps`, `docker compose ps`), then remove it and say so. Close presenter
+  tabs first. Rebuild or recreate the stack only while holding it. Why one lock:
   `docker-compose.yml`'s `name: owasptop10` makes one stack for every checkout and worktree, and
   `docker compose up --build` from a worktree swaps the shared stack's images and bind mounts to that worktree
   until main is rebuilt (so build from a worktree with `--force-recreate`).
@@ -606,6 +663,19 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `DEMO-CLUB-SIGNING-KEY-NOT-REAL`, the static salt `nordvik`) are fake, on their own line, with
   `secret-scan:allow`. Fixed JWT modes verify with `jose` and an explicit `algorithms` list; any refused token is
   a `401 {"error":"invalid token"}`. No version bump for A02 (the owner numbers releases).
+- **A05 rules.** Per-mode state (R15): `a05_share_requests` and `a05_delegates` carry `scope = 'clickjacking/<mode>'`,
+  bucket names end in the mode, Fjordprint and handbook sessions sit on the mode's path, and storage holds no state.
+  The payment run's `.ini` (R14) is written at image build by a `RUN printf` with `# secret-scan:allow` on the Dockerfile
+  line, so the file the room sees carries no lab marker. The collector's CORS pages (R13), and only they, get
+  `PAGE_CSP` plus `connect-src 'self' <portal origin>` (`page_csp` in `collector.py`); the presenter's CSP and the
+  gateway are unchanged. No fence may open a pager (R23): the attacker image sets `PAGER=cat`, `PSQL_PAGER=cat`,
+  `AWS_PAGER=""`, `/opt/aws/config` has `cli_pager =`, and every `git` fence is `git --no-pager`; stack tests run
+  terminal fences through `inAttacker` with a 10 s bound, so a pager fails a test. `git-dumper` writes paths the
+  server chooses: run only against the lab, into a fresh folder (`rm -rf ~/handbook-<mode> &&`). Fixed `clickjacking`
+  sends `frame-ancestors <presenter origin>` only, no `X-Frame-Options` (`SAMEORIGIN` or `DENY` would refuse the
+  presenter's own Victim frame). `portal_reports` is read-only (named columns, no `public_id`, no `TEMP`, 5
+  connections, a 5 s statement timeout). Pages Apache draws (`Index of`, plain files) and the bucket's XML have no
+  `frame.js`: no still on the stage (each such step waits `SNAPSHOT_WAIT_MS`, 3 s, then shows the live view).
 - **Stack tests run one at a time** (`npm run test:stack` does): the victim bot does one run at a time
   (409 otherwise) and the tests share one tmux pane. The order-based `traceCursor` helper posts a
   "test cursor" note, so those notes show in the presenter's trace strip while the tests run. The

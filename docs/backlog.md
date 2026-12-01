@@ -295,6 +295,49 @@ cost of each is one lesson part reworked.
   (clipboard refused): the designed fallback, not a bug. `docker stats` on the worker during the port-scan
   fences: at most 61 MiB of 256 MiB and 15 of 64 processes.
 
+## Owner decisions (A05)
+
+Nothing built depends on these, and nothing in A05 widens containment.
+
+- **O1. A bucket host of its own.** Publishing `storage` on the gateway (for example `127.0.0.1:8093`,
+  `frame-ancestors` the presenter) would let the Victim pane show the bucket's own address instead of the shop's
+  CDN path (`/v/public-bucket/<mode>/assets/`). It is a new published port and a gateway change, so it needs the
+  owner. The CDN path (R3) is realistic without it.
+- **R4. A Compose profile for `storage`.** `storage` runs in every stack (about 70 MB). It moves behind an `a05`
+  profile when profiles exist (the presenter's "start it with…" hint, per-profile containment config, Reset of
+  absent services), planned with A06.
+- **Carried over, unchanged:** the four paused A03 lessons, A02's O1 (real `tcpdump`), and A07's question of
+  whether ports 8081 to 8083 should refuse `front` and `nordvik` sources. A05's server-side fences use the targets'
+  `nordvik` names (`intranet:8080`, `postgres`, `storage:9000`) and do not depend on the answer.
+
+## A05 leftovers (accepted, not fixed)
+
+- **No stills for pages Apache draws or for the bucket's XML.** The `Index of …/.git` listing, a plain file and the
+  bucket's answers carry no `frame.js`, so they can't answer `nordvik:snapshot`. On the stage, each such step waits up
+  to 3 s for a still (`SNAPSHOT_WAIT_MS` in `client/stills.ts`) and then Back shows the live view; the address bar
+  shows the address the fence opened.
+- **The bucket stand-in implements only the requests the lessons make**: anonymous and signed listings
+  (`list-type=2`, with and without a delimiter), `HEAD`, a ranged `GET` with `If-Match`, and S3's errors for those
+  (`AccessDenied`, `NoSuchBucket`, `NoSuchKey`, `SignatureDoesNotMatch`). Anything else (`?acl`, `?policy`, uploads,
+  multipart, versioning) is refused; a lesson that needs more extends it first.
+- **The gateway's own 400 page** (nginx's answer to a malformed percent-encoding) has no `frame-ancestors`. It is
+  the gateway's static page with nothing to click, and gateway changes were out of scope for A05.
+- **An intermittent A10 stack test, found by the A05 whole-suite run.** `a10-ssrf-gopher-redis`'s first test
+  ("vulnerable: gopher:// reads the key names and the deploy token") failed once in the full `npm run test:stack`
+  and once in 18 runs of that file alone: the SCAN answered, then the `GET ops:deploy-token` page was a 200 with no
+  `<pre>` (the worker's curl delivered an empty body or failed). 200 more SCAN+GET pairs outside the test, with and
+  without a reset first, never failed. No A10, fetcher, Redis or portal SSRF file changed in A05, and the page was a
+  200 (not the new error handler). Suspected: a race between Redis closing the connection after `QUIT` and curl's
+  read, right after `resetA10`. The test's message now names the page's answer line (it showed only the page's first
+  800 characters, which end before it), so the next failure says what curl reported; then decide; a gopher step that fails in a talk is a Next that shows an alert.
+- **A browser-harness race at 1920×950, found by the same run.** `a03-xss.spec.ts`'s `xss-stored` naive and fixed
+  rows failed once each with "Execution context was destroyed" in `play`'s fit check (`victim-cases.ts`, the
+  `overflow` evaluate after the landing): the frame was still navigating. All 16 `xss-stored` rows pass alone. The
+  fit check could wait for the frame's load state before it measures; not changed in A05.
+- **The clickjacking trace line on `/overview` already appears at sign-in.** Erik's sign-in lands on his Overview,
+  so `framing: … on /overview` shows once before the build view; the browser rows prove the framing by the frame's
+  loaded page and its Accept button's position, not by that line, and the lesson says the line shows again.
+
 ## Demo polish and the guided stage: owner decisions and checks
 
 - **`.env.example` lists no `MAIL_PORT`.** Add `MAIL_PORT=8092` (and `COLLECTOR_PORT=8091`, if it is missing) by

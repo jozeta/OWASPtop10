@@ -752,8 +752,8 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   admin a chosen password (bcrypt) but keeps the service account's factory password. Both files start with
 #   "VULNERABLE ON PURPOSE: A05 default-credentials"; the factory lines carry a bare "nosemgrep -- intentional demo
 #   vulnerability" (Semgrep p/default with --disable-nosem reports no rule there). fixed.php lists only henrik.dahl
-#   with a chosen password. The two bcrypt hashes (naive's admin, fixed's henrik.dahl: demo passwords published in the
-#   lesson, `Skrivare#Nordvik-2021` and `Lyktgubbe-Skrivare-77`) carry
+#   with a chosen password. The two bcrypt hashes (naive's admin, fixed's henrik.dahl: demo passwords that only the
+#   stack tests use, in no fence, `Skrivare#Nordvik-2021` and `Lyktgubbe-Skrivare-77`) carry
 #   "nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash" with that reason and
 #   secret-scan:allow, as staff-accounts.php's do; it is the only suppression in fixed.php, and not a flaw marker.
 #   printer.php (pages, PHP sessions named FJORDPRINT per variant and mode under /tmp/fjordprint-sessions, cookie on
@@ -768,8 +768,10 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   with --disable-nosem reports no rule there). fixed.ts answers both generically (a message and a random 8-hex
 #   reference; the details go to console.error under it). search.ts (one constant, bound statement on the read-only
 #   `portal_reports` pool; every rendered value escaped; text capped at 4 KB) is safe code. The leaked role
-#   (init.sql) may SELECT invoices and customers' id, username, full_name, email and city, nothing else (no
-#   password_hash, role, settings or write; a stack test proves the refusals). The attacker box reaching postgres:5432
+#   (init.sql) may SELECT named columns only: invoices' id, customer_id, number, description, amount_sek, status,
+#   issued and due (no public_id) and customers' id, username, full_name, email and city (no password_hash, role,
+#   settings or write); TEMP is revoked from PUBLIC, CONNECTION LIMIT 5, statement_timeout 5s. A stack test proves the
+#   refusals and tries the escalation paths (other tables, writes, COPY ... PROGRAM, role changes, functions). The attacker box reaching postgres:5432
 #   on nordvik is the lesson (psql), by design: it was already reachable under the image's pg_hba, the role adds a
 #   credential, not reach.
 # - targets/shop/src/variants/debug-switch-user/{vulnerable,naive}.ts (A05 debug-switch-user, CWE-489) are vulnerable on
@@ -846,8 +848,9 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   vulnerability" (Semgrep p/default with --disable-nosem reports no rule there). fixed.ts allows GetObject on
 #   products/* only, no listing and no ACL grant.
 # - targets/services/src/storage.ts and storage/ (the S3-compatible stand-in) are ordinary, safe code: read-only
-#   (GET and HEAD; every other method is 405, a request body is refused unread), a 16 KiB request head, SigV4 checked
-#   with timingSafeEqual and a 15-minute clock window, payload hashes limited to UNSIGNED-PAYLOAD and the empty body's,
+#   (GET and HEAD; every other method is 405, a request body is refused unread), an 8 KiB request head (half of
+#   Node's default, so the stack test can tell the bound from the default), SigV4 checked with timingSafeEqual, a
+#   15-minute clock window and a strict x-amz-date (a calendar time written back the same way, no minute 74), payload hashes limited to UNSIGNED-PAYLOAD and the empty body's,
 #   every bucket config checked at start (anything the evaluator does not understand throws). Its one account
 #   (DEMO-ATTACKER-ACCESS-KEY-NOT-REAL / DEMO-ATTACKER-SECRET-KEY-NOT-REAL, secret-scan:allow) is the attacker's own
 #   fake account, the stand-in's copy of "any AWS account". The seeded SVGs are shapes and text only (a unit test
@@ -863,3 +866,24 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   InvalidRequest XML), passes only Content-Type, ETag, Last-Modified and the status, has a 3 s timeout and a 1 MiB
 #   body cap. Every answer (listings, errors, the SVG labels) carries `default-src 'none'; sandbox`, nosniff and
 #   frame-ancestors for the presenter only, so nothing in it runs. A product picture's 200 is not traced.
+# - targets/shop/src/error-answer.ts and targets/portal/src/error-answer.ts (byte-identical, a unit test checks) are
+#   lab plumbing in every mode, outside every Fix diff: the last error handler answers like Express's finalhandler
+#   (err.status or err.statusCode, err.headers, no Content-Encoding/Language/Range left over, the status's own words,
+#   nothing of the error) but keeps the site's Content-Security-Policy, and so frame-ancestors, which finalhandler
+#   replaces; the shop also answers a plain 404 last. The A05 Fixed sweep asserts frame-ancestors on every shop and
+#   portal answer.
+# - Realistic demo passwords (the waiver above, A05's share of it): Fjordprint's factory accounts admin/admin and
+#   service/fjordprint, Naive's Skrivare#Nordvik-2021, Fixed's henrik.dahl Lyktgubbe-Skrivare-77, the handbook editor's
+#   old Midnattsol-Handbook-19 and rotated Kvällssol-Handbok-22. None is a word in any wordlist except the factory
+#   admin, which is public by definition (test/unit/a05-wordlists.test.ts asserts admin is the only exempt factory
+#   password). Keys and service passwords stay obviously fake (DEMO-REPORTS-DB-PASSWORD-NOT-REAL,
+#   DEMO-BANKGIROT-SFTP-NOT-REAL, DEMO-ATTACKER-ACCESS-KEY-NOT-REAL, DEMO-ATTACKER-SECRET-KEY-NOT-REAL).
+# - R14, the payment run's file: /var/www/data/finance/bankgirot.ini is written at image build by one `RUN printf` line
+#   of targets/intranet/Dockerfile that carries `# secret-scan:allow`, so the file the room sees has no lab marker in it
+#   (a visible marker is a lab tell); its password is the fake DEMO-BANKGIROT-SFTP-NOT-REAL.
+# - The attacker image's git-dumper (PyPI, not in Kali) is pinned with every dependency (attacker/git-dumper-constraints.txt,
+#   pip -c; test/unit/a05-attacker-image.test.ts), in a venv of its own; it writes paths the server chooses, so lessons
+#   run it only against the lab, into a fresh folder.
+# - Semgrep: the whole repo with p/default at ERROR is 0 findings; with --disable-nosem on the A05 folders the only
+#   reports are the two detected-bcrypt-hash lines above (default-credentials naive.php and fixed.php), suppressed with
+#   the rule id; every other A05 flaw marker is the bare form because no rule matches.

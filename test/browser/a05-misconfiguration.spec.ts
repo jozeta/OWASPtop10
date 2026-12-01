@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { demoFences, inAttacker } from "../stack/helpers.ts";
+import { ORIGINS, demoFences, inAttacker } from "../stack/helpers.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Shows, Step, TerminalCase } from "./victim-cases.ts";
 
@@ -33,6 +33,21 @@ const VE_SHOWN = /error page: detailed, settings shown/;
 const VE_LOOT = { run: [VE_PSQL!], prints: /erik\.lund@nordvik\.example[\s\S]*NV-2021-0187/ };
 const VE_REPORTS_URL = "postgresql://portal_reports:DEMO-REPORTS-DB-PASSWORD-NOT-REAL@postgres:5432/nordvik"; // secret-scan:allow
 const VE_GENERIC_JSON = /\{"error":"Something went wrong","reference":"[0-9a-f]{8}"\}/;
+
+// debug-switch-user: the Victim pane is the attacker's own browser, signed in as Anna. Vulnerable's pages carry the
+// developer toolbar's strip, the profiler names switch user, and Anna's switch lands in the back office; Naive's
+// profiler is gone but the switch still lands; Fixed refuses the switch.
+const SWITCH = "A05/debug-features/switch-user.md";
+const [SU_USER, SU_SECRET] = await demoFences(SWITCH, "victim");
+const [SU_DEBUG, SU_SWITCH] = await demoFences(SWITCH, "victim-link");
+const SU_SIGN_IN = (strip: boolean): Step => ({
+  fill: { customer: SU_USER!, secret: SU_SECRET! },
+  submit: "button[type=submit]",
+  shows: strip ? { selector: "body", text: /Welcome back, anna\.berg[\s\S]*Dev toolbar · 200 · \d+ ms · 3 queries · Switch user: on · Profiler/ } : { selector: "h1", text: /Welcome back, anna\.berg/ },
+});
+const suAdmin = (mode: string): Step => ({ goto: SU_SWITCH!, address: `${ORIGINS.shop}/v/debug-switch-user/${mode}/admin`, shows: { selector: ".greeting", text: /Welcome back, admin/ } });
+const SU_ADMIN_LANDING: Shows = { selector: ".greeting", text: /Welcome back, admin/ };
+const SU_ALLOWED = /switch user: anna\.berg → admin \(allowed: any signed-in user\)/;
 
 const CASES: TerminalCase[] = [
   {
@@ -90,6 +105,32 @@ const CASES: TerminalCase[] = [
     steps: [VE_SIGN_IN, { goto: VE_BAD!, shows: VE_GENERIC }, { goto: VE_API!, plain: true, shows: { selector: "body", text: VE_GENERIC_JSON } }],
     landing: { selector: "body", text: VE_GENERIC_JSON },
     trace: [VE_REFERENCE],
+  },
+  {
+    variant: "debug-switch-user",
+    target: "shop",
+    mode: "vulnerable",
+    steps: [SU_SIGN_IN(true), { goto: SU_DEBUG!, shows: { selector: "main", text: /Switch user: on, for any signed-in user\. Add \?_switch_user=<customer name> to any address\./ } }, suAdmin("vulnerable")],
+    landing: SU_ADMIN_LANDING,
+    trace: [SU_ALLOWED],
+  },
+  {
+    variant: "debug-switch-user",
+    target: "shop",
+    mode: "naive",
+    steps: [SU_SIGN_IN(false), { goto: SU_DEBUG!, shows: { selector: "h1", text: /Not found/ } }, suAdmin("naive")],
+    landing: SU_ADMIN_LANDING,
+    absent: [".dev-toolbar"],
+    trace: [SU_ALLOWED],
+  },
+  {
+    variant: "debug-switch-user",
+    target: "shop",
+    mode: "fixed",
+    steps: [SU_SIGN_IN(false), { goto: SU_SWITCH!, shows: { selector: "main", text: /You may not switch to another user\./ } }],
+    landing: { selector: "main", text: /Access denied[\s\S]*You may not switch to another user\./ },
+    absent: [".dev-toolbar", ".greeting"],
+    trace: [/switch user: anna\.berg → admin refused \(admins only\)/],
   },
 ];
 

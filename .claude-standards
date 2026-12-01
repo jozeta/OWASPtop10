@@ -772,6 +772,16 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   password_hash, role, settings or write; a stack test proves the refusals). The attacker box reaching postgres:5432
 #   on nordvik is the lesson (psql), by design: it was already reachable under the image's pg_hba, the role adds a
 #   credential, not reach.
+# - targets/shop/src/variants/debug-switch-user/{vulnerable,naive}.ts (A05 debug-switch-user, CWE-489) are vulnerable on
+#   purpose: Vulnerable runs the shop with its developer toolbar on (`toolbar: true`: a strip under every page and the
+#   profiler at `_debug/`, which lists the request, its queries, the eight seeded users with their roles and "Switch
+#   user: on") and lets any signed-in user switch to any other (`canSwitch: () => true`), so a customer's
+#   `?_switch_user=admin` opens the back office; Naive turns the toolbar off but keeps the listener. Both files start
+#   with "VULNERABLE ON PURPOSE: A05 debug-switch-user"; the flawed lines carry a bare "nosemgrep -- intentional demo
+#   vulnerability" (Semgrep p/default with --disable-nosem reports no rule there). fixed.ts lets only admins switch.
+#   toolbar.ts (the strip, the profiler and the listener: GET only, a session first, one bound lookup by name capped at
+#   64 characters, a new session on the mode's path that remembers `switchedFrom` for `_exit`, the old one destroyed,
+#   every value escaped) is safe code. The storefront's `extend` and `afterMain` options exist for it.
 # - targets/services/src/variants/public-bucket/{vulnerable,naive}.ts (A05 public-bucket, CWE-732) are vulnerable on
 #   purpose: Vulnerable's bucket policy lets Principal "*" ListBucket and GetObject on the whole bucket; Naive drops the
 #   public listing but still lets anyone read every object, and its ACL grants READ to "AuthenticatedUsers" (any AWS

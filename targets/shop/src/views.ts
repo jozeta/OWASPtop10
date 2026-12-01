@@ -38,7 +38,8 @@ const day = (d: Date | string) => {
   return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
 };
 
-function page(title: string, body: Safe): string {
+/** The bare document every Nordvik page sits in (a tool's own page, the profiler, uses it without the shop's bar). */
+export function page(title: string, body: Safe): string {
   return html`<!doctype html>
 <html lang="en" data-presenter-origin="${presenterOrigin}">
 <head>
@@ -64,6 +65,8 @@ export interface ShopNav {
   links?: Array<{ href: string; label: string }>;
   /** Extra back-office entries (hrefs include the base), after Customers. */
   officeLinks?: Array<{ href: string; label: string }>;
+  /** Markup after `<main>` on every page of the mode (A05's developer toolbar strip). */
+  afterMain?: Safe | undefined;
 }
 
 function storefront(title: string, nav: ShopNav, body: Safe): string {
@@ -78,7 +81,7 @@ function storefront(title: string, nav: ShopNav, body: Safe): string {
 <a class="brand" href="${nav.base}/">Nordvik</a><span class="tagline">Nordic home goods</span>
 <nav aria-label="Shop"><a href="${nav.base}/">Shop</a>${(nav.links ?? []).map((l) => html`<a href="${l.href}">${l.label}</a>`)}${account}</nav>
 </header>
-<main>${body}</main>`,
+<main>${body}</main>${nav.afterMain ?? ""}`,
   );
 }
 
@@ -220,7 +223,7 @@ function office(title: string, section: OfficeSection, nav: ShopNav, user: { use
 <nav class="tabs" aria-label="Back office">${tab("dashboard", "/admin", "Dashboard")}${tab("orders", "/admin/orders", "Orders")}${tab("customers", "/admin/customers", "Customers")}${(nav.links ?? []).map((l) => html`<a href="${l.href}">${l.label}</a>`)}${(nav.officeLinks ?? []).map(
       (l) => html`<a href="${l.href}"${l.href === `${base}/admin/${section}` ? new Safe(' aria-current="page"') : ""}>${l.label}</a>`,
     )}<a href="${base}/">View shop</a></nav>
-<main><h1 class="sr-only">${title}</h1>${body}</main>`,
+<main><h1 class="sr-only">${title}</h1>${body}</main>${nav.afterMain ?? ""}`,
   );
 }
 

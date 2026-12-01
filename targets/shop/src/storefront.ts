@@ -27,6 +27,16 @@ export interface Storefront {
   nav(req: Request): ShopNav;
 }
 
+/** What a lesson's own routes (`extend`) may use: the mode's base, its sessions and the signed-in user. */
+export interface StorefrontContext {
+  /** `/v/<variant>/<mode>`. */
+  base: string;
+  /** The session cookie's path. */
+  cookiePath: string;
+  sessions: Sessions;
+  userOf(req: Request): { id: number; username: string; role: string } | undefined;
+}
+
 export interface StorefrontOptions {
   /** The sign-in check; defaults to `safeAuthenticate`. */
   authenticate?: Authenticate;
@@ -45,6 +55,10 @@ export interface StorefrontOptions {
    * once and the lesson's three parts use that one sign-in). Default: this mode's own store and `<base>/`.
    */
   session?: { sessions: Sessions; path: string };
+  /** A lesson's own middleware and routes, registered before the standard ones (A05's developer toolbar). */
+  extend?: (router: Router, ctx: StorefrontContext) => void;
+  /** Markup appended to every page of the mode, after `<main>` (A05's developer toolbar strip). */
+  afterMain?: (req: Request) => Safe | undefined;
 }
 
 type Row = { id: number; username: string; role: string };
@@ -81,6 +95,7 @@ export function createStorefront(deps: ShopDeps, opts: StorefrontOptions = {}): 
       ...(user ? { user } : {}),
       ...(opts.links ? { links: prefixed(opts.links) } : {}),
       ...(opts.officeLinks ? { officeLinks: prefixed(opts.officeLinks) } : {}),
+      ...(opts.afterMain ? { afterMain: opts.afterMain(req) } : {}),
     };
   };
 
@@ -91,6 +106,8 @@ export function createStorefront(deps: ShopDeps, opts: StorefrontOptions = {}): 
       next();
     });
   }
+
+  opts.extend?.(router, { base, cookiePath, sessions, userOf: (req) => sessions.get(tokenOf(req)) });
 
   router.get("/login", (req, res) => {
     res.type("html").send(loginPage(nav(req), undefined, opts.loginNotice?.(req)));

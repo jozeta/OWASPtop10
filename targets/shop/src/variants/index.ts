@@ -5,6 +5,9 @@ import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
 import type { PasswordSchemes } from "../a02/password-store.ts";
 import type { Member } from "../mongo.ts";
+import { fixed as switchFixed } from "./debug-switch-user/fixed.ts";
+import { naive as switchNaive } from "./debug-switch-user/naive.ts";
+import { vulnerable as switchVulnerable } from "./debug-switch-user/vulnerable.ts";
 import { fixed as keyFixed } from "./key-in-bundle/fixed.ts";
 import { naive as keyNaive } from "./key-in-bundle/naive.ts";
 import { vulnerable as keyVulnerable } from "./key-in-bundle/vulnerable.ts";
@@ -81,6 +84,7 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "xss-cookie-theft": { vulnerable: cookieVulnerable, naive: cookieNaive, fixed: cookieFixed },
   "xss-keylogger": { vulnerable: keyloggerVulnerable, naive: keyloggerNaive, fixed: keyloggerFixed },
   "xss-filter-bypass": { vulnerable: bypassVulnerable, naive: bypassNaive, fixed: bypassFixed },
+  "debug-switch-user": { vulnerable: switchVulnerable, naive: switchNaive, fixed: switchFixed },
 };
 
 /**

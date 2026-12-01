@@ -7,6 +7,8 @@ export interface SessionUser {
   id: number;
   username: string;
   role: string;
+  /** The user who switched into this session (`?_switch_user`, A05 debug-switch-user), for `_exit`. */
+  switchedFrom?: SessionUser;
 }
 
 export interface Sessions {

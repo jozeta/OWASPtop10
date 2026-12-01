@@ -136,6 +136,19 @@ th { font-size: .7rem; font-weight: 600; letter-spacing: .05em; text-transform: 
 .badge-shipped { background: #e6efeb; color: var(--accent); }
 .badge-returned { background: #fbeeec; color: #8a2a1c; }
 
+/* ---- A05 debug-switch-user: the developer toolbar's strip and the profiler ---------------------- */
+/* The strip is fixed to the frame's bottom edge, as framework toolbars are, so it adds no height to a page. */
+.dev-toolbar { position: fixed; left: 0; right: 0; bottom: 0; padding: .15rem 1rem; border-top: 1px solid #c9cfcb; background: #eef1ef; color: var(--ink); font: .75rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dev-bar { min-height: 2.2rem; background: #eef1ef; }
+.profiler { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem .8rem; max-width: none; padding: .5rem 1rem; }
+.dev-panel { min-width: 0; padding: .3rem .6rem; border: 1px solid var(--line); border-radius: .4rem; }
+.dev-panel h2 { margin: 0 0 .1rem; font-size: .72rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.dev-line { margin: 0; font-size: .8rem; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dev-line code { font: .75rem ui-monospace, SFMono-Regular, Menlo, monospace; }
+.dev-wrap { white-space: normal; }
+.dev-users { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .1rem .6rem; font-size: .8rem; }
+.dev-users .role { font-size: .62rem; }
+
 @media (max-width: 520px) {
   .tagline { display: none; }
   .grid, .stats, .people { grid-template-columns: repeat(2, minmax(0, 1fr)); }

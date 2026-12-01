@@ -136,7 +136,8 @@ export async function play(page: Page, c: Case): Promise<void> {
       const href = new URL(step.goto, modeBase).href;
       await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), href);
       if (step.plain) await expect.poll(async () => (await (await iframe.elementHandle())?.contentFrame())?.url()).toBe(href);
-      else await expect(page.locator("[data-victim-address]")).toHaveText(href);
+      // A goto the target redirects (A05's ?_switch_user) names where it lands in `address`.
+      else await expect(page.locator("[data-victim-address]")).toHaveText(step.address ?? href);
     }
     for (const [name, value] of Object.entries(step.fill ?? {})) await frame.locator(`[name=${name}]`).fill(value);
     for (const [name, value] of Object.entries(step.type ?? {})) {

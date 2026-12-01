@@ -1,5 +1,6 @@
 import express from "express";
-import type { Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
+import { STATUS_CODES } from "node:http";
 import { fileURLToPath } from "node:url";
 import { createTracer } from "../../../packages/trace/src/client.ts";
 import { MODES } from "../../../packages/trace/src/types.ts";
@@ -58,5 +59,19 @@ for (const [variant, modes] of Object.entries(VARIANTS)) {
     if (factory) app.use(`/v/${variant}/${mode}`, factory({ db, club, trace, variant, mode }));
   }
 }
+
+// Anything no route answered, and any error a route or the body parser passed on (a body over the limit, an unknown
+// charset): a plain answer with the status's own words, nothing of the error. Express's own final handler would do the
+// same but replace the Content-Security-Policy, and so the frame-ancestors set above, with its own.
+app.use((_req: Request, res: Response) => {
+  res.status(404).type("text").send("Not found");
+});
+app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+  if (res.headersSent) return next(err);
+  const given = (err as { status?: unknown }).status;
+  const status = typeof given === "number" && given >= 400 && given < 600 ? given : 500;
+  if (status >= 500) console.error(err);
+  res.status(status).type("text").send(STATUS_CODES[status] ?? "Error");
+});
 
 app.listen(3000, "0.0.0.0", () => console.log("Nordvik shop on :3000"));

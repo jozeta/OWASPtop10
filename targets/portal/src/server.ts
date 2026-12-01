@@ -1,6 +1,6 @@
 import express from "express";
-import type { Request, Response } from "express";
-import http from "node:http";
+import type { NextFunction, Request, Response } from "express";
+import http, { STATUS_CODES } from "node:http";
 import https from "node:https";
 import { listenOrExit } from "./listen.ts";
 import { fileURLToPath } from "node:url";
@@ -98,6 +98,17 @@ app.use((req: Request, res: Response) => {
   const m = MODE_PREFIX.exec(req.path);
   const base = m && mounted(m[1]!, m[2] as Mode) ? m[0] : PLAIN_BASE;
   res.status(404).type("html").setHeader("cache-control", "no-store").send(notFoundPage({ base }));
+});
+
+// Any error a route or the body parser passed on (a body over the limit, an unknown charset, a failed query): a plain
+// answer with the status's own words, nothing of the error. Express's own final handler would do the same but replace
+// the Content-Security-Policy, and so the frame-ancestors set above (or by a lesson mode), with its own.
+app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+  if (res.headersSent) return next(err);
+  const given = (err as { status?: unknown }).status;
+  const status = typeof given === "number" && given >= 400 && given < 600 ? given : 500;
+  if (status >= 500) console.error(err);
+  res.status(status).type("text").setHeader("cache-control", "no-store").send(STATUS_CODES[status] ?? "Error");
 });
 
 // PORTAL_BIND lists the addresses to listen on (compose: its nordvik address and loopback, for the health

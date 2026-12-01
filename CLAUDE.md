@@ -582,10 +582,15 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   so the attacker's `127.0.0.1:8091` and the portal's `127.0.0.1:8082` share a site and a `Lax` cookie
   goes along. A Fixed CSRF mode needs a session-bound token plus an exact `Origin` check, never
   `SameSite` alone.
-- **The stack lock.** Several agents or sessions can share one checkout's stack, and stack tests reset
-  and reseed it. Take `mkdir <worktree>/.superpowers/sdd/<plan>/stack.lock` (atomic), write your name
-  into `owner`, and `rm -rf` the folder when done, also when the run fails; never run stack or browser tests
-  while it exists (retry every 30 s). Close presenter tabs first. Rebuild or recreate the stack only while holding it.
+- **The stack lock (one, machine-wide).** Several agents or sessions share one stack, and stack tests reset
+  and reseed it. Take `mkdir /Users/zeta/Desktop/code/OWASPtop10/.superpowers/stack.lock` (atomic; always in the
+  main checkout, whatever checkout or worktree you work in), write your name into `owner`, and `rm -rf` the
+  folder when done, also when the run fails; never run stack or browser tests while it exists (retry every 30 s),
+  and also wait while an older per-plan lock `/Users/zeta/Desktop/code/OWASPtop10/.superpowers/sdd/*/stack.lock`
+  exists. Close presenter tabs first. Rebuild or recreate the stack only while holding it. Why one lock:
+  `docker-compose.yml`'s `name: owasptop10` makes one stack for every checkout and worktree, and
+  `docker compose up --build` from a worktree swaps the shared stack's images and bind mounts to that worktree
+  until main is rebuilt (so build from a worktree with `--force-recreate`).
 - **Cookies ignore ports (A07).** A cookie another port of `127.0.0.1` sets (the collector's fixation pages
   toss `NORDVIK_SSO`) is sent to every target port, as A01's same-site rule says for `SameSite`. Lessons
   keep one cookie jar per mode and say so; a cookie's `Path` is the only separation between modes.

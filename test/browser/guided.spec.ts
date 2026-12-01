@@ -289,6 +289,33 @@ test("stage: the terminal stays connected from slide to slide, and runs the less
   await clearLine();
 });
 
+test("stage: another lesson's stage opens with a terminal free of the earlier lesson's output", async ({ page }) => {
+  test.setTimeout(150_000);
+  await resetTarget("path-traversal");
+  await clearLine();
+  await openStage(page);
+  await oneClient();
+  // Lesson A: victim, victim, terminal; the terminal step prints /etc/passwd.
+  for (let i = 0; i < 3; i++) {
+    await step(page);
+    await expect(stateOf(page), `step ${i + 1}`).toHaveText("Done");
+  }
+  const command = (await page.locator("li[data-guide-step]:not([hidden]) figure.cmd code").textContent()) ?? "";
+  await expect.poll(pane, { timeout: 20_000 }).toMatch(/root:x:0:0/);
+  // Lesson B: G opens its stage; the shared terminal is cleared before anything else happens.
+  await page.goto("/v/sqli-sqlmap?step=2");
+  await expect(page.locator("html")).toHaveAttribute("data-lesson-bar", "split");
+  const cleared = page.waitForResponse((r) => r.url().endsWith("/api/terminal/send") && (r.request().postData() ?? "") === '{"clear":true}');
+  await page.locator("[data-deck]").click({ position: { x: 4, y: 4 } });
+  await page.keyboard.press("g");
+  await expect(page.locator("#guide")).toBeVisible();
+  expect((await cleared).status()).toBe(204);
+  await expect.poll(pane, { timeout: 10_000, message: "lesson A's output is gone" }).not.toMatch(/root:x:0:0/);
+  expect(await shown(command), "and so is its command").toBe(0);
+  await expect(count(page)).toHaveText(/^Step 0 \//);
+  await clearLine();
+});
+
 test("stage: Space and Shift+R follow the single-key switch; the arrows always step", async ({ page }) => {
   await openStage(page);
   // Off: Space and Shift+R do nothing (focus on the page, not on a button, whose own Space is a click).

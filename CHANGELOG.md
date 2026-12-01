@@ -4,6 +4,10 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Fixed: a guided presentation starts with a clean terminal.** Every lesson shares one attacker terminal, so a
+  lesson's stage showed the previous lesson's output. Opening the stage (and Reset and replay) now clears the
+  terminal's prompt line, screen and history first, and a terminal step types only after that; a command still
+  running is never interrupted (the terminal is then left as it is).
 - **A05 Security Misconfiguration: 8 lessons.** Each is an ordinary Nordvik system deployed with the wrong setting,
   with Vulnerable, Naive fix and Fixed modes, stack tests for every mode and rows in the browser table:
   `default-credentials` (Fjordprint, the intranet's print server console, still has its factory accounts; HR's

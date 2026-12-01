@@ -252,7 +252,18 @@ export function createPublicApp(deps: Deps): express.Express {
 
   app.post("/api/terminal/send", ...guarded, async (req, res) => {
     const body: unknown = req.body;
-    const { stop, text: rawText, type, instant, run } = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+    const { stop, clear, text: rawText, type, instant, run } = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+    // A clear (a fresh guided presentation's clean terminal) is exactly { clear: true }.
+    if (clear !== undefined) {
+      if (!(clear === true && Object.keys(body as object).length === 1)) return void res.status(400).json({ error: "invalid clear request" });
+      try {
+        await deps.keys.clear();
+        return void res.status(204).end();
+      } catch (err) {
+        // 409: a command is still running or a run holds the terminal (the pane stays as it is); 502: the keys service failed.
+        return void res.status(err instanceof TerminalBusyError ? 409 : 502).json({ error: err instanceof Error ? err.message : "clear failed" });
+      }
+    }
     const isStop = stop !== undefined;
     // A run id (the page's name for one type run) goes with that type request and the stop that ends it.
     if (run !== undefined && (typeof run !== "string" || !RUN_ID.test(run) || (!isStop && type !== true))) return void res.status(400).json({ error: "invalid run id" });

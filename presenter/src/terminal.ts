@@ -32,6 +32,11 @@ export interface KeysClient {
   type(text: string, o: { instant: boolean; run?: string | undefined }): Promise<{ running: boolean }>;
   /** Stops a type run before its Enter (the one `run` names, even when it hasn't begun yet); fine when nothing runs. */
   stop(run?: string): Promise<void>;
+  /**
+   * Empties the pane's prompt line, screen and history (a fresh guided presentation), only while the login
+   * shell is in front: a TerminalBusyError when another program runs ("still running") or a run holds it (busy).
+   */
+  clear(): Promise<void>;
   /** The pane's text with its SGR colours (keys.py's read-only capture-pane), at most MAX_SCREEN characters. */
   screen(): Promise<string>;
 }
@@ -88,6 +93,9 @@ export function createKeysClient(keysUrl: string, fetchImpl: typeof fetch = fetc
     },
     stop: async (run) => {
       await post(stopBody(run), SEND_TIMEOUT_MS);
+    },
+    clear: async () => {
+      await post({ clear: true }, SEND_TIMEOUT_MS);
     },
     screen: async () => {
       let res: Response;

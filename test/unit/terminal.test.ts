@@ -154,3 +154,19 @@ test("the keys client reads the screen with { screen: true }, keeps at most 64 K
   const failing = createKeysClient("http://10.67.0.20:7001", (async () => new Response("{}", { status: 502 })) as unknown as typeof fetch);
   await assert.rejects(failing.screen(), /answered 502/);
 });
+
+test("the keys client clears the pane with { clear: true }; 409 still running or busy is a TerminalBusyError", async () => {
+  const bodies: unknown[] = [];
+  const fake = (async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    return new Response(null, { status: 204 });
+  }) as unknown as typeof fetch;
+  await createKeysClient("http://k", fake).clear();
+  assert.deepEqual(bodies, [{ clear: true }]);
+  for (const error of ["still running", "busy"]) {
+    const refused = (async () => new Response(JSON.stringify({ error }), { status: 409 })) as unknown as typeof fetch;
+    await assert.rejects(createKeysClient("http://k", refused).clear(), TerminalBusyError);
+  }
+  const failing = (async () => new Response("{}", { status: 502 })) as unknown as typeof fetch;
+  await assert.rejects(createKeysClient("http://k", failing).clear(), (e: Error) => !(e instanceof TerminalBusyError) && /502/.test(e.message));
+});

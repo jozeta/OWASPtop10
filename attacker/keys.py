@@ -15,7 +15,10 @@ POST /send, one JSON body, anything else -> 404. Listens on ATTACKER_BIND:7001 o
   {"screen": true}                           reads the pane's text, colours kept           -> 200 {"text"}
                                              (a read-only `tmux capture-pane -p -e`, its last 64 KiB:
                                              the guided stage's still of a terminal step)
-While any send or type run is in progress (a plain Send takes a moment too, so overlapping Sends can
+  {"clear": true}                            empties the prompt line, the screen and the     -> 204
+                                             history (a fresh guided presentation); only while
+                                             the login shell is in front, else 409 "still running"
+While any send, type run or clear is in progress (a plain Send takes a moment too, so overlapping Sends can
 get this as well) every send or type is refused with 409 {"error": "busy"}; a type run that was
 stopped, or that ran past its wall-clock deadline, answers 409 {"error": "stopped"} and never presses
 Enter. A stop that arrives after the run began but before its first key is kept.
@@ -106,7 +109,7 @@ def schedule(text, rand):
 
 
 def parse_body(body):
-    """-> (kind, text, instant) for kind "send", "type" or "stop", or None for a body that isn't one."""
+    """-> (kind, text, instant) for kind "send", "type", "stop", "screen" or "clear", or None for a body that isn't one."""
     if not isinstance(body, dict):
         return None
     if "run" in body and run_of(body) is None:
@@ -116,6 +119,8 @@ def parse_body(body):
     if "screen" in body:
         # `is True`: in Python 1 == True, and only the JSON literal true is a screen read.
         return ("screen", None, False) if len(body) == 1 and body["screen"] is True else None
+    if "clear" in body:
+        return ("clear", None, False) if len(body) == 1 and body["clear"] is True else None
     text = validate(body.get("text"))
     if text is None:
         return None
@@ -353,6 +358,23 @@ def capture_screen():
     return bound_screen(r.stdout)
 
 
+def clear_pane(foreground, shell, tmux_call, sleep):
+    """A fresh presentation's clean terminal: "cleared", or "still-running" (nothing done) when another
+    program than the login shell is in front, so a running command is never interrupted.
+
+    The prompt line is emptied (C-e C-u), the shell redraws its prompt on a clean screen (C-l), and once
+    it has (SETTLE_S) the history goes too, with what the clear scrolled into it.
+    """
+    in_front, login = foreground(), shell()
+    if in_front is None or login is None or in_front != login:
+        return "still-running"
+    tmux_call("send-keys", "-t", TARGET, "C-e", "C-u")
+    tmux_call("send-keys", "-t", TARGET, "C-l")
+    sleep(SETTLE_S)
+    tmux_call("clear-history", "-t", TARGET)
+    return "cleared"
+
+
 TYPIST = Typist(send_keys, press_enter, time.sleep, foreground=foreground, shell=login_shell, clear_line=clear_line)
 
 
@@ -408,7 +430,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             ensure_session()
             result = None
-            if kind == "send":
+            if kind == "clear":
+                result = clear_pane(foreground, login_shell, tmux, time.sleep)
+            elif kind == "send":
                 send_keys(text)
             else:
                 result = TYPIST.run(text, instant)

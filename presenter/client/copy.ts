@@ -78,6 +78,19 @@ const typing = new Set<string>();
 // The presenter's 409 text for a run in progress (presenter/src/terminal.ts: BUSY_TYPING).
 const BUSY_TYPING = "the terminal is busy typing";
 
+/**
+ * A fresh guided presentation's clean terminal: empties the shared pane's prompt line, screen and history,
+ * so an earlier lesson's output never shows. Never rejects: a refusal (409, a command still running or a run
+ * holding the terminal) or a failure leaves the terminal as it is.
+ */
+export async function clearTerminal(): Promise<void> {
+  try {
+    await fetch("/api/terminal/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clear: true }) });
+  } catch {
+    // The terminal stays as it is; the stage goes on.
+  }
+}
+
 /** A bare stop (exact Origin, as every send): ends whatever type run holds the terminal, this page's or not. */
 function stopAnyTyping(): void {
   void fetch("/api/terminal/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ stop: true }) }).catch(() => {});

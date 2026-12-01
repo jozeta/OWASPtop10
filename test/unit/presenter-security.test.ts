@@ -14,6 +14,7 @@ const resets: unknown[] = [];
 const keys: string[] = [];
 const typed: { text: string; instant: boolean }[] = [];
 const stops: number[] = [];
+const clears: number[] = [];
 
 const event: TraceEvent = { service: "shop", variant: "sqli-auth-bypass", mode: "vulnerable", kind: "sql", detail: "SELECT 1", at: 1 };
 
@@ -33,6 +34,9 @@ before(async () => {
       },
       stop: async () => {
         stops.push(1);
+      },
+      clear: async () => {
+        clears.push(1);
       },
     }),
   });
@@ -279,6 +283,36 @@ test("stop is { stop: true } only", async () => {
     assert.equal((await post(pub.base, "/api/terminal/send", body, origin)).status, 400, JSON.stringify(body));
   }
   assert.equal(stops.length, 1);
+});
+
+test("clear is { clear: true } only, with the presenter's exact Origin", async () => {
+  const origin = { origin: deps.config.presenterOrigin };
+  assert.equal((await post(pub.base, "/api/terminal/send", { clear: true })).status, 403, "no Origin");
+  assert.equal((await post(pub.base, "/api/terminal/send", { clear: true }, { origin: deps.config.origins.collector })).status, 403, "a foreign Origin");
+  assert.equal(clears.length, 0);
+  assert.equal((await post(pub.base, "/api/terminal/send", { clear: true }, origin)).status, 204);
+  assert.equal(clears.length, 1);
+  for (const body of [{ clear: "yes" }, { clear: false }, { clear: 1 }, { clear: true, text: "id" }, { clear: true, type: true }, { clear: true, stop: true }, { clear: true, run: "run-12345678" }]) {
+    assert.equal((await post(pub.base, "/api/terminal/send", body, origin)).status, 400, JSON.stringify(body));
+  }
+  assert.equal(clears.length, 1);
+  const refused = await listen(
+    createPublicApp({
+      ...deps,
+      keys: noKeys({
+        clear: async () => {
+          throw new TerminalBusyError("the command before is still running");
+        },
+      }),
+    }),
+  );
+  try {
+    const r = await post(refused.base, "/api/terminal/send", { clear: true }, origin);
+    assert.equal(r.status, 409);
+    assert.match(((await r.json()) as { error: string }).error, /still running/);
+  } finally {
+    await refused.close();
+  }
 });
 
 test("a type run and its stop carry the page's run id to the keys service; a still-running command is 200 { running: true }", async () => {

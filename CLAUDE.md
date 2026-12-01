@@ -203,7 +203,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   **shows the step as it was** (a still with an "As it was" tag, `client/stills.ts`; see the presenter rules);
   **"Reset and replay to here"** uses the existing Reset (`presenter:reset` event) and replays the steps before
   the shown one at the reduced pace. A fill the page refused or replaced never gets its button clicked by the
-  pointer (`refused` in `perform`). `test/browser/guided.spec.ts`.
+  pointer (`refused` in `perform`). **A fresh presentation starts with a clean terminal**: `open()` (not a stage
+  already open, not on close) and a confirmed Reset and replay POST `{ clear: true }` (`clearTerminal` in `copy.ts`),
+  and a terminal step awaits that answer before it types; a 409 leaves the terminal as it is. `test/browser/guided.spec.ts`.
   `nordvik:fill` is the one message that changes a target page: `frame.js` (byte-identical in
   `targets/shop/src/public/`, `targets/portal/src/public/`, `targets/intranet/www/static/`,
   `mail/src/public/` and `attacker/pages/`; `test/unit/attacker-pages.test.ts` checks the five copies) accepts it only from the
@@ -588,7 +590,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   (`lessonCommands` in `app.ts`, built from the catalog; anything else is a 400), `{ "stop": true }` ends a run
   before its Enter (Esc on the stage), a second send or type while one runs is a 409 `busy`, and `keys.py` bounds
   a run on its own (one line, 4096 characters, about 10.4 s, a 15 s client deadline, text never logged). The
-  stage never types a command that is not in the lesson.
+  stage never types a command that is not in the lesson. `{ "clear": true }` (exactly that body) empties the shared
+  pane's prompt line, screen and history under keys.py's `RUN_LOCK` (`clear_pane`), only while the login shell is in
+  front: else 409 "still running" (or `busy`) and nothing changes, so a running command is never interrupted.
   **Back shows the step as it was** (`client/stills.ts`): at each step's end the stage keeps a still of its view,
   and `showsStill` (`guide-state.ts`) shows it on an earlier ended step, with an "As it was" tag; the newest ended
   step is live; a missing still is the live view. Terminal: `GET /api/terminal/screen` (keys.py's `{"screen": true}`

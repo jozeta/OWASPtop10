@@ -9,7 +9,7 @@ import { createSessions, setSessionCookie, tokenOf } from "./session.ts";
 import type { Sessions } from "./session.ts";
 import type { ShopDeps } from "./variants/index.ts";
 import { FIELD_SECRET, FIELD_USER, loginPage } from "./views.ts";
-import type { Safe, ShopNav } from "./views.ts";
+import type { ProductImage, Safe, ShopNav } from "./views.ts";
 
 export interface LoginAttempt {
   username: string;
@@ -59,6 +59,8 @@ export interface StorefrontOptions {
   extend?: (router: Router, ctx: StorefrontContext) => void;
   /** Markup appended to every page of the mode, after `<main>` (A05's developer toolbar strip). */
   afterMain?: (req: Request) => Safe | undefined;
+  /** A product's picture on the shop's cards (A05's assets bucket); default: no pictures. */
+  productImage?: ProductImage;
 }
 
 type Row = { id: number; username: string; role: string };
@@ -96,6 +98,7 @@ export function createStorefront(deps: ShopDeps, opts: StorefrontOptions = {}): 
       ...(opts.links ? { links: prefixed(opts.links) } : {}),
       ...(opts.officeLinks ? { officeLinks: prefixed(opts.officeLinks) } : {}),
       ...(opts.afterMain ? { afterMain: opts.afterMain(req) } : {}),
+      ...(opts.productImage ? { productImage: opts.productImage } : {}),
     };
   };
 

@@ -835,3 +835,10 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   read-only, cap_drop ALL, no-new-privileges, user node, 96m/32 pids, a loopback /healthz; it is in no lesson's
 #   resetWith (it holds no state, R20) and the gateway proxies nothing to it (R3). The containment tests (static and
 #   runtime) cover it. The attacker box reaching it on nordvik is the lesson (the AWS CLI), by design.
+# - targets/shop/src/a05/cdn.ts (public-bucket's CDN at the shop's assets/, the same in all three modes) is ordinary,
+#   safe code: it asks the bucket at STORAGE_URL unsigned, forwards no query string, cookie or other request header,
+#   accepts only keys matching ^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$ with no `..` or `//` (else its own 400
+#   InvalidRequest XML), passes only Content-Type, ETag, Last-Modified and the status, has a 3 s timeout and a 1 MiB
+#   body cap. Every answer carries `default-src 'none'` (no script runs in a listing or a label), nosniff and
+#   frame-ancestors for the presenter only; an object (the SVG labels) is also `sandbox`ed. XML answers keep
+#   `style-src 'unsafe-inline'` and no sandbox so the browser's XML viewer can draw them in a tab.

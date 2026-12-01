@@ -71,7 +71,8 @@ export type Step = {
   /**
    * The step's page is not HTML (a JSON or text answer): it reports no address and has no layout, so
    * the address bar and fit checks are skipped (a `goto` waits for the frame's own URL instead), and
-   * `shows` reads `body` whatever its selector.
+   * `shows` reads `body` whatever its selector, or the document's root element when the selector is `:root`
+   * (an XML or SVG document, which has no `body`).
    */
   plain?: true;
 } & Actions &
@@ -167,7 +168,7 @@ export async function play(page: Page, c: Case): Promise<void> {
     }
     if (step.address !== undefined) await expect(page.locator("[data-victim-address]")).toHaveText(step.address);
     // Every page a step reaches is checked, not only the last one.
-    if (step.shows) await expect(frame.locator(step.plain ? "body" : step.shows.selector).first()).toContainText(step.shows.text);
+    if (step.shows) await expect(frame.locator(step.plain ? (step.shows.selector === ":root" ? ":root" : "body") : step.shows.selector).first()).toContainText(step.shows.text);
     if (c.across) seen += (await frame.locator(c.across.selector).first().innerText()) + "\n";
     if (!step.plain) expect(await overflow(), `step ${i + 1} fits the pane`).toBeLessThanOrEqual(0);
   }

@@ -5,6 +5,7 @@ import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
 import type { PasswordSchemes } from "../a02/password-store.ts";
 import type { Member } from "../mongo.ts";
+import { cdnStorefront } from "../a05/cdn.ts";
 import { fixed as switchFixed } from "./debug-switch-user/fixed.ts";
 import { naive as switchNaive } from "./debug-switch-user/naive.ts";
 import { vulnerable as switchVulnerable } from "./debug-switch-user/vulnerable.ts";
@@ -85,6 +86,8 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "xss-keylogger": { vulnerable: keyloggerVulnerable, naive: keyloggerNaive, fixed: keyloggerFixed },
   "xss-filter-bypass": { vulnerable: bypassVulnerable, naive: bypassNaive, fixed: bypassFixed },
   "debug-switch-user": { vulnerable: switchVulnerable, naive: switchNaive, fixed: switchFixed },
+  // The CDN is the same in every mode; the bucket's policy decides (targets/services/src/variants/public-bucket).
+  "public-bucket": { vulnerable: cdnStorefront, naive: cdnStorefront, fixed: cdnStorefront },
 };
 
 /**

@@ -67,7 +67,22 @@ export interface ShopNav {
   officeLinks?: Array<{ href: string; label: string }>;
   /** Markup after `<main>` on every page of the mode (A05's developer toolbar strip). */
   afterMain?: Safe | undefined;
+  /** A product's picture, by its row (A05's assets bucket); the cards show none when it is missing or undefined. */
+  productImage?: ProductImage | undefined;
 }
+
+/** A product's picture's address, or undefined for a product without one. */
+export type ProductImage = (p: { id?: unknown }) => string | undefined;
+
+/** One product card: an optional picture (decorative: the name is beside it), the name and the price. */
+const productCard = (p: { id?: unknown; name: unknown; price_sek: unknown }, image?: ProductImage): Safe => {
+  const src = image?.(p);
+  const name = String(p.name ?? "");
+  const text = html`<h2 title="${name}">${name}</h2><span class="price">${sekOrText(p.price_sek)}</span>`;
+  return src
+    ? html`<article class="card has-img"><img class="card-img" src="${src}" alt="" width="64" height="48"><div>${text}</div></article>`
+    : html`<article class="card">${text}</article>`;
+};
 
 function storefront(title: string, nav: ShopNav, body: Safe): string {
   const account = nav.base
@@ -86,6 +101,7 @@ function storefront(title: string, nav: ShopNav, body: Safe): string {
 }
 
 export interface Product {
+  id?: number;
   name: string;
   price_sek: number;
   description: string;
@@ -99,9 +115,7 @@ export const homePage = (products: Product[], nav: ShopNav = { base: "" }): stri
     "Shop",
     nav,
     html`<h1>Winter favourites</h1>
-<div class="grid">${products.slice(0, FEATURED).map(
-      (p) => html`<article class="card"><h2>${p.name}</h2><span class="price">${sek(p.price_sek)}</span></article>`,
-    )}</div>`,
+<div class="grid">${products.slice(0, FEATURED).map((p) => productCard(p, nav.productImage))}</div>`,
   );
 
 /**
@@ -425,10 +439,8 @@ ${content}`,
   );
 
 /** Up to FEATURED cards (a long name is cut with an ellipsis, its full text in `title`); more rows get a "Showing 6 of N" line. */
-export const productCards = (products: Array<{ name: unknown; price_sek: unknown }>): Safe =>
-  html`<div class="grid">${products.slice(0, FEATURED).map(
-    (p) => html`<article class="card"><h2 title="${String(p.name ?? "")}">${String(p.name ?? "")}</h2><span class="price">${sekOrText(p.price_sek)}</span></article>`,
-  )}</div>${products.length > FEATURED ? html`<p class="muted small">Showing ${FEATURED} of ${products.length}</p>` : ""}`;
+export const productCards = (products: Array<{ id?: unknown; name: unknown; price_sek: unknown }>, image?: ProductImage): Safe =>
+  html`<div class="grid">${products.slice(0, FEATURED).map((p) => productCard(p, image))}</div>${products.length > FEATURED ? html`<p class="muted small">Showing ${FEATURED} of ${products.length}</p>` : ""}`;
 
 // ---- pages the XSS lessons build on -------------------------------------------------------------
 // A lesson's mode renders the user-controlled parts (a review, a search heading, a gift card note)

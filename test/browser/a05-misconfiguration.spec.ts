@@ -74,6 +74,19 @@ const XXE_NOTE = (text: RegExp): Shows => ({ selector: ".invoice-note", text });
 const XXE_SFTP = XXE_NOTE(/password = DEMO-BANKGIROT-SFTP-NOT-REAL/);
 const XXE_EXPANDED = /invoice import: DOCTYPE with external entity → expanded/;
 
+// public-bucket: the Victim pane is the attacker's own browser on the shop's products page. Vulnerable's assets/ is
+// the bucket's own listing and the label is Erik's (an SVG document: shown, not downloaded); Naive's assets/ is
+// AccessDenied naming the bucket, the attacker's own AWS account lists it, and the label opens; Fixed refuses all
+// three. The bucket's XML and SVG answers carry no frame.js (the plan's Global Constraints): `plain` steps.
+const BUCKET = "A05/cloud-storage/public-bucket.md";
+const BK_AWS = (mode: string) => demoFence(BUCKET, "attacker-terminal", `nordvik-shop-assets-${mode}`);
+const bkOpen = (n: number, text: RegExp): Step => ({ openLink: n, plain: true, shows: { selector: ":root", text } });
+const BK_LISTING = /nordvik-shop-assets-vulnerable[\s\S]*labels\/2021-11-30\/order-1042\.svg/;
+const BK_DENIED = (mode: string) => new RegExp(`AccessDenied[\\s\\S]*/nordvik-shop-assets-${mode}/`);
+// The label is the frame's document itself: an svg root element, with Erik's name and address in it.
+const BK_LABEL: Shows = { selector: "svg:root", text: /Erik Lund[\s\S]*Kungsgatan 12[\s\S]*753 21 Uppsala/ };
+const BK_ROOT_DENIED: Shows = { selector: ":root", text: /AccessDenied/ };
+
 const CASES: TerminalCase[] = [
   {
     variant: "default-credentials",
@@ -211,6 +224,34 @@ const CASES: TerminalCase[] = [
     landing: { selector: ".invoice-preview", text: /Fjällgear AB\s*FG-2021-1188\s*12 450/ },
     absent: ["p.alert"],
     trace: [/invoice import: refused \(DOCTYPE\)/],
+  },
+  {
+    variant: "public-bucket",
+    target: "shop",
+    mode: "vulnerable",
+    steps: [bkOpen(0, BK_LISTING), bkOpen(1, /Erik Lund/)],
+    landing: BK_LABEL,
+    trace: [/cdn: GET \/nordvik-shop-assets-vulnerable\/ → 200 ListBucketResult \(6 keys\)/, /cdn: GET \/nordvik-shop-assets-vulnerable\/labels\/2021-11-30\/order-1042\.svg → 200 image\/svg\+xml/],
+  },
+  {
+    variant: "public-bucket",
+    target: "shop",
+    mode: "naive",
+    steps: [bkOpen(2, BK_DENIED("naive")), bkOpen(3, /Erik Lund/)],
+    landing: BK_LABEL,
+    trace: [/cdn: GET \/nordvik-shop-assets-naive\/ → 403 AccessDenied/],
+    afterwards: { run: [await BK_AWS("naive")], prints: /labels\/2021-11-30\/order-1042\.svg[\s\S]*order-1043\.svg[\s\S]*order-1044\.svg/ },
+  },
+  {
+    variant: "public-bucket",
+    target: "shop",
+    mode: "fixed",
+    steps: [bkOpen(4, BK_DENIED("fixed")), bkOpen(5, /AccessDenied/)],
+    landing: BK_ROOT_DENIED,
+    absent: ["svg"],
+    trace: [/cdn: GET \/nordvik-shop-assets-fixed\/ → 403 AccessDenied/],
+    // The fence fails on Fixed (AccessDenied, exit 254): `; true` lets the row read what it printed.
+    afterwards: { run: [`${await BK_AWS("fixed")} 2>&1; true`], prints: /\(AccessDenied\) when calling the ListObjectsV2 operation: Access Denied/ },
   },
 ];
 

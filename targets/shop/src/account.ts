@@ -46,7 +46,7 @@ export function mountAccount(router: Router, ctx: AccountContext): void {
   const send = (res: Response, body: string) => res.type("html").setHeader("cache-control", "no-store").send(body);
 
   router.get("/", async (req, res) => {
-    const [rows] = await db.query("SELECT name, price_sek, description FROM products ORDER BY id");
+    const [rows] = await db.query("SELECT id, name, price_sek, description FROM products ORDER BY id");
     send(res, homePage(rows as Product[], navOf(req)));
   });
 

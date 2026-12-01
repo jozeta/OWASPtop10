@@ -44,7 +44,7 @@ const db = {
   async query(sql: string) {
     if (sql.includes("COALESCE(SUM(total_sek), 0) AS revenue")) return [[{ revenue: 0, orders: 0, customers: 7, open: 0 }]];
     if (sql.includes("FROM orders o")) return [[]];
-    if (sql.startsWith("SELECT name, price_sek, description FROM products")) return [[{ name: "Wool throw", price_sek: 899, description: "Warm" }]];
+    if (sql.startsWith("SELECT id, name, price_sek, description FROM products")) return [[{ id: 9, name: "Wool throw", price_sek: 899, description: "Warm" }]];
     if (sql === "SELECT VERSION() AS version") return [[{ version: "8.4.3" }]];
     if (sql === "SELECT username, role FROM users ORDER BY id LIMIT 8") return [USERS.map(({ username, role }) => ({ username, role }))];
     throw new Error(`unexpected query: ${sql}`);
@@ -213,6 +213,199 @@ test("only GET switches: a POST with ?_switch_user is the page's own answer", as
     assert.equal(r.status, 303);
     assert.equal(r.headers.get("location"), "login");
     assert.equal(s.events.length, 0);
+  } finally {
+    s.close();
+  }
+});
+
+// ---- A05 public-bucket: the CDN in front of the assets bucket ------------------------------------
+// The shop's `assets/` against a stand-in bucket on loopback that records what reaches it, as server.ts mounts a mode.
+
+const BUCKET_ID = "public-bucket";
+const CDN_PRODUCTS = [
+  { id: 1, name: "Birch wood cutting board", price_sek: 349, description: "Birch" },
+  { id: 2, name: "Wool blanket, fjord blue", price_sek: 1290, description: "Wool" },
+  { id: 3, name: "Dala horse, red", price_sek: 199, description: "Horse" },
+  { id: 5, name: "Lingonberry jam", price_sek: 69, description: "Jam" },
+];
+const cdnDb = {
+  async query(sql: string) {
+    if (sql === "SELECT id, name FROM categories ORDER BY id") return [[{ id: 1, name: "Kitchen" }, { id: 2, name: "Textiles" }]];
+    if (sql.startsWith("SELECT id, name, price_sek, description FROM products")) return [CDN_PRODUCTS];
+    throw new Error(`unexpected query: ${sql}`);
+  },
+  async execute(sql: string, params: unknown[]) {
+    if (sql.startsWith("SELECT id, name, price_sek, description FROM products WHERE category_id = ?")) return [CDN_PRODUCTS.filter((p) => p.id === params[0])];
+    throw new Error(`unexpected execute: ${sql}`);
+  },
+} as unknown as Pool;
+
+interface Seen {
+  url: string;
+  headers: Record<string, string | string[] | undefined>;
+}
+type Upstream = (url: string, res: import("node:http").ServerResponse) => void;
+
+/** A stand-in bucket: lists as S3 does for the listing, an SVG for a key; `answer` overrides it. */
+async function cdnServe(mode: Mode, answer?: Upstream) {
+  const { createServer } = await import("node:http");
+  const factory = VARIANTS[BUCKET_ID]?.[mode];
+  if (!factory) throw new Error(`${BUCKET_ID} has no ${mode} mode`);
+  const seen: Seen[] = [];
+  const storage = createServer((req, res) => {
+    seen.push({ url: req.url ?? "", headers: req.headers });
+    if (answer) return answer(req.url ?? "", res);
+    if (req.url === `/nordvik-shop-assets-${mode}/`) {
+      res.writeHead(200, { "content-type": "application/xml" });
+      res.end('<?xml version="1.0" encoding="UTF-8"?>\n<ListBucketResult><Name>b</Name><Contents><Key>products/a.svg</Key></Contents><Contents><Key>labels/b.svg</Key></Contents></ListBucketResult>');
+      return;
+    }
+    res.writeHead(200, { "content-type": "image/svg+xml", etag: '"0123456789abcdef0123456789abcdef"', "last-modified": "Tue, 30 Nov 2021 07:12:00 GMT", "x-amz-request-id": "ABC", server: "stand-in" });
+    res.end('<svg xmlns="http://www.w3.org/2000/svg"><text>Erik Lund</text></svg>');
+  });
+  storage.listen(0, "127.0.0.1");
+  await new Promise((r) => storage.once("listening", r));
+  const previous = process.env["STORAGE_URL"];
+  process.env["STORAGE_URL"] = `http://127.0.0.1:${(storage.address() as AddressInfo).port}`;
+  const events: Ev[] = [];
+  const deps: ShopDeps = { db: cdnDb, club: {} as Collection<Member>, trace: (e) => void events.push(e), variant: BUCKET_ID, mode };
+  const app = express();
+  app.use(`/v/${BUCKET_ID}/${mode}`, factory(deps));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const { port } = server.address() as AddressInfo;
+  return {
+    port,
+    path: `/v/${BUCKET_ID}/${mode}`,
+    seen,
+    events,
+    close: () => {
+      server.close();
+      storage.close();
+      if (previous === undefined) delete process.env["STORAGE_URL"];
+      else process.env["STORAGE_URL"] = previous;
+    },
+  };
+}
+
+/** A GET with the path exactly as written (fetch would fold `..` and `//`). */
+async function rawGet(port: number, path: string, headers: Record<string, string> = {}) {
+  const { request } = await import("node:http");
+  return new Promise<{ status: number; headers: Record<string, string | string[] | undefined>; text: string }>((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, path, headers }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c: Buffer) => chunks.push(c));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, text: Buffer.concat(chunks).toString("utf8") }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+test("public-bucket is registered in all three modes, and the CDN is the same code in each", () => {
+  const modes = VARIANTS[BUCKET_ID]!;
+  assert.ok(modes.vulnerable && modes.naive && modes.fixed);
+  assert.equal(modes.vulnerable, modes.naive);
+  assert.equal(modes.naive, modes.fixed);
+});
+
+test("cdn: assets/ is the bucket's listing, unsigned, with no query and no cookie forwarded; the answer is marked as the CDN's", async () => {
+  const s = await cdnServe("vulnerable");
+  try {
+    const r = await rawGet(s.port, `${s.path}/assets/?prefix=labels/&list-type=2`, { cookie: "nordvik_session=abc", authorization: "AWS4-HMAC-SHA256 x", "x-amz-date": "20211130T000000Z" });
+    assert.equal(r.status, 200);
+    assert.match(String(r.headers["content-type"]), /^application\/xml/);
+    assert.match(r.text, /<ListBucketResult>/);
+    assert.equal(r.headers["x-cache"], "Miss from cdn");
+    assert.equal(r.headers["via"], "1.1 cdn.nordvik-cloud.example");
+    assert.equal(r.headers["x-content-type-options"], "nosniff");
+    // An XML answer is not sandboxed (the browser's XML viewer needs it), but runs nothing: default-src 'none'.
+    assert.match(String(r.headers["content-security-policy"]), /^default-src 'none'; style-src 'unsafe-inline'; frame-ancestors http:\/\/127\.0\.0\.1:8080$/);
+    assert.equal(s.seen.length, 1);
+    assert.equal(s.seen[0]!.url, "/nordvik-shop-assets-vulnerable/");
+    for (const h of ["cookie", "authorization", "x-amz-date"]) assert.equal(s.seen[0]!.headers[h], undefined, h);
+    assert.deepEqual(s.events.map((e) => [e.kind, e.detail]), [["fetch", "cdn: GET /nordvik-shop-assets-vulnerable/ → 200 ListBucketResult (2 keys)"]]);
+  } finally {
+    s.close();
+  }
+});
+
+test("cdn: a key passes Content-Type, ETag, Last-Modified and the status, and nothing else of the bucket's headers", async () => {
+  const s = await cdnServe("naive");
+  try {
+    const r = await rawGet(s.port, `${s.path}/assets/labels/2021-11-30/order-1042.svg?x=1`);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers["content-type"], "image/svg+xml");
+    assert.equal(r.headers["etag"], '"0123456789abcdef0123456789abcdef"');
+    assert.equal(r.headers["last-modified"], "Tue, 30 Nov 2021 07:12:00 GMT");
+    assert.match(String(r.headers["content-security-policy"]), /^default-src 'none'; sandbox; frame-ancestors http:\/\/127\.0\.0\.1:8080$/, "an object is sandboxed");
+    assert.equal(r.headers["x-content-type-options"], "nosniff");
+    assert.equal(r.headers["x-amz-request-id"], undefined);
+    assert.equal(r.headers["server"], undefined);
+    assert.match(r.text, /Erik Lund/);
+    assert.equal(s.seen[0]!.url, "/nordvik-shop-assets-naive/labels/2021-11-30/order-1042.svg");
+    assert.deepEqual(s.events.map((e) => e.detail), ["cdn: GET /nordvik-shop-assets-naive/labels/2021-11-30/order-1042.svg → 200 image/svg+xml"]);
+  } finally {
+    s.close();
+  }
+});
+
+test("cdn: a key that is not plain is the CDN's own 400 InvalidRequest, and never reaches the bucket", async () => {
+  const s = await cdnServe("fixed");
+  try {
+    const bad = ["../", "%2e%2e/", "/labels/x.svg", "labels//x.svg", "labels/../x.svg", ".hidden", "-x", "a%00", "a b", "a%3F", "a".repeat(201), "labels/x.svg\\", "ä.svg"];
+    for (const key of bad) {
+      const r = await rawGet(s.port, `${s.path}/assets/${encodeURI(key).replace(/%25/g, "%")}`);
+      assert.equal(r.status, 400, key);
+      assert.match(String(r.headers["content-type"]), /^application\/xml/, key);
+      assert.match(r.text, /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<Error><Code>InvalidRequest<\/Code><Message>[^<]+<\/Message><RequestId>[0-9A-F]{16}<\/RequestId><\/Error>$/, key);
+      assert.equal(r.headers["x-cache"], "Miss from cdn", key);
+    }
+    assert.equal(s.seen.length, 0, "nothing reached the bucket");
+    const ok = await rawGet(s.port, `${s.path}/assets/${"a".repeat(200)}`);
+    assert.equal(ok.status, 200);
+    assert.equal(s.seen.length, 1);
+  } finally {
+    s.close();
+  }
+});
+
+test("cdn: a slow bucket is a 504 after 3 s, a body over 1 MiB a 502, both the CDN's XML", async () => {
+  const slow = await cdnServe("vulnerable", (_url, res) => void setTimeout(() => res.end("late"), 4000).unref());
+  try {
+    const t = Date.now();
+    const r = await rawGet(slow.port, `${slow.path}/assets/`);
+    assert.equal(r.status, 504);
+    assert.match(r.text, /<Code>GatewayTimeout<\/Code>/);
+    assert.ok(Date.now() - t < 3800, `${Date.now() - t} ms`);
+  } finally {
+    slow.close();
+  }
+  const big = await cdnServe("vulnerable", (_url, res) => {
+    res.writeHead(200, { "content-type": "image/svg+xml" });
+    res.end(Buffer.alloc(1024 * 1024 + 1, 0x61));
+  });
+  try {
+    const r = await rawGet(big.port, `${big.path}/assets/products/a.svg`);
+    assert.equal(r.status, 502);
+    assert.match(r.text, /<Code>BadGateway<\/Code>/);
+  } finally {
+    big.close();
+  }
+});
+
+test("cdn: the products page shows an image for the products the map names, and none for the others", async () => {
+  const s = await cdnServe("fixed");
+  try {
+    const r = await rawGet(s.port, `${s.path}/products`);
+    assert.equal(r.status, 200);
+    const imgs = [...r.text.matchAll(/<img class="card-img" src="([^"]+)" alt="" width="\d+" height="\d+">/g)].map((m) => m[1]);
+    assert.deepEqual(imgs, [`${s.path}/assets/products/birch-cutting-board.svg`, `${s.path}/assets/products/wool-blanket.svg`, `${s.path}/assets/products/lingonberry-jam.svg`]);
+    assert.match(r.text, /<article class="card"><h2 title="Dala horse, red">/, "no image for the horse");
+    assert.match(r.text, /<a href="\/v\/public-bucket\/fixed\/products">Products<\/a>/, "the header links the page");
+    const cat = await rawGet(s.port, `${s.path}/products?category=2`);
+    assert.equal([...cat.text.matchAll(/<img class="card-img"/g)].length, 1);
+    assert.match(cat.text, /<a href="products\?category=2" aria-current="page">Textiles<\/a>/);
   } finally {
     s.close();
   }

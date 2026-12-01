@@ -975,6 +975,11 @@ How to present with it:
     the Victim pane's address bar and then opened.
   - A terminal step slides to the terminal, clicks into it, types the lesson's command **and runs it**
     (Enter), then waits for it. The command is typed once; the output is the real output.
+  - Every lesson shares one attacker terminal, so the **first terminal step** after the stage opens, and the
+    first one after a Reset (Reset and replay included), **clears the terminal** first (prompt line, screen
+    and scrollback): another lesson's output, or the run before the Reset, never shows. A stage without a
+    terminal step leaves the terminal alone. If a command is still running there, the clear leaves it running
+    and the terminal as it is (press Ctrl+C in the terminal first for a clean one).
   - A victim-bot step has no pointer: a calm status line ("Erik signs in from the hotel Wi-Fi…" and the
     like, from the lesson's own label) with a pulsing dot shows until the run ends.
   - About 600 ms after the action the step says *Done* (the result stays on screen before the next slide).

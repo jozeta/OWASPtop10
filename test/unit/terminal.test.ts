@@ -106,8 +106,8 @@ test("409 still running (another program is in front) is a TerminalBusyError tha
 });
 
 test("the page's copy of the 409 texts is the presenter's (it stops a busy run and names a still-running one by them)", () => {
-  const copy = readFileSync(new URL("../../presenter/client/copy.ts", import.meta.url), "utf8");
-  assert.ok(copy.includes(`const BUSY_TYPING = "${BUSY_TYPING}";`));
+  const copy = readFileSync(new URL("../../presenter/client/terminal-clear.ts", import.meta.url), "utf8");
+  assert.ok(copy.includes(`export const BUSY_TYPING = "${BUSY_TYPING}";`));
   const status = readFileSync(new URL("../../presenter/client/send-status.ts", import.meta.url), "utf8");
   assert.ok(status.includes('export const STILL_RUNNING = "the command before is still running";'));
 });

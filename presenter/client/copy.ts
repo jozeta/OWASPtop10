@@ -5,6 +5,7 @@ import { announce, flashLabel } from "./announce.ts";
 import { figureAttackerUrl } from "./attacker-page.ts";
 import { revealAttacker } from "./pane-layout.ts";
 import { sendOutcome } from "./send-status.ts";
+import { BUSY_TYPING, stopAnyTyping } from "./terminal-clear.ts";
 import { figureLinkUrl } from "./victim-link.ts";
 
 const IS_MAC = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
@@ -75,34 +76,17 @@ export interface ActOptions {
  */
 const typing = new Set<string>();
 
-// The presenter's 409 text for a run in progress (presenter/src/terminal.ts: BUSY_TYPING).
-const BUSY_TYPING = "the terminal is busy typing";
-
 /**
- * A fresh guided presentation's clean terminal: empties the shared pane's prompt line, screen and history,
- * so an earlier lesson's output never shows. Never rejects: a refusal (409, a command still running or a run
- * holding the terminal) or a failure leaves the terminal as it is.
+ * Stops a type run of this page before its Enter. Does nothing when no type request is in flight. `keepalive`:
+ * closeGuide sends it on pagehide too, and a stop lost with the page would leave the run holding the terminal.
  */
-export async function clearTerminal(): Promise<void> {
-  try {
-    await fetch("/api/terminal/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clear: true }) });
-  } catch {
-    // The terminal stays as it is; the stage goes on.
-  }
-}
-
-/** A bare stop (exact Origin, as every send): ends whatever type run holds the terminal, this page's or not. */
-function stopAnyTyping(): void {
-  void fetch("/api/terminal/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ stop: true }) }).catch(() => {});
-}
-
-/** Stops a type run of this page before its Enter. Does nothing when no type request is in flight. */
 export function stopTerminalTyping(): void {
   for (const run of typing) {
     void fetch("/api/terminal/send", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ stop: true, run }),
+      keepalive: true,
     }).catch(() => {});
   }
 }
@@ -134,7 +118,7 @@ export async function sendFigure(fig: HTMLElement, button: HTMLButtonElement, op
     const out = sendOutcome(r.status, error);
     // Busy with a run this page doesn't know (a reloaded tab's, whose run id is gone): stop it, so the
     // terminal isn't held until that run's wait ends. Next then tries again.
-    if (error === BUSY_TYPING) stopAnyTyping();
+    if (error === BUSY_TYPING) void stopAnyTyping();
     flashLabel(button, out.label, 4000, r.status === 204 ? "ok" : out.sent ? "info" : "fail");
     sent = out.sent;
     note = out.note;

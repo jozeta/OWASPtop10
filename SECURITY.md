@@ -416,7 +416,10 @@ checks both a listener on the test machine and one in the Docker host's network 
   ends a run before its Enter. A type run that finds another program in front of the pane's login shell is
   refused with 409 "still running" and types nothing, so a retry never types into a command that is still
   running. On a 409 busy for a type run, the page sends a bare `{ "stop": true }` (exact `Origin`), so a run
-  left by a reloaded tab can't hold the terminal. The attacker box can already forge this request (it is operator-controlled, see
+  left by a reloaded tab can't hold the terminal. `{ "clear": true }` (exactly that body, exact `Origin`) empties
+  the shared pane's prompt line, screen and history before a guided presentation's first terminal step: it types
+  no text, takes the same lock (409 busy), and only runs while the pane's login shell is in front (else 409 "still
+  running", 502 when tmux can't say), so it never sends keys to a running program. The attacker box can already forge this request (it is operator-controlled, see
   above), so the allowlist adds a bound for the presenter page, not a new power.
 
 ### Known costs

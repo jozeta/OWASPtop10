@@ -21,8 +21,9 @@
 // the existing Reset (its own confirmation) and then replays every step before the shown one. Back shows
 // the step as it was: each step's view is kept as a still when it ends (stills.ts), and an earlier ended
 // step shows its still with an "As it was" tag; the newest one shows the live view. Every lesson shares
-// one terminal, so opening the stage (and a confirmed Reset and replay) clears it first (clearTerminal):
-// a terminal step types only once that clear has answered; a refused clear (a command still runs) leaves it.
+// one terminal, so after the stage opens (and after a Reset) the first terminal step clears it before it
+// types (clearTerminal, only then: a stage with no terminal step never touches the shared pane); a refused
+// clear (a command still runs) leaves it.
 //
 // Every run (a step, a replay) carries the session's token. Closing the stage (Exit, Escape, P,
 // pagehide) or opening it again changes the token, so a run still in flight stops at its next await:
@@ -30,7 +31,7 @@
 import { splitAddress, typeAddress } from "./address-typing.ts";
 import { announce } from "./announce.ts";
 import { figureAttackerUrl, openAttackerFigure } from "./attacker-page.ts";
-import { clearTerminal, sendFigure, stopTerminalTyping } from "./copy.ts";
+import { sendFigure, stopTerminalTyping } from "./copy.ts";
 import { PACE, leadInMs, pauses, travelMs, typingDelays } from "./guide-pace.ts";
 import { perspectiveLabel, stagePlan, viewFor } from "./guide-plan.ts";
 import type { GuideWhere, StageView } from "./guide-plan.ts";
@@ -48,6 +49,7 @@ import { frameOrigin } from "./victim-address.ts";
 import { fillReasonText, fillVictim, stopFill } from "./victim-fill.ts";
 import { figureLinkUrl, openLinkFigure } from "./victim-link.ts";
 import { actionLabel, runFigure } from "./victim-run.ts";
+import { clearTerminal } from "./terminal-clear.ts";
 import { terminalReady } from "./terminal-frame.ts";
 import { MODES } from "../../packages/trace/src/types.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
@@ -109,7 +111,9 @@ let turn = 0;
 let session = 0;
 /** The running step's own stop: closeGuide aborts it, so a pointer move or the address typing ends at once. */
 let stepAbort: AbortController | null = null;
-/** The open's (or a Reset and replay's) terminal clear: a terminal step types only once it has answered. */
+/** The terminal still holds what ran before this presentation (or before its Reset): the next terminal step clears it. */
+let terminalStale = false;
+/** That clear: a terminal step types only once it has answered. */
 let terminalCleared: Promise<void> = Promise.resolve();
 /** The Demo's payload step (the deck's data-copy-figure): typed entirely at the human pace. */
 let copyFigureIndex = -1;
@@ -519,9 +523,18 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
   }
 }
 
+/** Before a terminal step: clears what an earlier lesson (or the run before a Reset) left in the shared terminal, once. */
+function clearStaleTerminal(i: number): void {
+  if (!terminalStale || steps[i]?.where !== "attacker-terminal") return;
+  terminalStale = false;
+  terminalCleared = clearTerminal();
+}
+
 /** Runs step i; false when the session ended meanwhile (nothing is recorded then). */
 async function runStep(i: number, replay: boolean, token: number): Promise<boolean> {
   const reduced = reducedMotion() || replay;
+  // Started before the slide turns to the terminal, so the old output is gone as soon as it can be.
+  clearStaleTerminal(i);
   await present(reduced);
   if (token !== session) return false;
   speak();
@@ -634,11 +647,11 @@ function onReset(e: Event): void {
     // The stills show what is gone now: the server forgot them, and so does the stage.
     clearStills();
     state = cleared(state);
-    if (asked && !busy(state)) {
-      // The replay starts from a clean terminal too, like a fresh presentation.
-      terminalCleared = clearTerminal();
-      void replay();
-    } else {
+    // Steps run again from here (a replay, or Next): the next terminal step starts on a clean terminal, so
+    // the output of the run before the Reset doesn't show twice.
+    terminalStale = true;
+    if (asked && !busy(state)) void replay();
+    else {
       show();
       if (asked) sayOnCard("Not replayed: a step was still running. Press Reset and replay again.");
     }
@@ -690,7 +703,9 @@ function open(): void {
   notes.clear();
   clearStills();
   // A fresh presentation starts with a clean terminal: the shared pane may hold another lesson's output.
-  terminalCleared = clearTerminal();
+  // Cleared by the first terminal step only, so a stage without one never wipes the shared pane.
+  terminalStale = true;
+  terminalCleared = Promise.resolve();
   turn += 1;
   document.documentElement.removeAttribute(TRANSITION);
   botStatus(null);

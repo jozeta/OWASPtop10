@@ -2,7 +2,7 @@
 // the lesson's own Demo fences, the step's real figure sits in the narration, and one view shows at a time.
 // Lifecycle and failure cases here; the per-lesson walks follow at the end of the file.
 import { expect, test } from "@playwright/test";
-import type { Page, Route } from "@playwright/test";
+import type { Page, Request, Route } from "@playwright/test";
 import { ORIGINS, compose } from "../stack/helpers.ts";
 import { attackSteps, fixSlide } from "../../presenter/src/content/guide.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
@@ -289,31 +289,108 @@ test("stage: the terminal stays connected from slide to slide, and runs the less
   await clearLine();
 });
 
-test("stage: another lesson's stage opens with a terminal free of the earlier lesson's output", async ({ page }) => {
+/** The stage's terminal clear (before a presentation's first terminal step): it runs nothing, so counts of runs skip it. */
+function isClear(r: Request): boolean {
+  return r.postData() === '{"clear":true}';
+}
+
+/** Records every POST to /api/terminal/send from now on, as its kind: clear, stop, type or send. */
+function terminalPosts(page: Page): string[] {
+  const kinds: string[] = [];
+  page.on("request", (r) => {
+    if (!r.url().endsWith("/api/terminal/send") || r.method() !== "POST") return;
+    const body = JSON.parse(r.postData() ?? "{}") as Record<string, unknown>;
+    kinds.push(body["clear"] === true ? "clear" : body["stop"] === true ? "stop" : body["type"] === true ? "type" : "send");
+  });
+  return kinds;
+}
+
+/** Answers type requests with 204 without typing (the clear and the stop reach keys.py, unless `clear` answers them). */
+async function routeTyping(page: Page, clear?: (n: number) => { status: number; body: string } | null): Promise<void> {
+  let clears = 0;
+  await page.route("**/api/terminal/send", async (r) => {
+    const body = JSON.parse(r.request().postData() ?? "{}") as Record<string, unknown>;
+    if (body["type"] === true) return r.fulfill({ status: 204, body: "" });
+    if (body["clear"] === true && clear) {
+      clears += 1;
+      const answer = clear(clears);
+      if (answer) return r.fulfill({ status: answer.status, contentType: "application/json", body: answer.body });
+    }
+    return r.continue();
+  });
+}
+
+test("stage: another lesson's first terminal step starts on a terminal free of the earlier lesson's output", async ({ page }) => {
   test.setTimeout(150_000);
   await resetTarget("path-traversal");
   await clearLine();
+  const posts = terminalPosts(page);
   await openStage(page);
   await oneClient();
-  // Lesson A: victim, victim, terminal; the terminal step prints /etc/passwd.
-  for (let i = 0; i < 3; i++) {
+  // Lesson A: victim, victim, terminal; the terminal step prints /etc/passwd. The victim steps leave the
+  // shared terminal alone; the terminal step clears it, then types.
+  for (let i = 0; i < 2; i++) {
     await step(page);
     await expect(stateOf(page), `step ${i + 1}`).toHaveText("Done");
   }
+  expect(posts, "a victim step never clears the terminal").toEqual([]);
+  await step(page);
+  await expect(stateOf(page), "step 3").toHaveText("Done");
+  expect(posts).toEqual(["clear", "type"]);
   const command = (await page.locator("li[data-guide-step]:not([hidden]) figure.cmd code").textContent()) ?? "";
   await expect.poll(pane, { timeout: 20_000 }).toMatch(/root:x:0:0/);
-  // Lesson B: G opens its stage; the shared terminal is cleared before anything else happens.
+  // Lesson B: G opens its stage (nothing is cleared yet), and its first step (a terminal one) clears first.
+  posts.length = 0;
+  await routeTyping(page);
   await page.goto("/v/sqli-sqlmap?step=2");
   await expect(page.locator("html")).toHaveAttribute("data-lesson-bar", "split");
-  const cleared = page.waitForResponse((r) => r.url().endsWith("/api/terminal/send") && (r.request().postData() ?? "") === '{"clear":true}');
   await page.locator("[data-deck]").click({ position: { x: 4, y: 4 } });
   await page.keyboard.press("g");
   await expect(page.locator("#guide")).toBeVisible();
+  await expect(count(page)).toHaveText(/^Step 0 \//);
+  expect(posts, "opening the stage clears nothing by itself").toEqual([]);
+  const cleared = page.waitForResponse((r) => r.url().endsWith("/api/terminal/send") && (r.request().postData() ?? "") === '{"clear":true}');
+  await step(page);
   expect((await cleared).status()).toBe(204);
+  expect(posts).toEqual(["clear", "type"]);
   await expect.poll(pane, { timeout: 10_000, message: "lesson A's output is gone" }).not.toMatch(/root:x:0:0/);
   expect(await shown(command), "and so is its command").toBe(0);
-  await expect(count(page)).toHaveText(/^Step 0 \//);
   await clearLine();
+});
+
+test("stage: a clear that meets a run this page doesn't know (409 busy) stops it and clears once more before typing", async ({ page }) => {
+  const posts = terminalPosts(page);
+  await routeTyping(page, (n) => (n === 1 ? { status: 409, body: JSON.stringify({ error: "the terminal is busy typing" }) } : { status: 204, body: "" }));
+  await openStage(page, "/v/sqli-sqlmap?step=2");
+  await step(page);
+  await expect(stateOf(page)).toHaveText("Done");
+  expect(posts).toEqual(["clear", "stop", "clear", "type"]);
+});
+
+test("stage: a clear refused because a command still runs leaves the terminal and the step goes on", async ({ page }) => {
+  const posts = terminalPosts(page);
+  await routeTyping(page, () => ({ status: 409, body: JSON.stringify({ error: "the command before is still running" }) }));
+  await openStage(page, "/v/sqli-sqlmap?step=2");
+  await step(page);
+  await expect(stateOf(page)).toHaveText("Done");
+  expect(posts).toEqual(["clear", "type"]);
+});
+
+test("stage: after a plain Reset, the next terminal step clears the terminal again; without one it doesn't", async ({ page }) => {
+  const posts = terminalPosts(page);
+  await routeTyping(page, () => ({ status: 204, body: "" }));
+  await openStage(page, "/v/sqli-sqlmap?step=2"); // its first two steps are terminal commands
+  await step(page);
+  await expect(stateOf(page)).toHaveText("Done");
+  expect(posts).toEqual(["clear", "type"]);
+  // A Reset from the lesson page while the stage is open (no replay asked): the next terminal run is a re-run.
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent("presenter:reset", { detail: { state: "done" } })));
+  await step(page);
+  await expect(stateOf(page)).toHaveText("Done");
+  expect(posts).toEqual(["clear", "type", "clear", "type"]);
+  // Without a Reset, the next terminal step types into the terminal as it is.
+  await step(page);
+  expect(posts.slice(4)).toEqual(["type"]);
 });
 
 test("stage: Space and Shift+R follow the single-key switch; the arrows always step", async ({ page }) => {
@@ -1301,7 +1378,7 @@ test("Back undoes nothing: Next onto a done step shows it without running it aga
   await step(page);
   const sends: string[] = [];
   page.on("request", (r) => {
-    if (r.url().endsWith("/api/terminal/send")) sends.push(r.method());
+    if (r.url().endsWith("/api/terminal/send") && !isClear(r)) sends.push(r.method());
   });
   await step(page); // the curl
   await expect(stateOf(page)).toHaveText("Done");
@@ -1361,7 +1438,7 @@ test("Back shows each step as it was, with its tag: the terminal's text and the 
   const addresses: string[] = [];
   const sends: string[] = [];
   page.on("request", (r) => {
-    if (r.url().endsWith("/api/terminal/send") || r.url().endsWith("/api/victim/run")) sends.push(r.url());
+    if ((r.url().endsWith("/api/terminal/send") && !isClear(r)) || r.url().endsWith("/api/victim/run")) sends.push(r.url());
   });
   // Victim, victim, terminal: the attack; on its newest step the view is live.
   for (let i = 0; i < 3; i++) {
@@ -1641,7 +1718,7 @@ for (const [w, h] of [[1280, 800], [1920, 950]] as const) {
       const sends: string[] = [];
       const otherModes: string[] = [];
       page.on("request", (r) => {
-        if (r.url().endsWith("/api/terminal/send") && (r.postDataJSON() as { stop?: boolean } | null)?.stop !== true) sends.push(r.method());
+        if (r.url().endsWith("/api/terminal/send") && (r.postDataJSON() as { stop?: boolean } | null)?.stop !== true && !isClear(r)) sends.push(r.method());
         if (new RegExp(`/v/${walk.lesson}/(naive|fixed)(/|$)`).test(r.url()) || /"mode":"(naive|fixed)"/.test(r.postData() ?? "")) otherModes.push(r.url());
       });
       let lastCommand = "";
@@ -2030,7 +2107,7 @@ test("the fix slide closes the attack: the Fix text on the left, the real diff o
   await oneClient();
   const sends: string[] = [];
   page.on("request", (r) => {
-    if (r.url().endsWith("/api/terminal/send") || r.url().endsWith("/api/victim/run")) sends.push(r.url());
+    if ((r.url().endsWith("/api/terminal/send") && !isClear(r)) || r.url().endsWith("/api/victim/run")) sends.push(r.url());
   });
   for (let i = 0; i < 3; i++) await step(page);
   await expect(stateOf(page)).toHaveText("Done");

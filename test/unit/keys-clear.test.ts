@@ -55,6 +55,29 @@ print(json.dumps({"result": r, "calls": calls}))`) as { result: string; calls: u
   assert.deepEqual(out, { result: "still-running", calls: [] });
 });
 
+test("a pane whose foreground or login shell tmux can't name is a tmux failure (502), not still running", { skip }, () => {
+  const out = py(`
+calls = []
+res = [keys.clear_pane(f, s, lambda *a: calls.append(list(a)), lambda s: None) for f, s in [(lambda: None, lambda: "bash"), (lambda: "bash", lambda: None)]]
+print(json.dumps({"results": res, "calls": calls}))`) as { results: string[]; calls: unknown[] };
+  assert.deepEqual(out, { results: ["tmux-failed", "tmux-failed"], calls: [] });
+  const src = readFileSync(keys, "utf8");
+  assert.match(src.slice(src.indexOf("def do_POST")), /if result == "tmux-failed":\s*\n\s*return self\.reply\(502, \{"error": "tmux failed"\}\)/);
+});
+
+test("a named stop that arrives while a clear or a plain Send (no run id) holds the lock is kept for its run", { skip }, () => {
+  const out = py(`
+t = keys.Typist(lambda s: None, lambda: None, lambda s: None)
+t.begin()  # a clear or a Send: the handler's begin(None)
+answer = t.stop("run-12345678")
+t.finish()
+t.begin("run-12345678")
+stopped = t._is_stopped()
+t.finish()
+print(json.dumps({"answer": answer, "stopped": stopped}))`);
+  assert.deepEqual(out, { answer: "idle", stopped: true });
+});
+
 test("the handler's clear takes RUN_LOCK: a clear while a run holds it is busy", { skip }, () => {
   const src = readFileSync(keys, "utf8");
   const handler = src.slice(src.indexOf("def do_POST"));

@@ -18,6 +18,7 @@ POST /send, one JSON body, anything else -> 404. Listens on ATTACKER_BIND:7001 o
   {"clear": true}                            empties the prompt line, the screen and the     -> 204
                                              history (a fresh guided presentation); only while
                                              the login shell is in front, else 409 "still running"
+                                             (502 when tmux can't say what is in front)
 While any send, type run or clear is in progress (a plain Send takes a moment too, so overlapping Sends can
 get this as well) every send or type is refused with 409 {"error": "busy"}; a type run that was
 stopped, or that ran past its wall-clock deadline, answers 409 {"error": "stopped"} and never presses
@@ -185,8 +186,9 @@ class Typist:
 
     def stop(self, run=None):
         with self._guard:
-            if not self._running or (run is not None and self._run_id is not None and run != self._run_id):
-                # Not this run (yet): a named stop is kept, so the run it names never starts.
+            if not self._running or (run is not None and run != self._run_id):
+                # Not this run (yet): a named stop is kept, so the run it names never starts. That includes a
+                # holder without a run id (a clear or a plain Send): the stop is never used up on it.
                 if run is not None:
                     self._early = (self._early + [run])[-STOPPED_RUNS:]
                 return "idle"
@@ -359,14 +361,17 @@ def capture_screen():
 
 
 def clear_pane(foreground, shell, tmux_call, sleep):
-    """A fresh presentation's clean terminal: "cleared", or "still-running" (nothing done) when another
-    program than the login shell is in front, so a running command is never interrupted.
+    """A fresh presentation's clean terminal: "cleared", "still-running" (nothing done) when another
+    program than the login shell is in front, so a running command is never interrupted, or "tmux-failed"
+    (nothing done) when tmux can't name either.
 
     The prompt line is emptied (C-e C-u), the shell redraws its prompt on a clean screen (C-l), and once
     it has (SETTLE_S) the history goes too, with what the clear scrolled into it.
     """
     in_front, login = foreground(), shell()
-    if in_front is None or login is None or in_front != login:
+    if in_front is None or login is None:
+        return "tmux-failed"
+    if in_front != login:
         return "still-running"
     tmux_call("send-keys", "-t", TARGET, "C-e", "C-u")
     tmux_call("send-keys", "-t", TARGET, "C-l")
@@ -442,6 +447,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(409, {"error": "still running"})
             if result == "running":
                 return self.reply(200, {"running": True})
+            if result == "tmux-failed":
+                return self.reply(502, {"error": "tmux failed"})
         except (OSError, subprocess.TimeoutExpired):
             return self.reply(502, {"error": "tmux failed"})
         finally:

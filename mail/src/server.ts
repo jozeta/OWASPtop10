@@ -136,6 +136,9 @@ app.post("/login", sameOrigin, form, (req, res) => {
   // Compare even for an unknown address, so its timing doesn't tell which addresses exist.
   const ok = sameSecret(secret, expected ?? "\0no mailbox") && expected !== undefined;
   if (!ok) return void res.type("html").send(loginPage(presenterOrigin, address, "Wrong address or password."));
+  // A new sign-in replaces the session this browser held, so the old cookie stops working.
+  const old = tokenOf(req);
+  if (old) sessions.delete(old);
   const token = randomBytes(32).toString("base64url");
   sessions.set(token, address);
   while (sessions.size > MAX_SESSIONS) sessions.delete(sessions.keys().next().value!);

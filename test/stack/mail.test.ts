@@ -118,6 +118,18 @@ test("the sign-in and sign-out refuse a foreign Origin, and take the mail's own 
   await inAttacker([`rm -f ${jar} ${jar}-x`]);
 });
 
+test("signing in again ends the session the old cookie held", async () => {
+  const jar = `/tmp/mail-${randomUUID()}.jar`;
+  const signIn = () => curl(`-b ${jar} -c ${jar} -o /dev/null -w '%{http_code}' --data-urlencode address=${ANNA} --data-urlencode secret=${ANNA_SECRET} ${MAIL}/login`);
+  assert.equal(await signIn(), "303");
+  const oldToken = (await inAttacker([`cat ${jar}`])).stdout.match(/nordvik_mail_session\s+(\S+)/)?.[1];
+  assert.ok(oldToken, "a session cookie was set");
+  assert.equal(await signIn(), "303", "signed in again with the old cookie sent");
+  assert.equal(await curl(`-b ${jar} -o /dev/null -w '%{http_code}' ${MAIL}/`), "200", "the new cookie reads the inbox");
+  assert.equal(await curl(`-o /dev/null -w '%{http_code}' -H 'Cookie: nordvik_mail_session=${oldToken}' ${MAIL}/`), "303", "the old cookie no longer reads the inbox");
+  await inAttacker([`rm -f ${jar}`]);
+});
+
 test("a mailbox's sign-in page shows its form even when that mailbox is signed in, so the guide's mailbox steps run twice without a Reset", async () => {
   const jar = `/tmp/mail-${randomUUID()}.jar`;
   // The guide's victim-mail step opens login?address=<mailbox>, and its next step types the password. Twice in a row:

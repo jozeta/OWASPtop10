@@ -94,16 +94,22 @@ export async function openMailboxInVictim(page: Page, size: { width: number; hei
   });
   expect(seen, "the newest reset link is visible without scrolling").toEqual({ list: 0, inFrame: true, inList: true });
 
-  // A second Open in Victim, still signed in: the sign-in form again (6687492: a lesson's mailbox steps run again
-  // without a Reset, so the page always has the field its next step types into), and the same password opens the inbox.
+  // A second Open in Victim, still signed in: the sign-in form again (C3), so the next step can type the
+  // password on a second run without a Reset; signing in again lands on the inbox.
+  const sessionCookie = async () => (await page.context().cookies(ORIGINS.mail)).find((c) => c.name === "nordvik_mail_session")?.value;
+  const firstSession = await sessionCookie();
+  expect(firstSession, "signed in, with a session cookie").toBeDefined();
   await page.locator("button[data-test-mail]").click();
-  await expect(bar).toHaveText(`${ORIGINS.mail}/login?address=${encodeURIComponent(ADDRESS)}`);
   await expect(frame.locator("h1")).toHaveText("Sign in to your mailbox");
+  await expect(bar).toHaveText(`${ORIGINS.mail}/login?address=${encodeURIComponent(ADDRESS)}`);
   await expect(frame.locator("input[name=address]")).toHaveValue(ADDRESS);
+  // Showing the form did not end the session: the cookie is still the one the first sign-in set.
+  expect(await sessionCookie()).toBe(firstSession);
   await frame.locator("input[name=secret]").fill(MAILBOXES[ADDRESS]!);
   await frame.getByRole("button", { name: "Sign in" }).click();
   await expect(frame.locator("h1")).toHaveText("Inbox");
   await expect(bar).toHaveText(`${ORIGINS.mail}/`);
+  expect(await sessionCookie(), "signing in again issued a new session").not.toBe(firstSession);
   await frame.getByRole("button", { name: "Sign out" }).click();
   await expect(frame.locator("h1")).toHaveText("Sign in to your mailbox");
   await expect(bar).toHaveText(`${ORIGINS.mail}/login`);

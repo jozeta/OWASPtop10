@@ -227,6 +227,8 @@ services:
       DB_NAME: nordvik
       DB_USER: portal
       DB_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
+      # A05 verbose-errors: the read-only reporting role the invoice search runs as (init.sql's portal_reports).
+      REPORTS_DATABASE_URL: postgresql://portal_reports:DEMO-REPORTS-DB-PASSWORD-NOT-REAL@postgres:5432/nordvik # secret-scan:allow
       # Where the portal sends its customers' emails (the mail catcher below).
       MAIL_URL: http://10.68.0.15:8025/api/messages
       # The fetch worker (A10: previews, logos, webhooks, imports) and the cache holding the service notice.

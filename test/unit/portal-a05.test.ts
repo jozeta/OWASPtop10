@@ -1,0 +1,138 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import express from "express";
+import type { AddressInfo } from "node:net";
+import type pg from "pg";
+import type { ErrorPolicy, ErrorReport, Reports } from "../../targets/portal/src/variants/verbose-errors/search.ts";
+import { DEBUG_SETTINGS, SEARCH_SQL, debugSettings, detailedJson, detailedPage, genericJson, genericPage, searchRouter } from "../../targets/portal/src/variants/verbose-errors/search.ts";
+import { VARIANTS } from "../../targets/portal/src/variants/index.ts";
+import type { PortalDeps } from "../../targets/portal/src/variants/index.ts";
+import type { Tracer } from "../../packages/trace/src/client.ts";
+
+type Ev = Parameters<Tracer>[0];
+
+// The A05 portal plumbing (verbose-errors' search, API and error renderers) against a stand-in database.
+
+process.env["NODE_ENV"] = "test";
+const EVIL = `<script>alert("x")</script>&'`;
+
+const report = (over: Partial<ErrorReport> = {}): ErrorReport => ({
+  type: "DatabaseError",
+  message: `invalid input syntax for type date: "${EVIL}"`,
+  query: { sql: `${SEARCH_SQL} ${EVIL}`, params: [3, EVIL] },
+  stack: `error: ${EVIL}\n    at Parser.parseErrorMessage (/app/node_modules/pg-protocol/dist/parser.js:285:98)`,
+  request: { method: "GET", path: `/invoices/search${EVIL}`, query: { from: EVIL, [EVIL]: "1" } },
+  settings: { NODE_ENV: "development", REPORTS_DATABASE_URL: `postgresql://x:${EVIL}@postgres:5432/nordvik` },
+  ...over,
+});
+
+test("DEBUG_SETTINGS is the brief's list, and NODE_ENV is reported as development whatever the process has", () => {
+  assert.deepEqual(DEBUG_SETTINGS, ["NODE_ENV", "REPORTS_DATABASE_URL", "FETCHER_URL", "MAIL_URL"]);
+  const env = { NODE_ENV: "production", REPORTS_DATABASE_URL: "postgresql://r:p@postgres:5432/nordvik", FETCHER_URL: "http://f", MAIL_URL: "http://m", DB_PASSWORD: "never-shown" };
+  assert.deepEqual(debugSettings(env), { NODE_ENV: "development", REPORTS_DATABASE_URL: "postgresql://r:p@postgres:5432/nordvik", FETCHER_URL: "http://f", MAIL_URL: "http://m" });
+  assert.deepEqual(debugSettings({}), { NODE_ENV: "development", REPORTS_DATABASE_URL: "", FETCHER_URL: "", MAIL_URL: "" });
+});
+
+test("the detailed page escapes everything it prints", () => {
+  const out = detailedPage(report());
+  assert.ok(!out.includes("<script>alert"), "no live script");
+  assert.ok(!out.includes(EVIL), "the raw value appears nowhere");
+  assert.ok(out.includes("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;&amp;&#39;"), "escaped");
+  assert.match(out, /<h1>DatabaseError at \/invoices\/search&lt;script&gt;/);
+  for (const h of ["Message", "Query", "Stack", "Request", "Settings"]) assert.match(out, new RegExp(`<h2>${h}</h2>`));
+  assert.match(out, /<script src="\/static\/frame\.js" defer><\/script>/);
+});
+
+test("the detailed page caps a long stack at 4 KB", () => {
+  const out = detailedPage(report({ stack: `error\n${"    at x (/app/y.js:1:1)\n".repeat(1000)}` }));
+  const pre = /<pre class="debug-stack">([\s\S]*?)<\/pre>/.exec(out)?.[1] ?? "";
+  assert.ok(pre.length <= 4096 + 40, `stack shown: ${pre.length} chars`);
+  assert.match(pre, /…$/);
+});
+
+test("the detailed JSON has the five fields; the generic renderers carry only the reference", () => {
+  assert.deepEqual(Object.keys(detailedJson(report())), ["error", "query", "stack", "request", "settings"]);
+  assert.equal(detailedJson(report()).error, `DatabaseError: invalid input syntax for type date: "${EVIL}"`);
+  assert.deepEqual(genericJson("1a2b3c4d"), { error: "Something went wrong", reference: "1a2b3c4d" });
+  const page = genericPage({ base: "/v/verbose-errors/fixed", user: { username: "anna.berg", role: "customer" } }, "1a2b3c4d");
+  assert.match(page, /<h1>Something went wrong<\/h1>/);
+  assert.match(page, /Reference: <code>1a2b3c4d<\/code>/);
+});
+
+// ---- the router against stand-in databases ---------------------------------------------------------
+
+/** The portal's own database: the sign-in check only (Anna, any password). */
+const portalDb = {
+  query: async (sql: string) => {
+    if (sql.includes("crypt($2, COALESCE(c.password_hash, $3))")) return { rows: [{ id: 3, username: "anna.berg", role: "customer", email: "anna.berg@nordvik.example" }], rowCount: 1 };
+    return { rows: [], rowCount: 0 };
+  },
+} as unknown as pg.Pool;
+
+/** The reporting database: a date Postgres can't read throws as node-postgres does. */
+const reports: Reports = {
+  query: async (_sql: string, params: unknown[]) => {
+    const from = String(params[1]);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) {
+      const err = new Error(`invalid input syntax for type date: "${from}"`);
+      Object.defineProperty(err, "constructor", { value: class DatabaseError {} });
+      throw err;
+    }
+    return { rows: [{ number: "NV-2021-0159", description: "Reindeer hide seat pad", amount_sek: 595, status: "paid", issued: new Date(2021, 9, 28) }] };
+  },
+};
+
+async function serve(policy: ErrorPolicy, events: Ev[]) {
+  const deps: PortalDeps = { db: portalDb, trace: (e) => void events.push(e), variant: "verbose-errors", mode: "fixed" };
+  const app = express();
+  app.use(express.urlencoded({ extended: false }));
+  app.use("/v/verbose-errors/fixed", searchRouter(deps, policy, { reports }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v/verbose-errors/fixed`;
+  const res = await fetch(`${url}/login`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "customer=anna.berg&secret=x" });
+  const cookie = res.headers.getSetCookie()[0]!.split(";")[0]!;
+  return { url, cookie, close: () => server.close() };
+}
+
+test("searchRouter: each policy answers the page and the API as it says", async () => {
+  const errors: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => void errors.push(args.join(" "));
+  try {
+    for (const [page, api] of [["detailed", "detailed"], ["generic", "detailed"], ["generic", "generic"]] as const) {
+      const events: Ev[] = [];
+      const s = await serve({ page, api }, events);
+      try {
+        const p = await fetch(`${s.url}/invoices/search?from=last-week`, { headers: { cookie: s.cookie } });
+        const text = await p.text();
+        assert.equal(p.status, 500);
+        assert.equal(text.includes("REPORTS_DATABASE_URL"), page === "detailed", `${page} page`);
+        assert.equal(/Reference: <code>[0-9a-f]{8}<\/code>/.test(text), page === "generic", `${page} page`);
+        const a = await fetch(`${s.url}/api/invoices/search?from=last-week`, { headers: { cookie: s.cookie } });
+        const body = (await a.json()) as Record<string, unknown>;
+        assert.equal(a.status, 500);
+        assert.match(a.headers.get("content-type") ?? "", /^application\/json/);
+        assert.deepEqual(Object.keys(body), api === "detailed" ? ["error", "query", "stack", "request", "settings"] : ["error", "reference"], `${api} API`);
+        const notes = events.filter((e) => e.kind === "note").map((e) => e.detail);
+        assert.equal(notes.length, 2);
+        for (const [i, kind] of [page, api].entries()) assert.match(notes[i]!, kind === "detailed" ? /^error page: detailed, settings shown$/ : /^error: reference [0-9a-f]{8}, details in the server log$/);
+        assert.equal(events.filter((e) => e.kind === "sql" && e.detail.startsWith(SEARCH_SQL)).length, 2);
+        const ok = await fetch(`${s.url}/invoices/search?from=2021-10-01`, { headers: { cookie: s.cookie } });
+        assert.equal(ok.status, 200);
+        assert.match(await ok.text(), /NV-2021-0159[\s\S]*href="\/v\/verbose-errors\/fixed\/api\/invoices\/search\?from=2021-10-01">Download as JSON<\/a>/);
+      } finally {
+        s.close();
+      }
+    }
+  } finally {
+    console.error = original;
+  }
+  // Every generic answer logged its details under its reference.
+  assert.equal(errors.length, 3);
+  for (const line of errors) assert.match(line, /^error [0-9a-f]{8}: GET \/v\/verbose-errors\/fixed\/(api\/)?invoices\/search\?from=last-week: [\s\S]*invalid input syntax/);
+});
+
+test("verbose-errors is registered in all three modes", () => {
+  assert.deepEqual(Object.keys(VARIANTS["verbose-errors"] ?? {}).sort(), ["fixed", "naive", "vulnerable"]);
+});

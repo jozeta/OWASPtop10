@@ -122,3 +122,10 @@ CREATE TABLE share_links (
   PRIMARY KEY (scope, token_key)
 );
 GRANT SELECT, INSERT ON share_links TO portal;
+
+-- A05 verbose-errors: the reporting database user the invoice search runs as (REPORTS_DATABASE_URL). Read-only:
+-- invoices, and the customers' public columns (never password_hash or role), nothing else. Its URL is what the
+-- lesson's debug error page leaks, so it can read every customer's invoices and write nothing.
+CREATE ROLE portal_reports LOGIN PASSWORD 'DEMO-REPORTS-DB-PASSWORD-NOT-REAL'; -- secret-scan:allow
+GRANT SELECT (id, username, full_name, email, city) ON customers TO portal_reports;
+GRANT SELECT ON invoices TO portal_reports;

@@ -206,3 +206,27 @@ form.inline { display: inline; margin: 0; }
 .results th:nth-child(6) { width: 5rem; }
 .share-link { overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
 @media (max-width: 520px) { .try { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "stat" "tok" "out" "form" "acts" "res"; } .try #api-status { text-align: left; } }
+/* A05 verbose-errors: the framework's development error page (its own look: a yellow head, monospace detail), fitted
+   to the Victim pane as a grid; the stack scrolls inside its own box. */
+main.debug { max-width: none; padding: 0 0 .3rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); grid-template-areas: "head head" "msg settings" "query settings" "query request" "stack request"; gap: .2rem .9rem; align-items: start; }
+.debug > section { min-width: 0; }
+.debug-message, .debug-query, .debug-stackbox { padding-left: .9rem; }
+.debug-request, .debug-settings { padding-right: .9rem; }
+.debug-head { grid-area: head; padding: .3rem .9rem; background: #fff3c4; border-bottom: 1px solid #e8d48a; }
+.debug-head h1 { margin: 0; font-size: 1.05rem; line-height: 1.25; overflow-wrap: anywhere; }
+.debug-env { margin: 0; font-size: .7rem; color: #6b5a12; }
+.debug-message { grid-area: msg; }
+.debug-query { grid-area: query; }
+.debug-stackbox { grid-area: stack; }
+.debug-request { grid-area: request; }
+.debug-settings { grid-area: settings; }
+.debug h2 { margin: 0 0 .1rem; font-size: .66rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.debug-message p { margin: 0; color: #8a2a1c; font-weight: 600; font-size: .8rem; overflow-wrap: anywhere; }
+.debug pre { margin: 0; padding: .15rem .4rem; background: var(--soft); border-radius: .3rem; font: .66rem/1.25 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.debug-params { margin: .1rem 0 0; font-size: .66rem; color: var(--muted); }
+.debug pre.debug-stack { max-height: calc(4 * 1.25em + .3rem); overflow: auto; }
+.debug-table { table-layout: fixed; font: .7rem/1.2 ui-monospace, monospace; }
+.debug-table th { width: 38%; padding: .06rem .4rem .06rem 0; font: inherit; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ink); vertical-align: top; overflow-wrap: anywhere; }
+.debug-table td { padding: .06rem 0; overflow-wrap: anywhere; vertical-align: top; }
+.debug-request .debug-table th { width: 22%; }
+@media (max-width: 520px) { main.debug { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "msg" "settings" "query" "request" "stack"; } .debug > section { padding: 0 .9rem; } }

@@ -61,6 +61,9 @@ import { vulnerable as mfaSkipVulnerable } from "./mfa-step-skipped/vulnerable.t
 import { fixed as verticalFixed } from "./vertical-admin-api/fixed.ts";
 import { naive as verticalNaive } from "./vertical-admin-api/naive.ts";
 import { vulnerable as verticalVulnerable } from "./vertical-admin-api/vulnerable.ts";
+import { fixed as verboseErrorsFixed } from "./verbose-errors/fixed.ts";
+import { naive as verboseErrorsNaive } from "./verbose-errors/naive.ts";
+import { vulnerable as verboseErrorsVulnerable } from "./verbose-errors/vulnerable.ts";
 
 export interface PortalDeps {
   /** The portal's own role: reads its tables, changes password hashes, keeps reset codes. */
@@ -72,7 +75,7 @@ export interface PortalDeps {
 export type ModeFactory = (deps: PortalDeps) => Router;
 
 /**
- * The portal's lesson variants (the A01 lessons, then A07's, then A10's: ssrf/). sqli-time-blind and sqli-stacked-rce are paused
+ * The portal's lesson variants (the A01 lessons, then A07's, then A05's, then A10's: ssrf/). sqli-time-blind and sqli-stacked-rce are paused
  * (docs/backlog.md) and come back here with their lessons. The plain portal is mounted at /app.
  */
 export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
@@ -95,6 +98,7 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "predictable-reset-token": { vulnerable: resetTokenVulnerable, naive: resetTokenNaive, fixed: resetTokenFixed },
   "mfa-code-brute-force": { vulnerable: mfaBruteVulnerable, naive: mfaBruteNaive, fixed: mfaBruteFixed },
   "mfa-step-skipped": { vulnerable: mfaSkipVulnerable, naive: mfaSkipNaive, fixed: mfaSkipFixed },
+  "verbose-errors": { vulnerable: verboseErrorsVulnerable, naive: verboseErrorsNaive, fixed: verboseErrorsFixed },
   ...A10_VARIANTS,
   ...A02_VARIANTS,
 };

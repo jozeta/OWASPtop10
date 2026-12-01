@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { demoFences } from "../stack/helpers.ts";
+import { demoFences, inAttacker } from "../stack/helpers.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Shows, Step, TerminalCase } from "./victim-cases.ts";
 
@@ -17,6 +17,22 @@ const fpSignIn = (account: string, secret: string, shows: Shows): Step => ({ fil
 const FP_REFUSED = { selector: "p.alert", text: /Wrong account name or password\./ };
 const FP_PAYSLIP: Step = { goto: FP_PAYSLIPS!, shows: { selector: ".fp-paper", text: /Ingrid Sandberg · Chief executive officer · 98 500 SEK/ } };
 const fpQueue = (who: RegExp): Shows => ({ selector: ".fp-who", text: who });
+
+// verbose-errors: the Victim pane is the attacker's own browser, signed in as Anna. Vulnerable's bad date opens the
+// development error page with the reporting database's URL, and psql reads every customer's open invoices; Naive's
+// page is generic, its results page links the JSON API, whose error still has the settings; Fixed answers both
+// generically.
+const VERBOSE = "A05/error-handling/debug-error-page.md";
+const [VE_USER, VE_SECRET] = await demoFences(VERBOSE, "victim");
+const [VE_BAD, , VE_GOOD, VE_API] = await demoFences(VERBOSE, "victim-link");
+const [VE_PSQL] = await demoFences(VERBOSE, "attacker-terminal");
+const VE_SIGN_IN: Step = { fill: { customer: VE_USER!, secret: VE_SECRET! }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, anna\.berg/ } };
+const VE_GENERIC: Shows = { selector: "main", text: /Something went wrong[\s\S]*Reference: [0-9a-f]{8}/ };
+const VE_REFERENCE = /error: reference [0-9a-f]{8}, details in the server log/;
+const VE_SHOWN = /error page: detailed, settings shown/;
+const VE_LOOT = { run: [VE_PSQL!], prints: /erik\.lund@nordvik\.example[\s\S]*NV-2021-0187/ };
+const VE_REPORTS_URL = "postgresql://portal_reports:DEMO-REPORTS-DB-PASSWORD-NOT-REAL@postgres:5432/nordvik"; // secret-scan:allow
+const VE_GENERIC_JSON = /\{"error":"Something went wrong","reference":"[0-9a-f]{8}"\}/;
 
 const CASES: TerminalCase[] = [
   {
@@ -44,6 +60,37 @@ const CASES: TerminalCase[] = [
     absent: [".fp-who"],
     trace: [/fjordprint: sign-in refused for service/],
   },
+  {
+    variant: "verbose-errors",
+    target: "portal",
+    mode: "vulnerable",
+    steps: [VE_SIGN_IN, { goto: VE_BAD!, shows: { selector: ".debug-settings", text: new RegExp(`REPORTS_DATABASE_URL\\s*${VE_REPORTS_URL.replace(/[.]/g, "\\.")}`) } }],
+    landing: { selector: "h1", text: /DatabaseError at \/invoices\/search/ },
+    trace: [VE_SHOWN],
+    afterwards: VE_LOOT,
+  },
+  {
+    variant: "verbose-errors",
+    target: "portal",
+    mode: "naive",
+    steps: [
+      VE_SIGN_IN,
+      { goto: VE_BAD!, shows: VE_GENERIC },
+      { goto: VE_GOOD!, shows: { selector: "main", text: /NV-2021-0159[\s\S]*Download as JSON/ } },
+      { goto: VE_API!, plain: true, shows: { selector: "body", text: new RegExp(`"REPORTS_DATABASE_URL":"${VE_REPORTS_URL.replace(/[.]/g, "\\.")}"`) } },
+    ],
+    landing: { selector: "body", text: /"stack":"error: invalid input syntax[\s\S]*?\\n\s+at / },
+    trace: [VE_REFERENCE, VE_SHOWN],
+    afterwards: VE_LOOT,
+  },
+  {
+    variant: "verbose-errors",
+    target: "portal",
+    mode: "fixed",
+    steps: [VE_SIGN_IN, { goto: VE_BAD!, shows: VE_GENERIC }, { goto: VE_API!, plain: true, shows: { selector: "body", text: VE_GENERIC_JSON } }],
+    landing: { selector: "body", text: VE_GENERIC_JSON },
+    trace: [VE_REFERENCE],
+  },
 ];
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
@@ -52,6 +99,12 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const la
       await page.setViewportSize({ width, height });
       await useLayout(page, layout.projector);
       await play(page, c);
+      if (c.afterwards) {
+        // The lesson's terminal fence for the same mode, with the 10 s bound every A05 terminal fence has (R23).
+        const r = await inAttacker(c.afterwards.run, 10_000);
+        expect(r.code, r.stderr).toBe(0);
+        expect(r.stdout).toMatch(c.afterwards.prints);
+      }
     });
   }
 }

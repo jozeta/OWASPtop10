@@ -171,8 +171,7 @@ api: "detailed",
 
 - An app has more than one error handler: the HTML pages', the JSON API's, a framework's default, a proxy's.
   The API's here was copied from a tutorial, where printing everything is a convenience.
-- The API is not hidden. The results page links it ("Download as JSON"), and the browser's developer tools
-  show every API call a page makes.
+- The API is not hidden: the results page's own "Download as JSON" link gives its address away.
 
 ## Fix
 

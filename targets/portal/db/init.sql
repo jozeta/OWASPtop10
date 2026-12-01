@@ -124,8 +124,13 @@ CREATE TABLE share_links (
 GRANT SELECT, INSERT ON share_links TO portal;
 
 -- A05 verbose-errors: the reporting database user the invoice search runs as (REPORTS_DATABASE_URL). Read-only:
--- invoices, and the customers' public columns (never password_hash or role), nothing else. Its URL is what the
--- lesson's debug error page leaks, so it can read every customer's invoices and write nothing.
+-- the invoices' columns but public_id (A01 idor-uuid-leak's guess-proof ids), and the customers' public columns
+-- (never password_hash or role), nothing else. Its URL is what the lesson's debug error page leaks, so it can read
+-- every customer's invoices and write nothing. No role attributes or memberships, at most five connections, and a
+-- statement runs at most five seconds; nobody but the owner makes temporary tables in this database.
 CREATE ROLE portal_reports LOGIN PASSWORD 'DEMO-REPORTS-DB-PASSWORD-NOT-REAL'; -- secret-scan:allow
+ALTER ROLE portal_reports CONNECTION LIMIT 5;
+ALTER ROLE portal_reports SET statement_timeout = '5s';
 GRANT SELECT (id, username, full_name, email, city) ON customers TO portal_reports;
-GRANT SELECT ON invoices TO portal_reports;
+GRANT SELECT (id, customer_id, number, description, amount_sek, status, issued, due) ON invoices TO portal_reports;
+REVOKE TEMPORARY ON DATABASE nordvik FROM PUBLIC;

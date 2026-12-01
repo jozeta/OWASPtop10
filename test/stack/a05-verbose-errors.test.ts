@@ -175,7 +175,7 @@ test("psql from the attacker (the lesson's fence, 10 s) prints erik.lund@nordvik
   assert.match(r.stdout, /\(6 rows\)/);
 });
 
-test("portal_reports cannot read password_hash or customer_settings, and cannot INSERT, UPDATE or DELETE anything", async () => {
+test("portal_reports cannot read password_hash, public_id or customer_settings, cannot write, and has no way up", async () => {
   const refused = [
     "SELECT password_hash FROM customers",
     "SELECT * FROM customers",
@@ -188,6 +188,15 @@ test("portal_reports cannot read password_hash or customer_settings, and cannot 
     "UPDATE customers SET email = 'x@example.invalid'",
     "DELETE FROM customer_settings",
     "CREATE TABLE loot (x int)",
+    // The invoices' guess-proof ids stay out of reach (A01 idor-uuid-leak's secret).
+    "SELECT public_id FROM invoices",
+    "SELECT * FROM invoices",
+    // No way from the role to the server or to more rights.
+    "COPY (SELECT 1) TO PROGRAM 'id'",
+    "SELECT pg_read_file('/etc/passwd')",
+    "SELECT lo_import('/etc/passwd')",
+    "CREATE ROLE x",
+    "CREATE TEMP TABLE loot (x int)",
   ];
   // Each line prints `exit <i> <psql's status> <its error, on one line>`.
   const lines = refused.map((sql, i) => `err=$(psql '${PSQL_URL}' -v ON_ERROR_STOP=1 -c "${sql}" 2>&1 >/dev/null); echo "exit ${i} $? $(echo $err)"`);
@@ -198,10 +207,30 @@ test("portal_reports cannot read password_hash or customer_settings, and cannot 
   for (const [i, sql] of refused.entries()) {
     assert.match(out[i]!, new RegExp(`^exit ${i} [1-9]\\d* .*permission denied`), `${sql}: ${out[i]}`);
   }
+  // Its attributes: no superuser, role, database, RLS-bypass or replication rights, no role memberships, five
+  // connections at most, and every statement cut off after five seconds.
+  const role = await inAttacker(
+    [
+      `psql '${PSQL_URL}' -At -c "SELECT rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls OR rolreplication, rolconnlimit, array_to_string(rolconfig, ',') FROM pg_roles WHERE rolname = current_user" -c "SELECT count(*) FROM pg_auth_members WHERE member = 'portal_reports'::regrole"`,
+    ],
+    10_000,
+  );
+  assert.equal(role.code, 0, role.stderr);
+  assert.deepEqual(role.stdout.trim().split("\n"), ["f|5|statement_timeout=5s", "0"]);
+  const started = Date.now();
+  const sleep = await inAttacker([`psql '${PSQL_URL}' -c "SELECT pg_sleep(10)" 2>&1; echo "exit $?"`], 15_000);
+  const took = Date.now() - started;
+  assert.match(sleep.stdout, /canceling statement due to statement timeout[\s\S]*exit [1-9]/, sleep.stdout);
+  assert.ok(took < 9_000, `pg_sleep(10) was cut off after ${took} ms`);
   // What it may read, it reads: the columns the search and the lesson's query need.
-  const ok = await inAttacker([`psql '${PSQL_URL}' -At -c "SELECT count(*) FROM invoices" -c "SELECT id, username, full_name, email, city FROM customers WHERE id = 2"`], 10_000);
+  const ok = await inAttacker(
+    [
+      `psql '${PSQL_URL}' -At -c "SELECT count(*) FROM invoices" -c "SELECT id, username, full_name, email, city FROM customers WHERE id = 2" -c "SELECT id, customer_id, number, description, amount_sek, status, issued, due FROM invoices WHERE number = 'NV-2021-0187'"`,
+    ],
+    10_000,
+  );
   assert.equal(ok.code, 0, ok.stderr);
-  assert.deepEqual(ok.stdout.trim().split("\n"), ["13", "2|erik.lund|Erik Lund|erik.lund@nordvik.example|Uppsala"]);
+  assert.deepEqual(ok.stdout.trim().split("\n"), ["13", "2|erik.lund|Erik Lund|erik.lund@nordvik.example|Uppsala", "3|2|NV-2021-0187|Lingonberry jam, 6 jars|414|open|2021-11-20|2021-12-20"]);
 });
 
 test("the trace shows the query, then the detailed page or the reference", async () => {

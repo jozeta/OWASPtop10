@@ -124,8 +124,8 @@ if (stripos($xml, 'file://') !== false) {
 - An entity's `SYSTEM` address is a URI *reference*: a plain path is a valid one, and libxml opens it as a
   file. A blocklist of spellings misses the ones nobody thought of.
 - The XML can also arrive in another encoding (UTF-16), where the bytes of `file://` are not the same as
-  in the check, or use other schemes. The text check tests the wrong thing: the parser is still told to load
-  whatever the document asks for.
+  in the check, and in a real deployment other schemes (`http://`, `php://filter`) load as well. The text check
+  tests the wrong thing: the parser is still told to load whatever the document asks for.
 
 ## Fix
 
@@ -153,7 +153,7 @@ The diff below is the real change between the vulnerable and the fixed code:
 
 - An XML parser that expands external entities reads files (and URLs) named by whoever wrote the document.
 - `LIBXML_NOENT` turns substitution *on*; don't pass it, or `LIBXML_DTDLOAD`, to an upload's parser.
-- Don't filter the text for `file://`: a plain path, another scheme or another encoding gets past it.
+- Don't filter the text for `file://`: a plain path or another encoding gets past it.
 - Refuse DOCTYPEs in formats that don't need them, and keep the parser's network access off.
 - Weakness: [CWE-611: Improper Restriction of XML External Entity Reference](https://cwe.mitre.org/data/definitions/611.html).
 - Further reading: the [OWASP XML External Entity Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html).

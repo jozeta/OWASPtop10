@@ -7,17 +7,26 @@ declare(strict_types=1);
 // same safe code in every mode.
 
 const XXE_IMPORT_PATH = 'finance/import';
-/** The textarea's maxlength, and the server's limit: 64 KB. */
-const XXE_MAX_BYTES = 65536;
+/** The textarea's maxlength, and the server's limit: 16 KB (a lab bound: it also limits how many references fit). */
+const XXE_MAX_BYTES = 16384;
 /** The note is cut at 4 KB (at a character boundary). */
 const XXE_NOTE_MAX = 4096;
 /** The other fields are short: a name, a number. */
 const XXE_FIELD_MAX = 120;
-/** The largest file an entity may load (the lab's bound, not the lesson). */
-const XXE_LOADER_MAX = 1048576;
+/** The largest file an entity may load (the lab's bound, not the lesson): /etc/passwd and bankgirot.ini fit. */
+const XXE_LOADER_MAX = 8192;
+/**
+ * At most this many `&` in a document (the lab's bound, not the lesson). libxml loads an external entity once and
+ * copies it into every reference, so without it 16 KB of `&a;` would copy an 8 KiB file 5 000 times (40 MB, and more
+ * memory than the intranet has under a few requests at once). With 16, the most copies any nesting of internal
+ * entities can make is about 256 (2 MiB); libxml's own check refuses deeper "billion laughs" nesting as well.
+ */
+const XXE_MAX_REFERENCES = 16;
+/** The encodings an e-invoice may declare: what the count of `&` above can see. */
+const XXE_ENCODINGS = ['utf-8', 'utf-16'];
 
 const XXE_INVALID = 'That is not a valid e-invoice.';
-const XXE_TOO_LARGE = 'An e-invoice may be at most 64 KB.';
+const XXE_TOO_LARGE = 'An e-invoice may be at most 16 KB.';
 
 /** A mode's refusals, and the trace note each one gets. */
 const XXE_REFUSALS = [
@@ -29,7 +38,7 @@ const XXE_REFUSALS = [
  * The lab's bounds on what an external entity may load, in every mode. They are not the lesson (Fixed never asks
  * for an entity at all): they keep the demo inside the intranet container. Every load libxml makes (an entity, an
  * external DTD, a parameter entity) comes through here, and only a readable regular file of this container, named by
- * an absolute path or a `file:///` URL, at most 1 MiB and not under /proc, /sys or /dev, is handed back. Anything
+ * an absolute path or a `file:///` URL, at most 8 KiB and not under /proc, /sys or /dev, is handed back. Anything
  * else (http://, ftp://, php://, phar://, a relative name) loads nothing, so no entity ever reaches the network.
  * `$loaded` counts the files handed back, for the trace.
  */
@@ -54,6 +63,28 @@ function xxe_local_files_only(int &$loaded): Closure
         $loaded++;
         return $real;
     };
+}
+
+/**
+ * The lab's bound on amplification, before any mode parses (see XXE_MAX_REFERENCES): the document is UTF-8, or UTF-16
+ * with a byte order mark, declares no other encoding, and holds at most XXE_MAX_REFERENCES `&`. An encoding that spells
+ * `&` differently (UTF-7's `+ACY-`, EBCDIC) would hide references from the count, so it is refused. A UTF-16 document
+ * without a mark is counted on its bytes, where every `&` is still the byte 0x26.
+ */
+function xxe_within_bounds(string $xml): bool
+{
+    if (str_starts_with($xml, "\xFF\xFE") || str_starts_with($xml, "\xFE\xFF")) {
+        $text = mb_convert_encoding($xml, 'UTF-8', 'UTF-16');
+    } elseif (mb_check_encoding($xml, 'UTF-8')) {
+        $text = $xml;
+    } else {
+        return false;
+    }
+    $plain = str_replace("\0", '', $text);
+    if (preg_match('/^\s*<\?xml\b[^>]*?\bencoding\s*=\s*["\']([^"\']*)["\']/', $plain, $m) === 1 && !in_array(strtolower($m[1]), XXE_ENCODINGS, true)) {
+        return false;
+    }
+    return substr_count($text, '&') <= XXE_MAX_REFERENCES;
 }
 
 /** One field of the form: null when it was not sent or is not one string. */
@@ -117,7 +148,7 @@ function invoice_import(Closure $parse): Closure
         if ($xml !== null && strlen($xml) > XXE_MAX_BYTES) {
             return xxe_import_page($req, null, XXE_TOO_LARGE);
         }
-        if ($xml === null || trim($xml) === '') {
+        if ($xml === null || trim($xml) === '' || !xxe_within_bounds($xml)) {
             return xxe_import_page($req, null, XXE_INVALID);
         }
         $loaded = 0;

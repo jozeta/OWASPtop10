@@ -806,12 +806,16 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   refuses `file://` in the text but parses the same way, so a bare path still loads. Both start with "VULNERABLE ON
 #   PURPOSE: A05 xxe-file-read"; the flawed lines carry a bare "nosemgrep -- intentional demo vulnerability" (Semgrep
 #   p/default with --disable-nosem reports no rule there). fixed.php parses with LIBXML_NONET only and refuses any
-#   DOCTYPE. import.php (the page, the field reader, every value escaped, the note cut at 4 KB, the XML at 64 KB) is
+#   DOCTYPE. import.php (the page, the field reader, every value escaped, the note cut at 4 KB) is
 #   safe code, and holds the lab's bound in every mode: libxml_set_external_entity_loader lets an entity, DTD or
 #   parameter entity load only a readable regular file of the container by absolute path or file:/// URL (at most
-#   1 MiB, not under /proc, /sys or /dev), so no entity reaches the network or a php://, phar:// or other wrapper (a
-#   stack test proves http://, php://filter, /proc/self/environ and /dev/zero load nothing). libxml's own entity-loop
-#   check refuses a billion-laughs document in every mode.
+#   8 KiB, not under /proc, /sys or /dev), so no entity reaches the network or a php://, phar:// or other wrapper (a
+#   stack test proves http://, php://filter, /proc/self/environ, /dev/zero and a 78 KB file load nothing). It also
+#   bounds amplification (libxml copies an external entity into every reference): the XML is at most 16 KB, UTF-8 or
+#   UTF-16 with a BOM, declares no other encoding (UTF-7 and EBCDIC would hide `&`), and holds at most 16 `&`, so
+#   any nesting makes at most about 256 copies of an 8 KiB file (2 MiB). Without it, 16 KB of `&a;` copied a 7 KB file
+#   5 000 times (37 MB, 150 MB RSS, measured); a 1 MiB file OOM-killed the intranet. libxml's own entity-loop check
+#   refuses a billion-laughs document in every mode.
 # - targets/services/src/variants/public-bucket/{vulnerable,naive}.ts (A05 public-bucket, CWE-732) are vulnerable on
 #   purpose: Vulnerable's bucket policy lets Principal "*" ListBucket and GetObject on the whole bucket; Naive drops the
 #   public listing but still lets anyone read every object, and its ACL grants READ to "AuthenticatedUsers" (any AWS

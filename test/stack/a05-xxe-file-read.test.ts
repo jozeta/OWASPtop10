@@ -63,13 +63,13 @@ test("the lesson's fences are the brief's: P1, P2; P2, P3; P3 and a plain invoic
   assert.equal(await demoFence(LESSON, "victim", "file:///etc/passwd"), P1);
 });
 
-test("the import page: a textarea named xml (at most 64 KB), Preview import, quiet, with frame.js", async () => {
+test("the import page: a textarea named xml (at most 16 KB), Preview import, quiet, with frame.js", async () => {
   for (const mode of MODES) {
     const r = await getPage(`${base(mode)}finance/import`);
     assert.equal(r.status, 200, mode);
     assert.match(r.text, /<h1>Supplier e-invoices<\/h1>/, mode);
     assert.match(r.text, new RegExp(`<form class="row-form import-form" method="post" action="/v/${ID}/${mode}/finance/import" autocomplete="off">`), mode);
-    assert.match(r.text, /<textarea name="xml" rows="2" maxlength="65536" required autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other"><\/textarea>/, mode);
+    assert.match(r.text, /<textarea name="xml" rows="2" maxlength="16384" required autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other"><\/textarea>/, mode);
     assert.match(r.text, /<button type="submit">Preview import<\/button>/, mode);
     assert.match(r.text, /<a href="[^"]*finance\/import" aria-current="page">Supplier e-invoices<\/a>/, `${mode}: the sidebar`);
     assert.match(r.text, /<html lang="en" data-presenter-origin="http:\/\/127\.0\.0\.1:\d+">/, mode);
@@ -146,13 +146,52 @@ test("vulnerable: a billion-laughs document is refused within 2 s and /healthz.p
   assert.equal(health.text, "ok");
 });
 
-test("every mode: the lab's bounds: no entity reaches the network or a php:// wrapper, /proc stays closed", async () => {
-  for (const system of ["http://10.68.0.20:8000/oob/vulnerable/xxe", "php://filter/convert.base64-encode/resource=/etc/passwd", "/proc/self/environ", "/dev/zero", "/var/www/data/finance"]) {
-    const started = Date.now();
-    const r = await preview("vulnerable", withEntity(system));
-    assert.ok(Date.now() - started < 2000, `${system}: ${Date.now() - started} ms`);
-    assert.equal(previews(r, system), "", `${system}: nothing loaded`);
+test("the lab's bounds, on Vulnerable and Naive: no entity reaches the network or a php:// wrapper, /proc and files over 8 KiB stay closed", async () => {
+  for (const mode of ["vulnerable", "naive"] as const) {
+    for (const system of ["http://10.68.0.20:8000/oob/vulnerable/xxe", "php://filter/convert.base64-encode/resource=/etc/passwd", "/proc/self/environ", "/dev/zero", "/var/www/data/finance", "/etc/mime.types"]) {
+      const started = Date.now();
+      const r = await preview(mode, withEntity(system));
+      assert.ok(Date.now() - started < 2000, `${mode} ${system}: ${Date.now() - started} ms`);
+      assert.equal(previews(r, `${mode} ${system}`), "", `${mode} ${system}: nothing loaded`);
+    }
+    // A file just under the 8 KiB bound still loads (the note shows its first 4 KB).
+    assert.match(previews(await preview(mode, withEntity("/usr/share/common-licenses/CC0-1.0")), `${mode} CC0-1.0`), /Creative Commons/);
   }
+});
+
+test("the lab's bounds: an external entity copied into many references cannot exhaust the intranet's memory", async () => {
+  const big = "/usr/share/common-licenses/CC0-1.0"; // 7 KB of plain text: about the largest file the loader hands back
+  const head = `<?xml version="1.0"?><!DOCTYPE Invoice [<!ENTITY a SYSTEM "${big}">]><Invoice><Supplier>Fjällgear AB</Supplier><Number>FG-2021-1188</Number><Amount>12450</Amount><Note>`;
+  const tail = "</Note></Invoice>";
+  const flat = head + "&a;".repeat(Math.floor((16_384 - Buffer.byteLength(head + tail)) / 3)) + tail;
+  // Nested internal entities, each made of references to the one before: a fan-out the document's size allows.
+  const nested = `<?xml version="1.0"?><!DOCTYPE Invoice [<!ENTITY a SYSTEM "${big}"><!ENTITY b "${"&a;".repeat(30)}"><!ENTITY c "${"&b;".repeat(30)}"><!ENTITY d "${"&c;".repeat(30)}">]><Invoice><Supplier>Fjällgear AB</Supplier><Number>FG-2021-1188</Number><Amount>12450</Amount><Note>&d;&d;&d;</Note></Invoice>`;
+  for (const mode of ["vulnerable", "naive"] as const) {
+    for (const [name, xml] of [["flat", flat], ["nested", nested]] as const) {
+      assert.ok(Buffer.byteLength(xml) <= 16_384, `${name} fits the body cap`);
+      const started = Date.now();
+      const r = await preview(mode, xml);
+      assert.ok(Date.now() - started < 3000, `${mode} ${name}: ${Date.now() - started} ms`);
+      refused(r, INVALID, `${mode} ${name}`);
+    }
+  }
+  const health = await getPage(`${ORIGINS.intranet}/healthz.php`);
+  assert.equal(health.status, 200);
+  assert.equal(health.text, "ok");
+  // A real invoice may still use a few references (&amp; in a name).
+  assert.equal(previews(await preview("vulnerable", invoice("", "Boots &amp; socks &amp; laces")), "a few references"), "Boots & socks & laces");
+});
+
+test("the lab's bounds: an encoding that spells & differently (UTF-7, EBCDIC) is not a valid e-invoice", async () => {
+  // Both parse on an unbounded Vulnerable and show /etc/passwd: the bound refuses them before the parser sees them.
+  const body = '<!DOCTYPE Invoice [<!ENTITY note SYSTEM "/etc/passwd">]><Invoice><Supplier>Fjallgear AB</Supplier><Number>FG-2021-1188</Number><Amount>12450</Amount><Note>+ACY-note;</Note></Invoice>';
+  refused(await preview("vulnerable", `<?xml version="1.0" encoding="UTF-7"?>${body}`), INVALID, "UTF-7");
+  // The same invoice in IBM037 (EBCDIC), with &note; as EBCDIC spells it.
+  const ebcdic = Buffer.from("TG+nlJNApYWZoomWlX5/8Uvwf0CFlYOWhImVh35/ycLU8PP3f29uTFrE1sPj6NfFQMmVpZaJg4VAukxaxdXjyePoQJWWo4VA4uji48XUQH9hhaODYZeBoqKmhH9uu25MyZWllomDhW5M4qSXl5OJhZluxpGBk5OHhYGZQMHCTGHipJeXk4mFmW5M1aSUgoWZbsbHYPLw8vFg8fH4+Exh1aSUgoWZbkzBlJaklaNu8fL09fBMYcGUlqSVo25M1ZajhW5QlZajhV5MYdWWo4VuTGHJlaWWiYOFbg==", "base64");
+  refused(await previewBytes("vulnerable", ebcdic), INVALID, "EBCDIC");
+  refused(await preview("vulnerable", LEGIT.replace('<?xml version="1.0"?>', '<?xml version="1.0" encoding="ISO-8859-1"?>')), INVALID, "a declared 8-bit encoding");
+  // UTF-8 and UTF-16 (the Review Focus test) are what e-invoices use.
+  assert.equal(previews(await preview("fixed", LEGIT.replace('<?xml version="1.0"?>', '<?xml version="1.0" encoding="UTF-8"?>')), "declared UTF-8"), "Winter boots, 30 pairs");
 });
 
 test("bad input: empty, oversized, not XML and the wrong document are not valid e-invoices", async () => {
@@ -160,7 +199,8 @@ test("bad input: empty, oversized, not XML and the wrong document are not valid 
   refused(await preview("vulnerable", "Winter boots"), INVALID, "not XML");
   refused(await preview("vulnerable", "<Order><Supplier>Fjällgear AB</Supplier></Order>"), INVALID, "not an Invoice");
   refused(await preview("vulnerable", LEGIT.replace("12450", "a lot")), INVALID, "a bad amount");
-  refused(await preview("fixed", LEGIT + " ".repeat(65_537 - LEGIT.length)), "An e-invoice may be at most 64 KB.", "oversized");
+  refused(await preview("fixed", LEGIT + " ".repeat(16_385 - Buffer.byteLength(LEGIT))), "An e-invoice may be at most 16 KB.", "oversized");
+  assert.equal(previews(await preview("fixed", LEGIT + " ".repeat(16_384 - Buffer.byteLength(LEGIT))), "16 KB exactly"), "Winter boots, 30 pairs");
   // The note is cut at 4 KB.
   assert.equal(Buffer.byteLength(previews(await preview("fixed", invoice("", "x".repeat(5000))), "long note")), 4096);
   // The posted XML is shown again, escaped.

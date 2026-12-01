@@ -58,6 +58,7 @@ const ALLOWED_CAP_ADD: Record<string, string[]> = {
   metadata: [],
   partner: [],
   fetcher: [],
+  storage: [],
 };
 
 // Exact network membership per service.
@@ -79,6 +80,7 @@ const MEMBERSHIP: Record<string, string[]> = {
   metadata: ["imds"],
   partner: ["internet"],
   fetcher: ["backend", "imds", "internet"],
+  storage: ["nordvik"],
 };
 const FIXED_IPS: Record<string, Record<string, string>> = {
   gateway: { front: "10.67.0.2" },
@@ -95,6 +97,7 @@ const FIXED_IPS: Record<string, Record<string, string>> = {
   metadata: { imds: "169.254.169.254" },
   partner: { internet: "198.51.100.80" },
   fetcher: { backend: "10.69.0.10", imds: "169.254.169.10", internet: "198.51.100.10" },
+  storage: { nordvik: "10.68.0.16" },
 };
 // What each gateway port proxies to: the service, its network and its port there (S1).
 const UPSTREAMS: Record<string, [service: string, net: string, port: number]> = {
@@ -118,13 +121,14 @@ const SUBNETS: Record<string, string> = {
 };
 // The A10 networks (R2): the fetch worker's world, off nordvik, front, control and edge.
 const A10_NETWORKS = ["backend", "imds", "internet"];
-// The A10 services' limits (R4): [mem_limit, pids_limit].
+// The stand-ins' and the worker's limits (A10 R4, A05 R20): [mem_limit, pids_limit].
 const NEW_LIMITS: Record<string, [mem: string, pids: number]> = {
   fetcher: ["256m", 64],
   ops: ["128m", 32],
   redis: ["64m", 32],
   metadata: ["96m", 32],
   partner: ["96m", 32],
+  storage: ["96m", 32],
 };
 /** "64m" as `compose config` prints a mem_limit: bytes, as a string. */
 const bytes = (size: string): string => String(Number(size.slice(0, -1)) * 1024 ** { k: 1, m: 2, g: 3 }[size.slice(-1) as "k" | "m" | "g"]);
@@ -516,6 +520,41 @@ test("ops, metadata and partner are locked, resettable, node, bounded, on their 
   assert.equal(ops.depends_on?.["redis"]?.condition, "service_healthy", "ops waits for redis (it seeds it)");
   assert.equal(ops.environment?.["REDIS_URL"], "redis://10.69.0.21:6379");
   assert.doesNotMatch(nginx, /10\.69\.0\.20|169\.254\.169\.254|198\.51\.100\.80/, "the gateway proxies to none of them");
+});
+
+// The A05 storage stand-in (R2, R3, R20): an S3-compatible bucket service on nordvik, behind the shop's CDN path.
+test("storage is locked, resettable, user node, 96m/32, nordvik only at 10.68.0.16, no ports, LISTEN is 10.68.0.16:9000, and it is in no service's resetWith", () => {
+  const s = svc("storage") as Service & { tmpfs?: string[]; command?: string[]; build?: { dockerfile?: string } };
+  assert.equal(s.read_only, true, "read_only");
+  assert.ok(s.security_opt?.includes("no-new-privileges:true"), "no-new-privileges");
+  assert.deepEqual(caps(s.cap_drop), ["ALL"], "cap_drop");
+  assert.ok(!s.cap_add?.length, "adds no capabilities");
+  assert.equal(s.labels?.["nordvik.resettable"], "true", "resettable (Reset everything and the containment rules cover it)");
+  assert.equal(s.user, "node");
+  assert.equal(String(s.mem_limit), bytes("96m"), "mem_limit 96m");
+  assert.equal(s.pids_limit, 32, "pids_limit 32");
+  assert.ok(!s.ports?.length, "storage publishes nothing");
+  assert.ok(!s.volumes?.length, "storage mounts nothing");
+  assert.ok((s.tmpfs ?? []).some((t) => t.split(":")[0] === "/tmp"), "/tmp on tmpfs");
+  assert.deepEqual(netNames(s), ["nordvik"], "nordvik only");
+  const ip = netEntry(s, "nordvik")?.ipv4_address ?? "";
+  assert.equal(ip, "10.68.0.16");
+  assert.ok(Number(ip.split(".")[3]) < 128, "a fixed address below the dynamic range");
+  assert.ok(s.build?.dockerfile?.endsWith("targets/services/Dockerfile") ?? false, `builds targets/services/Dockerfile: ${s.build?.dockerfile}`);
+  assert.deepEqual(s.command, ["node", "targets/services/src/storage.ts"]);
+  assert.equal(s.environment?.["LISTEN"], "10.68.0.16:9000");
+  assert.match((s.healthcheck?.test ?? []).join(" "), /http:\/\/127\.0\.0\.1:9000\/healthz/, "a healthcheck on its loopback listener");
+  // The shop reaches it at its literal address (the CDN path, R3), and waits for it.
+  const shop = svc("shop") as Service & { depends_on?: Record<string, { condition?: string }> };
+  assert.equal(shop.environment?.["STORAGE_URL"], "http://10.68.0.16:9000");
+  assert.equal(shop.depends_on?.["storage"]?.condition, "service_healthy", "the shop waits for storage");
+  // The gateway proxies nothing to it: the Victim pane reaches the bucket only through the shop (R3).
+  assert.doesNotMatch(nginx, /10\.68\.0\.16/, "the gateway proxies nothing to storage");
+  // It holds no state, so no lesson Reset restarts it (R20); it is still in Reset everything by its label.
+  const config = readFileSync(new URL("../../presenter/src/config.ts", import.meta.url), "utf8");
+  const lists = [...config.matchAll(/resetWith:\s*\[([^\]]*)\]/g)].map((m) => m[1]!);
+  assert.ok(lists.length >= 3, "the services' resetWith lists are found");
+  for (const list of lists) assert.doesNotMatch(list, /"storage"/, `storage in resetWith [${list}]`);
 });
 
 // The fetch worker (Task 3, R1, R4): on backend, imds and internet only, never nordvik, front, control or edge.

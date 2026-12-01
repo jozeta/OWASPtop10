@@ -1,4 +1,4 @@
-// What the three A10 stand-in services share (ops.ts, metadata.ts, partner.ts): the LISTEN address,
+// What the stand-in services share (A10: ops.ts, metadata.ts, partner.ts; A05: storage.ts): the LISTEN address,
 // the headers, and the request count. Each service listens twice:
 //  - on its network address (LISTEN, e.g. 10.69.0.20:80), where every request is counted;
 //  - on 127.0.0.1 at the same port, reachable only from inside its own container, for the healthcheck
@@ -6,6 +6,7 @@
 //    test prove that no request arrived.
 // The loopback listener also serves partner's `/__log/*` (the last deliveries and imports, with their
 // Authorization headers) and `POST /__log/reset`, so none of them is reachable from the network.
+import { createServer } from "node:http";
 import express from "express";
 import type { Express, NextFunction, Request, Response } from "express";
 
@@ -29,8 +30,9 @@ export interface StandIn {
 /**
  * A stand-in service named `name` (for logs). `healthy` decides `/healthz` on the loopback listener
  * (the healthcheck). Nothing health- or test-related is on the network address, so probes never move the count.
+ * `maxHeaderSize` bounds a request's head on the network listener (Node's own default when left out).
  */
-export function standIn(name: string, healthy: () => Promise<boolean> = async () => true): StandIn {
+export function standIn(name: string, healthy: () => Promise<boolean> = async () => true, opts: { maxHeaderSize?: number } = {}): StandIn {
   const listen = /^(\d{1,3}(?:\.\d{1,3}){3}):(\d+)$/.exec(process.env["LISTEN"] ?? "");
   if (!listen || listen[1] === "0.0.0.0" || listen[1]!.startsWith("127.")) fail(name, "LISTEN must be <its network IPv4 address>:<port>");
   const host = listen[1]!;
@@ -75,7 +77,8 @@ export function standIn(name: string, healthy: () => Promise<boolean> = async ()
       status.use((_req: Request, res: Response) => {
         res.status(404).type("text").send("Not found");
       });
-      app.listen(port, host, () => console.log(`${name} on ${host}:${port}`));
+      const server = opts.maxHeaderSize === undefined ? createServer(app) : createServer({ maxHeaderSize: opts.maxHeaderSize }, app);
+      server.listen(port, host, () => console.log(`${name} on ${host}:${port}`));
       status.listen(port, "127.0.0.1", () => console.log(`${name} status on 127.0.0.1:${port}`));
     },
   };

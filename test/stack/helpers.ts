@@ -666,3 +666,34 @@ export async function attackerTool(name: string, ...args: string[]): Promise<str
   if (r.code !== 0) throw new Error(`attackerTool ${name} exited ${r.code}: ${r.stderr}${r.stdout}`);
   return r.stdout;
 }
+
+// --- A05 (storage) ---
+
+/** The storage stand-in's buckets, one per mode (`nordvik-shop-assets-<mode>`). */
+export const storageBucket = (mode: Mode): string => `nordvik-shop-assets-${mode}`;
+
+/**
+ * A request to the storage stand-in from the attacker box (`http://storage:9000<path>`, path-style), with
+ * curl: anonymous, or `signed` with the attacker's own AWS profile (curl's SigV4, the empty body's hash).
+ * `method` defaults to GET; HEAD uses `--head` (its `text` is then the response's headers). The answer's
+ * Content-Type is `contentType`.
+ */
+export async function storageRequest(path: string, opts: { signed?: boolean; method?: string; headers?: Record<string, string> } = {}): Promise<PageResult & { contentType: string }> {
+  if (!/^\/[\w\-./?=&%~]*$/.test(path)) throw new Error(`storageRequest: unexpected path ${path}`);
+  const method = opts.method ?? "GET";
+  if (!/^[A-Z]+$/.test(method)) throw new Error(`storageRequest: unexpected method ${method}`);
+  const headers = Object.entries(opts.headers ?? {}).map(([k, v]) => {
+    if (!/^[\w-]+$/.test(k) || !/^[\w\-=" ,./]*$/.test(v)) throw new Error(`storageRequest: unexpected header ${k}: ${v}`);
+    return `-H '${k}: ${v}'`;
+  });
+  const sign = opts.signed ? `--aws-sigv4 aws:amz:eu-north-1:s3 --user "$(aws configure get aws_access_key_id):$(aws configure get aws_secret_access_key)"` : "";
+  const how = method === "HEAD" ? "--head" : `-X ${method}`;
+  const r = await inAttacker(
+    [`b=$(mktemp); curl -s -m 5 ${how} ${sign} ${headers.join(" ")} -o "$b" -w '%{http_code} %{content_type}\\n' 'http://storage:9000${path}'; cat "$b"; rm -f "$b"`],
+    15_000,
+  );
+  const [first, ...rest] = r.stdout.split("\n");
+  const [status, contentType = ""] = (first ?? "").split(" ");
+  if (!/^\d{3}$/.test(status ?? "")) throw new Error(`storageRequest ${method} ${path} failed: ${r.stdout}${r.stderr}`);
+  return { status: Number(status), text: rest.join("\n"), location: "", setCookies: [], contentType };
+}

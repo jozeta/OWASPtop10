@@ -272,7 +272,7 @@ test("every running resettable container (the databases included) is read-only, 
   const all = JSON.parse((await run("docker", ["inspect", ...ids])).stdout) as Inspected[];
   const resettable = all.filter((c) => c.Config.Labels["nordvik.resettable"] === "true");
   const services = resettable.map((c) => c.Config.Labels["com.docker.compose.service"]).sort();
-  assert.deepEqual(services, ["fetcher", "intranet", "mail", "metadata", "mongo", "mysql", "ops", "partner", "portal", "postgres", "redis", "shop", "victim"]);
+  assert.deepEqual(services, ["fetcher", "intranet", "mail", "metadata", "mongo", "mysql", "ops", "partner", "portal", "postgres", "redis", "shop", "storage", "victim"]);
   for (const c of resettable) {
     const name = c.Config.Labels["com.docker.compose.service"];
     assert.equal(c.HostConfig.ReadonlyRootfs, true, `${name} read-only`);
@@ -489,6 +489,44 @@ test("literal off-subnet addresses fail from the members of backend, imds and in
     assert.equal(connections, 0, "nothing reached the host listener");
   } finally {
     server.close();
+  }
+});
+
+// The A05 storage stand-in (R20): nordvik only, at 10.68.0.16:9000.
+const storageInspect = async () => {
+  const [id] = (await compose("ps", "-q", "storage")).stdout.trim().split("\n").filter(Boolean);
+  assert.ok(id, "the storage container is running");
+  const [c] = JSON.parse((await run("docker", ["inspect", id])).stdout) as Inspected[];
+  return c!;
+};
+
+test("storage is read-only, non-root, capability-free, bounded", async () => {
+  const c = await storageInspect();
+  assert.equal(c.HostConfig.ReadonlyRootfs, true, "read-only");
+  assert.equal(c.Config.User, "node");
+  assert.deepEqual(c.HostConfig.CapDrop, ["ALL"]);
+  assert.ok(!c.HostConfig.CapAdd?.length, "no capabilities");
+  assert.ok(c.HostConfig.SecurityOpt?.includes("no-new-privileges:true"));
+  assert.equal(c.HostConfig.Memory, 96 * 1024 ** 2, "memory limit");
+  assert.equal(c.HostConfig.PidsLimit, 32, "process limit");
+  assert.ok(!Object.keys(c.HostConfig.PortBindings ?? {}).length, "publishes nothing");
+  assert.equal((await compose("exec", "-T", "storage", "id", "-u")).stdout.trim(), "1000", "runs as uid 1000");
+  const write = await compose("exec", "-T", "storage", "sh", "-c", "touch /app/x 2>&1; touch /etc/x 2>&1");
+  assert.match(write.stdout, /Read-only file system/, write.stdout);
+  const r = await compose("exec", "-T", "storage", "node", "-e", LISTENERS);
+  const listeners = r.stdout.trim().split("\n").filter((l) => l && !l.startsWith("127."));
+  assert.deepEqual(listeners, ["10.68.0.16:9000"], `listening sockets: ${r.stdout}`);
+});
+
+test("storage is on no network but nordvik", async () => {
+  const c = await storageInspect();
+  assert.deepEqual(Object.keys(c.NetworkSettings.Networks), [nordvikNetwork]);
+  const ips = (await compose("exec", "-T", "storage", "node", "-e", "for (const a of Object.values(require('os').networkInterfaces()).flat()) if (a.family === 'IPv4' && !a.internal) console.log(a.address)")).stdout.trim();
+  assert.equal(ips, "10.68.0.16", "one non-loopback address, the fixed nordvik one");
+  // No route out: no internet, no host, no front or control, no A10 network.
+  for (const url of ["http://1.1.1.1/", "http://10.67.0.10:8080/", "http://10.67.0.20:7681/", "http://10.66.0.20:7000/", "http://10.69.0.20/", "http://198.51.100.80/"]) {
+    const out = await compose("exec", "-T", "storage", "node", "-e", nodeFetch(url));
+    assert.match(out.stdout, /FAILED/, `${url}: ${out.stdout}`);
   }
 });
 

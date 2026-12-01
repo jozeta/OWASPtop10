@@ -744,3 +744,24 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   the portal seed, the shop's seed-passwords.ts, test/stack/helpers.ts) and the mailbox and Henrik lines in tests carry secret-scan:allow, the marker the
 #   pre-commit hook and gitleaks both honour (the shop's init.sql, whose header says so, keeps its rows as they are); the
 #   hook's token patterns match none of these plain words.
+#
+# A05 (Security Misconfiguration):
+# - targets/services/src/variants/public-bucket/{vulnerable,naive}.ts (A05 public-bucket, CWE-732) are vulnerable on
+#   purpose: Vulnerable's bucket policy lets Principal "*" ListBucket and GetObject on the whole bucket; Naive drops the
+#   public listing but still lets anyone read every object, and its ACL grants READ to "AuthenticatedUsers" (any AWS
+#   account at all), so the attacker lists the bucket again with their own account's keys. Both files start with
+#   "VULNERABLE ON PURPOSE: A05 public-bucket"; their flawed lines carry a bare "nosemgrep -- intentional demo
+#   vulnerability" (Semgrep p/default with --disable-nosem reports no rule there). fixed.ts allows GetObject on
+#   products/* only, no listing and no ACL grant.
+# - targets/services/src/storage.ts and storage/ (the S3-compatible stand-in) are ordinary, safe code: read-only
+#   (GET and HEAD; every other method is 405, a request body is refused unread), a 16 KiB request head, SigV4 checked
+#   with timingSafeEqual and a 15-minute clock window, payload hashes limited to UNSIGNED-PAYLOAD and the empty body's,
+#   every bucket config checked at start (anything the evaluator does not understand throws). Its one account
+#   (DEMO-ATTACKER-ACCESS-KEY-NOT-REAL / DEMO-ATTACKER-SECRET-KEY-NOT-REAL, secret-scan:allow) is the attacker's own
+#   fake account, the stand-in's copy of "any AWS account". The seeded SVGs are shapes and text only (a unit test
+#   checks for script, event handlers, href, foreignObject and url()); the people on the shipping labels are fictional.
+#   The ETag is the body's MD5, as S3's is (an identifier, not a security use).
+# - storage is hardened and resettable like the other stand-ins: nordvik only at 10.68.0.16:9000, no published port,
+#   read-only, cap_drop ALL, no-new-privileges, user node, 96m/32 pids, a loopback /healthz; it is in no lesson's
+#   resetWith (it holds no state, R20) and the gateway proxies nothing to it (R3). The containment tests (static and
+#   runtime) cover it. The attacker box reaching it on nordvik is the lesson (the AWS CLI), by design.

@@ -5,7 +5,8 @@
 #    presenter's public listener, the attacker's shell or the resetter;
 #  - `backend`, `imds` and `internet` (A10) are internal too, and none of the presenter, gateway,
 #    resetter or victim is on them; the attacker is never on `backend` or `imds`;
-#  - targets, databases, the victim bot and the mail catcher are read-only, drop all capabilities and are resettable;
+#  - targets, databases, the victim bot, the mail catcher and the stand-ins (storage too) are read-only, drop all
+#    capabilities and are resettable;
 #  - only `resetter` mounts the Docker socket; only `attacker` has NET_RAW / NET_ADMIN.
 # attacker (Kali, ttyd + tmux) binds ttyd (:7681) and the keys service (:7001) to its `front` address
 # only, so nothing on `nordvik` can reach them. Its collector (:8000) binds to its fixed `nordvik`
@@ -121,10 +122,14 @@ services:
       MONGO_DB: club
       MONGO_USER: shop
       MONGO_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
+      # A05 public-bucket: the CDN path (assets/) reads the storage stand-in here (R3).
+      STORAGE_URL: http://10.68.0.16:9000
     depends_on:
       mysql:
         condition: service_healthy
       mongo:
+        condition: service_healthy
+      storage:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
@@ -320,6 +325,32 @@ services:
         ipv4_address: 10.68.0.15
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://10.68.0.15:8025/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  # Nordvik's object storage (A05 public-bucket): an S3-compatible stand-in (targets/services/src/storage.ts,
+  # the stand-ins' image), one bucket per mode, read-only for everyone (no write API, no state, so no
+  # lesson's resetWith restarts it; its label keeps it in Reset everything). On nordvik only, with no port of
+  # its own (R3): the shop's CDN path reads it at its literal address (STORAGE_URL), and the attacker box
+  # with the AWS CLI as storage:9000. It listens on 10.68.0.16:9000 and, for its healthcheck, on loopback.
+  storage:
+    build:
+      context: .
+      dockerfile: targets/services/Dockerfile
+    command: ["node", "targets/services/src/storage.ts"]
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    mem_limit: 96m
+    pids_limit: 32
+    environment:
+      LISTEN: 10.68.0.16:9000
+    networks:
+      nordvik:
+        # Fixed: the shop reads this literal address (STORAGE_URL).
+        ipv4_address: 10.68.0.16
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
 
   # The victim bot: headless Chromium that signs in as a seeded Nordvik user (the admin, Erik) and
@@ -603,7 +634,7 @@ networks:
         - subnet: 10.68.0.0/24
           # Dynamic addresses (databases, gateway) come from the top half only, so they
           # never take a fixed one (presenter .10, shop .11, portal .12, intranet .13, victim .14,
-          # mail .15, attacker .20).
+          # mail .15, storage .16, attacker .20).
           ip_range: 10.68.0.128/25
   control:
     internal: true

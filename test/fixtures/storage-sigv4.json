@@ -1,0 +1,52 @@
+{
+  "_comment": "Requests the AWS CLI 2.38.1 in the attacker image signed with the attacker's fake profile (DEMO-ATTACKER-ACCESS-KEY-NOT-REAL), recorded against a stub at storage:9000 on 2026-12-01. The user-agent header (unsigned) is left out. Used by test/unit/storage-sigv4.test.ts with `now` set to the recorded date.",
+  "recordedAt": "2026-12-01T01:14:26Z",
+  "requests": [
+    {
+      "name": "ls (botocore: the empty body's hash, three signed headers)",
+      "method": "GET",
+      "url": "/nordvik-shop-assets-naive?list-type=2&prefix=&delimiter=%2F&encoding-type=url",
+      "headers": {
+        "host": "storage:9000",
+        "accept-encoding": "identity",
+        "x-amz-date": "20261201T011426Z",
+        "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "authorization": "AWS4-HMAC-SHA256 Credential=DEMO-ATTACKER-ACCESS-KEY-NOT-REAL/20261201/eu-north-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=2d58e9edb13138e843e67c73e939a2ff95398a9808375ddc0d726c09ecb87aac",
+        "amz-sdk-invocation-id": "cf0b61da-8710-4761-a070-52fa899c965b",
+        "amz-sdk-request": "attempt=1"
+      }
+    },
+    {
+      "name": "cp HEAD (CRT: UNSIGNED-PAYLOAD, extra signed headers)",
+      "method": "HEAD",
+      "url": "/nordvik-shop-assets-naive/products/wool-blanket.svg",
+      "headers": {
+        "amz-sdk-invocation-id": "0f6c5c6d-8a0f-4161-bd04-c38d49e0b2b2",
+        "amz-sdk-request": "attempt=1",
+        "host": "storage:9000",
+        "content-length": "0",
+        "x-amz-checksum-mode": "enabled",
+        "x-amz-date": "20261201T011426Z",
+        "x-amz-content-sha256": "UNSIGNED-PAYLOAD",
+        "authorization": "AWS4-HMAC-SHA256 Credential=DEMO-ATTACKER-ACCESS-KEY-NOT-REAL/20261201/eu-north-1/s3/aws4_request, SignedHeaders=amz-sdk-invocation-id;amz-sdk-request;content-length;host;x-amz-checksum-mode;x-amz-content-sha256;x-amz-date, Signature=356dcfd7529d6d61a63551586ba333cfb3a0fa726de1cd6180ce034c6676eec9"
+      }
+    },
+    {
+      "name": "cp GET (CRT: Range and If-Match signed too)",
+      "method": "GET",
+      "url": "/nordvik-shop-assets-naive/products/wool-blanket.svg",
+      "headers": {
+        "amz-sdk-invocation-id": "0f6c5c6d-8a0f-4161-bd04-c38d49e0b2b2",
+        "amz-sdk-request": "attempt=1",
+        "host": "storage:9000",
+        "content-length": "0",
+        "range": "bytes=0-66",
+        "x-amz-checksum-mode": "enabled",
+        "if-match": "\"abc\"",
+        "x-amz-date": "20261201T011426Z",
+        "x-amz-content-sha256": "UNSIGNED-PAYLOAD",
+        "authorization": "AWS4-HMAC-SHA256 Credential=DEMO-ATTACKER-ACCESS-KEY-NOT-REAL/20261201/eu-north-1/s3/aws4_request, SignedHeaders=amz-sdk-invocation-id;amz-sdk-request;content-length;host;if-match;range;x-amz-checksum-mode;x-amz-content-sha256;x-amz-date, Signature=8cb50ee1a99c753bc075f8f826ecac1a707fcd45b71ab0288f868f9358b3af43"
+      }
+    }
+  ]
+}

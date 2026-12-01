@@ -1,5 +1,5 @@
-# Build context: the repository root (see docker-compose.yml). One image for the A10 stand-in
-# services (ops, metadata, partner); each compose service picks its entry file with `command`.
+# Build context: the repository root (see docker-compose.yml). One image for the stand-in
+# services (A10: ops, metadata, partner; A05: storage); each compose service picks its entry file with `command`.
 FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./

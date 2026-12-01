@@ -33,18 +33,40 @@ print(json.dumps([keys.parse_body(b) for b in [
   assert.deepEqual(out, [["clear", null, false], null, null, null, null, null, null, null, null]);
 });
 
-test("an idle pane is cleared: the prompt line, the screen, then the history", { skip }, () => {
-  const out = py(`
+// The history size tmux reports after each poll, in order; the fake records each read as ["size"].
+function clearCalls(sizes: (number | null)[]): { result: string; calls: unknown[][] } {
+  return py(`
 calls = []
-r = keys.clear_pane(lambda: "bash", lambda: "bash", lambda *a: calls.append(list(a)), lambda s: calls.append(["sleep", s]))
+sizes = ${JSON.stringify(sizes).replace(/null/g, "None")}
+def size():
+    calls.append(["size"])
+    return sizes.pop(0) if sizes else 7
+r = keys.clear_pane(lambda: "bash", lambda: "bash", lambda *a: calls.append(list(a)), lambda s: calls.append(["sleep", s]), size)
 print(json.dumps({"result": r, "calls": calls}))`) as { result: string; calls: unknown[][] };
+}
+const CLEAR_START = [
+  ["send-keys", "-t", "=attack:", "C-e", "C-u"],
+  ["send-keys", "-t", "=attack:", "C-l"],
+  ["clear-history", "-t", "=attack:"],
+];
+const poll = [
+  ["sleep", 0.1],
+  ["size"],
+];
+
+test("an idle pane is cleared: the prompt line, the screen, the history, then the history again once it is stable", { skip }, () => {
+  // The shell redraws on C-l (tmux scrolls the cleared screen into the history): 0, then 3, then 3 again.
+  const out = clearCalls([0, 3, 3]);
   assert.equal(out.result, "cleared");
-  assert.deepEqual(out.calls, [
-    ["send-keys", "-t", "=attack:", "C-e", "C-u"],
-    ["send-keys", "-t", "=attack:", "C-l"],
-    ["sleep", 0.3],
-    ["clear-history", "-t", "=attack:"],
-  ]);
+  assert.deepEqual(out.calls, [...CLEAR_START, ...poll, ...poll, ...poll, ["clear-history", "-t", "=attack:"]]);
+});
+
+test("the history counts as stable only after the minimum wait, and the wait is bounded at about 1 s", { skip }, () => {
+  // Stable at once (the shell hasn't drawn yet): it still waits two polls.
+  assert.deepEqual(clearCalls([0, 0]).calls, [...CLEAR_START, ...poll, ...poll, ["clear-history", "-t", "=attack:"]]);
+  // Never stable (or unreadable): at most ten polls, then the second clear-history all the same.
+  const never = clearCalls([1, 2, 3, 4, 5, 6, null, 8, 9, 10, 11, 12]);
+  assert.deepEqual(never.calls, [...CLEAR_START, ...Array.from({ length: 10 }, () => poll).flat(), ["clear-history", "-t", "=attack:"]]);
 });
 
 test("a pane with another program in front is left alone (still running)", { skip }, () => {

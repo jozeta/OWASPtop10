@@ -115,6 +115,13 @@ let stepAbort: AbortController | null = null;
 let terminalStale = false;
 /** That clear: a terminal step types only once it has answered. */
 let terminalCleared: Promise<void> = Promise.resolve();
+/** Ends that clear (its retries too) when the stage closes or opens again: it belongs to one session. */
+let clearAbort: AbortController | null = null;
+
+function abortClear(): void {
+  clearAbort?.abort();
+  clearAbort = null;
+}
 /** The Demo's payload step (the deck's data-copy-figure): typed entirely at the human pace. */
 let copyFigureIndex = -1;
 const NOT_LOADED = "Not done: the page in the Victim pane didn't load.";
@@ -527,7 +534,9 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
 function clearStaleTerminal(i: number): void {
   if (!terminalStale || steps[i]?.where !== "attacker-terminal") return;
   terminalStale = false;
-  terminalCleared = clearTerminal();
+  abortClear();
+  clearAbort = new AbortController();
+  terminalCleared = clearTerminal({ signal: clearAbort.signal });
 }
 
 /** Runs step i; false when the session ended meanwhile (nothing is recorded then). */
@@ -648,8 +657,8 @@ function onReset(e: Event): void {
     clearStills();
     state = cleared(state);
     // Steps run again from here (a replay, or Next): the next terminal step starts on a clean terminal, so
-    // the output of the run before the Reset doesn't show twice.
-    terminalStale = true;
+    // the output of the run before the Reset doesn't show twice. Not under a running step: its output is new.
+    if (!busy(state)) terminalStale = true;
     if (asked && !busy(state)) void replay();
     else {
       show();
@@ -705,6 +714,7 @@ function open(): void {
   // A fresh presentation starts with a clean terminal: the shared pane may hold another lesson's output.
   // Cleared by the first terminal step only, so a stage without one never wipes the shared pane.
   terminalStale = true;
+  abortClear();
   terminalCleared = Promise.resolve();
   turn += 1;
   document.documentElement.removeAttribute(TRANSITION);
@@ -731,6 +741,7 @@ export function closeGuide(): void {
   stepAbort = null;
   stopFill();
   stopTerminalTyping();
+  abortClear();
   clearStills();
   for (const fig of figures) returnHome(fig);
   for (const home of homes.values()) home.remove();

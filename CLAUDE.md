@@ -206,7 +206,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   pointer (`refused` in `perform`). **A fresh presentation starts with a clean terminal**: after `open()` and after any
   Reset (replay or not) the first terminal step POSTs `{ clear: true }` before it types (`clearTerminal` in
   `client/terminal-clear.ts`, `terminalStale` in `guide.ts`), so a stage with no terminal step never touches the shared
-  pane; a 409 busy stops any typing and retries once, a 409 "still running" leaves the terminal as it is. Stops are `keepalive`. `test/browser/guided.spec.ts`.
+  pane; a 409 busy is retried (`CLEAR_BACKOFF_MS`, about 3 s) and never stopped (it may be another tab's live run), a
+  409 "still running" leaves the terminal as it is, and the clear is aborted with its session (`clearAbort`). A Reset
+  under a running step marks nothing. Stops are `keepalive`, so a closing page's own run ends with it. `test/browser/guided.spec.ts`.
   `nordvik:fill` is the one message that changes a target page: `frame.js` (byte-identical in
   `targets/shop/src/public/`, `targets/portal/src/public/`, `targets/intranet/www/static/`,
   `mail/src/public/` and `attacker/pages/`; `test/unit/attacker-pages.test.ts` checks the five copies) accepts it only from the
@@ -592,7 +594,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   before its Enter (Esc on the stage), a second send or type while one runs is a 409 `busy`, and `keys.py` bounds
   a run on its own (one line, 4096 characters, about 10.4 s, a 15 s client deadline, text never logged). The
   stage never types a command that is not in the lesson. `{ "clear": true }` (exactly that body) empties the shared
-  pane's prompt line, screen and history under keys.py's `RUN_LOCK` (`clear_pane`), only while the login shell is in
+  pane's prompt line, screen and history under keys.py's `RUN_LOCK` (`clear_pane`: `clear-history` at once and again
+  once `#{history_size}` is stable, at most about 1 s), only while the login shell is in
   front: else 409 "still running" (or `busy`; 502 when tmux can't say) and nothing changes, so a running command is
   never interrupted. A named stop that meets a holder without a run id (a clear, a plain Send) is kept for its run.
   **Back shows the step as it was** (`client/stills.ts`): at each step's end the stage keeps a still of its view,

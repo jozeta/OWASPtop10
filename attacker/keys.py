@@ -360,13 +360,29 @@ def capture_screen():
     return bound_screen(r.stdout)
 
 
-def clear_pane(foreground, shell, tmux_call, sleep):
+HISTORY_POLL_S = 0.1  # a clear's look at the history size while the shell redraws
+HISTORY_MIN_POLLS = 2  # stable only after this many looks: before the shell has drawn, the size is stable too
+HISTORY_MAX_POLLS = 10  # about 1 s at most
+
+
+def history_size():
+    """The pane's history size (tmux's #{history_size}), or None when tmux can't say."""
+    try:
+        r = subprocess.run(["tmux", "display-message", "-p", "-t", TARGET, "#{history_size}"], capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    value = r.stdout.decode("ascii", errors="replace").strip()
+    return int(value) if r.returncode == 0 and value.isdigit() else None
+
+
+def clear_pane(foreground, shell, tmux_call, sleep, size=history_size):
     """A fresh presentation's clean terminal: "cleared", "still-running" (nothing done) when another
     program than the login shell is in front, so a running command is never interrupted, or "tmux-failed"
     (nothing done) when tmux can't name either.
 
-    The prompt line is emptied (C-e C-u), the shell redraws its prompt on a clean screen (C-l), and once
-    it has (SETTLE_S) the history goes too, with what the clear scrolled into it.
+    The prompt line is emptied (C-e C-u), the shell redraws its prompt on a clean screen (C-l), and the
+    history goes twice: at once, and again once its size has stopped changing (tmux scrolls the cleared
+    screen into it when the shell redraws), after HISTORY_MIN_POLLS and at most HISTORY_MAX_POLLS looks.
     """
     in_front, login = foreground(), shell()
     if in_front is None or login is None:
@@ -375,7 +391,14 @@ def clear_pane(foreground, shell, tmux_call, sleep):
         return "still-running"
     tmux_call("send-keys", "-t", TARGET, "C-e", "C-u")
     tmux_call("send-keys", "-t", TARGET, "C-l")
-    sleep(SETTLE_S)
+    tmux_call("clear-history", "-t", TARGET)
+    last = None
+    for polls in range(1, HISTORY_MAX_POLLS + 1):
+        sleep(HISTORY_POLL_S)
+        now = size()
+        if now is not None and now == last and polls >= HISTORY_MIN_POLLS:
+            break
+        last = now
     tmux_call("clear-history", "-t", TARGET)
     return "cleared"
 

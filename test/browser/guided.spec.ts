@@ -306,11 +306,14 @@ function terminalPosts(page: Page): string[] {
 }
 
 /** Answers type requests with 204 without typing (the clear and the stop reach keys.py, unless `clear` answers them). */
-async function routeTyping(page: Page, clear?: (n: number) => { status: number; body: string } | null): Promise<void> {
+async function routeTyping(page: Page, clear?: (n: number) => { status: number; body: string } | null, typed: () => Promise<void> = async () => {}): Promise<void> {
   let clears = 0;
   await page.route("**/api/terminal/send", async (r) => {
     const body = JSON.parse(r.request().postData() ?? "{}") as Record<string, unknown>;
-    if (body["type"] === true) return r.fulfill({ status: 204, body: "" });
+    if (body["type"] === true) {
+      await typed();
+      return r.fulfill({ status: 204, body: "" });
+    }
     if (body["clear"] === true && clear) {
       clears += 1;
       const answer = clear(clears);
@@ -358,13 +361,61 @@ test("stage: another lesson's first terminal step starts on a terminal free of t
   await clearLine();
 });
 
-test("stage: a clear that meets a run this page doesn't know (409 busy) stops it and clears once more before typing", async ({ page }) => {
+const BUSY = { status: 409, body: JSON.stringify({ error: "the terminal is busy typing" }) };
+
+test("stage: a clear that meets a run in progress (409 busy) waits and tries again, never stopping that run, then types", async ({ page }) => {
   const posts = terminalPosts(page);
-  await routeTyping(page, (n) => (n === 1 ? { status: 409, body: JSON.stringify({ error: "the terminal is busy typing" }) } : { status: 204, body: "" }));
+  await routeTyping(page, (n) => (n <= 2 ? BUSY : { status: 204, body: "" }));
   await openStage(page, "/v/sqli-sqlmap?step=2");
   await step(page);
   await expect(stateOf(page)).toHaveText("Done");
-  expect(posts).toEqual(["clear", "stop", "clear", "type"]);
+  expect(posts, "no stop: the run may be another tab's").toEqual(["clear", "clear", "clear", "type"]);
+});
+
+test("stage: a clear that stays busy gives up after about 3 s and the step goes on; closing the stage ends its retries", async ({ page }) => {
+  const posts = terminalPosts(page);
+  await routeTyping(page, () => BUSY);
+  await openStage(page, "/v/sqli-sqlmap?step=2");
+  const started = Date.now();
+  await step(page);
+  expect(posts).toEqual(["clear", "clear", "clear", "clear", "clear", "type"]);
+  expect(Date.now() - started, "about the 3.25 s backoff").toBeGreaterThan(3000);
+  // Again, but the stage closes while the clear waits to try again: nothing more is sent.
+  await page.reload();
+  posts.length = 0;
+  await page.getByRole("button", { name: "Guided presentation" }).click();
+  await expect(page.locator("#guide")).toBeVisible();
+  await next(page).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#guide")).toBeHidden();
+  await page.waitForTimeout(3500);
+  expect(posts, "no clear after the stage closed, and no type").toEqual(["clear"]);
+});
+
+test("stage: a Reset while a terminal step runs doesn't mark the terminal for a clear: that step's output is new", async ({ page }) => {
+  const posts = terminalPosts(page);
+  let release: () => void = () => {};
+  let typedOnce = false;
+  await routeTyping(
+    page,
+    () => ({ status: 204, body: "" }),
+    () => {
+      if (typedOnce) return Promise.resolve();
+      typedOnce = true;
+      return new Promise<void>((resolve) => (release = resolve));
+    },
+  );
+  await openStage(page, "/v/sqli-sqlmap?step=2");
+  await next(page).click();
+  await expect.poll(() => posts).toEqual(["clear", "type"]);
+  // The step is still running (its type request is held): a Reset lands now.
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent("presenter:reset", { detail: { state: "done" } })));
+  release();
+  await expect(next(page)).not.toHaveAttribute("aria-disabled", "true");
+  await expect(stateOf(page)).toHaveText("Done");
+  await step(page);
+  expect(posts, "the next terminal step types without a clear").toEqual(["clear", "type", "type"]);
 });
 
 test("stage: a clear refused because a command still runs leaves the terminal and the step goes on", async ({ page }) => {

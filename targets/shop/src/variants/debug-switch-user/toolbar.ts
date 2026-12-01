@@ -14,8 +14,11 @@ import type { ShopDeps } from "../index.ts";
 export type DebugPolicy = {
   /** The strip under every page and the profiler at `_debug/`. */
   toolbar: boolean;
-  /** May this signed-in user switch to another one? */
-  canSwitch: (actor: { username: string; role: string }) => boolean;
+  /**
+   * May this signed-in user switch to another one? `false`: the feature is off, and any `_switch_user` (`_exit`
+   * included) answers the shop's 404, whoever asks, without touching the session.
+   */
+  canSwitch: false | ((actor: { username: string; role: string }) => boolean);
 };
 
 export const SWITCH_PARAM = "_switch_user";
@@ -44,6 +47,9 @@ export function debugToolbar(deps: ShopDeps, policy: DebugPolicy): Pick<Storefro
     const notice = (req: Request, res: Response, status: number, title: string, message: string) =>
       res.status(status).type("html").setHeader("cache-control", "no-store").send(noticePage(navOf(req), title, message));
 
+    /** The shop's answer to an address it does not have. */
+    const notFound = (req: Request, res: Response) => notice(req, res, 404, "Not found", "We could not find that page.");
+
     /** A new session as `user`, on the mode's path; the old one ends. */
     const become = (req: Request, res: Response, user: SessionUser) => {
       ctx.sessions.destroy(tokenOf(req));
@@ -53,11 +59,18 @@ export function debugToolbar(deps: ShopDeps, policy: DebugPolicy): Pick<Storefro
 
     async function switchUser(req: Request, res: Response): Promise<void> {
       const actor = ctx.sessions.get(tokenOf(req));
+      const wanted = req.query[SWITCH_PARAM];
+      const name = typeof wanted === "string" ? wanted.slice(0, NAME_MAX) : "";
+      const canSwitch = policy.canSwitch;
+      if (canSwitch === false) {
+        trace(`switch user: ${actor?.username ?? "anonymous"} → ${name} refused (switching is off)`);
+        notFound(req, res);
+        return;
+      }
       if (!actor) {
         res.redirect(303, `${base}/login`);
         return;
       }
-      const wanted = req.query[SWITCH_PARAM];
       if (wanted === SWITCH_EXIT) {
         const from = actor.switchedFrom;
         if (!from) {
@@ -68,8 +81,7 @@ export function debugToolbar(deps: ShopDeps, policy: DebugPolicy): Pick<Storefro
         become(req, res, from);
         return;
       }
-      const name = typeof wanted === "string" ? wanted.slice(0, NAME_MAX) : "";
-      if (!policy.canSwitch(actor)) {
+      if (!canSwitch(actor)) {
         trace(`switch user: ${actor.username} → ${name} refused (admins only)`);
         notice(req, res, 403, "Access denied", "You may not switch to another user.");
         return;
@@ -99,7 +111,7 @@ export function debugToolbar(deps: ShopDeps, policy: DebugPolicy): Pick<Storefro
     });
     router.get("/_debug/", async (req, res) => {
       if (!policy.toolbar) {
-        notice(req, res, 404, "Not found", "We could not find that page.");
+        notFound(req, res);
         return;
       }
       const [[server]] = (await deps.db.query(VERSION_SQL)) as unknown as [Array<{ version: string }>];

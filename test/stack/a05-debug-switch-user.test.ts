@@ -1,7 +1,7 @@
 // A05 debug-switch-user: the shop's developer toolbar left on in production. Vulnerable has the strip on every page,
 // the profiler at `_debug/` (its Security panel names switch user) and the switch-user listener for any signed-in
 // user, so Anna's `account?_switch_user=admin` lands in the back office. Naive turns the toolbar off, but the
-// listener is not part of it. Fixed lets only admins switch.
+// listener is not part of it. Fixed has no switching at all: the parameter is the shop's 404.
 import { afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { a05Base, closeTraceCursors, demoFences, getPage, postForm, restoreShopUsers, traceCursor } from "./helpers.ts";
@@ -94,24 +94,24 @@ test("naive: no strip, _debug/ is 404, the switch still lands on admin", async (
   assert.match((await getPage(`${base("naive")}admin`, admin)).text, WELCOME_ADMIN);
 });
 
-test("fixed: the switch is 403 You may not switch to another user.; admin switches to erik.lund and _exit returns", async () => {
+test("fixed: switching is off: the switch and _exit are the 404 Not found for Anna and for the admin, and both sessions are unchanged", async () => {
   const anna = await signIn("fixed", "anna.berg");
+  const admin = await signIn("fixed", "admin");
   assert.doesNotMatch((await getPage(`${base("fixed")}account`, anna)).text, /dev-toolbar/);
-  assert.equal((await getPage(`${base("fixed")}_debug/`, anna)).status, 404);
-  const refused = await getPage(`${base("fixed")}account?_switch_user=admin`, anna);
-  assert.equal(refused.status, 403);
-  assert.match(refused.text, /<h1>Access denied<\/h1><p class="muted">You may not switch to another user\.<\/p>/);
-  assert.deepEqual(refused.setCookies, []);
+  const notFound = async (path: string, cookie: string | undefined, what: string) => {
+    const r = await getPage(`${base("fixed")}${path}`, cookie);
+    assert.equal(r.status, 404, what);
+    assert.match(r.text, /<h1>Not found<\/h1><p class="muted">We could not find that page\.<\/p>/, what);
+    assert.deepEqual(r.setCookies, [], `${what}: no new session`);
+  };
+  await notFound("_debug/", anna, "the profiler");
+  await notFound("account?_switch_user=admin", anna, "Anna to admin");
+  await notFound("account?_switch_user=admin", undefined, "no session");
+  await notFound("admin?_switch_user=erik.lund", admin, "admin to erik.lund");
+  await notFound("admin?_switch_user=_exit", admin, "admin _exit");
   assert.match((await getPage(`${base("fixed")}account`, anna)).text, /<h1>Welcome back, anna\.berg<\/h1>/, "Anna is still Anna");
   assert.equal((await getPage(`${base("fixed")}admin`, anna)).location, `/v/${ID}/fixed/account`, "and not an admin");
-
-  // The legitimate use: the shop's admin sees what Erik sees, then goes back.
-  const admin = await signIn("fixed", "admin");
-  const erik = await switchTo("fixed", admin, "erik.lund", "account", "admin");
-  assert.match((await getPage(`${base("fixed")}account`, erik)).text, /<h1>Welcome back, erik\.lund<\/h1>/);
-  assert.equal((await getPage(`${base("fixed")}account?_switch_user=admin`, erik)).status, 403, "a switched customer may not switch on");
-  const back = await switchTo("fixed", erik, "_exit", "admin");
-  assert.match((await getPage(`${base("fixed")}admin`, back)).text, WELCOME_ADMIN);
+  assert.match((await getPage(`${base("fixed")}admin`, admin)).text, WELCOME_ADMIN, "the admin is still the admin");
 });
 
 test("a switched session is not signed in under another mode's base", async () => {
@@ -137,5 +137,5 @@ test("the trace shows the allowed and the refused switch", async () => {
   const later = await traceCursor(ID, "shop", "fixed");
   await getPage(`${base("fixed")}account?_switch_user=admin`, fixed);
   const refused = await later.next((e) => e["mode"] === "fixed" && e["kind"] === "session");
-  assert.equal(refused["detail"], "switch user: anna.berg → admin refused (admins only)");
+  assert.equal(refused["detail"], "switch user: anna.berg → admin refused (switching is off)");
 });

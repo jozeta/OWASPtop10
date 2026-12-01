@@ -84,10 +84,9 @@ test("the mode policies are the brief's", () => {
   assert.equal(fixedPolicy.toolbar, false);
   const anna = { username: "anna.berg", role: "customer" };
   const admin = { username: "admin", role: "admin" };
-  assert.equal(vulnerablePolicy.canSwitch(anna), true);
-  assert.equal(naivePolicy.canSwitch(anna), true);
-  assert.equal(fixedPolicy.canSwitch(anna), false);
-  assert.equal(fixedPolicy.canSwitch(admin), true);
+  assert.ok(vulnerablePolicy.canSwitch !== false && vulnerablePolicy.canSwitch(anna) && vulnerablePolicy.canSwitch(admin));
+  assert.ok(naivePolicy.canSwitch !== false && naivePolicy.canSwitch(anna));
+  assert.equal(fixedPolicy.canSwitch, false, "no switching at all in production");
   assert.deepEqual(Object.keys(VARIANTS[ID]!).sort(), ["fixed", "naive", "vulnerable"]);
 });
 
@@ -129,14 +128,14 @@ test("vulnerable: every page has the strip; the profiler has the four panels; An
   }
 });
 
-test("every mode: without a session, ?_switch_user redirects to login; an unknown user is 404 No such user.", async () => {
-  for (const mode of ["vulnerable", "naive", "fixed"] as const) {
+test("vulnerable and naive: without a session, ?_switch_user redirects to login; an unknown user is 404 No such user.", async () => {
+  for (const mode of ["vulnerable", "naive"] as const) {
     const s = await serve(mode);
     try {
       const r = await get(`${s.base}/account?_switch_user=admin`);
       assert.equal(r.status, 303, mode);
       assert.equal(r.location, `/v/${ID}/${mode}/login`, mode);
-      const who = await signIn(s.base, mode === "fixed" ? "admin" : "anna.berg");
+      const who = await signIn(s.base, "anna.berg");
       for (const bad of ["nobody", "<b>x</b>", "x".repeat(200)]) {
         const nf = await get(`${s.base}/account?_switch_user=${encodeURIComponent(bad)}`, who);
         assert.equal(nf.status, 404, `${mode} ${bad}`);
@@ -170,31 +169,35 @@ test("naive: no strip, _debug/ is 404, the switch still lands on admin", async (
   }
 });
 
-test("fixed: Anna is refused with 403; admin switches to erik.lund and _exit returns", async () => {
+test("fixed: switching is off; every _switch_user, _exit included, is the 404 Not found, for anyone, and the session is unchanged", async () => {
   const s = await serve("fixed");
   try {
     const anna = await signIn(s.base, "anna.berg");
-    const refused = await get(`${s.base}/account?_switch_user=admin`, anna);
-    assert.equal(refused.status, 403);
-    assert.match(refused.text, /You may not switch to another user\./);
-    assert.equal(refused.setCookie, "");
-    assert.match((await get(`${s.base}/account`, anna)).text, /Welcome back, anna\.berg/, "Anna stays herself");
-    assert.equal((await get(`${s.base}/_debug/`, anna)).status, 404);
-
     const admin = await signIn(s.base, "admin");
-    const sw = await get(`${s.base}/admin?_switch_user=erik.lund`, admin);
-    assert.equal(sw.status, 303);
-    assert.equal(sw.location, `/v/${ID}/fixed/account`);
-    assert.match((await get(`${s.base}/account`, sw.cookie)).text, /Welcome back, erik\.lund/);
-    // Erik's switched session may not switch on; it may only go back.
-    assert.equal((await get(`${s.base}/account?_switch_user=admin`, sw.cookie)).status, 403);
-    const exit = await get(`${s.base}/account?_switch_user=_exit`, sw.cookie);
-    assert.equal(exit.status, 303);
-    assert.equal(exit.location, `/v/${ID}/fixed/admin`);
-    assert.match((await get(`${s.base}/admin`, exit.cookie)).text, /<span class="greeting">Welcome back, admin<\/span>/);
+    const notFound = async (path: string, cookie: string, what: string) => {
+      const r = await get(`${s.base}${path}`, cookie);
+      assert.equal(r.status, 404, what);
+      assert.match(r.text, /<h1>Not found<\/h1><p class="muted">We could not find that page\.<\/p>/, what);
+      assert.equal(r.setCookie, "", `${what}: no new session`);
+    };
+    await notFound("/account?_switch_user=admin", anna, "Anna to admin");
+    await notFound("/account?_switch_user=admin", "", "no session");
+    await notFound("/admin?_switch_user=erik.lund", admin, "admin to erik.lund");
+    await notFound("/admin?_switch_user=_exit", admin, "admin _exit");
+    await notFound("/account?_switch_user=_exit", anna, "Anna _exit");
+    // The unknown-route 404 is the same page.
+    await notFound("/_debug/", anna, "the profiler");
+    assert.match((await get(`${s.base}/account`, anna)).text, /Welcome back, anna\.berg/, "Anna stays herself");
+    assert.match((await get(`${s.base}/admin`, admin)).text, /<span class="greeting">Welcome back, admin<\/span>/, "admin stays admin");
     assert.deepEqual(
       s.events.map((e) => e.detail),
-      ["switch user: anna.berg → admin refused (admins only)", "switch user: admin → erik.lund (allowed: admin)", "switch user: erik.lund → admin refused (admins only)", "switch user: erik.lund → admin (exit)"],
+      [
+        "switch user: anna.berg → admin refused (switching is off)",
+        "switch user: anonymous → admin refused (switching is off)",
+        "switch user: admin → erik.lund refused (switching is off)",
+        "switch user: admin → _exit refused (switching is off)",
+        "switch user: anna.berg → _exit refused (switching is off)",
+      ],
     );
     assert.ok(s.events.every((e) => e.kind === "session" && e.variant === ID && e.mode === "fixed"));
   } finally {

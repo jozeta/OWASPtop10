@@ -27,9 +27,9 @@ guide-5-why: The naive fix switched the toolbar off. Sign in again in this mode:
 guide-6-why: The same password. Each mode has its own sessions. No strip along the bottom this time.
 guide-7-why: The profiler's address: "Not found". The toolbar and its profiler are gone.
 guide-8-why: The same switch. The listener is a separate feature, and nobody switched it off: the back office again, "Welcome back, admin".
-guide-9-why: Fixed lets only admins switch. Sign in once more:
+guide-9-why: Fixed has no debug tools in production, switch user included. Sign in once more:
 guide-10-why: And the password.
-guide-11-why: The same switch: "You may not switch to another user." Anna stays Anna. An admin can still switch, to see what a customer sees.
+guide-11-why: The same switch: "Not found", as for any address the shop does not have. Anna stays Anna, and an admin gets the same answer.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Attack_Surface_Analysis_Cheat_Sheet.html
 source: shop/src/variants/debug-switch-user
 ---
@@ -120,9 +120,9 @@ The same switch:
 account?_switch_user=admin
 ```
 
-**You may not switch to another user.** Anna is still signed in as herself, and the trace shows `switch user:
-anna.berg → admin refused (admins only)`. The shop's admin can still switch to a customer to see what they see,
-and `?_switch_user=_exit` takes them back.
+**Not found**, the same page as any address the shop does not have. Anna is still signed in as herself, and the
+trace shows `switch user: anna.berg → admin refused (switching is off)`. The admin gets the same answer: in
+production nobody switches users, so no link or page can change who is signed in.
 
 ## Why
 
@@ -137,7 +137,7 @@ canSwitch: () => true,
   page, and the profiler hands them the queries, the users and the security settings: a map of the app.
 - `canSwitch: () => true` is the role check left at its default. Switching only asks for a session, and any
   customer can make one, so any customer can become any user, the admin included.
-- The switch keeps no trail an admin would see: the session simply becomes the admin's.
+- The switch leaves no audit log the shop's staff see: the session simply becomes the admin's.
 
 The naive fix switched the toolbar off and left the listener:
 
@@ -153,18 +153,20 @@ canSwitch: () => true,
 
 ## Fix
 
-`fixed.ts` keeps the toolbar off and lets only admins switch:
+`fixed.ts` keeps the toolbar off and switches switch user off too:
 
 ```ts
 toolbar: false,
-canSwitch: (actor) => actor.role === "admin",
+canSwitch: false,
 ```
 
 - **Debug tools off in production.** Toolbars, profilers and debug consoles belong in development
   dependencies and development configuration, and the production build should not contain them at all. Check
   the deployment, not only the code.
-- **Switch user is an admin feature.** If support needs to see what a customer sees, only a role made for it
-  may switch (Symfony's `ROLE_ALLOWED_TO_SWITCH`), and every switch is logged with who did it.
+- **No switch user in production.** The parameter means nothing, for customers and admins alike. A switch
+  started by a GET can also be started by any page the admin visits (a link or an image is enough), so even an
+  admin-only switch is a risk. If support must see what a customer sees, build it as a separate, logged support
+  feature: a POST with a CSRF token, a reason, and an audit log the staff can read.
 - **Know what the framework turns on.** Every feature a framework enables by default is attack surface: list
   them, and switch off what production does not use.
 
@@ -175,7 +177,8 @@ The diff below is the real change between the vulnerable and the fixed code:
 - A developer toolbar in production hands out the app's queries, users and settings, and its features with
   them.
 - Switching the toolbar off is not enough when a debug feature, such as switch user, listens on its own.
-- Impersonation is for admins only, behind an explicit role, and every switch is logged.
+- No impersonation in production; a support view is its own feature, behind a POST, a CSRF token and an audit
+  log.
 - Keep debug tools out of the production build; review what the framework enables by default.
 - Weakness: [CWE-489: Active Debug Code](https://cwe.mitre.org/data/definitions/489.html).
 - Further reading: the [OWASP Attack Surface Analysis Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Attack_Surface_Analysis_Cheat_Sheet.html).

@@ -36,7 +36,7 @@ const VE_GENERIC_JSON = /\{"error":"Something went wrong","reference":"[0-9a-f]{
 
 // debug-switch-user: the Victim pane is the attacker's own browser, signed in as Anna. Vulnerable's pages carry the
 // developer toolbar's strip, the profiler names switch user, and Anna's switch lands in the back office; Naive's
-// profiler is gone but the switch still lands; Fixed refuses the switch.
+// profiler is gone but the switch still lands; Fixed has no switching (the shop's 404).
 const SWITCH = "A05/debug-features/switch-user.md";
 const [SU_USER, SU_SECRET] = await demoFences(SWITCH, "victim");
 const [SU_DEBUG, SU_SWITCH] = await demoFences(SWITCH, "victim-link");
@@ -127,10 +127,10 @@ const CASES: TerminalCase[] = [
     variant: "debug-switch-user",
     target: "shop",
     mode: "fixed",
-    steps: [SU_SIGN_IN(false), { goto: SU_SWITCH!, shows: { selector: "main", text: /You may not switch to another user\./ } }],
-    landing: { selector: "main", text: /Access denied[\s\S]*You may not switch to another user\./ },
+    steps: [SU_SIGN_IN(false), { goto: SU_SWITCH!, shows: { selector: "main", text: /Not found[\s\S]*We could not find that page\./ } }],
+    landing: { selector: "main", text: /Not found[\s\S]*We could not find that page\./ },
     absent: [".dev-toolbar", ".greeting"],
-    trace: [/switch user: anna\.berg → admin refused \(admins only\)/],
+    trace: [/switch user: anna\.berg → admin refused \(switching is off\)/],
   },
 ];
 

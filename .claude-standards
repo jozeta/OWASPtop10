@@ -778,7 +778,9 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   user: on") and lets any signed-in user switch to any other (`canSwitch: () => true`), so a customer's
 #   `?_switch_user=admin` opens the back office; Naive turns the toolbar off but keeps the listener. Both files start
 #   with "VULNERABLE ON PURPOSE: A05 debug-switch-user"; the flawed lines carry a bare "nosemgrep -- intentional demo
-#   vulnerability" (Semgrep p/default with --disable-nosem reports no rule there). fixed.ts lets only admins switch.
+#   vulnerability" (Semgrep p/default with --disable-nosem reports no rule there). fixed.ts has no switching at all
+#   (`canSwitch: false`: any `_switch_user`, `_exit` included, is the shop's 404 for anyone, session untouched, so no
+#   state-changing GET remains).
 #   toolbar.ts (the strip, the profiler and the listener: GET only, a session first, one bound lookup by name capped at
 #   64 characters, a new session on the mode's path that remembers `switchedFrom` for `_exit`, the old one destroyed,
 #   every value escaped) is safe code. The storefront's `extend` and `afterMain` options exist for it.

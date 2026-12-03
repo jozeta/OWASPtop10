@@ -888,3 +888,88 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 # - Semgrep: the whole repo with p/default at ERROR is 0 findings; with --disable-nosem on the A05 folders the only
 #   reports are the two detected-bcrypt-hash lines above (default-credentials naive.php and fixed.php), suppressed with
 #   the rule id; every other A05 flaw marker is the bare form because no rule matches.
+#
+# A06 (Vulnerable and Outdated Components): in every A06 lesson Nordvik's own code is ordinary, safe code in all three
+# modes; the flaw is the version of a component, and each mode file names the component and its version, so the Fix
+# diff is the version change.
+# - targets/portal/src/variants/lodash-pollution/{vulnerable,naive}.package.json (A06 lodash-pollution, CWE-1321) are
+#   vulnerable on purpose: lodash 4.17.4 (merge copies a __proto__ key onto Object.prototype) and 4.17.10 (__proto__
+#   closed, constructor.prototype still merged). JSON has no comments, so the marker is npm's "//" key, the manifest's
+#   first key: "//": "VULNERABLE ON PURPOSE: A06 lodash-pollution: …" (npm ignores it; diff.ts treats the "//" line as
+#   a comment, so the Fix diff opens on the "lodash" line). Semgrep reads no rule for package manifests, so there is no
+#   nosemgrep. fixed.package.json (4.17.21) has no marker. settings.ts (merge(stored, imported), the sparse isAdmin
+#   flag), child.ts, host.ts and notices.ts are safe code in every mode. The children run one per mode on
+#   127.0.0.1:3201-3203 under node --permission with --allow-fs-read=/app and --allow-fs-read=/opt/lodash/<mode> only
+#   (no child processes, no workers, no writes; the child exits at start if any of those is granted) and a narrowed
+#   environment (DB_*, TRACE_ENDPOINT, PRESENTER_ORIGIN, PORTAL_ORIGIN, MAIL_URL, NODE_ENV, LODASH_MODE), so a polluted
+#   prototype stays in its mode's process. Node's permission model does not restrict the network: see SECURITY.md.
+#   Stored settings are capped at 4 KiB (lab plumbing in settings.ts, outside the Fix diff), and the proxy refuses a
+#   body over 16 KiB.
+# - targets/shop/src/variants/jquery-xss/{vulnerable,naive}.ts (A06 jquery-xss, CWE-79) are vulnerable on purpose:
+#   each exports the jQuery the product page loads, 1.8.3 (CVE-2012-6708: $() builds HTML from a selector with a tag in
+#   it, so reviews.js's deep-link selector runs a link's markup) and 3.4.1 (CVE-2020-11022: htmlPrefilter rewrites a
+#   review the server's validator passed into a live <img onerror>). Both start with "VULNERABLE ON PURPOSE: A06
+#   jquery-xss"; the src line carries a bare "nosemgrep -- intentional demo vulnerability" (Semgrep p/default, ERROR,
+#   --disable-nosem reports nothing on these files). fixed.ts (3.7.1) has no marker. targets/shop/src/public/a06/
+#   reviews.js is the same in every mode and deliberately ordinary for its era: it appends a review's body as HTML
+#   (the server validates it with parse5 against an allowlist, validate.ts, safe code) and builds the ?review= selector
+#   by concatenation inside a try; the old jQuery is what turns either into script. Each page's script tag carries the
+#   pinned SRI hash, and a stack test checks each served file against SHA256SUMS. Reviews are capped at 2000
+#   characters and 50 posted rows per mode (one transaction), in the separate schema nordvik_a06 (so A03's UNION lesson's
+#   table list, database() = nordvik, is unchanged).
+# - targets/intranet/src/variants/shellshock-cgi/{vulnerable,naive}.cgi (A06 shellshock-cgi, CWE-78) are vulnerable on
+#   purpose: the Fjordstore NAS's status CGI under #!/opt/bash-4.3.0/bin/bash (no patches: CVE-2014-6271's classic
+#   "() { :; };" form) and #!/opt/bash-4.3.26/bin/bash (patches 001 to 026: the classic form is closed, CVE-2014-6278's
+#   form runs until patch 027). The shebang is line 1 and cannot carry a comment, so the marker is line 2:
+#   "# VULNERABLE ON PURPOSE: A06 shellshock-cgi: …" with the CVE. Semgrep reports nothing on .cgi files, so there is no
+#   nosemgrep. fixed.cgi (#!/bin/bash, the image's Debian Bash 5.2) has no marker; the three files are otherwise
+#   byte-identical, so the Fix diff is the shebang and the marker line. The script reads no request input itself (mod_cgi
+#   passes the headers as variables, which is the flaw). R6: the two old builds live under /opt/bash-4.3.0 and
+#   /opt/bash-4.3.26, root-owned, 0555, off PATH, and only those two CGI files name /opt/bash- (a static test over
+#   targets/intranet/{src,www}; a stack test greps /var/www, /etc/apache2 and /usr/local/etc); /bin/bash and /bin/sh
+#   stay the base image's, so no other intranet lesson runs on an old shell. Debian's serve-cgi-bin is disabled, so
+#   mod_cgi runs exactly three URLs, with CGIScriptTimeout 10. nas.php (the console page) is safe code.
+# - targets/converter/src/variants/imagemagick-file-read/{vulnerable,naive}.ts (A06 imagemagick-file-read, CWE-200)
+#   are vulnerable on purpose: Vulnerable runs ImageMagick 7.1.0-49 (CVE-2022-44268: a PNG text chunk named profile
+#   makes it read that file into the thumbnail), Naive the same build behind a scrubber that drops tEXt chunks only (a
+#   zTXt chunk does the same). Both start with "VULNERABLE ON PURPOSE: A06 imagemagick-file-read"; the magick and
+#   scrub lines carry a bare "nosemgrep -- intentional demo vulnerability" (no rule matches). fixed.ts (7.1.2-25, no
+#   scrubber) has no marker. convert.ts, png-chunks.ts, body.ts, server.ts and the portal's avatar.ts are safe code in
+#   every mode, and the lab's bounds are outside the Fix diff: policy.xml (the PNG coder only, no delegates, memory and
+#   map 64MiB, disk 8MiB, 1024×1024, area 2MP, 5 s, one thread), checkPng before magick runs (signature, IHDR first,
+#   every CRC, IEND last, 64 chunks, 1024×1024, 512 KiB), execFile with no shell and a fixed environment, a job folder
+#   per conversion removed afterwards, a 5 s SIGKILL timeout, a 1 MiB output cap, two jobs at once and eight queued,
+#   and a 64 KiB cap on a stored thumbnail (413). What the room reads is the converter's own files: /etc/passwd and
+#   /srv/converter/media-store.ini, written at image build by one RUN printf line with # secret-scan:allow and fake
+#   DEMO-MEDIA-STORE-*-NOT-REAL values; the converter has no mounts, no secrets and no other network than nordvik.
+#
+# A06 audit waivers (R16): the old components are the lessons, so they stay old. Each is pinned by hash and fetched
+# or installed in a discarded build stage; none is in the presenter, and none is in a manifest Dependabot or npm audit
+# reads.
+# - lodash 4.17.4 (CVE-2018-3721, CVE-2018-16487, CVE-2019-10744, CVE-2020-8203, CVE-2021-23337) and 4.17.10
+#   (CVE-2018-16487, CVE-2019-10744, CVE-2020-8203, CVE-2021-23337): pinned in
+#   targets/portal/src/variants/lodash-pollution/<mode>.package.json and locks/<mode>/package-lock.json (resolved URL
+#   and integrity), installed by npm ci --ignore-scripts into /opt/lodash/<mode> (read-only) in the portal image and
+#   loaded only by that mode's child. Fixed's 4.17.21 has no advisory in the snapshot.
+# - jQuery 1.8.3 (CVE-2012-6708, CVE-2015-9251, CVE-2019-11358, CVE-2020-11022, CVE-2020-11023) and 3.4.1
+#   (CVE-2020-11022, CVE-2020-11023): pinned by sha256 and sha384 (SRI) in targets/shop/vendor/SHA256SUMS, fetched from
+#   code.jquery.com (mirror: Google's CDN for 1.8.3, the npm tarball for 3.x) in the shop image's discarded jquery
+#   stage, served only under /static/vendor/ to that lesson's pages. Fixed's 3.7.1 has none.
+# - GNU Bash 4.3.0 (CVE-2014-6271, CVE-2014-7169, CVE-2014-6277, CVE-2014-6278, CVE-2014-7186, CVE-2014-7187) and
+#   4.3.26 (CVE-2014-6277, CVE-2014-6278, CVE-2014-7186, CVE-2014-7187): bash-4.3.tar.gz and patches 001 to 026
+#   pinned in targets/intranet/bash/SHA256SUMS (ftp.gnu.org, mirror mirrors.kernel.org), built in the intranet image's
+#   discarded bash stage, only bin/bash copied, run only by the two CGI files (R6). Fixed is the base image's Bash 5.2.
+# - ImageMagick 7.1.0-49 (CVE-2022-44268, CVE-2022-44267): pinned in targets/converter/SHA256SUMS
+#   (download.imagemagick.org, mirror mirror.dogado.de), built in the converter image's discarded im-old stage, run
+#   only by the converter behind the lab's policy and bounds. Fixed is 7.1.2-25, the newest release with byte-identical
+#   mirrors when it was pinned (7.1.2-36 had no matching mirror).
+# - waiver, no Dependabot ignore rules (R16, F14): CLAUDE.md asks for ignore rules where Dependabot would see an old
+#   component, and none would: the lodash manifests are named <mode>.package.json, not package.json, so neither Dependabot's npm
+#   entry (directory /: the root manifest and lockfile) nor npm audit reads them, jQuery, Bash and ImageMagick come from SHA256SUMS files, and the root package-lock.json holds no
+#   lodash below 4.17.21 and no jquery (test/unit/a06-pins.test.ts asserts every pinned version and that). The docker
+#   entries (targets/converter included) keep the base images current. Cost: GitHub's dependency graph (Dependabot
+#   alerts, once the repo has a remote) and lockfile scanners such as claude-audit read any package-lock.json, so they
+#   will report locks/vulnerable and locks/naive: dismiss those as vulnerable on purpose, naming this entry.
+# - Semgrep: the whole repo with p/default at ERROR is 0 findings (2026-12-03, semgrep 1.185.0); with --disable-nosem on
+#   the A06 folders (lodash-pollution, jquery-xss and shop/src/public/a06, shellshock-cgi, targets/converter, the portal's
+#   imagemagick-file-read) it is 0 too, so every A06 marker is the bare form (or none, for .json and .cgi).

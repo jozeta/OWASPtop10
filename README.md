@@ -17,16 +17,17 @@ for explaining attacks in front of an audience, not for working through alone.
 > only. Never change that, and never run the stack on a shared or exposed machine. See
 > [SECURITY.md](SECURITY.md) for the threat model.
 
-**Version:** 0.2.0 (released) · **Status:** the foundation is built and six categories are live, 65 lessons
+**Version:** 0.2.0 (released) · **Status:** the foundation is built and seven categories are live, 69 lessons
 in all (listed under [The lessons](#the-lessons) and in "Unreleased" in the changelog): A01 Broken Access Control
 has thirteen (customer portal and staff intranet), A02 Cryptographic Failures nine (the portal's Wi-Fi sign-in,
 cookies, tokens and share links, and the shop's password table and Club key), A03 Injection sixteen (six SQL
 injection, one NoSQL injection, six XSS and three command injection lessons), A05 Security Misconfiguration eight
 (a print server's factory accounts, a debug error page, a developer toolbar, a deployed `.git` folder, an XML
-import, a public bucket, a CORS policy and a missing framing header), A07 Identification and Authentication
+import, a public bucket, a CORS policy and a missing framing header), A06 Vulnerable and Outdated Components four
+(an old lodash, an old jQuery, a NAS's old Bash and an old ImageMagick), A07 Identification and Authentication
 Failures eleven (portal and intranet sign-ins, sessions, reset and sign-in codes) and A10 Server-Side Request
 Forgery eight (the portal's previews, logo and invoice imports and webhook test, all fetched by a separate worker).
-Four more A03 lessons wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The other categories
+Four more A03 lessons and A06's `log4shell` wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The other categories
 follow, one minor version each; 1.0 is all ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
 
 ## Screenshots
@@ -49,7 +50,7 @@ follow, one minor version each; 1.0 is all ten. The full design is in [docs/supe
     <td width="50%"><img src="docs/screenshots/a07-mailbox.png" alt="Fjordpost Mail in the Victim pane: Anna's inbox at 127.0.0.1:8092 opens Reset your Nordvik password with the reset link and its token"><br>A07, the customer's mailbox: a <code>victim-mail</code> fence opens Anna's Fjordpost inbox in the Victim pane, with the reset link whose token the lesson then predicts.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page of The Broken Lab: the OWASP Top 10 lab, 2021 edition, with its ten categories as cards; A01 (13 variants), A02 (9), A03 (16), A05 (8), A07 (11) and A10 (8) are live; under the grid, More labs are on the way"><br>The home page: the OWASP Top 10 lab is the first section, with A01, A02, A03, A05, A07 and A10 live, and a note where more labs will appear.</td>
+    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page of The Broken Lab: the OWASP Top 10 lab, 2021 edition, with its ten categories as cards; A01 (13 variants), A02 (9), A03 (16), A05 (8), A06 (4), A07 (11) and A10 (8) are live; under the grid, More labs are on the way"><br>The home page: the OWASP Top 10 lab is the first section, with A01, A02, A03, A05, A06, A07 and A10 live, and a note where more labs will appear.</td>
     <td width="50%"><img src="docs/screenshots/demo.png" alt="Demo step: lesson text with copyable payloads, and the Victim pane as a white browser window showing the Nordvik back office with Welcome back, admin, above the black attacker terminal"><br>The Demo step: the payload took the Victim pane into Nordvik's back office as admin; the address bar shows <code>…/admin</code>.</td>
   </tr>
   <tr>
@@ -133,6 +134,14 @@ follow, one minor version each; 1.0 is all ten. The full design is in [docs/supe
   <tr>
     <td width="50%"><img src="docs/screenshots/a05-cors-refund.png" alt="CORS lesson: the attacker's refund-check page in the Victim pane greets Erik Lund by name with his refund account, read from the portal's account API with his cookie"><br>A05, CORS: the attacker's page reads Erik's account from the portal, because the API echoes any origin with credentials.</td>
     <td width="50%"><img src="docs/screenshots/a05-clickjacking-build.png" alt="Clickjacking lesson: the attacker's build view in the Victim pane, the portal's Sharing requests page at half opacity in a frame, its Accept button lined up under Claim your prize"><br>A05, clickjacking: the build view shows the portal's Accept lined up under the prize button; Erik's copy has the frame invisible.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a06-lodash-backoffice.png" alt="Lodash lesson: the portal's Back office, Customers, in the Victim pane, opened by Anna, an ordinary customer, after her settings import; the terminal ends vulncheck's list of lodash 4.17.4's advisories"><br>A06, an old lodash: one settings import with a <code>__proto__</code> key, and Anna, a customer, opens the back office.</td>
+    <td width="50%"><img src="docs/screenshots/a06-jquery-price.png" alt="jQuery lesson: the shop's wool blanket page in the Victim pane, its price replaced by Sold out: order at nordvik-outlet.example after a review link ran on jQuery 1.8.3"><br>A06, an old jQuery: the review link's markup runs on jQuery 1.8.3, and the price now sends buyers to the attacker's outlet.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a06-nas-status.png" alt="Shellshock lesson: the Fjordstore NAS-2400's administration page in the Victim pane, its Status panel showing GNU bash 4.3.0 and the volumes; the terminal shows uid=33(www-data) from a User-Agent header"><br>A06, Shellshock: the NAS's status panel says GNU bash 4.3.0, and a <code>User-Agent</code> header runs <code>id</code> on it.</td>
+    <td width="50%"><img src="docs/screenshots/a06-avatar.png" alt="ImageMagick lesson: Anna's Account page in the Victim pane with her new 96 by 96 profile picture; the terminal prints the image service's /etc/passwd read out of the same picture"><br>A06, an old ImageMagick: Anna's new profile picture is a plain square in the browser, and its profile chunk holds the image service's <code>/etc/passwd</code>.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/projector.png" alt="Projector mode on the IDOR lesson: the lesson title, category, CWE and cheat sheet links in the thin top bar beside the brand; the Victim pane, Attacker terminal, trace strip and Reset fixed on the right from the bar down; the Demo step's text on the left"><br>Projector mode: the lesson's header sits in the top bar, the Victim and Attacker column is fixed on the right, and only the lesson text scrolls.</td>
@@ -296,6 +305,40 @@ What is new for these lessons:
 - **The intranet's handbook history** is built when the intranet image is built, in a stage that is thrown away,
   and the `.git` folder and the backup archive are what Apache serves from the handbook's web root.
 
+### A06 Vulnerable and Outdated Components
+
+On the customer portal, the shop and the staff intranet, in teaching order. In every lesson Nordvik's own code is
+fine and the same in all three modes; the flaw is the version of a component it ships, so each Fix is a version
+change and the Fix step's diff shows it. Each Demo starts the way an attacker does: `vulncheck.py` reads the
+versions a page announces (a notices file, a script's file name, a status panel) and matches them against an
+offline advisory snapshot. Each Naive fix is a real half-step: an upgrade that stops inside the next CVE's range, or
+a filter in front of the same old version.
+
+| # | Lesson | Where | What it shows |
+| --- | --- | --- | --- |
+| 1 | An old lodash makes a settings import an administrator (`lodash-pollution`) | portal, Account settings | The import is `merge(stored, imported)` with lodash 4.17.4, so `{"__proto__":{"isAdmin":true}}` lands on `Object.prototype` and the back office lets every customer in. Naive's 4.17.10 refuses `__proto__`, and `constructor.prototype` does the same; Fixed is 4.17.21. The mode files are the three `package.json` files. |
+| 2 | An old jQuery runs a review link, and then a review the server checked (`jquery-xss`) | shop, the wool blanket's product page | jQuery 1.8.3 builds HTML from the `?review=` deep link's selector, so a link rewrites the price. Naive's 3.4.1 stops the link, and the server validates reviews against an allowlist, but Masato Kinugawa's review passes the validator and jQuery's `htmlPrefilter` turns it into a live `onerror`; Fixed is 3.7.1. |
+| 3 | A NAS's status script runs on an old Bash (`shellshock-cgi`) | intranet, the Fjordstore NAS-2400's console | The status panel is a Bash CGI on Bash 4.3 with no patches, and any request header is a command (`() { :; }; …`): `id`, then the HR backups. Naive's 4.3.26 has the two September 2014 patches, and CVE-2014-6278's form still runs; Fixed's shebang is the image's Bash 5.2. Every step is in the terminal (a browser can't set `User-Agent`). |
+| 4 | An old ImageMagick puts the files it reads into a profile picture (`imagemagick-file-read`) | portal, Account, Profile picture | The thumbnails come from Nordvik's image service, ImageMagick 7.1.0-49, which reads the file a PNG `profile` chunk names into the thumbnail: Anna's picture holds the service's `/etc/passwd`. Naive strips tEXt chunks, and a zTXt chunk reads the media store's key file; Fixed is 7.1.2-25. Needs the `a06` profile. |
+
+What is new for these lessons:
+
+- **The `a06` profile and the converter.** The image service (`converter`, `10.68.0.17:4100`, on `nordvik` only, no
+  published port) builds ImageMagick from source twice, so it runs only when the stack is started with
+  `--profile a06` (see [Installation](#installation)). It converts for the portal only and is bounded in every mode
+  (a PNG-only policy, 512 KiB and 1024×1024 per upload, 5 s, two jobs at once). Without it the ImageMagick lesson's
+  Victim pane says "The image converter isn't running." with the command to start it.
+- **The attacker's offline advisory snapshot.** `/opt/tools/vulncheck.py <url>` fetches a lab page and its scripts,
+  finds the versions they announce and prints one line per CVE from `/opt/advisories/snapshot.json` (dated
+  2026-12-01: jQuery, lodash, Bash and ImageMagick only), or "no known advisories". `/opt/tools/png-profile.py`
+  makes the ImageMagick lesson's image and reads a thumbnail's profile.
+- **Old components, pinned.** jQuery, Bash 4.3 with its patches and ImageMagick are downloaded in throwaway build
+  stages and checked against committed `SHA256SUMS` files; lodash comes from a lockfile per mode. The old Bash
+  builds are run by the two CGI scripts only; every other shell in the intranet is the image's own.
+- **One lodash process per mode.** A polluted prototype changes a whole process, so each mode's settings service
+  runs in a child process of its own under Node's permission model. Reset (it restarts the portal) clears a
+  pollution: Reset before presenting the lodash lesson again.
+
 ### A07 Identification and Authentication Failures
 
 On the staff intranet's single sign-on (Linnea, Henrik and ten more staff) and the customer portal's sign-in,
@@ -369,9 +412,20 @@ finds `10.69.0.10:4000`, `10.69.0.20:80` and `10.69.0.21:6379`, not the portal.
 
 ## What's new
 
-### Unreleased (A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
+### Unreleased (A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
 
-**A05 Security Misconfiguration: 8 lessons** (the newest changes):
+**A06 Vulnerable and Outdated Components: 4 lessons** (the newest changes):
+
+- **Four old components**, listed under [The lessons](#a06-vulnerable-and-outdated-components): lodash's
+  prototype pollution in the portal's settings import, jQuery's HTML parsing on the shop's product page, Shellshock
+  in a NAS's status CGI and ImageMagick's file read in the portal's profile pictures. Each Fix is the version change;
+  every Fixed refuses every payload of its lesson, and a test checks every mode runs its pinned version.
+- **The `a06` Compose profile** with Nordvik's image service (`converter`): start the stack with
+  `docker compose --profile a06 up -d --build --wait`. Without it, only the ImageMagick lesson shows a start hint.
+- **`vulncheck.py` and an offline advisory snapshot** on the attacker box, and `png-profile.py` for the ImageMagick
+  lesson's images.
+
+**A05 Security Misconfiguration: 8 lessons:**
 
 - **Eight misconfigured systems**, listed under [The lessons](#a05-security-misconfiguration): a print server
   with its factory accounts, a development error page that hands out a database URL, a developer toolbar whose
@@ -544,8 +598,8 @@ Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
 - **Reset** restarts the variant's system from its image, reloads its data and clears its trace.
 - **The Fix step shows the real diff**, generated from the vulnerable and fixed source files.
 
-Planned (see the design): all ten categories at full depth (about 90 variants) and per-category
-Compose profiles for heavy services. Automated victims (a headless browser) and a local mail service
+Planned (see the design): all ten categories at full depth (about 90 variants). Heavy services sit behind
+Compose profiles: the first is `a06` (A06's image converter). Automated victims (a headless browser) and a local mail service
 exist already.
 
 ## Requirements
@@ -561,10 +615,16 @@ exist already.
 ```sh
 git clone <this repository> OWASPtop10
 cd OWASPtop10
-docker compose up --build          # or: npm start (the same command)
+docker compose --profile a06 up --build   # every lesson, A06's image converter included
+docker compose up --build                 # or: npm start: the core stack, without the converter
 ```
 
-The first build takes a few minutes (the Kali image is the largest). When every service is
+The first build takes a few minutes (the Kali image is the largest, and the intranet builds two old Bash
+releases; with `--profile a06` add a few more for the converter's two ImageMagick builds). Docker caches them.
+**The `a06` profile** starts `converter`, the image service of A06's ImageMagick lesson. Without it every other
+lesson works, and that lesson's Victim pane says "The image converter isn't running." with the command that starts
+it (`docker compose --profile a06 up -d converter`). Instead of `--profile a06` on every command you can set
+`COMPOSE_PROFILES=a06` in your shell or in `.env`. When every service is
 healthy, open **<http://127.0.0.1:8080>** in Edge or Chrome. Use exactly `127.0.0.1`: the gateway
 refuses other host names (including `localhost`) to stop DNS rebinding. A link from another site
 opens the presenter, but the gateway refuses everything else another website starts
@@ -591,9 +651,12 @@ existing network in place).
 To run it in the background and wait until it is ready:
 
 ```sh
-docker compose up -d --build --wait
-docker compose down                 # stop it again (the targets keep no data between runs)
+docker compose --profile a06 up -d --build --wait
+docker compose --profile a06 down   # stop it again (the targets keep no data between runs)
 ```
+
+Stop it with the same profile: a plain `docker compose down` stops the core stack but leaves the converter running
+(Compose only touches the profiles it is given).
 
 ## Configuration
 
@@ -610,6 +673,7 @@ Settings are environment variables, read by `docker compose`. Set them in your s
 | `TERMINAL_PORT` | `8090` | Host port of the attacker's web terminal (shown in the Attacker pane). |
 | `COLLECTOR_PORT` | `8091` | Host port of the attacker's collector (its Loot page: `http://127.0.0.1:8091`), where the XSS lessons' payloads send what they steal, and its Callbacks page (`/loot/oob/<mode>`) and attacker pages, which only the presenter may frame. |
 | `MAIL_PORT` | `8092` | Host port of Fjordpost Mail, the customers' mailboxes (`http://127.0.0.1:8092`), which a lesson's `victim-mail` fence opens in the Victim pane. Only the presenter may frame it; the attacker box reads it directly at `http://10.68.0.15:8025`. |
+| `COMPOSE_PROFILES` | none | Compose's own setting: `a06` starts A06's image converter with every `docker compose` command, as `--profile a06` does. |
 | `COMPOSE_PROJECT_NAME` | `owasptop10` | The Compose project name (also set by `docker compose -p`). The resetter only restarts resettable containers of this project. |
 | `DOCKER_SOCKET_GID` | `0` | The Docker socket's group id, added to the resetter's non-root user so it can restart demo containers. Docker Desktop's socket is `root:root`, hence `0`. On a Linux host, set it to the socket's group (see below). |
 
@@ -646,6 +710,9 @@ export them before running the tests against a stack with changed ports.
 | `MAIL_URL` | portal | `http://10.68.0.15:8025/api/messages` | Where the portal posts customers' emails (the `mail` service). |
 | `REPORTS_DATABASE_URL` | portal | `postgresql://portal_reports:DEMO-REPORTS-DB-PASSWORD-NOT-REAL@postgres:5432/nordvik` (Compose) | The read-only reporting role the A05 invoice search runs as (`verbose-errors`); the lesson's debug page shows this setting. The password is deliberately fake. |
 | `STORAGE_URL` | shop | `http://10.68.0.16:9000` (Compose) | Where the shop's CDN path (`assets/`, A05 `public-bucket`) reads the `storage` stand-in. |
+| `CONVERTER_URL` | portal | none: no image service (Compose: `http://10.68.0.17:4100`) | Where the portal sends profile pictures to be converted (A06 `imagemagick-file-read`). When it is unset or the converter doesn't answer, an upload gets "The image service is not running." |
+| `CONVERTER_LISTEN` | converter | none: required (Compose: `10.68.0.17:4100`) | The converter's address on `nordvik` (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). Its test-only `/__jobs` answers on loopback, same port. |
+| `CONVERTER_CLIENTS` | converter | none: required (Compose: `10.68.0.12`) | Comma-separated addresses that may convert (the portal). Everything else gets a 403; `/healthz` and `/version/<mode>` answer anyone on `nordvik`. |
 | `LISTEN` | storage (and the A10 stand-ins) | none: required (Compose: `10.68.0.16:9000`) | The stand-in's address on its network (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). Its `/healthz` answers on loopback only. |
 | `MAIL_LISTEN` | mail | `10.68.0.15:8025` | The mail service's address on `nordvik` (a specific IPv4 address and port; `0.0.0.0` is refused). |
 | `MAIL_SENDERS` | mail | `10.68.0.12` | Comma-separated addresses that may post mail (the portal). Everything else gets a 403. |
@@ -815,6 +882,24 @@ Fixed) has its own one-line fences and its own sign-in where its pages need one.
 - **Reset** the portal before showing the clickjacking lesson's mode a second time: an accepted sharing request
   stays accepted, so the next game has nothing to click. The bucket holds no state and needs no Reset.
 
+### A06 Vulnerable and Outdated Components
+
+The lessons are listed under [The lessons](#a06-vulnerable-and-outdated-components). The Vulnerable and Naive parts
+open with `vulncheck.py` in the terminal, which prints the component's version and its CVEs from the snapshot, then plays the
+attack.
+
+- **lodash and jQuery run in the Victim pane:** Anna signs in, pastes the settings import (or opens the review
+  link, then posts the review), and the back office opens (or the price changes) on the target's own page.
+- **Shellshock and ImageMagick run in the terminal**, because a browser can't set `User-Agent` and the stage can't
+  attach a file: `curl -A '<payload>'` prints the command's output from the NAS; `png-profile.py make`, the upload
+  and `png-profile.py read` print the file from the thumbnail, and the Victim pane shows Anna's Account page with the
+  same picture.
+- **Start the stack with `--profile a06`** for the ImageMagick lesson. If you forgot, its Victim pane shows the
+  command; run it and reload the page.
+- **Reset** the portal before presenting the lodash lesson a second time: a polluted settings service stays
+  polluted until the portal restarts. The shop's posted reviews and the portal's avatars are per mode, and Reset
+  clears them too.
+
 ### A07 Identification and Authentication Failures
 
 The lessons are listed under [The lessons](#a07-identification-and-authentication-failures).
@@ -875,8 +960,9 @@ confirmation wherever focus is. When the reset is done, the trace strip is empty
 From the host, `docker compose restart` restarts every container in place: the targets and
 databases come back with their seed data (their data lives in `tmpfs`), but it also restarts the
 presenter, the gateway and the attacker box, so the trace history and the shell's history are
-lost. To start completely fresh, with new containers and networks, run `docker compose down` and
-then `docker compose up -d --wait`.
+lost. To start completely fresh, with new containers and networks, run `docker compose --profile a06 down` and
+then `docker compose --profile a06 up -d --wait`. The converter holds no state, so Reset (and Reset everything)
+leaves it running; `docker compose --profile a06 restart converter` restarts it.
 
 ### Play the victim yourself
 
@@ -893,6 +979,13 @@ If a target is down, its Victim pane says so and shows the command to start it, 
 
 ```sh
 docker compose up -d shop
+```
+
+A lesson that needs a service behind a profile shows that service's command instead, while the target runs:
+the ImageMagick lesson shows "The image converter isn't running." and
+
+```sh
+docker compose --profile a06 up -d converter
 ```
 
 The Attacker pane does the same for the attacker box (`docker compose up -d attacker`), and says
@@ -1065,17 +1158,19 @@ One Docker Compose stack:
 | `intranet` | Nordvik staff intranet, PHP 8.3 on Apache; the command injection lessons and the staff sign-on of the A07 lessons | `nordvik` |
 | `mail` | Fjordpost Mail: the customers' mail provider (a mail catcher, one mailbox per customer, in memory); published on `127.0.0.1:8092` through the gateway for the Victim pane, resets with the portal | `nordvik` |
 | `victim` | The victim bot: headless Chromium (Playwright) driven only by the presenter's Run button; no published port | `nordvik` |
-| `attacker` | Kali with ttyd, tmux, sqlmap, ffuf, hydra, john, curl, netcat, git, git-dumper, psql, the AWS CLI and xmllint, and the collector (`collector.py`: the Loot and Callbacks pages and the CSRF and phishing pages on `127.0.0.1:8091`; a second listener on `internet` answers `/oob/` only) | `nordvik`, `front`, `internet` |
+| `attacker` | Kali with ttyd, tmux, sqlmap, ffuf, hydra, john, curl, netcat, git, git-dumper, psql, the AWS CLI and xmllint, `vulncheck.py` with its advisory snapshot, and the collector (`collector.py`: the Loot and Callbacks pages and the CSRF and phishing pages on `127.0.0.1:8091`; a second listener on `internet` answers `/oob/` only) | `nordvik`, `front`, `internet` |
 | `resetter` | Node; the only container with the Docker socket | `control` |
 | `fetcher` | Nordvik's fetch worker: fetches the portal's previews, logos, webhooks and imports (A10); never on `nordvik`; no published port | `backend`, `imds`, `internet` |
 | `ops`, `metadata`, `partner` | The A10 stand-ins: Nordvik Ops (`admin.nordvik.internal`), a cloud metadata service (`169.254.169.254`) and the stand-in internet (Fjallgear and Ledgerly); one image; no published port | `backend` / `imds` / `internet` |
 | `redis` | The portal's cache (`cache.nordvik.internal`), ACL without `CONFIG`, `MODULE`, `REPLICAOF`, `SAVE` and scripting; no published port | `backend` |
 | `storage` | Nordvik's object storage (A05): an S3-compatible stand-in at `10.68.0.16:9000`, one read-only bucket per mode; the shop's CDN path and the attacker's AWS CLI read it; no published port | `nordvik` |
+| `converter` | Nordvik's image service (A06, only with `--profile a06`): makes the portal's profile-picture thumbnails with ImageMagick 7.1.0-49 or 7.1.2-25 at `10.68.0.17:4100`, for the portal only; no published port | `nordvik` |
 
 - **Networks.** `edge` is the gateway's only connection to the host. `front` (`10.67.0.0/24`)
   carries the presenter's public app (`10.67.0.10`) and the attacker's terminal and keys service
   (`10.67.0.20`); no target joins it. `nordvik` (`10.68.0.0/24`) holds the targets, their
-  databases, `mail` (`10.68.0.15:8025`), `storage` (`10.68.0.16:9000`), the attacker, the gateway and the presenter's
+  databases, `mail` (`10.68.0.15:8025`), `storage` (`10.68.0.16:9000`), `converter` (`10.68.0.17:4100`, with the
+  `a06` profile), the attacker, the gateway and the presenter's
   trace intake (`10.68.0.10:8079`).
   `control` (`10.66.0.0/24`) holds only the presenter and the resetter (`10.66.0.20:7000`).
   The A10 networks are `backend` (`10.69.0.0/24`: fetcher `.10`, portal `.12`, Ops `.20`, Redis `.21`), `imds`
@@ -1150,11 +1245,13 @@ Run the stack and browser tiers like this (on Linux, prefix the first command wi
 `DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock)`):
 
 ```sh
-docker compose up -d --build --wait
+docker compose --profile a06 up -d --build --wait
 npm run test:stack
 npm run test:browser
-docker compose down
+docker compose --profile a06 down
 ```
+
+The A06 converter tests need the profile: without it they fail with the command that starts the converter.
 
 CI runs `npm run check` on every push and pull request, Semgrep, gitleaks and `npm audit` in the
 security workflow, and the stack and browser tiers nightly or on manual dispatch.

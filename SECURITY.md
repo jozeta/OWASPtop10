@@ -144,7 +144,7 @@ Seven Docker networks, all but `edge` `internal: true` (no internet, no route to
 | --- | --- | --- |
 | `edge` | Docker default | `gateway` only. Its ports are published on `127.0.0.1`. |
 | `front` | `10.67.0.0/24` | `gateway`, `presenter` (public app, `10.67.0.10:8080`), `attacker` (ttyd `:7681` and the keys service `:7001`, both on `10.67.0.20` only) |
-| `nordvik` | `10.68.0.0/24` | the targets and their databases, `victim` (`10.68.0.14:7002`), `mail` (`10.68.0.15:8025`), `storage` (A05, `10.68.0.16:9000`, no published port), `attacker` (collector `10.68.0.20:8000`), `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
+| `nordvik` | `10.68.0.0/24` | the targets and their databases, `victim` (`10.68.0.14:7002`), `mail` (`10.68.0.15:8025`), `storage` (A05, `10.68.0.16:9000`, no published port), `converter` (A06, `10.68.0.17:4100`, no published port, only with the `a06` profile), `attacker` (collector `10.68.0.20:8000`), `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
 | `control` | `10.66.0.0/24` | `presenter` and `resetter` (`10.66.0.20:7000`) only |
 | `backend` (A10) | `10.69.0.0/24` | `fetcher` (`10.69.0.10:4000`), `portal` (`10.69.0.12`, joined but not listening there), `ops` (`10.69.0.20:80`, alias `admin.nordvik.internal`), `redis` (`10.69.0.21:6379`, alias `cache.nordvik.internal`) |
 | `imds` (A10) | `169.254.169.0/24` | `fetcher` (`169.254.169.10`) and `metadata` (`169.254.169.254:80`, alias `instance-data`) |
@@ -378,6 +378,49 @@ checks both a listener on the test machine and one in the Docker host's network 
   `/var/www/src/variants/exposed-git/*.conf`, the lesson's three mode files; a static test asserts no other variant
   folder holds a `.conf`, so a lesson can't change the web server's configuration elsewhere. The handbook's git
   history and backup archive are built in discarded image stages and contain only fake content.
+- **Old components (A06).** The four A06 lessons run genuinely old releases on purpose: lodash 4.17.4 and 4.17.10
+  (portal), jQuery 1.8.3 and 3.4.1 (shop, in the visitor's browser), GNU Bash 4.3 unpatched and with patches 001 to
+  026 (intranet) and ImageMagick 7.1.0-49 (converter). Each is fetched in a discarded build stage and checked against
+  a committed `SHA256SUMS` (lodash: a lockfile per mode with `integrity`), so a build gets exactly the bytes that were
+  reviewed; only the built file is copied into the image (no compiler or `curl` is added to a final image), and none is
+  in the presenter. `.claude-standards` lists each with its CVEs.
+- **The old Bash binaries (A06 `shellshock-cgi`).** `/opt/bash-4.3.0/bin/bash` and `/opt/bash-4.3.26/bin/bash` are
+  root-owned, `0555`, not on `PATH`, and named only by the shebangs of two CGI scripts; `/bin/bash` and `/bin/sh` stay
+  the base image's (Bash 5.2 and dash), so no other intranet lesson, PHP's `shell_exec` included, runs on an old shell
+  (a static test and a stack test). Apache runs them as `www-data` through `mod_cgi` for exactly three URLs
+  (Debian's `/cgi-bin/` alias is disabled, a stack test walks the near misses) with `CGIScriptTimeout 10`. A payload's
+  command therefore has what the A03 command injection lessons have: `www-data` in the read-only intranet, no
+  capabilities, 256 MB and 128 processes, `nordvik` only. mod_cgi kills only the script's shell at the timeout, so a
+  command it started can run on until it ends or the intranet is reset (docs/backlog.md).
+- **The lodash children (A06 `lodash-pollution`).** Prototype pollution changes every object of a process, so each
+  mode's lodash runs in a child process of its own (`child.ts`, `127.0.0.1:3201` to `3203`, loopback only), proxied
+  by the portal (16 KiB bodies, no redirects followed). A child runs under Node's permission model with
+  `--permission --allow-fs-read=/app --allow-fs-read=/opt/lodash/<mode>` and nothing else: no writes, no child
+  processes, no workers (the child exits at start if it has any of them), and a narrowed environment (the `DB_*`
+  values, `TRACE_ENDPOINT`, `PRESENTER_ORIGIN`, `PORTAL_ORIGIN`, `MAIL_URL`, `NODE_ENV` and its mode; no reporting URL,
+  no fetcher or Redis URL, no TLS paths). The portal's own prototype and the other modes stay clean (a stack test).
+  **Node's permission model does not restrict the network**: a child can open connections like the portal can, to
+  Postgres, the mail service, the portal's loopback-only test hooks (`/__test/…`) and its sibling children's ports.
+  Reaching those needs code execution in the child, which pollution alone does not give: the lesson's payloads only
+  add properties to `Object.prototype`, and the code that reads them is the portal's own. A supervisor respawns a
+  child that exits or misses three health pings (at most five restarts a minute), and Reset restarts the portal, which
+  clears any pollution.
+- **The converter (A06 `imagemagick-file-read`).** `converter` (`targets/converter`) is on `nordvik` only at
+  `10.68.0.17:4100`, publishes no port, and runs only with the `a06` profile. It is hardened like a target (read-only,
+  `cap_drop: [ALL]`, `no-new-privileges`, user `node`, 192 MB, 32 processes, `/tmp` 16 MB) and is not on `backend`.
+  `POST /convert/<mode>` answers `CONVERTER_CLIENTS` (`10.68.0.12`, the portal) only and is a 403 for anyone else,
+  the attacker box included (a stack test); `GET /healthz` and `GET /version/<mode>` say only `ok` or the version.
+  Every conversion is bounded in every mode: a `policy.xml` with the PNG coder only and no delegates, `checkPng`
+  before ImageMagick runs (512 KiB, 1024×1024, 64 chunks, valid CRCs), `execFile` with no shell and a fixed
+  environment, a job folder of its own removed afterwards, a 5 s SIGKILL timeout, a 1 MiB output cap and two jobs at
+  once (eight queued, then 503). What a Vulnerable or Naive upload reads is the converter's own files: it has no
+  mounts, no secrets (its `media-store.ini` holds fake `DEMO-…-NOT-REAL` values) and holds no state, so it is in no
+  `resetWith` and "Reset everything" does not restart it (docs/backlog.md).
+- **The advisory snapshot is data, not code.** `/opt/advisories/snapshot.json` in the attacker image (read-only,
+  `0444`) holds version ranges, CVE ids, short summaries and the regular expressions `vulncheck.py` uses to find a
+  version in a page; the tool reads it with `json` and runs no code from it. `vulncheck.py` fetches only from the
+  three lab targets' `nordvik` addresses (no redirects followed, no proxy, 512 KiB and 5 s per file, at most 10
+  scripts) and prints text.
 - **Targets → presenter.** Targets reach only the trace intake. The presenter's public app listens on
   `front`, which no target joins.
 - **Presenter page → presenter API.** Reset and Send to terminal require the presenter's exact

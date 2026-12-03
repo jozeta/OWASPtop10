@@ -20,8 +20,33 @@ Reference only: the old ASP.NET site at
 reuse its structure: ten category cards, a table of contents, an About page). The sibling
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
-Status: 0.2.0 released, with the A01, A02, A03, A05, A07 and A10 work under "Unreleased" (no version bump until the
-owner numbers the release: four A03 lessons are paused, see below). **A05 is live: 8 lessons** (`content/A05/…`,
+Status: 0.2.0 released, with the A01, A02, A03, A05, A06, A07 and A10 work under "Unreleased" (no version bump until the
+owner numbers the release: four A03 lessons and A06's `log4shell` are paused, see below). **A06 is live: 4 lessons**
+(`content/A06/…`, orders 10 to 40; plan docs/superpowers/plans/2026-12-03-a06-components.md, design
+docs/superpowers/specs/2026-12-03-a06-components-design.md). In each the target's own code is the same safe code in
+every mode and the mode file names the component's version, so the Fix diff is the version change; each Demo's Vulnerable and
+Naive parts open with `/opt/tools/vulncheck.py <url>` (the attacker's offline advisory snapshot):
+- `lodash-pollution` (portal, Account settings' import, `merge`d with lodash 4.17.4: `{"__proto__":{"isAdmin":true}}`
+  opens the back office for every customer; naive 4.17.10 refuses `__proto__`, `constructor.prototype` still pollutes;
+  fixed 4.17.21; the mode files are `{vulnerable,naive,fixed}.package.json`, one child process per mode);
+- `jquery-xss` (shop, `products/wool-blanket`: the `?review=` deep link runs on jQuery 1.8.3, CVE-2012-6708; naive
+  3.4.1 plus a parse5 allowlist validator stops the link, and Masato Kinugawa's `<img alt="<x" title="/><img …>">`
+  review passes the validator and becomes a live `onerror` through `htmlPrefilter`, CVE-2020-11022; fixed 3.7.1; the
+  proof is the `.price` text, never `alert()`);
+- `shellshock-cgi` (intranet, the Fjordstore NAS-2400's console at `status`, its panel `cgi-bin/status.cgi`: unpatched
+  Bash 4.3 runs `() { :; }; …` from `User-Agent` (absolute paths, `/usr/bin/id`); naive 4.3.26 (patches 001 to 026)
+  closes that form, and CVE-2014-6278's `() { _; } >_[$($())] { …; }` still runs (patch 027 closed it); fixed
+  `#!/bin/bash`, 5.2; the mode files are `{vulnerable,naive,fixed}.cgi`, the diff is the shebang and the marker line;
+  terminal only, no CGI trace);
+- `imagemagick-file-read` (portal, Account → Profile picture, thumbnails by the `converter` service: ImageMagick
+  7.1.0-49 embeds the file a PNG tEXt `profile` chunk names (CVE-2022-44268), `/etc/passwd`; naive strips tEXt, a zTXt
+  chunk reads `/srv/converter/media-store.ini`; fixed 7.1.2-25; `needs: converter`, every step a terminal step
+  (`png-profile.py make|read`, `curl --data-binary` to `portal:3000`), the Victim pane is Anna's Account page).
+
+`log4shell` is paused for the owner (docs/backlog.md). Stack tests reset with `resetA06Shop`, `resetA06Lodash` and
+`resetA06Portal` (`test/stack/helpers.ts`; payloads in `test/stack/a06-payloads.ts`); `a06-fixed-matrix.test.ts` runs
+every lesson's payloads against its Fixed and `a06-pins.test.ts` checks every mode runs its pinned version.
+**A05 is live: 8 lessons** (`content/A05/…`,
 orders 10 to 80; plan docs/superpowers/plans/2026-12-01-a05-misconfiguration.md):
 `default-credentials` (intranet, Fjordprint the print server's console: its guide prints `admin`/`admin`, HR's
 payslips are in the queue; naive changed only admin's password, `service`/`fjordprint` remains; fixed ships no
@@ -117,7 +142,7 @@ The demo-polish pass (docs/superpowers/plans/2026-11-29-demo-polish.md) rewrote 
 land in the Victim pane (Fjordpost Mail, the Callbacks page, use-cookie pages), with a `guide-<n>-why` for every step
 and every lesson within R1's budget (below); the guided stage (docs/superpowers/specs/2026-11-29-guided-stage-design.md)
 plays the attack, then the fix. Next: the owner's decisions in docs/backlog.md (the four paused A03 lessons first),
-then one plan per category in the spec's order (A06, A08, A04, A09).
+then one plan per category in the spec's order (A08, A04, A09).
 
 ## Commands
 
@@ -130,11 +155,17 @@ npm run test:containment      # docker compose config checked against the contai
 npm run lint                  # ESLint, including no-unsanitized
 npm run typecheck             # tsc for the server and the client
 
-docker compose up -d --build --wait   # the whole stack (npm start = docker compose up --build)
+docker compose --profile a06 up -d --build --wait   # the whole stack with A06's converter (or COMPOSE_PROFILES=a06)
+docker compose up -d --build --wait   # the core stack only (npm start = docker compose up --build): no converter
 npm run test:stack            # stack tests against the running stack (one at a time: the victim bot does one run at a time)
 npm run test:browser          # Playwright against the running stack: Chromium, plus Firefox for Reset and Send
-docker compose down
+docker compose --profile a06 down     # a plain `down` leaves a profiled container (the converter) running
 ```
+
+The stack and browser tiers expect the `a06` profile (the tests' `compose()` passes `--profile a06`; `requireService`
+fails an A06 converter test with the start command when it isn't running). Without it the imagemagick lesson's
+Victim pane shows "The image converter isn't running." with `docker compose --profile a06 up -d converter`, and every
+other lesson works.
 
 Presenter: <http://127.0.0.1:8080> (exactly `127.0.0.1`; the gateway refuses other Host names).
 Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error --metrics off`.
@@ -261,7 +292,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   execution or full takeover of other accounts or admin, 4 mass data theft or admin actions, 3 one other user's
   data or account, 2 limited data, needs a victim action or noisy, 1 information disclosure only) with a one-line
   `severity_reason` (the stars' label on the category page and the lesson header; every new lesson needs both),
-  `cheatsheet`, `source`, and an
+  `cheatsheet`, `source`, an optional `needs: <name>[, …]` (services behind a Compose profile that the lesson
+  needs, checked against `OPTIONAL_SERVICES` in `presenter/src/config.ts`, today only `converter`; the lesson page
+  probes them, and the first one down replaces the Victim pane with its start command; an unknown, empty or repeated
+  name is a ContentError), and an
   optional integer `order:` that sorts the variants of a category: A03 uses 10, 20, 30 … in teaching
   order, and variants without one come last; the guided presentation's keys, by guide step *n* (the
   *n*-th command fence of the Demo, counted from 1): `guide-<n>-field: <name>` (**required for every
@@ -341,7 +375,46 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `local-files`, `protocol-smuggling`; A02's: `cleartext-transport`, `password-storage`, `encryption-mode`,
   `key-management`, `jwt`, `randomness`, `client-storage`; A05's: `default-credentials`, `error-handling`,
   `debug-features`, `exposed-files`, `xxe`, `cloud-storage`, `cors`, `clickjacking`, where a `.conf` mode file is
-  quoted in `apache` fences), so a lesson can't quote code that no longer exists.
+  quoted in `apache` fences; A06's: `server-libraries`, `client-libraries`, `appliance-firmware`, `image-processing`,
+  where a `.cgi` mode file is quoted in `bash` fences and a `.package.json` one in `json` fences; the old libraries'
+  own source in `js` fences was checked by hand, not by the test), so a lesson can't quote code that no longer exists.
+- **A06 (Vulnerable and Outdated Components) code.** The deciding file is always the mode file; a variant folder's
+  shared code is safe. Portal (`targets/portal/src/variants/`): `lodash-pollution/` holds the mode manifests
+  `{vulnerable,naive,fixed}.package.json` (npm's `"//"` key carries the marker, which `diff.ts` treats as a comment)
+  and `locks/<mode>/package-lock.json` (sorted after the mode files, so `modeFile` picks the manifest), installed by
+  `npm ci --ignore-scripts` in the portal image's discarded `lodash` stage into `/opt/lodash/<mode>` (read-only);
+  `settings.ts` (the import `merge(stored, JSON.parse(text))` on a copy capped at 4 KiB, and the back office's sparse
+  `isAdmin` flag), `child.ts <mode> <port>` (one Express process per mode on `127.0.0.1:3201` to `3203`, lodash from
+  `createRequire("/opt/lodash/<mode>/")`, run as `node --permission --allow-fs-read=/app
+  --allow-fs-read=/opt/lodash/<mode>`, and it exits if it has `fs.write`, `child` or `worker`), `host.ts`
+  (`startLodashHosts`: started lazily, health pings, at most 5 respawns a minute, the proxy: 16 KiB, no redirects, 503
+  "The settings service is restarting."), `notices.ts` (`third-party-notices.txt`, first line `lodash <v>`) and
+  `constants.ts`; the loopback-only hooks `POST /__test/a06/lodash/respawn` and `GET /__test/a06/lodash/prototype` are
+  in `server.ts`. `imagemagick-file-read/` (`avatar.ts`: the Account page, `PUT`/`POST api/avatar` as raw `image/png`
+  up to 512 KiB, `account/avatar.png`, a 64 KiB thumbnail cap answering 413, 503 "The image service is not running."
+  without the converter, notices from the converter's `/version/<mode>`; `public/a06/avatar.js`; the table
+  `a06_avatars`). Shop (`targets/shop/`): `src/variants/jquery-xss/` (`{vulnerable,naive,fixed}.ts` each export
+  `jquery: VendorScript`, the file and its SRI; `page.ts` the product page with its inline sign-in, `api/reviews` and
+  the review form, 50 posted reviews kept per mode; `validate.ts` the parse5 allowlist), `src/public/a06/reviews.js`
+  (the same in every mode), `vendor/SHA256SUMS` (sha256, url, mirror and `# sri:` sha384 per file; the image's
+  discarded `jquery` stage fetches and checks them, served at `/static/vendor/`), reviews in
+  `nordvik_a06.a06_reviews`. Intranet (`targets/intranet/`): `src/variants/shellshock-cgi/{vulnerable,naive,fixed}.cgi`
+  (byte-identical but for the shebang and the line-2 marker; `*.cgi text eol=lf` in `.gitattributes`), `nas.php` (the
+  console in its own vendor shell with `frame.js`; the registry maps all three modes to it), `www/static/fjordstore.
+  {js,css}`, `zz-nordvik.conf`'s one `ScriptAliasMatch` for the three `cgi-bin/status.cgi` URLs with
+  `CGIScriptTimeout 10`, `bash/SHA256SUMS` (bash-4.3 and patches 001 to 026; the discarded `bash` stage builds
+  `/opt/bash-4.3.0` and `/opt/bash-4.3.26`, only `bin/bash` kept, `0555` root) and `entrypoint.sh` (the NAS's sparse
+  HR backups on `/tmp` at each start). Converter (`targets/converter/`): `Dockerfile` (a `toolchain` stage checks
+  `SHA256SUMS`, then `im-old` 7.1.0-49 and `im-new` 7.1.2-25 build in parallel stages, only `bin/magick` and
+  `etc/ImageMagick-7` kept; `media-store.ini` from one `RUN printf`), `policy/policy.xml`, `src/server.ts`
+  (`POST /convert/<mode>` for `CONVERTER_CLIENTS` only, `GET /version/<mode>`, `/healthz`; loopback `/__jobs` for the
+  tests), `convert.ts` (`ConvertMode = { magick, scrub }`, `execFile`, job folders, two jobs and eight queued),
+  `png-chunks.ts` (`checkPng`, `dropChunks`), `body.ts` and `src/variants/imagemagick-file-read/{vulnerable,naive,
+  fixed}.ts`. Attacker: `advisories/snapshot.json` (dated 2026-12-01: jQuery, lodash, Bash and ImageMagick, version
+  extractors and CVE ranges, data only, copied read-only to `/opt/advisories`), `tools/vulncheck.py <url>` (fetches only
+  the three targets' `nordvik` addresses and up to 10 same-origin scripts, no redirects; one line per CVE or `no known
+  advisories`, the snapshot's date last; exit 1 on a non-200 page, so fences use pages that answer 200) and
+  `tools/png-profile.py make <out> <path> [--chunk tEXt|zTXt|iTXt]` / `read <in>`.
 - **A05 (Security Misconfiguration) code.** A feature one lesson uses lives in its variant's folder. Intranet (`targets/intranet/src/`):
   `variants/default-credentials/printer.php` (Fjordprint: sign-in, the vendor's guide, queue, jobs; sessions per mode
   path; the mode files pass the accounts, `factory()` or `chosen()` bcrypt), `variants/xxe-file-read/import.php`
@@ -370,7 +443,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
 - **A02 (Cryptographic Failures) code.** Shop: `targets/shop/src/a02/` (`seed-passwords.ts` the nine demo accounts,
   `password-store.ts` and `argon2-store.ts` the per-mode rows and Fixed's shared argon2id/pepper plumbing,
   `club-ledger.ts` the Club's per-mode grants); the rows live in the separate MySQL schema `nordvik_a02`
-  (`password_store`, so A03's UNION lesson's table list, `database()` = `nordvik`, is unchanged; its database list does show `nordvik_a02` and the lesson names it; the A02 fences prefix the table) and are
+  (`password_store`, so A03's UNION lesson's table list, `database()` = `nordvik`, is unchanged; the UNION lesson lists only `database()`'s tables, never the databases, and `nordvik_a02` and A06's `nordvik_a06` are separate schemas so that list stays as it is; the A02 fences prefix the table) and are
   re-filled at every shop start. The hashing variants mount A03's `sqli-union-enumeration` Vulnerable search at
   `search` in all three modes (the breach vector, imported not copied, so the dump shows in the shop's own
   results table). Portal: `targets/portal/src/a02/` (`token-api.ts` and `jwt-portal.ts` the token API at
@@ -427,9 +500,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   attacker `10.67.0.20` (ttyd `:7681`, keys `:7001`, bound to that address only).
 - `nordvik` (internal, `10.68.0.0/24`): targets, databases, attacker, gateway, and the presenter's
   trace intake `10.68.0.10:8079`. Fixed: shop `10.68.0.11`, portal `10.68.0.12`, intranet
-  `10.68.0.13`, victim `10.68.0.14`, mail `10.68.0.15`, storage `10.68.0.16` and attacker `10.68.0.20` (the
+  `10.68.0.13`, victim `10.68.0.14`, mail `10.68.0.15`, storage `10.68.0.16`, converter `10.68.0.17` (A06, `a06` profile only) and attacker `10.68.0.20` (the
   collector, `:8000`, bound to that address); everything else takes a dynamic address from `ip_range`
-  `10.68.0.128/25` (the Compose comment on the network lists `.11` to `.16` and `.20` as the fixed ones). `mongo`
+  `10.68.0.128/25` (the Compose comment on the network lists `.11` to `.17` and `.20` as the fixed ones; with the presenter's intake that is `.10` to `.17` and `.20`). `mongo`
   (MongoDB 8.0, the shop's Nordvik Club) is one of those: `nordvik` only, no published port, uid
   999, read-only, data on `tmpfs`, resettable; Reset restarts it with the shop (`resetWith` in
   `presenter/src/config.ts`: `mysql` and `mongo` for the shop, `postgres` for the portal).
@@ -454,6 +527,17 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   implemented (the AWS CLI 2.38.1 shapes, `test/fixtures/storage-sigv4.json`). Hardened like a target (`*locked`,
   user `node`, 96m, 32 pids). The shop reads it at `STORAGE_URL` (`http://10.68.0.16:9000`), the attacker box as
   `storage:9000`. Publishing it (a bucket host in the Victim pane) is owner decision O1 (docs/backlog.md).
+- `converter` (A06, `targets/converter`, `10.68.0.17:4100`, `nordvik` only, no port of its own, **only with the `a06`
+  profile**: `profiles: ["a06"]`, the one profiled service, `PROFILED` in `test/containment/compose-config.test.ts`):
+  Nordvik's image service for the portal's avatars. `CONVERTER_LISTEN` (`10.68.0.17:4100`), `CONVERTER_CLIENTS`
+  (`10.68.0.12`, the portal; anyone else gets a 403 on `POST /convert/<mode>`), the portal's `CONVERTER_URL`
+  (`http://10.68.0.17:4100`); `GET /healthz` and `GET /version/<mode>` answer anyone on `nordvik`. Hardened like a
+  target (`*locked`, user `node`, 192m, 32 pids, `/tmp` 16m). Not on `backend` (A10's port scan lists exactly three
+  hosts there). No core service `depends_on` it, and the plain config has no converter (containment tests). It holds
+  no state, so it is in no `resetWith`, and **"Reset everything" does not restart it** (R12 planned that; `reset.ts`'s
+  extras skip the whole group when one probe is down, so listing it in `resetAllAlso` would also skip the victim bot's
+  restart whenever the profile is off): `docker compose --profile a06 restart converter` restarts it by hand. The
+  presenter probes it as an optional service (`OPTIONAL_SERVICES`, a 300 ms bound, never part of the stack's health).
 - `victim` (`victim/`, `10.68.0.14:7002`, `nordvik` only, no port): headless Chromium (Playwright)
   that signs in as a seeded shop or portal user for a lesson's `victim-bot` fence (each action's
   `target`). `POST /run` only from
@@ -672,6 +756,23 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `DEMO-CLUB-SIGNING-KEY-NOT-REAL`, the static salt `nordvik`) are fake, on their own line, with
   `secret-scan:allow`. Fixed JWT modes verify with `jose` and an explicit `algorithms` list; any refused token is
   a `401 {"error":"invalid token"}`. No version bump for A02 (the owner numbers releases).
+- **A06 rules.** **The old Bash builds (R6)** live under `/opt/bash-4.3.0` and `/opt/bash-4.3.26` (root, `0555`, off
+  `PATH`) and only the two CGI mode files name `/opt/bash-` (a static test over `targets/intranet/{src,www}`, a stack
+  test greps the image); `/bin/bash` (5.x, a stack test) and `/bin/sh` stay the base image's, so no other intranet
+  lesson runs on a vulnerable shell. **lodash runs one child process per mode (R9)** under Node's permission model with
+  a narrowed environment, so a polluted `Object.prototype` never reaches the portal, another mode or another lesson; a
+  polluted child stays polluted until Reset (it restarts the portal and every child) or the respawn hook, so Reset
+  before presenting the lesson again (R10). **The converter (R12)** is the a06-profiled service above; a lesson that
+  needs a profiled service says `needs:`, and no optional service is ever in a `resetWith` or `resetAllAlso` (a unit
+  test). **Every old artefact is pinned (R3)**: fetched with `curl` in a discarded build stage and checked by
+  `sha256sum -c --strict` against a `SHA256SUMS` next to the Dockerfile (each with a `# url:` and a `# mirror:` serving
+  the same bytes), only the built output copied on; lodash comes from a lockfile per mode. **No Dependabot ignore
+  rules (R16)**: no old component is in a manifest Dependabot reads, so `.claude-standards` records an audit waiver
+  per component and `test/unit/a06-pins.test.ts` pins every version (and that the root lock has no old lodash and no
+  jquery). Per-mode state (R17): `a06_reviews` and `a06_avatars` carry `scope = '<variant>/<mode>'`, lodash
+  preferences live in each child's memory, cookies sit on the mode's path. The stage cannot attach a file (R14), so
+  the ImageMagick lesson is terminal steps. A lesson whose content a safety check refuses while it is built pauses
+  (R19, docs/backlog.md), never reworded. No version bump for A06 (the owner numbers releases).
 - **A05 rules.** Per-mode state (R15): `a05_share_requests` and `a05_delegates` carry `scope = 'clickjacking/<mode>'`,
   bucket names end in the mode, Fjordprint and handbook sessions sit on the mode's path, and storage holds no state.
   The payment run's `.ini` (R14) is written at image build by a `RUN printf` with `# secret-scan:allow` on the Dockerfile
@@ -723,8 +824,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   intranet staff) may look realistic, because the cracking and spraying lessons need them to; keys and tokens stay
   obviously fake (`.claude-standards`). Cracking wordlists are small
   and live in the repo.
-- **Outdated dependencies** of targets are intentional. They get Dependabot ignore rules and recorded
-  audit waivers. Keep the presenter app's dependencies current. Base images are kept current by
+- **Outdated dependencies** of targets are intentional. They get Dependabot ignore rules (where Dependabot would see
+  them) and recorded audit waivers; A06's old components are in no manifest Dependabot reads, so they have waivers
+  only (R16, `.claude-standards`). Keep the presenter app's dependencies current. Base images are kept current by
   Dependabot (`docker` per Dockerfile directory, `docker-compose` for the Compose images); the
   attacker's Kali base is pinned by manifest-list digest.
 - **Lesson text** is English and code-level, for developers: Why quotes the exact flawed line, Fix

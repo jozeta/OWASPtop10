@@ -4,6 +4,41 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A06 Vulnerable and Outdated Components: 4 lessons.** In each, Nordvik's own code is fine and the flaw is the
+  version of a component it ships; the Fix diff is the version change. Each has Vulnerable, Naive fix (an upgrade
+  that stops short, or a filter in front of the same old version) and Fixed modes, stack tests for every mode and
+  rows in the browser table: `lodash-pollution` (the portal's settings import merges with lodash 4.17.4, so a
+  `__proto__` key makes every customer an administrator; Naive's 4.17.10 refuses `__proto__` and falls to
+  `constructor.prototype`; Fixed 4.17.21), `jquery-xss` (the shop's review deep link runs on jQuery 1.8.3; Naive's
+  3.4.1 and a server-side validator stop the link, and Masato Kinugawa's review passes the validator and is rewritten
+  live by `htmlPrefilter`; Fixed 3.7.1), `shellshock-cgi` (the Fjordstore NAS's status CGI runs on Bash 4.3 with no
+  patches, so a `User-Agent` header is a command; Naive's 4.3.26 has the two September 2014 patches and falls to
+  CVE-2014-6278; Fixed the image's Bash 5.2) and `imagemagick-file-read` (Account → Profile picture's thumbnails come
+  from ImageMagick 7.1.0-49, which reads the file a PNG `profile` chunk names into the thumbnail; Naive strips tEXt
+  chunks and a zTXt chunk does the same; Fixed 7.1.2-25). Every Fixed mode refuses every payload of its lesson
+  (`test/stack/a06-fixed-matrix.test.ts`), and `test/stack/a06-pins.test.ts` checks every mode runs its pinned
+  version. `log4shell` stays paused (docs/backlog.md).
+- **The `a06` Compose profile and the converter.** `converter` (`targets/converter`, `10.68.0.17:4100` on `nordvik`
+  only, no published port) is Nordvik's image service: two ImageMagick builds from checked sources, a PNG-only policy
+  and the lab's bounds (512 KiB, 1024×1024, 5 s, two jobs at once). It answers conversions for the portal only
+  (`CONVERTER_CLIENTS`). It is the first service behind a profile: start the stack with
+  `docker compose --profile a06 up -d --build --wait` (or `COMPOSE_PROFILES=a06`) and stop it with
+  `docker compose --profile a06 down` (a plain `down` leaves the converter running). Without the profile the
+  ImageMagick lesson's Victim pane says "The image converter isn't running." with the command to start it, and every
+  other lesson works as before. Lessons name such a service with the new front-matter key `needs:`.
+- **The attacker's offline advisory snapshot.** `/opt/tools/vulncheck.py <url>` reads a page and its scripts from a
+  lab target, finds the component versions they announce and matches them against `/opt/advisories/snapshot.json`
+  (dated 2026-12-01; jQuery, lodash, Bash and ImageMagick only; CVE ids and version ranges, data, not code), one line
+  per CVE. `/opt/tools/png-profile.py` makes the ImageMagick lesson's image and reads a thumbnail's profile.
+- **Old components, pinned.** jQuery, Bash 4.3 (and patches 001 to 026) and ImageMagick are fetched in discarded build
+  stages and checked against committed `SHA256SUMS` files; lodash comes from a lockfile per mode. The old Bash builds
+  live under `/opt/bash-4.3.0` and `/opt/bash-4.3.26` and are run by the two CGI scripts only; `/bin/bash` stays the
+  image's own. The lodash children run one process per mode under Node's permission model, so a polluted prototype
+  stays in its mode.
+- **Fixed: the guided stage types every `;` of a terminal command.** tmux ends a command at an argument that ends in
+  `;`, so when the stage typed a command key by key, each `;` was lost and a Shellshock payload ran as a plain
+  request. The attacker's keys service now sends a trailing `;` escaped. Plain Send and instant typing were not
+  affected.
 - **Fixed: a guided presentation starts with a clean terminal.** Every lesson shares one attacker terminal, so a
   lesson's stage showed the previous lesson's output. Now the first terminal step after the stage opens (or after
   a Reset) clears the terminal's prompt line, screen and history before it types; a stage without a terminal step

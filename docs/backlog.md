@@ -26,12 +26,49 @@ lesson. Remove an item when it is done; add new ones under the matching heading.
   its shape: the lookup shows in the attacker's LDAP listener, then a fixed command set's output lands on
   the Callbacks page, no reverse shell.
 
+## Owner decisions (A06)
+
+Nothing built depends on these, and nothing in A06 widens containment.
+
+- **O1. `log4shell`** stays paused (above). The `a06` profile and `needs:` are generic, so it can join them.
+- **O2. Moving A05's `storage` and A10's services behind profiles** was out of A06's scope. With profiles in place it
+  is a config change plus `needs:` lines.
+- **Dependabot ignore rules for the old components (R16).** None is added, because no old component is in a
+  manifest Dependabot reads (`.claude-standards` records the waiver). Once the repo has a GitHub remote, its
+  dependency graph will alert on `targets/portal/src/variants/lodash-pollution/locks/{vulnerable,naive}`; dismiss
+  them as vulnerable on purpose, or ask for a rule.
+- **ImageMagick's Fixed is 7.1.2-25**, not the newest 7.1.2-36: no mirror served 7.1.2-36 with the same bytes when it
+  was pinned. Bumping it is a `targets/converter/SHA256SUMS` entry, the converter Dockerfile's version and
+  `fixed.ts`'s path.
+- **Carried over, unchanged:** the four paused A03 lessons, A02's O1 and A07's question about ports 8081 to 8083.
+  A06's server-side fences use `nordvik` addresses and do not depend on the answer.
+
 ## A06 leftovers (accepted, not fixed)
 
 - **`shellshock-cgi` posts no trace for the CGI.** A trace call inside the status script would add code to the
   mode files that a payload could fake as well, and the Fix diff would no longer be the shebang and its marker
   line alone. The console page posts `nas: console opened`; the payloads' evidence is the attacker's terminal, and
   the lesson says so.
+- **A command a Shellshock payload starts can outlive the CGI.** `CGIScriptTimeout 10` ends the request and mod_cgi
+  kills the script's shell, but a command that shell started (a `sleep 30`, say) runs on as an orphan until it ends
+  by itself. It runs as `www-data` inside the intranet's bounds (128 processes, 256 MB, read-only, no capabilities)
+  and a Reset of the intranet ends it: the same exposure as the A03 command injection lessons.
+- **The NAS's HR backups can be deleted by a payload.** `payroll-2021-11.zip` and its two siblings are sparse files
+  the intranet's entrypoint makes on `/tmp` at every start (real sizes, no image bytes, no tmpfs space), owned by
+  `www-data`. A Vulnerable or Naive payload can delete or change them until the intranet restarts (Reset does it).
+- **The guided stage cannot upload a file (R14).** The avatar upload is a raw `PUT`/`POST` of `image/png`; the
+  stage has no way to attach a file to the Victim pane's uploader, so every `imagemagick-file-read` step is a
+  terminal step (`curl --data-binary`), and the Victim pane is Anna's Account page showing the same picture.
+- **The advisory snapshot is dated and small.** `/opt/advisories/snapshot.json` is the snapshot of 2026-12-01 and
+  covers jQuery, lodash, Bash and ImageMagick only, with CVE ids (no GHSA ids, which could not be checked offline).
+  `vulncheck.py` says "no known advisories" for anything else, so it is the lesson's tool, not a scanner. A new A06
+  component adds its entry, with a new date.
+- **The converter is not restarted by "Reset everything".** It holds no state (each job has its own folder, removed
+  afterwards), and `reset.ts`'s extras skip the whole group when any probe is down, so listing the converter there
+  would also skip the victim bot's restart whenever the `a06` profile is off. To restart it: `docker compose
+  --profile a06 restart converter`. If the owner wants it in Reset everything, the extras need per-service skipping.
+- **Every conversion logs libpng's `Raw profile type` keyword warning** to the converter's log, in every mode. It is
+  harmless and not shown to the room.
 
 ## Portal (from the Task 3 review)
 
@@ -122,6 +159,12 @@ cost of each is one lesson part reworked.
   presenter leftovers); A02's lessons are checked at 1280×800 and 1920×950 only.
 - **Still paused:** the four A03 lessons above (`sqli-time-blind`, `sqli-stacked-rce`, `ssti-twig`,
   `cmdi-reverse-shell`) wait for the owner. A02 added nothing to them.
+- **`use-cookie.py` takes a value starting with `-` for an option** (found by the A06 whole-suite run).
+  `a02-fixed-matrix.test.ts`'s "every spliced, flipped, foreign and tampered preferences cookie" test failed once:
+  a random base64url cookie began with `-`, and argparse answered "unrecognized arguments". It passed alone (9/9).
+  About one random value in 64 starts with `-`, so a lesson fence that stashes a fresh random value can hit it too.
+  Fix: `use-cookie.py` accepts `--` before the value (argparse already does) and the test and fences pass it, or the
+  tool takes the value with `parse_known_args`; test first. Not changed in A06.
 
 ## A07 leftovers (accepted, not fixed)
 
@@ -318,9 +361,9 @@ Nothing built depends on these, and nothing in A05 widens containment.
   `frame-ancestors` the presenter) would let the Victim pane show the bucket's own address instead of the shop's
   CDN path (`/v/public-bucket/<mode>/assets/`). It is a new published port and a gateway change, so it needs the
   owner. The CDN path (R3) is realistic without it.
-- **R4. A Compose profile for `storage`.** `storage` runs in every stack (about 70 MB). It moves behind an `a05`
-  profile when profiles exist (the presenter's "start it with…" hint, per-profile containment config, Reset of
-  absent services), planned with A06.
+- **R4. A Compose profile for `storage`.** `storage` runs in every stack (about 70 MB). Profiles exist since A06 (the
+  `a06` profile, `needs:`, the presenter's "isn't running" hint, `PROFILED` in the containment test), so moving it
+  behind an `a05` profile is a config change plus a `needs: storage` line; see A06's O2.
 - **Carried over, unchanged:** the four paused A03 lessons, A02's O1 (real `tcpdump`), and A07's question of
   whether ports 8081 to 8083 should refuse `front` and `nordvik` sources. A05's server-side fences use the targets'
   `nordvik` names (`intranet:8080`, `postgres`, `storage:9000`) and do not depend on the answer.

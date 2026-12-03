@@ -298,6 +298,10 @@ def ensure_session():
 
 
 def send_keys(text):
+    # tmux's parser ends a command at an argument that ends in ";" (even after -l --), so a trailing ";" would never
+    # be typed; "\;" types as ";". Key-by-key typing sends many such pieces (a lone ";" among them).
+    if text.endswith(";"):
+        text = text[:-1] + "\\;"
     tmux("send-keys", "-t", TARGET, "-l", "--", text)
 
 

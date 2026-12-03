@@ -1725,6 +1725,8 @@ const WALKS: { category: string; lesson: string; steps: Proof[] }[] = [
   // The attacker's page plants the id, the bot signs Henrik in, the attacker's browser opens the directory as him.
   { category: "A07", lesson: "session-fixation", steps: [{ address: /\/sso\/login/ }, {}, { frame: /Signed in as henrik\.dahl/ }] },
   { category: "A10", lesson: "ssrf-gopher-redis", steps: [{}, {}, { terminal: true, output: /_GET%20ops%3Adeploy-token%0D%0A/ }, { frame: /DEMO-DEPLOY-TOKEN-NOT-REAL/ }, { terminal: true }, { frame: /\+OK/ }, { frame: /Nordvik has a new bank account/, address: /\/login$/ }] },
+  // Its payloads end pieces in ";", which tmux once swallowed when the stage typed key by key (keys.py send_keys).
+  { category: "A06", lesson: "shellshock-cgi", steps: [{ terminal: true, output: /bash 4\.3\.0/ }, { frame: /GNU bash 4\.3\.0/ }, { terminal: true, output: /uid=33\(www-data\)/ }, { terminal: true, output: /payroll-2021-11\.zip/ }] },
 ];
 
 

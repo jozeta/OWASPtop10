@@ -223,3 +223,16 @@ keys.clear_line()
 print(json.dumps(sent))`) as string[][];
   assert.deepEqual(out, [["send-keys", "-t", "=attack:", "C-e", "C-u"]]);
 });
+
+// tmux's command parser ends a command at an argument that ends in ";" (send-keys -l -- "a;" types "a", and a lone ";"
+// types nothing), so the stage's key-by-key typing dropped every ";" of a command (the Shellshock payloads). A trailing
+// ";" is sent escaped as "\;", which tmux types as ";" (measured with tmux 3.7c in the attacker image).
+test("keys.py's send_keys escapes a trailing ; so tmux types it", { skip }, () => {
+  const texts = [";", "a;", "a;b", "x\\;", ";;", "id", "() { :; };"];
+  const out = py(`
+sent = []
+keys.tmux = lambda *a: sent.append(list(a))
+for t in ${JSON.stringify(texts)}: keys.send_keys(t)
+print(json.dumps([s[-1] for s in sent]))`) as string[];
+  assert.deepEqual(out, ["\\;", "a\\;", "a;b", "x\\\\;", ";\\;", "id", "() { :; }\\;"]);
+});

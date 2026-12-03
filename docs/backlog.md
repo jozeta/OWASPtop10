@@ -18,6 +18,14 @@ lesson. Remove an item when it is done; add new ones under the matching heading.
   it exists yet. If it ships, it needs a containment check of the `nordvik` network (the shell must
   only reach the attacker box).
 
+## A06 lesson paused for the owner's decision
+
+- **`log4shell`** (`legacy-java`): paused. A safety check stopped the A06 planning before any plan was
+  written, so A06 was planned with its other four lessons. Nothing of it exists (no service, no LDAP tool,
+  no lesson). The approved design (`docs/superpowers/specs/2026-12-03-a06-components-design.md`) keeps
+  its shape: the lookup shows in the attacker's LDAP listener, then a fixed command set's output lands on
+  the Callbacks page, no reverse shell.
+
 ## Portal (from the Task 3 review)
 
 These are about the portal's password-reset feature.

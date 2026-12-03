@@ -29,6 +29,11 @@ Teaching order and `order:` values are the builder's call (simplest first is the
 
 ## Decisions
 
+- **`log4shell` is paused (2026-12-03).** A safety check stopped the planning of A06 before any plan
+  was written; under the fallback below, Log4Shell (the likeliest trigger) pauses with a docs/backlog.md
+  entry and A06 is planned with the other four lessons. Nothing of it is built. The `a06` profile is
+  still built, for the image converter.
+
 - **Log4Shell ends on the Callbacks page, not a shell (owner, 2026-12-03).** The payload runs a few
   fixed commands (`id`, `hostname`, …) and sends their output as an HTTP callback to the collector; no
   interactive reverse shell (that stays with the paused `cmdi-reverse-shell`). The callback reaches only

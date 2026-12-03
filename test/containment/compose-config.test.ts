@@ -351,17 +351,42 @@ test("nginx proxies only to literal lab addresses, each the upstream's fixed com
   assert.equal(compose.networks["nordvik"]?.ipam?.config?.[0]?.ip_range, "10.68.0.128/25", "nordvik ip_range");
 });
 
+const PINNED_IMAGE = /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/;
+
+/**
+ * A Dockerfile's FROM images that are not pinned by digest, walking the FROM lines in order: a FROM that names a
+ * build stage declared on an earlier line (`FROM toolchain AS im-old`) is that stage's image and is skipped; any other
+ * name, the line's own stage name included (`FROM node AS node`), must be pinned.
+ */
+function unpinnedFroms(file: string): { froms: number; unpinned: string[] } {
+  const stages = new Set<string>();
+  const unpinned: string[] = [];
+  let froms = 0;
+  for (const m of file.matchAll(/^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/gim)) {
+    froms++;
+    const image = m[1]!;
+    if (!stages.has(image.toLowerCase()) && !PINNED_IMAGE.test(image)) unpinned.push(image);
+    if (m[2]) stages.add(m[2].toLowerCase());
+  }
+  return { froms, unpinned };
+}
+
+test("the pin check skips only a stage declared on an earlier line", () => {
+  const pin = `node:24-slim@sha256:${"a".repeat(64)}`;
+  assert.deepEqual(unpinnedFroms("FROM node AS node\n").unpinned, ["node"]);
+  assert.deepEqual(unpinnedFroms(`FROM ${pin} AS build\nFROM build\n`), { froms: 2, unpinned: [] });
+  assert.deepEqual(unpinnedFroms(`FROM later\nFROM ${pin} AS later\n`).unpinned, ["later"], "a stage named only after its use");
+  assert.deepEqual(unpinnedFroms("FROM --platform=linux/amd64 node:24\n").unpinned, ["node:24"], "a flag does not hide the image");
+});
+
 test("every base image is pinned by digest (S4)", () => {
-  const pinned = /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/;
-  for (const [name, s] of entries) if (s.image) assert.match(s.image, pinned, `${name} image ${s.image}`);
+  for (const [name, s] of entries) if (s.image) assert.match(s.image, PINNED_IMAGE, `${name} image ${s.image}`);
   const root = new URL("../../", import.meta.url);
   for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "targets/services", "targets/fetcher", "targets/converter", "victim", "mail"]) {
     const file = readFileSync(new URL(`${dir}/Dockerfile`, root), "utf8");
-    // A FROM that names an earlier build stage (`FROM toolchain AS im-old`) is that stage's pinned image.
-    const stages = new Set([...file.matchAll(/^FROM\s+\S+\s+AS\s+(\S+)/gim)].map((m) => m[1]!));
-    const froms = [...file.matchAll(/^FROM\s+(\S+)/gm)].map((m) => m[1]!).filter((f) => f !== "manifests" && !stages.has(f));
-    assert.ok(froms.length > 0, `${dir} has a FROM`);
-    for (const f of froms) assert.match(f, pinned, `${dir}/Dockerfile FROM ${f}`);
+    const { froms, unpinned } = unpinnedFroms(file);
+    assert.ok(froms > 0, `${dir} has a FROM`);
+    assert.deepEqual(unpinned, [], `${dir}/Dockerfile FROMs not pinned by digest`);
   }
 });
 

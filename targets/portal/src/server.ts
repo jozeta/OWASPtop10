@@ -15,6 +15,7 @@ import { connectWithRetry } from "./db.ts";
 import { errorAnswer } from "./error-answer.ts";
 import { parseBind } from "./bind.ts";
 import { a10ResetHook } from "./ssrf/index.ts";
+import { LODASH_PREFIX, lodashPrototypeHook, lodashRespawnHook } from "./variants/lodash-pollution/host.ts";
 import { homePage, notFoundPage } from "./views.ts";
 import { VARIANTS } from "./variants/index.ts";
 
@@ -59,7 +60,9 @@ app.use((_req, res, next) => {
 });
 // A02: a mode that turns plain HTTP away does it before any body is read.
 for (const { path, guard } of A02_BEFORE_BODY) app.use(path, guard);
-app.use(express.urlencoded({ extended: false, limit: "16kb" }));
+const parseForm = express.urlencoded({ extended: false, limit: "16kb" });
+// A06 lodash-pollution: its modes' requests go to their own processes with the body unread (host.ts proxies them).
+app.use((req, res, next) => (LODASH_PREFIX.test(req.path) ? next() : parseForm(req, res, next)));
 app.use("/static", express.static(fileURLToPath(new URL("./public", import.meta.url))));
 
 app.get("/healthz", (_req, res) => {
@@ -75,6 +78,9 @@ app.get("/__tls/ca.crt", (_req, res) => {
 
 // The tests' reset of the A10 logo stores: answers only the container's own loopback (ssrf/index.ts).
 app.post("/__test/a10/reset", a10ResetHook);
+// The tests' respawn of the A06 lodash children (R10), and a look at this process's own Object.prototype: loopback only.
+app.post("/__test/a06/lodash/respawn", lodashRespawnHook);
+app.get("/__test/a06/lodash/prototype", lodashPrototypeHook);
 
 app.get("/", async (_req: Request, res: Response) => {
   const { rows } = await db.query<{ n: string }>("SELECT count(*) AS n FROM customers WHERE role = 'customer'");

@@ -1,0 +1,9 @@
+{
+  "//": "VULNERABLE ON PURPOSE: A06 lodash-pollution: lodash 4.17.4, inside CVE-2018-3721 (merge copies a __proto__ key onto Object.prototype).",
+  "name": "nordvik-portal-settings",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "lodash": "4.17.4"
+  }
+}

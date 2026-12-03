@@ -1,0 +1,9 @@
+{
+  "//": "Fixed: lodash 4.17.21, outside every merge prototype-pollution advisory.",
+  "name": "nordvik-portal-settings",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "lodash": "4.17.21"
+  }
+}

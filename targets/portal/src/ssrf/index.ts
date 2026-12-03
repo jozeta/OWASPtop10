@@ -21,7 +21,7 @@ export const A10_VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = 
 };
 
 /** The peer's own socket address is the portal's loopback: never a header, never the gateway or a backend host. */
-const fromLoopback = (req: Request): boolean => /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(req.socket.remoteAddress ?? "");
+export const fromLoopback = (req: Request): boolean => /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(req.socket.remoteAddress ?? "");
 
 /**
  * `POST /__test/a10/reset`: empties the stored logos of every A10 mode (the tests' reset between

@@ -700,10 +700,11 @@ test("the portal's backend address still serves nothing: 10.69.0.12 :80, :443 an
   for (const line of lines) assert.match(line, /^FAILED ECONNREFUSED /, line);
 });
 
-test("the portal listens on exactly 10.68.0.12:80, :443 and :3000 and 127.0.0.1:3000, and nothing on 10.69.0.12", async () => {
+// A06 lodash-pollution: the three settings children (one per mode, R9) listen on the container's loopback only.
+test("the portal listens on exactly 10.68.0.12:80, :443 and :3000, 127.0.0.1:3000 and its lodash children's 127.0.0.1:3201 to :3203, and nothing on 10.69.0.12", async () => {
   const code = `const t = require("node:fs").readFileSync("/proc/net/tcp", "utf8").split("\\n").slice(1).filter(Boolean).map((l) => l.trim().split(/\\s+/)).filter((c) => c[3] === "0A").map((c) => { const [a, p] = c[1].split(":"); return a.match(/../g).reverse().map((h) => parseInt(h, 16)).join(".") + ":" + parseInt(p, 16); }); console.log(JSON.stringify(t.sort()))`;
   const r = await compose("exec", "-T", "portal", "node", "-e", code);
   assert.equal(r.code, 0, `${r.stdout}${r.stderr}`);
   const listeners = (JSON.parse(r.stdout.trim()) as string[]).filter((a) => !a.startsWith("127.0.0.11:"));
-  assert.deepEqual(listeners, ["10.68.0.12:3000", "10.68.0.12:443", "10.68.0.12:80", "127.0.0.1:3000"].sort(), listeners.join(", "));
+  assert.deepEqual(listeners, ["10.68.0.12:3000", "10.68.0.12:443", "10.68.0.12:80", "127.0.0.1:3000", "127.0.0.1:3201", "127.0.0.1:3202", "127.0.0.1:3203"].sort(), listeners.join(", "));
 });

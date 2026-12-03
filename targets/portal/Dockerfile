@@ -14,6 +14,20 @@ COPY mail/package.json mail/
 # Only the portal's own dependencies (the other workspaces' package.json files keep the lockfile valid).
 RUN npm ci -w portal -w packages/trace --omit=dev --ignore-scripts
 
+# A06 lodash-pollution: each mode's own lodash, installed from that mode's manifest and lockfile (the lockfile's
+# integrity is the pin, R3) into /opt/lodash/<mode>. The manifests are named <mode>.package.json in the source, so no
+# other install reads them. The final stage copies the three folders, root-owned and read-only for the portal.
+FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS lodash
+WORKDIR /opt/lodash
+COPY targets/portal/src/variants/lodash-pollution/vulnerable.package.json vulnerable/package.json
+COPY targets/portal/src/variants/lodash-pollution/locks/vulnerable/package-lock.json vulnerable/
+COPY targets/portal/src/variants/lodash-pollution/naive.package.json naive/package.json
+COPY targets/portal/src/variants/lodash-pollution/locks/naive/package-lock.json naive/
+COPY targets/portal/src/variants/lodash-pollution/fixed.package.json fixed/package.json
+COPY targets/portal/src/variants/lodash-pollution/locks/fixed/package-lock.json fixed/
+RUN set -eu; for m in vulnerable naive fixed; do (cd "$m" && npm ci --ignore-scripts --omit=dev --no-audit --no-fund); done; \
+    chmod -R a-w,a+rX /opt/lodash
+
 # A02: the lab CA and the portal's leaf certificate (portal.nordvik.example). Made at image build; this stage is
 # discarded, so the CA key (/ca/ca.key) is in no shipped layer. The final stage copies only /out.
 FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS tls
@@ -43,6 +57,7 @@ COPY targets/portal targets/portal
 RUN install -d -o root -g root -m 0555 /opt/portal-tls
 COPY --from=tls --chown=node:node --chmod=0400 /out/leaf.key /opt/portal-tls/leaf.key
 COPY --from=tls --chown=node:node --chmod=0444 /out/leaf.crt /out/ca.crt /opt/portal-tls/
+COPY --from=lodash /opt/lodash /opt/lodash
 USER node
 EXPOSE 3000 80 443
 CMD ["node", "targets/portal/src/server.ts"]

@@ -44,7 +44,7 @@ test("demoBudget: a mode word after a hyphen or a slash is a mode word (per-mode
 });
 
 test("every live lesson is covered", () => {
-  assert.equal(lessons.length, 65);
+  assert.equal(lessons.length, 66);
   assert.equal(new Set(lessons.map((l) => l.id)).size, lessons.length);
 });
 

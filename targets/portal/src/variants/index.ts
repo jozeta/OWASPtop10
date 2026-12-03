@@ -4,6 +4,7 @@ import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
 import { A02_VARIANTS } from "../a02/index.ts";
 import { A10_VARIANTS } from "../ssrf/index.ts";
+import { LODASH_VARIANTS } from "./lodash-pollution/host.ts";
 import { fixed as stuffingFixed } from "./credential-stuffing/fixed.ts";
 import { naive as stuffingNaive } from "./credential-stuffing/naive.ts";
 import { vulnerable as stuffingVulnerable } from "./credential-stuffing/vulnerable.ts";
@@ -81,7 +82,8 @@ export interface PortalDeps {
 export type ModeFactory = (deps: PortalDeps) => Router;
 
 /**
- * The portal's lesson variants (the A01 lessons, then A07's, then A05's, then A10's: ssrf/). sqli-time-blind and sqli-stacked-rce are paused
+ * The portal's lesson variants (the A01 lessons, then A07's, then A05's, then A10's: ssrf/, then A02's, then A06's:
+ * lodash-pollution runs each mode in a child process of its own and mounts a proxy to it). sqli-time-blind and sqli-stacked-rce are paused
  * (docs/backlog.md) and come back here with their lessons. The plain portal is mounted at /app.
  */
 export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
@@ -109,4 +111,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   clickjacking: { vulnerable: clickjackingVulnerable, naive: clickjackingNaive, fixed: clickjackingFixed },
   ...A10_VARIANTS,
   ...A02_VARIANTS,
+  ...LODASH_VARIANTS,
 };

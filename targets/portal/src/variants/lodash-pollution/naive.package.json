@@ -1,0 +1,9 @@
+{
+  "//": "VULNERABLE ON PURPOSE: A06 lodash-pollution: lodash 4.17.10 closes __proto__ but is inside CVE-2018-16487 (constructor.prototype still reaches Object.prototype).",
+  "name": "nordvik-portal-settings",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "lodash": "4.17.10"
+  }
+}

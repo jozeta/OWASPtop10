@@ -9,9 +9,9 @@ import express from "express";
 import type pg from "pg";
 import type { Tracer } from "../../packages/trace/src/client.ts";
 import { LODASH_BASE_PORT, LODASH_ROOT, VARIANT } from "../../targets/portal/src/variants/lodash-pollution/constants.ts";
-import { BODY_LIMIT, CHILD_ENV, LODASH_PREFIX, RESTART, UNAVAILABLE, childArgs, childEnv, proxyTo, restartDelay } from "../../targets/portal/src/variants/lodash-pollution/host.ts";
+import { BODY_LIMIT, CHILD_ENV, LODASH_PREFIX, RESTART, UNAVAILABLE, childArgs, childEnv, proxyTo, recentRestarts, restartDelay } from "../../targets/portal/src/variants/lodash-pollution/host.ts";
 import { lodashNotice, noticesText } from "../../targets/portal/src/variants/lodash-pollution/notices.ts";
-import { DEFAULT_PREFS, MESSAGES, USER_SQL, accountPage, currentUser, importSettings, settingsRouter } from "../../targets/portal/src/variants/lodash-pollution/settings.ts";
+import { DEFAULT_PREFS, MESSAGES, PREFS_LIMIT, USER_SQL, accountPage, currentUser, importSettings, settingsRouter } from "../../targets/portal/src/variants/lodash-pollution/settings.ts";
 import type { Merge, Prefs } from "../../targets/portal/src/variants/lodash-pollution/settings.ts";
 import { VARIANTS } from "../../targets/portal/src/variants/index.ts";
 import type { PortalDeps } from "../../targets/portal/src/variants/index.ts";
@@ -357,4 +357,57 @@ test("lodash-pollution is registered in three modes, on 3201 to 3203, and its pr
   const server = readFileSync(new URL("../../targets/portal/src/server.ts", import.meta.url), "utf8");
   assert.match(server, /LODASH_PREFIX\.test\(req\.path\) \? next\(\) : parseForm\(req, res, next\)/);
   assert.match(server, /app\.post\("\/__test\/a06\/lodash\/respawn", lodashRespawnHook\)/);
+});
+
+// ---- fix round 1 ----------------------------------------------------------------------------------------------------
+
+test("settingsRouter: an import whose merged settings pass 4 KiB is refused, and what was stored stays as it was", async () => {
+  assert.equal(PREFS_LIMIT, 4096);
+  const events: Ev[] = [];
+  const s = await serveSettings(shallow, events);
+  try {
+    const anna = await s.signIn("anna.berg");
+    const post = async (settings: string) => (await fetch(`${s.url}/account`, { method: "POST", headers: { cookie: anna.cookie, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ settings }).toString() })).text();
+    assert.match(await post('{"newsletter":false}'), /Settings imported\./);
+    // Under the proxy's 16 KiB body limit, over the 4 KiB the stored settings may hold.
+    const big = await post(JSON.stringify({ newsletter: true, note: "x".repeat(5000) }));
+    assert.match(big, /<p class="alert" role="alert">Those settings could not be imported\.<\/p>/);
+    assert.match(big, /Newsletter: <strong>off<\/strong>/, "the refused import changed nothing");
+    assert.ok(!big.includes("xxxxxxxxxx"), "the refused note is not stored");
+    // Many small imports that add up are refused too, once the total passes the cap.
+    let last = "";
+    for (let i = 0; i < 6; i++) last = await post(JSON.stringify({ [`k${i}`]: "y".repeat(900) }));
+    assert.match(last, /Those settings could not be imported\./);
+    const page = await (await fetch(`${s.url}/account`, { headers: { cookie: anna.cookie } })).text();
+    const exported = /value="([^"]*)" readonly/.exec(page)![1]!.replace(/&quot;/g, '"');
+    assert.ok(exported.length <= PREFS_LIMIT, `stored ${exported.length} characters`);
+  } finally {
+    s.close();
+  }
+});
+
+test("recentRestarts keeps only the restarts inside the window", () => {
+  const now = 1_000_000;
+  assert.deepEqual(recentRestarts([now - 120_000, now - 60_000, now - 59_999, now - 1], now), [now - 59_999, now - 1]);
+  assert.deepEqual(recentRestarts([], now), []);
+  assert.equal(RESTART.windowMs, 60_000);
+});
+
+test("proxyTo strips the response headers the child's Connection header names", async () => {
+  const upstream = await listen((_req: http.IncomingMessage, res: http.ServerResponse) => {
+    res.writeHead(200, { connection: "close, x-hop-secret", "x-hop-secret": "1", "x-kept": "2", "content-type": "text/plain" });
+    res.end("ok");
+  });
+  const app = express();
+  app.use("/v/lodash-pollution/fixed", proxyTo(() => ({ port: upstream.port, up: true }), (_req, res) => void res.status(503).end()));
+  const front = await listen(app as unknown as http.RequestListener);
+  try {
+    const r = await fetch(`http://127.0.0.1:${front.port}/v/lodash-pollution/fixed/x`);
+    assert.equal(await r.text(), "ok");
+    assert.equal(r.headers.get("x-kept"), "2");
+    assert.equal(r.headers.get("x-hop-secret"), null);
+  } finally {
+    upstream.close();
+    front.close();
+  }
 });

@@ -48,6 +48,9 @@ export async function currentUser(deps: PortalDeps, id: number): Promise<User | 
 export const OFFICE_SQL = "SELECT username, full_name, email, role FROM customers ORDER BY id LIMIT 6";
 const COUNT_SQL = "SELECT count(*) AS n FROM customers";
 
+/** Lab bound, not the lesson: the most a customer's stored settings may hold, as JSON characters. */
+export const PREFS_LIMIT = 4096;
+
 export const MESSAGES = {
   imported: "Settings imported.",
   notJson: "That is not valid JSON.",
@@ -133,9 +136,18 @@ export function settingsRouter(deps: PortalDeps, opts: { merge: Merge; notices: 
     try {
       const parsed: unknown = JSON.parse(text);
       const keys = parsed !== null && typeof parsed === "object" ? Object.keys(parsed) : [];
-      stored.set(user.id, importSettings(opts.merge, prefsOf(user.id), text));
-      note(`settings: imported keys ${keys.length ? keys.join(", ") : "(none)"}`);
-      message = { kind: "notice", text: MESSAGES.imported };
+      // Lab bound (PREFS_LIMIT): the merge runs on a copy, and a result over the cap is never stored, so the
+      // process's memory stays bounded. The copy is a JSON round trip of plain settings data. A Vulnerable or Naive
+      // payload still pollutes Object.prototype during this merge, whatever the size, which is the lesson's own flaw;
+      // the lesson's payloads are a few dozen characters, so the cap never decides whether the attack works.
+      const merged = importSettings(opts.merge, JSON.parse(JSON.stringify(prefsOf(user.id))) as Prefs, text);
+      if (JSON.stringify(merged).length > PREFS_LIMIT) {
+        message = { kind: "alert", text: MESSAGES.failed };
+      } else {
+        stored.set(user.id, merged);
+        note(`settings: imported keys ${keys.length ? keys.join(", ") : "(none)"}`);
+        message = { kind: "notice", text: MESSAGES.imported };
+      }
     } catch (err) {
       message = { kind: "alert", text: err instanceof SyntaxError ? MESSAGES.notJson : MESSAGES.failed };
     }

@@ -120,6 +120,11 @@ test("fixed: both imports leave the back office refused; {\"newsletter\":false} 
   assert.match(text(await getPage(`${base("fixed")}account`, cookie)), /Newsletter: off/);
   // The export box gives back what was stored, so the import takes it on another device.
   assert.match(r.text, /&quot;newsletter&quot;:false/);
+  // The lab's 4 KiB bound on stored settings: a bigger import is refused and changes nothing.
+  const big = await importSettings("fixed", cookie, JSON.stringify({ newsletter: true, note: "x".repeat(5000) }));
+  assert.equal(big.status, 200);
+  assert.match(text(big), /Those settings could not be imported\./);
+  assert.match(text(big), /Newsletter: off/);
   const bad = await importSettings("fixed", cookie, "{newsletter: false}");
   assert.equal(bad.status, 200);
   assert.match(text(bad), /That is not valid JSON\./);

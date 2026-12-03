@@ -47,6 +47,9 @@ export function childArgs(mode: Mode, port: number, appRoot = APP_ROOT): string[
 /** How a crashed child is started again: a second after it ended, and at most `perWindow` times in `windowMs`. */
 export const RESTART = { minDelayMs: 1000, perWindow: 5, windowMs: 60_000 } as const;
 
+/** The restart times still inside the window: older ones no longer count, and are dropped so the list stays short. */
+export const recentRestarts = (history: readonly number[], now: number, windowMs: number = RESTART.windowMs): number[] => history.filter((t) => now - t < windowMs);
+
 /** How long to wait before the next restart, given the times (ms, oldest first) of the restarts so far. */
 export function restartDelay(history: readonly number[], now: number, r: { minDelayMs: number; perWindow: number; windowMs: number } = RESTART): number {
   const recent = history.filter((t) => now - t < r.windowMs);
@@ -93,7 +96,7 @@ export function proxyTo(target: () => { port: number; up: boolean }, unavailable
     upstream.on("response", (answer) => {
       if (failed) return void answer.resume();
       res.status(answer.statusCode ?? 502);
-      for (const [k, v] of Object.entries(answer.headers)) if (v !== undefined && !HOP.has(k)) res.setHeader(k, v);
+      for (const [k, v] of Object.entries(forwarded(answer.headers))) res.setHeader(k, v);
       answer.on("error", () => res.destroy());
       answer.pipe(res);
     });
@@ -179,6 +182,7 @@ export function startLodashHosts(modes: readonly Mode[], opts: { basePort: numbe
       s.proc = undefined;
       s.up = false;
       if (s.planned) return;
+      s.restarts = recentRestarts(s.restarts, Date.now());
       const delay = restartDelay(s.restarts, Date.now());
       console.error(`lodash-pollution ${s.mode}: the settings child ended (${why}); starting it again in ${delay} ms`);
       s.pending = setTimeout(() => {

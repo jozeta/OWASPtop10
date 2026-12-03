@@ -61,6 +61,7 @@ const ALLOWED_CAP_ADD: Record<string, string[]> = {
   partner: [],
   fetcher: [],
   storage: [],
+  converter: [],
 };
 
 // Exact network membership per service.
@@ -83,6 +84,7 @@ const MEMBERSHIP: Record<string, string[]> = {
   partner: ["internet"],
   fetcher: ["backend", "imds", "internet"],
   storage: ["nordvik"],
+  converter: ["nordvik"],
 };
 const FIXED_IPS: Record<string, Record<string, string>> = {
   gateway: { front: "10.67.0.2" },
@@ -100,6 +102,7 @@ const FIXED_IPS: Record<string, Record<string, string>> = {
   partner: { internet: "198.51.100.80" },
   fetcher: { backend: "10.69.0.10", imds: "169.254.169.10", internet: "198.51.100.10" },
   storage: { nordvik: "10.68.0.16" },
+  converter: { nordvik: "10.68.0.17" },
 };
 // What each gateway port proxies to: the service, its network and its port there (S1).
 const UPSTREAMS: Record<string, [service: string, net: string, port: number]> = {
@@ -131,13 +134,14 @@ const NEW_LIMITS: Record<string, [mem: string, pids: number]> = {
   metadata: ["96m", 32],
   partner: ["96m", 32],
   storage: ["96m", 32],
+  converter: ["192m", 32],
 };
 /** "64m" as `compose config` prints a mem_limit: bytes, as a string. */
 const bytes = (size: string): string => String(Number(size.slice(0, -1)) * 1024 ** { k: 1, m: 2, g: 3 }[size.slice(-1) as "k" | "m" | "g"]);
 
 // Services behind a Compose profile (A06 R15), by name → their one profile. Every rule below holds for them too:
-// the config is read with every profile on. The A06 converter joins here (converter: "a06") with its service.
-const PROFILED: Record<string, string> = {};
+// the config is read with every profile on.
+const PROFILED: Record<string, string> = { converter: "a06" };
 const PROFILE_ARGS = ["--profile", "a06"];
 
 // Minimal environment so `compose config` never depends on the developer's shell.
@@ -351,9 +355,11 @@ test("every base image is pinned by digest (S4)", () => {
   const pinned = /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/;
   for (const [name, s] of entries) if (s.image) assert.match(s.image, pinned, `${name} image ${s.image}`);
   const root = new URL("../../", import.meta.url);
-  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "targets/services", "targets/fetcher", "victim", "mail"]) {
+  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "targets/services", "targets/fetcher", "targets/converter", "victim", "mail"]) {
     const file = readFileSync(new URL(`${dir}/Dockerfile`, root), "utf8");
-    const froms = [...file.matchAll(/^FROM\s+(\S+)/gm)].map((m) => m[1]!).filter((f) => f !== "manifests");
+    // A FROM that names an earlier build stage (`FROM toolchain AS im-old`) is that stage's pinned image.
+    const stages = new Set([...file.matchAll(/^FROM\s+\S+\s+AS\s+(\S+)/gim)].map((m) => m[1]!));
+    const froms = [...file.matchAll(/^FROM\s+(\S+)/gm)].map((m) => m[1]!).filter((f) => f !== "manifests" && !stages.has(f));
     assert.ok(froms.length > 0, `${dir} has a FROM`);
     for (const f of froms) assert.match(f, pinned, `${dir}/Dockerfile FROM ${f}`);
   }
@@ -592,6 +598,45 @@ test("storage is locked, resettable, user node, 96m/32, nordvik only at 10.68.0.
   const lists = [...config.matchAll(/resetWith:\s*\[([^\]]*)\]/g)].map((m) => m[1]!);
   assert.ok(lists.length >= 3, "the services' resetWith lists are found");
   for (const list of lists) assert.doesNotMatch(list, /"storage"/, `storage in resetWith [${list}]`);
+});
+
+// The A06 image converter (R12, R15): behind the a06 profile, on nordvik only, answering the portal alone.
+test("exactly one service is profiled: the converter, under a06; the plain config has no converter", () => {
+  assert.deepEqual(PROFILED, { converter: "a06" });
+  assert.deepEqual(
+    entries.filter(([, s]) => s.profiles?.length).map(([n, s]) => [n, s.profiles]),
+    [["converter", ["a06"]]],
+  );
+  assert.equal(plain.services["converter"], undefined, "a plain `docker compose up` has no converter");
+});
+
+test("the converter is locked, resettable, node, 192m/32, nordvik only at 10.68.0.17, no ports, and only the portal may convert", () => {
+  const c = svc("converter") as Service & { tmpfs?: string[]; build?: { dockerfile?: string } };
+  assert.equal(c.read_only, true, "read_only");
+  assert.ok(c.security_opt?.includes("no-new-privileges:true"), "no-new-privileges");
+  assert.deepEqual(caps(c.cap_drop), ["ALL"], "cap_drop");
+  assert.ok(!c.cap_add?.length, "adds no capabilities");
+  assert.equal(c.labels?.["nordvik.resettable"], "true", "resettable");
+  assert.equal(c.user, "node");
+  assert.equal(String(c.mem_limit), bytes("192m"), "mem_limit 192m");
+  assert.equal(c.pids_limit, 32, "pids_limit 32");
+  assert.ok(!c.ports?.length, "the converter publishes nothing");
+  assert.ok(!c.volumes?.length, "the converter mounts nothing");
+  assert.ok((c.tmpfs ?? []).includes("/tmp:mode=1777,size=16m"), `a bounded /tmp: ${c.tmpfs?.join(" ")}`);
+  assert.deepEqual(netNames(c), ["nordvik"], "nordvik only: not on backend, whose hosts A10's port scan lists");
+  const ip = netEntry(c, "nordvik")?.ipv4_address ?? "";
+  assert.equal(ip, "10.68.0.17");
+  assert.ok(Number(ip.split(".")[3]) < 128, "a fixed address below the dynamic range");
+  assert.ok(c.build?.dockerfile?.endsWith("targets/converter/Dockerfile") ?? false, `builds targets/converter/Dockerfile: ${c.build?.dockerfile}`);
+  assert.equal(c.environment?.["CONVERTER_LISTEN"], "10.68.0.17:4100");
+  assert.equal(c.environment?.["CONVERTER_CLIENTS"], FIXED_IPS["portal"]!["nordvik"], "only the portal's address may convert");
+  assert.match((c.healthcheck?.test ?? []).join(" "), /http:\/\/10\.68\.0\.17:4100\/healthz/);
+  const portal = svc("portal") as Service & { depends_on?: Record<string, unknown> };
+  assert.equal(portal.environment?.["CONVERTER_URL"], "http://10.68.0.17:4100");
+  assert.equal(portal.depends_on?.["converter"], undefined, "the portal starts without the converter");
+  assert.doesNotMatch(nginx, /10\.68\.0\.17/, "the gateway proxies nothing to the converter");
+  const config = readFileSync(new URL("../../presenter/src/config.ts", import.meta.url), "utf8");
+  for (const [, list] of config.matchAll(/resetWith:\s*\[([^\]]*)\]/g)) assert.doesNotMatch(list!, /"converter"/, `converter in resetWith [${list}]`);
 });
 
 // The fetch worker (Task 3, R1, R4): on backend, imds and internet only, never nordvik, front, control or edge.

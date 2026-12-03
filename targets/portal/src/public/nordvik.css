@@ -243,3 +243,12 @@ main.debug { max-width: none; padding: 0 0 .3rem; display: grid; grid-template-c
 .debug-table td { padding: .06rem 0; overflow-wrap: anywhere; vertical-align: top; }
 .debug-request .debug-table th { width: 22%; }
 @media (max-width: 520px) { main.debug { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "msg" "settings" "query" "request" "stack"; } .debug > section { padding: 0 .9rem; } }
+
+/* ---- A06 imagemagick-file-read: Account → Profile picture -------------------------------------------------------- */
+.avatar-card { display: flex; align-items: center; gap: .9rem; margin: 0 0 .6rem; }
+.avatar-card h2 { margin: 0; font-size: 1rem; }
+.avatar-card .muted { margin: 0; }
+.avatar { width: 4rem; height: 4rem; border-radius: 50%; object-fit: cover; flex: none; background: var(--soft); border: 1px solid var(--line); }
+.avatar[hidden] { display: none; }
+.avatar-empty { display: inline-flex; align-items: center; justify-content: center; font-size: 1.6rem; font-weight: 700; color: var(--accent); background: var(--accent-soft); }
+.avatar-form input[type="file"] { padding: .3rem .5rem; font-size: .85rem; }

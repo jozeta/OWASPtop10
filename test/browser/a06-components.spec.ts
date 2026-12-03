@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { demoFence, demoFences, inAttacker, resetA06Lodash, resetA06Portal, resetA06Shop } from "../stack/helpers.ts";
+import { compose, demoFence, demoFences, inAttacker, requireService, resetA06Lodash, resetA06Portal, resetA06Shop, waitHealthy } from "../stack/helpers.ts";
 import { JQUERY_DEFACED, JQUERY_PAYLOADS, JQUERY_PRICE, SHELLSHOCK_CVES, SHELLSHOCK_ID, SHELLSHOCK_RUNS, SHELLSHOCK_VERSIONS } from "../stack/a06-payloads.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Step, TerminalCase } from "./victim-cases.ts";
@@ -65,8 +65,36 @@ const SS_CASES: (TerminalCase & { before?: () => Promise<void> })[] = await Prom
   })),
 );
 
+// imagemagick-file-read: the steps are terminal steps (R14). The attacker box makes the tEXt image, signs Anna in and
+// uploads it; then Anna's own browser (the Victim pane) signs in and her Account page shows the new 96×96 thumbnail.
+const IMAGEMAGICK = "A06/image-processing/imagemagick-profile.md";
+const IM_UPLOAD = await Promise.all([/png-profile\.py make ~\/avatar-vulnerable\.png/, /portal-login\.py imagemagick-file-read\/vulnerable/, /^curl .*vulnerable\/api\/avatar$/].map((m) => demoFence(IMAGEMAGICK, "attacker-terminal", m)));
+const IM_SIGN_IN: Step = {
+  fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, // secret-scan:allow
+  submit: "form.stack-form button[type=submit]",
+  shows: { selector: "h1", text: /Your account/ },
+  then: async (page) => {
+    const img = page.frameLocator("iframe[data-victim]").locator("img[data-avatar]");
+    await expect(img).toBeVisible();
+    await expect.poll(() => img.evaluate((i: HTMLImageElement) => [i.complete, i.naturalWidth, i.naturalHeight])).toEqual([true, 96, 96]);
+  },
+};
+
 const CASES: (TerminalCase & { before?: () => Promise<void> })[] = [
   ...SS_CASES,
+  {
+    variant: "imagemagick-file-read",
+    target: "portal",
+    mode: "vulnerable",
+    before: async () => {
+      await requireService("converter");
+      await resetA06Portal();
+    },
+    attacker: { run: IM_UPLOAD, prints: /^Profile picture updated\.$/m },
+    steps: [IM_SIGN_IN],
+    landing: { selector: "section.avatar-card", text: /Anna Berg[\s\S]*anna\.berg@nordvik\.example/ },
+    trace: [/avatar: anna\.berg uploaded \d+ bytes; the thumbnail is \d+ bytes/],
+  },
   {
     variant: "lodash-pollution",
     target: "portal",
@@ -141,6 +169,20 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const la
     });
   }
 }
+
+test("with the converter stopped, the imagemagick lesson's Victim pane says how to start it", async ({ page }) => {
+  await requireService("converter");
+  const stop = await compose("stop", "converter");
+  expect(stop.code, stop.stderr).toBe(0);
+  try {
+    await page.goto("/v/imagemagick-file-read?step=2");
+    await expect(page.getByText("The image converter isn't running.")).toBeVisible();
+    await expect(page.locator('figure.cmd[aria-label="Command to start the image converter"] code')).toHaveText("docker compose --profile a06 up -d converter");
+  } finally {
+    expect((await compose("start", "converter")).code).toBe(0);
+    await waitHealthy("converter", 120_000);
+  }
+});
 
 test("the A06 case table is valid", () => {
   expect(new Set(CASES.map((c) => `${c.variant}/${c.mode}/${c.name ?? ""}`)).size).toBe(CASES.length);

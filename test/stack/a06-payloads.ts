@@ -114,3 +114,42 @@ export const SHELLSHOCK_CVES: Readonly<Record<Mode, readonly string[]>> = {
 
 /** The HR share's files, which the `ls` lists (fake demo data in the image). */
 export const SHELLSHOCK_HR_FILES = ["payroll-2021-11.zip", "payroll-2021-12.zip", "staff-contracts-2021.zip"] as const;
+
+/** imagemagick-file-read: the files the lesson's PNGs name in their `profile` text chunk. */
+export const IMAGEMAGICK_FILES = { passwd: "/etc/passwd", store: "/srv/converter/media-store.ini" } as const;
+
+/** imagemagick-file-read: the lesson's PNGs, as `png-profile.py make` writes them: which text chunk names which file. */
+export const IMAGEMAGICK_PAYLOADS = {
+  /** CVE-2022-44268's proof of concept: a tEXt chunk `profile` naming a file. */
+  tEXt: { chunk: "tEXt", file: IMAGEMAGICK_FILES.passwd },
+  /** The same keyword in a compressed zTXt chunk, which the Naive scrubber leaves in (spike 1.6). */
+  zTXt: { chunk: "zTXt", file: IMAGEMAGICK_FILES.store },
+} as const;
+
+/** Whether each payload's file comes back inside the thumbnail, by mode (the ImageMagick and scrubber each mode has). */
+export const IMAGEMAGICK_READS: Readonly<Record<Mode, { tEXt: boolean; zTXt: boolean }>> = {
+  vulnerable: { tEXt: true, zTXt: true },
+  naive: { tEXt: false, zTXt: true },
+  fixed: { tEXt: false, zTXt: false },
+};
+
+/** What `png-profile.py read` prints of each file once read (fake demo data), and when the thumbnail holds none. */
+export const IMAGEMAGICK_SEEN: Readonly<Record<string, string>> = {
+  [IMAGEMAGICK_FILES.passwd]: "root:x:0:0:root:/root:",
+  [IMAGEMAGICK_FILES.store]: "secret_key = DEMO-MEDIA-STORE-KEY-NOT-REAL", // secret-scan:allow
+};
+export const IMAGEMAGICK_NONE = "no profile in this image";
+
+/** The ImageMagick each mode's image service runs, as `/version/<mode>` and third-party-notices.txt name it. */
+export const IMAGEMAGICK_VERSIONS: Readonly<Record<Mode, string>> = { vulnerable: "7.1.0-49", naive: "7.1.0-49", fixed: "7.1.2-25" };
+
+/** The CVEs vulncheck lists for each mode's ImageMagick (the snapshot's range, 7.1.0-49 up to 7.1.0-52). */
+export const IMAGEMAGICK_CVES: Readonly<Record<Mode, readonly string[]>> = {
+  vulnerable: ["CVE-2022-44268", "CVE-2022-44267"],
+  naive: ["CVE-2022-44268", "CVE-2022-44267"],
+  fixed: [],
+};
+
+/** The portal's answers to an upload. */
+export const IMAGEMAGICK_UPDATED = "Profile picture updated.";
+export const IMAGEMAGICK_NOT_RUNNING = "The image service is not running.";

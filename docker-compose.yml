@@ -234,6 +234,9 @@ services:
       # The fetch worker (A10: previews, logos, webhooks, imports) and the cache holding the service notice.
       FETCHER_URL: http://10.69.0.10:4000
       REDIS_URL: redis://10.69.0.21:6379
+      # A06: the image service that makes avatar thumbnails (behind the a06 profile, so no depends_on: without it the
+      # avatar upload answers 503 "The image service is not running.").
+      CONVERTER_URL: http://10.68.0.17:4100
     depends_on:
       postgres:
         condition: service_healthy
@@ -353,6 +356,36 @@ services:
         ipv4_address: 10.68.0.16
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  # Nordvik's image service (A06 imagemagick-file-read): makes the portal's 96x96 avatar thumbnails with ImageMagick
+  # (7.1.0-49 for Vulnerable and Naive, 7.1.2-25 for Fixed), built from source in targets/converter/Dockerfile.
+  # Behind the a06 profile (R15): too heavy for the core stack, so a plain `docker compose up` leaves it out, no core
+  # service depends_on it, and the portal answers "The image service is not running." without it. On nordvik only
+  # (not on backend, whose hosts A10's port scan lists), with no port of its own: POST /convert/<mode> answers the
+  # portal's address only (CONVERTER_CLIENTS), /healthz and /version/<mode> anyone on nordvik. It holds no state (each
+  # job's folder on /tmp is removed), so it is in no resetWith.
+  converter:
+    profiles: ["a06"]
+    build:
+      context: .
+      dockerfile: targets/converter/Dockerfile
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    tmpfs: ["/tmp:mode=1777,size=16m"]
+    mem_limit: 192m
+    pids_limit: 32
+    environment:
+      CONVERTER_LISTEN: 10.68.0.17:4100
+      CONVERTER_CLIENTS: 10.68.0.12
+    networks:
+      nordvik:
+        # Fixed: the portal posts to this literal address (CONVERTER_URL), and the presenter probes its /healthz.
+        ipv4_address: 10.68.0.17
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://10.68.0.17:4100/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
 
   # The victim bot: headless Chromium that signs in as a seeded Nordvik user (the admin, Erik) and
@@ -636,7 +669,7 @@ networks:
         - subnet: 10.68.0.0/24
           # Dynamic addresses (databases, gateway) come from the top half only, so they
           # never take a fixed one (presenter .10, shop .11, portal .12, intranet .13, victim .14,
-          # mail .15, storage .16, attacker .20).
+          # mail .15, storage .16, converter .17, attacker .20).
           ip_range: 10.68.0.128/25
   control:
     internal: true

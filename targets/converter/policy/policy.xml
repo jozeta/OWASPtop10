@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The image service's ImageMagick policy, the same in every mode (the lab's bounds, not the lesson): the PNG coder
+     only, no delegates, no @file arguments, and resource limits that a 1024x1024 PNG fits in memory. -->
+<policymap>
+  <policy domain="resource" name="memory" value="64MiB"/>
+  <policy domain="resource" name="map" value="64MiB"/>
+  <policy domain="resource" name="disk" value="8MiB"/>
+  <policy domain="resource" name="width" value="1024"/>
+  <policy domain="resource" name="height" value="1024"/>
+  <policy domain="resource" name="area" value="2MP"/>
+  <policy domain="resource" name="time" value="5"/>
+  <policy domain="resource" name="thread" value="1"/>
+  <policy domain="delegate" rights="none" pattern="*"/>
+  <policy domain="coder" rights="none" pattern="*"/>
+  <policy domain="coder" rights="read|write" pattern="PNG"/>
+  <policy domain="path" rights="none" pattern="@*"/>
+</policymap>

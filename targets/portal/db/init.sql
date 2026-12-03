@@ -147,6 +147,16 @@ INSERT INTO a05_share_requests (scope, owner_id, requester_id) VALUES
 GRANT SELECT, UPDATE (status) ON a05_share_requests TO portal;
 GRANT SELECT, INSERT ON a05_delegates TO portal;
 
+-- A06 imagemagick-file-read: each customer's profile picture, the image service's 96x96 thumbnail, one per lesson mode
+-- (scope 'imagemagick-file-read/<mode>', R17). A thumbnail over 64 KiB is never stored (the portal answers 413).
+CREATE TABLE a06_avatars (
+  scope VARCHAR(80) NOT NULL,
+  customer INT NOT NULL REFERENCES customers(id),
+  png BYTEA NOT NULL CHECK (octet_length(png) <= 65536),
+  PRIMARY KEY (scope, customer)
+);
+GRANT SELECT, INSERT, UPDATE (png) ON a06_avatars TO portal;
+
 -- A05 verbose-errors: the reporting database user the invoice search runs as (REPORTS_DATABASE_URL). Read-only:
 -- the invoices' columns but public_id (A01 idor-uuid-leak's guess-proof ids), and the customers' public columns
 -- (never password_hash or role), nothing else. Its URL is what the lesson's debug error page leaks, so it can read

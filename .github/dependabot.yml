@@ -27,6 +27,7 @@ updates:
       - /targets/intranet
       - /targets/services
       - /targets/fetcher
+      - /targets/converter
       - /victim
       - /mail
     schedule:

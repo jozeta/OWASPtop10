@@ -109,9 +109,32 @@ test("vulnerable: the status page shows GNU bash 4.3.0; the classic payload's bo
   assert.ok(id.startsWith(SHELLSHOCK_ID), id);
   const ls = await attacker(curl("classic", "ls", "vulnerable"));
   assert.match(ls, /^total \d+$/m, ls);
-  for (const file of SHELLSHOCK_HR_FILES) assert.match(ls, new RegExp(`^-r[-w]-r--r-- 1 root root +\\d+ .+ ${esc(file)}$`, "m"), `${file}: ${ls}`);
+  // Backups of realistic sizes (tens of MB) from 2021, as a NAS share holds them.
+  for (const file of SHELLSHOCK_HR_FILES) assert.match(ls, new RegExp(`^-rw-r----- 1 www-data www-data \\d{8} [A-Z][a-z]{2} [ \\d]\\d {2}2021 ${esc(file)}$`, "m"), `${file}: ${ls}`);
   // The other form runs here too: 4.3.0 has none of the patches.
   assert.ok((await attacker(curl("cve6278", "id", "vulnerable"))).startsWith(SHELLSHOCK_ID));
+});
+
+test("a command that hangs ends with the script's 10 s CGI timeout (lab plumbing, not the lesson)", async () => {
+  const line = `curl -s -m 40 -o /dev/null -w '%{time_total}' -A '${SHELLSHOCK_PAYLOADS.classic("/usr/bin/sleep 30")}' ${SHELLSHOCK_CGI("vulnerable")}`;
+  const seconds = Number((await inAttacker([line], 45_000)).stdout.trim());
+  assert.ok(seconds >= 9 && seconds <= 12, `answered after ${seconds} s`);
+  // mod_cgi kills the script's shell; a command it started lives on as an orphan until it ends by itself (here the
+  // sleep's 30 s), inside the intranet's process bound, as an A03 command injection's would.
+  const left = await compose("exec", "-T", "intranet", "sh", "-c", "sleep 1; for p in /proc/[0-9]*; do tr '\\0' ' ' < $p/cmdline; echo; done 2>/dev/null | grep -c '^/opt/bash-' || true");
+  assert.equal(left.stdout.trim(), "0", "the CGI's shell is gone");
+});
+
+test("the HR share's backups are sparse: tens of MB each, no blocks used (the image holds none of it)", async () => {
+  const r = await compose("exec", "-T", "intranet", "sh", "-c", "readlink /var/www/data/fjordstore/shares; stat -c '%s %b' /var/www/data/fjordstore/shares/hr/*");
+  const [target, ...files] = r.stdout.trim().split("\n");
+  assert.equal(target, "/tmp/fjordstore/shares");
+  assert.equal(files.length, SHELLSHOCK_HR_FILES.length, r.stdout);
+  for (const f of files) {
+    const [size, blocks] = f.split(" ").map(Number);
+    assert.ok(size! >= 10_000_000 && size! < 100_000_000, f);
+    assert.equal(blocks, 0, `${f}: sparse`);
+  }
 });
 
 test("naive: the classic payload returns the status first; the CVE-2014-6278 payload returns id's output", async () => {

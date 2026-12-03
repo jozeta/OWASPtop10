@@ -85,9 +85,15 @@ COPY --from=handbook /out/fixed /var/www/handbook/fixed
 COPY --from=bash /opt/bash-4.3.0 /opt/bash-4.3.0
 COPY --from=bash /opt/bash-4.3.26 /opt/bash-4.3.26
 RUN chmod -R 0555 /opt/bash-4.3.0 /opt/bash-4.3.26 /var/www/src/variants/shellshock-cgi/*.cgi
+# The NAS's HR share lives on the /tmp tmpfs: the entrypoint makes its backups there as sparse files at every start
+# (in an image layer, sparse files are stored in full: measured 105 MB for two of them).
+RUN ln -s /tmp/fjordstore/shares /var/www/data/fjordstore/shares
+COPY targets/intranet/entrypoint.sh /usr/local/bin/nordvik-entrypoint
 # A05 xxe-file-read: the payment run's file transfer settings, next to Finance's app (outside the web root), read-only
 # and owned by root. Written here, before USER, because www-data could not; the value is the plan's fake one.
 RUN mkdir -p /var/www/data/finance && printf '; Bankgirot file transfer: the weekly supplier payment run\nhost = sftp.bankgirot.example\nuser = nordvik-payments\npassword = DEMO-BANKGIROT-SFTP-NOT-REAL\n' > /var/www/data/finance/bankgirot.ini && chmod 0444 /var/www/data/finance/bankgirot.ini # secret-scan:allow
 # Run as www-data: no setuid/chown needed, so no capabilities. The pid, lock and run dirs are tmpfs (see docker-compose.yml).
 USER www-data
 EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/nordvik-entrypoint"]
+CMD ["apache2-foreground"]

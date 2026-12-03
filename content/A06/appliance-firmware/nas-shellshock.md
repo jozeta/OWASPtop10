@@ -193,7 +193,7 @@ Fixed runs the system's maintained Bash, 5.2 in this image (`fixed.cgi`):
 - **Limit what the web server's user can read**, so a command it runs cannot list HR's backups: the share belongs to
   the file service, not to the console's user.
 
-The diff below is the real change between the vulnerable and the fixed mode file: the shebang.
+The diff below is the real change between the vulnerable and the fixed mode file: the shebang, and the marker line that goes with the old shell.
 
 ## Recap
 

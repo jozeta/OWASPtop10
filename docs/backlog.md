@@ -29,8 +29,9 @@ lesson. Remove an item when it is done; add new ones under the matching heading.
 ## A06 leftovers (accepted, not fixed)
 
 - **`shellshock-cgi` posts no trace for the CGI.** A trace call inside the status script would add code to the
-  mode files that a payload could fake as well, and the Fix diff would no longer be the shebang alone. The console
-  page posts `nas: console opened`; the payloads' evidence is the attacker's terminal, and the lesson says so.
+  mode files that a payload could fake as well, and the Fix diff would no longer be the shebang and its marker
+  line alone. The console page posts `nas: console opened`; the payloads' evidence is the attacker's terminal, and
+  the lesson says so.
 
 ## Portal (from the Task 3 review)
 

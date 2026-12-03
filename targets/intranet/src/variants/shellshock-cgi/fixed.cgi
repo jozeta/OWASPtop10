@@ -1,8 +1,6 @@
 #!/bin/bash
-# Fixed: the current firmware's CGIs run the operating system's maintained Bash, which imports functions only from
-# BASH_FUNC_ variables and never runs what follows a definition.
-#
-# The status panel of the Fjordstore NAS-2400's console. It reads no request input.
+# The status panel of the Fjordstore NAS-2400's console. mod_cgi runs it with the shell on line 1 and passes every
+# request header to that shell in the environment; the script itself reads no request input.
 echo "Content-Type: text/plain; charset=utf-8"; echo
 echo "Fjordstore NAS-2400 · status"
 echo "Shell: GNU bash ${BASH_VERSION%%(*}"

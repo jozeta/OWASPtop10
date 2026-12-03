@@ -3,6 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { diffModes } from "../../presenter/src/diff.ts";
 
 const VARIANTS = new URL("../../targets/intranet/src/variants/", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, VARIANTS), "utf8");
@@ -47,7 +49,7 @@ test("zz-nordvik.conf maps exactly the three status scripts, and grants only the
   assert.deepEqual(aliases, ['ScriptAliasMatch "^/v/shellshock-cgi/(vulnerable|naive|fixed)/cgi-bin/status\\.cgi$" "/var/www/src/variants/shellshock-cgi/$1.cgi"']);
   assert.match(
     conf,
-    /^<Directory \/var\/www\/src\/variants\/shellshock-cgi>\n(?: {4}#.*\n)* {4}<FilesMatch "\^\(vulnerable\|naive\|fixed\)\\\.cgi\$">\n {8}Require all granted\n {4}<\/FilesMatch>\n<\/Directory>$/m,
+    /^<Directory \/var\/www\/src\/variants\/shellshock-cgi>\n(?: {4}#.*\n)* {4}CGIScriptTimeout 10\n(?: {4}#.*\n)* {4}<FilesMatch "\^\(vulnerable\|naive\|fixed\)\\\.cgi\$">\n {8}Require all granted\n {4}<\/FilesMatch>\n<\/Directory>$/m,
   );
   assert.equal([...conf.matchAll(/Require all granted/g)].length, 1, "the only grant is the three scripts'");
   assert.doesNotMatch(conf, /ExecCGI|AddHandler|SetHandler|cgi-script/i, "no other way to run a script");
@@ -69,6 +71,17 @@ test("the Dockerfile enables mod_cgi without Debian's /cgi-bin/ alias, and copie
   assert.deepEqual(files, ["bash-4.3.tar.gz", ...Array.from({ length: 26 }, (_, i) => `bash43-${String(i + 1).padStart(3, "0")}`)]);
 });
 
+test("the HR share's backups are sparse files made at start on the /tmp tmpfs, never image bytes", () => {
+  const docker = intranet("Dockerfile");
+  assert.match(docker, /^RUN ln -s \/tmp\/fjordstore\/shares \/var\/www\/data\/fjordstore\/shares$/m);
+  assert.match(docker, /^COPY targets\/intranet\/entrypoint\.sh \/usr\/local\/bin\/nordvik-entrypoint$/m);
+  assert.match(docker, /^ENTRYPOINT \["\/usr\/local\/bin\/nordvik-entrypoint"\]\nCMD \["apache2-foreground"\]$/m);
+  const start = intranet("entrypoint.sh");
+  assert.match(start, /^exec docker-php-entrypoint "\$@"$/m);
+  for (const file of ["payroll-2021-11.zip", "payroll-2021-12.zip", "staff-contracts-2021.zip"]) assert.match(start, new RegExp(`truncate -s \\d{8} "\\$hr/${file.replace(/\./g, "\\.")}"`), file);
+  assert.equal(readdirSync(new URL("data/fjordstore/", INTRANET)).includes("shares"), false, "no share in the repository or the image");
+});
+
 test("no file in the intranet's src or www but the two old modes' CGIs names /opt/bash- (R6, F1)", () => {
   const namers = (["src", "www"] as const)
     .flatMap((dir) =>
@@ -82,17 +95,28 @@ test("no file in the intranet's src or www but the two old modes' CGIs names /op
   assert.deepEqual(namers, ["src/variants/shellshock-cgi/naive.cgi", "src/variants/shellshock-cgi/vulnerable.cgi"]);
 });
 
-test("each status script has its shebang on line 1 and, in vulnerable and naive, the marker on line 2; the body is the same", () => {
-  const bodies = CGI_MODES.map((mode) => {
+test("each status script has its shebang on line 1 and, in vulnerable and naive, the marker on line 2; the rest is the same", async () => {
+  const rests = CGI_MODES.map((mode) => {
     const text = read(`shellshock-cgi/${mode}.cgi`);
     assert.equal(text.includes("\r"), false, `${mode}: LF only`);
     const lines = text.split("\n");
     assert.equal(lines[0], SHEBANGS[mode], `${mode}: the shebang`);
-    assert.equal(lines[1] === "# VULNERABLE ON PURPOSE: A06 shellshock-cgi", mode !== "fixed", `${mode}: the marker`);
-    return lines.slice(1).filter((l) => !l.startsWith("#")).join("\n");
+    const marked = lines[1]!.startsWith("# VULNERABLE ON PURPOSE: A06 shellshock-cgi: ");
+    assert.equal(marked, mode !== "fixed", `${mode}: the marker`);
+    // Everything after the shebang and the marker, the header comment included, is the same in every mode.
+    return lines.slice(marked ? 2 : 1).join("\n");
   });
-  assert.equal(new Set(bodies).size, 1, "the mode files differ only in their shebang and header comment");
-  const body = bodies[0]!;
+  assert.equal(new Set(rests).size, 1, "the mode files differ only in their shebang and marker line");
+  // So the Fix diff is exactly those lines: the shebang changes and the marker goes.
+  const changed = (await diffModes(fileURLToPath(new URL("shellshock-cgi/", VARIANTS)), "vulnerable", "fixed")).filter((l) => l.type !== "same");
+  assert.deepEqual(
+    changed.map((l) => `${l.type} ${l.text}`).sort(),
+    [`add ${SHEBANGS.fixed}`, `del ${SHEBANGS.vulnerable}`, `del ${read("shellshock-cgi/vulnerable.cgi").split("\n")[1]}`].sort(),
+  );
+  const body = rests[0]!
+    .split("\n")
+    .filter((l) => !l.startsWith("#"))
+    .join("\n");
   assert.ok(body.includes('echo "Shell: GNU bash ${BASH_VERSION%%(*}"'), "the line the lesson quotes");
   assert.ok(body.includes("read -r up _ < /proc/uptime"));
   assert.ok(body.includes("cat /var/www/data/fjordstore/volumes.txt"));

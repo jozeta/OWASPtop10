@@ -20,11 +20,13 @@ lesson. Remove an item when it is done; add new ones under the matching heading.
 
 ## A06 lesson paused for the owner's decision
 
-- **`log4shell`** (`legacy-java`): paused. A safety check stopped the A06 planning before any plan was
-  written, so A06 was planned with its other four lessons. Nothing of it exists (no service, no LDAP tool,
-  no lesson). The approved design (`docs/superpowers/specs/2026-12-03-a06-components-design.md`) keeps
-  its shape: the lookup shows in the attacker's LDAP listener, then a fixed command set's output lands on
-  the Callbacks page, no reverse shell.
+- **`log4shell`** (`warehouse`, "Lager 3"): paused again (2026-12-03). The owner unpaused it; its plan and
+  spikes are on the unmerged branch `worktree-log4shell` (`docs/superpowers/plans/2026-12-03-a06-log4shell.md`,
+  `targets/warehouse/SHA256SUMS`). The spikes proved the full chain on Azul Zulu 8u181, but its aarch64 build is
+  Zulu Embedded (evaluation licence), which the owner declined. Free JDKs: current Temurin 8 refuses the
+  BeanFactory gadget by default, and Debian's OpenJDK 8u181 already has the `trustURLCodebase` check. A safety
+  check then stopped the next attempt (Temurin 8u352 with the BeanFactory gadget), so nothing else was built.
+  Open for the owner: Zulu Embedded under its evaluation terms, or a lab-set JNDI flag on a free JDK.
 
 ## Owner decisions (A06)
 

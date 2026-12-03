@@ -84,7 +84,8 @@ const productCard = (p: { id?: unknown; name: unknown; price_sek: unknown }, ima
     : html`<article class="card">${text}</article>`;
 };
 
-function storefront(title: string, nav: ShopNav, body: Safe): string {
+/** A storefront page: the shop's header bar over `body`. */
+export function storefront(title: string, nav: ShopNav, body: Safe): string {
   const account = nav.base
     ? nav.user
       ? html`<a href="${nav.base}/account">My account</a>`
@@ -127,7 +128,7 @@ export const homePage = (products: Product[], nav: ShopNav = { base: "" }): stri
 /** Field names that don't read as a login (no user, login, email, account, pass or pin), so managers that ignore the opt-outs don't pop up. */
 export const FIELD_USER = "customer";
 export const FIELD_SECRET = "secret";
-const QUIET = new Safe('autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other"');
+export const QUIET = new Safe('autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other"');
 
 export const loginPage = (nav: ShopNav, message?: string, notice?: Safe): string =>
   storefront(

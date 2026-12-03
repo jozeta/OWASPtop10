@@ -784,12 +784,11 @@ export function a06Base(id: string, mode: string): string {
 }
 
 /**
- * The reviews the jquery-xss lesson posts (R17: `a06_reviews`, scoped per mode): every row that is not the seed's.
- * The table comes with that lesson's task, so before it this does nothing.
+ * The reviews the jquery-xss lesson posts (R17: `nordvik_a06.a06_reviews`, scoped per mode): every row that is not
+ * the seed's. The table has a schema of its own, so the A03 lessons' table listings of `nordvik` stay as they are.
  */
 export async function resetA06Shop(): Promise<void> {
-  const exists = (await shopSql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'a06_reviews'")).trim();
-  if (exists === "1") await shopSql("DELETE FROM a06_reviews WHERE seed = false");
+  await shopSql("DELETE FROM nordvik_a06.a06_reviews WHERE seed = false");
 }
 
 /**

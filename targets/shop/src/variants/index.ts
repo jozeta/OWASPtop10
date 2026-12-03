@@ -9,6 +9,10 @@ import { cdnStorefront } from "../a05/cdn.ts";
 import { fixed as switchFixed } from "./debug-switch-user/fixed.ts";
 import { naive as switchNaive } from "./debug-switch-user/naive.ts";
 import { vulnerable as switchVulnerable } from "./debug-switch-user/vulnerable.ts";
+import { jquery as jqueryFixed } from "./jquery-xss/fixed.ts";
+import { jquery as jqueryNaive } from "./jquery-xss/naive.ts";
+import { withJquery } from "./jquery-xss/page.ts";
+import { jquery as jqueryVulnerable } from "./jquery-xss/vulnerable.ts";
 import { fixed as keyFixed } from "./key-in-bundle/fixed.ts";
 import { naive as keyNaive } from "./key-in-bundle/naive.ts";
 import { vulnerable as keyVulnerable } from "./key-in-bundle/vulnerable.ts";
@@ -88,6 +92,8 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "debug-switch-user": { vulnerable: switchVulnerable, naive: switchNaive, fixed: switchFixed },
   // The CDN is the same in every mode; the bucket's policy decides (targets/services/src/variants/public-bucket).
   "public-bucket": { vulnerable: cdnStorefront, naive: cdnStorefront, fixed: cdnStorefront },
+  // The page and reviews.js are the same in every mode; the jQuery each mode file pins decides (A06).
+  "jquery-xss": { vulnerable: withJquery(jqueryVulnerable), naive: withJquery(jqueryNaive), fixed: withJquery(jqueryFixed) },
 };
 
 /**

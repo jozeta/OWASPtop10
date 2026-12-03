@@ -102,6 +102,12 @@ select { min-height: 2.25rem; padding: .2rem .5rem; border: 1px solid #c9cfcb; b
 .review-form input, .review-form select, .review-form button { min-height: 2.25rem; }
 .review-form input[name=nickname] { width: 8rem; }
 .review-form input[name=review] { width: 14rem; }
+/* A06 jquery-xss: the price as its own line in the head row, the author before each review, a deep-linked review. */
+.head-row p.price { margin: 0; font-size: 1rem; }
+.reviews .author { font-weight: 600; margin-right: .4rem; }
+.reviews li.highlight { background: #fff6d6; }
+.review-form input[name=body] { width: min(24rem, 100%); }
+.review-form input[name=customer], .review-form input[name=secret] { width: 10rem; }
 .stores-near { margin: .4rem 0 .2rem; min-height: 1.2rem; }
 .store-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(3, auto); gap: 0 1rem; }
 .store-list li { padding: .2rem 0; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

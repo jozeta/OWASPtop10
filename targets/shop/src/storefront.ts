@@ -61,6 +61,11 @@ export interface StorefrontOptions {
   afterMain?: (req: Request) => Safe | undefined;
   /** A product's picture on the shop's cards (A05's assets bucket); default: no pictures. */
   productImage?: ProductImage;
+  /**
+   * Where a customer lands after signing in, relative to the mode's base (A06's product page, whose review form
+   * has its own sign-in); default `account`. Administrators always land in the back office.
+   */
+  landing?: string;
 }
 
 type Row = { id: number; username: string; role: string };
@@ -124,7 +129,7 @@ export function createStorefront(deps: ShopDeps, opts: StorefrontOptions = {}): 
       const result = await authenticate(deps.db, attempt, deps);
       if (result.kind === "user") {
         setSessionCookie(res, cookiePath, sessions.create({ id: result.id, username: result.username, role: result.role }), cookie);
-        res.redirect(303, result.role === "admin" ? "admin" : "account");
+        res.redirect(303, result.role === "admin" ? "admin" : (opts.landing ?? "account"));
         return;
       }
       message = result.kind === "blocked" ? "Your input contains forbidden characters." : "Invalid username or password.";

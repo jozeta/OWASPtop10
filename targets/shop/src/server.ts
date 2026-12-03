@@ -32,6 +32,9 @@ app.use((_req, res, next) => {
   next();
 });
 app.use(express.urlencoded({ extended: false, limit: "16kb" }));
+// A06 jquery-xss: the three pinned jQuery builds, fetched and checked against targets/shop/vendor/SHA256SUMS in a
+// discarded build stage (targets/shop/Dockerfile) and copied to /app/vendor/jquery.
+app.use("/static/vendor", express.static(fileURLToPath(new URL("../../../vendor/jquery/", import.meta.url)), { fallthrough: false, index: false }));
 app.use("/static", express.static(fileURLToPath(new URL("./public", import.meta.url))));
 
 app.get("/healthz", (_req, res) => {

@@ -130,3 +130,28 @@ INSERT INTO support_messages (id, topic, order_no, body, created_at) VALUES
   (1, 'Order',    '10014', 'Where is my order? It says shipped since Monday.', '2026-11-26 09:12:00'),
   (2, 'Delivery', NULL,    'Can I change the delivery address?',               '2026-11-26 14:40:00'),
   (3, 'Other',    NULL,    'Do you ship to Åland?',                            '2026-11-27 10:03:00');
+
+-- A06 jquery-xss (R17): the product page's reviews, one set per mode (scope = 'jquery-xss/<mode>'). Reviews may use
+-- a little HTML (the shop checks each against an allowlist and stores it unchanged). The seed rows have seed = TRUE;
+-- the tests' reset deletes the others, and a Reset re-creates the table from this file. Like A02's store it lives in
+-- its own schema, so the A03 lessons' table listings (database() = nordvik) stay as they are.
+CREATE DATABASE IF NOT EXISTS nordvik_a06;
+CREATE TABLE IF NOT EXISTS nordvik_a06.a06_reviews (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  scope VARCHAR(64) NOT NULL,
+  product VARCHAR(32) NOT NULL,
+  author VARCHAR(64) NOT NULL,
+  body TEXT NOT NULL,
+  seed BOOLEAN NOT NULL DEFAULT FALSE,
+  created DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY a06_reviews_scope (scope, product)
+);
+
+INSERT INTO nordvik_a06.a06_reviews (scope, product, author, body, seed, created) VALUES
+  ('jquery-xss/vulnerable', 'wool-blanket', 'lars.holm',   'Lovely colour, a little <i>itchy</i> at first.', TRUE, '2026-11-09 11:47:00'),
+  ('jquery-xss/vulnerable', 'wool-blanket', 'sofia.nyman', '<b>Warm and soft.</b> Bought two.',              TRUE, '2026-11-21 20:14:00'),
+  ('jquery-xss/naive',      'wool-blanket', 'lars.holm',   'Lovely colour, a little <i>itchy</i> at first.', TRUE, '2026-11-09 11:47:00'),
+  ('jquery-xss/naive',      'wool-blanket', 'sofia.nyman', '<b>Warm and soft.</b> Bought two.',              TRUE, '2026-11-21 20:14:00'),
+  ('jquery-xss/fixed',      'wool-blanket', 'lars.holm',   'Lovely colour, a little <i>itchy</i> at first.', TRUE, '2026-11-09 11:47:00'),
+  ('jquery-xss/fixed',      'wool-blanket', 'sofia.nyman', '<b>Warm and soft.</b> Bought two.',              TRUE, '2026-11-21 20:14:00');
+GRANT SELECT, INSERT, DELETE ON nordvik_a06.* TO 'shop'@'%';

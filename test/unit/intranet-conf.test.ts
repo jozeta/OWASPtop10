@@ -33,3 +33,77 @@ test("each exposed-git mode's conf names only its own base and folder, and sends
     assert.equal(conf.startsWith("# VULNERABLE ON PURPOSE: A05 exposed-git\n"), mode !== "fixed", `${mode}: the marker`);
   }
 });
+
+// ---- A06 shellshock-cgi: the NAS status script, a Bash CGI run by mod_cgi (R4, R6) ----------------------------------
+
+const INTRANET = new URL("../../targets/intranet/", import.meta.url);
+const intranet = (path: string) => readFileSync(new URL(path, INTRANET), "utf8");
+const CGI_MODES = ["vulnerable", "naive", "fixed"] as const;
+const SHEBANGS = { vulnerable: "#!/opt/bash-4.3.0/bin/bash", naive: "#!/opt/bash-4.3.26/bin/bash", fixed: "#!/bin/bash" } as const;
+
+test("zz-nordvik.conf maps exactly the three status scripts, and grants only them", () => {
+  const conf = intranet("zz-nordvik.conf");
+  const aliases = [...conf.matchAll(/^\s*(ScriptAlias\w*)\s+(.+)$/gim)].map((m) => `${m[1]} ${m[2]}`);
+  assert.deepEqual(aliases, ['ScriptAliasMatch "^/v/shellshock-cgi/(vulnerable|naive|fixed)/cgi-bin/status\\.cgi$" "/var/www/src/variants/shellshock-cgi/$1.cgi"']);
+  assert.match(
+    conf,
+    /^<Directory \/var\/www\/src\/variants\/shellshock-cgi>\n(?: {4}#.*\n)* {4}<FilesMatch "\^\(vulnerable\|naive\|fixed\)\\\.cgi\$">\n {8}Require all granted\n {4}<\/FilesMatch>\n<\/Directory>$/m,
+  );
+  assert.equal([...conf.matchAll(/Require all granted/g)].length, 1, "the only grant is the three scripts'");
+  assert.doesNotMatch(conf, /ExecCGI|AddHandler|SetHandler|cgi-script/i, "no other way to run a script");
+});
+
+test("the Dockerfile enables mod_cgi without Debian's /cgi-bin/ alias, and copies the two old Bash builds read-only", () => {
+  const docker = intranet("Dockerfile");
+  assert.match(docker, /a2enmod headers rewrite cgi\b/);
+  assert.match(docker, /a2disconf serve-cgi-bin\b/);
+  assert.match(docker, /sha256sum -c --strict SHA256SUMS/);
+  for (const v of ["4.3.0", "4.3.26"]) {
+    const at = v.replace(/\./g, "\\.");
+    assert.match(docker, new RegExp(`^COPY --from=bash /opt/bash-${at} /opt/bash-${at}$`, "m"), v);
+  }
+  assert.match(docker, /^RUN chmod -R 0555 \/opt\/bash-4\.3\.0 \/opt\/bash-4\.3\.26 \/var\/www\/src\/variants\/shellshock-cgi\/\*\.cgi$/m);
+  // The two builds come from the hash-checked source only: the tarball and patches 001 to 026.
+  const sums = intranet("bash/SHA256SUMS");
+  const files = [...sums.matchAll(/^[0-9a-f]{64} {2}(\S+)$/gm)].map((m) => m[1]);
+  assert.deepEqual(files, ["bash-4.3.tar.gz", ...Array.from({ length: 26 }, (_, i) => `bash43-${String(i + 1).padStart(3, "0")}`)]);
+});
+
+test("no file in the intranet's src or www but the two old modes' CGIs names /opt/bash- (R6, F1)", () => {
+  const namers = (["src", "www"] as const)
+    .flatMap((dir) =>
+      readdirSync(new URL(`${dir}/`, INTRANET), { withFileTypes: true, recursive: true })
+        .filter((e) => e.isFile())
+        .map((e) => `${e.parentPath}/${e.name}`),
+    )
+    .filter((path) => readFileSync(path).includes("/opt/bash-"))
+    .map((path) => path.slice(INTRANET.pathname.length))
+    .sort();
+  assert.deepEqual(namers, ["src/variants/shellshock-cgi/naive.cgi", "src/variants/shellshock-cgi/vulnerable.cgi"]);
+});
+
+test("each status script has its shebang on line 1 and, in vulnerable and naive, the marker on line 2; the body is the same", () => {
+  const bodies = CGI_MODES.map((mode) => {
+    const text = read(`shellshock-cgi/${mode}.cgi`);
+    assert.equal(text.includes("\r"), false, `${mode}: LF only`);
+    const lines = text.split("\n");
+    assert.equal(lines[0], SHEBANGS[mode], `${mode}: the shebang`);
+    assert.equal(lines[1] === "# VULNERABLE ON PURPOSE: A06 shellshock-cgi", mode !== "fixed", `${mode}: the marker`);
+    return lines.slice(1).filter((l) => !l.startsWith("#")).join("\n");
+  });
+  assert.equal(new Set(bodies).size, 1, "the mode files differ only in their shebang and header comment");
+  const body = bodies[0]!;
+  assert.ok(body.includes('echo "Shell: GNU bash ${BASH_VERSION%%(*}"'), "the line the lesson quotes");
+  assert.ok(body.includes("read -r up _ < /proc/uptime"));
+  assert.ok(body.includes("cat /var/www/data/fjordstore/volumes.txt"));
+  // It reads no request input: no CGI variable, no argument, no stdin but the uptime file.
+  assert.doesNotMatch(body, /QUERY_STRING|HTTP_|REQUEST_|CONTENT_|PATH_INFO|\$[@*1-9]/);
+  assert.deepEqual([...body.matchAll(/\bread\b.*/g)].map((m) => m[0]), ["read -r up _ < /proc/uptime"]);
+  assert.match(readFileSync(new URL("../../.gitattributes", import.meta.url), "utf8"), /^\*\.cgi text eol=lf$/m);
+});
+
+test("the PHP registry sends every shellshock-cgi mode to the NAS console, nas.php", () => {
+  const registry = intranet("src/variants.php");
+  const entry = CGI_MODES.map((mode) => `        '${mode}' => __DIR__ . '/variants/shellshock-cgi/nas.php',\n`).join("");
+  assert.ok(registry.includes(`    'shellshock-cgi' => [\n${entry}    ],\n`), registry);
+});

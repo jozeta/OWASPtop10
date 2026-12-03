@@ -54,4 +54,11 @@ return [
         'naive' => __DIR__ . '/variants/xxe-file-read/naive.php',
         'fixed' => __DIR__ . '/variants/xxe-file-read/fixed.php',
     ],
+    // A06: the mode files are Bash CGIs (vulnerable.cgi, naive.cgi, fixed.cgi) that Apache runs itself
+    // (zz-nordvik.conf); the console page around them is the same in every mode.
+    'shellshock-cgi' => [
+        'vulnerable' => __DIR__ . '/variants/shellshock-cgi/nas.php',
+        'naive' => __DIR__ . '/variants/shellshock-cgi/nas.php',
+        'fixed' => __DIR__ . '/variants/shellshock-cgi/nas.php',
+    ],
 ];

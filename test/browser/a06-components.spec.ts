@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { demoFence, demoFences, inAttacker, resetA06Lodash, resetA06Portal, resetA06Shop } from "../stack/helpers.ts";
-import { JQUERY_DEFACED, JQUERY_PAYLOADS, JQUERY_PRICE } from "../stack/a06-payloads.ts";
+import { JQUERY_DEFACED, JQUERY_PAYLOADS, JQUERY_PRICE, SHELLSHOCK_CVES, SHELLSHOCK_ID, SHELLSHOCK_RUNS, SHELLSHOCK_VERSIONS } from "../stack/a06-payloads.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Step, TerminalCase } from "./victim-cases.ts";
 
@@ -40,7 +40,33 @@ const jqLink = (n: number, then?: (page: Page) => Promise<void>): Step => ({ ope
 const JQ_SIGN_IN: Step = { fill: { customer: JQ_USER!, secret: JQ_SECRET! }, submit: "form.review-form button[type=submit]", shows: { selector: "form.review-form", text: /Your review/ } };
 const jqPost = (body: string, shows: Step["shows"] & object, then?: (page: Page) => Promise<void>): Step => ({ fill: { body }, submit: "form.review-form button[type=submit]", shows, ...(then ? { then } : {}) });
 
+// shellshock-cgi: the Victim pane is the attacker's own browser on the office network. The console's Status panel
+// shows the mode's Bash; the terminal (the lesson's own fences) then shows what each mode's shell does with the
+// classic payload: Vulnerable runs `id`, Naive and Fixed answer with the normal status.
+const SHELLSHOCK = "A06/appliance-firmware/nas-shellshock.md";
+const SS_MODES = ["vulnerable", "naive", "fixed"] as const;
+const SS_PANEL = (mode: (typeof SS_MODES)[number]): RegExp => new RegExp(`^Fjordstore NAS-2400 · status\\s+Shell: GNU bash ${SHELLSHOCK_VERSIONS[mode].replace(/\./g, "\\.")}[\\s\\S]*Volume 1 `);
+const SS_CASES: (TerminalCase & { before?: () => Promise<void> })[] = await Promise.all(
+  SS_MODES.map(async (mode) => ({
+    variant: "shellshock-cgi",
+    target: "intranet" as const,
+    mode,
+    attacker: {
+      run: [(await demoFence(SHELLSHOCK, "attacker-terminal", /vulncheck\.py .*\/vulnerable\//)).replace("/vulnerable/", `/${mode}/`)],
+      prints: new RegExp(`^bash ${SHELLSHOCK_VERSIONS[mode].replace(/\./g, "\\.")}[\\d.]* {2}\\(page\\)\\n {2}${mode === "fixed" ? "no known advisories" : SHELLSHOCK_CVES[mode][0]}`, "m"),
+    },
+    steps: [{ openLink: 0, shows: { selector: "pre.fs-status", text: SS_PANEL(mode) } }],
+    landing: { selector: "pre.fs-status", text: SS_PANEL(mode) },
+    afterwards: {
+      run: [(await demoFence(SHELLSHOCK, "attacker-terminal", /^curl -s -A '\(\) \{ :; \}; .*\/usr\/bin\/id' .*\/vulnerable\//)).replace("/vulnerable/", `/${mode}/`)],
+      prints: SHELLSHOCK_RUNS[mode].classic ? new RegExp(`^${SHELLSHOCK_ID.replace(/[()]/g, "\\$&")}$`, "m") : /^Fjordstore NAS-2400 · status$/m,
+    },
+    trace: [/nas: console opened/],
+  })),
+);
+
 const CASES: (TerminalCase & { before?: () => Promise<void> })[] = [
+  ...SS_CASES,
   {
     variant: "lodash-pollution",
     target: "portal",

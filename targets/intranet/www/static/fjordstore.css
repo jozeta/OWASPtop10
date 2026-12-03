@@ -1,0 +1,27 @@
+/* Fjordstore NAS-2400: a storage vendor's console, so its own look (a white bar with a teal accent), not Nordvik's
+   green or Fjordprint's slate. Light only, like every Nordvik system: in the presenter it must never look like the
+   terminal. Compact: the page fits the Victim pane without scrolling. The base size follows the frame (vh/vw are the
+   frame's) and every size is in rem. */
+:root { --bg: #eef3f3; --ink: #17282b; --muted: #55686b; --bar: #ffffff; --accent: #0f7b78; --accent-soft: #e1f1f0; --card: #ffffff; --line: #d3dfdf; --mono: #f7faf9; }
+* { box-sizing: border-box; }
+html { color-scheme: light; scrollbar-width: none; font-size: clamp(11px, min(5vh, 2.2vw), 18px); }
+html::-webkit-scrollbar { display: none; }
+/* A very short Victim pane (projector mode at 1280 × 800 leaves about 220 px): the base size goes a little lower. */
+@media (max-height: 240px) { html { font-size: clamp(10px, calc(5vh - 1px), 11px); } }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+h1 { font-size: 1.15rem; margin: 0 0 .1rem; }
+h2 { font-size: .85rem; margin: 0 0 .3rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+
+.fs-top { display: flex; align-items: center; gap: .8rem; min-height: 2.4rem; padding: 0 max(1rem, env(safe-area-inset-left)); background: var(--bar); border-bottom: 3px solid var(--accent); }
+.fs-brand { display: inline-flex; align-items: center; gap: .45rem; white-space: nowrap; font-weight: 700; color: var(--accent); letter-spacing: .02em; }
+.fs-brand span { font-weight: 400; color: var(--ink); }
+/* The vendor's mark: a stack of three drives, drawn in CSS. */
+.fs-mark { width: 1rem; height: 1rem; border-radius: .15rem; background: linear-gradient(var(--accent) 0 26%, transparent 26% 37%, var(--accent) 37% 63%, transparent 63% 74%, var(--accent) 74%); }
+.fs-device { font-size: .75rem; color: var(--muted); }
+.fs-main { padding: .5rem 1rem; }
+.fs-muted { color: var(--muted); margin: 0 0 .4rem; font-size: .85rem; }
+.fs-card { background: var(--card); border: 1px solid var(--line); border-radius: .4rem; padding: .5rem .8rem; }
+.fs-status { margin: 0; padding: .4rem .6rem; background: var(--mono); border: 1px solid var(--line); border-radius: .3rem; font: .85rem/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fs-foot { padding: .35rem max(1rem, env(safe-area-inset-left)); font-size: .75rem; color: var(--muted); }
+
+@media (max-width: 480px) { .fs-device { display: none; } }

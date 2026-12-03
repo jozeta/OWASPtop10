@@ -8,6 +8,7 @@
 *.ini text eol=lf
 *.template text eol=lf
 *.sql text eol=lf
+*.cgi text eol=lf
 Dockerfile text eol=lf
 attacker/tmux.conf text eol=lf
 *.png binary

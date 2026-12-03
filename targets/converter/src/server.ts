@@ -11,6 +11,7 @@
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { readBody } from "./body.ts";
 import { Busy, ConvertFailed, MAGICK_ENV, jobs, thumbnail } from "./convert.ts";
 import { MAX_BYTES, checkPng } from "./png-chunks.ts";
 import { MODES } from "./variants/imagemagick-file-read/index.ts";
@@ -58,26 +59,6 @@ function answer(res: ServerResponse, status: number, body: string | Buffer, type
   res.end(body);
 }
 
-/** The request body, at most `limit` bytes (null past it: the rest is not read). */
-function readBody(req: IncomingMessage, limit: number): Promise<Buffer | null> {
-  return new Promise((resolve, reject) => {
-    const parts: Buffer[] = [];
-    let size = 0;
-    req.on("data", (part: Buffer) => {
-      size += part.length;
-      if (size > limit) {
-        req.removeAllListeners("data");
-        req.resume();
-        resolve(null);
-        return;
-      }
-      parts.push(part);
-    });
-    req.on("end", () => resolve(Buffer.concat(parts)));
-    req.on("error", reject);
-  });
-}
-
 async function convert(req: IncomingMessage, res: ServerResponse, mode: ModeName): Promise<void> {
   if (!clients.has(sourceOf(req))) return answer(res, 403, "Forbidden\n");
   if ((req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase() !== "image/png") return answer(res, 415, "Send the image as image/png.\n");
@@ -86,7 +67,11 @@ async function convert(req: IncomingMessage, res: ServerResponse, mode: ModeName
   const tooLarge = () => answer(res, 413, "The image is larger than 512 KiB.\n");
   if (declared > MAX_BYTES) return tooLarge();
   const body = await readBody(req, MAX_BYTES);
-  if (body === null) return tooLarge();
+  if (body === null) {
+    // A client that went away gets no answer; one that sent too much gets the 413.
+    if (req.readableAborted || res.destroyed) return;
+    return tooLarge();
+  }
   const checked = checkPng(body);
   if (!checked.ok) return answer(res, 400, `${checked.reason}\n`);
   try {

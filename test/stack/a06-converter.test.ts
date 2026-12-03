@@ -28,6 +28,9 @@ const BODIES = {
   oversize: () => png(8, 8, [chunk("tEXt", Buffer.alloc(600 * 1024, 0x41))]),
   wide: () => png(1025, 8),
   notpng: () => Buffer.from("GIF89a not a png"),
+  // A whole PNG by its chunks and CRCs (checkPng passes it), whose IDAT is not zlib data: magick fails on it.
+  corrupt: () => { const d = Buffer.alloc(13); d.writeUInt32BE(8, 0); d.writeUInt32BE(8, 4); d[8] = 8;
+    return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", d), chunk("IDAT", Buffer.from("not zlib data at all, not a picture")), chunk("IEND", Buffer.alloc(0))]); },
   svg: () => Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><image href="text:/etc/passwd"/></svg>'),
 };
 const [mode, kind, n] = JSON.parse(process.argv[1]);
@@ -93,6 +96,17 @@ test("oversize, oversized-dimension, non-PNG and SVG inputs are refused before m
   const [big] = await fromPortal("fixed", "big");
   assert.equal(big!.status, 200, big!.text);
   assert.equal((await jobs()).started, before + 1);
+  assert.deepEqual(await jobFolders(), []);
+});
+
+test("a PNG that passes the checks but that magick cannot read answers 422, and its job folder is removed", async () => {
+  const before = (await jobs()).started;
+  for (const mode of ["vulnerable", "fixed"] as const) {
+    const [r] = await fromPortal(mode, "corrupt");
+    assert.equal(r!.status, 422, `${mode}: ${r!.text}`);
+    assert.equal(r!.text, "The image could not be converted.", mode);
+  }
+  assert.equal((await jobs()).started, before + 2, "magick ran for both");
   assert.deepEqual(await jobFolders(), []);
 });
 

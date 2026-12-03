@@ -6,7 +6,7 @@
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { crc32, deflateSync } from "node:zlib";
-import { ORIGINS, a06Base, closeTraceCursors, compose, demoFences, getPage, inAttacker, portalBase, portalSignIn, requireService, resetA06Portal, traceCursor, waitHealthy } from "./helpers.ts";
+import { ORIGINS, a06Base, closeTraceCursors, compose, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, requireService, resetA06Portal, traceCursor, waitHealthy } from "./helpers.ts";
 import {
   IMAGEMAGICK_CVES,
   IMAGEMAGICK_FILES,
@@ -215,6 +215,20 @@ test("the upload takes image/png only, from a signed-in customer, and passes the
   r = await put(Buffer.alloc(512 * 1024 + 1), "image/png");
   assert.equal(r.status, 413);
   assert.equal((await r.text()).trim(), "The image is larger than 512 KiB.");
+});
+
+test("a thumbnail over 64 KiB is never stored: a zTXt profile naming a 130 KiB library answers 413 image too large", async () => {
+  // libz (about 130 KiB of machine code) comes back hex-encoded in the thumbnail, well over the table's 64 KiB cap
+  // and under the converter's 1 MiB output cap. Its folder depends on the image's architecture, so ask the image.
+  const lib = (await compose("exec", "-T", "converter", "sh", "-c", "ls /usr/lib/*/libz.so.1")).stdout.trim();
+  assert.match(lib, /^\/usr\/lib\/[\w-]+\/libz\.so\.1$/);
+  for (const mode of ["vulnerable", "naive"] as const) {
+    await attacker(`/opt/tools/png-profile.py make ~/avatar-${mode}.png ${lib} --chunk zTXt`);
+    await attacker(login(mode));
+    const r = await inAttacker([`curl -s -w '\\n%{http_code}' -b ~/${mode}.jar -H 'Content-Type: image/png' --data-binary @$HOME/avatar-${mode}.png http://portal:3000/v/${ID}/${mode}/api/avatar`], 20_000);
+    assert.deepEqual(r.stdout.trim().split("\n").filter(Boolean), ["The picture could not be saved: image too large.", "413"], mode);
+    assert.equal((await portalSql(`SELECT count(*) FROM a06_avatars WHERE scope = '${ID}/${mode}'`)).trim(), "0", `${mode}: no row stored`);
+  }
 });
 
 test("with the converter stopped, the upload answers 503 The image service is not running., and Reset everything succeeds", { timeout: 600_000 }, async () => {

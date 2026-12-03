@@ -432,8 +432,10 @@ test("the portal is on nordvik and backend only, with no default route, and serv
   assert.ok(!destinations.includes("00000000"), `a default route: ${routes.stdout}`);
   assert.deepEqual([...destinations].sort(), ["0000440A", "0000450A"], routes.stdout);
   const listeners = (await compose("exec", "-T", "portal", "node", "-e", LISTENERS)).stdout.trim().split("\n").filter((l) => l && !l.startsWith("127.0.0.11:"));
-  // A02 adds portal.nordvik.example's :80 and :443, on the same nordvik address (nothing on 10.69.0.12).
-  assert.deepEqual(listeners.sort(), ["10.68.0.12:3000", "10.68.0.12:443", "10.68.0.12:80", "127.0.0.1:3000"].sort(), `listening sockets: ${listeners.join(", ")}`);
+  // A02 adds portal.nordvik.example's :80 and :443, on the same nordvik address (nothing on 10.69.0.12). A06's lodash
+  // lesson adds its three per-mode children (R9), on loopback only: the portal proxies to them, nothing else reaches them.
+  const LODASH_CHILDREN = ["127.0.0.1:3201", "127.0.0.1:3202", "127.0.0.1:3203"];
+  assert.deepEqual(listeners.sort(), ["10.68.0.12:3000", "10.68.0.12:443", "10.68.0.12:80", "127.0.0.1:3000", ...LODASH_CHILDREN].sort(), `listening sockets: ${listeners.join(", ")}`);
 });
 
 test("the portal's backend interface gives it no route to the host, the internet, front or control, and reaches only the lab's own hosts", async () => {

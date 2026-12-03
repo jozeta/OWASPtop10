@@ -451,3 +451,19 @@ test("PAGER, PSQL_PAGER and AWS_PAGER are set, and a long psql result and aws s3
   assert.equal(aws.code, 0, aws.stderr);
   assert.match(aws.stdout, /k59\.txt/, "the last key is printed");
 });
+
+test("A06: the advisory snapshot is read-only, and vulncheck.py and png-profile.py run in the image", async () => {
+  const r = await inAttacker([
+    "stat -c '%a %n' /opt/advisories /opt/advisories/snapshot.json",
+    "/opt/tools/vulncheck.py http://example.com/ 2>&1; echo \"refused=$?\"",
+    "/opt/tools/vulncheck.py http://10.68.0.12:3000/healthz; echo \"exit=$?\"",
+    "/opt/tools/png-profile.py make /tmp/a06.png /etc/hostname --chunk zTXt",
+    "/opt/tools/png-profile.py read /tmp/a06.png",
+  ]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^555 \/opt\/advisories$/m);
+  assert.match(r.stdout, /^444 \/opt\/advisories\/snapshot\.json$/m);
+  assert.match(r.stdout, /^vulncheck\.py: refusing http:\/\/example\.com\/ .*\nrefused=1$/m);
+  assert.match(r.stdout, /^no known components found\nadvisory snapshot of \d{4}-\d{2}-\d{2}\nexit=0$/m);
+  assert.match(r.stdout, /^wrote \/tmp\/a06\.png \(zTXt profile = \/etc\/hostname\)\nno profile in this image$/m);
+});

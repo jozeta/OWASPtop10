@@ -1,0 +1,57 @@
+{
+  "snapshot": "2026-12-01",
+  "sources": ["GitHub Advisory Database", "NVD"],
+  "components": {
+    "jquery": {
+      "extractors": {
+        "body": ["/\\*! jQuery v(?P<version>\\d+\\.\\d+\\.\\d+)"],
+        "script": ["jquery-(?P<version>\\d+\\.\\d+\\.\\d+)(\\.min)?\\.js"],
+        "header": []
+      },
+      "vulnerabilities": [
+        { "below": "1.9.0", "identifiers": { "CVE": ["CVE-2012-6708"] }, "severity": "medium", "summary": "The $() selector treats a string with a tag anywhere in it as HTML, so a selector built from input runs script (XSS)." },
+        { "atOrAbove": "1.4.0", "below": "3.0.0", "identifiers": { "CVE": ["CVE-2015-9251"] }, "severity": "medium", "summary": "A cross-domain Ajax request without a dataType runs the response as script (XSS)." },
+        { "below": "3.4.0", "identifiers": { "CVE": ["CVE-2019-11358"] }, "severity": "medium", "summary": "$.extend(true, ...) can be made to modify Object.prototype (prototype pollution)." },
+        { "atOrAbove": "1.2", "below": "3.5.0", "identifiers": { "CVE": ["CVE-2020-11022"] }, "severity": "medium", "summary": "htmlPrefilter rewrites self-closing tags, so HTML a sanitizer passed can run script when inserted (XSS)." },
+        { "atOrAbove": "1.0.3", "below": "3.5.0", "identifiers": { "CVE": ["CVE-2020-11023"] }, "severity": "medium", "summary": "HTML with <option> elements passed to DOM-manipulation methods can run script (XSS)." }
+      ]
+    },
+    "lodash": {
+      "extractors": {
+        "body": ["^lodash (?P<version>\\d+\\.\\d+\\.\\d+)"],
+        "script": [],
+        "header": []
+      },
+      "vulnerabilities": [
+        { "below": "4.17.5", "identifiers": { "CVE": ["CVE-2018-3721"] }, "severity": "high", "summary": "merge, mergeWith and defaultsDeep can be made to modify Object.prototype through __proto__ (prototype pollution)." },
+        { "below": "4.17.11", "identifiers": { "CVE": ["CVE-2018-16487"] }, "severity": "high", "summary": "merge, mergeWith and defaultsDeep still modify Object.prototype through constructor.prototype (prototype pollution)." },
+        { "below": "4.17.12", "identifiers": { "CVE": ["CVE-2019-10744"] }, "severity": "critical", "summary": "defaultsDeep can be made to modify Object.prototype through constructor.prototype (prototype pollution)." },
+        { "below": "4.17.19", "identifiers": { "CVE": ["CVE-2020-8203"] }, "severity": "high", "summary": "zipObjectDeep, set and setWith can modify Object.prototype (prototype pollution)." },
+        { "below": "4.17.21", "identifiers": { "CVE": ["CVE-2021-23337"] }, "severity": "high", "summary": "template runs attacker-controlled options as code (command injection)." }
+      ]
+    },
+    "bash": {
+      "extractors": {
+        "body": ["GNU bash (?P<version>\\d+\\.\\d+\\.\\d+)"],
+        "script": [],
+        "header": []
+      },
+      "vulnerabilities": [
+        { "below": "4.3.25", "identifiers": { "CVE": ["CVE-2014-6271"] }, "severity": "critical", "summary": "Shellshock: commands after a function definition in an environment variable run when Bash starts." },
+        { "below": "4.3.26", "identifiers": { "CVE": ["CVE-2014-7169"] }, "severity": "critical", "summary": "Shellshock, incomplete first patch: a crafted environment variable still runs commands." },
+        { "below": "4.3.27", "identifiers": { "CVE": ["CVE-2014-6277", "CVE-2014-6278"] }, "severity": "critical", "summary": "Shellshock, incomplete patches: the function-definition parser still runs commands from the environment." },
+        { "below": "4.3.28", "identifiers": { "CVE": ["CVE-2014-7186", "CVE-2014-7187"] }, "severity": "high", "summary": "Shellshock, parser memory errors: redir_stack and nested for loops read or write out of bounds." }
+      ]
+    },
+    "imagemagick": {
+      "extractors": {
+        "body": ["^ImageMagick (?P<version>\\d+\\.\\d+\\.\\d+-\\d+)"],
+        "script": [],
+        "header": []
+      },
+      "vulnerabilities": [
+        { "atOrAbove": "7.1.0-49", "below": "7.1.0-52", "identifiers": { "CVE": ["CVE-2022-44268", "CVE-2022-44267"] }, "severity": "medium", "summary": "A PNG text chunk named profile makes the converter embed a local file in its output (file disclosure), and a profile named - makes it wait on stdin (denial of service)." }
+      ]
+    }
+  }
+}

@@ -2,7 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createCipheriv, createDecipheriv, createHmac } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import zlib from "node:zlib";
 
 // The attacker's crypto helpers (attacker/tools), run with `python3 -I` on fixtures. They hold no AES:
 // the tests encrypt and decrypt with a fixture key, the tools never see it. v8-random.py needs z3
@@ -629,4 +632,104 @@ test("the A10 tools run isolated, and sweep.py starts nothing but ffuf, without 
   assert.match(sweep, /cmd = \["ffuf", /);
   // Four at a time: the lesson says so, and the fetch worker queues past four curls (R8).
   assert.match(sweep, /cmd = \["ffuf", [^\]]*"-t", "4",/);
+});
+
+// A06 png-profile.py: the ImageMagick lesson's PNG maker and reader (standard library only, no Pillow).
+const PNG_SIG = Buffer.from("89504e470d0a1a0a", "hex");
+const crc32 = (b: Buffer) => zlib.crc32(b);
+const chunks = (png: Buffer) => {
+  const out: { type: string; data: Buffer; crcOk: boolean }[] = [];
+  for (let i = 8; i < png.length;) {
+    const len = png.readUInt32BE(i);
+    const data = png.subarray(i + 8, i + 8 + len);
+    out.push({ type: png.subarray(i + 4, i + 8).toString("latin1"), data, crcOk: crc32(png.subarray(i + 4, i + 8 + len)) === png.readUInt32BE(i + 8 + len) });
+    i += 12 + len;
+  }
+  return out;
+};
+const chunk = (type: string, data: Buffer) => {
+  const head = Buffer.alloc(4); head.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+  const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([head, body, crc]);
+};
+/** A PNG holding the raw profile ImageMagick writes: "Raw profile type txt", text "\ntxt\n<length>\n<hex lines>\n". */
+const withProfile = (content: string, kind: "zTXt" | "tEXt") => {
+  const hex = Buffer.from(content).toString("hex").replace(/(.{72})/g, "$1\n");
+  const text = Buffer.from(`\ntxt\n${String(content.length).padStart(8)}\n${hex}\n`, "latin1");
+  const key = Buffer.from("Raw profile type txt\0", "latin1");
+  const data = kind === "zTXt" ? Buffer.concat([key, Buffer.from([0]), zlib.deflateSync(text)]) : Buffer.concat([key, text]);
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(8, 0); ihdr.writeUInt32BE(8, 4); ihdr[8] = 8;
+  return Buffer.concat([PNG_SIG, chunk("IHDR", ihdr), chunk(kind, data), chunk("IDAT", zlib.deflateSync(Buffer.alloc(72))), chunk("IEND", Buffer.alloc(0))]);
+};
+const inTmp = (fn: (dir: string) => void) => {
+  const dir = mkdtempSync(join(tmpdir(), "pngp-"));
+  try { fn(dir); } finally { rmSync(dir, { recursive: true }); }
+};
+
+test("png-profile.py is within 40 lines, isolated, and standard library only", () => {
+  const text = readFileSync(tool("png-profile.py"), "utf8");
+  assert.ok(text.startsWith("#!/usr/bin/python3 -I\n"));
+  assert.ok(text.trimEnd().split("\n").length <= 40);
+  assert.doesNotMatch(text, /subprocess|os\.system|PIL|shell=True/);
+});
+
+test("png-profile.py make writes an 8x8 grey PNG whose profile chunk holds the path (tEXt by default), CRCs valid", { skip: !hasPython && "python3 missing" }, () => {
+  inTmp((dir) => {
+    const out = join(dir, "a.png");
+    const r = py("png-profile.py", ["make", out, "/etc/hostname"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, `wrote ${out} (tEXt profile = /etc/hostname)\n`);
+    const png = readFileSync(out);
+    assert.deepEqual(png.subarray(0, 8), PNG_SIG);
+    const cs = chunks(png);
+    assert.deepEqual(cs.map((c) => c.type), ["IHDR", "tEXt", "IDAT", "IEND"]);
+    assert.ok(cs.every((c) => c.crcOk));
+    assert.equal(cs[0]!.data.readUInt32BE(0), 8);
+    assert.equal(cs[0]!.data.readUInt32BE(4), 8);
+    assert.equal(cs[0]!.data[9], 0, "grey");
+    assert.equal(cs[1]!.data.toString("latin1"), "profile\0/etc/hostname");
+    assert.equal(zlib.inflateSync(cs[2]!.data).length, 8 * 9);
+  });
+});
+
+test("png-profile.py make --chunk zTXt and iTXt write valid chunks (CRC and deflate checked)", { skip: !hasPython && "python3 missing" }, () => {
+  inTmp((dir) => {
+    const z = join(dir, "z.png");
+    const r = py("png-profile.py", ["make", z, "/etc/hostname", "--chunk", "zTXt"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /\(zTXt profile = \/etc\/hostname\)/);
+    const zc = chunks(readFileSync(z)).find((c) => c.type === "zTXt")!;
+    assert.ok(zc.crcOk);
+    const nul = zc.data.indexOf(0);
+    assert.equal(zc.data.subarray(0, nul).toString(), "profile");
+    assert.equal(zc.data[nul + 1], 0, "compression method 0");
+    assert.equal(zlib.inflateSync(zc.data.subarray(nul + 2)).toString(), "/etc/hostname");
+    const i = join(dir, "i.png");
+    assert.equal(py("png-profile.py", ["make", i, "/etc/hostname", "--chunk", "iTXt"]).status, 0);
+    const ic = chunks(readFileSync(i)).find((c) => c.type === "iTXt")!;
+    assert.ok(ic.crcOk);
+    assert.equal(ic.data.toString("latin1"), "profile\0\0\0\0\0/etc/hostname");
+    assert.notEqual(py("png-profile.py", ["make", join(dir, "x.png"), "/etc/hostname", "--chunk", "bKGD"]).status, 0);
+  });
+});
+
+test("png-profile.py read decodes the Raw profile ImageMagick writes (zTXt and tEXt), and says when there is none", { skip: !hasPython && "python3 missing" }, () => {
+  inTmp((dir) => {
+    const content = "root:x:0:0:root:/root:/bin/bash\nwww-data:x:33:33::/var/www:/usr/sbin/nologin\n";
+    for (const kind of ["zTXt", "tEXt"] as const) {
+      const f = join(dir, `${kind}.png`);
+      writeFileSync(f, withProfile(content, kind));
+      const r = py("png-profile.py", ["read", f]);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stdout, content, kind);
+    }
+    const plain = join(dir, "plain.png");
+    assert.equal(py("png-profile.py", ["make", plain, "/etc/hostname"]).status, 0);
+    const none = py("png-profile.py", ["read", plain]);
+    assert.equal(none.status, 0);
+    assert.equal(none.stdout, "no profile in this image\n");
+    const bad = join(dir, "bad.png"); writeFileSync(bad, "not a png");
+    assert.notEqual(py("png-profile.py", ["read", bad]).status, 0);
+  });
 });

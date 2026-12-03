@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createPublicApp } from "../../presenter/src/app.ts";
 import type { Deps } from "../../presenter/src/app.ts";
 import { OPTIONAL_SERVICES, loadConfig } from "../../presenter/src/config.ts";
-import { presenterProbes } from "../../presenter/src/health.ts";
+import { OPTIONAL_PROBE_TIMEOUT_MS, checkServices, presenterProbes } from "../../presenter/src/health.ts";
 import { ContentError, parseVariant } from "../../presenter/src/content/parse.ts";
 import type { CatalogEntry } from "../../presenter/src/content/load.ts";
 import { createResetClient } from "../../presenter/src/reset.ts";
@@ -75,6 +75,9 @@ test("Reset everything succeeds against a resetter that knows no converter (the 
       if (unknown) return Response.json({ error: `not resettable: ${unknown}` }, { status: 400 });
       return Response.json({ restarted: services });
     }
+    // The a06 profile is off: the converter never answers its health check. Were it in Reset everything's
+    // extras, the group's probe would fail and the victim bot would be skipped with a note.
+    if (url === config.optional[0]!.healthUrl) return new Response("down", { status: 503 });
     return new Response("ok");
   }) as unknown as typeof fetch;
   const reset = createResetClient(config.resetterUrl, config.services, [], fakeFetch, {
@@ -86,7 +89,36 @@ test("Reset everything succeeds against a resetter that knows no converter (the 
   const result = await reset({ kind: "all" });
   assert.equal(result.note, undefined, result.note);
   assert.ok(!asked.flat().includes("converter"), JSON.stringify(asked));
-  assert.ok(result.restarted.includes("portal") && result.restarted.includes("victim"), JSON.stringify(result));
+  assert.ok(result.restarted.includes("portal"), JSON.stringify(result));
+  assert.ok(result.restarted.includes("victim"), `the victim bot is still restarted: ${JSON.stringify(result)}`);
+});
+
+test("an optional service that never answers is given up on quickly: /api/status keeps the core probes' bound", async () => {
+  const probes = presenterProbes(config);
+  for (const p of probes) {
+    if (config.optional.some((o) => o.name === p.name)) assert.equal(p.timeoutMs, OPTIONAL_PROBE_TIMEOUT_MS, p.name);
+    else assert.equal(p.timeoutMs, undefined, `${p.name} keeps the default bound`);
+  }
+  assert.equal(OPTIONAL_PROBE_TIMEOUT_MS, 300);
+  // The converter's address hangs (no container behind it); every core service answers at once.
+  const hang = ((url: string, init?: RequestInit) =>
+    url === config.optional[0]!.healthUrl
+      ? new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))))
+      : Promise.resolve(new Response("ok"))) as unknown as typeof fetch;
+  const start = performance.now();
+  const status = await checkServices(probes, hang);
+  const ms = performance.now() - start;
+  assert.ok(ms < 500, `answered after ${Math.round(ms)} ms`);
+  assert.equal(status["converter"], false);
+  for (const name of ["shop", "portal", "intranet", "attacker", "victim"]) assert.equal(status[name], true, name);
+  // A core service that hangs still gets the full default bound (1500 ms), not the optional one.
+  const coreHang = ((url: string, init?: RequestInit) =>
+    url === config.services[0]!.healthUrl
+      ? new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))))
+      : Promise.resolve(new Response("ok"))) as unknown as typeof fetch;
+  const t0 = performance.now();
+  await checkServices([config.services[0]!], coreHang, 600);
+  assert.ok(performance.now() - t0 >= 550, "a core probe waits its own bound");
 });
 
 let deps: Deps;

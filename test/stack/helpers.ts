@@ -389,11 +389,18 @@ export async function imageOf(service: string): Promise<string> {
   return image;
 }
 
+/** The rows of `docker compose ps --format json`: one object per line (Compose 2.21+), or one JSON array (older). */
+export function composePsRows(stdout: string): { Health?: string }[] {
+  const text = stdout.trim();
+  if (text.startsWith("[")) return JSON.parse(text) as { Health?: string }[];
+  return text.split("\n").filter((l) => l.trim() !== "").map((l) => JSON.parse(l) as { Health?: string });
+}
+
 export async function waitHealthy(service: string, timeoutMs = 60_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const { stdout } = await compose("ps", "--format", "json", service);
-    const rows = stdout.split("\n").filter(Boolean).map((l) => JSON.parse(l) as { Health?: string });
+    const rows = composePsRows(stdout);
     if (rows.length > 0 && rows.every((r) => r.Health === "healthy")) return;
     if (Date.now() > deadline) throw new Error(`${service} not healthy after ${timeoutMs} ms`);
     await new Promise((r) => setTimeout(r, 1000));
@@ -755,7 +762,7 @@ export const resetA05Intranet = clearIntranetTmp;
  */
 export async function requireService(name: string): Promise<void> {
   const { stdout } = await compose("ps", "--format", "json", name);
-  const rows = stdout.split("\n").filter(Boolean).map((l) => JSON.parse(l) as { Health?: string });
+  const rows = composePsRows(stdout);
   if (rows.length > 0 && rows.every((r) => r.Health === "healthy")) return;
   const profile = OPTIONAL_SERVICES.find((o) => o.name === name)?.profile;
   throw new Error(`${name} isn't running and healthy: start it with ${startCommand(name, profile)}`);

@@ -188,11 +188,10 @@ export function variantView(d: VariantViewData): SafeHtml {
   );
   // A lesson that needs an optional service (the converter) can't run its Demo without it: the pane says how to start it.
   const neededDown = d.neededDown ?? null;
-  const victim = d.running && neededDown === null
-    ? html`<iframe data-victim data-variant="${meta.id}" data-entry="${meta.entry}" data-origin="${d.config.origins[meta.target]}" data-attacker-origin="${d.config.origins.collector}" data-mail-origin="${d.config.origins.mail}" src="${victimUrl(d.config.origins[meta.target], meta.id, mode, meta.entry)}" title="The ${label}, in ${MODE_LABELS[mode].toLowerCase()} mode" sandbox="${VICTIM_SANDBOX}" referrerpolicy="no-referrer"></iframe>`
-    : !d.running
-      ? notRunning(label, meta.target)
-      : notRunning(neededDown!.label, neededDown!.name, neededDown!.profile);
+  let victim: SafeHtml;
+  if (!d.running) victim = notRunning(label, meta.target);
+  else if (neededDown !== null) victim = notRunning(neededDown.label, neededDown.name, neededDown.profile);
+  else victim = html`<iframe data-victim data-variant="${meta.id}" data-entry="${meta.entry}" data-origin="${d.config.origins[meta.target]}" data-attacker-origin="${d.config.origins.collector}" data-mail-origin="${d.config.origins.mail}" src="${victimUrl(d.config.origins[meta.target], meta.id, mode, meta.entry)}" title="The ${label}, in ${MODE_LABELS[mode].toLowerCase()} mode" sandbox="${VICTIM_SANDBOX}" referrerpolicy="no-referrer"></iframe>`;
   // The client sets src from data-src once it listens for "load", so the placeholder can't miss it.
   const terminal = d.attackerRunning
     ? html`<p class="frame-loading" data-terminal-loading>Connecting to the attacker terminal…</p><iframe data-terminal data-src="${d.config.origins.terminal}/" tabindex="-1" title="Attacker terminal: a Kali Linux shell on the lab network" referrerpolicy="no-referrer"></iframe>`

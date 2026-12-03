@@ -1,6 +1,13 @@
 import type { Config, ServiceInfo } from "./config.ts";
 
-export type Probe = Pick<ServiceInfo, "name" | "healthUrl">;
+/** `timeoutMs`: this probe's own bound, in place of checkServices' default. */
+export type Probe = Pick<ServiceInfo, "name" | "healthUrl"> & { timeoutMs?: number };
+
+/**
+ * An optional service's probe bound. While its Compose profile is off nothing answers at its address, so the
+ * probe only ends at its timeout: a short one keeps /api/status (asked before every victim-bot Run) quick.
+ */
+export const OPTIONAL_PROBE_TIMEOUT_MS = 300;
 
 /**
  * What /api/status reports: the targets, the attacker box (`attacker`), the victim bot (`victim`) and the
@@ -13,7 +20,7 @@ export function presenterProbes(config: Config, names?: readonly string[]): Prob
     ...config.services,
     { name: "attacker", healthUrl: config.attackerHealthUrl },
     { name: "victim", healthUrl: new URL("/healthz", config.victimUrl).toString() },
-    ...config.optional,
+    ...config.optional.map((o) => ({ name: o.name, healthUrl: o.healthUrl, timeoutMs: OPTIONAL_PROBE_TIMEOUT_MS })),
   ];
   return names === undefined ? all : all.filter((p) => names.includes(p.name));
 }
@@ -31,7 +38,7 @@ export async function checkServices(
   const results = await Promise.all(
     services.map(async (s): Promise<[string, boolean]> => {
       try {
-        const res = await fetchImpl(s.healthUrl, { redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
+        const res = await fetchImpl(s.healthUrl, { redirect: "error", signal: AbortSignal.timeout(s.timeoutMs ?? timeoutMs) });
         await res.body?.cancel();
         return [s.name, res.ok];
       } catch {

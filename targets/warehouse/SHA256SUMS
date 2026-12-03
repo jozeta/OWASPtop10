@@ -1,0 +1,26 @@
+# A06 log4shell: the JDK and the Log4j jars Lager 3 runs, fetched in a discarded build stage and checked with
+# sha256sum -c. Each file has its primary URL and a mirror serving the same bytes.
+# The JDK is Azul Zulu 8u181 (July 2018), older than 8u191, so com.sun.jndi.ldap.object.trustURLCodebase still
+# defaults to true. Azul's metadata API (api.azul.com/metadata/v1/zulu/packages) gives the same sha256 for both.
+# The jars come from Maven Central. Apache's apache-log4j-<v>-bin archives on archive.apache.org (checked against
+# their published .sha512) hold the same 2.26.1 jars byte for byte, and 2.14.1 jars with the same classes whose
+# manifest differs only in Bnd-LastModified. 2.14.1 is Vulnerable and Naive; 2.26.1 is Fixed, above every
+# log4j-core advisory up to 2026-12-03.
+# url: https://cdn.azul.com/zulu/bin/zulu8.31.0.1-jdk8.0.181-linux_x64.tar.gz
+# mirror: https://static.azul.com/zulu/bin/zulu8.31.0.1-jdk8.0.181-linux_x64.tar.gz
+ccc9cff02b8f57ff3bc83c4580a5e5948460212dfbd21f1b4b1702b5bbf81079  zulu8.31.0.1-jdk8.0.181-linux_x64.tar.gz
+# url: https://cdn.azul.com/zulu-embedded/bin/zulu8.31.1.122-jdk1.8.0_181-linux_aarch64.tar.gz
+# mirror: https://static.azul.com/zulu-embedded/bin/zulu8.31.1.122-jdk1.8.0_181-linux_aarch64.tar.gz
+0915ceca44ca50dde54362b3569d39a259a482b4f25df9857cbb46260c4de397  zulu8.31.1.122-jdk1.8.0_181-linux_aarch64.tar.gz
+# url: https://repo1.maven.org/maven2/org/apache/logging/log4j/log4j-api/2.14.1/log4j-api-2.14.1.jar
+# mirror: https://maven-central.storage-download.googleapis.com/maven2/org/apache/logging/log4j/log4j-api/2.14.1/log4j-api-2.14.1.jar
+8caf58db006c609949a0068110395a33067a2bad707c3da35e959c0473f9a916  log4j-api-2.14.1.jar
+# url: https://repo1.maven.org/maven2/org/apache/logging/log4j/log4j-core/2.14.1/log4j-core-2.14.1.jar
+# mirror: https://maven-central.storage-download.googleapis.com/maven2/org/apache/logging/log4j/log4j-core/2.14.1/log4j-core-2.14.1.jar
+ade7402a70667a727635d5c4c29495f4ff96f061f12539763f6f123973b465b0  log4j-core-2.14.1.jar
+# url: https://repo1.maven.org/maven2/org/apache/logging/log4j/log4j-api/2.26.1/log4j-api-2.26.1.jar
+# mirror: https://maven-central.storage-download.googleapis.com/maven2/org/apache/logging/log4j/log4j-api/2.26.1/log4j-api-2.26.1.jar
+f1810a4704ccce019d02bba029dc02a4f2ac0c997f647b465e7d409c1927f822  log4j-api-2.26.1.jar
+# url: https://repo1.maven.org/maven2/org/apache/logging/log4j/log4j-core/2.26.1/log4j-core-2.26.1.jar
+# mirror: https://maven-central.storage-download.googleapis.com/maven2/org/apache/logging/log4j/log4j-core/2.26.1/log4j-core-2.26.1.jar
+2ec8c3bf5a6d7c89be8620116a2fc973f7dda1ad0261ad393c4d4726edfd3dcb  log4j-core-2.26.1.jar

@@ -326,6 +326,22 @@ test("use-cookie.py takes a share token for random-share-link and refuses one th
   assert.equal(py("use-cookie.py", ["random-share-link/naive", ""]).stderr.trim(), "Nothing to stash: the value is empty.");
 });
 
+test("use-cookie.py reads a value that starts with - as the value, never as an option (with or without --)", { skip: !hasPython && "python3 missing" }, () => {
+  // Random tokens and base64url values can start with "-": each reaches the value's own checks, before any request.
+  for (const args of [["random-share-link/naive", "-Ab!"], ["random-share-link/naive", "--", "-Ab!"], ["random-share-link/naive", "--x!"]]) {
+    const r = py("use-cookie.py", args);
+    assert.equal(r.status, 1, args.join(" "));
+    assert.match(r.stderr, new RegExp(`'${args.at(-1)}' is not a share token`), args.join(" "));
+  }
+  for (const value of ["-x", "-h", "--help"]) {
+    const r = py("use-cookie.py", ["session-logout/vulnerable", value]);
+    assert.equal(r.status, 1, value);
+    assert.match(r.stderr, /sets two cookies/, value);
+  }
+  assert.notEqual(py("use-cookie.py", ["ecb-prefs-cookie/vulnerable", "a", "b"]).status, 0, "one value only");
+  assert.equal(py("use-cookie.py", ["--help"]).status, 0, "--help as the only argument still helps");
+});
+
 test("hash-speed.py checks its arguments", { skip: !hasPython && "python3 missing" }, () => {
   assert.equal(py("hash-speed.py", ["--help"]).status, 0);
   assert.equal(py("hash-speed.py", ["--threads", "0"]).status, 1);

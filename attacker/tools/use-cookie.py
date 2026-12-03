@@ -48,8 +48,16 @@ def fail(message):
 def main(argv):
     p = argparse.ArgumentParser(prog="use-cookie.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("target", metavar="<variant>/<mode>")
-    p.add_argument("value", nargs="?")
-    args = p.parse_args(argv)
+    p.add_argument("value", nargs="?", help="the value (it may start with -; an optional -- before it is skipped)")
+    # The value is taken as it is, never as an option: a random token or a base64url value may start with "-".
+    # Only the target goes through argparse (so --help still works on its own).
+    rest = argv[1:]
+    if rest[:1] == ["--"]:
+        rest = rest[1:]
+    if len(rest) > 1:
+        p.error("one value only")
+    args = p.parse_args(argv[:1])
+    args.value = rest[0] if rest else None
     variant, _, mode = args.target.partition("/")
     if variant not in COOKIES:
         fail("use-cookie.py: %r is not a lesson with a cookie to stash (%s)" % (variant, ", ".join(COOKIES)))

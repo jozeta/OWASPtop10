@@ -1,0 +1,16 @@
+# A06 jquery-xss: the three jQuery builds the shop serves, fetched in a discarded build stage and checked with
+# sha256sum -c. Each file has its primary URL, a mirror serving the same bytes (for 3.x the file
+# package/dist/jquery.min.js inside the npm tarball, whose own sha256 is given), and the SRI value the page's
+# <script integrity> carries.
+# url: https://code.jquery.com/jquery-1.8.3.min.js
+# mirror: https://ajax.googleapis.com/ajax/libs/jquery/1.8.3/jquery.min.js
+# sri: sha384-lifoBlbdwizTl3Yoe612uhI3AcOam/QtWkozF7SuiACaf5UJl5reOYu4MigVxrCH
+61c6caebd23921741fb5ffe6603f16634fca9840c2bf56ac8201e9264d6daccf  jquery-1.8.3.min.js
+# url: https://code.jquery.com/jquery-3.4.1.min.js
+# mirror: https://registry.npmjs.org/jquery/-/jquery-3.4.1.tgz (package/dist/jquery.min.js; tarball sha256 58eaf55f4d25d754cafdbbee5e188ad425338bc9a6cca0ba5afbd0a3d3718f27)
+# sri: sha384-vk5WoKIaW/vJyUAd9n/wmopsmNhiy+L2Z+SBxGYnUkunIxVxAv/UtMOhba/xskxh
+0925e8ad7bd971391a8b1e98be8e87a6971919eb5b60c196485941c3c1df089a  jquery-3.4.1.min.js
+# url: https://code.jquery.com/jquery-3.7.1.min.js
+# mirror: https://registry.npmjs.org/jquery/-/jquery-3.7.1.tgz (package/dist/jquery.min.js; tarball sha256 68a9f787516da47c680e09c187bcbac4536b6f85d90eb882844e12919e583f53)
+# sri: sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs
+fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a  jquery-3.7.1.min.js

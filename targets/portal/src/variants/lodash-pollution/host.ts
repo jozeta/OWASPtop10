@@ -168,6 +168,32 @@ function ping(s: Slot): Promise<boolean> {
   });
 }
 
+/**
+ * SIGKILLs a child and resolves once it has ended: its 'exit', or its 'error' (a spawn that failed emits only that), or at
+ * once when it never got a pid. A child that reports nothing within `deadlineMs` is sent SIGKILL again and given up on,
+ * so a respawn never waits on it for good.
+ */
+export function killAndWait(proc: ChildProcess, deadlineMs = 5000): Promise<void> {
+  if (proc.pid === undefined || proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve();
+  const gone = new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      console.error(`lodash-pollution: a settings child (pid ${proc.pid}) did not end within ${deadlineMs} ms of SIGKILL; going on`);
+      proc.kill("SIGKILL");
+      done();
+    }, deadlineMs);
+    const done = () => {
+      clearTimeout(timer);
+      proc.off("exit", done);
+      proc.off("error", done);
+      resolve();
+    };
+    proc.once("exit", done);
+    proc.once("error", done);
+  });
+  proc.kill("SIGKILL");
+  return gone;
+}
+
 export function startLodashHosts(modes: readonly Mode[], opts: { basePort: number }): LodashHosts {
   const slots = new Map<Mode, Slot>(modes.map((mode, i) => [mode, { mode, port: opts.basePort + i, up: false, answered: false, startedAt: 0, misses: 0, restarts: [], planned: false }]));
 
@@ -219,7 +245,6 @@ export function startLodashHosts(modes: readonly Mode[], opts: { basePort: numbe
     void watch(s);
   }
 
-  const ended = (proc: ChildProcess) => new Promise<void>((resolve) => (proc.exitCode !== null || proc.signalCode !== null ? resolve() : proc.once("exit", () => resolve())));
   let queue: Promise<void> = Promise.resolve();
   const respawnAll = async () => {
     for (const s of slots.values()) {
@@ -228,9 +253,7 @@ export function startLodashHosts(modes: readonly Mode[], opts: { basePort: numbe
       s.pending = undefined;
       const proc = s.proc;
       if (proc) {
-        const gone = ended(proc);
-        proc.kill("SIGKILL");
-        await gone;
+        await killAndWait(proc);
       }
       s.proc = undefined;
       s.up = false;

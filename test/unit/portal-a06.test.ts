@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import type { ChildProcess } from "node:child_process";
+import { EventEmitter } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,7 +11,7 @@ import express from "express";
 import type pg from "pg";
 import type { Tracer } from "../../packages/trace/src/client.ts";
 import { LODASH_BASE_PORT, LODASH_ROOT, VARIANT } from "../../targets/portal/src/variants/lodash-pollution/constants.ts";
-import { BODY_LIMIT, CHILD_ENV, LODASH_PREFIX, RESTART, UNAVAILABLE, childArgs, childEnv, proxyTo, recentRestarts, restartDelay } from "../../targets/portal/src/variants/lodash-pollution/host.ts";
+import { BODY_LIMIT, CHILD_ENV, LODASH_PREFIX, RESTART, UNAVAILABLE, childArgs, childEnv, killAndWait, proxyTo, recentRestarts, restartDelay } from "../../targets/portal/src/variants/lodash-pollution/host.ts";
 import { lodashNotice, noticesText } from "../../targets/portal/src/variants/lodash-pollution/notices.ts";
 import { DEFAULT_PREFS, MESSAGES, PREFS_LIMIT, USER_SQL, accountPage, currentUser, importSettings, settingsRouter } from "../../targets/portal/src/variants/lodash-pollution/settings.ts";
 import type { Merge, Prefs } from "../../targets/portal/src/variants/lodash-pollution/settings.ts";
@@ -410,4 +412,32 @@ test("proxyTo strips the response headers the child's Connection header names", 
     upstream.close();
     front.close();
   }
+});
+
+// ---- respawning a child ----------------------------------------------------------------------------------------------
+
+/** A stand-in child process: `pid` as spawn left it, and every signal it was sent. */
+function fakeChild(pid: number | undefined) {
+  const signals: string[] = [];
+  const child = Object.assign(new EventEmitter(), { pid, exitCode: null, signalCode: null, signals });
+  return Object.assign(child, { kill: (signal: string) => signals.push(signal) > 0 });
+}
+
+test("killAndWait: a child whose spawn failed (it emits only 'error') still counts as ended", { timeout: 2000 }, async () => {
+  const child = fakeChild(1234);
+  const done = killAndWait(child as unknown as ChildProcess, 60_000);
+  child.emit("error", new Error("spawn ENOENT"));
+  await done;
+});
+
+test("killAndWait: a child that has no pid (its spawn already failed) ends at once", { timeout: 2000 }, async () => {
+  await killAndWait(fakeChild(undefined) as unknown as ChildProcess, 60_000);
+});
+
+test("killAndWait: a child that never reports its end is given up on at the deadline, killed again, and the respawn goes on", { timeout: 2000 }, async () => {
+  const child = fakeChild(1234);
+  const t0 = Date.now();
+  await killAndWait(child as unknown as ChildProcess, 100);
+  assert.ok(Date.now() - t0 >= 90, "waited for the deadline");
+  assert.deepEqual(child.signals, ["SIGKILL", "SIGKILL"]);
 });

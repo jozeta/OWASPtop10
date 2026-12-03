@@ -121,6 +121,22 @@ test("an optional service that never answers is given up on quickly: /api/status
   assert.ok(performance.now() - t0 >= 550, "a core probe waits its own bound");
 });
 
+test("a lesson page's needs: probe waits the core bound (1500 ms), so a busy but running converter is not 'not running'", async () => {
+  const names = ["portal", "attacker", "converter"];
+  const probes = presenterProbes(config, names);
+  for (const p of probes) assert.equal(p.timeoutMs, undefined, `${p.name} keeps checkServices' default bound`);
+  // The converter answers after 800 ms (busy converting): too slow for /api/status's 300 ms, in time for the page.
+  const slow = ((url: string, init?: RequestInit) =>
+    url === config.optional[0]!.healthUrl
+      ? new Promise((resolve, reject) => {
+          const t = setTimeout(() => resolve(new Response("ok")), 800);
+          init?.signal?.addEventListener("abort", () => (clearTimeout(t), reject(new Error("aborted"))));
+        })
+      : Promise.resolve(new Response("ok"))) as unknown as typeof fetch;
+  assert.equal((await checkServices(probes, slow))["converter"], true, "the lesson page sees it running");
+  assert.equal((await checkServices(presenterProbes(config), slow))["converter"], false, "/api/status keeps its 300 ms bound");
+});
+
 let deps: Deps;
 let down: Running;
 let up: Running;

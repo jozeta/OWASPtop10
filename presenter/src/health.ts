@@ -4,23 +4,25 @@ import type { Config, ServiceInfo } from "./config.ts";
 export type Probe = Pick<ServiceInfo, "name" | "healthUrl"> & { timeoutMs?: number };
 
 /**
- * An optional service's probe bound. While its Compose profile is off nothing answers at its address, so the
- * probe only ends at its timeout: a short one keeps /api/status (asked before every victim-bot Run) quick.
+ * An optional service's probe bound in /api/status (the full list, asked before every victim-bot Run). While its
+ * Compose profile is off nothing answers at its address, so the probe only ends at its timeout: a short one keeps
+ * /api/status quick. A lesson page's `needs:` probe (a list of names) keeps the core bound, so a service that is
+ * running but busy is not reported as not running.
  */
 export const OPTIONAL_PROBE_TIMEOUT_MS = 300;
 
 /**
  * What /api/status reports: the targets, the attacker box (`attacker`), the victim bot (`victim`) and the
  * optional services (the converter; `false` while its Compose profile is off, which is no fault of the stack).
- * With `names`, only those (a lesson page asks for its target and the attacker box, so a victim that
- * isn't running never holds the page up for the probe's timeout).
+ * With `names`, only those (a lesson page asks for its target, the attacker box and what it `needs:`, so a victim
+ * that isn't running never holds the page up for the probe's timeout), each with the core bound.
  */
 export function presenterProbes(config: Config, names?: readonly string[]): Probe[] {
   const all: Probe[] = [
     ...config.services,
     { name: "attacker", healthUrl: config.attackerHealthUrl },
     { name: "victim", healthUrl: new URL("/healthz", config.victimUrl).toString() },
-    ...config.optional.map((o) => ({ name: o.name, healthUrl: o.healthUrl, timeoutMs: OPTIONAL_PROBE_TIMEOUT_MS })),
+    ...config.optional.map((o) => ({ name: o.name, healthUrl: o.healthUrl, ...(names === undefined ? { timeoutMs: OPTIONAL_PROBE_TIMEOUT_MS } : {}) })),
   ];
   return names === undefined ? all : all.filter((p) => names.includes(p.name));
 }

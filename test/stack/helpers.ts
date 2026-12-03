@@ -4,7 +4,9 @@ import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { MAILBOXES } from "../../mail/src/mailboxes.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
+import { OPTIONAL_SERVICES } from "../../presenter/src/config.ts";
 import { parseVariant } from "../../presenter/src/content/parse.ts";
+import { startCommand } from "../../presenter/src/views/variant.ts";
 import { SEED_PASSWORDS } from "../../targets/shop/src/a02/seed-passwords.ts";
 
 const run = promisify(execFile);
@@ -86,10 +88,16 @@ export function compose(...args: string[]): Promise<{ code: number; stdout: stri
   return composeWith({}, ...args);
 }
 
+/**
+ * Every profile an optional service runs under (R15: `a06`, the converter). Each `docker compose` call names
+ * them, so `ps` and `exec` see a profiled container while it runs; naming a profile starts nothing by itself.
+ */
+const PROFILE_ARGS = [...new Set(OPTIONAL_SERVICES.map((o) => o.profile))].flatMap((p) => ["--profile", p]);
+
 /** `compose`, with a signal that kills the `docker compose` child when it aborts (the promise then rejects). */
 async function composeWith(opts: { signal?: AbortSignal }, ...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
   try {
-    const { stdout, stderr } = await run("docker", ["compose", ...args], { maxBuffer: 10_000_000, ...opts });
+    const { stdout, stderr } = await run("docker", ["compose", ...PROFILE_ARGS, ...args], { maxBuffer: 10_000_000, ...opts });
     return { code: 0, stdout, stderr };
   } catch (e) {
     if (opts.signal?.aborted) throw opts.signal.reason;
@@ -738,3 +746,62 @@ END $$;`);
 
 /** What the intranet A05 lessons leave under /tmp: the same folders as every intranet lesson. */
 export const resetA05Intranet = clearIntranetTmp;
+
+// --- A06 (lessons) ---
+
+/**
+ * Fails loudly unless the service's container runs and is healthy: a lesson whose service sits behind a Compose
+ * profile (the converter, R15) must not pass or fail for a reason nobody sees. The error says how to start it.
+ */
+export async function requireService(name: string): Promise<void> {
+  const { stdout } = await compose("ps", "--format", "json", name);
+  const rows = stdout.split("\n").filter(Boolean).map((l) => JSON.parse(l) as { Health?: string });
+  if (rows.length > 0 && rows.every((r) => r.Health === "healthy")) return;
+  const profile = OPTIONAL_SERVICES.find((o) => o.name === name)?.profile;
+  throw new Error(`${name} isn't running and healthy: start it with ${startCommand(name, profile)}`);
+}
+
+/** Each A06 lesson's target, as the plan's lesson table and the lesson's front matter say. */
+export const A06_TARGETS: Readonly<Record<string, "shop" | "portal" | "intranet">> = {
+  "lodash-pollution": "portal",
+  "jquery-xss": "shop",
+  "shellshock-cgi": "intranet",
+  "imagemagick-file-read": "portal",
+};
+
+/** An A06 lesson mode's base URL on its target's published port, **with** the trailing slash: `<origin>/v/<id>/<mode>/`. */
+export function a06Base(id: string, mode: string): string {
+  const target = A06_TARGETS[id];
+  if (target === undefined) throw new Error(`a06Base: ${id} is not an A06 lesson`);
+  return `${ORIGINS[target]}/v/${id}/${mode}/`;
+}
+
+/**
+ * The reviews the jquery-xss lesson posts (R17: `a06_reviews`, scoped per mode): every row that is not the seed's.
+ * The table comes with that lesson's task, so before it this does nothing.
+ */
+export async function resetA06Shop(): Promise<void> {
+  const exists = (await shopSql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'a06_reviews'")).trim();
+  if (exists === "1") await shopSql("DELETE FROM a06_reviews WHERE seed = false");
+}
+
+/**
+ * The lodash lesson's polluted prototypes live in its three per-mode children (R9, R10): the portal's loopback test
+ * hook kills and respawns them, and answers `ok` once all three are healthy again.
+ */
+export async function resetA06Lodash(): Promise<void> {
+  const hook = await inPortal("fetch('http://127.0.0.1:3000/__test/a06/lodash/respawn',{method:'POST'}).then(r=>r.text()).then(t=>process.exit(t==='ok'?0:1),()=>process.exit(1))");
+  if (hook.code !== 0) throw new Error(`the portal's A06 lodash respawn hook failed: ${hook.stdout}${hook.stderr}`);
+}
+
+/**
+ * resetA01Portal (the A06 portal lessons sign Anna in and read the seeded customers), then the avatars the
+ * imagemagick lesson stores (R17: `a06_avatars`, scoped per mode). The table comes with that lesson's task, so
+ * the avatar part runs only where it exists; the A01 part always runs.
+ */
+export async function resetA06Portal(): Promise<void> {
+  await resetA01Portal();
+  await portalSql(`DO $$ BEGIN
+  IF to_regclass('public.a06_avatars') IS NOT NULL THEN DELETE FROM a06_avatars; END IF;
+END $$;`);
+}

@@ -1,0 +1,8 @@
+{
+  "//": "Fixed: out of the advisory's range.",
+  "name": "fixture-settings",
+  "private": true,
+  "dependencies": {
+    "lodash": "4.17.21"
+  }
+}

@@ -24,9 +24,9 @@ async function listDir(dir: string): Promise<string[]> {
 /**
  * Loads every lesson under `<contentDir>/<category>/<vulnerability>/<variant>.md`, for every
  * category of every lab. A category folder that no lab lists is an error: its lessons would
- * otherwise never be shown.
+ * otherwise never be shown. `needsAllowed`: the optional services a lesson may name in `needs:` (the config's).
  */
-export async function loadCatalog(contentDir: string, vars: LessonVars, labs: readonly Lab[] = LABS): Promise<CatalogEntry[]> {
+export async function loadCatalog(contentDir: string, vars: LessonVars, labs: readonly Lab[] = LABS, needsAllowed?: readonly string[]): Promise<CatalogEntry[]> {
   checkLabs(labs);
   const known = labs.flatMap((l) => l.categories.map((c) => c.id));
   const dirEntries = await readdir(contentDir, { withFileTypes: true }).catch((err: unknown) => {
@@ -48,7 +48,7 @@ export async function loadCatalog(contentDir: string, vars: LessonVars, labs: re
         for (const name of await listDir(join(contentDir, category.id, group))) {
           if (!name.endsWith(".md")) continue;
           const file = join(contentDir, category.id, group, name);
-          const variant = parseVariant(await readFile(file, "utf8"), file, vars, known);
+          const variant = parseVariant(await readFile(file, "utf8"), file, vars, known, needsAllowed);
           if (variant.meta.category !== category.id) {
             throw new ContentError(file, `category ${variant.meta.category} does not match folder ${category.id}`);
           }

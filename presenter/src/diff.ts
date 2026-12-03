@@ -8,8 +8,12 @@ export interface DiffLine {
   text: string;
 }
 
-/** A line with no code: blank, a comment line (`//`, `#`, `/*`, `*`), or PHP's opening tag with at most a comment. */
-const COMMENT_ONLY = /^\s*(?:$|\/\/|#|\/\*|\*|<\?php(?:\s*$|\s+(?:\/\/|#|\/\*)))/;
+/**
+ * A line with no code: blank, a comment line (`//`, `#`, `/*`, `*`), PHP's opening tag with at most a
+ * comment, or npm's `"//"` key (a package.json's comment). A `#!` shebang is code: in a CGI mode file the
+ * interpreter is the fix (A06).
+ */
+const COMMENT_ONLY = /^\s*(?:$|\/\/|#(?!!)|\/\*|\*|"\/\/"\s*:|<\?php(?:\s*$|\s+(?:\/\/|#|\/\*)))/;
 
 export function isCommentOnly(text: string): boolean {
   return COMMENT_ONLY.test(text);

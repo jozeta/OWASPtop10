@@ -163,9 +163,12 @@ export function createPublicApp(deps: Deps): express.Express {
     const mode = modeRaw as Mode;
     if (!variant.meta.modes.includes(mode)) return notFound();
 
-    const status = await deps.health([variant.meta.target, "attacker"]);
+    // The lesson's target, the attacker box, and the optional services it needs (R15: the converter).
+    const needs = (variant.meta.needs ?? []).flatMap((n) => config.optional.filter((o) => o.name === n));
+    const status = await deps.health([variant.meta.target, "attacker", ...needs.map((o) => o.name)]);
     const running = status[variant.meta.target] === true;
     const attackerRunning = status["attacker"] !== false;
+    const neededDown = needs.find((o) => status[o.name] === false) ?? null;
     // The Fix step shows the diff; so does the guided stage's closing slide, on the Demo step.
     let diff: DiffLine[] | null = null;
     let diffFiles: DiffFiles | null = null;
@@ -179,7 +182,7 @@ export function createPublicApp(deps: Deps): express.Express {
         diffFiles = null;
       }
     }
-    page(res, 200, stepTitle(step, STEP_NAMES[step - 1]!, variant.meta.title), variantView({ config, category, variant, step, mode, running, attackerRunning, diff, diffFiles }), config.version);
+    page(res, 200, stepTitle(step, STEP_NAMES[step - 1]!, variant.meta.title), variantView({ config, category, variant, step, mode, running, attackerRunning, neededDown, diff, diffFiles }), config.version);
   });
 
   app.get("/about", (_req, res) => page(res, 200, "About", aboutView(config.version), config.version));

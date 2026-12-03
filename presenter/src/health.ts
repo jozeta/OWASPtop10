@@ -3,7 +3,8 @@ import type { Config, ServiceInfo } from "./config.ts";
 export type Probe = Pick<ServiceInfo, "name" | "healthUrl">;
 
 /**
- * What /api/status reports: the targets, the attacker box (`attacker`) and the victim bot (`victim`).
+ * What /api/status reports: the targets, the attacker box (`attacker`), the victim bot (`victim`) and the
+ * optional services (the converter; `false` while its Compose profile is off, which is no fault of the stack).
  * With `names`, only those (a lesson page asks for its target and the attacker box, so a victim that
  * isn't running never holds the page up for the probe's timeout).
  */
@@ -12,6 +13,7 @@ export function presenterProbes(config: Config, names?: readonly string[]): Prob
     ...config.services,
     { name: "attacker", healthUrl: config.attackerHealthUrl },
     { name: "victim", healthUrl: new URL("/healthz", config.victimUrl).toString() },
+    ...config.optional,
   ];
   return names === undefined ? all : all.filter((p) => names.includes(p.name));
 }

@@ -12,7 +12,8 @@ const ROOT = new URL("../../", import.meta.url).pathname;
 const QUOTED_FROM = { Why: ["vulnerable", "naive"], Fix: ["fixed"] } as const;
 // A fence must quote at least one line this long, so it cannot pass on `}` and `)` alone.
 const MIN_QUOTE = 8;
-const FENCE_LANGUAGES: Record<string, string> = { ".ts": "ts", ".php": "php", ".conf": "apache" };
+// A06: a Bash CGI mode file is quoted in `bash` fences, an npm manifest (`<mode>.package.json`) in `json` ones.
+const FENCE_LANGUAGES: Record<string, string> = { ".ts": "ts", ".php": "php", ".conf": "apache", ".cgi": "bash", ".json": "json" };
 
 /** The lesson files of `content/<category>/<dir>` (or of `<root>/<category>/<dir>`); none when it doesn't exist yet. */
 function lessons(category: string, dir: string, root = join(ROOT, "content")): string[] {
@@ -43,7 +44,7 @@ export function checkLessonQuotes(lessonText: string, sourceDir: string): string
     // The first mode's file must exist; the others (naive.*) count when they do.
     const sourceFiles = modes.map((mode) => files.find((f) => f.startsWith(`${mode}.`) && extname(f) === ext));
     if (!language || !sourceFiles[0]) {
-      problems.push(`${name}: no vulnerable.ts/.php/.conf and ${modes[0]} file in ${sourceDir}`);
+      problems.push(`${name}: no vulnerable.ts/.php/.conf/.cgi/.json and ${modes[0]} file in ${sourceDir}`);
       continue;
     }
     const sources = sourceFiles.filter((f) => f !== undefined).map((f) => ({ file: f, code: readFileSync(join(sourceDir, f), "utf8") }));
@@ -130,6 +131,28 @@ const A10 = ["internal-services", "cloud-metadata", "port-scanning", "blind-ssrf
 
 const A05 = ["default-credentials", "error-handling", "debug-features", "exposed-files", "xxe", "cloud-storage", "cors", "clickjacking"];
 
+const A06 = ["server-libraries", "client-libraries", "appliance-firmware", "image-processing"];
+
+test("checkLessonQuotes: a bash fence is checked against the variant's .cgi files, the shebang included", () => {
+  const dir = join(ROOT, "test/fixtures/lesson-quotes/cgi");
+  const lesson = (why: string[], fix: string) => `## Why\n\n${why.map((w) => `\`\`\`bash\n${w}\n\`\`\`\n\n`).join("")}## Fix\n\n\`\`\`bash\n${fix}\n\`\`\`\n\n## Recap\n`;
+  assert.deepEqual(checkLessonQuotes(lesson(["#!/opt/bash-old/bin/bash", "#!/opt/bash-patched/bin/bash"], "#!/bin/bash\nprintf 'Shell: GNU bash %s\\n' \"$BASH_VERSION\""), dir), []);
+  assert.match(checkLessonQuotes(lesson(["#!/opt/bash-old/bin/bash"], "#!/opt/bash-old/bin/bash"), dir)[0]!, /^Fix quotes a line that is not in fixed\.cgi: #!\/opt\/bash-old\/bin\/bash$/);
+});
+
+test("checkLessonQuotes: a json fence is checked against the variant's <mode>.package.json, never a lockfile beside it", () => {
+  const dir = join(ROOT, "test/fixtures/lesson-quotes/json");
+  const lesson = (why: string[], fix: string) => `## Why\n\n${why.map((w) => `\`\`\`json\n${w}\n\`\`\`\n\n`).join("")}## Fix\n\n\`\`\`json\n${fix}\n\`\`\`\n\n## Recap\n`;
+  assert.deepEqual(checkLessonQuotes(lesson(['"lodash": "4.17.4"', '"lodash": "4.17.10"'], '"lodash": "4.17.21"'), dir), []);
+  assert.match(checkLessonQuotes(lesson(['"lodash": "4.17.21"'], '"lodash": "4.17.21"'), dir)[0]!, /^Why quotes a line that is not in vulnerable\.package\.json or naive\.package\.json: "lodash": "4\.17\.21"$/);
+  // The lockfile's lines are not the manifest's.
+  assert.match(checkLessonQuotes(lesson(['"lockfileVersion": 3'], '"lodash": "4.17.21"'), dir)[0]!, /^Why quotes a line that is not in/);
+});
+
+test("the A06 lesson directories are the four the plan names", () => {
+  assert.deepEqual(A06, ["server-libraries", "client-libraries", "appliance-firmware", "image-processing"]);
+});
+
 test("checkLessonQuotes: an apache fence is checked against the variant's .conf files", () => {
   const dir = join(ROOT, "test/fixtures/lesson-quotes/conf");
   const VULN = "Options +Indexes";
@@ -147,7 +170,7 @@ test("the A05 lesson directories are the eight the plan names", () => {
   assert.deepEqual(A05, ["default-credentials", "error-handling", "debug-features", "exposed-files", "xxe", "cloud-storage", "cors", "clickjacking"]);
 });
 
-for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d)), ...A02.map((d) => lessons("A02", d)), ...A05.map((d) => lessons("A05", d)), ...A07.map((d) => lessons("A07", d)), ...A10.map((d) => lessons("A10", d))].flat()) {
+for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d)), ...A02.map((d) => lessons("A02", d)), ...A05.map((d) => lessons("A05", d)), ...A06.map((d) => lessons("A06", d)), ...A07.map((d) => lessons("A07", d)), ...A10.map((d) => lessons("A10", d))].flat()) {
   test(`${file.split("/content/")[1]}: Why quotes vulnerable.* and Fix quotes fixed.*, line for line`, () => {
     const text = readFileSync(file, "utf8");
     const source = /^source:\s*(\S+)/m.exec(text)?.[1];

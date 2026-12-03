@@ -15,7 +15,7 @@ const config = loadConfig(process.env, rootPackageJson);
 
 let catalog;
 try {
-  catalog = await loadCatalog(config.contentDir, { collector: new URL(config.origins.collector).host });
+  catalog = await loadCatalog(config.contentDir, { collector: new URL(config.origins.collector).host }, undefined, config.optional.map((o) => o.name));
 } catch (err) {
   if (err instanceof ContentError) {
     console.error(`Lesson content is invalid: ${err.message}`);

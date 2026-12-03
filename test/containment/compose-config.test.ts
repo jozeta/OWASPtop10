@@ -31,6 +31,8 @@ interface Service {
   mem_limit?: unknown;
   sysctls?: Record<string, string | number> | string[];
   pids_limit?: unknown;
+  profiles?: string[];
+  depends_on?: Record<string, unknown>;
 }
 interface Net { internal?: boolean; driver_opts?: Record<string, string>; ipam?: { config?: { subnet?: string; ip_range?: string }[] } }
 interface Compose { name: string; services: Record<string, Service>; networks: Record<string, Net> }
@@ -133,10 +135,17 @@ const NEW_LIMITS: Record<string, [mem: string, pids: number]> = {
 /** "64m" as `compose config` prints a mem_limit: bytes, as a string. */
 const bytes = (size: string): string => String(Number(size.slice(0, -1)) * 1024 ** { k: 1, m: 2, g: 3 }[size.slice(-1) as "k" | "m" | "g"]);
 
+// Services behind a Compose profile (A06 R15), by name → their one profile. Every rule below holds for them too:
+// the config is read with every profile on. The A06 converter joins here (converter: "a06") with its service.
+const PROFILED: Record<string, string> = {};
+const PROFILE_ARGS = ["--profile", "a06"];
+
 // Minimal environment so `compose config` never depends on the developer's shell.
 const env = { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "" };
-const { stdout } = await run("docker", ["compose", "config", "--format", "json"], { env, maxBuffer: 10_000_000 });
+const { stdout } = await run("docker", ["compose", ...PROFILE_ARGS, "config", "--format", "json"], { env, maxBuffer: 10_000_000 });
 const compose = JSON.parse(stdout) as Compose;
+// The core stack, as a plain `docker compose up` starts it: no profile.
+const plain = JSON.parse((await run("docker", ["compose", "config", "--format", "json"], { env, maxBuffer: 10_000_000 })).stdout) as Compose;
 // Compose leaves a network that no service uses out of `config` (imds and internet until the services
 // that join them land). A probe service on every network in SUBNETS, added from stdin only for this
 // read, makes Compose print each one's normalized definition, so the network rules hold from the start.
@@ -145,7 +154,7 @@ const probe = `services:\n  containment-probe:\n    image: scratch\n    networks
 const root = new URL("../../", import.meta.url);
 const composeFiles = ["docker-compose.yml", "docker-compose.override.yml"].filter((f, i) => i === 0 || existsSync(new URL(f, root)));
 const declared = (
-  JSON.parse(execFileSync("docker", ["compose", ...composeFiles.flatMap((f) => ["-f", f]), "-f", "-", "config", "--format", "json"], {
+  JSON.parse(execFileSync("docker", ["compose", ...composeFiles.flatMap((f) => ["-f", f]), "-f", "-", ...PROFILE_ARGS, "config", "--format", "json"], {
     env,
     cwd: root,
     input: probe,
@@ -168,6 +177,30 @@ const esc = (ip: string) => ip.replaceAll(".", "\\.");
 
 test("exactly the expected services exist", () => {
   assert.deepEqual(Object.keys(compose.services).sort(), Object.keys(MEMBERSHIP).sort());
+});
+
+test("only the services in PROFILED carry a Compose profile, each exactly its own", () => {
+  for (const name of Object.keys(PROFILED)) assert.ok(compose.services[name], `profiled service ${name} exists`);
+  for (const [name, s] of entries) {
+    const expected = PROFILED[name];
+    if (expected === undefined) assert.ok(!s.profiles?.length, `${name} is core, yet has profiles ${s.profiles}`);
+    else assert.deepEqual(s.profiles, [expected], `${name}'s profiles`);
+  }
+});
+
+test("the plain config (no profile) is every core service and none of the profiled ones", () => {
+  const core = Object.keys(compose.services).filter((n) => PROFILED[n] === undefined).sort();
+  assert.deepEqual(Object.keys(plain.services).sort(), core);
+  assert.ok(core.length >= 18, `the core stack has ${core.length} services`);
+});
+
+test("no core service depends_on a profiled one, so a plain up never starts or waits for it", () => {
+  for (const [name, s] of Object.entries(plain.services)) {
+    for (const dep of Object.keys(s.depends_on ?? {})) {
+      assert.ok(PROFILED[dep] === undefined, `${name} depends on the profiled ${dep}`);
+      assert.ok(plain.services[dep], `${name} depends on ${dep}, which the plain config lacks`);
+    }
+  }
 });
 
 test("only the gateway publishes ports, and only on 127.0.0.1", () => {
@@ -277,7 +310,11 @@ test("the resetter's healthcheck proves it can use the Docker socket, and CI pas
   const check = (svc("resetter").healthcheck?.test ?? []).join(" ");
   assert.match(check, /socketPath:'\/var\/run\/docker\.sock',path:'\/_ping'/);
   const stack = readFileSync(new URL("../../.github/workflows/stack.yml", import.meta.url), "utf8");
-  assert.match(stack, /DOCKER_SOCKET_GID=\$\(stat -c %g \/var\/run\/docker\.sock\) docker compose up -d --build --wait/);
+  assert.match(stack, /DOCKER_SOCKET_GID=\$\(stat -c %g \/var\/run\/docker\.sock\) docker compose --profile a06 up -d --build --wait/);
+  // R15: CI runs the profiled services too, logs them, and stops them (a plain `down` leaves a profiled container running).
+  assert.match(stack, /run: docker compose --profile a06 logs --no-color/);
+  assert.match(stack, /run: docker compose --profile a06 down/);
+  assert.doesNotMatch(stack, /docker compose (up|down|logs)\b/, "every compose call names the a06 profile");
 });
 
 test("each service has exactly its expected networks", () => {

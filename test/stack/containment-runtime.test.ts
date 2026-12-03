@@ -265,14 +265,21 @@ const RESETTABLE_NETWORKS: Record<string, string[]> = {
   metadata: [imdsNetwork],
   partner: [internetNetwork],
   fetcher: [backendNetwork, imdsNetwork, internetNetwork].sort(),
+  // A06's image converter (behind the a06 profile): nordvik only, at 10.68.0.17.
+  converter: [nordvikNetwork],
 };
+// The resettable services of the core stack; a profiled one counts when its container runs.
+const CORE_RESETTABLE = ["fetcher", "intranet", "mail", "metadata", "mongo", "mysql", "ops", "partner", "portal", "postgres", "redis", "shop", "storage", "victim"];
+const PROFILED_RESETTABLE = ["converter"];
 
 test("every running resettable container (the databases included) is read-only, non-root, capability-free and only on its own networks", async () => {
   const ids = (await compose("ps", "-q")).stdout.trim().split("\n").filter(Boolean);
   const all = JSON.parse((await run("docker", ["inspect", ...ids])).stdout) as Inspected[];
   const resettable = all.filter((c) => c.Config.Labels["nordvik.resettable"] === "true");
   const services = resettable.map((c) => c.Config.Labels["com.docker.compose.service"]).sort();
-  assert.deepEqual(services, ["fetcher", "intranet", "mail", "metadata", "mongo", "mysql", "ops", "partner", "portal", "postgres", "redis", "shop", "storage", "victim"]);
+  const profiled: string[] = [];
+  for (const name of PROFILED_RESETTABLE) if ((await compose("ps", "-q", name)).stdout.trim() !== "") profiled.push(name);
+  assert.deepEqual(services, [...CORE_RESETTABLE, ...profiled].sort());
   for (const c of resettable) {
     const name = c.Config.Labels["com.docker.compose.service"];
     assert.equal(c.HostConfig.ReadonlyRootfs, true, `${name} read-only`);

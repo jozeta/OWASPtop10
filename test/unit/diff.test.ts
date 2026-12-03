@@ -118,3 +118,24 @@ test("a folder of Apache .conf mode files beside PHP diffs the .conf pair, and #
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("A06: a .cgi shebang is code (the interpreter is the fix), its # header a comment", async () => {
+  assert.equal(isCommentOnly("#!/bin/bash"), false);
+  assert.equal(isCommentOnly("#!/opt/bash-4.3.0/bin/bash"), false);
+  assert.equal(isCommentOnly("# VULNERABLE ON PURPOSE: A06 shellshock-cgi"), true);
+  const dir = fileURLToPath(new URL("../fixtures/lesson-quotes/cgi", import.meta.url));
+  assert.equal(await modeFile(dir, "vulnerable"), "vulnerable.cgi");
+  const lines = await diffModes(dir, "vulnerable", "fixed");
+  const at = firstCodeChange(lines);
+  assert.equal(lines[at]!.text, "#!/opt/bash-old/bin/bash", "the diff opens on the shebang");
+});
+
+test("A06: <mode>.package.json is the mode file, picked before a locks/ folder, and npm's \"//\" key is a comment", async () => {
+  const dir = fileURLToPath(new URL("../fixtures/lesson-quotes/json", import.meta.url));
+  assert.equal(await modeFile(dir, "vulnerable"), "vulnerable.package.json");
+  assert.equal(await modeFile(dir, "fixed"), "fixed.package.json");
+  assert.equal(isCommentOnly('  "//": "VULNERABLE ON PURPOSE: A06 lodash-pollution",'), true);
+  assert.equal(isCommentOnly('  "lodash": "4.17.4"'), false);
+  const lines = await diffModes(dir, "vulnerable", "fixed");
+  assert.equal(lines[firstCodeChange(lines)]!.text, '    "lodash": "4.17.4"', "the diff opens on the version, not the header key");
+});

@@ -8,6 +8,24 @@ export interface ServiceInfo {
   resetWith: string[];
 }
 
+/**
+ * A service behind a Compose profile (R15): not part of the core stack, started only for the lessons that
+ * name it in `needs:`. It is never a lesson's target, never in a `resetWith` (a Reset that names a container
+ * that doesn't exist fails) and never in "Reset everything"; it holds no state.
+ */
+export interface OptionalService {
+  name: string;
+  label: string;
+  /** The Compose profile that starts it: `docker compose --profile <profile> up -d <name>`. */
+  profile: string;
+  healthUrl: string;
+}
+
+/** The optional services: the A06 image converter (ImageMagick), on nordvik at 10.68.0.17. */
+export const OPTIONAL_SERVICES: readonly OptionalService[] = [
+  { name: "converter", label: "image converter", profile: "a06", healthUrl: "http://10.68.0.17:4100/healthz" },
+];
+
 export interface Config {
   publicHost: string;
   publicPort: number;
@@ -28,6 +46,8 @@ export interface Config {
   attackerHealthUrl: string;
   version: string;
   services: ServiceInfo[];
+  /** Services behind a Compose profile, probed on /api/status and by the lessons that need them. */
+  optional: OptionalService[];
   /** Containers "Reset everything" restarts too, after every service above (none is a lesson's target). */
   resetAllAlso: string[];
 }
@@ -80,6 +100,7 @@ export function loadConfig(env: Record<string, string | undefined>, rootPackageJ
       { name: "portal", label: "customer portal", healthUrl: "http://portal:3000/healthz", resetWith: ["postgres", "mail", "redis", "ops", "metadata", "partner", "fetcher"] },
       { name: "intranet", label: "intranet", healthUrl: "http://intranet:8080/healthz.php", resetWith: [] },
     ],
+    optional: OPTIONAL_SERVICES.map((o) => ({ ...o })),
     resetAllAlso: ["victim"],
   };
 }

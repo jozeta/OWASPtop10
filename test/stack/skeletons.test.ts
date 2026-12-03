@@ -24,9 +24,12 @@ test("both health endpoints answer ok", async () => {
   }
 });
 
-test("the presenter reports three systems, the attacker box and the victim browser as running", async () => {
+test("the presenter reports three systems, the attacker box and the victim browser as running, and the optional converter either way", async () => {
   const res = await fetch(`${ORIGINS.presenter}/api/status`);
-  assert.deepEqual(await res.json(), { shop: true, portal: true, intranet: true, attacker: true, victim: true });
+  const status = (await res.json()) as Record<string, unknown>;
+  // The converter runs only under the a06 profile (R15): it is reported, but the core stack's health never depends on it.
+  assert.equal(typeof status["converter"], "boolean", JSON.stringify(status));
+  assert.deepEqual(Object.fromEntries(Object.entries(status).filter(([name]) => name !== "converter")), { shop: true, portal: true, intranet: true, attacker: true, victim: true });
 });
 
 test("portal and intranet may only be framed by the presenter, and do not advertise their stack", async () => {

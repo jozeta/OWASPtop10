@@ -20,7 +20,7 @@ jobs:
       - run: npm ci
       - name: Start the stack
         # On Linux the Docker socket is root:docker 0660: the resetter needs the docker group's id.
-        run: DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d --build --wait
+        run: DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock) docker compose --profile a06 up -d --build --wait
       - name: Stack tests
         run: npm run test:stack
       - name: Install Chromium and Firefox
@@ -29,7 +29,7 @@ jobs:
         run: npm run test:browser
       - name: Container logs
         if: failure()
-        run: docker compose logs --no-color
+        run: docker compose --profile a06 logs --no-color
       - name: Stop the stack
         if: always()
-        run: docker compose down
+        run: docker compose --profile a06 down

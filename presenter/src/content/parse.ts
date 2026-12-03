@@ -6,6 +6,7 @@ import type { Token, Tokens } from "marked";
 import { MODES } from "../../../packages/trace/src/types.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
 import { ALL_CATEGORIES } from "../catalog/labs.ts";
+import { OPTIONAL_SERVICES } from "../config.ts";
 import { TerminalTextError, validateTerminalText } from "../terminal.ts";
 import { VICTIM_ACTIONS, VictimCommandError, parseVictimCommand } from "../../../packages/trace/src/victim.ts";
 import { ATTACKER_PAGES } from "../../../packages/trace/src/attacker-pages.ts";
@@ -126,6 +127,8 @@ export interface VariantMeta {
   severityReason: string;
   /** The guided presentation's front-matter keys, by 1-based guide step (only the steps that have keys). */
   guide?: Record<number, GuideMeta>;
+  /** `needs: <name>[, …]`: the optional services (config.optional, behind a Compose profile) the lesson needs running. */
+  needs?: string[];
   /** `copy: <n>`: the 1-based Demo fence (a victim one) that C copies, the lesson's payload (default: the first victim fence). */
   copy?: number;
 }
@@ -205,7 +208,21 @@ function parseFrontMatter(lines: string[], file: string): { data: Record<string,
   return { data, bodyStart: end + 1 };
 }
 
-function buildMeta(data: Record<string, string>, file: string, categories: readonly string[]): VariantMeta {
+/** The names a lesson may list in `needs:` by default: the optional services' (the presenter passes its config's). */
+const OPTIONAL_NAMES: readonly string[] = OPTIONAL_SERVICES.map((o) => o.name);
+
+/** `needs: a, b`: each an optional service, none empty or twice; a ContentError otherwise. */
+function parseNeeds(value: string, file: string, allowed: readonly string[]): string[] {
+  const names = value.split(",").map((n) => n.trim());
+  for (const [i, name] of names.entries()) {
+    if (name === "") throw new ContentError(file, `needs: an empty name in "${value}"`);
+    if (!allowed.includes(name)) throw new ContentError(file, `needs: unknown optional service "${name}" (known: ${allowed.join(", ") || "none"})`);
+    if (names.indexOf(name) !== i) throw new ContentError(file, `needs: "${name}" is named twice`);
+  }
+  return names;
+}
+
+function buildMeta(data: Record<string, string>, file: string, categories: readonly string[], needsAllowed: readonly string[]): VariantMeta {
   for (const key of REQUIRED_KEYS) {
     if (!data[key]) throw new ContentError(file, `missing front matter key "${key}"`);
   }
@@ -225,7 +242,9 @@ function buildMeta(data: Record<string, string>, file: string, categories: reado
   if (data.order !== undefined && !/^\d+$/.test(data.order)) throw new ContentError(file, `order must be an integer, got "${data.order}"`);
   if (data.copy !== undefined && !/^[1-9]\d*$/.test(data.copy)) throw new ContentError(file, `copy must be a step number from 1, got "${data.copy}"`);
   const guide = guideMeta(data, file);
+  const needs = data.needs !== undefined ? parseNeeds(data.needs, file, needsAllowed) : undefined;
   return {
+    ...(needs !== undefined ? { needs } : {}),
     ...(data.order !== undefined ? { order: Number(data.order) } : {}),
     ...(data.copy !== undefined ? { copy: Number(data.copy) } : {}),
     ...(guide !== undefined ? { guide } : {}),
@@ -332,13 +351,16 @@ export function substitutePlaceholders(source: string, vars: Partial<LessonVars>
 
 const KNOWN_CATEGORIES = ALL_CATEGORIES.map((c) => c.id);
 
-/** `categories` are the category ids the labs list (every lab's by default). */
-export function parseVariant(source: string, file: string, vars: Partial<LessonVars> = {}, categories: readonly string[] = KNOWN_CATEGORIES): Variant {
+/**
+ * `categories` are the category ids the labs list (every lab's by default); `needsAllowed` the optional
+ * services a lesson may name in `needs:` (the config's; by default every optional service there is).
+ */
+export function parseVariant(source: string, file: string, vars: Partial<LessonVars> = {}, categories: readonly string[] = KNOWN_CATEGORIES, needsAllowed: readonly string[] = OPTIONAL_NAMES): Variant {
   // Editors on Windows may save a UTF-8 byte order mark; it is not part of the front matter.
   source = substitutePlaceholders(source.replace(/^\uFEFF/, ""), vars, file);
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const { data, bodyStart } = parseFrontMatter(lines, file);
-  const meta = buildMeta(data, file, categories);
+  const meta = buildMeta(data, file, categories, needsAllowed);
   const raw = splitSteps(lines.slice(bodyStart));
   if (raw.length !== STEP_NAMES.length) {
     throw new ContentError(file, `expected five steps (${STEP_NAMES.join(", ")}), found ${raw.length}`);

@@ -2,7 +2,7 @@ import { html, raw } from "../html.ts";
 import type { SafeHtml } from "../html.ts";
 import { victimUrl } from "../../shared/urls.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
-import type { Config } from "../config.ts";
+import type { Config, OptionalService } from "../config.ts";
 import type { CatalogEntry } from "../content/load.ts";
 import { attackSteps, copyFigure, fixSlide } from "../content/guide.ts";
 import { renderMarkdown } from "../content/render.ts";
@@ -22,6 +22,8 @@ export interface VariantViewData {
   running: boolean;
   /** false when the attacker box didn't answer its health check */
   attackerRunning: boolean;
+  /** The first optional service the lesson needs (`needs:`) that didn't answer its health check, if any. */
+  neededDown?: OptionalService | null;
   /** null when the source files could not be read (used on the Fix step and the guided stage's fix slide) */
   diff: DiffLine[] | null;
   /** The diff's files, for the fix slide's label; null when they could not be read. */
@@ -66,11 +68,16 @@ function href(id: string, step: number, mode: Mode): string {
   return `/v/${id}?step=${step}&mode=${mode}`;
 }
 
-function notRunning(label: string, service: string): SafeHtml {
+/** The command that starts a service: a profiled one (R15) needs its Compose profile named. */
+export function startCommand(service: string, profile?: string): string {
+  return profile === undefined ? `docker compose up -d ${service}` : `docker compose --profile ${profile} up -d ${service}`;
+}
+
+function notRunning(label: string, service: string, profile?: string): SafeHtml {
   return html`<div class="pane-down" role="status">
 <p class="pane-down-title">The ${label} isn't running.</p>
 <p>Start it from the project folder:</p>
-<figure class="cmd" data-where="host" aria-label="Command to start the ${label}"><pre><code>docker compose up -d ${service}</code></pre><figcaption><button type="button" data-copy aria-label="Copy command">Copy</button></figcaption></figure>
+<figure class="cmd" data-where="host" aria-label="Command to start the ${label}"><pre><code>${startCommand(service, profile)}</code></pre><figcaption><button type="button" data-copy aria-label="Copy command">Copy</button></figcaption></figure>
 </div>`;
 }
 
@@ -179,9 +186,13 @@ export function variantView(d: VariantViewData): SafeHtml {
   const switchLinks = meta.modes.map(
     (m) => html`<a data-mode="${m}" href="${href(meta.id, step, m)}"${m === mode ? raw(' aria-current="true"') : ""}${keyShortcut(MODE_KEYS[m])}>${MODE_LABELS[m]}</a>`,
   );
-  const victim = d.running
+  // A lesson that needs an optional service (the converter) can't run its Demo without it: the pane says how to start it.
+  const neededDown = d.neededDown ?? null;
+  const victim = d.running && neededDown === null
     ? html`<iframe data-victim data-variant="${meta.id}" data-entry="${meta.entry}" data-origin="${d.config.origins[meta.target]}" data-attacker-origin="${d.config.origins.collector}" data-mail-origin="${d.config.origins.mail}" src="${victimUrl(d.config.origins[meta.target], meta.id, mode, meta.entry)}" title="The ${label}, in ${MODE_LABELS[mode].toLowerCase()} mode" sandbox="${VICTIM_SANDBOX}" referrerpolicy="no-referrer"></iframe>`
-    : notRunning(label, meta.target);
+    : !d.running
+      ? notRunning(label, meta.target)
+      : notRunning(neededDown!.label, neededDown!.name, neededDown!.profile);
   // The client sets src from data-src once it listens for "load", so the placeholder can't miss it.
   const terminal = d.attackerRunning
     ? html`<p class="frame-loading" data-terminal-loading>Connecting to the attacker terminal…</p><iframe data-terminal data-src="${d.config.origins.terminal}/" tabindex="-1" title="Attacker terminal: a Kali Linux shell on the lab network" referrerpolicy="no-referrer"></iframe>`

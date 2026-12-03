@@ -76,8 +76,11 @@ test("each mode's page loads its pinned jQuery with SRI, and the served file has
     const res = await fetch(`${ORIGINS.shop}/static/vendor/${file}`, { signal: AbortSignal.timeout(10_000) });
     assert.equal(res.status, 200, file);
     assert.match(res.headers.get("content-type") ?? "", /javascript/);
-    const sha = createHash("sha256").update(Buffer.from(await res.arrayBuffer())).digest("hex");
+    const bytes = Buffer.from(await res.arrayBuffer());
+    const sha = createHash("sha256").update(bytes).digest("hex");
     assert.ok(SUMS.includes(`${sha}  ${file}\n`), `${file} served with sha256 ${sha}`);
+    // The page's integrity value is the served file's own sha384, so the browser runs it.
+    assert.equal(`sha384-${createHash("sha384").update(bytes).digest("base64")}`, integrity, `${file}: SRI`);
   }
   // Only the three pinned files are there.
   assert.equal((await fetch(`${ORIGINS.shop}/static/vendor/jquery-3.5.0.min.js`, { signal: AbortSignal.timeout(10_000) })).status, 404);
@@ -146,6 +149,20 @@ test("a review without a sign-in is not stored, and an empty one is refused", as
   assert.equal(empty.status, 400);
   assert.match(empty.text, /Please write a review\./);
   assert.equal((await reviews("naive")).length, 2);
+});
+
+test("a scope keeps at most 50 posted reviews: the oldest go, the newest, the seed and the other modes stay", async () => {
+  const count = async (scope: string, seed: boolean) => Number((await shopSql(`SELECT COUNT(*) FROM nordvik_a06.a06_reviews WHERE scope = '${scope}' AND seed = ${seed}`)).trim());
+  const cookie = await anna("fixed");
+  assert.equal((await post("vulnerable", await anna("vulnerable"), "Other mode.")).status, 303);
+  for (let i = 1; i <= 55; i++) assert.equal((await post("fixed", cookie, `Review number ${i}.`)).status, 303, `review ${i}`);
+  assert.equal(await count("jquery-xss/fixed", false), 50);
+  assert.equal(await count("jquery-xss/fixed", true), 2, "the seed rows stay");
+  assert.equal(await count("jquery-xss/vulnerable", false), 1, "another mode's review stays");
+  assert.equal(await count("jquery-xss/naive", true), 2);
+  const oldest = (await shopSql("SELECT body FROM nordvik_a06.a06_reviews WHERE scope = 'jquery-xss/fixed' AND seed = false ORDER BY id LIMIT 1")).trim();
+  assert.equal(oldest, "Review number 6.");
+  assert.equal((await reviews("fixed"))[0]!.body, "Review number 55.", "the newest is shown first");
 });
 
 test("reviews and sign-ins stay in their mode (R17)", async () => {

@@ -7,7 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
 WORKDIR /out
 COPY targets/shop/vendor/SHA256SUMS /tmp/SHA256SUMS
 RUN set -eu; \
-    get() { curl -fsSL --proto '=https' --retry 3 -o "$1" "$2"; }; \
+    get() { curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o "$1" "$2"; }; \
     get jquery-1.8.3.min.js https://code.jquery.com/jquery-1.8.3.min.js \
       || get jquery-1.8.3.min.js https://ajax.googleapis.com/ajax/libs/jquery/1.8.3/jquery.min.js; \
     for v in 3.4.1 3.7.1; do \

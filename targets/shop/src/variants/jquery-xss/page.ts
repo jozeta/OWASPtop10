@@ -22,6 +22,10 @@ const PRODUCTS: Readonly<Record<string, number>> = { "wool-blanket": 2 };
 const PRODUCT_SQL = "SELECT id, name, price_sek FROM products WHERE id = ?";
 const REVIEWS_SQL = "SELECT id, author, body FROM nordvik_a06.a06_reviews WHERE scope = ? AND product = ? ORDER BY id DESC LIMIT 3";
 const INSERT_SQL = "INSERT INTO nordvik_a06.a06_reviews (scope, product, author, body) VALUES (?, ?, ?, ?)";
+/** The most posted (non-seed) reviews a mode keeps: the lab's bound on its table, the newest always kept. */
+export const REVIEWS_KEPT = 50;
+// MySQL cannot read the table it deletes from in a subquery, so the ids to keep go through a derived table.
+const TRIM_SQL = `DELETE FROM nordvik_a06.a06_reviews WHERE scope = ? AND seed = FALSE AND id NOT IN (SELECT id FROM (SELECT id FROM nordvik_a06.a06_reviews WHERE scope = ? AND seed = FALSE ORDER BY id DESC LIMIT ${REVIEWS_KEPT}) AS keep)`;
 const EMPTY = "Please write a review.";
 
 type Product = { id: number; name: string; price_sek: number };
@@ -104,8 +108,22 @@ export function jqueryShop(deps: ShopDeps, jquery: VendorScript): Router {
       note(`reviews: refused a review by ${author}`);
       return void send(req, res, 400, slug, p, check.reason);
     }
-    const [result] = await deps.db.execute<ResultSetHeader>(INSERT_SQL, [scope, slug, author, body]);
-    note(`reviews: stored review ${result.insertId} by ${author}`);
+    // The insert and the trim are one transaction, so the table never holds more than the bound.
+    const conn = await deps.db.getConnection();
+    let id: number;
+    try {
+      await conn.beginTransaction();
+      const [result] = await conn.execute<ResultSetHeader>(INSERT_SQL, [scope, slug, author, body]);
+      await conn.execute(TRIM_SQL, [scope, scope]);
+      await conn.commit();
+      id = result.insertId;
+    } catch (err) {
+      await conn.rollback().catch(() => {});
+      throw err;
+    } finally {
+      conn.release();
+    }
+    note(`reviews: stored review ${id} by ${author}`);
     res.redirect(303, `${sf.base}/products/${slug}`);
   });
   return sf.router;

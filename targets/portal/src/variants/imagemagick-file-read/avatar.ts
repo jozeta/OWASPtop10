@@ -23,6 +23,7 @@ export const THUMBNAIL_LIMIT = 64 * 1024;
 export const MESSAGES = {
   updated: "Profile picture updated.",
   notRunning: "The image service is not running.",
+  busy: "The image service is busy. Try again in a moment.",
   signIn: "Sign in first.",
   notPng: "Send the picture as image/png.",
   tooLarge: "The image is larger than 512 KiB.",
@@ -47,14 +48,28 @@ specific language governing permissions and limitations under the License.`;
 /** The image service, from the portal's environment: `http://10.68.0.17:4100` in the stack. */
 const converterUrl = (): string | undefined => process.env["CONVERTER_URL"];
 
-/** An answer from the image service, or undefined when it can't be reached (stopped, or its profile is off). */
-async function callConverter(path: string, init: RequestInit, ms: number): Promise<globalThis.Response | undefined> {
+/**
+ * The image service's own bounds (targets/converter/src/convert.ts: `createJobs(2, 8)`, 5 s per magick run; a unit test
+ * checks they match): the last of 8 queued uploads waits for the 9 jobs ahead of it, two at a time, then runs itself.
+ */
+export const CONVERTER_BOUNDS = { slots: 2, queue: 8, runMs: 5_000 } as const;
+const WORST_CASE_MS = Math.ceil((CONVERTER_BOUNDS.slots + CONVERTER_BOUNDS.queue) / CONVERTER_BOUNDS.slots) * CONVERTER_BOUNDS.runMs + CONVERTER_BOUNDS.runMs;
+/** How long the portal waits for a thumbnail: the service's worst case and 5 s more, so a slow answer is never cut off. */
+export const CONVERT_TIMEOUT_MS = WORST_CASE_MS + 5_000;
+
+/** What a call to the image service came to: its answer, no service (stopped, or its profile is off), or no answer in time. */
+type ConverterCall = { kind: "answer"; answer: globalThis.Response; signal: AbortSignal } | { kind: "down" } | { kind: "timeout" };
+
+const isTimeout = (err: unknown): boolean => err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
+
+async function callConverter(path: string, init: RequestInit, ms: number): Promise<ConverterCall> {
   const base = converterUrl();
-  if (!base) return undefined;
+  if (!base) return { kind: "down" };
+  const signal = AbortSignal.timeout(ms);
   try {
-    return await fetch(`${base}${path}`, { ...init, signal: AbortSignal.timeout(ms) });
-  } catch {
-    return undefined;
+    return { kind: "answer", answer: await fetch(`${base}${path}`, { ...init, signal }), signal };
+  } catch (err) {
+    return isTimeout(err) || signal.aborted ? { kind: "timeout" } : { kind: "down" };
   }
 }
 
@@ -81,7 +96,8 @@ ${UPLOAD_SCRIPT}`,
   );
 }
 
-export function avatarRouter(deps: PortalDeps): Router {
+export function avatarRouter(deps: PortalDeps, options: { convertMs?: number } = {}): Router {
+  const convertMs = options.convertMs ?? CONVERT_TIMEOUT_MS;
   const scope = scopeOf(deps);
   const note = (detail: string) => deps.trace({ variant: deps.variant, mode: deps.mode, kind: "note", detail });
   // Customers land on their account; the administrator in the back office.
@@ -93,8 +109,9 @@ export function avatarRouter(deps: PortalDeps): Router {
   };
 
   router.get("/third-party-notices.txt", async (_req, res) => {
-    const answer = await callConverter(`/version/${deps.mode}`, {}, 2_000);
-    const version = answer?.ok ? /^ImageMagick (\d+\.\d+\.\d+-\d+)$/m.exec(await answer.text())?.[1] : undefined;
+    const call = await callConverter(`/version/${deps.mode}`, {}, 2_000);
+    const answer = call.kind === "answer" ? call.answer : undefined;
+    const version = answer?.ok ? /^ImageMagick (\d+\.\d+\.\d+-\d+)$/m.exec(await answer.text().catch(() => ""))?.[1] : undefined;
     if (!version) return text(res, 503, MESSAGES.notRunning);
     text(res, 200, noticesText([{ name: "ImageMagick", version, license: "ImageMagick License", text: IMAGEMAGICK_LICENSE }]).trimEnd());
   });
@@ -136,18 +153,33 @@ export function avatarRouter(deps: PortalDeps): Router {
     if (!user) return text(res, 401, MESSAGES.signIn);
     if (!req.is("image/png") || !Buffer.isBuffer(req.body)) return text(res, 415, MESSAGES.notPng);
     const png = req.body as Buffer;
-    const answer = await callConverter(`/convert/${deps.mode}`, { method: "POST", headers: { "content-type": "image/png" }, body: new Uint8Array(png) }, 20_000);
-    if (!answer) {
+    const call = await callConverter(`/convert/${deps.mode}`, { method: "POST", headers: { "content-type": "image/png" }, body: new Uint8Array(png) }, convertMs);
+    const busy = () => {
+      note("avatar: the image service is busy");
+      text(res, 503, MESSAGES.busy);
+    };
+    if (call.kind === "down") {
       note("avatar: the image service is not running");
       return text(res, 503, MESSAGES.notRunning);
     }
+    if (call.kind === "timeout") return busy();
+    const { answer, signal } = call;
+    let body: Buffer;
+    try {
+      body = Buffer.from(await answer.arrayBuffer());
+    } catch (err) {
+      // The deadline came while the answer was still arriving: the service is slow, not gone.
+      if (isTimeout(err) || signal.aborted) return busy();
+      throw err;
+    }
+    if (answer.status === 503) return busy();
     if (!answer.ok) {
-      // The service's own refusal ("That is not a PNG image.", "busy"): one short line of text, passed on.
-      const why = (await answer.text()).split("\n")[0]!.slice(0, 200);
+      // The service's own refusal ("That is not a PNG image."): one short line of text, passed on.
+      const why = body.toString("utf8").split("\n")[0]!.slice(0, 200);
       note(`avatar: the image service refused a picture from ${user.username} (${answer.status} ${why})`);
       return text(res, answer.status >= 400 && answer.status < 600 ? answer.status : 502, why || MESSAGES.failed);
     }
-    const thumbnail = Buffer.from(await answer.arrayBuffer());
+    const thumbnail = body;
     if (thumbnail.length > THUMBNAIL_LIMIT) return text(res, 413, MESSAGES.thumbnailTooLarge);
     try {
       traceSql(deps, SAVE_SQL, [scope, user.id, `<${thumbnail.length} bytes>`]);

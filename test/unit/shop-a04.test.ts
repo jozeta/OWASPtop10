@@ -19,7 +19,7 @@ import { ENTER_WHOLE, basketPage, linesOf, parseQuantities, totalOf } from "../.
 import { checkQuantities as vulnerableQuantities } from "../../targets/shop/src/variants/negative-quantity/vulnerable.ts";
 import { checkQuantities as naiveQuantities } from "../../targets/shop/src/variants/negative-quantity/naive.ts";
 import { checkQuantities as fixedQuantities } from "../../targets/shop/src/variants/negative-quantity/fixed.ts";
-import { ALREADY_APPLIED, COUPONS_FULL, TOO_MANY_COUPONS, UNKNOWN_CODE, applyCoupon, basketPage as couponBasketPage, totalAfter } from "../../targets/shop/src/variants/coupon-stacking/basket.ts";
+import { ALREADY_APPLIED, COUPONS_FULL, TOO_MANY_COUPONS, UNKNOWN_CODE, applyCoupon, claimCoupons, basketPage as couponBasketPage, totalAfter } from "../../targets/shop/src/variants/coupon-stacking/basket.ts";
 import type { Coupon } from "../../targets/shop/src/variants/coupon-stacking/basket.ts";
 import { couponKey as vulnerableKey } from "../../targets/shop/src/variants/coupon-stacking/vulnerable.ts";
 import { alreadyApplied as naiveApplied, couponKey as naiveKey } from "../../targets/shop/src/variants/coupon-stacking/naive.ts";
@@ -425,6 +425,33 @@ test("coupon-stacking: the eleventh coupon is too many; a full scope is refused;
   assert.equal(UNKNOWN_CODE, "We don't know that code.");
   assert.equal(TOO_MANY_COUPONS, "A basket takes at most 10 coupons.");
   assert.match(COUPONS_FULL, /can't take more coupons/);
+});
+
+test("coupon-stacking: claimCoupons locks, deletes by key and commits in one transaction; a failure rolls back", async () => {
+  const run = async (failDelete: boolean) => {
+    const calls: string[] = [];
+    const conn = {
+      beginTransaction: async () => void calls.push("begin"),
+      execute: async (sql: string) => {
+        calls.push(sql.startsWith("SELECT") ? (sql.endsWith("FOR UPDATE OF b") ? "select for update" : "select") : sql.split(" ").slice(0, 1).join(" "));
+        if (sql.startsWith("SELECT")) return [[{ apply_key: Buffer.from("coupon:1"), id: 1, code: "WELCOME-300", amount: 300 }], []];
+        if (failDelete) throw new Error("statement failed");
+        return [{ affectedRows: 1 }, []];
+      },
+      commit: async () => void calls.push("commit"),
+      rollback: async () => void calls.push("rollback"),
+      release: () => void calls.push("release"),
+    };
+    const db = { getConnection: async () => conn } as unknown as Pool;
+    const result = await claimCoupons(db, "coupon-stacking/fixed", "anna.berg").catch((e: Error) => e.message);
+    return { calls, result };
+  };
+  const ok = await run(false);
+  assert.deepEqual(ok.calls, ["begin", "select for update", "DELETE", "commit", "release"]);
+  assert.deepEqual(ok.result, [{ key: Buffer.from("coupon:1"), coupon: WELCOME }]);
+  const failed = await run(true);
+  assert.deepEqual(failed.calls, ["begin", "select for update", "DELETE", "rollback", "release"]);
+  assert.equal(failed.result, "statement failed");
 });
 
 test("coupon-stacking: the total takes each applied coupon off and never goes below 0", () => {

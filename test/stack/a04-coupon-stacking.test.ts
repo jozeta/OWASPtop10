@@ -179,6 +179,19 @@ test("placing an order charges the total after the coupons and clears them; the 
   }
 });
 
+test("fixed: two parallel orders use one applied coupon once; the other order is charged in full", async () => {
+  for (let round = 0; round < 5; round++) {
+    await resetA04Shop();
+    const cookie = await signIn("fixed");
+    assert.equal((await apply("fixed", cookie, "WELCOME-300")).status, 303);
+    const placed = await Promise.all([0, 1].map(() => postForm(`${base("fixed")}basket`, {}, cookie)));
+    assert.deepEqual(placed.map((r) => r.status), [303, 303], `round ${round}`);
+    const charged = (await shopSql(`SELECT charged FROM nordvik_a04.a04_orders WHERE scope = '${ID}/fixed' ORDER BY charged`)).trim().split("\n");
+    assert.deepEqual(charged, ["990", "1290"], `round ${round}: the coupon counts once`);
+    assert.deepEqual(await dbApplied("fixed"), [], `round ${round}: cleared`);
+  }
+});
+
 test("per-mode state: Vulnerable's coupons never show in Naive or Fixed", async () => {
   const cookie = await signIn("vulnerable");
   for (let i = 0; i < 4; i++) await apply("vulnerable", cookie, "WELCOME-300");

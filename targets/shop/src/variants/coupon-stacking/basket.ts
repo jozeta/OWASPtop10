@@ -87,6 +87,52 @@ export async function appliedOf(db: Pool, scope: string, customer: string): Prom
   return rows.map((r) => ({ id: Number(r["id"]), code: String(r["code"]), amount: Number(r["amount"]) }));
 }
 
+/** One application taken out of the basket: its key (to put it back) and its coupon. */
+export interface Claimed {
+  key: Buffer;
+  coupon: Coupon;
+}
+
+/**
+ * Takes the customer's applied coupons out of the basket for an order, in one transaction: the rows are locked
+ * (`FOR UPDATE`), deleted by their keys, and returned. A second order placed at the same moment waits for the lock and
+ * then finds the basket empty, so each application is used by one order only.
+ */
+export async function claimCoupons(db: Pool, scope: string, customer: string): Promise<Claimed[]> {
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    try {
+      const [rows] = await conn.execute<RowDataPacket[]>(
+        "SELECT b.apply_key, c.id, c.code, c.amount FROM nordvik_a04.a04_basket_coupons b JOIN nordvik_a04.a04_coupons c ON c.id = b.coupon_id " +
+          "WHERE b.scope = ? AND b.customer = ? ORDER BY b.coupon_id, b.apply_key LIMIT 100 FOR UPDATE OF b",
+        [scope, customer],
+      );
+      const claimed = rows.map((r) => ({
+        key: Buffer.from(r["apply_key"] as Buffer),
+        coupon: { id: Number(r["id"]), code: String(r["code"]), amount: Number(r["amount"]) },
+      }));
+      for (const c of claimed) {
+        await conn.execute("DELETE FROM nordvik_a04.a04_basket_coupons WHERE scope = ? AND customer = ? AND apply_key = ?", [scope, customer, c.key]);
+      }
+      await conn.commit();
+      return claimed;
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    }
+  } finally {
+    conn.release();
+  }
+}
+
+/** Puts claimed applications back (the order was not placed); a key applied again meanwhile is kept once. */
+export async function returnCoupons(db: Pool, scope: string, customer: string, claimed: Claimed[]): Promise<void> {
+  for (const c of claimed) {
+    await db.execute("INSERT IGNORE INTO nordvik_a04.a04_basket_coupons (scope, customer, coupon_id, apply_key) VALUES (?, ?, ?, ?)", [scope, customer, c.coupon.id, c.key]);
+  }
+}
+
 /** The basket's total: the price less every applied coupon, never below 0 (a coupon never pays out). */
 export const totalAfter = (price: number, applied: Coupon[]): number => Math.max(0, applied.reduce((t, c) => t - c.amount, price));
 
@@ -166,7 +212,10 @@ export const withCoupons =
       if (!user) return void res.redirect(303, `${sf.base}/login`);
       const item = await itemOf(deps.db, BASKET_ITEM);
       if (!item) return unavailable(res);
-      const applied = await appliedOf(deps.db, sf.scope, user.username);
+      // The coupons this order uses are the ones this request took out of the basket, so two orders placed at the
+      // same moment never both use one coupon; the order is charged from those alone.
+      const claimed = await claimCoupons(deps.db, sf.scope, user.username);
+      const applied = claimed.map((c) => c.coupon);
       const charged = totalAfter(item.price, applied);
       try {
         const id = await placeOrder(deps.db, sf.scope, {
@@ -176,13 +225,13 @@ export const withCoupons =
           status: "placed",
           payment: "card",
         });
-        // The coupons went into this order: the basket starts without them.
-        await deps.db.execute("DELETE FROM nordvik_a04.a04_basket_coupons WHERE scope = ? AND customer = ?", [sf.scope, user.username]);
         note(`basket: ${applied.length} coupon${applied.length === 1 ? "" : "s"}; order #${id} charged ${money(charged)}`);
         res.redirect(303, `orders/${id}`);
       } catch (err) {
+        // No order: the coupons go back into the basket as they were.
+        await returnCoupons(deps.db, sf.scope, user.username, claimed);
         if (!(err instanceof ScopeFull)) throw err;
-        send(res, 503, basketPage(sf.nav(req), item, applied, { message: err.message }));
+        send(res, 503, basketPage(sf.nav(req), item, await appliedOf(deps.db, sf.scope, user.username), { message: err.message }));
       }
     });
     return sf.router;

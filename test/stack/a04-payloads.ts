@@ -114,3 +114,25 @@ export const POINTS_AFTER_REFUND_LANDINGS: Readonly<Record<Mode, Record<"card" |
 export const ALREADY_REFUNDED = "This order is already refunded.";
 export const QTY_RANGE = "Choose a quantity from 1 to 10.";
 export const NO_REASON = "Tell us why you are returning the order, then choose a refund.";
+
+/**
+ * gift-card-race: Anna's card and what the lesson's curls post to `buy` (the mittens, 449 SEK). `parallel` is two
+ * requests from one session (`-Z --parallel-immediate … buy?try=[1-2]`: Vulnerable's attack and Naive's refused plain
+ * one); `twoSessions` is one request from each of two jars at once (Naive's bypass, and Fixed's refusal).
+ */
+export const GIFT_CARD_RACE = {
+  code: "GC-2611-7305",
+  body: "item=mittens&giftcard=GC-2611-7305",
+  price: 449,
+} as const;
+export const GIFT_TOO_LOW = "The gift card balance is too low.";
+export const GIFT_IN_PROGRESS = "A payment is already in progress.";
+export const GIFT_UNKNOWN_CARD = "We don't know that gift card.";
+export const GIFT_DECLINED = "Fjordpay's fraud screening declined the payment.";
+
+/** Each attack in each mode from a 500 SEK card: its two answers (status codes, sorted), the balance and the orders placed. */
+export const GIFT_CARD_RACE_OUTCOMES: Readonly<Record<Mode, Record<"parallel" | "twoSessions", { codes: string; balance: number; orders: number }>>> = {
+  vulnerable: { parallel: { codes: "303,303", balance: 51, orders: 2 }, twoSessions: { codes: "303,303", balance: 51, orders: 2 } },
+  naive: { parallel: { codes: "303,409", balance: 51, orders: 1 }, twoSessions: { codes: "303,303", balance: 51, orders: 2 } },
+  fixed: { parallel: { codes: "303,402", balance: 51, orders: 1 }, twoSessions: { codes: "303,402", balance: 51, orders: 1 } },
+};

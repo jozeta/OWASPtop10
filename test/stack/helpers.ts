@@ -989,12 +989,13 @@ export function a04Base(id: string, mode: string): string {
 }
 
 /**
- * The A04 shop seeds (R2, R9) as targets/shop/db/init.sql writes them: Anna's gift card at 500 SEK in each
- * gift-card-race mode with its one history line ("+500 · loaded"), and the one coupon. resetA04Shop writes them back.
+ * The A04 shop seeds (R2, R9) as targets/shop/db/init.sql writes them: Anna's gift card in each gift-card-race mode
+ * (500 SEK; 949 in Naive, so its lesson's plain attempt leaves 500 for the two-session bypass) with its one history
+ * line (the load, +balance), and the one coupon. resetA04Shop writes them back.
  */
 export const A04_SHOP_SEED = {
-  giftcard: { code: "GC-2611-7305", customer: "anna.berg", balance: 500, scopes: MODES.map((m) => `gift-card-race/${m}`) },
-  history: { delta: 500, at: "2026-11-26 10:00:00" },
+  giftcard: { code: "GC-2611-7305", customer: "anna.berg", balances: { "gift-card-race/vulnerable": 500, "gift-card-race/naive": 949, "gift-card-race/fixed": 500 } },
+  history: { at: "2026-11-26 10:00:00" },
   coupon: { id: 1, code: "WELCOME-300", amount: 300 },
 } as const;
 
@@ -1011,8 +1012,9 @@ export async function a04Screening(method: "POST" | "DELETE"): Promise<void> {
  */
 export async function resetA04Shop(): Promise<void> {
   const { giftcard, history, coupon } = A04_SHOP_SEED;
-  const cards = giftcard.scopes.map((s) => `(${lit(s)}, ${lit(giftcard.code)}, ${lit(giftcard.customer)}, ${giftcard.balance})`).join(", ");
-  const lines = giftcard.scopes.map((s) => `(${lit(s)}, ${lit(giftcard.code)}, ${history.delta}, NULL, ${lit(history.at)})`).join(", ");
+  const seeded = Object.entries(giftcard.balances);
+  const cards = seeded.map(([s, n]) => `(${lit(s)}, ${lit(giftcard.code)}, ${lit(giftcard.customer)}, ${n})`).join(", ");
+  const lines = seeded.map(([s, n]) => `(${lit(s)}, ${lit(giftcard.code)}, ${n}, NULL, ${lit(history.at)})`).join(", ");
   await shopSql(
     [
       "DELETE FROM nordvik_a04.a04_order_lines",

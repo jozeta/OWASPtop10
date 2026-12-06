@@ -88,6 +88,10 @@ import { onRefund as refundFixed } from "./points-after-refund/fixed.ts";
 import { onRefund as refundNaive } from "./points-after-refund/naive.ts";
 import { withRefund } from "./points-after-refund/club.ts";
 import { onRefund as refundVulnerable } from "./points-after-refund/vulnerable.ts";
+import { payWithGiftCard as giftFixed } from "./gift-card-race/fixed.ts";
+import { payWithGiftCard as giftNaive } from "./gift-card-race/naive.ts";
+import { withGiftCard } from "./gift-card-race/giftcard.ts";
+import { payWithGiftCard as giftVulnerable } from "./gift-card-race/vulnerable.ts";
 import { fixed as sqliFixed } from "./sqli-auth-bypass/fixed.ts";
 import { naive as sqliNaive } from "./sqli-auth-bypass/naive.ts";
 import { vulnerable as sqliVulnerable } from "./sqli-auth-bypass/vulnerable.ts";
@@ -140,6 +144,8 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "checkout-step-skip": { vulnerable: withPayment(stepVulnerable), naive: withPayment(stepNaive), fixed: withPayment(stepFixed, stepFixedNotPaid) },
   // A04: the Club and its returns are the same in every mode; each mode file's onRefund decides what a refund takes back.
   "points-after-refund": { vulnerable: withRefund(refundVulnerable), naive: withRefund(refundNaive), fixed: withRefund(refundFixed) },
+  // A04: the gift card page is the same in every mode; each mode file's payWithGiftCard decides how a payment checks and takes the balance.
+  "gift-card-race": { vulnerable: withGiftCard(giftVulnerable), naive: withGiftCard(giftNaive), fixed: withGiftCard(giftFixed) },
 };
 
 /**

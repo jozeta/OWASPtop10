@@ -43,7 +43,27 @@ const CSS_PLACED = { selector: "tbody", text: /Wool blanket, fjord blue × 1\s*P
 const PAR_SIGNED_IN = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: { selector: "main", text: /Nordvik Club[\s\S]*Club points\s*4\s120[\s\S]*Buy now/ } }; // secret-scan:allow
 const PAR_LANDING = { selector: "main", text: /Refunded 1\s290 SEK to your card\.[\s\S]*Club points\s*5\s410\s*Tier\s*Silver\s*Store credit\s*0 SEK/ };
 
+// gift-card-race: the lesson's own fences sign Anna in from the attacker box and buy the mittens twice at once; then she
+// signs in in the Victim pane and lands on her gift card: 51 SEK, two −449 SEK orders from a 500 SEK card.
+const GCR = "A04/race-conditions/gift-card-race.md";
+const GCR_LANDING = { selector: "main", text: /Balance\s*51 SEK[\s\S]*Order #\d+\s*−449 SEK[\s\S]*Order #\d+\s*−449 SEK[\s\S]*Loaded\s*\+500 SEK/ };
+
 const CASES: Array<TerminalCase & { before?: () => Promise<void> }> = [
+  {
+    variant: "gift-card-race",
+    target: "shop",
+    mode: "vulnerable",
+    before: resetA04Shop,
+    attacker: {
+      run: [
+        await demoFence(GCR, "attacker-terminal", /-c ~\/vulnerable\.jar .*\/v\/gift-card-race\/vulnerable\/login$/),
+        await demoFence(GCR, "attacker-terminal", /--parallel-immediate -b ~\/vulnerable\.jar/),
+      ],
+      prints: /^303 http:\/\/10\.68\.0\.11:3000\/v\/gift-card-race\/vulnerable\/giftcard\?order=\d+\n303 http:\/\/10\.68\.0\.11:3000\/v\/gift-card-race\/vulnerable\/giftcard\?order=\d+$/m,
+    },
+    steps: [{ fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: GCR_LANDING }], // secret-scan:allow
+    landing: GCR_LANDING,
+  },
   {
     variant: "points-after-refund",
     target: "shop",

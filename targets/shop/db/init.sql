@@ -238,9 +238,10 @@ CREATE TABLE IF NOT EXISTS nordvik_a04.a04_giftcards (
 );
 INSERT INTO nordvik_a04.a04_giftcards (scope, code, customer, balance) VALUES
   ('gift-card-race/vulnerable', 'GC-2611-7305', 'anna.berg', 500),
-  ('gift-card-race/naive',      'GC-2611-7305', 'anna.berg', 500),
+  ('gift-card-race/naive',      'GC-2611-7305', 'anna.berg', 949),
   ('gift-card-race/fixed',      'GC-2611-7305', 'anna.berg', 500);
--- A line with no order_id is a load (the seed's "+500 · loaded").
+-- A line with no order_id is a load (the seed's "+500 · loaded"). Naive's card holds 949 (500 + one pair of mittens):
+-- the lesson's plain attempt there buys one pair (and is refused once), so the two-session bypass starts from 500.
 CREATE TABLE IF NOT EXISTS nordvik_a04.a04_giftcard_history (
   id INT AUTO_INCREMENT PRIMARY KEY,
   scope VARCHAR(64) NOT NULL,
@@ -252,7 +253,7 @@ CREATE TABLE IF NOT EXISTS nordvik_a04.a04_giftcard_history (
 );
 INSERT INTO nordvik_a04.a04_giftcard_history (scope, code, delta, order_id, at) VALUES
   ('gift-card-race/vulnerable', 'GC-2611-7305', 500, NULL, '2026-11-26 10:00:00'),
-  ('gift-card-race/naive',      'GC-2611-7305', 500, NULL, '2026-11-26 10:00:00'),
+  ('gift-card-race/naive',      'GC-2611-7305', 949, NULL, '2026-11-26 10:00:00'),
   ('gift-card-race/fixed',      'GC-2611-7305', 500, NULL, '2026-11-26 10:00:00');
 CREATE TABLE IF NOT EXISTS nordvik_a04.a04_store_credit (
   scope VARCHAR(64) NOT NULL,

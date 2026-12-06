@@ -43,8 +43,9 @@ test("nordvik_a04 has R2's tables, the seeds and the shop's grant; the coupon lo
   assert.match(await shopSql("SHOW GRANTS FOR 'shop'@'%'"), /GRANT SELECT, INSERT, UPDATE, DELETE ON `nordvik_a04`\.\* TO `shop`@`%`/);
   assert.equal((await shopSql("SELECT id, amount FROM nordvik_a04.a04_coupons WHERE code = 'wELCOME-300'")).trim(), "1\t300");
   const cards = (await shopSql("SELECT scope, code, customer, balance FROM nordvik_a04.a04_giftcards ORDER BY scope")).trim();
-  assert.equal(cards, ["fixed", "naive", "vulnerable"].map((m) => `gift-card-race/${m}\tGC-2611-7305\tanna.berg\t500`).join("\n"));
-  assert.equal(await count("a04_giftcard_history", "delta = 500 AND order_id IS NULL"), 3);
+  assert.equal(cards, [["fixed", 500], ["naive", 949], ["vulnerable", 500]].map(([m, n]) => `gift-card-race/${m}\tGC-2611-7305\tanna.berg\t${n}`).join("\n"));
+  assert.equal(await count("a04_giftcard_history", "delta = 500 AND order_id IS NULL AND scope <> 'gift-card-race/naive'"), 2);
+  assert.equal(await count("a04_giftcard_history", "delta = 949 AND order_id IS NULL AND scope = 'gift-card-race/naive'"), 1);
   // Not in the A03 lessons' listing: database() is nordvik.
   assert.equal((await shopSql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'nordvik' AND table_name LIKE 'a04%'")).trim(), "0");
 });
@@ -84,7 +85,7 @@ test("orders/<id>: the customer's own order in this mode; another customer's, or
   assert.equal(signedOut.location, `/v/${ID}/vulnerable/login`);
 });
 
-test("resetA04Shop: the gift card back to 500 with its one history line, every lesson row gone, only points-after-refund's grants deleted", async () => {
+test("resetA04Shop: each gift card back to its seed (500; Naive 949) with its one history line, every lesson row gone, only points-after-refund's grants deleted", async () => {
   await shopSql(
     "UPDATE nordvik_a04.a04_giftcards SET balance = 51; " +
       "INSERT INTO nordvik_a04.a04_giftcard_history (scope, code, delta, order_id) VALUES ('gift-card-race/vulnerable', 'GC-2611-7305', -449, 5001); " +
@@ -99,10 +100,12 @@ test("resetA04Shop: the gift card back to 500 with its one history line, every l
 
   await resetA04Shop();
 
-  assert.equal((await shopSql("SELECT DISTINCT balance FROM nordvik_a04.a04_giftcards")).trim(), String(A04_SHOP_SEED.giftcard.balance));
+  const balances = (await shopSql("SELECT CONCAT(scope, ':', balance) FROM nordvik_a04.a04_giftcards ORDER BY scope")).trim().split("\n");
+  assert.deepEqual(balances, Object.entries(A04_SHOP_SEED.giftcard.balances).map(([s, n]) => `${s}:${n}`).sort());
   assert.equal(await count("a04_giftcards"), 3);
   assert.equal(await count("a04_giftcard_history"), 3);
-  assert.equal(await count("a04_giftcard_history", "delta = 500 AND order_id IS NULL"), 3);
+  const loads = (await shopSql("SELECT CONCAT(scope, ':', delta) FROM nordvik_a04.a04_giftcard_history WHERE order_id IS NULL ORDER BY scope")).trim().split("\n");
+  assert.deepEqual(loads, balances, "one load line per card, of its seed balance");
   for (const table of ["a04_orders", "a04_order_lines", "a04_basket_coupons", "a04_store_credit", "a04_payments"]) assert.equal(await count(table), 0, table);
   assert.equal((await shopSql("SELECT id, code, amount FROM nordvik_a04.a04_coupons")).trim(), "1\tWELCOME-300\t300");
   const left = (await clubShell("db.points_grants.distinct('scope', { reason: 'a04 plumbing' }).join(',')")).stdout.trim();

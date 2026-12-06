@@ -35,6 +35,11 @@ import type { ClubPoints, OnRefund, RefundedOrder } from "../../targets/shop/src
 import { onRefund as vulnerableRefund } from "../../targets/shop/src/variants/points-after-refund/vulnerable.ts";
 import { onRefund as naiveRefund } from "../../targets/shop/src/variants/points-after-refund/naive.ts";
 import { onRefund as fixedRefund } from "../../targets/shop/src/variants/points-after-refund/fixed.ts";
+import { TOO_LOW as GIFT_TOO_LOW, giftCardPage, giftCardsOf, parseBuy, recordPurchase } from "../../targets/shop/src/variants/gift-card-race/giftcard.ts";
+import type { GiftCards } from "../../targets/shop/src/variants/gift-card-race/giftcard.ts";
+import { payWithGiftCard as vulnerablePay } from "../../targets/shop/src/variants/gift-card-race/vulnerable.ts";
+import { payWithGiftCard as naivePay } from "../../targets/shop/src/variants/gift-card-race/naive.ts";
+import { payWithGiftCard as fixedPay } from "../../targets/shop/src/variants/gift-card-race/fixed.ts";
 
 const NAV = { base: "/v/client-trusted-price/vulnerable", user: "anna.berg" };
 
@@ -868,4 +873,163 @@ test("points-after-refund: a placed order's page shows its points and the return
   assert.match(extra, /<button type="submit" name="credit" value="credit" class="secondary">Refund as store credit<\/button>/);
   assert.match(String(returnForm(nav, placed, "<x>")), /<p class="alert" role="alert">&lt;x&gt;<\/p>/);
   assert.equal(String(returnForm(nav, { ...placed, status: "refunded" })), "");
+});
+
+// --- gift-card-race (Task 8) ---
+
+/** An in-memory card store whose reads and writes each take a turn of the event loop, as the database's do. */
+function memoryCards(start = 500) {
+  const cards = new Map<string, number>([["GC-2611-7305", start]]);
+  const turn = () => new Promise<void>((r) => setImmediate(r));
+  const store: GiftCards = {
+    async balance(code) {
+      await turn();
+      return cards.get(code);
+    },
+    async setBalance(code, n) {
+      await turn();
+      cards.set(code, n);
+    },
+    async debitIfEnough(code, amount) {
+      await turn();
+      const n = cards.get(code);
+      if (n === undefined || n < amount) return false;
+      cards.set(code, n - amount);
+      return true;
+    },
+    async credit(code, amount) {
+      await turn();
+      cards.set(code, (cards.get(code) ?? 0) + amount);
+    },
+  };
+  return { store, balance: () => cards.get("GC-2611-7305") };
+}
+const screenFor = (ms: number) => () => new Promise<void>((r) => setTimeout(r, ms));
+const declined = async () => {
+  await new Promise((r) => setTimeout(r, 5));
+  throw new ScreeningDeclined();
+};
+const IN_PROGRESS = { ok: false, status: 409, message: "A payment is already in progress." };
+const GC = "GC-2611-7305";
+
+test("gift-card-race: Vulnerable pays twice at the same moment with one balance: both taken, the balance written once (51)", async () => {
+  const { store, balance } = memoryCards();
+  const both = await Promise.all([0, 1].map(() => vulnerablePay(store, GC, 449, "s1", screenFor(20))));
+  assert.deepEqual(both, [{ ok: true }, { ok: true }]);
+  assert.equal(balance(), 51);
+  assert.deepEqual(await vulnerablePay(store, GC, 449, "s1", screenFor(1)), GIFT_TOO_LOW, "one after the other: too low");
+  assert.equal(GIFT_TOO_LOW.message, "The gift card balance is too low.");
+});
+
+test("gift-card-race: Naive refuses a second payment in the same session (409) but not in another; the lock is free after a decline", async () => {
+  const one = memoryCards();
+  const same = await Promise.all([0, 1].map(() => naivePay(one.store, GC, 449, "s1", screenFor(20))));
+  assert.deepEqual(same, [{ ok: true }, IN_PROGRESS]);
+  assert.equal(one.balance(), 51);
+
+  const two = memoryCards();
+  const sessions = await Promise.all(["s1", "s2"].map((s) => naivePay(two.store, GC, 449, s, screenFor(20))));
+  assert.deepEqual(sessions, [{ ok: true }, { ok: true }]);
+  assert.equal(two.balance(), 51, "two sessions: two orders, one debit");
+
+  const after = memoryCards();
+  await assert.rejects(naivePay(after.store, GC, 449, "s1", declined), ScreeningDeclined);
+  assert.deepEqual(await naivePay(after.store, GC, 449, "s1", screenFor(1)), { ok: true }, "the session's lock was released");
+  assert.equal(after.balance(), 51);
+});
+
+test("gift-card-race: Fixed takes the balance in one step before the screening: one of two is too low; a decline puts it back", async () => {
+  const { store, balance } = memoryCards();
+  const both = await Promise.all(["s1", "s2"].map((s) => fixedPay(store, GC, 449, s, screenFor(20))));
+  assert.deepEqual(both, [{ ok: true }, GIFT_TOO_LOW]);
+  assert.equal(balance(), 51);
+
+  const honest = memoryCards();
+  assert.deepEqual(await fixedPay(honest.store, GC, 449, "s1", screenFor(1)), { ok: true });
+  assert.equal(honest.balance(), 51);
+
+  const back = memoryCards();
+  await assert.rejects(fixedPay(back.store, GC, 449, "s1", declined), ScreeningDeclined);
+  assert.equal(back.balance(), 500, "credited back");
+});
+
+test("gift-card-race: parseBuy reads a catalogue item and a trimmed code of letters, digits and dashes up to 32", () => {
+  assert.deepEqual(parseBuy({ item: "mittens", giftcard: " GC-2611-7305 " }), { item: "mittens", code: GC });
+  assert.deepEqual(parseBuy({ item: "toString", giftcard: GC }), { code: GC });
+  for (const bad of ["", "   ", "x".repeat(33), "GC 2611", "GC-2611'--", ["GC-2611-7305"], 7305]) {
+    assert.equal(parseBuy({ item: "mittens", giftcard: bad }).code, undefined, JSON.stringify(bad));
+  }
+  assert.deepEqual(parseBuy(undefined), {});
+});
+
+/** A pool that records statements and answers counts and updates. */
+function giftConn(answers: { affected?: number; orders?: number; history?: number } = {}) {
+  const calls: string[] = [];
+  const params: unknown[][] = [];
+  const execute = async (sql: string, p: unknown[] = []) => {
+    const word =
+      sql.includes("COUNT(*)") && sql.includes("a04_orders") ? "count orders"
+      : sql.includes("COUNT(*)") && sql.includes("a04_giftcard_history") ? "count history"
+      : sql.split(" ").slice(0, 3).join(" ");
+    calls.push(word);
+    params.push(p);
+    if (word === "count orders") return [[{ n: answers.orders ?? 0 }], []];
+    if (word === "count history") return [[{ n: answers.history ?? 0 }], []];
+    if (sql.startsWith("SELECT balance")) return [[{ balance: 500 }], []];
+    return [{ insertId: 5001, affectedRows: answers.affected ?? 1 }, []];
+  };
+  const conn = {
+    execute,
+    beginTransaction: async () => void calls.push("begin"),
+    commit: async () => void calls.push("commit"),
+    rollback: async () => void calls.push("rollback"),
+    release: () => void calls.push("release"),
+  };
+  return { calls, params, db: { execute, getConnection: async () => conn } as unknown as Pool };
+}
+
+const MITTENS_ITEM = { slug: "mittens" as const, name: "Knitted mittens, grey", price: 449 };
+
+test("gift-card-race: giftCardsOf reads and writes only the customer's card in the mode; debitIfEnough is one conditional UPDATE", async () => {
+  const scope = "gift-card-race/fixed";
+  const c = giftConn();
+  const cards = giftCardsOf(c.db, scope, "anna.berg");
+  assert.equal(await cards.balance(GC), 500);
+  await cards.setBalance(GC, 51);
+  assert.equal(await cards.debitIfEnough(GC, 449), true);
+  await cards.credit(GC, 449);
+  assert.deepEqual(c.params, [[scope, "anna.berg", GC], [51, scope, "anna.berg", GC], [449, scope, "anna.berg", GC, 449], [449, scope, "anna.berg", GC]]);
+  const none = giftConn({ affected: 0 });
+  assert.equal(await giftCardsOf(none.db, scope, "anna.berg").debitIfEnough(GC, 449), false);
+});
+
+test("gift-card-race: recordPurchase writes the order and its −449 history line in one transaction, within the scope's bounds", async () => {
+  const scope = "gift-card-race/vulnerable";
+  const ok = giftConn();
+  assert.equal(await recordPurchase(ok.db, scope, "anna.berg", GC, MITTENS_ITEM), 5001);
+  assert.deepEqual(ok.calls, ["begin", "count orders", "INSERT INTO nordvik_a04.a04_orders", "INSERT INTO nordvik_a04.a04_order_lines", "count history", "INSERT INTO nordvik_a04.a04_giftcard_history", "commit", "release"]);
+  assert.deepEqual(ok.params[1], [scope, "anna.berg", 449, "placed", "giftcard", 0]);
+  assert.deepEqual(ok.params[4], [scope, GC, -449, 5001]);
+  const full = giftConn({ history: MAX_ROWS_PER_SCOPE });
+  await assert.rejects(recordPurchase(full.db, scope, "anna.berg", GC, MITTENS_ITEM), ScopeFull);
+  assert.deepEqual(full.calls.slice(-2), ["rollback", "release"]);
+  assert.ok(!full.calls.includes("commit"));
+});
+
+test("gift-card-race: the page shows the balance, the card, a quiet gift card field and Buy, and the history newest first", () => {
+  const nav = { base: "/v/gift-card-race/vulnerable", user: "anna.berg" };
+  const at = new Date(2026, 11, 6, 14, 3);
+  const page = giftCardPage(nav, {
+    item: MITTENS_ITEM,
+    card: { code: GC, balance: 51, history: [{ delta: -449, orderId: 5002, at }, { delta: -449, orderId: 5001, at }, { delta: 500, orderId: null, at: new Date(2026, 10, 26, 10, 0) }] },
+    notice: "Thank you! <Order>",
+  });
+  assert.match(page, /<h1>Gift card GC-2611-7305<\/h1><p class="order-total">Balance <strong>51 SEK<\/strong><\/p>/);
+  assert.match(page, /Buy with your gift card:<\/strong> Knitted mittens, grey · 449 SEK/);
+  assert.match(page, /<form method="post" action="\/v\/gift-card-race\/vulnerable\/buy"[^>]*autocomplete="off"/);
+  assert.match(page, /<input type="hidden" name="item" value="mittens">/);
+  assert.match(page, /<input name="giftcard" maxlength="32" autocomplete="off"[^>]*data-1p-ignore/);
+  assert.match(page, /<p class="check-result" role="status">Thank you! &lt;Order&gt;<\/p>/);
+  assert.match(page, /2026-12-06 14:03<\/td><td><a href="\/v\/gift-card-race\/vulnerable\/orders\/5002">Order #5002<\/a><\/td><td class="num">−449 SEK[\s\S]*Order #5001[\s\S]*2026-11-26 10:00<\/td><td>Loaded<\/td><td class="num">\+500 SEK/);
+  assert.match(giftCardPage(nav, { item: MITTENS_ITEM, card: undefined }), /You have no gift card\./);
 });

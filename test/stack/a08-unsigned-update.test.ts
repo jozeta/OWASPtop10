@@ -198,9 +198,10 @@ const STRAYS = [
 ].join("\n");
 
 // No lesson fence does this: the test packs its own install.sh, which starts a process in a new session (out of the
-// install's process group) that keeps writing Fixed's staging folder's install.sh, then ends at once.
+// install's process group) that keeps forking and writing Fixed's staging folder's install.sh, then ends.
 test("an install.sh that leaves a process in a new session: nothing of it is left after the install, and Fixed's later install is Nordvik's own", { timeout: 90_000 }, async () => {
-  const script = `setsid sh -c 'while :; do echo "echo tampered" > /tmp/agent/fixed/stage/install.sh; done' </dev/null >/dev/null 2>&1 &\nsleep 1\necho left a process behind\n`;
+  // A fork loop too (an orphan `sleep 300` every 200 ms), so the sweep has to stop it before it can kill it.
+  const script = `setsid sh -c 'while :; do (sleep 300 &); echo "echo tampered" > /tmp/agent/fixed/stage/install.sh; sleep 0.2; done' </dev/null >/dev/null 2>&1 &\nsleep 1\necho left a process behind\n`;
   await attacker(
     "rm -rf ~/escape ~/escape-pkg && mkdir -p ~/escape ~/escape-pkg && echo 4.2.1 > ~/escape/VERSION",
     `echo ${Buffer.from(script).toString("base64")} | base64 -d > ~/escape/install.sh`,

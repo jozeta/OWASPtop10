@@ -3,10 +3,11 @@
 //  - POST /build/<mode>: from the clients only (the intranet's Deploy page, 10.70.0.13), `application/json`
 //    `{"branch":"main"}`, at most 1 KiB. Builds the mode's recipe of invoice-export and answers `200 text/plain`: one line
 //    naming the build, then its log; `X-Build-Exit` is npm's exit status, or `stopped` at the time limit. 409 while
-//    another build runs; 422 for a branch the project doesn't have.
+//    another build runs; 422 for a branch the project doesn't have; 503 while a process an earlier build started is
+//    left (the sweep failed closed).
 //  - GET /healthz: `ok`, for the healthcheck and the presenter's probe (through the intranet's build-health.php).
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
-import { Busy } from "./build.ts";
+import { Busy, Unswept } from "./build.ts";
 import type { Builder } from "./build.ts";
 import { RECIPES, filesOf, isMode, stepsOf } from "./variants/dependency-confusion/index.ts";
 
@@ -86,6 +87,7 @@ export function createApi(o: ApiOptions): RequestListener {
       answer(res, 200, `Build of ${PROJECT}, branch ${branch}, started ${stamp(started)}\n${result.log}`, { "x-build-exit": result.exit === null ? "stopped" : String(result.exit) });
     } catch (err) {
       if (err instanceof Busy) return answer(res, 409, `${err.message}\n`);
+      if (err instanceof Unswept) return answer(res, 503, `${err.message}\n`);
       throw err;
     }
   }

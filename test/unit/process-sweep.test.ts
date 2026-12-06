@@ -62,23 +62,61 @@ test("strays: every live process descended from the server, at any depth; not th
   assert.deepEqual(strays(table([[1, 0], [20, 99], [30, 31], [31, 30]]), 1), []);
 });
 
-test("sweep kills the strays and reads again until none is left, at most a few rounds", async () => {
-  const killed: number[] = [];
-  let reads = 0;
-  // A stray that forked once more while the first round ran.
-  const rounds = [table([[1, 0], [10, 1], [50, 0]]), table([[1, 0], [10, 1, "Z"], [11, 1], [50, 0]]), table([[1, 0], [10, 1, "Z"], [11, 1, "Z"], [50, 0]])];
-  const n = await sweep({ self: 1, read: () => rounds[Math.min(reads++, rounds.length - 1)]!, kill: (pid) => void killed.push(pid), pauseMs: 0 });
-  assert.equal(n, 2);
-  assert.deepEqual(killed, [10, 11]);
-  assert.equal(reads, 3);
-  // One that never dies: the sweep gives up after its rounds instead of spinning.
-  let forever = 0;
-  await sweep({ self: 1, read: () => table([[1, 0], [10, 1]]), kill: () => void forever++, pauseMs: 0 });
-  assert.ok(forever >= 2 && forever <= 10, `${forever} rounds`);
-  // Not PID 1 (this test's own process): the default sweep never reads or kills anything.
+/**
+ * A small process table that answers signals as Linux does: SIGSTOP stops a process (state T), SIGKILL makes it a
+ * zombie (Z). A process in `forkers` that is running forks a new child (a forker too) every time the table is read.
+ */
+function kernel(rows: [number, number, string?][], forkers: number[] = [], immortal: number[] = []) {
+  const procs = table(rows);
+  const forking = new Set(forkers);
+  const signals: string[] = [];
+  let next = 1000;
+  return {
+    signals,
+    procs,
+    read: (): ReadonlyMap<number, Proc> => {
+      for (const pid of [...forking]) {
+        if (procs.get(pid)?.state !== "S") continue;
+        const child = next++;
+        procs.set(child, { ppid: pid, state: "S" });
+        forking.add(child);
+      }
+      return new Map(procs);
+    },
+    kill: (pid: number, signal: "SIGSTOP" | "SIGKILL") => {
+      signals.push(`${signal} ${pid}`);
+      if (immortal.includes(pid)) return;
+      const p = procs.get(pid);
+      if (!p || p.state === "Z") throw Object.assign(new Error("ESRCH"), { code: "ESRCH" });
+      p.state = signal === "SIGSTOP" ? "T" : "Z";
+    },
+  };
+}
+
+test("sweep stops every stray first, so a fork loop can't outrun it, then kills them all: none is left", async () => {
+  // A stray that forks on every read, and docker exec's tree beside it.
+  const k = kernel([[1, 0], [10, 1], [50, 0], [51, 50]], [10]);
+  const swept = await sweep({ self: 1, read: k.read, kill: k.kill, pauseMs: 0 });
+  assert.equal(swept.left, 0);
+  const lastStop = k.signals.findLastIndex((x) => x.startsWith("SIGSTOP"));
+  const firstKill = k.signals.findIndex((x) => x.startsWith("SIGKILL"));
+  assert.ok(lastStop < firstKill, `every stop before any kill: ${k.signals.join(", ")}`);
+  for (const [pid, p] of k.procs) assert.ok([1, 50, 51].includes(pid) ? p.state === "S" : p.state === "Z", `${pid} ${p.state}`);
+  assert.equal(swept.signalled, k.procs.size - 3);
+});
+
+test("sweep fails closed: a stray that outlives every round is reported as left", async () => {
+  const k = kernel([[1, 0], [10, 1], [11, 1]], [], [11]);
+  const swept = await sweep({ self: 1, read: k.read, kill: k.kill, pauseMs: 0 });
+  assert.equal(swept.left, 1);
+  assert.ok(k.signals.filter((x) => x === "SIGKILL 11").length >= 2, "it kept trying");
+  // A stray that is gone before its signal (ESRCH) is fine.
+  const gone = kernel([[1, 0], [10, 1, "Z"]]);
+  assert.deepEqual(await sweep({ self: 1, read: gone.read, kill: gone.kill, pauseMs: 0 }), { signalled: 0, left: 0 });
+});
+
+test("sweep acts only as PID 1: anywhere else (this test's own process) it never reads or signals anything", async () => {
   let touched = false;
-  assert.equal(await sweep({ read: () => ((touched = true), table([[1, 0]])), kill: () => void (touched = true) }), 0);
+  assert.deepEqual(await sweep({ read: () => ((touched = true), table([[1, 0]])), kill: () => void (touched = true) }), { signalled: 0, left: 0 });
   assert.equal(touched, false);
-  // A kill that fails (the process is already gone) is fine.
-  await sweep({ self: 1, read: (() => { let i = 0; return () => (i++ === 0 ? table([[1, 0], [10, 1]]) : table([[1, 0]])); })(), kill: () => { throw Object.assign(new Error("ESRCH"), { code: "ESRCH" }); }, pauseMs: 0 });
 });

@@ -646,8 +646,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
     `npm_config_cache` and the fake `DEPLOY_TOKEN`, 60 s for the whole build then its group SIGKILLed, a 256 KiB log;
     the recipe is the mode file (`BuildRecipe`), then `npm ls --all` as plumbing. **The process sweep** (`sweep.ts`,
     byte-identical in `targets/agent/src/`, `test/unit/process-sweep.test.ts`): the server is PID 1, so every orphan is
-    re-parented to it; before and after each build it SIGKILLs every live process of its own tree (a `setsid` one
-    included) and spares `docker exec`'s (parent 0); killed orphans stay zombies until Reset. Loopback
+    re-parented to it; before and after each build it SIGSTOPs, then SIGKILLs every live process of its own tree (a
+    `setsid` fork loop included) and spares `docker exec`'s (parent 0); killed orphans stay zombies until Reset. It
+    fails closed: a stray still alive at its last read makes the next build a 503 (`Unswept`; the agent's update fails
+    with `UNSWEPT`) until Reset. Loopback
     `127.0.0.1:4200`: `/healthz`, `POST /__test/slow-build` and `POST /__test/escape-build` (a step that leaves a
     `setsid sleep 300`). `node --disable-sigusr1`. `resetsWith: intranet` (`resetA08Intranet` restarts it too).
   - `prefs` (`targets/prefs`, `nordvik` `10.68.0.21:4300`, `hostname: prefs`, 128m/32): `POST /read/<mode>` (text, 8

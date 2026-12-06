@@ -23,6 +23,8 @@ import { MODES, POLICIES } from "./variants/unsigned-update/index.ts";
 import type { Mode } from "./variants/unsigned-update/index.ts";
 
 export const START_VERSION = "4.2.0";
+/** The update log's line when the sweep left a process behind and no install runs. */
+export const UNSWEPT = "Nordvik Desktop could not end a process an earlier update started; no update is installed until it restarts.";
 export const HEARTBEAT_MS = 3_000;
 const REQUEST_MS = 10_000;
 /** The most a feed file may be (the Wi-Fi swaps at most 1 MiB too). */
@@ -81,12 +83,13 @@ export function startAgent(opts: AgentOptions): void {
   /**
    * One install at a time across the three modes (they share the user `node` and /tmp), with the sweep (sweep.ts)
    * before and after: nothing an install.sh started, also in a new session, outlives its install or reaches another
-   * mode's folder, Fixed's included.
+   * mode's folder, Fixed's included. It fails closed: while a process the sweep could not end is left, no install
+   * runs (the update fails and says so) until Reset restarts the agent.
    */
   const installs = limiter(1);
   const isolated = <T>(task: () => Promise<T>): Promise<T> =>
     installs(async () => {
-      await sweep();
+      if ((await sweep()).left > 0) throw new Error(UNSWEPT);
       try {
         return await task();
       } finally {

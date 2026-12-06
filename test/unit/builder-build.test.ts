@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BUILD_BOUNDS, Busy, DEPLOY_TOKEN, buildEnv, createBuilder } from "../../targets/builder/src/build.ts";
+import { BUILD_BOUNDS, Busy, DEPLOY_TOKEN, Unswept, buildEnv, createBuilder } from "../../targets/builder/src/build.ts";
 
 const FILES = { "package.json": '{"name":"invoice-export"}\n', ".npmrc": "registry=http://10.70.0.20:4873/\n" };
 const NODE = process.execPath;
@@ -116,6 +116,24 @@ test("one build at a time: a second build while one runs is Busy, and the builde
   assert.equal((await first).exit, 0);
   assert.equal(builder.running(), false);
   assert.equal((await builder.build("fixed", FILES, [[NODE, "-e", ""]])).exit, 0);
+}));
+
+test("the sweep fails closed: while it reports a process left, every build is refused as Unswept and runs nothing; once none is left, builds run again", withRoot(async (root) => {
+  let left = 1;
+  const sweeps: number[] = [];
+  const builder = createBuilder({ ...BUILD_BOUNDS, root, path: process.env["PATH"]!, sweep: async () => (sweeps.push(left), { signalled: 0, left }) });
+  const marker = join(root, "ran");
+  const step = [NODE, "-e", `require("fs").writeFileSync(${JSON.stringify(marker)}, "")`];
+  for (let i = 0; i < 2; i++) {
+    await assert.rejects(builder.build("fixed", FILES, [step]), (err: unknown) => err instanceof Unswept && /could not end a process an earlier build started/.test(err.message));
+    assert.equal(existsSync(marker), false, "no step ran");
+    assert.equal(builder.running(), false);
+  }
+  assert.deepEqual(readdirSync(root), [], "no folder was made");
+  left = 0;
+  assert.equal((await builder.build("fixed", FILES, [step])).exit, 0);
+  assert.equal(existsSync(marker), true);
+  assert.ok(sweeps.length >= 5, "a sweep before and after each build");
 }));
 
 test("a command that cannot start fails the build, and the folder still goes", withRoot(async (root) => {

@@ -10,11 +10,13 @@
 //    build ended.
 //  - One build at a time; another one meanwhile is refused as busy. Before a build starts and after it ends, the sweep
 //    (sweep.ts) kills every process the server started that is still running, also one that left its step's group
-//    (`setsid`), so nothing of one build outlives it or reaches the next build's folder.
+//    (`setsid`), so nothing of one build outlives it or reaches the next build's folder. It fails closed: while a
+//    process it could not end is left, every build is refused (Unswept, a 503) until Reset restarts the builder.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sweep } from "./sweep.ts";
+import { sweep as sweepProcesses } from "./sweep.ts";
+import type { Swept } from "./sweep.ts";
 
 export const BUILD_BOUNDS = { limitMs: 60_000, logCap: 256 * 1024 } as const;
 /** The deploy token the build holds, as a CI runner's secret would be (a fake lab value). */
@@ -25,6 +27,13 @@ export const BUILD_PATH = "/usr/local/bin:/usr/bin:/bin";
 /** A build's whole environment, for its folder. */
 export function buildEnv(dir: string, path = BUILD_PATH): Record<string, string> {
   return { PATH: path, HOME: dir, npm_config_cache: join(dir, ".npm-cache"), DEPLOY_TOKEN };
+}
+
+/** A process an earlier build started could not be ended, so no build runs. */
+export class Unswept extends Error {
+  constructor() {
+    super("The build server could not end a process an earlier build started. Reset the intranet to restart it.");
+  }
 }
 
 /** Another build runs. */
@@ -49,10 +58,12 @@ export interface BuilderOptions {
   root: string;
   /** The build's PATH (BUILD_PATH in the image). */
   path?: string;
+  /** The process sweep (sweep.ts; another one in tests). */
+  sweep?: () => Promise<Swept>;
 }
 
 export interface Builder {
-  /** Runs the steps on the files (name → content) in a fresh folder named after `label`. Throws Busy while another build runs. */
+  /** Runs the steps on the files (name → content) in a fresh folder named after `label`. Throws Busy while another build runs, Unswept while a process it could not end is left. */
   build(label: string, files: Readonly<Record<string, string>>, steps: readonly (readonly string[])[]): Promise<BuildResult>;
   running(): boolean;
 }
@@ -137,6 +148,7 @@ function runStep(argv: readonly string[], dir: string, env: Record<string, strin
 
 export function createBuilder(o: BuilderOptions): Builder {
   let busy = false;
+  const sweep = o.sweep ?? (() => sweepProcesses());
   return {
     running: () => busy,
     async build(label, files, steps) {
@@ -147,7 +159,7 @@ export function createBuilder(o: BuilderOptions): Builder {
       const log = new Log(o.logCap);
       let dir: string | undefined;
       try {
-        await sweep();
+        if ((await sweep()).left > 0) throw new Unswept();
         dir = mkdtempSync(join(o.root, `build-${label}-`));
         for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content, { mode: 0o600 });
         const env = buildEnv(dir, o.path);

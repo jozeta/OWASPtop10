@@ -458,9 +458,12 @@ checks both a listener on the test machine and one in the Docker host's network 
     Vulnerable and Naive, on purpose) run a command on the intranet, which is on `nordvik`, so a build's script can use
     them as a pivot. That is the reach those lessons already give anyone with the intranet's address; accepted.
     **The process sweep** ends what a build leaves: before each build starts and after it ends, the server (its
-    container's PID 1, so every orphan is re-parented to it) SIGKILLs every live process in its own tree, also one an
-    install script started in a new session (`setsid`, Node's `detached`), so nothing of one build runs into the next
-    build's folder, Fixed's included. What `docker exec` starts (the healthcheck) is outside that tree and spared.
+    container's PID 1, so every orphan is re-parented to it) first SIGSTOPs every live process in its own tree, so a
+    fork loop can't outrun it, then SIGKILLs them, also one an install script started in a new session (`setsid`,
+    Node's `detached`), so nothing of one build runs into the next build's folder, Fixed's included. What
+    `docker exec` starts (the healthcheck) is outside that tree and spared. **It fails closed:** when a last read
+    still finds a live process of the tree, the build is refused (`503`, "Reset the intranet to restart it") until
+    Reset restarts the builder.
     A killed orphan stays a zombie (Node reaps only its own children), one pid of the 128 each, until Reset restarts
     the builder.
   - **`registry`** (Verdaccio, `registry`): listens on `build` (`10.70.0.20:4873`) only, so nothing on `nordvik`
@@ -473,8 +476,9 @@ checks both a listener on the test machine and one in the Docker host's network 
     `HOME`, 10 s (then its group is SIGKILLed), 4 KiB of output kept. It runs **as `node`, the agent's own user**, so a
     hostile package can signal or kill the agent itself (Reset restarts it), and **the three modes share that user
     and `/tmp`**, so the agent runs **one install at a time across the three modes, between two process sweeps**
-    (the same sweep as the builder's: every live process of the agent's tree, a `setsid` one included, is SIGKILLed
-    before and after each install). Nothing a Vulnerable or Naive `install.sh` starts outlives its install, so it
+    (the same sweep as the builder's: every live process of the agent's tree, a `setsid` one included, is SIGSTOPped
+    and then SIGKILLed before and after each install; when one is still left, no install runs and the update fails
+    with a line saying so, until Reset restarts the agent). Nothing a Vulnerable or Naive `install.sh` starts outlives its install, so it
     can't change Fixed's folder (a stack test leaves a writer in a new session and checks Fixed's install is
     Nordvik's own). A killed orphan stays a zombie, one pid of the 32 each, until Reset. It reaches `nordvik` like
     the other payloads.

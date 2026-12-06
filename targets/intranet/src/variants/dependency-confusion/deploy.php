@@ -143,8 +143,8 @@ function deploy(Request $req): Response
     if ($answer['status'] === 409) {
         return deploy_page($req, 'A build is already running. Try again in a moment.', 409);
     }
-    if ($answer['status'] === 422) {
-        return deploy_page($req, trim($answer['body']), 422);
+    if ($answer['status'] === 422 || $answer['status'] === 503) {
+        return deploy_page($req, trim($answer['body']), $answer['status']);
     }
     if ($answer['status'] !== 200) {
         return deploy_page($req, 'The build server could not build it right now.', 502);

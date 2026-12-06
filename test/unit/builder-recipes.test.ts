@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { RECIPES, filesOf, stepsOf } from "../../targets/builder/src/variants/dependency-confusion/index.ts";
 import { createApi } from "../../targets/builder/src/api.ts";
-import { Busy } from "../../targets/builder/src/build.ts";
+import { Busy, Unswept } from "../../targets/builder/src/build.ts";
 import type { Builder, BuildResult } from "../../targets/builder/src/build.ts";
 
 const REGISTRY = "http://10.70.0.20:4873/";
@@ -93,6 +93,15 @@ test("POST /build/<mode> from a client: the mode's recipe is built, and the answ
     assert.deepEqual(builder.calls.map((c) => c.label), ["naive"]);
     assert.deepEqual(builder.calls[0]!.files, filesOf(RECIPES.naive));
     assert.deepEqual(builder.calls[0]!.steps, stepsOf(RECIPES.naive));
+  });
+});
+
+test("a build refused because the sweep left a process answers 503 with the builder's reason", async () => {
+  const builder: Builder = { running: () => false, build: async () => { throw new Unswept(); } };
+  await withApi(builder, ["127.0.0.1"], async (base) => {
+    const r = await post(base, "/build/fixed", '{"branch":"main"}');
+    assert.equal(r.status, 503);
+    assert.equal(await r.text(), "The build server could not end a process an earlier build started. Reset the intranet to restart it.\n");
   });
 });
 

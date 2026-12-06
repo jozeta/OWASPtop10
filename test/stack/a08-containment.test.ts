@@ -254,14 +254,17 @@ test("builder: a build past 60 s (its test hook's `sleep 90`) is killed with its
   assert.equal((await compose("exec", "-T", "builder", "sh", "-c", "ls -A /tmp")).stdout.trim(), "", "its folder is gone");
   await waitHealthy("builder", 15_000);
 });
-// The builder's other loopback-only hook: a build whose one step starts `setsid sleep 300` (a new session, out of the
-// step's group, as an install script could) and ends at once. The sweep after the build ends it.
-test("builder: a step that leaves a process in a new session: nothing of it is left after the build", { skip: skipUnless("builder"), timeout: 60_000 }, async () => {
-  const r = await compose("exec", "-T", "builder", "node", "-e", "fetch('http://127.0.0.1:4200/__test/escape-build',{method:'POST'}).then(async r=>console.log(r.status+'\\n'+await r.text()))");
-  assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /^200\n\$ sh -c setsid sleep 300 .*\nleft a process behind\nBuild succeeded in /);
+// The builder's other loopback-only hook: a build whose one step starts a fork loop in a new session (out of the step's
+// group, as an install script could: a `sleep 300` orphan every 50 ms) and ends. The sweep stops the loop and its
+// orphans, then kills them; the next build runs (the sweep left nothing, so it does not refuse).
+test("builder: a step that leaves a fork loop in a new session: nothing of it is left after the build, and the next build runs", { skip: skipUnless("builder"), timeout: 60_000 }, async () => {
+  for (const run of [1, 2]) {
+    const r = await compose("exec", "-T", "builder", "node", "-e", "fetch('http://127.0.0.1:4200/__test/escape-build',{method:'POST'}).then(async r=>console.log(r.status+'\\n'+await r.text()))");
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, /^200\n\$ sh -c setsid sh -c .*\nleft a process behind\nBuild succeeded in /, `run ${run}`);
+  }
   const after = await builderProcs();
-  assert.ok(!after.some((p) => p.cmd === "sleep 300"), `nothing of the build is left: ${JSON.stringify(after.map((p) => p.cmd))}`);
+  assert.ok(!after.some((p) => p.cmd === "sleep 300" || p.cmd.includes("while :")), `nothing of the build is left: ${JSON.stringify(after.map((p) => p.cmd))}`);
   assert.equal((await compose("exec", "-T", "builder", "sh", "-c", "ls -A /tmp")).stdout.trim(), "", "its folder is gone");
   await waitHealthy("builder", 15_000);
 });

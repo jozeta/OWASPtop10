@@ -28,6 +28,8 @@ test("Vulnerable: the link starts wherever X-Forwarded-Host, else Host, says", (
   assert.equal(vulnerable(req({ ...DIRECT, "x-forwarded-host": "127.0.0.1:8082@127.0.0.1:8091/oob/naive" })), "http://127.0.0.1:8082@127.0.0.1:8091/oob/naive");
   // Review Focus 4: through the gateway (Host 127.0.0.1:8082, no X-Forwarded-Host) the link is the portal's own.
   assert.equal(vulnerable(req(GATEWAY)), PORTAL_ORIGIN);
+  // No Host at all (HTTP/1.0): the configured host, never "http://undefined".
+  assert.equal(vulnerable(req({})), PORTAL_ORIGIN);
 });
 
 test("Naive: the header counts only when it starts with the portal's host, and the @ form does", () => {

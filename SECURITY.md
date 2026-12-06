@@ -231,9 +231,12 @@ checks both a listener on the test machine and one in the Docker host's network 
   session cookie for a target path in the victim's browser (ports don't isolate cookies) and a page can
   fetch a session id from a target for the attacker. Both serve the lessons only: the pages are the
   collector's own files, framed only by the presenter, and the victim bot opens only a page a lesson names, or (A04
-  `erik-opens-reset-mail`) the link in Erik's newest reset mail, followed only when its parsed origin is the portal's or
-  the collector's `127.0.0.1` origin and its path is not under `/loot/` (the userinfo before an `@` is never taken for
-  the host); anything else ends the run with "the link leaves the lab", and requests elsewhere are aborted.
+  `erik-opens-reset-mail`) the link in Erik's newest reset mail. The URL is parsed (the userinfo before an `@` is never
+  taken for the host) and allowed only on the portal's `127.0.0.1` origin, or on the collector's with a path under
+  `/oob/` (never its loot pages `/`, `/log.txt`, `/loot/…`, nor its redirecting `/phish/` and `/csrf/` pages); anything
+  else ends the run with "the link leaves the lab" before the click. While the link opens, every request goes through a
+  route that applies the same rule before sending it and fetches it without following redirects: a 3xx answer is
+  aborted, so a redirect's target is never requested, and the run fails. The final URL is checked again.
 - **The CORS attacker pages (A05 `cors-reflect-origin`).** Every attacker page gets the collector's `PAGE_CSP`
   (no `connect-src`). The two CORS pages, and only they, get `PAGE_CSP` plus `connect-src 'self' <portal origin>`
   (`page_csp` in `collector.py`): their script reads the portal's account API with Erik's cookie and beacons the

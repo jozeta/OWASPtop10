@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { IDENTITIES, LANDING, MAIL_IDENTITY, SIGN_IN_FIELDS, attackerPageUrl, landedOn, linkUrl, mailLoginUrl, modeBase, offPortal, onPortalLogin, onSignInPage, parseRun, resetMailLink, RunError, wifiBase } from "../../victim/src/actions.ts";
+import { IDENTITIES, LANDING, MAIL_IDENTITY, SIGN_IN_FIELDS, attackerPageUrl, landedOn, linkUrl, mailLoginUrl, modeBase, offPortal, onPortalLogin, onSignInPage, parseRun, resetLinkRoute, resetMailLink, RunError, wifiBase } from "../../victim/src/actions.ts";
 import { launchWifiBrowser } from "../../victim/src/browser.ts";
 import { VICTIM_ACTIONS, VictimCommandError, parseVictimCommand } from "../../packages/trace/src/victim.ts";
 
@@ -376,6 +376,14 @@ test("D2 + A04: the reset mail's link is followed only to the portal's or the co
     "http://127.0.0.1:8091/oob/%2e%2e/loot/oob/naive",
     "http://127.0.0.1:8082@127.0.0.1:8091/loot/oob/naive",
     "http://127.0.0.1:8091/LOOT/oob/naive",
+    // The collector's other pages: only /oob/ (its plain-200 out-of-band log) is allowed there.
+    "http://127.0.0.1:8091/",
+    "http://127.0.0.1:8091/log.txt",
+    "http://127.0.0.1:8091/phish/sso/naive",
+    "http://127.0.0.1:8091/phish/sso/naive?x=/v/reset-host-poisoning/naive/reset/choose?token=ab",
+    "http://127.0.0.1:8091/csrf/x/naive",
+    "http://127.0.0.1:8091/oob",
+    "http://127.0.0.1:8082@127.0.0.1:8091/log.txt",
     // A string prefix check would take these: the host is after the "@".
     "http://127.0.0.1:8082@10.68.0.20:8000/oob/naive/x",
     "http://127.0.0.1:8082@example.org/x",
@@ -394,6 +402,42 @@ test("D2 + A04: the reset mail's link is followed only to the portal's or the co
   ]) {
     assert.throws(() => resetMailLink(no, PORTS), (err: unknown) => err instanceof RunError && err.message === "the link leaves the lab", no);
   }
+});
+
+test("A04: while the reset link opens, a request outside the rule is never sent and a redirect is never followed", async () => {
+  /** A fake Playwright route for `url` whose fetch answers `status`; records what the handler did. */
+  const fake = (url: string, status = 200) => {
+    const did: string[] = [];
+    const route = {
+      request: () => ({ url: () => url }),
+      abort: async (code?: string) => void did.push(`abort ${code}`),
+      fetch: async (o: { maxRedirects: number }) => (did.push(`fetch maxRedirects=${o.maxRedirects}`), { status: () => status }),
+      fulfill: async (o: { response: { status(): number } }) => void did.push(`fulfill ${o.response.status()}`),
+    };
+    return { route, did };
+  };
+  const redirects: string[] = [];
+  const handle = resetLinkRoute(PORTS, (from) => redirects.push(from));
+  const ok = fake("http://127.0.0.1:8091/oob/naive/v/reset-host-poisoning/naive/reset/choose?token=ab");
+  await handle(ok.route);
+  assert.deepEqual(ok.did, ["fetch maxRedirects=0", "fulfill 200"]);
+  const portal = fake("http://127.0.0.1:8082/static/portal.css");
+  await handle(portal.route);
+  assert.deepEqual(portal.did, ["fetch maxRedirects=0", "fulfill 200"]);
+  // Not in the rule: aborted before anything is sent.
+  for (const url of ["http://127.0.0.1:8091/", "http://127.0.0.1:8091/log.txt", "http://127.0.0.1:8091/phish/sso/naive", "http://127.0.0.1:8091/csrf/x/naive", "http://127.0.0.1:8083/v/x/naive/sso/login"]) {
+    const r = fake(url);
+    await handle(r.route);
+    assert.deepEqual(r.did, ["abort blockedbyclient"], url);
+  }
+  assert.deepEqual(redirects, []);
+  // A redirect in the rule (the portal's 303 to its sign-in): fetched without following, then aborted and reported.
+  for (const status of [301, 302, 303, 307, 308]) {
+    const r = fake("http://127.0.0.1:8082/v/reset-host-poisoning/vulnerable/invoices", status);
+    await handle(r.route);
+    assert.deepEqual(r.did, ["fetch maxRedirects=0", "abort blockedbyclient"], String(status));
+  }
+  assert.equal(redirects.length, 5);
 });
 
 test("A05: erik-plays-attacker-game opens Erik's prize pages only, never the build views or another decoy", () => {

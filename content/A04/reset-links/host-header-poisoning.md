@@ -164,7 +164,7 @@ itself. The header changed nothing, and only Erik can open his link.
 `vulnerable.ts` builds the link's start from the request:
 
 ```ts
-export const linkOrigin: LinkOrigin = (req) => `http://${req.get("x-forwarded-host") ?? req.get("host")}`;
+export const linkOrigin: LinkOrigin = (req) => `http://${req.get("x-forwarded-host") ?? req.get("host") ?? new URL(PORTAL_ORIGIN).host}`;
 ```
 
 - `Host` and `X-Forwarded-Host` are request headers: the client writes them. A proxy in front of the app may set

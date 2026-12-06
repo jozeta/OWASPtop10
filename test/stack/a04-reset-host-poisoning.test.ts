@@ -201,6 +201,30 @@ test("Review Focus 4: an honest reset through the gateway mails the portal's own
   for (const s of stored) assert.match(s, /^[0-9a-f]{64}$/);
 });
 
+test("the bot never opens a collector page but /oob/, and never follows a redirect (D2, P9)", { timeout: 120_000 }, async () => {
+  // A link to the collector's redirecting fixation page: refused before the click.
+  let before = await inboxLinks("vulnerable");
+  assert.equal(await attacker([curl("vulnerable", `${COLLECTOR}/phish/sso/vulnerable?x=`)]), "200");
+  const [phish] = await newLinks("vulnerable", before);
+  assert.ok(phish!.startsWith(`http://${COLLECTOR}/phish/sso/vulnerable?x=/v/${ID}/vulnerable/reset/choose?token=`), phish);
+  const refused = await bot("vulnerable");
+  assert.equal(refused.ok, false, JSON.stringify(refused));
+  assert.equal(refused.log.at(-1), "failed: the link leaves the lab");
+  // A link the rule allows that answers with a redirect (the portal's signed-out invoices → its sign-in): not followed.
+  await resetA04Portal();
+  before = await inboxLinks("vulnerable");
+  assert.equal(await attacker([curl("vulnerable", "127.0.0.1:8082/v/reset-host-poisoning/vulnerable/invoices?x=")]), "200");
+  const [redirecting] = await newLinks("vulnerable", before);
+  const answer = await getPage(redirecting!);
+  assert.equal(answer.status, 303, "the portal redirects a signed-out visitor");
+  const trace = await traceCursor(ID, "portal", "vulnerable");
+  const run = await bot("vulnerable");
+  assert.equal(run.ok, false, JSON.stringify(run));
+  assert.equal(run.log.at(-1), "failed: the link redirects, and Erik's browser did not follow it");
+  // The bot's browser never loaded the redirect's target (the sign-in page).
+  await assert.rejects(trace.next((e) => String(e["detail"]).includes(`/v/${ID}/vulnerable/login`), 2000));
+});
+
 test("the bot answers ok: false with no reset mail for the mode (the mailboxes emptied first)", { timeout: 120_000 }, async () => {
   // Fjordpost Mail keeps mail in memory: a restart empties every mailbox, as the presenter's Reset does (P11).
   const r = await compose("restart", "mail");

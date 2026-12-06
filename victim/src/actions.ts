@@ -56,9 +56,11 @@ export const mailLoginUrl = (mailPort: number): string => `http://127.0.0.1:${ma
 const RESET_SUBJECT = "Reset your Nordvik password";
 
 /**
- * Whether the bot may follow `href` from a reset mail: parsed (so a user name before "@" is never taken for the host),
- * its origin exactly the portal's or the collector's loopback origin, and its path not under /loot/ (D2: no bot
- * action opens the attacker's loot pages). A string prefix check would pass `http://127.0.0.1:8082@elsewhere/`.
+ * Whether the bot may load `href` while it follows a reset mail's link: parsed (so a user name before "@" is never
+ * taken for the host), then either the portal's loopback origin (any path), or the collector's loopback origin with a
+ * path under /oob/ only: its out-of-band log, which answers a plain 200. Never the collector's loot pages (`/`,
+ * `/log.txt`, `/loot/…`, D2) or its redirecting /phish/ and /csrf/ pages. A string prefix check would pass
+ * `http://127.0.0.1:8082@elsewhere/`.
  */
 function labLink(href: string, ports: Ports): URL | null {
   let url: URL;
@@ -67,10 +69,36 @@ function labLink(href: string, ports: Ports): URL | null {
   } catch {
     return null;
   }
-  const origins = [`http://127.0.0.1:${ports.portal}`, `http://127.0.0.1:${ports.collector}`];
-  const path = url.pathname.toLowerCase();
-  if (!origins.includes(url.origin) || path === "/loot" || path.startsWith("/loot/")) return null;
-  return url;
+  if (url.origin === `http://127.0.0.1:${ports.portal}`) return url;
+  if (url.origin === `http://127.0.0.1:${ports.collector}` && url.pathname.startsWith("/oob/")) return url;
+  return null;
+}
+
+/** The minimal part of Playwright's Route that resetLinkRoute uses (so a unit test can pass a fake). */
+export interface LinkRoute<A extends { status(): number }> {
+  request(): { url(): string };
+  abort(code?: string): Promise<void>;
+  fetch(options: { maxRedirects: number }): Promise<A>;
+  fulfill(options: { response: A }): Promise<void>;
+}
+
+/**
+ * The route handler for every request while the reset mail's link opens. Playwright runs a route handler only for the
+ * first URL of a redirect chain, so the handler fetches each request itself without following redirects: a request
+ * outside labLink's rule is aborted unsent, and an answer that redirects (3xx) is aborted too and reported through
+ * `onRedirect`, so the bot never requests a redirect's target. Anything else is handed to the page as it came.
+ */
+export function resetLinkRoute<A extends { status(): number }>(ports: Ports, onRedirect: (from: string) => void): (route: LinkRoute<A>) => Promise<void> {
+  return async (route) => {
+    const url = route.request().url();
+    if (labLink(url, ports) === null) return route.abort("blockedbyclient");
+    const response = await route.fetch({ maxRedirects: 0 });
+    if (response.status() >= 300 && response.status() < 400) {
+      onRedirect(url);
+      return route.abort("blockedbyclient");
+    }
+    return route.fulfill({ response });
+  };
 }
 
 /** The reset mail's link as the bot will open it, or a RunError "the link leaves the lab" (A04 R11, P9). */
@@ -434,13 +462,16 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
     if ((await link.count()) === 0) throw new RunError("no reset mail for this mode");
     resetMailLink((await link.getAttribute("href")) ?? "", ports);
     log.push(`opened "${RESET_SUBJECT}"`);
-    // Nothing outside the lab's two origins loads while the link opens (a redirect elsewhere is refused, not followed).
-    await page.route((url) => labLink(url.href, ports) === null, (route) => route.abort("blockedbyclient"));
+    // Every request while the link opens goes through resetLinkRoute: one outside the rule is never sent, and a
+    // redirect is never followed (its target is never requested). The landing is checked again below.
+    let redirected = false;
+    await page.route("**/*", resetLinkRoute(ports, () => (redirected = true)));
     const followed = page.waitForEvent("load");
     followed.catch(() => {}); // awaited below
     await link.click();
-    // A refused navigation never loads: then the mail page is still there, and the check below says so.
+    // A refused navigation never loads: then the mail page is still there, and the checks below say so.
     await Promise.race([followed, page.waitForTimeout(LINK_LOAD_MS)]);
+    if (redirected) throw new RunError("the link redirects, and Erik's browser did not follow it");
     const landed = page.url();
     if (labLink(landed, ports) === null) throw new RunError("the link leaves the lab");
     log.push(`clicked the link → ${oneLine(landed)}`);

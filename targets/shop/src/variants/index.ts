@@ -72,6 +72,10 @@ import { chargeFor as priceFixed } from "./client-trusted-price/fixed.ts";
 import { chargeFor as priceNaive } from "./client-trusted-price/naive.ts";
 import { withCharge } from "./client-trusted-price/checkout.ts";
 import { chargeFor as priceVulnerable } from "./client-trusted-price/vulnerable.ts";
+import { checkQuantities as quantityFixed } from "./negative-quantity/fixed.ts";
+import { checkQuantities as quantityNaive } from "./negative-quantity/naive.ts";
+import { withQuantities } from "./negative-quantity/basket.ts";
+import { checkQuantities as quantityVulnerable } from "./negative-quantity/vulnerable.ts";
 import { fixed as sqliFixed } from "./sqli-auth-bypass/fixed.ts";
 import { naive as sqliNaive } from "./sqli-auth-bypass/naive.ts";
 import { vulnerable as sqliVulnerable } from "./sqli-auth-bypass/vulnerable.ts";
@@ -116,6 +120,8 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "script-without-sri": { vulnerable: withAssets(sriVulnerable), naive: withAssets(sriNaive), fixed: withAssets(sriFixed) },
   // A04: the checkout is the same in every mode; each mode file's chargeFor decides what the order is charged.
   "client-trusted-price": { vulnerable: withCharge(priceVulnerable), naive: withCharge(priceNaive), fixed: withCharge(priceFixed) },
+  // A04: the basket is the same in every mode; each mode file's checkQuantities decides which quantities may be ordered.
+  "negative-quantity": { vulnerable: withQuantities(quantityVulnerable), naive: withQuantities(quantityNaive), fixed: withQuantities(quantityFixed) },
 };
 
 /**

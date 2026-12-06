@@ -15,6 +15,10 @@ import { BASKET_CHANGED, checkoutPage, parsePriceForm } from "../../targets/shop
 import { chargeFor as vulnerableCharge } from "../../targets/shop/src/variants/client-trusted-price/vulnerable.ts";
 import { chargeFor as naiveCharge } from "../../targets/shop/src/variants/client-trusted-price/naive.ts";
 import { chargeFor as fixedCharge } from "../../targets/shop/src/variants/client-trusted-price/fixed.ts";
+import { ENTER_WHOLE, basketPage, linesOf, parseQuantities, totalOf } from "../../targets/shop/src/variants/negative-quantity/basket.ts";
+import { checkQuantities as vulnerableQuantities } from "../../targets/shop/src/variants/negative-quantity/vulnerable.ts";
+import { checkQuantities as naiveQuantities } from "../../targets/shop/src/variants/negative-quantity/naive.ts";
+import { checkQuantities as fixedQuantities } from "../../targets/shop/src/variants/negative-quantity/fixed.ts";
 
 const NAV = { base: "/v/client-trusted-price/vulnerable", user: "anna.berg" };
 
@@ -271,4 +275,73 @@ test("client-trusted-price: the checkout page posts item, qty, price and total a
   assert.match(page, /1\s290 SEK/);
   assert.doesNotMatch(page, /role="alert"/);
   assert.match(checkoutPage({ base: "/v/x/fixed", user: "anna.berg" }, BLANKET, BASKET_CHANGED), new RegExp(`<p class="alert" role="alert">${BASKET_CHANGED.replace(".", "\\.")}`));
+});
+
+// ---- negative-quantity (Task 4): the basket's quantity parsing, and what each mode lets through ---------------------
+
+const POT = { slug: "coffee-pot" as const, name: "Enamel coffee pot", price: 379 };
+
+test("negative-quantity: parseQuantities reads qty-blanket and qty-pot as whole numbers -999..999, else Enter a whole number", () => {
+  assert.deepEqual(parseQuantities({ "qty-blanket": "1", "qty-pot": "-4" }), { "wool-blanket": 1, "coffee-pot": -4 });
+  assert.deepEqual(parseQuantities({ "qty-blanket": "999", "qty-pot": "-999" }), { "wool-blanket": 999, "coffee-pot": -999 });
+  assert.deepEqual(parseQuantities({ "qty-blanket": "0", "qty-pot": "007" }), { "wool-blanket": 0, "coffee-pot": 7 });
+  for (const bad of ["abc", "1.5", "-1000", "1000", "", " 1", "+1", "1e2", "--1", "0x1"]) {
+    assert.equal(parseQuantities({ "qty-blanket": "1", "qty-pot": bad }), ENTER_WHOLE, bad);
+    assert.equal(parseQuantities({ "qty-blanket": bad, "qty-pot": "1" }), ENTER_WHOLE, bad);
+  }
+  assert.equal(parseQuantities({ "qty-blanket": "1" }), ENTER_WHOLE);
+  assert.equal(parseQuantities({ "qty-blanket": ["1"], "qty-pot": "1" }), ENTER_WHOLE);
+  assert.equal(parseQuantities(undefined), ENTER_WHOLE);
+  assert.equal(ENTER_WHOLE, "Enter a whole number.");
+});
+
+test("negative-quantity: linesOf drops 0 (and -0) and keeps the basket's order; totalOf sums qty × unit price", () => {
+  const both = linesOf({ "wool-blanket": 1, "coffee-pot": -4 }, [BLANKET, POT]);
+  assert.deepEqual(both, [
+    { slug: "wool-blanket", name: "Wool blanket, fjord blue", qty: 1, unitPrice: 1290 },
+    { slug: "coffee-pot", name: "Enamel coffee pot", qty: -4, unitPrice: 379 },
+  ]);
+  assert.equal(totalOf(both), -226);
+  assert.deepEqual(linesOf({ "wool-blanket": 2, "coffee-pot": 0 }, [BLANKET, POT]), [{ slug: "wool-blanket", name: "Wool blanket, fjord blue", qty: 2, unitPrice: 1290 }]);
+  assert.deepEqual(linesOf({ "wool-blanket": -0, "coffee-pot": 0 }, [BLANKET, POT]), []);
+});
+
+const basketLines = (blanket: number, pot: number) => linesOf({ "wool-blanket": blanket, "coffee-pot": pot }, [BLANKET, POT]);
+
+test("negative-quantity: Vulnerable places any quantities", () => {
+  assert.equal(vulnerableQuantities(basketLines(1, -4)), null);
+  assert.equal(vulnerableQuantities(basketLines(1, -3)), null);
+  assert.equal(vulnerableQuantities(basketLines(-999, 999)), null);
+});
+
+test("negative-quantity: Naive refuses only a total below 0, so -3 (153 SEK) still passes", () => {
+  assert.equal(naiveQuantities(basketLines(1, -4)), "The order total can't be negative.");
+  assert.equal(naiveQuantities(basketLines(1, -3)), null);
+  assert.equal(totalOf(basketLines(1, -3)), 153);
+  assert.equal(naiveQuantities(basketLines(2, 1)), null);
+});
+
+test("negative-quantity: Fixed allows only quantities 0 to 10", () => {
+  assert.equal(fixedQuantities(basketLines(1, -4)), "Quantities are 0 to 10.");
+  assert.equal(fixedQuantities(basketLines(1, -3)), "Quantities are 0 to 10.");
+  assert.equal(fixedQuantities(basketLines(11, 1)), "Quantities are 0 to 10.");
+  assert.equal(fixedQuantities(basketLines(2, 1)), null);
+  assert.equal(fixedQuantities(basketLines(10, 0)), null);
+});
+
+test("negative-quantity: the basket page has the two quantity fields, the total and Place order; a refusal keeps what was typed", () => {
+  const nav = { base: "/v/negative-quantity/vulnerable", user: "anna.berg" };
+  const page = basketPage(nav, [BLANKET, POT]);
+  assert.match(page, /<form method="post" action="basket" autocomplete="off"/);
+  for (const name of ["qty-blanket", "qty-pot"]) {
+    assert.match(page, new RegExp(`<input name="${name}" value="1" type="text" inputmode="numeric" class="qty-input" autocomplete="off"[^>]*data-1p-ignore`), name);
+  }
+  assert.match(page, /Wool blanket, fjord blue/);
+  assert.match(page, /Enamel coffee pot/);
+  assert.match(page, /Total <strong>1\s669 SEK<\/strong>/);
+  assert.match(page, /<button type="submit">Place order<\/button>/);
+  assert.doesNotMatch(page, /role="alert"/);
+  const refused = basketPage(nav, [BLANKET, POT], { message: "The order total can't be negative.", typed: { "qty-blanket": "1", "qty-pot": '-4"><x' } });
+  assert.match(refused, /<p class="alert" role="alert">The order total can(&#39;|&#x27;|')t be negative\.<\/p>/);
+  assert.match(refused, /name="qty-pot" value="-4&quot;&gt;&lt;x"/);
 });

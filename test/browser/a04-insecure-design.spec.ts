@@ -18,7 +18,20 @@ const ctpFences = async (mode: string, body: string) => [
 const CTP_SIGNED_IN = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: { selector: "main", text: /Checkout[\s\S]*Wool blanket, fjord blue[\s\S]*Place order/ } }; // secret-scan:allow
 const CTP_CHARGED_1 = { selector: "tbody", text: /Wool blanket, fjord blue × 1[\s\S]*Paid by card[\s\S]*(?<![\d\s])1 SEK/ };
 
+// negative-quantity: Anna signs in, lands on her basket (the blanket and the coffee pot, one of each), types −4 for the
+// pot and places the order; the order's page is the confirmation: Total −226 SEK, refunded to her card.
+const NQ_SIGNED_IN = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: { selector: "main", text: /Your basket[\s\S]*Wool blanket, fjord blue[\s\S]*Enamel coffee pot[\s\S]*Place order/ } }; // secret-scan:allow
+const NQ_REFUND = { selector: "main", text: /Enamel coffee pot\s*−4\s*379 SEK\s*−1\s516 SEK[\s\S]*Total −226 SEK[\s\S]*We refund 226 SEK to your card\./ };
+
 const CASES: Array<TerminalCase & { before?: () => Promise<void> }> = [
+  {
+    variant: "negative-quantity",
+    target: "shop",
+    mode: "vulnerable",
+    before: resetA04Shop,
+    steps: [NQ_SIGNED_IN, { fill: { "qty-pot": "-4" }, submit: "button[type=submit]", shows: NQ_REFUND }],
+    landing: NQ_REFUND,
+  },
   {
     variant: "client-trusted-price",
     target: "shop",

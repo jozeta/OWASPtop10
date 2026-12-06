@@ -28,3 +28,25 @@ export const CLIENT_TRUSTED_PRICE_OUT_OF_BOUNDS = [
   "item=wool-blanket&qty=1&price=1e3&total=1290",
   "item=wool-blanket&qty=1&price=1290&total=2000001",
 ] as const;
+
+/**
+ * negative-quantity: the basket's form bodies (the two quantity fields as the Victim types them). `plain` is the
+ * Vulnerable attack (−4 coffee pots, total −226 SEK); `underZero` is Naive's bypass (−3, total 153 SEK); `honest` is an
+ * order Fixed must still place.
+ */
+export const NEGATIVE_QUANTITY = {
+  plain: { "qty-blanket": "1", "qty-pot": "-4" },
+  underZero: { "qty-blanket": "1", "qty-pot": "-3" },
+  honest: { "qty-blanket": "2", "qty-pot": "1" },
+} as const;
+
+/** What each mode charges for each body, in whole SEK; a string: refused with 400 and that message, no order placed. */
+export const NEGATIVE_QUANTITY_CHARGES: Readonly<Record<Mode, { plain: number | string; underZero: number | string; honest: number }>> = {
+  vulnerable: { plain: -226, underZero: 153, honest: 2959 },
+  naive: { plain: "The order total can't be negative.", underZero: 153, honest: 2959 },
+  fixed: { plain: "Quantities are 0 to 10.", underZero: "Quantities are 0 to 10.", honest: 2959 },
+};
+
+/** Quantities the plumbing can't read: ENTER_WHOLE in every mode, no order placed. */
+export const NEGATIVE_QUANTITY_NOT_WHOLE = ["abc", "1.5", "-1000"] as const;
+export const ENTER_WHOLE = "Enter a whole number.";

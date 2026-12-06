@@ -134,6 +134,12 @@ const A05 = ["default-credentials", "error-handling", "debug-features", "exposed
 const A06 = ["server-libraries", "client-libraries", "appliance-firmware", "image-processing"];
 // A08's lesson directories (the plan's lesson table): one per lesson, filled by Tasks 4–9.
 const A08 = ["cookie-integrity", "webhooks", "third-party-scripts", "deserialization", "supply-chain", "update-integrity"];
+// A04's lesson directories (the plan's lesson table, R16): filled by Tasks 3–9.
+const A04 = ["price-integrity", "promotions", "workflow", "loyalty", "race-conditions", "reset-links"];
+
+test("the A04 lesson directories are the six the plan names", () => {
+  assert.deepEqual(A04, ["price-integrity", "promotions", "workflow", "loyalty", "race-conditions", "reset-links"]);
+});
 
 test("checkLessonQuotes: a bash fence is checked against the variant's .cgi files, the shebang included", () => {
   const dir = join(ROOT, "test/fixtures/lesson-quotes/cgi");
@@ -176,7 +182,7 @@ test("the A05 lesson directories are the eight the plan names", () => {
   assert.deepEqual(A05, ["default-credentials", "error-handling", "debug-features", "exposed-files", "xxe", "cloud-storage", "cors", "clickjacking"]);
 });
 
-for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d)), ...A02.map((d) => lessons("A02", d)), ...A05.map((d) => lessons("A05", d)), ...A06.map((d) => lessons("A06", d)), ...A08.map((d) => lessons("A08", d)), ...A07.map((d) => lessons("A07", d)), ...A10.map((d) => lessons("A10", d))].flat()) {
+for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d)), ...A02.map((d) => lessons("A02", d)), ...A05.map((d) => lessons("A05", d)), ...A06.map((d) => lessons("A06", d)), ...A08.map((d) => lessons("A08", d)), ...A04.map((d) => lessons("A04", d)), ...A07.map((d) => lessons("A07", d)), ...A10.map((d) => lessons("A10", d))].flat()) {
   test(`${file.split("/content/")[1]}: Why quotes vulnerable.* and Fix quotes fixed.*, line for line`, () => {
     const text = readFileSync(file, "utf8");
     const source = /^source:\s*(\S+)/m.exec(text)?.[1];

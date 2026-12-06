@@ -6,6 +6,7 @@ import { MODES } from "../../../packages/trace/src/types.ts";
 import { connectWithRetry } from "./db.ts";
 import { errorAnswer } from "./error-answer.ts";
 import { seedPasswordStore } from "./a02/password-store.ts";
+import { screeningHook } from "./a04/screening.ts";
 import { connectMongo } from "./mongo.ts";
 import { homePage } from "./views.ts";
 import { pepperDigest } from "./variants/md5-unsalted/fixed.ts";
@@ -82,6 +83,12 @@ app.post("/__test/a08/webhook-sign", (req, res, next) => {
     res.type("text").send(signPayment(t, req.body));
   });
 });
+
+// Test hook: `POST /__test/a04/screening-fails` makes Fjordpay's next fraud screening (A04 gift-card-race) decline, and
+// `DELETE` takes that back, answered to loopback only (screeningHook), so a test can prove a declined screening credits
+// the card back and releases Naive's lock.
+app.post("/__test/a04/screening-fails", screeningHook);
+app.delete("/__test/a04/screening-fails", screeningHook);
 
 app.get("/", async (_req: Request, res: Response) => {
   const [rows] = await db.query("SELECT name, price_sek, description FROM products ORDER BY id");

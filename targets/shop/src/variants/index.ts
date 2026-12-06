@@ -5,6 +5,7 @@ import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
 import type { PasswordSchemes } from "../a02/password-store.ts";
 import type { Member } from "../mongo.ts";
+import { a04Storefront } from "../a04/shop.ts";
 import { cdnStorefront } from "../a05/cdn.ts";
 import { fixed as switchFixed } from "./debug-switch-user/fixed.ts";
 import { naive as switchNaive } from "./debug-switch-user/naive.ts";
@@ -82,6 +83,9 @@ export interface ShopDeps {
 }
 export type ModeFactory = (deps: ShopDeps) => Router;
 
+/** A04's shared lesson storefront alone (sign-in, Orders, order pages), until a lesson task adds its own routes. */
+const a04Plain: ModeFactory = (deps) => a04Storefront(deps, { links: [], landing: "orders" }).router;
+
 export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "nosqli-login-bypass": { vulnerable: nosqlVulnerable, naive: nosqlNaive, fixed: nosqlFixed },
   "sqli-auth-bypass": { vulnerable: sqliVulnerable, naive: sqliNaive, fixed: sqliFixed },
@@ -110,6 +114,8 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "unsigned-webhook": { vulnerable: webhookVulnerable, naive: webhookNaive, fixed: webhookFixed },
   // A08: the checkout is the same in every mode; each mode file's CheckoutAssets decides which Fjordpay scripts it loads.
   "script-without-sri": { vulnerable: withAssets(sriVulnerable), naive: withAssets(sriNaive), fixed: withAssets(sriFixed) },
+  // A04: the plumbing's stack tests read Orders here; the client-trusted-price task replaces this with its checkout.
+  "client-trusted-price": { vulnerable: a04Plain, naive: a04Plain, fixed: a04Plain },
 };
 
 /**

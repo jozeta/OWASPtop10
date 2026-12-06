@@ -967,3 +967,89 @@ export async function buildFrom(service: string, mode: string): Promise<{ status
   const nl = r.stdout.indexOf("\n");
   return { status: Number(r.stdout.slice(0, nl)), body: r.stdout.slice(nl + 1) };
 }
+
+// --- A04 (harness, Task 2) ---
+
+/** Each A04 lesson's target, as the plan's lesson table and the lesson's front matter say. */
+export const A04_TARGETS: Readonly<Record<string, "shop" | "portal" | "intranet">> = {
+  "client-trusted-price": "shop",
+  "negative-quantity": "shop",
+  "coupon-stacking": "shop",
+  "checkout-step-skip": "shop",
+  "points-after-refund": "shop",
+  "gift-card-race": "shop",
+  "reset-host-poisoning": "portal",
+};
+
+/** An A04 lesson mode's base URL on its target's published port, **with** the trailing slash: `<origin>/v/<id>/<mode>/`. */
+export function a04Base(id: string, mode: string): string {
+  const target = A04_TARGETS[id];
+  if (target === undefined) throw new Error(`a04Base: ${id} is not an A04 lesson`);
+  return `${ORIGINS[target]}/v/${id}/${mode}/`;
+}
+
+/**
+ * The A04 shop seeds (R2, R9) as targets/shop/db/init.sql writes them: Anna's gift card at 500 SEK in each
+ * gift-card-race mode with its one history line ("+500 · loaded"), and the one coupon. resetA04Shop writes them back.
+ */
+export const A04_SHOP_SEED = {
+  giftcard: { code: "GC-2611-7305", customer: "anna.berg", balance: 500, scopes: MODES.map((m) => `gift-card-race/${m}`) },
+  history: { delta: 500, at: "2026-11-26 10:00:00" },
+  coupon: { id: 1, code: "WELCOME-300", amount: 300 },
+} as const;
+
+/** The shop's loopback-only screening hook: POST arms one declined screening, DELETE disarms it. */
+export async function a04Screening(method: "POST" | "DELETE"): Promise<void> {
+  const r = await compose("exec", "-T", "shop", "node", "-e", `fetch('http://127.0.0.1:3000/__test/a04/screening-fails',{method:'${method}'}).then(r=>r.text()).then(t=>process.exit(t==='ok'?0:1),()=>process.exit(1))`);
+  if (r.code !== 0) throw new Error(`the shop's A04 screening hook (${method}) failed: ${r.stdout}${r.stderr}`);
+}
+
+/**
+ * The A04 shop lessons' state: every order, order line, payment, applied coupon and store credit gone, the gift
+ * cards, their history and the coupon back to the seed, the points-after-refund Club grants deleted (A02's
+ * key-in-bundle grants stay), and no declined screening left armed.
+ */
+export async function resetA04Shop(): Promise<void> {
+  const { giftcard, history, coupon } = A04_SHOP_SEED;
+  const cards = giftcard.scopes.map((s) => `(${lit(s)}, ${lit(giftcard.code)}, ${lit(giftcard.customer)}, ${giftcard.balance})`).join(", ");
+  const lines = giftcard.scopes.map((s) => `(${lit(s)}, ${lit(giftcard.code)}, ${history.delta}, NULL, ${lit(history.at)})`).join(", ");
+  await shopSql(
+    [
+      "DELETE FROM nordvik_a04.a04_order_lines",
+      "DELETE FROM nordvik_a04.a04_orders",
+      "DELETE FROM nordvik_a04.a04_payments",
+      "DELETE FROM nordvik_a04.a04_basket_coupons",
+      "DELETE FROM nordvik_a04.a04_store_credit",
+      "DELETE FROM nordvik_a04.a04_coupons",
+      `INSERT INTO nordvik_a04.a04_coupons (id, code, amount) VALUES (${coupon.id}, ${lit(coupon.code)}, ${coupon.amount})`,
+      "DELETE FROM nordvik_a04.a04_giftcards",
+      `INSERT INTO nordvik_a04.a04_giftcards (scope, code, customer, balance) VALUES ${cards}`,
+      "DELETE FROM nordvik_a04.a04_giftcard_history",
+      `INSERT INTO nordvik_a04.a04_giftcard_history (scope, code, delta, order_id, at) VALUES ${lines}`,
+    ].join("; "),
+  );
+  const grants = await clubShell("db.points_grants.deleteMany({ scope: /^points-after-refund\\// }).acknowledged");
+  if (grants.code !== 0 || grants.stdout.trim() !== "true") throw new Error(`resetA04Shop: the Club grants were not deleted: ${grants.stdout}${grants.stderr}`);
+  await a04Screening("DELETE");
+}
+
+/** resetA07Portal (customers back, every reset link gone), then the collector's log (the poisoned links land there). */
+export async function resetA04Portal(): Promise<void> {
+  await resetA07Portal();
+  await clearCollector();
+}
+
+/**
+ * Signs Anna in to an A04 shop lesson mode from the attacker box, as the lesson's one `curl -c` fence does (R14), and
+ * keeps the session in `jar` (default `~/<mode>.jar`). Fails unless the sign-in answers 303.
+ */
+export async function shopJarSignIn(id: string, mode: string, jar = `~/${mode}.jar`): Promise<void> {
+  if (A04_TARGETS[id] !== "shop") throw new Error(`shopJarSignIn: ${id} is not an A04 shop lesson`);
+  if (!(MODES as readonly string[]).includes(mode)) throw new Error(`shopJarSignIn: ${mode} is not a mode`);
+  if (!/^~\/[\w.-]+\.jar$/.test(jar)) throw new Error(`shopJarSignIn: ${jar} is not a jar in the home directory`);
+  const r = await inAttacker(
+    [`curl -s -o /dev/null -w '%{http_code}' -c ${jar} -d 'customer=anna.berg&secret=midsommar-pole-7' http://10.68.0.11:3000/v/${id}/${mode}/login`], // secret-scan:allow
+    10_000,
+  );
+  if (r.code !== 0 || r.stdout.trim() !== "303") throw new Error(`shopJarSignIn(${id}, ${mode}) answered ${r.stdout.trim() || "nothing"}: ${r.stderr}`);
+}

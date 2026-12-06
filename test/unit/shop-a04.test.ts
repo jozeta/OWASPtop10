@@ -1,0 +1,197 @@
+// A04 on the shop: the shared lesson module (targets/shop/src/a04/). The catalogue's prices come from `products`; an
+// order and its lines are written in one transaction; the Orders and order pages write money as the shop does
+// (`sek()`, whose thousands separator is U+202F; a negative with U+2212) and escape every value; the fraud screening's test hook answers loopback only.
+// The routes, the schema and the reset are the stack tier's (test/stack/a04-plumbing.test.ts).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { Request, Response } from "express";
+import type { Pool } from "mysql2/promise";
+import { A04_ITEMS, itemOf } from "../../targets/shop/src/a04/catalogue.ts";
+import { money, orderPage, ordersPage, placeOrder } from "../../targets/shop/src/a04/orders.ts";
+import type { A04Order, NewOrder } from "../../targets/shop/src/a04/orders.ts";
+import { html } from "../../targets/shop/src/views.ts";
+import { SCREEN_MS, ScreeningDeclined, screenOrder, screeningHook } from "../../targets/shop/src/a04/screening.ts";
+
+const NAV = { base: "/v/client-trusted-price/vulnerable", user: "anna.berg" };
+
+test("the catalogue names the three products the lessons sell, as the shop's products table names them", () => {
+  assert.deepEqual(A04_ITEMS, { "wool-blanket": "Wool blanket, fjord blue", "coffee-pot": "Enamel coffee pot", mittens: "Knitted mittens, grey" });
+});
+
+test("itemOf: the price comes from products.price_sek, read by the product's name", async () => {
+  const asked: unknown[][] = [];
+  const db = {
+    execute: async (_sql: string, params: unknown[]) => {
+      asked.push(params);
+      return [params[0] === "Wool blanket, fjord blue" ? [{ price_sek: 1290 }] : [], []];
+    },
+  } as unknown as Pool;
+  assert.deepEqual(await itemOf(db, "wool-blanket"), { slug: "wool-blanket", name: "Wool blanket, fjord blue", price: 1290 });
+  assert.deepEqual(asked, [["Wool blanket, fjord blue"]]);
+  assert.equal(await itemOf(db, "coffee-pot"), undefined, "no products row");
+  assert.equal(await itemOf(db, "toString"), undefined, "not an item (no prototype keys)");
+  assert.equal(await itemOf(db, "jacket"), undefined, "not an item");
+  assert.equal(asked.length, 2, "an unknown slug asks nothing");
+});
+
+test("money: the shop's sek(), and a negative amount with a real minus sign", () => {
+  assert.equal(money(1290), "1\u202f290 SEK");
+  assert.equal(money(0), "0 SEK");
+  assert.equal(money(-226), "−226 SEK");
+  assert.equal(money(-1516), "\u22121\u202f516 SEK");
+});
+
+const ORDER: A04Order = {
+  id: 5007,
+  customer: "anna.berg",
+  charged: -226,
+  status: "placed",
+  payment: "card",
+  points: 0,
+  created: new Date("2026-12-06T10:00:00"),
+  lines: [
+    { slug: "wool-blanket", name: "Wool blanket, fjord blue", qty: 1, unitPrice: 1290 },
+    { slug: "coffee-pot", name: "<b>Enamel</b> coffee pot", qty: -4, unitPrice: 379 },
+  ],
+};
+
+test("orderPage: a negative total as −226 SEK with the refund it means, each line's sum, and every value escaped", () => {
+  const page = orderPage(NAV, ORDER);
+  assert.match(page, /Order #5007/);
+  assert.match(page, />Placed</);
+  assert.match(page, /Paid by card/);
+  assert.match(page, /−226 SEK/);
+  assert.match(page, /We refund 226 SEK to your card\./);
+  assert.match(page, /\u22121\u202f516 SEK/, "the coffee pot's line: −4 × 379");
+  assert.ok(page.includes("&lt;b&gt;Enamel&lt;/b&gt; coffee pot"), "the line's name is escaped");
+  assert.ok(!page.includes("<b>Enamel"), "no markup from a line's name");
+  assert.ok(!page.includes("-226"), "no hyphen-minus");
+  assert.match(page, /data-presenter-origin=/);
+  assert.match(page, /\/static\/frame\.js/);
+});
+
+test("orderPage: a positive total has no refund line; extra markup goes after the order", () => {
+  const page = orderPage(NAV, { ...ORDER, charged: 1290, lines: [ORDER.lines[0]!] }, undefined);
+  assert.match(page, /1\u202f290 SEK/);
+  assert.doesNotMatch(page, /We refund/);
+  const extra = html`<form method="post" action="refund"><button type="submit" name="card">Refund to my card</button></form>`;
+  const withExtra = orderPage(NAV, { ...ORDER, charged: 1290 }, extra);
+  assert.ok(withExtra.indexOf("Refund to my card") > withExtra.indexOf("Order #5007"));
+});
+
+test("orderPage: the statuses and payments in the customer's words", () => {
+  assert.match(orderPage(NAV, { ...ORDER, status: "pending", payment: "none" }), /Awaiting payment[\s\S]*Not paid/);
+  assert.match(orderPage(NAV, { ...ORDER, status: "refunded", payment: "giftcard" }), /Refunded[\s\S]*Paid with gift card/);
+});
+
+test("ordersPage: none says No orders yet.; each order links to its page with its lines, status, payment and total", () => {
+  assert.match(ordersPage(NAV, []), /No orders yet\./);
+  const page = ordersPage(NAV, [ORDER, { ...ORDER, id: 5008, charged: 1, status: "pending", payment: "none" }]);
+  assert.match(page, /href="\/v\/client-trusted-price\/vulnerable\/orders\/5007"/);
+  assert.match(page, /#5008/);
+  assert.match(page, /Wool blanket, fjord blue × 1/);
+  assert.ok(page.includes("&lt;b&gt;Enamel&lt;/b&gt; coffee pot × −4"));
+  assert.match(page, /−226 SEK/);
+  assert.match(page, />1 SEK</);
+  assert.match(page, /Awaiting payment/);
+  assert.doesNotMatch(page, /No orders yet/);
+});
+
+test("placeOrder: the order and its lines in one transaction, scoped; the insert id is the order's number", async () => {
+  const calls: string[] = [];
+  const params: unknown[][] = [];
+  const conn = {
+    beginTransaction: async () => void calls.push("begin"),
+    execute: async (sql: string, p: unknown[]) => {
+      calls.push(sql.split(" ").slice(0, 3).join(" "));
+      params.push(p);
+      return [{ insertId: 5011, affectedRows: 1 }, []];
+    },
+    commit: async () => void calls.push("commit"),
+    rollback: async () => void calls.push("rollback"),
+    release: () => void calls.push("release"),
+  };
+  const db = { getConnection: async () => conn } as unknown as Pool;
+  const id = await placeOrder(db, "client-trusted-price/vulnerable", {
+    customer: "anna.berg",
+    lines: [{ slug: "wool-blanket", name: "Wool blanket, fjord blue", qty: 1, unitPrice: 1 }],
+    charged: 1,
+    status: "placed",
+    payment: "card",
+  });
+  assert.equal(id, 5011);
+  assert.deepEqual(calls, ["begin", "INSERT INTO nordvik_a04.a04_orders", "INSERT INTO nordvik_a04.a04_order_lines", "commit", "release"]);
+  assert.deepEqual(params[0], ["client-trusted-price/vulnerable", "anna.berg", 1, "placed", "card", 0]);
+  assert.deepEqual(params[1], [5011, "wool-blanket", "Wool blanket, fjord blue", 1, 1]);
+});
+
+test("placeOrder: a failed line insert rolls the order back and releases the connection", async () => {
+  const calls: string[] = [];
+  let n = 0;
+  const conn = {
+    beginTransaction: async () => void calls.push("begin"),
+    execute: async () => {
+      if (n++ === 1) throw new Error("lines failed");
+      return [{ insertId: 5012 }, []];
+    },
+    commit: async () => void calls.push("commit"),
+    rollback: async () => void calls.push("rollback"),
+    release: () => void calls.push("release"),
+  };
+  const db = { getConnection: async () => conn } as unknown as Pool;
+  const order: NewOrder = { customer: "anna.berg", lines: [{ slug: "mittens", name: "Knitted mittens, grey", qty: 1, unitPrice: 449 }], charged: 449, status: "placed", payment: "giftcard" };
+  await assert.rejects(placeOrder(db, "gift-card-race/fixed", order), /lines failed/);
+  assert.deepEqual(calls, ["begin", "rollback", "release"]);
+});
+
+test("placeOrder: an order needs one to ten lines and a known status and payment", async () => {
+  const db = { getConnection: async () => assert.fail("no connection for a refused order") } as unknown as Pool;
+  const line = { slug: "mittens", name: "Knitted mittens, grey", qty: 1, unitPrice: 449 };
+  const base = { customer: "anna.berg", charged: 449, status: "placed", payment: "card" } as const;
+  await assert.rejects(placeOrder(db, "s/m", { ...base, lines: [] }), RangeError);
+  await assert.rejects(placeOrder(db, "s/m", { ...base, lines: Array(11).fill(line) }), RangeError);
+  await assert.rejects(placeOrder(db, "s/m", { ...base, lines: [line], status: "shipped" as never }), RangeError);
+  await assert.rejects(placeOrder(db, "s/m", { ...base, lines: [line], payment: "cash" as never }), RangeError);
+});
+
+/** A fake request from `address` and a response that records its answer. */
+function hookCall(address: string, method = "POST") {
+  const answer = { status: 200, body: "" };
+  const req = { method, socket: { remoteAddress: address } } as unknown as Request;
+  const res = {
+    status(n: number) {
+      answer.status = n;
+      return this;
+    },
+    type() {
+      return this;
+    },
+    send(b: string) {
+      answer.body = b;
+      return this;
+    },
+  } as unknown as Response;
+  screeningHook(req, res);
+  return answer;
+}
+
+test("the screening hook answers 404 off loopback and arms nothing", async () => {
+  for (const address of ["10.68.0.20", "10.67.0.2", "::ffff:10.68.0.10", ""]) {
+    assert.deepEqual(hookCall(address), { status: 404, body: "Not found" }, address);
+  }
+  const t = Date.now();
+  await screenOrder();
+  assert.ok(Date.now() - t >= SCREEN_MS - 5, "the screening takes SCREEN_MS");
+});
+
+test("the screening hook on loopback: the next screening is declined (after its wait), the one after passes; DELETE disarms", async () => {
+  assert.equal(SCREEN_MS, 600);
+  assert.deepEqual(hookCall("127.0.0.1"), { status: 200, body: "ok" });
+  const t = Date.now();
+  await assert.rejects(screenOrder(), ScreeningDeclined);
+  assert.ok(Date.now() - t >= SCREEN_MS - 5);
+  await screenOrder();
+  assert.deepEqual(hookCall("::1"), { status: 200, body: "ok" });
+  assert.deepEqual(hookCall("::ffff:127.0.0.1", "DELETE"), { status: 200, body: "ok" });
+  await screenOrder();
+});

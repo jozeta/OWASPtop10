@@ -180,3 +180,84 @@ CREATE TABLE IF NOT EXISTS nordvik_a08.a08_events (
   PRIMARY KEY (scope, id)
 );
 GRANT SELECT, INSERT, UPDATE, DELETE ON nordvik_a08.* TO 'shop'@'%';
+
+-- A04 Insecure Design (R2): the lessons' orders, coupons, payments, gift cards and store credit. Every row carries
+-- the mode's scope ('<variant>/<mode>'), so one mode's demo never shows in another. Its own schema, like A02's, A06's
+-- and A08's, so the A03 lessons' table listings (database() = nordvik) stay as they are. The products come from
+-- nordvik.products by name; the lessons add no rows there. The tests' reset (resetA04Shop, A04_SHOP_SEED) empties the
+-- tables and writes the seeds below back.
+CREATE DATABASE IF NOT EXISTS nordvik_a04;
+CREATE TABLE IF NOT EXISTS nordvik_a04.a04_orders (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  scope VARCHAR(64) NOT NULL,
+  customer VARCHAR(64) NOT NULL,
+  charged INT NOT NULL,
+  status VARCHAR(24) NOT NULL,
+  payment VARCHAR(24) NOT NULL,
+  points INT NOT NULL DEFAULT 0,
+  created DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY a04_orders_customer (scope, customer)
+) AUTO_INCREMENT = 5001;
+CREATE TABLE IF NOT EXISTS nordvik_a04.a04_order_lines (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  order_id INT NOT NULL,
+  slug VARCHAR(32) NOT NULL,
+  name VARCHAR(128) NOT NULL,
+  qty INT NOT NULL,
+  unit_price INT NOT NULL,
+  KEY a04_order_lines_order (order_id)
+);
+-- The default collation (utf8mb4_0900_ai_ci) compares codes without case: coupon-stacking's lookup relies on it.
+CREATE TABLE IF NOT EXISTS nordvik_a04.a04_coupons (
+  id INT PRIMARY KEY,
+  code VARCHAR(32) NOT NULL,
+  amount INT NOT NULL
+);
+INSERT INTO nordvik_a04.a04_coupons (id, code, amount) VALUES (1, 'WELCOME-300', 300);
+-- The key a coupon is applied under is the mode's decision (R6); VARBINARY compares it byte for byte.
+CREATE TABLE IF NOT EXISTS nordvik_a04.a04_basket_coupons (
+  scope VARCHAR(64) NOT NULL,
+  customer VARCHAR(64) NOT NULL,
+  coupon_id INT NOT NULL,
+  apply_key VARBINARY(64) NOT NULL,
+  PRIMARY KEY (scope, customer, apply_key)
+);
+CREATE TABLE IF NOT EXISTS nordvik_a04.a04_payments (
+  scope VARCHAR(64) NOT NULL,
+  order_id INT NOT NULL,
+  amount INT NOT NULL,
+  status VARCHAR(16) NOT NULL,
+  KEY a04_payments_order (scope, order_id)
+);
+CREATE TABLE IF NOT EXISTS nordvik_a04.a04_giftcards (
+  scope VARCHAR(64) NOT NULL,
+  code VARCHAR(32) NOT NULL,
+  customer VARCHAR(64) NOT NULL,
+  balance INT NOT NULL,
+  PRIMARY KEY (scope, code)
+);
+INSERT INTO nordvik_a04.a04_giftcards (scope, code, customer, balance) VALUES
+  ('gift-card-race/vulnerable', 'GC-2611-7305', 'anna.berg', 500),
+  ('gift-card-race/naive',      'GC-2611-7305', 'anna.berg', 500),
+  ('gift-card-race/fixed',      'GC-2611-7305', 'anna.berg', 500);
+-- A line with no order_id is a load (the seed's "+500 · loaded").
+CREATE TABLE IF NOT EXISTS nordvik_a04.a04_giftcard_history (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  scope VARCHAR(64) NOT NULL,
+  code VARCHAR(32) NOT NULL,
+  delta INT NOT NULL,
+  order_id INT NULL,
+  at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY a04_giftcard_history_card (scope, code)
+);
+INSERT INTO nordvik_a04.a04_giftcard_history (scope, code, delta, order_id, at) VALUES
+  ('gift-card-race/vulnerable', 'GC-2611-7305', 500, NULL, '2026-11-26 10:00:00'),
+  ('gift-card-race/naive',      'GC-2611-7305', 500, NULL, '2026-11-26 10:00:00'),
+  ('gift-card-race/fixed',      'GC-2611-7305', 500, NULL, '2026-11-26 10:00:00');
+CREATE TABLE IF NOT EXISTS nordvik_a04.a04_store_credit (
+  scope VARCHAR(64) NOT NULL,
+  customer VARCHAR(64) NOT NULL,
+  amount INT NOT NULL,
+  PRIMARY KEY (scope, customer)
+);
+GRANT SELECT, INSERT, UPDATE, DELETE ON nordvik_a04.* TO 'shop'@'%';

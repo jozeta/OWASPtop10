@@ -1,0 +1,65 @@
+// The A08 stand-ins as their neighbours see them. vendors (R10): Fjordpay's CDN at Host cdn.fjordpay.example on
+// 10.68.0.18:80 refuses a PUT without Fjordpay's deploy key, to any path but its six, or over 64 KiB; the public npm
+// registry's routes are absent until dependency-confusion (Task 8); its reset and its request count answer on loopback
+// only, its /healthz on its network address too (the presenter's probe).
+import { afterEach, before, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { VENDORS_RESET, closeTraceCursors, compose, inAttacker, requireServices, resetA08Shop } from "./helpers.ts";
+import { SCRIPT_WITHOUT_SRI } from "./a08-payloads.ts";
+
+before(() => requireServices(["vendors"]));
+beforeEach(resetA08Shop);
+afterEach(closeTraceCursors);
+
+/** `curl` from the attacker box: the status code, then the body. */
+async function curl(args: string): Promise<{ status: number; body: string }> {
+  const r = await inAttacker([`curl -s -o /tmp/vendors-body -w '%{http_code}' ${args}; echo; cat /tmp/vendors-body; rm -f /tmp/vendors-body`], 10_000);
+  assert.equal(r.code, 0, r.stderr);
+  const nl = r.stdout.indexOf("\n");
+  return { status: Number(r.stdout.slice(0, nl)), body: r.stdout.slice(nl + 1) };
+}
+const KEY = `-H 'Authorization: Bearer ${SCRIPT_WITHOUT_SRI.deployKey}'`;
+const CHECKOUT = SCRIPT_WITHOUT_SRI.cdn("vulnerable", "checkout.js");
+
+test("vendors: the CDN's six files answer by their name, and a GET of anything else is a 404", async () => {
+  for (const mode of ["vulnerable", "naive", "fixed"] as const) {
+    for (const file of ["checkout.js", "card-form.js"] as const) {
+      const r = await curl(SCRIPT_WITHOUT_SRI.cdn(mode, file));
+      assert.equal(r.status, 200, `${mode} ${file}`);
+      assert.match(r.body, /^\/\*! Fjordpay (Checkout|Card Form) 2\.4\.1 /);
+    }
+  }
+  for (const url of ["http://cdn.fjordpay.example/vulnerable/fjordpay/v2/", "http://cdn.fjordpay.example/fjordpay/v2/checkout.js", "http://10.68.0.18/vulnerable/fjordpay/v2/checkout.js"]) {
+    assert.equal((await curl(url)).status, 404, url);
+  }
+});
+
+test("vendors refuses a PUT without the key, with another one, to another path, over 64 KiB, or empty; nothing changes", async () => {
+  for (const auth of ["", "-H 'Authorization: Bearer DEMO-SOMEONE-ELSE'"]) {
+    const r = await curl(`-X PUT ${auth} --data-binary 'x' ${CHECKOUT}`);
+    assert.equal(r.status, 401, auth);
+  }
+  for (const url of ["http://cdn.fjordpay.example/vulnerable/fjordpay/v2/skim.js", "http://cdn.fjordpay.example/vulnerable/other/checkout.js", "http://10.68.0.18/vulnerable/fjordpay/v2/checkout.js"]) {
+    assert.equal((await curl(`-X PUT ${KEY} --data-binary 'x' ${url}`)).status, 404, url);
+  }
+  const big = await curl(`-X PUT ${KEY} --data-binary @<(head -c 65537 /dev/zero | tr '\\0' 'a') ${CHECKOUT}`);
+  assert.equal(big.status, 413);
+  assert.equal((await curl(`-X PUT ${KEY} --data-binary '' ${CHECKOUT}`)).status, 400);
+  assert.match((await curl(CHECKOUT)).body, /^\/\*! Fjordpay Checkout 2\.4\.1 /, "the file is still Fjordpay's");
+});
+
+test("vendors: the public npm registry's routes are absent until dependency-confusion", async () => {
+  for (const args of ["http://registry.npmjs.example/nordvik-pdf-utils", `-X PUT -H 'Authorization: Bearer DEMO-NPM-TOKEN-NOT-REAL' --data-binary '{}' http://registry.npmjs.example/nordvik-pdf-utils`]) {
+    assert.equal((await curl(args)).status, 404, args);
+  }
+});
+
+test("vendors: /__reset and /__count answer on its loopback listener only; /healthz on the network address too", async () => {
+  assert.equal((await curl("-X POST http://10.68.0.18/__reset")).status, 404);
+  assert.equal((await curl("-X POST -H 'Host: cdn.fjordpay.example' http://10.68.0.18/__reset")).status, 404);
+  assert.equal((await curl("http://10.68.0.18/__count")).status, 404);
+  const health = await curl("http://10.68.0.18/healthz");
+  assert.deepEqual([health.status, health.body], [200, "ok"]);
+  const r = await compose("exec", "-T", "vendors", "node", "-e", `fetch(${JSON.stringify(VENDORS_RESET)},{method:'POST'}).then(r=>r.text()).then(t=>console.log(t))`);
+  assert.equal(r.stdout.trim(), "ok");
+});

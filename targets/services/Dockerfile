@@ -1,5 +1,5 @@
 # Build context: the repository root (see docker-compose.yml). One image for the stand-in
-# services (A10: ops, metadata, partner; A05: storage); each compose service picks its entry file with `command`.
+# services (A10: ops, metadata, partner; A05: storage; A08: vendors); each compose service picks its entry file with `command`.
 FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -22,6 +22,8 @@ COPY --from=deps /app/node_modules node_modules
 COPY package.json ./
 COPY targets/services/package.json targets/services/
 COPY targets/services/src targets/services/src
+# A08 (R10): the files the vendor stand-in serves at start (Fjordpay 2.4.1 on its CDN).
+COPY targets/services/vendors targets/services/vendors
 USER node
 EXPOSE 80
 CMD ["node", "targets/services/src/metadata.ts"]

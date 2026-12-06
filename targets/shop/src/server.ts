@@ -34,9 +34,10 @@ app.use((_req, res, next) => {
   next();
 });
 app.use(express.urlencoded({ extended: false, limit: "16kb" }));
-// A06 jquery-xss: the three pinned jQuery builds, fetched and checked against targets/shop/vendor/SHA256SUMS in a
-// discarded build stage (targets/shop/Dockerfile) and copied to /app/vendor/jquery.
-app.use("/static/vendor", express.static(fileURLToPath(new URL("../../../vendor/jquery/", import.meta.url)), { fallthrough: false, index: false }));
+// Third-party files, checked against targets/shop/vendor/SHA256SUMS in a discarded build stage (targets/shop/Dockerfile)
+// and copied to /app/vendor/static: A06 jquery-xss's three pinned jQuery builds, and A08 script-without-sri's
+// Fjordpay 2.4.1 (fjordpay/2.4.1/), which that lesson's Fixed mode serves itself.
+app.use("/static/vendor", express.static(fileURLToPath(new URL("../../../vendor/static/", import.meta.url)), { fallthrough: false, index: false }));
 app.use("/static", express.static(fileURLToPath(new URL("./public", import.meta.url))));
 
 app.get("/healthz", (_req, res) => {

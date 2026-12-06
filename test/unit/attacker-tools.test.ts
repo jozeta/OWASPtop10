@@ -766,7 +766,8 @@ test("each skimmer template is Fjordpay's file plus one block of lines, the same
     const found = text.match(SKIMMER);
     assert.ok(found, `${name} has the skimmer block`);
     const vendor = text.replace(SKIMMER, "\n");
-    // What is left is the vendor's file (Task 6 pins the CDN's copies to it): no placeholder, no beacon, no lab address.
+    // What is left is the vendor's file, byte for byte the CDN's seed (F4): no placeholder, no beacon, no lab address.
+    assert.equal(vendor, readFileSync(new URL(`../../targets/services/vendors/fjordpay/v2/${name}`, import.meta.url), "utf8"), `${name} minus the skimmer is Fjordpay's file`);
     assert.doesNotMatch(vendor, /\{\{|sendBeacon|127\.0\.0\.1|oob|Lab payload/, name);
     assert.match(vendor, /^\/\*! Fjordpay (Checkout|Card Form) 2\.4\.1 /, name);
     assert.equal(text.match(/\{\{(\w+)\}\}/g)?.join(" "), "{{collector_port}}", `${name}: one placeholder, the collector's port`);

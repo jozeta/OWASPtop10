@@ -46,3 +46,26 @@ export const UNSIGNED_WEBHOOK_ANSWERS: Readonly<Record<Mode, { plain: readonly [
 /** The order's status on Anna's Orders page before and after a payment event is accepted. */
 export const UNSIGNED_WEBHOOK_AWAITING = "Awaiting payment";
 export const UNSIGNED_WEBHOOK_PAID = "Paid · Ready to ship";
+
+/**
+ * script-without-sri: Fjordpay's CDN (the vendor stand-in, R4) and the card Erik types. A swapped file is the attacker's
+ * `~/a08/<file>` (Fjordpay's file plus the skimmer's lines), uploaded with Fjordpay's deploy key; the skimmer beacons
+ * `/oob/<mode>/card/<digits>` to the collector.
+ */
+export const SCRIPT_WITHOUT_SRI = {
+  card: "4111 1111 1111 1111",
+  beacon: (mode: Mode) => `/oob/${mode}/card/4111111111111111`,
+  deployKey: "DEMO-FJORDPAY-CDN-KEY-NOT-REAL", // secret-scan:allow
+  cdn: (mode: Mode, file: "checkout.js" | "card-form.js") => `http://cdn.fjordpay.example/${mode}/fjordpay/v2/${file}`,
+} as const;
+
+/** The checkout's notice when a Fjordpay script is refused, and the confirmation after a payment. */
+export const SCRIPT_WITHOUT_SRI_UNAVAILABLE = "Card payments are unavailable right now.";
+export const SCRIPT_WITHOUT_SRI_CONFIRMED = /Order #\d+ is confirmed/;
+
+/** Whether the skimmer reaches the collector, by mode: after the plain swap of checkout.js, and after Naive's bypass. */
+export const SCRIPT_WITHOUT_SRI_SKIMS: Readonly<Record<Mode, { checkout: boolean; cardForm: boolean }>> = {
+  vulnerable: { checkout: true, cardForm: true },
+  naive: { checkout: false, cardForm: true },
+  fixed: { checkout: false, cardForm: false },
+};

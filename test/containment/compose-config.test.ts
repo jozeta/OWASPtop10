@@ -62,6 +62,7 @@ const ALLOWED_CAP_ADD: Record<string, string[]> = {
   fetcher: [],
   storage: [],
   converter: [],
+  vendors: [],
 };
 
 // Exact network membership per service.
@@ -86,6 +87,7 @@ const MEMBERSHIP: Record<string, string[]> = {
   fetcher: ["backend", "imds", "internet"],
   storage: ["nordvik"],
   converter: ["nordvik"],
+  vendors: ["nordvik"],
 };
 const FIXED_IPS: Record<string, Record<string, string>> = {
   gateway: { front: "10.67.0.2" },
@@ -104,6 +106,7 @@ const FIXED_IPS: Record<string, Record<string, string>> = {
   fetcher: { backend: "10.69.0.10", imds: "169.254.169.10", internet: "198.51.100.10" },
   storage: { nordvik: "10.68.0.16" },
   converter: { nordvik: "10.68.0.17" },
+  vendors: { nordvik: "10.68.0.18" },
 };
 // What each gateway port proxies to: the service, its network and its port there (S1).
 const UPSTREAMS: Record<string, [service: string, net: string, port: number]> = {
@@ -137,6 +140,7 @@ const NEW_LIMITS: Record<string, [mem: string, pids: number]> = {
   partner: ["96m", 32],
   storage: ["96m", 32],
   converter: ["192m", 32],
+  vendors: ["96m", 32],
 };
 /** "64m" as `compose config` prints a mem_limit: bytes, as a string. */
 const bytes = (size: string): string => String(Number(size.slice(0, -1)) * 1024 ** { k: 1, m: 2, g: 3 }[size.slice(-1) as "k" | "m" | "g"]);
@@ -147,7 +151,7 @@ const PROFILED: Record<string, string> = { converter: "a06", vendors: "a08", reg
 const PROFILE_ARGS = [...new Set(Object.values(PROFILED))].flatMap((p) => ["--profile", p]);
 // The A08 services not in docker-compose.yml yet: absent, they pass. The task that adds one (Tasks 6–9) removes its
 // name here, which makes every rule below strict for it; a name still listed once its service exists fails.
-const NOT_YET: ReadonlySet<string> = new Set(["vendors", "registry", "builder", "prefs", "agent"]);
+const NOT_YET: ReadonlySet<string> = new Set(["registry", "builder", "prefs", "agent"]);
 
 // Minimal environment so `compose config` never depends on the developer's shell.
 const env = { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "" };
@@ -686,6 +690,35 @@ test("storage is locked, resettable, user node, 96m/32, nordvik only at 10.68.0.
   const lists = [...config.matchAll(/resetWith:\s*\[([^\]]*)\]/g)].map((m) => m[1]!);
   assert.ok(lists.length >= 3, "the services' resetWith lists are found");
   for (const list of lists) assert.doesNotMatch(list, /"storage"/, `storage in resetWith [${list}]`);
+});
+
+// The A08 vendor stand-in (R10, R14): Fjordpay's CDN (and later the public npm registry) behind the a08 profile.
+test("vendors is locked, resettable, node, 96m/32, a 16m /tmp, nordvik only at 10.68.0.18 with its two names, no ports, LISTEN 10.68.0.18:80, and the shop reads it without depending on it", () => {
+  const s = svc("vendors") as Service & { tmpfs?: string[]; command?: string[]; build?: { dockerfile?: string }; profiles?: string[] };
+  assert.deepEqual(s.profiles, ["a08"]);
+  assert.equal(s.read_only, true, "read_only");
+  assert.ok(s.security_opt?.includes("no-new-privileges:true"), "no-new-privileges");
+  assert.deepEqual(caps(s.cap_drop), ["ALL"], "cap_drop");
+  assert.ok(!s.cap_add?.length, "adds no capabilities");
+  assert.equal(s.labels?.["nordvik.resettable"], "true", "resettable");
+  assert.equal(s.user, "node");
+  assert.equal(String(s.mem_limit), bytes("96m"), "mem_limit 96m");
+  assert.equal(s.pids_limit, 32, "pids_limit 32");
+  assert.ok(!s.ports?.length, "vendors publishes nothing");
+  assert.ok(!s.volumes?.length, "vendors mounts nothing");
+  assert.ok((s.tmpfs ?? []).includes("/tmp:mode=1777,size=16m"), `a bounded /tmp: ${s.tmpfs?.join(" ")}`);
+  assert.deepEqual(netNames(s), ["nordvik"], "nordvik only");
+  const entry = netEntry(s, "nordvik") as { ipv4_address?: string; aliases?: string[] } | null;
+  assert.equal(entry?.ipv4_address, "10.68.0.18");
+  assert.deepEqual([...(entry?.aliases ?? [])].sort(), ["cdn.fjordpay.example", "registry.npmjs.example"]);
+  assert.ok(s.build?.dockerfile?.endsWith("targets/services/Dockerfile") ?? false, `builds targets/services/Dockerfile: ${s.build?.dockerfile}`);
+  assert.deepEqual(s.command, ["node", "targets/services/src/vendors.ts"]);
+  assert.equal(s.environment?.["LISTEN"], "10.68.0.18:80");
+  assert.match((s.healthcheck?.test ?? []).join(" "), /http:\/\/127\.0\.0\.1:80\/healthz/, "a healthcheck on its loopback listener");
+  const shop = svc("shop") as Service & { depends_on?: Record<string, unknown> };
+  assert.equal(shop.environment?.["CDN_URL"], "http://10.68.0.18");
+  assert.equal(shop.depends_on?.["vendors"], undefined, "the shop does not wait for a profiled service");
+  assert.doesNotMatch(nginx, /10\.68\.0\.18/, "the gateway proxies nothing to vendors");
 });
 
 // The A06 image converter (R12, R15): behind the a06 profile, on nordvik only, answering the portal alone.

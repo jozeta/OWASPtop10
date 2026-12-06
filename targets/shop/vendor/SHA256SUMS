@@ -14,3 +14,10 @@
 # mirror: https://registry.npmjs.org/jquery/-/jquery-3.7.1.tgz (package/dist/jquery.min.js; tarball sha256 68a9f787516da47c680e09c187bcbac4536b6f85d90eb882844e12919e583f53)
 # sri: sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs
 fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a  jquery-3.7.1.min.js
+# A08 script-without-sri: Fjordpay 2.4.1, the payment provider's checkout and card form, as Fjordpay's CDN serves them
+# under fjordpay/v2/ (targets/services/vendors/fjordpay/v2/). The build copies them in and checks them here; Fixed
+# serves these copies from /static/vendor/fjordpay/2.4.1/ with the SRI values below, card-form.js first.
+# sri: sha384-h22PNdh1LGt6mFQ3q3zcUZLM7k/hEekXr8Lz8RL1ErYKyuHJGlMndwo7KgyPGgXp
+69469dc0f64d216793f2ec01b06e9657c8ea1720bd0a80f3320fdae81cf676da  fjordpay/2.4.1/checkout.js
+# sri: sha384-INFy/Jo9Lsa9412lQmcaah22PIzW+0aN4X+nXUy7fiTr8F7gCGFaEmJZADxu2EKY
+3b4f6cf7f9cb2c100fe99ffaab3f645614c105493c1430c21418ac819ce68081  fjordpay/2.4.1/card-form.js

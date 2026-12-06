@@ -11,8 +11,8 @@ const read = (rel: string) => readFileSync(fileURLToPath(new URL(`../../${rel}`,
 const sums = (rel: string) => [...read(rel).matchAll(/^([0-9a-f]{64}) {2}(\S+)$/gm)].map((m) => ({ sha: m[1]!, file: m[2]! }));
 const LODASH = "targets/portal/src/variants/lodash-pollution";
 
-test("the shop's SHA256SUMS holds exactly jQuery 1.8.3, 3.4.1 and 3.7.1", () => {
-  assert.deepEqual(sums("targets/shop/vendor/SHA256SUMS").map((s) => s.file), ["jquery-1.8.3.min.js", "jquery-3.4.1.min.js", "jquery-3.7.1.min.js"]);
+test("the shop's SHA256SUMS holds exactly jQuery 1.8.3, 3.4.1 and 3.7.1, and (A08) Fjordpay 2.4.1's two files", () => {
+  assert.deepEqual(sums("targets/shop/vendor/SHA256SUMS").map((s) => s.file), ["jquery-1.8.3.min.js", "jquery-3.4.1.min.js", "jquery-3.7.1.min.js", "fjordpay/2.4.1/checkout.js", "fjordpay/2.4.1/card-form.js"]);
 });
 
 test("each lodash mode's manifest and lock pin one exact version: 4.17.4, 4.17.10, 4.17.21", () => {

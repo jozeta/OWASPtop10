@@ -1,11 +1,14 @@
 # Build context: the repository root (see docker-compose.yml).
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS jquery
-# A06 jquery-xss: the three jQuery builds the product page serves, fetched in this discarded stage and checked
-# against the pinned SHA256SUMS (R3). The 1.x mirror serves the same file; the 3.x mirror is the npm tarball, whose
-# package/dist/jquery.min.js is the same file. Only the checked files reach the final image; curl stays here.
+FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS vendor
+# The third-party files the shop serves from /static/vendor/, checked against the pinned SHA256SUMS in this discarded
+# stage. A06 jquery-xss: the three jQuery builds the product page serves, fetched here (R3). The 1.x mirror serves the
+# same file; the 3.x mirror is the npm tarball, whose package/dist/jquery.min.js is the same file. A08
+# script-without-sri: Fjordpay 2.4.1's checkout and card form, copied from the files Fjordpay's CDN stand-in serves
+# (R4). Only the checked files reach the final image; curl stays here.
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /out
 COPY targets/shop/vendor/SHA256SUMS /tmp/SHA256SUMS
+COPY targets/services/vendors/fjordpay/v2/checkout.js targets/services/vendors/fjordpay/v2/card-form.js fjordpay/2.4.1/
 RUN set -eu; \
     get() { curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o "$1" "$2"; }; \
     get jquery-1.8.3.min.js https://code.jquery.com/jquery-1.8.3.min.js \
@@ -16,7 +19,7 @@ RUN set -eu; \
              && tar -xzOf /tmp/jquery.tgz package/dist/jquery.min.js > "jquery-$v.min.js"; }; \
     done; \
     sha256sum -c --strict /tmp/SHA256SUMS; \
-    chmod 0444 jquery-*.min.js
+    chmod 0444 jquery-*.min.js fjordpay/2.4.1/*.js
 
 FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS deps
 WORKDIR /app
@@ -40,7 +43,7 @@ COPY --from=deps /app/node_modules node_modules
 COPY package.json ./
 COPY packages/trace packages/trace
 COPY targets/shop targets/shop
-COPY --from=jquery /out /app/vendor/jquery
+COPY --from=vendor /out /app/vendor/static
 USER node
 EXPOSE 3000
 CMD ["node", "targets/shop/src/server.ts"]

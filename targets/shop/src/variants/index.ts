@@ -64,6 +64,10 @@ import { vulnerable as profileVulnerable } from "./unsigned-cookie/vulnerable.ts
 import { fixed as webhookFixed } from "./unsigned-webhook/fixed.ts";
 import { naive as webhookNaive } from "./unsigned-webhook/naive.ts";
 import { vulnerable as webhookVulnerable } from "./unsigned-webhook/vulnerable.ts";
+import { assets as sriFixed } from "./script-without-sri/fixed.ts";
+import { assets as sriNaive } from "./script-without-sri/naive.ts";
+import { withAssets } from "./script-without-sri/checkout.ts";
+import { assets as sriVulnerable } from "./script-without-sri/vulnerable.ts";
 import { fixed as sqliFixed } from "./sqli-auth-bypass/fixed.ts";
 import { naive as sqliNaive } from "./sqli-auth-bypass/naive.ts";
 import { vulnerable as sqliVulnerable } from "./sqli-auth-bypass/vulnerable.ts";
@@ -104,6 +108,8 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "unsigned-cookie": { vulnerable: profileVulnerable, naive: profileNaive, fixed: profileFixed },
   // A08: Fjordpay's payment webhook marks Orders paid; each mode file's acceptWebhook decides which events to believe.
   "unsigned-webhook": { vulnerable: webhookVulnerable, naive: webhookNaive, fixed: webhookFixed },
+  // A08: the checkout is the same in every mode; each mode file's CheckoutAssets decides which Fjordpay scripts it loads.
+  "script-without-sri": { vulnerable: withAssets(sriVulnerable), naive: withAssets(sriNaive), fixed: withAssets(sriFixed) },
 };
 
 /**

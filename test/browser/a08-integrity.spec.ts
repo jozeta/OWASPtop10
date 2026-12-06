@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { ORIGINS, demoFence, inAttacker, resetA08Shop } from "../stack/helpers.ts";
-import { UNSIGNED_COOKIE_AGAIN, UNSIGNED_COOKIE_OFFICE, UNSIGNED_WEBHOOK_PAID } from "../stack/a08-payloads.ts";
+import { ORIGINS, demoFence, inAttacker, requireServices, resetA08Shop } from "../stack/helpers.ts";
+import { SCRIPT_WITHOUT_SRI, SCRIPT_WITHOUT_SRI_CONFIRMED, SCRIPT_WITHOUT_SRI_UNAVAILABLE, UNSIGNED_COOKIE_AGAIN, UNSIGNED_COOKIE_OFFICE, UNSIGNED_WEBHOOK_PAID } from "../stack/a08-payloads.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { TerminalCase } from "./victim-cases.ts";
 
@@ -48,7 +48,45 @@ const uwCase = async (mode: "vulnerable" | "naive", spoof: boolean): Promise<Ter
   landing: UW_PAID,
 });
 
+// script-without-sri: the lesson's own PUTs swap Fjordpay's files on its CDN first; then Erik pays at the checkout in the
+// Victim pane, and the collector's Callbacks page (attacker-web fences: 0 Vulnerable, 1 Naive, 2 Fixed) shows his card,
+// or nothing. Naive's plain swap is refused by SRI: the checkout says card payments are unavailable.
+const SWS = "A08/third-party-scripts/script-without-sri.md";
+const swsPut = async (mode: string, file: string, orig = false) => demoFence(SWS, "attacker-terminal", new RegExp(`--data-binary @\\$HOME/a08/${orig ? "checkout\\.orig\\.js" : file.replace(".", "\\.")} http://cdn\\.fjordpay\\.example/${mode}/fjordpay/v2/${file.replace(".", "\\.")}$`));
+const SWS_UPLOADED = /"uploaded":/;
+const SWS_CONFIRMED = { selector: "main", text: SCRIPT_WITHOUT_SRI_CONFIRMED };
+const SWS_PAY = { fill: { cardnumber: SCRIPT_WITHOUT_SRI.card }, submit: "button[type=submit]", shows: SWS_CONFIRMED };
+const swsCallbacks = (fence: number, mode: string) => ({ openAttacker: fence, shows: { selector: "tbody", text: new RegExp(SCRIPT_WITHOUT_SRI.beacon(mode as "vulnerable").replace(/\//g, "\\/")) } });
+const swsBefore = async () => {
+  await requireServices(["vendors"]);
+  await resetA08Shop();
+};
+const swsCase = async (mode: "vulnerable" | "naive" | "fixed", name: string, run: string[], skims: boolean, fence: number): Promise<TerminalCase & { before?: () => Promise<void> }> => ({
+  variant: "script-without-sri",
+  target: "shop",
+  mode,
+  name,
+  before: swsBefore,
+  attacker: { run, prints: SWS_UPLOADED },
+  steps: skims ? [SWS_PAY, swsCallbacks(fence, mode)] : [SWS_PAY],
+  landing: skims ? swsCallbacks(fence, mode).shows : SWS_CONFIRMED,
+  collector: skims ? { matches: [new RegExp(`POST ${SCRIPT_WITHOUT_SRI.beacon(mode)} `)] } : { none: new RegExp(`/oob/${mode}/card/`) },
+});
+
 const CASES: (TerminalCase & { before?: () => Promise<void> })[] = [
+  await swsCase("vulnerable", "checkout.js swapped", [await swsPut("vulnerable", "checkout.js")], true, 0),
+  {
+    variant: "script-without-sri",
+    target: "shop",
+    mode: "naive",
+    name: "checkout.js swapped, refused by SRI",
+    before: swsBefore,
+    attacker: { run: [await swsPut("naive", "checkout.js")], prints: SWS_UPLOADED },
+    steps: [],
+    landing: { selector: "main", text: new RegExp(SCRIPT_WITHOUT_SRI_UNAVAILABLE.replace(".", "\\.")) },
+  },
+  await swsCase("naive", "card-form.js swapped", [await swsPut("naive", "checkout.js"), await swsPut("naive", "checkout.js", true), await swsPut("naive", "card-form.js")], true, 1),
+  await swsCase("fixed", "both swapped", [await swsPut("fixed", "checkout.js"), await swsPut("fixed", "card-form.js")], false, 2),
   await uwCase("vulnerable", false),
   await uwCase("naive", true),
   { variant: "unsigned-cookie", target: "shop", mode: "vulnerable", before: resetA08Shop, attacker: await ucStash("vulnerable", false), steps: [ucLand("vulnerable", 0, false)], landing: UC_OFFICE },

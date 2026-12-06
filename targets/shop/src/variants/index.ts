@@ -5,7 +5,6 @@ import type { Tracer } from "../../../../packages/trace/src/client.ts";
 import type { Mode } from "../../../../packages/trace/src/types.ts";
 import type { PasswordSchemes } from "../a02/password-store.ts";
 import type { Member } from "../mongo.ts";
-import { a04Storefront } from "../a04/shop.ts";
 import { cdnStorefront } from "../a05/cdn.ts";
 import { fixed as switchFixed } from "./debug-switch-user/fixed.ts";
 import { naive as switchNaive } from "./debug-switch-user/naive.ts";
@@ -69,6 +68,10 @@ import { assets as sriFixed } from "./script-without-sri/fixed.ts";
 import { assets as sriNaive } from "./script-without-sri/naive.ts";
 import { withAssets } from "./script-without-sri/checkout.ts";
 import { assets as sriVulnerable } from "./script-without-sri/vulnerable.ts";
+import { chargeFor as priceFixed } from "./client-trusted-price/fixed.ts";
+import { chargeFor as priceNaive } from "./client-trusted-price/naive.ts";
+import { withCharge } from "./client-trusted-price/checkout.ts";
+import { chargeFor as priceVulnerable } from "./client-trusted-price/vulnerable.ts";
 import { fixed as sqliFixed } from "./sqli-auth-bypass/fixed.ts";
 import { naive as sqliNaive } from "./sqli-auth-bypass/naive.ts";
 import { vulnerable as sqliVulnerable } from "./sqli-auth-bypass/vulnerable.ts";
@@ -82,9 +85,6 @@ export interface ShopDeps {
   mode: Mode;
 }
 export type ModeFactory = (deps: ShopDeps) => Router;
-
-/** A04's shared lesson storefront alone (sign-in, Orders, order pages), until a lesson task adds its own routes. */
-const a04Plain: ModeFactory = (deps) => a04Storefront(deps, { links: [], landing: "orders" }).router;
 
 export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "nosqli-login-bypass": { vulnerable: nosqlVulnerable, naive: nosqlNaive, fixed: nosqlFixed },
@@ -114,8 +114,8 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "unsigned-webhook": { vulnerable: webhookVulnerable, naive: webhookNaive, fixed: webhookFixed },
   // A08: the checkout is the same in every mode; each mode file's CheckoutAssets decides which Fjordpay scripts it loads.
   "script-without-sri": { vulnerable: withAssets(sriVulnerable), naive: withAssets(sriNaive), fixed: withAssets(sriFixed) },
-  // A04: the plumbing's stack tests read Orders here; the client-trusted-price task replaces this with its checkout.
-  "client-trusted-price": { vulnerable: a04Plain, naive: a04Plain, fixed: a04Plain },
+  // A04: the checkout is the same in every mode; each mode file's chargeFor decides what the order is charged.
+  "client-trusted-price": { vulnerable: withCharge(priceVulnerable), naive: withCharge(priceNaive), fixed: withCharge(priceFixed) },
 };
 
 /**

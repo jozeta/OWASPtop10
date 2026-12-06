@@ -1,8 +1,8 @@
 // A04's plumbing on the running stack (Task 2): the `nordvik_a04` schema with R2's tables, seeds and grant; the
 // shared lesson storefront's Orders and order pages, scoped per mode and per customer (another customer's order, or
 // another mode's, is the shop's 404); resetA04Shop putting the seeds back; the screening hook answering loopback only;
-// and shopJarSignIn's session in the attacker box. The storefront is read at client-trusted-price until its lesson
-// task adds the checkout. Order numbers come from one AUTO_INCREMENT, so no test expects a fixed one (P14).
+// and shopJarSignIn's session in the attacker box. The storefront is read at client-trusted-price, whose sign-in
+// lands on its checkout. Order numbers come from one AUTO_INCREMENT, so no test expects a fixed one (P14).
 import { afterEach, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { A04_SHOP_SEED, ORIGINS, a04Base, a04Screening, clubShell, getPage, inAttacker, postForm, resetA04Shop, restoreShopUsers, shopJarSignIn, shopSql } from "./helpers.ts";
@@ -20,7 +20,7 @@ afterEach(async () => {
 async function signIn(mode: Mode): Promise<string> {
   const r = await postForm(`${a04Base(ID, mode)}login`, ANNA);
   assert.equal(r.status, 303, `${mode}: sign-in`);
-  assert.equal(r.location, "orders", "the storefront's landing");
+  assert.equal(r.location, "checkout", "the lesson's landing: its checkout");
   return r.setCookies.map((c) => c.split(";")[0]!).join("; ");
 }
 

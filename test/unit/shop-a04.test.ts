@@ -11,6 +11,10 @@ import { MAX_ROWS_PER_SCOPE, ScopeFull, money, orderPage, ordersPage, placeOrder
 import type { A04Order, NewOrder } from "../../targets/shop/src/a04/orders.ts";
 import { html } from "../../targets/shop/src/views.ts";
 import { SCREEN_MS, ScreeningDeclined, screenOrder, screeningHook } from "../../targets/shop/src/a04/screening.ts";
+import { BASKET_CHANGED, checkoutPage, parsePriceForm } from "../../targets/shop/src/variants/client-trusted-price/checkout.ts";
+import { chargeFor as vulnerableCharge } from "../../targets/shop/src/variants/client-trusted-price/vulnerable.ts";
+import { chargeFor as naiveCharge } from "../../targets/shop/src/variants/client-trusted-price/naive.ts";
+import { chargeFor as fixedCharge } from "../../targets/shop/src/variants/client-trusted-price/fixed.ts";
 
 const NAV = { base: "/v/client-trusted-price/vulnerable", user: "anna.berg" };
 
@@ -206,4 +210,65 @@ test("the screening hook on loopback: the next screening is declined (after its 
   assert.deepEqual(hookCall("::1"), { status: 200, body: "ok" });
   assert.deepEqual(hookCall("::ffff:127.0.0.1", "DELETE"), { status: 200, body: "ok" });
   await screenOrder();
+});
+
+// ---- client-trusted-price (Task 3): the plumbing's form parsing, and what each mode charges -------------------------
+
+const BLANKET = { slug: "wool-blanket" as const, name: "Wool blanket, fjord blue", price: 1290 };
+
+test("client-trusted-price: parsePriceForm reads item, qty 1..10 and price/total as whole numbers 0..1 000 000", () => {
+  assert.deepEqual(parsePriceForm({ item: "wool-blanket", qty: "1", price: "1", total: "1290" }), { item: "wool-blanket", form: { qty: 1, price: 1, total: 1290 } });
+  assert.deepEqual(parsePriceForm({ item: "wool-blanket", qty: "10" }), { item: "wool-blanket", form: { qty: 10 } });
+  assert.deepEqual(parsePriceForm({ item: "wool-blanket", qty: "2", price: "0", total: "1000000" }), { item: "wool-blanket", form: { qty: 2, price: 0, total: 1_000_000 } });
+  for (const bad of [
+    { item: "wool-blanket", qty: "11", price: "1290" },
+    { item: "wool-blanket", qty: "0", price: "1290" },
+    { item: "wool-blanket", qty: "-1", price: "1290" },
+    { item: "wool-blanket", qty: "1.5", price: "1290" },
+    { item: "wool-blanket", price: "1290" },
+    { item: "wool-blanket", qty: "1", price: "-1" },
+    { item: "wool-blanket", qty: "1", price: "1e3" },
+    { item: "wool-blanket", qty: "1", price: "" },
+    { item: "wool-blanket", qty: "1", price: " 1" },
+    { item: "wool-blanket", qty: "1", total: "2000001" },
+    { item: "wool-blanket", qty: "1", total: "1000001" },
+    { item: "toString", qty: "1", price: "1" },
+    { qty: "1", price: "1" },
+    { item: ["wool-blanket"], qty: "1", price: "1" },
+    { item: "wool-blanket", qty: ["1"], price: "1" },
+  ]) {
+    assert.equal(parsePriceForm(bad), undefined, JSON.stringify(bad));
+  }
+  assert.equal(parsePriceForm(undefined), undefined);
+});
+
+test("client-trusted-price: Vulnerable charges the posted price, and no price is a changed basket", () => {
+  assert.deepEqual(vulnerableCharge({ qty: 1, price: 1 }, BLANKET), { unitPrice: 1, charged: 1 });
+  assert.deepEqual(vulnerableCharge({ qty: 2, price: 1290, total: 1 }, BLANKET), { unitPrice: 1290, charged: 2580 });
+  assert.deepEqual(vulnerableCharge({ qty: 1 }, BLANKET), { error: BASKET_CHANGED });
+});
+
+test("client-trusted-price: Naive prices the line from the catalogue but charges the posted total; no total is a changed basket", () => {
+  assert.deepEqual(naiveCharge({ qty: 1, price: 1 }, BLANKET), { error: BASKET_CHANGED });
+  assert.deepEqual(naiveCharge({ qty: 1, price: 1290, total: 1 }, BLANKET), { unitPrice: 1290, charged: 1 });
+  assert.deepEqual(naiveCharge({ qty: 1, price: 1, total: 1290 }, BLANKET), { unitPrice: 1290, charged: 1290 });
+});
+
+test("client-trusted-price: Fixed prices and charges from the catalogue and ignores the posted price and total", () => {
+  assert.deepEqual(fixedCharge({ qty: 1, price: 1 }, BLANKET), { unitPrice: 1290, charged: 1290 });
+  assert.deepEqual(fixedCharge({ qty: 1, price: 1290, total: 1 }, BLANKET), { unitPrice: 1290, charged: 1290 });
+  assert.deepEqual(fixedCharge({ qty: 3 }, BLANKET), { unitPrice: 1290, charged: 3870 });
+});
+
+test("client-trusted-price: the checkout page posts item, qty, price and total as hidden fields, and says 1 290 SEK", () => {
+  const page = checkoutPage({ base: "/v/client-trusted-price/fixed", user: "anna.berg" }, BLANKET);
+  for (const [name, value] of [["item", "wool-blanket"], ["qty", "1"], ["price", "1290"], ["total", "1290"]]) {
+    assert.match(page, new RegExp(`<input type="hidden" name="${name}" value="${value}">`), name);
+  }
+  assert.match(page, /<form method="post" action="checkout" autocomplete="off"/);
+  assert.match(page, /<button type="submit">Place order<\/button>/);
+  assert.match(page, /Wool blanket, fjord blue/);
+  assert.match(page, /1\s290 SEK/);
+  assert.doesNotMatch(page, /role="alert"/);
+  assert.match(checkoutPage({ base: "/v/x/fixed", user: "anna.berg" }, BLANKET, BASKET_CHANGED), new RegExp(`<p class="alert" role="alert">${BASKET_CHANGED.replace(".", "\\.")}`));
 });

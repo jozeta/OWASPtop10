@@ -225,8 +225,10 @@ return `coupon:${coupon.id}`;
   coupon's id is what "already applied" means. However the code was typed, the key is the same.
 - **Let the database enforce the rule.** The basket's primary key refuses the second `coupon:1` even when two
   requests arrive together; a check-then-insert in code ("is it in the basket yet?") would have a race of its own.
-- **Write the business rule down**: once per order, once per customer, or a limited number of redemptions in total.
-  Each is a key or a counter the server enforces, not a sentence in the newsletter.
+- **Write the business rule down.** This shop's rule is once per order: the key holds a coupon once in a basket, and
+  placing the order clears the basket. "Once per customer" or "500 redemptions in total" would each be a key or a
+  counter of their own (the customer and the coupon, or a stock to take from), enforced on the server, not a sentence
+  in the newsletter.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

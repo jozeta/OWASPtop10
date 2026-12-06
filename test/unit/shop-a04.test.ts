@@ -19,7 +19,7 @@ import { ENTER_WHOLE, basketPage, linesOf, parseQuantities, totalOf } from "../.
 import { checkQuantities as vulnerableQuantities } from "../../targets/shop/src/variants/negative-quantity/vulnerable.ts";
 import { checkQuantities as naiveQuantities } from "../../targets/shop/src/variants/negative-quantity/naive.ts";
 import { checkQuantities as fixedQuantities } from "../../targets/shop/src/variants/negative-quantity/fixed.ts";
-import { ALREADY_APPLIED, COUPONS_FULL, TOO_MANY_COUPONS, UNKNOWN_CODE, applyCoupon, claimCoupons, basketPage as couponBasketPage, totalAfter } from "../../targets/shop/src/variants/coupon-stacking/basket.ts";
+import { ALREADY_APPLIED, COUPONS_FULL, TOO_MANY_COUPONS, UNKNOWN_CODE, applyCoupon, claimCoupons, placeBasketOrder, basketPage as couponBasketPage, totalAfter } from "../../targets/shop/src/variants/coupon-stacking/basket.ts";
 import type { Coupon } from "../../targets/shop/src/variants/coupon-stacking/basket.ts";
 import { couponKey as vulnerableKey } from "../../targets/shop/src/variants/coupon-stacking/vulnerable.ts";
 import { alreadyApplied as naiveApplied, couponKey as naiveKey } from "../../targets/shop/src/variants/coupon-stacking/naive.ts";
@@ -452,6 +452,64 @@ test("coupon-stacking: claimCoupons locks, deletes by key and commits in one tra
   const failed = await run(true);
   assert.deepEqual(failed.calls, ["begin", "select for update", "DELETE", "rollback", "release"]);
   assert.equal(failed.result, "statement failed");
+});
+
+/** A pool for placeBasketOrder: the claim's connection finds `claimed` keys; the pool's own statements are recorded. */
+function orderDb(keys: string[], opts: { restoreFails?: boolean } = {}) {
+  const calls: string[] = [];
+  const params: unknown[][] = [];
+  const conn = {
+    beginTransaction: async () => {},
+    execute: async (sql: string) =>
+      sql.startsWith("SELECT") ? [keys.map((k) => ({ apply_key: Buffer.from(k), id: 1, code: "WELCOME-300", amount: 300 })), []] : [{ affectedRows: 1 }, []],
+    commit: async () => {},
+    rollback: async () => {},
+    release: () => {},
+  };
+  const db = {
+    getConnection: async () => conn,
+    execute: async (sql: string, p: unknown[]) => {
+      calls.push(sql.split(" (")[0]!);
+      params.push(p);
+      if (opts.restoreFails) throw new Error("restore failed");
+      return [{ affectedRows: keys.length }, []];
+    },
+  } as unknown as Pool;
+  return { calls, params, db };
+}
+
+test("coupon-stacking: placeBasketOrder charges from the claimed coupons and leaves them out of the basket", async () => {
+  const { calls, db } = orderDb(["coupon:1"]);
+  const placed: number[] = [];
+  const r = await placeBasketOrder(db, "coupon-stacking/fixed", "anna.berg", BLANKET, async (_db, _scope, o) => (placed.push(o.charged), 5001));
+  assert.deepEqual(r, { id: 5001, applied: [WELCOME], charged: 990 });
+  assert.deepEqual(placed, [990]);
+  assert.deepEqual(calls, [], "nothing put back");
+});
+
+test("coupon-stacking: placeBasketOrder puts every claimed coupon back in one statement when the order fails, and rethrows", async () => {
+  const { calls, params, db } = orderDb(["a", "b", "c"]);
+  await assert.rejects(placeBasketOrder(db, "coupon-stacking/vulnerable", "anna.berg", BLANKET, async () => { throw new ScopeFull(); }), ScopeFull);
+  assert.deepEqual(calls, ["INSERT IGNORE INTO nordvik_a04.a04_basket_coupons"]);
+  assert.deepEqual(params[0], ["coupon-stacking/vulnerable", "anna.berg", 1, Buffer.from("a"), "coupon-stacking/vulnerable", "anna.berg", 1, Buffer.from("b"), "coupon-stacking/vulnerable", "anna.berg", 1, Buffer.from("c")]);
+});
+
+test("coupon-stacking: a failed restore is logged, and the order's own error is the one rethrown", async () => {
+  const { db } = orderDb(["coupon:1"], { restoreFails: true });
+  const logged: string[] = [];
+  const original = new Error("order failed");
+  await assert.rejects(
+    placeBasketOrder(db, "coupon-stacking/fixed", "anna.berg", BLANKET, async () => { throw original; }, (m) => logged.push(m)),
+    (err) => err === original,
+  );
+  assert.equal(logged.length, 1);
+  assert.match(logged[0]!, /coupon-stacking\/fixed: 1 claimed coupon\(s\) of anna\.berg could not be put back: restore failed/);
+});
+
+test("coupon-stacking: no claimed coupons, nothing to put back", async () => {
+  const { calls, db } = orderDb([]);
+  await assert.rejects(placeBasketOrder(db, "coupon-stacking/fixed", "anna.berg", BLANKET, async () => { throw new ScopeFull(); }), ScopeFull);
+  assert.deepEqual(calls, []);
 });
 
 test("coupon-stacking: the total takes each applied coupon off and never goes below 0", () => {

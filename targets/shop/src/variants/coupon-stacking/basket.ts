@@ -126,10 +126,44 @@ export async function claimCoupons(db: Pool, scope: string, customer: string): P
   }
 }
 
-/** Puts claimed applications back (the order was not placed); a key applied again meanwhile is kept once. */
+/**
+ * Puts claimed applications back (the order was not placed) in one statement, so they come back all together or not
+ * at all; a key applied again meanwhile is kept once.
+ */
 export async function returnCoupons(db: Pool, scope: string, customer: string, claimed: Claimed[]): Promise<void> {
-  for (const c of claimed) {
-    await db.execute("INSERT IGNORE INTO nordvik_a04.a04_basket_coupons (scope, customer, coupon_id, apply_key) VALUES (?, ?, ?, ?)", [scope, customer, c.coupon.id, c.key]);
+  if (claimed.length === 0) return;
+  await db.execute(
+    `INSERT IGNORE INTO nordvik_a04.a04_basket_coupons (scope, customer, coupon_id, apply_key) VALUES ${claimed.map(() => "(?, ?, ?, ?)").join(", ")}`,
+    claimed.flatMap((c) => [scope, customer, c.coupon.id, c.key]),
+  );
+}
+
+/**
+ * Places the basket's order: takes the coupons out of the basket (claimCoupons), charges the blanket less those, and
+ * places the order with `place`. When the order fails, the claimed coupons are put back and the order's own error is
+ * rethrown; a restore that fails too is logged with `log`, never in place of that error.
+ */
+export async function placeBasketOrder(
+  db: Pool,
+  scope: string,
+  customer: string,
+  item: CatalogueItem,
+  place: typeof placeOrder = placeOrder,
+  log: (message: string) => void = (m) => console.error(m),
+): Promise<{ id: number; applied: Coupon[]; charged: number }> {
+  const claimed = await claimCoupons(db, scope, customer);
+  const applied = claimed.map((c) => c.coupon);
+  const charged = totalAfter(item.price, applied);
+  try {
+    const id = await place(db, scope, { customer, lines: [{ slug: item.slug, name: item.name, qty: 1, unitPrice: item.price }], charged, status: "placed", payment: "card" });
+    return { id, applied, charged };
+  } catch (err) {
+    try {
+      await returnCoupons(db, scope, customer, claimed);
+    } catch (restore) {
+      log(`${scope}: ${claimed.length} claimed coupon(s) of ${customer} could not be put back: ${restore instanceof Error ? restore.message : String(restore)}`);
+    }
+    throw err;
   }
 }
 
@@ -213,23 +247,12 @@ export const withCoupons =
       const item = await itemOf(deps.db, BASKET_ITEM);
       if (!item) return unavailable(res);
       // The coupons this order uses are the ones this request took out of the basket, so two orders placed at the
-      // same moment never both use one coupon; the order is charged from those alone.
-      const claimed = await claimCoupons(deps.db, sf.scope, user.username);
-      const applied = claimed.map((c) => c.coupon);
-      const charged = totalAfter(item.price, applied);
+      // same moment never both use one coupon; the order is charged from those alone. No order: they go back.
       try {
-        const id = await placeOrder(deps.db, sf.scope, {
-          customer: user.username,
-          lines: [{ slug: item.slug, name: item.name, qty: 1, unitPrice: item.price }],
-          charged,
-          status: "placed",
-          payment: "card",
-        });
+        const { id, applied, charged } = await placeBasketOrder(deps.db, sf.scope, user.username, item);
         note(`basket: ${applied.length} coupon${applied.length === 1 ? "" : "s"}; order #${id} charged ${money(charged)}`);
         res.redirect(303, `orders/${id}`);
       } catch (err) {
-        // No order: the coupons go back into the basket as they were.
-        await returnCoupons(deps.db, sf.scope, user.username, claimed);
         if (!(err instanceof ScopeFull)) throw err;
         send(res, 503, basketPage(sf.nav(req), item, await appliedOf(deps.db, sf.scope, user.username), { message: err.message }));
       }

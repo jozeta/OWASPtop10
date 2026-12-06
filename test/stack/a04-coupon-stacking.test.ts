@@ -192,6 +192,24 @@ test("fixed: two parallel orders use one applied coupon once; the other order is
   }
 });
 
+test("a full order scope: Place order answers 503 and the claimed coupons are back in the basket", async () => {
+  // Test-only seeding (resetA04Shop removes it): another customer's 200 orders fill coupon-stacking/fixed's scope.
+  await shopSql(
+    "INSERT INTO nordvik_a04.a04_orders (scope, customer, charged, status, payment) " +
+      `WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200) SELECT '${ID}/fixed', 'erik.lund', 1290, 'placed', 'card' FROM n`,
+  );
+  const cookie = await signIn("fixed");
+  assert.equal((await apply("fixed", cookie, "WELCOME-300")).status, 303);
+  const r = await postForm(`${base("fixed")}basket`, {}, cookie);
+  assert.equal(r.status, 503);
+  assert.match(r.text, /<p class="alert" role="alert">The shop can(&#39;|&#x27;|')t take more orders right now\. Please try again later\.<\/p>/);
+  assert.match(r.text, /Coupon WELCOME-300<\/td><td class="num">−300 SEK<\/td>/, "the 503 page shows the coupon");
+  assert.deepEqual(await dbApplied("fixed"), ["anna.berg:1"], "the coupon is back");
+  assert.equal((await shopSql(`SELECT COUNT(*) FROM nordvik_a04.a04_orders WHERE scope = '${ID}/fixed' AND customer = 'anna.berg'`)).trim(), "0");
+  const page = await basket("fixed", cookie);
+  assert.deepEqual([page.coupons, page.total], [1, sekText(990)]);
+});
+
 test("per-mode state: Vulnerable's coupons never show in Naive or Fixed", async () => {
   const cookie = await signIn("vulnerable");
   for (let i = 0; i < 4; i++) await apply("vulnerable", cookie, "WELCOME-300");

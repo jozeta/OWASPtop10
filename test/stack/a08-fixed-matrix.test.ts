@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ORIGINS, a08Base, closeTraceCursors, collectorLog, compose, getPage, inAttacker, portalSignIn, postForm, requireServices, resetA08Intranet, resetA08Portal, resetA08Shop, restoreShopUsers } from "./helpers.ts";
-import { DEPENDENCY_CONFUSION as D, INSECURE_DESERIALIZATION, SCRIPT_WITHOUT_SRI, UNSIGNED_COOKIE, UNSIGNED_COOKIE_AGAIN, UNSIGNED_COOKIE_OFFICE, UNSIGNED_UPDATE, UNSIGNED_WEBHOOK, UNSIGNED_WEBHOOK_ANSWERS, UNSIGNED_WEBHOOK_AWAITING, UNSIGNED_WEBHOOK_PAID } from "./a08-payloads.ts";
+import { DEPENDENCY_CONFUSION as D, INSECURE_DESERIALIZATION, SCRIPT_WITHOUT_SRI, SCRIPT_WITHOUT_SRI_CONFIRMED, UNSIGNED_COOKIE, UNSIGNED_COOKIE_AGAIN, UNSIGNED_COOKIE_OFFICE, UNSIGNED_UPDATE, UNSIGNED_WEBHOOK, UNSIGNED_WEBHOOK_ANSWERS, UNSIGNED_WEBHOOK_AWAITING, UNSIGNED_WEBHOOK_PAID } from "./a08-payloads.ts";
 
 const started = Date.now();
 before(async () => {
@@ -35,14 +35,37 @@ async function attacker(lines: string[], timeoutMs = 30_000): Promise<string> {
   return r.stdout;
 }
 
-/** The collector's callbacks for the `fixed` mode. */
-async function fixedCallbacks(): Promise<string[]> {
-  return (await collectorLog()).split("\n").filter((l) => / GET \/oob\/fixed(\/|\s)/.test(l));
+/** The collector's callbacks for a mode, any method (the log is its last lines: read it close to the payload). */
+async function callbacksOf(mode: string): Promise<string[]> {
+  return (await collectorLog()).split("\n").filter((l) => new RegExp(` [A-Z]+ /oob/${mode}(/|\\s)`).test(l));
+}
+const fixedCallbacks = (): Promise<string[]> => callbacksOf("fixed");
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Waits (at most `ms`) for a callback to reach the collector for the mode; the payload's callback is asynchronous. */
+async function waitForCallback(mode: string, ms = 8_000): Promise<string[]> {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const found = await callbacksOf(mode);
+    if (found.length > 0 || Date.now() > deadline) return found;
+    await sleep(250);
+  }
 }
 
-const nodeserCurl = (escape: boolean) =>
-  `curl -s -o /dev/null -w '%{http_code}\\n' -b "nordvik_prefs=$(/opt/tools/nodeser.py fixed id${escape ? " --escape" : ""} --cookie)" http://10.68.0.12:3000/v/insecure-deserialization/fixed/login`;
-const swapPut = (file: "checkout.js" | "card-form.js") => `curl -s -X PUT -H 'Authorization: Bearer ${SCRIPT_WITHOUT_SRI.deployKey}' --data-binary @$HOME/a08/${file} ${SCRIPT_WITHOUT_SRI.cdn("fixed", file)}`;
+/** The grace period before a test may call a callback absent: the prefs child and the collector are asynchronous. */
+const CALLBACK_GRACE_MS = 3_000;
+
+const nodeserCurl = (escape: boolean, mode = "fixed") =>
+  `curl -s -o /dev/null -w '%{http_code}\\n' -b "nordvik_prefs=$(/opt/tools/nodeser.py ${mode} id${escape ? " --escape" : ""} --cookie)" http://10.68.0.12:3000/v/insecure-deserialization/${mode}/login`;
+const swapPut = (file: "checkout.js" | "card-form.js") => `curl -s -o /dev/null -w '%{http_code}' -X PUT -H 'Authorization: Bearer ${SCRIPT_WITHOUT_SRI.deployKey}' --data-binary @$HOME/a08/${file} ${SCRIPT_WITHOUT_SRI.cdn("fixed", file)}`;
+
+/** Swaps the files on the CDN as the lesson's fence does, asserts every PUT was accepted and the CDN now serves the skimmer. */
+async function swapOnCdn(...files: ("checkout.js" | "card-form.js")[]): Promise<void> {
+  for (const file of files) {
+    assert.match((await attacker([swapPut(file)])).trim(), /^2\d\d$/, `the CDN accepted the swap of ${file}`);
+    assert.match(await attacker([`curl -s ${SCRIPT_WITHOUT_SRI.cdn("fixed", file)}`]), /sendBeacon/, `the CDN's ${file} is the skimmer's now`);
+  }
+}
 
 test("unsigned-cookie Fixed: the forged and the SHA-256 forged cookies are refused, Anna's real one and a k1 one still open her account", async () => {
   await resetA08Shop();
@@ -84,7 +107,7 @@ test("unsigned-webhook Fixed: the plain and the spoofed event are refused, an ev
   assert.equal(await status1042(), UNSIGNED_WEBHOOK_AWAITING);
   const now = Math.floor(Date.now() / 1000);
   const stale = '{"id":"evt_stale","event":"payment.succeeded","order":1042,"amount":1290}';
-  assert.equal((await deliver(stale, { "fjordpay-signature": await sign(stale, now - 301) })).status, 400);
+  assert.deepEqual(await deliver(stale, { "fjordpay-signature": await sign(stale, now - 301) }), { status: 400, text: '{"error":"timestamp outside the tolerance"}' });
   assert.equal(await status1042(), UNSIGNED_WEBHOOK_AWAITING);
   const header = await sign(UNSIGNED_WEBHOOK.body, now);
   assert.deepEqual(await deliver(UNSIGNED_WEBHOOK.body, { "fjordpay-signature": header }), { status: 200, text: '{"received":true}' });
@@ -94,7 +117,7 @@ test("unsigned-webhook Fixed: the plain and the spoofed event are refused, an ev
 
 test("script-without-sri Fixed: both files swapped on the CDN change nothing the checkout loads, and the checkout still has its form", async () => {
   await resetA08Shop();
-  await attacker([swapPut("checkout.js"), swapPut("card-form.js")]);
+  await swapOnCdn("checkout.js", "card-form.js");
   const res = await fetch(`${fixed("script-without-sri")}checkout`, { signal: AbortSignal.timeout(10_000) });
   const page = await res.text();
   assert.equal(res.status, 200);
@@ -106,11 +129,20 @@ test("script-without-sri Fixed: both files swapped on the CDN change nothing the
     assert.equal(served.text, readFileSync(new URL(`targets/services/vendors/fjordpay/v2/${file}`, ROOT), "utf8"), file);
   }
   assert.deepEqual(await fixedCallbacks(), []);
+  // The legitimate use: Erik pays on the Fixed checkout and gets the confirmation.
+  const paid = await postForm(`${fixed("script-without-sri")}checkout`, { name: "Erik Lund", cardnumber: SCRIPT_WITHOUT_SRI.card });
+  assert.equal(paid.status, 200);
+  assert.match(paid.text, SCRIPT_WITHOUT_SRI_CONFIRMED);
+  assert.match(paid.text, /card ending 1111/);
 });
 
 test("insecure-deserialization Fixed: the plain and the escaped payload run nothing, and a real high-contrast preference still shows", async () => {
   await resetA08Portal();
+  // Positive control: the same payload on Vulnerable reaches the collector, so an empty Fixed list means something.
+  assert.equal(await attacker([nodeserCurl(false, "vulnerable")], 20_000), "200\n");
+  assert.equal((await waitForCallback("vulnerable")).length, 1, "the payload's callback arrives on Vulnerable");
   for (const escape of [false, true]) assert.equal(await attacker([nodeserCurl(escape)], 20_000), "200\n", `escape ${escape}`);
+  await sleep(CALLBACK_GRACE_MS);
   assert.deepEqual(await fixedCallbacks(), []);
   const r = await getPage(`${fixed("insecure-deserialization")}login`, `nordvik_prefs=${INSECURE_DESERIALIZATION.contrastCookie}`);
   assert.equal(r.status, 200);
@@ -153,6 +185,8 @@ test("unsigned-update Fixed: with the package and the manifest swapped, the genu
     assert.ok(Date.now() < deadline, `no settled heartbeat: ${JSON.stringify(d)}`);
     await new Promise((r) => setTimeout(r, 500));
   }
+  // Vacuous by design on Fixed: its HTTPS feed is an opaque tunnel, so wifi.py never swaps anything. The proof is the
+  // genuine 4.2.1 install log asserted above.
   const agentLog = await attacker(["cat /tmp/wifi/agent.log 2>/dev/null || true"]);
   assert.deepEqual(agentLog.split("\n").filter((l) => / swapped /.test(l) || l.startsWith("swapped ")), []);
   clean("devices page", (await getPage(`${base}account/devices`, cookie)).text);
@@ -162,8 +196,11 @@ test("sweep: no A08 Fixed base answers or shows uid=, DEMO-DEPLOY or the back of
   await resetA08Shop();
   await resetA08Portal();
   // A round of Fixed payloads first, so the empty callbacks mean something.
+  assert.equal(await attacker([nodeserCurl(false, "vulnerable")], 20_000), "200\n");
+  assert.equal((await waitForCallback("vulnerable")).length, 1, "positive control: the callback arrives on Vulnerable");
   await attacker([nodeserCurl(true)], 20_000);
-  await attacker([swapPut("card-form.js")]);
+  await swapOnCdn("card-form.js");
+  await sleep(CALLBACK_GRACE_MS);
   const shopCookie = cookieOf(await postForm(`${fixed("unsigned-cookie")}login`, ANNA));
   const forged = `nordvik_profile=${UNSIGNED_COOKIE.forgedHashed}`;
   const pages = ["", "login", "account", "admin", "orders", "checkout", "cdn/fjordpay/v2/checkout.js", "no-such-page"];

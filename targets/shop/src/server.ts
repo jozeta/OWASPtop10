@@ -9,6 +9,7 @@ import { seedPasswordStore } from "./a02/password-store.ts";
 import { connectMongo } from "./mongo.ts";
 import { homePage } from "./views.ts";
 import { pepperDigest } from "./variants/md5-unsalted/fixed.ts";
+import { signWith } from "./variants/unsigned-cookie/fixed.ts";
 import type { Product } from "./views.ts";
 import { PASSWORD_SCHEMES, VARIANTS } from "./variants/index.ts";
 
@@ -49,6 +50,16 @@ app.get("/__test/a02/pepper-digest", (req, res) => {
     return;
   }
   res.type("text").send(pepperDigest());
+});
+
+// Test hook: Anna's A08 unsigned-cookie Fixed cookie signed with the previous key (k1), answered to loopback only, so
+// a test can prove a cookie made before the rotation still verifies. The keys never leave the process.
+app.get("/__test/a08/profile-k1", (req, res) => {
+  if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "")) {
+    res.status(404).type("text").send("Not found");
+    return;
+  }
+  res.type("text").send(signWith("k1", { customer: "anna.berg", role: "customer" }));
 });
 
 app.get("/", async (_req: Request, res: Response) => {

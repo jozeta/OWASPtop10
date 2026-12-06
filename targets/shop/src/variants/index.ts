@@ -58,6 +58,9 @@ import { vulnerable as bypassVulnerable } from "./xss-filter-bypass/vulnerable.t
 import { fixed as secondFixed } from "./sqli-second-order/fixed.ts";
 import { naive as secondNaive } from "./sqli-second-order/naive.ts";
 import { vulnerable as secondVulnerable } from "./sqli-second-order/vulnerable.ts";
+import { fixed as profileFixed } from "./unsigned-cookie/fixed.ts";
+import { naive as profileNaive } from "./unsigned-cookie/naive.ts";
+import { vulnerable as profileVulnerable } from "./unsigned-cookie/vulnerable.ts";
 import { fixed as sqliFixed } from "./sqli-auth-bypass/fixed.ts";
 import { naive as sqliNaive } from "./sqli-auth-bypass/naive.ts";
 import { vulnerable as sqliVulnerable } from "./sqli-auth-bypass/vulnerable.ts";
@@ -94,6 +97,8 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "public-bucket": { vulnerable: cdnStorefront, naive: cdnStorefront, fixed: cdnStorefront },
   // The page and reviews.js are the same in every mode; the jQuery each mode file pins decides (A06).
   "jquery-xss": { vulnerable: withJquery(jqueryVulnerable), naive: withJquery(jqueryNaive), fixed: withJquery(jqueryFixed) },
+  // A08: the profile cookie is the session; each mode file's ProfileCookie decides what it is and how it is checked.
+  "unsigned-cookie": { vulnerable: profileVulnerable, naive: profileNaive, fixed: profileFixed },
 };
 
 /**

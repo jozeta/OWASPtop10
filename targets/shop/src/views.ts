@@ -193,7 +193,7 @@ export interface Order {
   email?: string;
 }
 
-function ordersTable(orders: Order[], withCustomer: boolean): Safe {
+export function ordersTable(orders: Order[], withCustomer: boolean): Safe {
   // The wrapper scrolls sideways in a narrow frame (the page's own scrollbar is hidden).
   return html`<div class="table-wrap"><table>
 <thead><tr><th scope="col">Order</th><th scope="col">Date</th>${withCustomer ? html`<th scope="col">Customer</th>` : ""}<th scope="col">Status</th><th scope="col" class="num">Total</th></tr></thead>
@@ -205,7 +205,7 @@ function ordersTable(orders: Order[], withCustomer: boolean): Safe {
 }
 
 /** "Latest 3 of 5 orders": a short list always says it is one. */
-const latest = (shown: number, total: number) => (total > shown ? html`<p class="muted small">Latest ${shown} of ${total} orders</p>` : "");
+export const latest = (shown: number, total: number) => (total > shown ? html`<p class="muted small">Latest ${shown} of ${total} orders</p>` : "");
 
 /** My account and the dashboard list the latest three: as many as fit the frame. */
 export const RECENT_SHOWN = 3;

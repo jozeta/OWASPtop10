@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { inAttacker } from "../stack/helpers.ts";
+import { ORIGINS, demoFence, inAttacker, resetA08Shop } from "../stack/helpers.ts";
+import { UNSIGNED_COOKIE_AGAIN, UNSIGNED_COOKIE_OFFICE } from "../stack/a08-payloads.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { TerminalCase } from "./victim-cases.ts";
 
@@ -9,7 +10,30 @@ import type { TerminalCase } from "./victim-cases.ts";
 // 1920×950. `before` puts the lesson's data back first (resetA08Shop, resetA08Portal, resetA08Intranet); a lesson
 // that needs an a08 service calls requireServices([...]) there, so a stack started without the a08 profile fails
 // loudly.
-const CASES: (TerminalCase & { before?: () => Promise<void> })[] = [];
+
+// unsigned-cookie: the mode's own stash fence forges the profile cookie, and the attacker's page (attacker-web fences in
+// page order: 0 Vulnerable, 1 Naive plain, 2 Naive with the hash, 3 Fixed) sets it and opens the back office.
+const UC = "A08/cookie-integrity/unsigned-role-cookie.md";
+const ucStash = async (mode: string, sha: boolean) => ({
+  run: [await demoFence(UC, "attacker-terminal", new RegExp(`use-cookie\\.py unsigned-cookie/${mode} .*'${sha ? " --sha256" : ""}\\)"$`))],
+  prints: new RegExp(`^Stashed nordvik_profile for unsigned-cookie/${mode} `),
+});
+const UC_OFFICE = { selector: "main", text: new RegExp(`${UNSIGNED_COOKIE_OFFICE}[\\s\\S]*erik\\.lund@nordvik\\.example`) };
+const UC_AGAIN = { selector: "main", text: new RegExp(UNSIGNED_COOKIE_AGAIN.replace(".", "\\.")) };
+const ucLand = (mode: string, fence: number, refused: boolean) => ({
+  openAttacker: fence,
+  address: `${ORIGINS.shop}/v/unsigned-cookie/${mode}/${refused ? "login?again=1" : "admin"}`,
+  shows: refused ? UC_AGAIN : UC_OFFICE,
+});
+const UC_WELCOME = { selector: "h1", text: /Welcome back, anna\.berg/ };
+const UC_ANNA = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: UC_WELCOME }; // secret-scan:allow
+
+const CASES: (TerminalCase & { before?: () => Promise<void> })[] = [
+  { variant: "unsigned-cookie", target: "shop", mode: "vulnerable", before: resetA08Shop, attacker: await ucStash("vulnerable", false), steps: [ucLand("vulnerable", 0, false)], landing: UC_OFFICE },
+  { variant: "unsigned-cookie", target: "shop", mode: "naive", name: "plain edit refused", before: resetA08Shop, attacker: await ucStash("naive", false), steps: [ucLand("naive", 1, true)], landing: UC_AGAIN, absent: ["table"] },
+  { variant: "unsigned-cookie", target: "shop", mode: "naive", name: "hash recomputed", before: resetA08Shop, attacker: await ucStash("naive", true), steps: [ucLand("naive", 2, false)], landing: UC_OFFICE },
+  { variant: "unsigned-cookie", target: "shop", mode: "fixed", before: resetA08Shop, attacker: await ucStash("fixed", true), steps: [ucLand("fixed", 3, true), UC_ANNA], landing: UC_WELCOME },
+];
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
   for (const c of CASES) {

@@ -2,6 +2,11 @@
 # (ttyd + tmux). Build context: attacker/ (see docker-compose.yml). Runs as the non-root user `kali`.
 # Pinned by its multi-arch manifest-list digest (arm64 and amd64), so every build starts from the
 # same base; Dependabot bumps it monthly. The apt packages below still come from the rolling repo.
+
+# Node and npm (A08) come from the same pinned Node 24 image the targets use, declared as a stage so the pin check
+# and Dependabot see it; only the node binary and npm are copied (below).
+FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS node
+
 FROM kalilinux/kali-rolling:latest@sha256:69a9a33d98a584a537bd0f7144d20c3b6d23f3bafa9ffcf0cadf4c5f186d02ff
 
 # john (A02 password cracking: Raw-MD5, dynamic_4/24/25, PBKDF2-HMAC-SHA1, Argon2, HMAC-SHA256 for a JWT)
@@ -36,8 +41,12 @@ RUN python3 -m venv /opt/git-dumper \
  && ln -s /opt/git-dumper/bin/git-dumper /usr/local/bin/git-dumper
 
 # Node and npm (A08: `npm publish` in dependency-confusion, `node` for the payloads), copied from the same pinned
-# Node 24 image the targets use (Node v24.22.3, npm 11.19.1), not from Kali's apt: one binary, pinned by digest.
-COPY --from=node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 /usr/local /usr/local
+# Node 24 image the targets use (Node v24.22.3, npm 11.19.1), not from Kali's apt: the node binary and npm's package,
+# then the npm and npx links as the Node image makes them (nothing else of its /usr/local: no yarn, no corepack).
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 COPY tmux.conf /etc/tmux.conf
 COPY keys.py /opt/keys.py

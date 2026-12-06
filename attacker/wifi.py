@@ -22,7 +22,8 @@ file, opened without following a symlink at any step under WIFI_SWAP, at most 1 
 minutes. Anything else is relayed as before: other URLs, the victim's requests (also to the same path), HEAD and
 POST, and CONNECT tunnels, which are never touched (no TLS is terminated). The agent holds at most 3 of the 8
 connections, and its traffic goes to its own capture (/tmp/wifi/agent.log), never the victim's, so A02's lessons
-see no heartbeat; each swap writes a line `swapped <url> (<n> bytes)` there.
+see no heartbeat; each swap writes a line `swapped <url> (<n> bytes)` there. The agent's CONNECT tunnels are not
+copied into it byte by byte: each gets its connection lines and `[<id>] tunnel closed (<n> bytes up, <m> down)`.
 
 Containment (the attacker box is the only place this runs, and it is operator-controlled):
 - Listens on one specific address (WIFI_BIND, no default, never a wildcard) and accepts connections
@@ -499,24 +500,42 @@ class Handler(socketserver.BaseRequestHandler):
         if not m or m.group(1).lower() != self.cfg["upstream"] or m.group(2) != str(self.cfg["tls_port"]):
             raise Refuse("CONNECT %s is not %s:%d" % (target[:80], self.cfg["upstream"], self.cfg["tls_port"]))
         up = self.connect_upstream(self.cfg["tls_port"])
+        # The agent's tunnels (a heartbeat every 3 s) are ciphertext nobody reads: its capture gets the connection's
+        # lines and one closing line with the byte counts, never the bytes, so agent.log stays small.
+        quiet = self.src == self.cfg["agent"]
+        counts = {"up": 0, "down": 0}
+
+        def counter(direction, log):
+            def note(data):
+                counts[direction] += len(data)
+                if not quiet:
+                    log(data)
+            return note
+
         with up:
             self.open_capture("CONNECT")
-            self.request.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
-            if rest:
-                up.sendall(rest)
-                self.log_client(rest)
-            sides = {self.request: (up, self.log_client), up: (self.request, self.log_upstream)}
-            while True:
-                ready, _, _ = select.select(list(sides), [], [], self.remaining())
-                if not ready:
-                    return  # nothing for IDLE_SECONDS
-                for source in ready:
-                    data = source.recv(CHUNK)
-                    if not data:
-                        return
-                    other, log = sides[source]
-                    other.sendall(data)
-                    log(data)
+            cid = self.client_stream.owner[0]
+            log_up, log_down = counter("up", self.log_client), counter("down", self.log_upstream)
+            try:
+                self.request.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                if rest:
+                    up.sendall(rest)
+                    log_up(rest)
+                sides = {self.request: (up, log_up), up: (self.request, log_down)}
+                while True:
+                    ready, _, _ = select.select(list(sides), [], [], self.remaining())
+                    if not ready:
+                        return  # nothing for IDLE_SECONDS
+                    for source in ready:
+                        data = source.recv(CHUNK)
+                        if not data:
+                            return
+                        other, log = sides[source]
+                        other.sendall(data)
+                        log(data)
+            finally:
+                if quiet:
+                    self.capture.write(None, "", "[%s] tunnel closed (%d bytes up, %d down)\n" % (cid, counts["up"], counts["down"]))
 
 
 def main():

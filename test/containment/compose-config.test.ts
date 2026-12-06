@@ -396,7 +396,24 @@ test("every base image is pinned by digest (S4)", () => {
     const { froms, unpinned } = unpinnedFroms(file);
     assert.ok(froms > 0, `${dir} has a FROM`);
     assert.deepEqual(unpinned, [], `${dir}/Dockerfile FROMs not pinned by digest`);
+    // A COPY --from names a stage declared by a FROM above it (pinned there, and seen by Dependabot), never an image.
+    const stages = [...file.matchAll(/^FROM\s+(?:--\S+\s+)*\S+\s+AS\s+(\S+)/gim)].map((m) => m[1]!.toLowerCase());
+    for (const m of file.matchAll(/^COPY\s+(?:--\S+\s+)*--from=(\S+)/gim)) {
+      assert.ok(stages.includes(m[1]!.toLowerCase()), `${dir}/Dockerfile: COPY --from=${m[1]} is not a declared stage`);
+    }
   }
+});
+
+test("the attacker takes node and npm from a pinned node stage, and only them (A08, R12)", () => {
+  const file = readFileSync(new URL("../../attacker/Dockerfile", import.meta.url), "utf8");
+  assert.match(file, /^FROM node:24-slim@sha256:[0-9a-f]{64} AS node$/m);
+  const copies = [...file.matchAll(/^COPY --from=node (\S+) (\S+)$/gm)].map((m) => `${m[1]} ${m[2]}`);
+  assert.deepEqual(copies, [
+    "/usr/local/bin/node /usr/local/bin/node",
+    "/usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm",
+  ]);
+  assert.match(file, /ln -s \.\.\/lib\/node_modules\/npm\/bin\/npm-cli\.js \/usr\/local\/bin\/npm/);
+  assert.match(file, /ln -s \.\.\/lib\/node_modules\/npm\/bin\/npx-cli\.js \/usr\/local\/bin\/npx/);
 });
 
 test("the target ports check the Host header, like 8080 and 8090 (CR2)", () => {

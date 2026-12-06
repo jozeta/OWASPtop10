@@ -222,3 +222,50 @@ wifi.config()`], { encoding: "utf8", env: { ...base, WIFI_CLIENTS: agent === AGE
     assert.match(r.stderr, /WIFI_AGENT|WIFI_CLIENTS/, agent);
   }
 });
+
+/** 100 KB up and back through a CONNECT tunnel on a loopback proxy whose one client is, or is not, the agent. */
+function tunnel100k(asAgent: boolean): { agentLog: string; captureSize: number; echoed: number } {
+  return pyWifi(`
+import socket, threading
+up = socket.socket(); up.bind(("127.0.0.1", 0)); up.listen(4); tls = up.getsockname()[1]
+def echo():
+    c, _ = up.accept()
+    while True:
+        d = c.recv(65536)
+        if not d: break
+        c.sendall(d)
+    c.close()
+threading.Thread(target=echo, daemon=True).start()
+cfg = {"bind": "127.0.0.1", "port": 0, "upstream": "localhost", "upstream_ip": "127.0.0.1", "clients": frozenset({"127.0.0.1"}),
+       "agent": ${asAgent ? '"127.0.0.1"' : "None"}, "capture": D + "/capture.log", "agent_capture": D + "/agent.log",
+       "swap_dir": D + "/swap", "http_port": 1, "tls_port": tls}
+srv = wifi.Wifi(cfg); threading.Thread(target=srv.serve_forever, daemon=True).start()
+s = socket.create_connection(srv.server_address); s.settimeout(5)
+s.sendall(b"CONNECT localhost:%d HTTP/1.1\\r\\n\\r\\n" % tls)
+head = b""
+while b"\\r\\n\\r\\n" not in head: head += s.recv(1)
+data = bytes(range(256)) * 400
+s.sendall(data)
+got = 0
+while got < len(data): got += len(s.recv(65536))
+s.close(); time.sleep(0.5)
+def read(p):
+    try: return open(p, "rb").read()
+    except FileNotFoundError: return b""
+print(json.dumps({"agentLog": read(D + "/agent.log").decode(), "captureSize": len(read(D + "/capture.log")), "echoed": got}))`);
+}
+
+test("an agent's tunnel logs no bytes, only one closing line with the counts; the victim's capture is unchanged", { skip }, () => {
+  const agent = tunnel100k(true);
+  assert.equal(agent.echoed, 102400);
+  assert.ok(Buffer.byteLength(agent.agentLog) < 1024, `agent.log stays under 1 KB:\n${agent.agentLog.slice(0, 300)}`);
+  const lines = agent.agentLog.trimEnd().split("\n");
+  assert.match(lines[0]!, /^--- \S+ 127\.0\.0\.1 → localhost:\d+ \(CONNECT, encrypted\)$/);
+  assert.match(lines[1]!, /^\[[0-9a-f]{4}\] connection opened$/);
+  assert.match(lines[2]!, /^\[[0-9a-f]{4}\] tunnel closed \(102400 bytes up, 102400 down\)$/);
+  assert.equal(lines.length, 3);
+  assert.equal(agent.captureSize, 0, "nothing in the victim's capture");
+  const victim = tunnel100k(false);
+  assert.ok(victim.captureSize > 102400, "the victim's tunnel is captured byte for byte, as before");
+  assert.equal(victim.agentLog, "");
+});

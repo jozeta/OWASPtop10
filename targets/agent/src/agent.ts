@@ -18,6 +18,7 @@ import { viaProxy } from "./net.ts";
 import type { Proxy } from "./net.ts";
 import { ManifestError, isFeedFile, newer } from "./release.ts";
 import type { Download } from "./release.ts";
+import { sweep } from "./sweep.ts";
 import { MODES, POLICIES } from "./variants/unsigned-update/index.ts";
 import type { Mode } from "./variants/unsigned-update/index.ts";
 
@@ -77,6 +78,21 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function startAgent(opts: AgentOptions): void {
   const connections = limiter(2);
+  /**
+   * One install at a time across the three modes (they share the user `node` and /tmp), with the sweep (sweep.ts)
+   * before and after: nothing an install.sh started, also in a new session, outlives its install or reaches another
+   * mode's folder, Fixed's included.
+   */
+  const installs = limiter(1);
+  const isolated = <T>(task: () => Promise<T>): Promise<T> =>
+    installs(async () => {
+      await sweep();
+      try {
+        return await task();
+      } finally {
+        await sweep();
+      }
+    });
   const instances = MODES.map((mode): Instance => ({ mode, dir: join(opts.dir, mode), version: START_VERSION, status: "online", log: "", chain: Promise.resolve() }));
   /** Runs `fn` after the instance's current cycle (and any reset) has ended. */
   const locked = (inst: Instance, fn: () => Promise<void>): Promise<void> => {
@@ -131,7 +147,7 @@ export function startAgent(opts: AgentOptions): void {
     if (!newer(release.manifest.version, inst.version)) return finish(inst, "up to date", [`Nordvik Desktop ${inst.version} is the newest version.`]);
     let installed;
     try {
-      installed = await install(release.pkg, inst.dir);
+      installed = await isolated(() => install(release.pkg, inst.dir));
     } catch (err) {
       return finish(inst, "update failed", [err instanceof Error ? err.message : "The package could not be installed.", "Update failed."]);
     }
@@ -205,7 +221,7 @@ export function startAgent(opts: AgentOptions): void {
         await removeTree(stage);
         await mkdir(stage, { recursive: true, mode: 0o700 });
         await writeFile(join(stage, "install.sh"), "env\nsleep 30 &\nsleep 30\nwait\n");
-        const result = await runInstallScript(stage);
+        const result = await isolated(() => runInstallScript(stage));
         return answer(res, 200, JSON.stringify(result), "application/json");
       } finally {
         await removeTree(stage);

@@ -8,10 +8,13 @@
 //  - The whole build may take 60 s; then the running step's group is killed whole. Whatever a step left running in
 //    its group is killed when it ends, too. The log keeps 256 KiB, then says it was cut, and always ends with how the
 //    build ended.
-//  - One build at a time; another one meanwhile is refused as busy.
+//  - One build at a time; another one meanwhile is refused as busy. Before a build starts and after it ends, the sweep
+//    (sweep.ts) kills every process the server started that is still running, also one that left its step's group
+//    (`setsid`), so nothing of one build outlives it or reaches the next build's folder.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { sweep } from "./sweep.ts";
 
 export const BUILD_BOUNDS = { limitMs: 60_000, logCap: 256 * 1024 } as const;
 /** The deploy token the build holds, as a CI runner's secret would be (a fake lab value). */
@@ -144,6 +147,7 @@ export function createBuilder(o: BuilderOptions): Builder {
       const log = new Log(o.logCap);
       let dir: string | undefined;
       try {
+        await sweep();
         dir = mkdtempSync(join(o.root, `build-${label}-`));
         for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content, { mode: 0o600 });
         const env = buildEnv(dir, o.path);
@@ -163,6 +167,7 @@ export function createBuilder(o: BuilderOptions): Builder {
         const text = log.text();
         return { log: `${text}${text === "" || text.endsWith("\n") ? "" : "\n"}${end}\n`, exit, timedOut: exit === null };
       } finally {
+        await sweep();
         if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
         busy = false;
       }

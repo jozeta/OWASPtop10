@@ -927,7 +927,7 @@ END $$;`);
 /**
  * The intranet's lesson folders and the Deploy page's build logs (`/tmp/deploy`), the vendor stand-in reset (its
  * public npm packages go) and the internal registry restarted (its storage is copied to tmpfs at start, so a
- * restart drops the uplink data it cached), each while it runs.
+ * restart drops the uplink data it cached) and the builder restarted, each while it runs.
  */
 export async function resetA08Intranet(): Promise<void> {
   await clearIntranetTmp();
@@ -937,6 +937,12 @@ export async function resetA08Intranet(): Promise<void> {
     const r = await compose("restart", "registry");
     if (r.code !== 0) throw new Error(`resetA08Intranet: the registry did not restart: ${r.stderr}`);
     await waitHealthy("registry", 90_000);
+  }
+  // As the presenter's intranet Reset does: nothing an earlier build left behind runs into the next test.
+  if (await serviceRunning("builder")) {
+    const r = await compose("restart", "builder");
+    if (r.code !== 0) throw new Error(`resetA08Intranet: the builder did not restart: ${r.stderr}`);
+    await waitHealthy("builder", 60_000);
   }
 }
 

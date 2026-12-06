@@ -4,7 +4,8 @@
 //  - The API (api.ts) answers BUILDER_CLIENTS (the intranet's 10.70.0.13) for builds, anyone on `build` for /healthz.
 //  - A second listener on 127.0.0.1 (inside the container only) answers /healthz and the stack tests' hook
 //    `POST /__test/slow-build`: a build whose one step runs `sleep 90` in its own process group (and a child of it),
-//    so a test can watch the 60 s limit kill it. No recipe, no npm, nothing a lesson can reach.
+//    so a test can watch the 60 s limit kill it, and `POST /__test/escape-build`: a build whose one step leaves a
+//    `sleep 300` in a new session, so a test can watch the sweep end it. No recipe, no npm, nothing a lesson can reach.
 // Each build runs npm in a fresh folder with only PATH, HOME, npm_config_cache and the fake DEPLOY_TOKEN (build.ts):
 // an install script runs there as `node`, on `build` only, and its output lands in the log.
 import { createServer } from "node:http";
@@ -32,6 +33,8 @@ createServer(limits, createApi({ builder, clients })).listen(port, host, () => c
 
 /** The test hook's one step: a process group that would sleep 90 s, with a child of its own. */
 const SLOW = ["sh", "-c", "sleep 90 & sleep 90; wait"];
+/** The other hook's one step: it leaves a `sleep 300` in a new session (out of the step's group), then ends at once. */
+const ESCAPE = ["sh", "-c", "setsid sleep 300 </dev/null >/dev/null 2>&1 & sleep 1; echo left a process behind"];
 
 function local(req: IncomingMessage, res: ServerResponse): void {
   const send = (status: number, body: string) => {
@@ -40,9 +43,10 @@ function local(req: IncomingMessage, res: ServerResponse): void {
   };
   const path = (req.url ?? "").split("?")[0];
   if (path === "/healthz" && req.method === "GET") return send(200, "ok\n");
-  if (path === "/__test/slow-build" && req.method === "POST") {
+  const hook = path === "/__test/slow-build" ? SLOW : path === "/__test/escape-build" ? ESCAPE : undefined;
+  if (hook && req.method === "POST") {
     builder
-      .build("test", { "package.json": "{}\n" }, [SLOW])
+      .build("test", { "package.json": "{}\n" }, [hook])
       .then((r) => send(200, r.log))
       .catch((err: unknown) => (err instanceof Busy ? send(409, `${err.message}\n`) : send(500, "Something went wrong.\n")));
     return;

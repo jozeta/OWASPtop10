@@ -3,7 +3,9 @@
 // take 10 s; install.sh runs in a process group of its own, with nothing in its environment but PATH and HOME (the
 // folder), and is stopped after 10 s with its whole group (also anything it left running when it ended); its output
 // (stdout and stderr, in order) is kept up to 4 KiB and becomes the update log, and the package's VERSION file the
-// version the device reports. Ordinary, safe code: whether a package should be installed at all is the mode's policy.
+// version the device reports. The agent runs one install at a time, between two sweeps of every process it started
+// (agent.ts, sweep.ts), so a process install.sh started in a new session is ended too. Ordinary, safe code: whether a
+// package should be installed at all is the mode's policy.
 import { execFile, spawn } from "node:child_process";
 import { chmod, lstat, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";

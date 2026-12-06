@@ -23,7 +23,7 @@ guide-9-why: The escaped payload as the cookie. The search runs on the raw text 
 guide-10-why: A callback again, with `id`'s output. A filter on the text cannot know what a parser will make of it.
 guide-11-why: Fixed reads the cookie with `JSON.parse` and an allowlist of two keys and their values. The plain payload first.
 guide-12-why: Then the escaped one. Both pages answer `200`, and both cookies are refused and reset to the default.
-guide-13-why: No callbacks for Fixed. `JSON.parse` makes strings, numbers and objects, never functions, and a theme that is not `light` or `dark` refuses the cookie.
+guide-13-why: No callbacks for Fixed. `JSON.parse` makes strings, numbers and objects, never functions, and a theme that is not `light` or `contrast` refuses the cookie.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html
 source: prefs/src/variants/insecure-deserialization
 ---
@@ -76,7 +76,7 @@ page still has a theme. The `()` at the end calls it. She sends it as the cookie
 curl -s -o /dev/null -w '%{http_code}\n' -b "nordvik_prefs=$(/opt/tools/nodeser.py vulnerable id --cookie)" http://10.68.0.12:3000/v/insecure-deserialization/vulnerable/login
 ```
 
-`200`: the sign-in page, light theme, nothing unusual. Her collector's Callbacks page:
+`200`: the sign-in page, standard theme, nothing unusual. Her collector's Callbacks page:
 
 ```attacker-web
 loot/oob
@@ -133,9 +133,9 @@ curl -s -o /dev/null -w '%{http_code}\n' -b "nordvik_prefs=$(/opt/tools/nodeser.
 loot/oob
 ```
 
-**No callbacks for fixed.** Both pages answered `200` with the light theme, and both cookies were refused and reset.
-A real preference still works: a customer who picks the dark theme on the Account page gets
-`{"theme":"dark","lang":"sv"}` in the cookie, and every page is dark.
+**No callbacks for fixed.** Both pages answered `200` with the standard theme, and both cookies were refused and reset.
+A real preference still works: a customer who picks High contrast on the Account page gets
+`{"theme":"contrast","lang":"sv"}` in the cookie, and every page has darker text.
 
 ## Why
 

@@ -149,7 +149,7 @@ export interface PortalOptions {
   /** A button or link in its own cell at the end of each row of "My invoices" (A02: Share with your accountant). */
   invoiceAction?: (i: Invoice, nav: PortalNav) => Safe;
   /** This request's theme for every page the portal sends (A08 insecure-deserialization: the customer's preferences). */
-  theme?: (req: Request) => "light" | "dark" | undefined;
+  theme?: (req: Request) => "light" | "contrast" | undefined;
 }
 
 // A customer's password is one for every mode, so a new one revokes their remember-me tokens in every

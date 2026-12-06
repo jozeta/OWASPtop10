@@ -36,11 +36,12 @@ export const day = (d: unknown): string =>
 
 /**
  * A whole Nordvik page (frame.js, the stylesheet) around `body`, with no header: the print view and the back office use
- * it. `theme` "dark" is a customer's own choice (A08 insecure-deserialization's preferences); every page is light otherwise.
+ * it. `theme` "contrast" is a customer's own choice (A08 insecure-deserialization's preferences): darker ink on the same
+ * white page. Targets are light only, so there is no dark theme.
  */
-export function page(title: string, body: Safe, theme?: "light" | "dark"): string {
+export function page(title: string, body: Safe, theme?: "light" | "contrast"): string {
   return html`<!doctype html>
-<html lang="en"${theme === "dark" ? new Safe(' data-theme="dark"') : ""} data-presenter-origin="${presenterOrigin}">
+<html lang="en"${theme === "contrast" ? new Safe(' class="theme-contrast"') : ""} data-presenter-origin="${presenterOrigin}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -68,8 +69,8 @@ export interface PortalNav {
   notice?: string;
   /** Where the sign-in form posts, when a lesson sends it elsewhere than its own address (A02: the HTTPS origin). */
   loginAction?: string;
-  /** The customer's chosen theme (A08 insecure-deserialization); light when absent. */
-  theme?: "light" | "dark";
+  /** The customer's chosen theme (A08 insecure-deserialization): standard when absent, or high contrast (still light). */
+  theme?: "light" | "contrast";
 }
 
 /**

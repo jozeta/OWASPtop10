@@ -1,9 +1,9 @@
 /* Nordvik's apps are light only, like most company sites: in the presenter they must never look like the terminal.
    The portal's accent is Nordvik's fjord blue (8.6:1 on white); the shop's is pine green. */
 :root { --bg: #ffffff; --ink: #1c2321; --muted: #5a6662; --accent: #2a4d7a; --accent-soft: #e8eef6; --on-accent: #ffffff; --card: #ffffff; --soft: #f3f5f8; --line: #e3e6ea; --field-line: #c9ced6; }
-/* The one exception: a customer who picks the dark theme in their preferences (A08 insecure-deserialization). It is
-   a slate blue, never the terminal's black, and the system's own dark mode still changes nothing. */
-html[data-theme="dark"] { color-scheme: dark; --bg: #1e2a38; --ink: #e8edf3; --muted: #a9b6c6; --accent: #9cc0ec; --accent-soft: #2b3d52; --on-accent: #142030; --card: #243243; --soft: #2a394b; --line: #3a4b60; --field-line: #52657c; }
+/* High contrast, a customer's own choice in their preferences (A08 insecure-deserialization): the same white page with
+   darker ink, accent and lines. Still light: no target has a dark theme. */
+html.theme-contrast { --ink: #000000; --muted: #2f3836; --accent: #132f55; --accent-soft: #dde6f2; --line: #8d969f; --field-line: #4d5763; }
 /* Simple and compact: every page fits the presenter's Victim pane without scrolling, so no
    scrollbars are drawn. The frame is about 720 × 340 px on a 1080p screen and 700 × 260 px at
    1280 × 800, so the base size follows the frame (vh/vw are the frame's) and every size is in rem:

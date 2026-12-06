@@ -26,22 +26,22 @@ test("the default preferences are the portal's cookie: light, Swedish", () => {
 });
 
 test("isPrefs takes exactly a theme and a language from the allowlists", () => {
-  assert.ok(isPrefs({ theme: "dark", lang: "en" }));
-  for (const v of [null, [], "dark", { theme: "dark" }, { theme: "dark", lang: "de" }, { theme: "blue", lang: "en" }, { theme: "dark", lang: "en", role: "admin" }]) assert.ok(!isPrefs(v), JSON.stringify(v));
+  assert.ok(isPrefs({ theme: "contrast", lang: "en" }));
+  for (const v of [null, [], "contrast", { theme: "contrast" }, { theme: "contrast", lang: "de" }, { theme: "blue", lang: "en" }, { theme: "contrast", lang: "en", role: "admin" }]) assert.ok(!isPrefs(v), JSON.stringify(v));
 });
 
 test("prefsOf keeps known values and defaults the rest (what Vulnerable and Naive make of any object)", () => {
-  assert.deepEqual(prefsOf({ theme: "dark", lang: "en", extra: 1 }), { theme: "dark", lang: "en" });
+  assert.deepEqual(prefsOf({ theme: "contrast", lang: "en", extra: 1 }), { theme: "contrast", lang: "en" });
   assert.deepEqual(prefsOf({ theme: "blue" }), DEFAULT_PREFS);
   assert.equal(prefsOf("text"), null);
   assert.equal(prefsOf(null), null);
 });
 
 test("Fixed reads JSON against an allowlist: either key may be left out, anything else refuses the whole cookie", () => {
-  assert.deepEqual(fixed('{"theme":"dark","lang":"en"}'), { theme: "dark", lang: "en" });
-  assert.deepEqual(fixed('{"theme":"dark"}'), { theme: "dark", lang: "sv" });
+  assert.deepEqual(fixed('{"theme":"contrast","lang":"en"}'), { theme: "contrast", lang: "en" });
+  assert.deepEqual(fixed('{"theme":"contrast"}'), { theme: "contrast", lang: "sv" });
   assert.deepEqual(fixed("{}"), DEFAULT_PREFS);
-  for (const t of ['{"theme":"blue"}', '{"theme":"dark","lang":"en","role":"admin"}', '{"__proto__":{"theme":"dark"}}', "[]", "null", '"dark"', "not json", "", '{"theme":1}']) {
+  for (const t of ['{"theme":"blue"}', '{"theme":"contrast","lang":"en","role":"admin"}', '{"__proto__":{"theme":"contrast"}}', "[]", "null", '"contrast"', "not json", "", '{"theme":1}']) {
     assert.equal(fixed(t), null, t);
   }
 });
@@ -67,5 +67,5 @@ test("Naive runs the escaped payload: JSON.parse writes the flag back after the 
   const before = ran();
   assert.deepEqual(naive(payload(true)), { theme: "light", lang: "en" });
   assert.equal(ran(), before + 1);
-  assert.deepEqual(naive('{"theme":"dark","lang":"en"}'), { theme: "dark", lang: "en" });
+  assert.deepEqual(naive('{"theme":"contrast","lang":"en"}'), { theme: "contrast", lang: "en" });
 });

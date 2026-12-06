@@ -49,8 +49,8 @@ test("the real child runs under the permission model: read access to the app and
 });
 
 test("the text goes in on stdin and the mode as the argument; one JSON line comes back", async () => {
-  const s = child("echo", `let t = ""; for await (const c of process.stdin) t += c; process.stdout.write(JSON.stringify({ prefs: { theme: t === process.argv[2] ? "dark" : "light", lang: "en" } }) + "\\n");`);
-  assert.deepEqual(await reader(s).read("fixed", "fixed"), { kind: "read", prefs: { theme: "dark", lang: "en" } });
+  const s = child("echo", `let t = ""; for await (const c of process.stdin) t += c; process.stdout.write(JSON.stringify({ prefs: { theme: t === process.argv[2] ? "contrast" : "light", lang: "en" } }) + "\\n");`);
+  assert.deepEqual(await reader(s).read("fixed", "fixed"), { kind: "read", prefs: { theme: "contrast", lang: "en" } });
   assert.deepEqual(await reader(s).read("fixed", "other"), { kind: "read", prefs: { theme: "light", lang: "en" } });
 });
 
@@ -58,7 +58,7 @@ test("a refusal comes back as null prefs; anything that is not exactly the answe
   assert.deepEqual(await reader(child("null", `process.stdout.write('{"prefs":null}\\n');`)).read("fixed", ""), { kind: "read", prefs: null });
   for (const [name, out] of [
     ["junk", "hello"],
-    ["extra", '{"prefs":{"theme":"dark","lang":"en","role":"admin"}}'],
+    ["extra", '{"prefs":{"theme":"contrast","lang":"en","role":"admin"}}'],
     ["unknown", '{"prefs":{"theme":"blue","lang":"en"}}'],
     ["nothing", ""],
   ] as const) {
@@ -94,6 +94,51 @@ test("a grandchild left behind by a child that ended is killed with the group to
   assert.deepEqual(await reader(s).read("vulnerable", ""), { kind: "read", prefs: null });
   await new Promise((r) => setTimeout(r, 100));
   assert.equal(alive(Number(readFileSync(pidFile, "utf8"))), false, "nothing of the read outlives it");
+});
+
+// A process that left the group (a new session, setsid) is not killed with it, and may hold the child's stdout. The read
+// must still end, and free its slot, instead of waiting for that pipe to close.
+const holder = (name: string, pidFile: string, after: string) =>
+  child(name, `import { spawn } from "node:child_process"; import { appendFileSync } from "node:fs"; const g = spawn("sleep", ["30"], { detached: true, stdio: ["ignore", "inherit", "inherit"] }); g.unref(); appendFileSync(${JSON.stringify(pidFile)}, g.pid + "\\n"); ${after}`);
+const reap = (pidFile: string) => {
+  let pids: number[] = [];
+  try {
+    pids = readFileSync(pidFile, "utf8").split("\n").filter(Boolean).map(Number);
+  } catch {
+    return;
+  }
+  for (const pid of pids) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // already gone
+    }
+  }
+};
+
+test("a timed-out read ends even when an escaped process still holds its pipes, and its slot is free again", async () => {
+  const pidFile = join(dir, "holder-timeout.pid");
+  const r = reader(holder("hold-timeout", pidFile, "while (true) {}"), { timeoutMs: 500, slots: 1, queue: 0 });
+  try {
+    const started = Date.now();
+    assert.deepEqual(await r.read("vulnerable", ""), { kind: "timeout" });
+    assert.ok(Date.now() - started < 2_000, `ended soon after the timeout (${Date.now() - started} ms)`);
+    // The one slot is free: a second read starts instead of being refused as busy.
+    assert.deepEqual(await r.read("vulnerable", ""), { kind: "timeout" });
+  } finally {
+    reap(pidFile);
+  }
+});
+
+test("a read whose child has exited ends after a short grace, even when an escaped process still holds its pipes", async () => {
+  const pidFile = join(dir, "holder-exit.pid");
+  try {
+    const started = Date.now();
+    assert.deepEqual(await reader(holder("hold-exit", pidFile, `process.stdout.write('{"prefs":null}\\n');`), { timeoutMs: 5_000 }).read("fixed", ""), { kind: "read", prefs: null });
+    assert.ok(Date.now() - started < 2_000, `did not wait for the held pipe (${Date.now() - started} ms)`);
+  } finally {
+    reap(pidFile);
+  }
 });
 
 test("the child's environment is the reader's only", async () => {

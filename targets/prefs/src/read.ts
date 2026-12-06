@@ -5,8 +5,9 @@
 //    one JSON line `{"prefs": …}` comes back on stdout.
 //  - Its environment is PATH and HOME only: nothing of the service's own.
 //  - It runs in a process group of its own (detached), which is killed whole at 3 s, and again once the child has
-//    ended, so nothing a payload started outlives its read. The answer waits for the child to end: a request the
-//    child started (the payload's callback) still goes out (T3-C3).
+//    ended, so nothing a payload started in that group outlives its read. The answer waits for the child to end: a
+//    request the child started (the payload's callback) still goes out (T3-C3). A process that left the group (a new
+//    session) is out of that kill's reach; its hold on the child's pipes is cut, so it can't keep a read slot taken.
 //  - At most 2 reads run at once and 8 wait; any more is refused as busy.
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -15,6 +16,8 @@ import type { Prefs } from "./prefs.ts";
 
 export const READ_BOUNDS = { timeoutMs: 3_000, slots: 2, queue: 8 } as const;
 export const CHILD_ENV: Readonly<Record<string, string>> = { PATH: "/usr/bin:/bin", HOME: "/tmp" };
+/** How long the pipes may stay open after the child exited (its last output still on its way), then they are closed. */
+const EXIT_GRACE_MS = 250;
 /** Bytes of the child's stdout kept: one answer line is far shorter. */
 const MAX_OUTPUT = 4 * 1024;
 
@@ -67,10 +70,22 @@ function runChild(args: string[], text: string, timeoutMs: number): Promise<Read
     let stdout = "";
     let stderr = "";
     let timedOut = false;
+    // A process that left the group (a new session) survives the group kill and may still hold the child's stdout or
+    // stderr, so the pipes would never close: they are closed from this side instead, so the read ends and its slot is
+    // free. At the timeout at once; after an exit once a short grace has let the last output arrive.
+    const closePipes = () => {
+      child.stdout.destroy();
+      child.stderr.destroy();
+    };
+    let grace: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => {
       timedOut = true;
       killGroup(child.pid);
+      closePipes();
     }, timeoutMs);
+    child.on("exit", () => {
+      grace = setTimeout(closePipes, EXIT_GRACE_MS);
+    });
     child.stdout.setEncoding("utf8").on("data", (c: string) => {
       if (stdout.length < MAX_OUTPUT) stdout += c.slice(0, MAX_OUTPUT - stdout.length);
     });
@@ -87,6 +102,7 @@ function runChild(args: string[], text: string, timeoutMs: number): Promise<Read
     });
     child.on("close", (code) => {
       clearTimeout(timer);
+      clearTimeout(grace);
       // Whatever the read started and left behind in its group goes with it.
       killGroup(child.pid);
       if (timedOut) return resolve({ kind: "timeout" });

@@ -155,6 +155,22 @@ async function prefsProcs(): Promise<{ pid: number; cmd: string; env: string[]; 
   return r.stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { pid: number; cmd: string; env: string[]; nodeOptions: string });
 }
 
+// A payload runs as the same user as the service, so it could signal the server: SIGUSR1 would switch on Node's
+// inspector there (and with it everything the server holds). The server runs with --disable-sigusr1.
+test("prefs: the server runs with --disable-sigusr1, and a SIGUSR1 sent to it opens no inspector and harms nothing", { skip: skipUnless("prefs"), timeout: 60_000 }, async () => {
+  const server = (await prefsProcs()).find((p) => p.cmd.endsWith("targets/prefs/src/server.ts"));
+  assert.ok(server, "the server runs");
+  assert.match(server.cmd, /^node --disable-sigusr1 targets\/prefs\/src\/server\.ts$/);
+  const kill = await compose("exec", "-T", "prefs", "node", "-e", `process.kill(${server.pid}, "SIGUSR1")`);
+  assert.equal(kill.code, 0, kill.stderr);
+  await new Promise((r) => setTimeout(r, 1_000));
+  // 127.0.0.11 is Docker's embedded DNS resolver, which lives in every container's network namespace.
+  const listeners = (await compose("exec", "-T", "prefs", "node", "-e", LISTENERS)).stdout.trim().split("\n").filter((l) => l && !l.startsWith("127.0.0.11:"));
+  assert.deepEqual(listeners, ["10.68.0.21:4300"], "no inspector port (9229), only the service's own");
+  assert.ok((await prefsProcs()).some((p) => p.pid === server.pid), "the server still runs");
+  await waitHealthy("prefs", 15_000);
+});
+
 // No lesson fence can do this (nodeser.py runs `id` or `hostname` only): the test builds its own payload, a function
 // that runs `sleep 30`, and sends it as a Vulnerable cookie through the portal, as any page would.
 test("prefs: a `sleep 30` read is gone after the 3 s timeout with its whole process group, no orphan left; the read's environment is PATH and HOME only (and what it starts, Node's permission flags)", { skip: skipUnless("prefs"), timeout: 60_000 }, async () => {

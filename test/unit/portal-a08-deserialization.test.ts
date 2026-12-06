@@ -85,7 +85,7 @@ test("without the cookie the sign-in page sets the default, unencoded, on the mo
     assert.equal(r.status, 200);
     assert.deepEqual(r.setCookies, [setCookie("vulnerable", DEFAULT_COOKIE)]);
     assert.match(r.text, /<h1>Sign in to the customer portal<\/h1>/);
-    assert.doesNotMatch(r.text, /data-theme=/);
+    assert.doesNotMatch(r.text, /theme-contrast|data-theme/);
     assert.equal(prefs.reads.length, 0);
   } finally {
     p.close();
@@ -94,14 +94,14 @@ test("without the cookie the sign-in page sets the default, unencoded, on the mo
 });
 
 test("with the cookie, its decoded text goes to /read/<mode> as text/plain, and the answer's theme is the page's", async () => {
-  const prefs = await fakePrefs(() => ({ status: 200, body: '{"prefs":{"theme":"dark","lang":"en"}}' }));
+  const prefs = await fakePrefs(() => ({ status: 200, body: '{"prefs":{"theme":"contrast","lang":"en"}}' }));
   const p = await servePortal(prefs.url, "naive");
   try {
-    const text = '{"theme":"dark","lang":"en"}';
+    const text = '{"theme":"contrast","lang":"en"}';
     const r = await p.get("login", prefsCookie(b64(text)));
     assert.equal(r.status, 200);
     assert.deepEqual(r.setCookies, [], "a cookie the service read is left as it is");
-    assert.match(r.text, /<html lang="en" data-theme="dark"/);
+    assert.match(r.text, /<html lang="en" class="theme-contrast"/);
     assert.deepEqual(prefs.reads, [{ mode: "naive", text, type: "text/plain; charset=utf-8" }]);
   } finally {
     p.close();
@@ -116,7 +116,7 @@ test("a refused value resets the cookie to the default, shows the light theme an
     const r = await p.get("login", prefsCookie(b64('{"theme":"blue"}')));
     assert.equal(r.status, 200);
     assert.deepEqual(r.setCookies, [setCookie("fixed", DEFAULT_COOKIE)]);
-    assert.doesNotMatch(r.text, /data-theme=/);
+    assert.doesNotMatch(r.text, /theme-contrast|data-theme/);
     assert.ok(p.traced.some((t) => t.startsWith("prefs: refused the cookie")), p.traced.join("\n"));
   } finally {
     p.close();
@@ -125,7 +125,7 @@ test("a refused value resets the cookie to the default, shows the light theme an
 });
 
 test("a cookie that is not base64 is refused without asking the service", async () => {
-  const prefs = await fakePrefs(() => ({ status: 200, body: '{"prefs":{"theme":"dark","lang":"en"}}' }));
+  const prefs = await fakePrefs(() => ({ status: 200, body: '{"prefs":{"theme":"contrast","lang":"en"}}' }));
   const p = await servePortal(prefs.url, "vulnerable");
   try {
     for (const bad of ["not*base64", "a".repeat(6000)]) {
@@ -141,11 +141,11 @@ test("a cookie that is not base64 is refused without asking the service", async 
 });
 
 test("an answer that is not exactly prefs is no theme: the portal checks it too", async () => {
-  const prefs = await fakePrefs(() => ({ status: 200, body: '{"prefs":{"theme":"dark\\"><script>","lang":"en"}}' }));
+  const prefs = await fakePrefs(() => ({ status: 200, body: '{"prefs":{"theme":"contrast\\"><script>","lang":"en"}}' }));
   const p = await servePortal(prefs.url, "vulnerable");
   try {
     const r = await p.get("login", prefsCookie(DEFAULT_COOKIE));
-    assert.doesNotMatch(r.text, /<script>|data-theme/);
+    assert.doesNotMatch(r.text, /<script>|theme-contrast|data-theme/);
     assert.deepEqual(r.setCookies, [setCookie("vulnerable", DEFAULT_COOKIE)]);
   } finally {
     p.close();
@@ -201,18 +201,19 @@ test("the account page shows the preferences form; saving it writes base64 of th
     assert.match(account.text, /<select name="theme"[^>]*>/);
     assert.match(account.text, /<select name="lang"[^>]*>/);
     const save = async (body: string) => fetch(`${p.base}/account/preferences`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", cookie: cookies }, body });
-    const saved = await save("theme=dark&lang=en");
+    const saved = await save("theme=contrast&lang=en");
     assert.equal(saved.status, 303);
     assert.equal(saved.headers.get("location"), `/v/${ID}/fixed/account?saved=1`);
-    assert.deepEqual(saved.headers.getSetCookie(), [setCookie("fixed", "eyJ0aGVtZSI6ImRhcmsiLCJsYW5nIjoiZW4ifQ==")]);
+    assert.deepEqual(saved.headers.getSetCookie(), [setCookie("fixed", "eyJ0aGVtZSI6ImNvbnRyYXN0IiwibGFuZyI6ImVuIn0=")]);
     const bad = await save("theme=blue&lang=en");
     assert.equal(bad.status, 400);
     assert.deepEqual(bad.headers.getSetCookie(), []);
-    const dark = await p.get("account?saved=1", `${session}; ${prefsCookie("eyJ0aGVtZSI6ImRhcmsiLCJsYW5nIjoiZW4ifQ==")}`);
-    assert.match(dark.text, /data-theme="dark"/);
-    assert.match(dark.text, /Preferences saved\./);
-    assert.match(dark.text, /<option value="dark" selected>/);
-    assert.match(dark.text, /<option value="en" selected>/);
+    const contrast = await p.get("account?saved=1", `${session}; ${prefsCookie("eyJ0aGVtZSI6ImNvbnRyYXN0IiwibGFuZyI6ImVuIn0=")}`);
+    assert.match(contrast.text, /<html lang="en" class="theme-contrast"/);
+    assert.doesNotMatch(contrast.text, /data-theme/);
+    assert.match(contrast.text, /Preferences saved\./);
+    assert.match(contrast.text, /<option value="contrast" selected>/);
+    assert.match(contrast.text, /<option value="en" selected>/);
   } finally {
     p.close();
     prefs.close();

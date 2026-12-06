@@ -78,8 +78,8 @@ export const SCRIPT_WITHOUT_SRI_SKIMS: Readonly<Record<Mode, { checkout: boolean
 export const INSECURE_DESERIALIZATION = {
   /** `{"theme":"light","lang":"sv"}`: what the portal sets without a cookie, and after refusing one. */
   defaultCookie: "eyJ0aGVtZSI6ImxpZ2h0IiwibGFuZyI6InN2In0=",
-  /** `{"theme":"dark","lang":"en"}`: a real preference, which every mode still shows. */
-  darkCookie: "eyJ0aGVtZSI6ImRhcmsiLCJsYW5nIjoiZW4ifQ==",
+  /** `{"theme":"contrast","lang":"en"}`: a real preference (high contrast, still light), which every mode still shows. */
+  contrastCookie: "eyJ0aGVtZSI6ImNvbnRyYXN0IiwibGFuZyI6ImVuIn0=",
   callback: (mode: Mode) => `/oob/${mode}/`,
   from: "10.68.0.21",
 } as const;

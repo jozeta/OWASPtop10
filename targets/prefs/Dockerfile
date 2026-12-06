@@ -17,4 +17,6 @@ COPY targets/prefs/src targets/prefs/src
 COPY --from=vendor /opt/prefs-vendor /opt/prefs-vendor
 USER node
 EXPOSE 4300
-CMD ["node", "targets/prefs/src/server.ts"]
+# A payload in a read child runs as node too, so it could signal the server: --disable-sigusr1 keeps SIGUSR1 from
+# switching on the server's inspector.
+CMD ["node", "--disable-sigusr1", "targets/prefs/src/server.ts"]

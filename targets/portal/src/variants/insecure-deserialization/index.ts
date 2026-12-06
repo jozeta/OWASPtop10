@@ -17,7 +17,7 @@ import type { PortalNav } from "../../views.ts";
 import type { ModeFactory, PortalDeps } from "../index.ts";
 
 export interface Prefs {
-  theme: "light" | "dark";
+  theme: "light" | "contrast";
   lang: "sv" | "en";
 }
 
@@ -26,7 +26,7 @@ const DEFAULT_PREFS: Prefs = { theme: "light", lang: "sv" };
 /** The cookie's value: standard base64 of the JSON, as `base64 -d` reads it back. */
 const encodePrefs = (p: Prefs): string => Buffer.from(JSON.stringify({ theme: p.theme, lang: p.lang }), "utf8").toString("base64");
 export const DEFAULT_COOKIE = encodePrefs(DEFAULT_PREFS);
-const THEMES: Readonly<Record<string, string>> = { light: "Light", dark: "Dark" };
+const THEMES: Readonly<Record<string, string>> = { light: "Standard", contrast: "High contrast" };
 const LANGS: Readonly<Record<string, string>> = { sv: "Svenska", en: "English" };
 /** Standard base64 of at most 4 KiB of text. */
 const BASE64 = /^[A-Za-z0-9+/]{1,5464}={0,2}$/;

@@ -1,13 +1,13 @@
 // A customer's display preferences, as the portal keeps them in its `nordvik_prefs` cookie (A08
-// insecure-deserialization): the theme and the invoice language. Ordinary, safe code shared by the modes and the
+// insecure-deserialization): the theme (standard or high contrast, both light) and the invoice language. Ordinary, safe code shared by the modes and the
 // server; how a mode turns the cookie's text into Prefs is the lesson (variants/insecure-deserialization).
 
 export interface Prefs {
-  theme: "light" | "dark";
+  theme: "light" | "contrast";
   lang: "sv" | "en";
 }
 
-export const THEMES: readonly string[] = ["light", "dark"];
+export const THEMES: readonly string[] = ["light", "contrast"];
 export const LANGS: readonly string[] = ["sv", "en"];
 export const DEFAULT_PREFS: Readonly<Prefs> = { theme: "light", lang: "sv" };
 
@@ -23,5 +23,5 @@ export function isPrefs(value: unknown): value is Prefs {
 export function prefsOf(value: unknown): Prefs | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const v = value as Record<string, unknown>;
-  return { theme: v["theme"] === "dark" ? "dark" : "light", lang: v["lang"] === "en" ? "en" : "sv" };
+  return { theme: v["theme"] === "contrast" ? "contrast" : "light", lang: v["lang"] === "en" ? "en" : "sv" };
 }

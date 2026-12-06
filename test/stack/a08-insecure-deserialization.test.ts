@@ -3,7 +3,7 @@
 // Vulnerable reads it with node-serialize, so the lab payload (nodeser.py, R9) runs `id` or `hostname` in the service and
 // sends the output once to the collector, whose Callbacks page shows it. Naive refuses the raw flag `_$$ND_FUNC$$_`
 // (the cookie is reset, no callback), and the flag written `_$$ND_FUNC$$_` gets past it. Fixed parses JSON against
-// an allowlist: neither payload runs, and a real dark theme still shows. The service answers the portal alone, and a
+// an allowlist: neither payload runs, and a real high-contrast theme still shows. The service answers the portal alone, and a
 // read that never ends is stopped at 3 s without harming it.
 import { afterEach, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -111,19 +111,20 @@ test("Naive: the plain payload is refused (no callback, the cookie reset to the 
   assert.deepEqual(await callbacks("naive"), [{ output: await inPrefs("id"), from: INSECURE_DESERIALIZATION.from }]);
 });
 
-test("Fixed: neither payload runs, both cookies are reset, and a real dark theme (or one key of it) still shows", async () => {
+test("Fixed: neither payload runs, both cookies are reset, and a real high-contrast theme (or one key of it) still shows", async () => {
   for (const escape of [false, true]) {
     assert.equal(await attacker(payloadCurl("fixed", escape)), "200\n");
     const cookie = (await attacker(`/opt/tools/nodeser.py fixed id${escape ? " --escape" : ""} --cookie`)).trim();
     const r = await getPage(`${a08Base(ID, "fixed")}login`, `${COOKIE}=${cookie}`);
     assert.deepEqual(r.setCookies, [setCookieLine("fixed", INSECURE_DESERIALIZATION.defaultCookie)], `escape ${escape}`);
-    assert.doesNotMatch(r.text, /data-theme=/);
+    assert.doesNotMatch(r.text, /theme-contrast/);
   }
   assert.deepEqual(await callbacks("fixed"), []);
-  for (const value of [INSECURE_DESERIALIZATION.darkCookie, b64('{"theme":"dark"}')]) {
+  for (const value of [INSECURE_DESERIALIZATION.contrastCookie, b64('{"theme":"contrast"}')]) {
     const r = await getPage(`${a08Base(ID, "fixed")}login`, `${COOKIE}=${value}`);
     assert.equal(r.status, 200);
-    assert.match(r.text, /<html lang="en" data-theme="dark"/, value);
+    assert.match(r.text, /<html lang="en" class="theme-contrast"/, value);
+    assert.doesNotMatch(r.text, /data-theme/, "targets are light only");
     assert.deepEqual(r.setCookies, [], "a real preference is kept");
   }
 });
@@ -139,10 +140,11 @@ test("the payload table is what each mode does: a callback exactly where it says
   }
 });
 
-test("every mode shows the dark theme for a real dark preference", async () => {
+test("every mode shows the high-contrast theme for a real preference, and it stays light", async () => {
   for (const mode of MODES) {
-    const r = await getPage(`${a08Base(ID, mode)}login`, `${COOKIE}=${INSECURE_DESERIALIZATION.darkCookie}`);
-    assert.match(r.text, /data-theme="dark"/, mode);
+    const r = await getPage(`${a08Base(ID, mode)}login`, `${COOKIE}=${INSECURE_DESERIALIZATION.contrastCookie}`);
+    assert.match(r.text, /class="theme-contrast"/, mode);
+    assert.doesNotMatch(r.text, /data-theme|color-scheme: dark/, mode);
   }
 });
 
@@ -172,6 +174,6 @@ test("a payload that never returns (`while(true){}`) is stopped at 3 s: the page
   assert.deepEqual(r.headers.getSetCookie(), [setCookieLine("vulnerable", INSECURE_DESERIALIZATION.defaultCookie)], "a read that was stopped is a refusal");
   assert.ok(took >= 2_900 && took < 8_000, `stopped at the read's 3 s bound (${took} ms)`);
   await waitHealthy("prefs", 15_000);
-  const ok = await getPage(`${a08Base(ID, "vulnerable")}login`, `${COOKIE}=${INSECURE_DESERIALIZATION.darkCookie}`);
-  assert.match(ok.text, /data-theme="dark"/, "the next read works");
+  const ok = await getPage(`${a08Base(ID, "vulnerable")}login`, `${COOKIE}=${INSECURE_DESERIALIZATION.contrastCookie}`);
+  assert.match(ok.text, /class="theme-contrast"/, "the next read works");
 });

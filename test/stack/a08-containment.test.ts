@@ -1,0 +1,152 @@
+// A08's containment at runtime (Review Focus 1 and 2). The build network and the intranet's join are checked from
+// Task 2 on; each A08 service's own checks skip while its container doesn't run, and the task that adds the service
+// (Tasks 6–9) fills in its test-hook checks below, which are todos until then. Run with the a08 profile up for the
+// whole file: `docker compose --profile a06 --profile a08 up -d --build --wait`.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { OPTIONAL_SERVICES } from "../../presenter/src/config.ts";
+import { ORIGINS, compose, serviceRunning, waitHealthy } from "./helpers.ts";
+
+const run = promisify(execFile);
+const project = process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10";
+const nordvik = `${project}_nordvik`;
+const build = `${project}_build`;
+
+/** A08's five services, each with what it must be at runtime: [networks, address(es), mem MiB, pids]. */
+const A08: Record<string, { networks: string[]; ips: Record<string, string>; mib: number; pids: number }> = {
+  vendors: { networks: [nordvik], ips: { [nordvik]: "10.68.0.18" }, mib: 96, pids: 32 },
+  registry: { networks: [build, nordvik].sort(), ips: { [nordvik]: "10.68.0.19", [build]: "10.70.0.20" }, mib: 256, pids: 64 },
+  builder: { networks: [build], ips: { [build]: "10.70.0.10" }, mib: 384, pids: 128 },
+  prefs: { networks: [nordvik], ips: { [nordvik]: "10.68.0.21" }, mib: 128, pids: 32 },
+  agent: { networks: [nordvik], ips: { [nordvik]: "10.68.0.22" }, mib: 128, pids: 32 },
+};
+const running: Record<string, boolean> = Object.fromEntries(await Promise.all(Object.keys(A08).map(async (n) => [n, await serviceRunning(n)] as const)));
+const skipUnless = (name: string) => (running[name] ? false : `${name} isn't running (docker compose --profile a08 up -d ${name})`);
+
+interface Inspected {
+  Config: { User: string; Labels: Record<string, string> };
+  HostConfig: { Memory: number; PidsLimit: number | null; ReadonlyRootfs: boolean; CapAdd: string[] | null; CapDrop: string[] | null; SecurityOpt: string[] | null; PortBindings: Record<string, unknown> | null };
+  NetworkSettings: { Networks: Record<string, { IPAddress?: string }> };
+}
+async function inspect(service: string): Promise<Inspected> {
+  const [id] = (await compose("ps", "-q", service)).stdout.trim().split("\n").filter(Boolean);
+  assert.ok(id, `the ${service} container is running`);
+  return (JSON.parse((await run("docker", ["inspect", id])).stdout) as Inspected[])[0]!;
+}
+
+/** A connect attempt from a Node container: prints OPEN or FAILED <code>. */
+const connectFrom = (service: string, host: string, port: number) =>
+  compose("exec", "-T", service, "node", "-e", `const s=require("node:net").connect({host:${JSON.stringify(host)},port:${port},timeout:3000});s.on("connect",()=>{console.log("OPEN");s.destroy()});s.on("timeout",()=>{console.log("FAILED timeout");s.destroy()});s.on("error",e=>console.log("FAILED "+e.code))`);
+
+/** Listening TCP sockets in a Node container, from /proc: "a.b.c.d:port" or "v6:…". */
+const LISTENERS = `for (const f of ["/proc/net/tcp", "/proc/net/tcp6"]) for (const l of require("fs").readFileSync(f, "utf8").split("\\n").slice(1)) { const p = l.trim().split(/\\s+/); if (p[3] === "0A") console.log(f.endsWith("6") ? "v6:" + p[1] : p[1].split(":")[0].match(/../g).reverse().map((h) => parseInt(h, 16)).join(".") + ":" + parseInt(p[1].split(":")[1], 16)); }`;
+
+// --- From Task 2: the build network and the intranet ---
+
+test("build is internal, with no IPv4 gateway on its bridge and the host given no address", async () => {
+  const n = JSON.parse((await run("docker", ["network", "inspect", "--format", "{{json .}}", build])).stdout) as { Internal: boolean; Options: Record<string, string>; IPAM: { Config: { Subnet?: string; Gateway?: string; IPRange?: string }[] } };
+  assert.equal(n.Internal, true);
+  assert.equal(n.Options["com.docker.network.bridge.inhibit_ipv4"], "true");
+  assert.deepEqual(n.IPAM.Config.map((c) => c.Subnet), ["10.70.0.0/24"]);
+  assert.ok(n.IPAM.Config.every((c) => !c.Gateway && !c.IPRange), JSON.stringify(n.IPAM.Config));
+});
+
+test("the intranet is on nordvik at 10.68.0.13 and build at 10.70.0.13, has no default route and forwards nothing", async () => {
+  const c = await inspect("intranet");
+  assert.deepEqual(Object.keys(c.NetworkSettings.Networks).sort(), [build, nordvik].sort());
+  assert.equal(c.NetworkSettings.Networks[nordvik]?.IPAddress, "10.68.0.13");
+  assert.equal(c.NetworkSettings.Networks[build]?.IPAddress, "10.70.0.13");
+  const routes = (await compose("exec", "-T", "intranet", "cat", "/proc/net/route")).stdout.trim().split("\n").slice(1).map((l) => l.trim().split(/\s+/)[1]);
+  // Only its two /24s (little-endian hex): 10.68.0.0 and 10.70.0.0.
+  assert.deepEqual([...routes].sort(), ["0000440A", "0000460A"].sort());
+  assert.equal((await compose("exec", "-T", "intranet", "cat", "/proc/sys/net/ipv4/ip_forward")).stdout.trim(), "0");
+});
+
+test("the intranet reaches nothing on build's bridge address, and no lab network beyond its own two", async () => {
+  // php's own HTTP client, as www-data: 10.70.0.1 would be the host's address on build (inhibit_ipv4 gives it none).
+  const probe = (url: string) =>
+    compose("exec", "-T", "intranet", "php", "-r", `$c=stream_context_create(["http"=>["timeout"=>3,"ignore_errors"=>true]]); $r=@file_get_contents(${JSON.stringify(url)},false,$c); echo $r===false?"FAILED":"OPEN";`);
+  for (const url of ["http://10.70.0.1/", "http://10.69.0.10:4000/healthz", "http://10.67.0.10:8080/", "http://10.66.0.20:7000/"]) {
+    assert.equal((await probe(url)).stdout.trim(), "FAILED", url);
+  }
+});
+
+test("build-health.php answers 404 for any other name, and for the registry and the builder exactly whether they run (F3)", async () => {
+  const get = (q: string) => fetch(`${ORIGINS.intranet}/build-health.php?${q}`, { signal: AbortSignal.timeout(5000) });
+  for (const q of ["service=vendors", "service=", "service=http://10.70.0.20:4873/", "other=1"]) assert.equal((await get(q)).status, 404, q);
+  for (const name of ["registry", "builder"]) {
+    const res = await get(`service=${name}`);
+    assert.equal(res.status, running[name] ? 200 : 503, `${name}: ${await res.text()}`);
+  }
+  // The presenter probes the same URLs (config.ts).
+  for (const name of ["registry", "builder"]) assert.equal(OPTIONAL_SERVICES.find((o) => o.name === name)?.healthUrl, `http://intranet:8080/build-health.php?service=${name}`);
+});
+
+test("the intranet's Reset succeeds whatever runs: each running A08 service of the intranet's is restarted, each stopped one noted (F2)", { timeout: 600_000 }, async () => {
+  // presenterApi's 30 s bound is too short for a Reset that restarts the registry too: the presenter's own budget here.
+  const res = await fetch(`${ORIGINS.presenter}/api/reset`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: ORIGINS.presenter },
+    body: JSON.stringify({ scope: { kind: "service", name: "intranet" } }),
+    signal: AbortSignal.timeout(300_000),
+  });
+  const r = { status: res.status, text: await res.text() };
+  assert.equal(r.status, 200, r.text);
+  const result = JSON.parse(r.text) as { restarted: string[]; note?: string };
+  assert.ok(result.restarted.includes("intranet"), r.text);
+  for (const o of OPTIONAL_SERVICES.filter((s) => s.resetsWith?.includes("intranet"))) {
+    if (running[o.name]) assert.ok(result.restarted.includes(o.name), `${o.name} runs, so it is restarted: ${r.text}`);
+    else assert.match(result.note ?? "", new RegExp(`the ${o.label} wasn't running`), r.text);
+  }
+  await waitHealthy("intranet", 90_000);
+});
+
+// --- Per service (Tasks 6–9 make these run) ---
+
+for (const [name, want] of Object.entries(A08)) {
+  test(`${name} is read-only, node, capability-free, resettable, bounded (${want.mib} MiB, ${want.pids} processes) and on its planned networks`, { skip: skipUnless(name) }, async () => {
+    const c = await inspect(name);
+    assert.equal(c.HostConfig.ReadonlyRootfs, true, "read-only");
+    assert.equal(c.Config.User, "node", "user");
+    assert.deepEqual(c.HostConfig.CapDrop, ["ALL"]);
+    assert.ok(!c.HostConfig.CapAdd?.length, `adds ${c.HostConfig.CapAdd}`);
+    assert.ok(c.HostConfig.SecurityOpt?.includes("no-new-privileges:true"), "no-new-privileges");
+    assert.ok(!Object.keys(c.HostConfig.PortBindings ?? {}).length, "publishes nothing");
+    assert.equal(c.Config.Labels["nordvik.resettable"], "true");
+    assert.equal(c.HostConfig.Memory, want.mib * 1024 ** 2, "memory limit");
+    assert.equal(c.HostConfig.PidsLimit, want.pids, "process limit");
+    assert.deepEqual(Object.keys(c.NetworkSettings.Networks).sort(), want.networks);
+    for (const [net, ip] of Object.entries(want.ips)) assert.equal(c.NetworkSettings.Networks[net]?.IPAddress, ip, `${name} on ${net}`);
+  });
+}
+
+test("from the builder only the registry (10.70.0.20:4873) and the intranet (10.70.0.13:8080) connect; the collector, the portal and the fetch worker fail", { skip: skipUnless("builder") }, async () => {
+  for (const [host, port] of [["10.70.0.20", 4873], ["10.70.0.13", 8080]] as const) {
+    if (host === "10.70.0.20" && !running["registry"]) continue;
+    assert.equal((await connectFrom("builder", host, port)).stdout.trim(), "OPEN", `${host}:${port}`);
+  }
+  for (const [host, port] of [["10.68.0.20", 8000], ["10.68.0.12", 3000], ["10.69.0.10", 4000], ["10.68.0.13", 8080], ["10.70.0.1", 80]] as const) {
+    assert.match((await connectFrom("builder", host, port)).stdout.trim(), /^FAILED /, `${host}:${port}`);
+  }
+});
+
+test("prefs and the agent reach nordvik only: neither build, backend nor the host's bridge address", { skip: !running["prefs"] && !running["agent"] ? "neither prefs nor the agent runs" : false }, async () => {
+  for (const name of ["prefs", "agent"].filter((n) => running[n])) {
+    for (const [host, port] of [["10.70.0.20", 4873], ["10.70.0.10", 4200], ["10.69.0.10", 4000], ["10.68.0.1", 80]] as const) {
+      assert.match((await connectFrom(name, host, port)).stdout.trim(), /^FAILED /, `${name} to ${host}:${port}`);
+    }
+  }
+});
+
+test("the registry listens on 10.70.0.20:4873 only, nothing on its nordvik address 10.68.0.19", { skip: skipUnless("registry") }, async () => {
+  const r = await compose("exec", "-T", "registry", "node", "-e", LISTENERS);
+  const listeners = r.stdout.trim().split("\n").filter((l) => l && !l.startsWith("127."));
+  assert.deepEqual(listeners, ["10.70.0.20:4873"], r.stdout);
+});
+
+// Review Focus 1's process checks run through each service's own test hook, which its task adds.
+test.todo("prefs: a `sleep 30` read (its test hook) is gone after the 3 s timeout, with no orphan in ps; the child's environment holds no DB_, PORTAL, TRACE or TLS value (Task 7)");
+test.todo("builder: a `sleep 30` build (its test hook) is killed at 60 s with its process group, no orphan in ps; the build's environment is exactly PATH, HOME, npm_config_cache and DEPLOY_TOKEN (Task 8)");
+test.todo("agent: a `sleep 30` install.sh (its test hook) is killed at 10 s with its process group, no orphan in ps; the install's environment holds no portal or TLS value (Task 9)");

@@ -10,8 +10,10 @@ export interface ServiceInfo {
 
 /**
  * A service behind a Compose profile (R15): not part of the core stack, started only for the lessons that
- * name it in `needs:`. It is never a lesson's target, never in a `resetWith` (a Reset that names a container
- * that doesn't exist fails) and never in "Reset everything"; it holds no state.
+ * name it in `needs:`. It is never a lesson's target and never in a `resetWith` (a Reset that names a container
+ * that doesn't exist fails). One that holds lesson state names the targets it belongs to in `resetsWith`
+ * (A08 R11, F2): a Reset of one of them, and Reset everything, restart it after the targets when it is running
+ * and skip it with a note when it is not, each service on its own.
  */
 export interface OptionalService {
   name: string;
@@ -19,11 +21,25 @@ export interface OptionalService {
   /** The Compose profile that starts it: `docker compose --profile <profile> up -d <name>`. */
   profile: string;
   healthUrl: string;
+  /** The targets whose Reset restarts it, best effort (absent: it holds no state and no Reset touches it). */
+  resetsWith?: readonly string[];
 }
 
-/** The optional services: the A06 image converter (ImageMagick), on nordvik at 10.68.0.17. */
+/**
+ * The optional services: the A06 image converter (ImageMagick, nordvik .17), and A08's five (R10, R11, R14):
+ * the vendor stand-in (Fjordpay's CDN and the public npm registry, nordvik .18), the internal npm registry and the
+ * build server (on `build` only, so the presenter probes them through the intranet's build-health.php, F3), the
+ * preferences service (nordvik .21) and the desktop agent (nordvik .22). Each A08 service restarts with the
+ * targets whose lessons leave state in it. The order is the restart order: the vendor stand-in before the
+ * registry that proxies it, the registry before the builder that installs from it.
+ */
 export const OPTIONAL_SERVICES: readonly OptionalService[] = [
   { name: "converter", label: "image converter", profile: "a06", healthUrl: "http://10.68.0.17:4100/healthz" },
+  { name: "vendors", label: "vendor stand-in", profile: "a08", healthUrl: "http://10.68.0.18/healthz", resetsWith: ["shop", "intranet"] },
+  { name: "registry", label: "internal npm registry", profile: "a08", healthUrl: "http://intranet:8080/build-health.php?service=registry", resetsWith: ["intranet"] },
+  { name: "builder", label: "build server", profile: "a08", healthUrl: "http://intranet:8080/build-health.php?service=builder", resetsWith: ["intranet"] },
+  { name: "prefs", label: "preferences service", profile: "a08", healthUrl: "http://10.68.0.21:4300/healthz", resetsWith: ["portal"] },
+  { name: "agent", label: "desktop agent", profile: "a08", healthUrl: "http://10.68.0.22:4400/healthz", resetsWith: ["portal"] },
 ];
 
 export interface Config {

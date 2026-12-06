@@ -20,8 +20,17 @@ const config = loadConfig({}, ROOT_PACKAGE_JSON);
 const FIXTURE = readFileSync(`${FIXTURE_CONTENT}/A03/sql-injection/auth-bypass.md`, "utf8");
 const withNeeds = (value: string) => FIXTURE.replace("\nsource:", `\nneeds: ${value}\nsource:`);
 
-test("the config lists the converter as an optional service behind the a06 profile", () => {
-  assert.deepEqual(config.optional, [{ name: "converter", label: "image converter", profile: "a06", healthUrl: "http://10.68.0.17:4100/healthz" }]);
+/** The A08 services (R11, R14, F3): registry and builder sit on `build` only, so the presenter probes them through the intranet. */
+const A08_OPTIONAL = [
+  { name: "vendors", label: "vendor stand-in", profile: "a08", healthUrl: "http://10.68.0.18/healthz", resetsWith: ["shop", "intranet"] },
+  { name: "registry", label: "internal npm registry", profile: "a08", healthUrl: "http://intranet:8080/build-health.php?service=registry", resetsWith: ["intranet"] },
+  { name: "builder", label: "build server", profile: "a08", healthUrl: "http://intranet:8080/build-health.php?service=builder", resetsWith: ["intranet"] },
+  { name: "prefs", label: "preferences service", profile: "a08", healthUrl: "http://10.68.0.21:4300/healthz", resetsWith: ["portal"] },
+  { name: "agent", label: "desktop agent", profile: "a08", healthUrl: "http://10.68.0.22:4400/healthz", resetsWith: ["portal"] },
+];
+
+test("the config lists the converter behind the a06 profile and the five A08 services behind a08", () => {
+  assert.deepEqual(config.optional, [{ name: "converter", label: "image converter", profile: "a06", healthUrl: "http://10.68.0.17:4100/healthz" }, ...A08_OPTIONAL]);
   assert.deepEqual(config.optional, OPTIONAL_SERVICES);
   // A copy: changing one config does not change the constant.
   assert.notEqual(config.optional, OPTIONAL_SERVICES);
@@ -38,6 +47,9 @@ test("needs: converter parses; an unknown name, an empty list or a repeated name
   ] as const) {
     assert.throws(() => parseVariant(withNeeds(value), "x.md"), (e: unknown) => e instanceof ContentError && re.test(e.message), value);
   }
+  // A08: a list of several (F1), each from the config.
+  assert.deepEqual(parseVariant(withNeeds("vendors, registry, builder"), "x.md").meta.needs, ["vendors", "registry", "builder"]);
+  assert.throws(() => parseVariant(withNeeds("vendors, npm"), "x.md"), (e: unknown) => e instanceof ContentError && /needs: unknown optional service "npm"/.test(e.message));
   // The allowed names come from the config (loadCatalog passes them); an empty list refuses any needs.
   assert.throws(() => parseVariant(withNeeds("converter"), "x.md", {}, undefined, []), /unknown optional service "converter"/);
 });
@@ -45,6 +57,11 @@ test("needs: converter parses; an unknown name, an empty list or a repeated name
 test("startCommand: a core service starts plainly, a profiled one with its profile", () => {
   assert.equal(startCommand("shop"), "docker compose up -d shop");
   assert.equal(startCommand("converter", "a06"), "docker compose --profile a06 up -d converter");
+  // Several missing services: one command names them all (F1).
+  assert.equal(startCommand(["registry", "builder"], "a08"), "docker compose --profile a08 up -d registry builder");
+  assert.equal(startCommand(["converter"], "a06"), "docker compose --profile a06 up -d converter");
+  // Services of two profiles: both profiles, in one command.
+  assert.equal(startCommand(["converter", "prefs"], ["a06", "a08"]), "docker compose --profile a06 --profile a08 up -d converter prefs");
 });
 
 test("/api/status's probes include the optional services", () => {
@@ -60,6 +77,12 @@ test("no optional service is in any service's resetWith or in Reset everything's
   for (const s of config.services) for (const r of s.resetWith) assert.ok(!names.has(r), `${s.name} resets with ${r}`);
   for (const r of config.resetAllAlso) assert.ok(!names.has(r), `Reset everything restarts ${r}`);
   assert.ok(!config.services.some((s) => names.has(s.name)), "no optional service is a lesson target");
+});
+
+test("an optional service's resetsWith names only lesson targets, never itself or another optional service (F2)", () => {
+  const targets = new Set(config.services.map((s) => s.name));
+  for (const o of config.optional) for (const t of o.resetsWith ?? []) assert.ok(targets.has(t), `${o.name} resets with ${t}, which is no target`);
+  assert.equal(config.optional.find((o) => o.name === "converter")?.resetsWith, undefined, "the converter holds no state");
 });
 
 test("Reset everything succeeds against a resetter that knows no converter (the a06 profile is off)", async () => {
@@ -174,4 +197,84 @@ test("with the converter running, the lesson's Victim pane is the target as usua
   const body = await (await fetch(`${up.base}/v/sqli-auth-bypass?step=2`)).text();
   assert.match(body, /<iframe [^>]*data-victim/);
   assert.doesNotMatch(body, /--profile a06/);
+});
+
+// --- A08 (R11, F1, F2): several optional services, one hint, best-effort resets per service ---
+
+/** A fake stack: the resetter answers each call (refusing `refuse`), and each health URL answers `up(url)`. */
+function fakeStack(opts: { up: (url: string) => boolean; refuse?: string }) {
+  const calls: string[][] = [];
+  const impl = (async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.startsWith(config.resetterUrl)) {
+      const { services } = JSON.parse(String(init?.body)) as { services: string[] };
+      calls.push(services);
+      if (opts.refuse !== undefined && services.includes(opts.refuse)) return Response.json({ error: `not resettable: ${opts.refuse}` }, { status: 400 });
+      return Response.json({ restarted: services });
+    }
+    return new Response("ok", { status: opts.up(url) ? 200 : 503 });
+  }) as unknown as typeof fetch;
+  return { impl, calls };
+}
+const urlOf = (name: string) => config.optional.find((o) => o.name === name)!.healthUrl;
+const clientFor = (f: ReturnType<typeof fakeStack>) =>
+  createResetClient(config.resetterUrl, config.services, [], f.impl, {
+    pollMs: 1,
+    healthTimeoutMs: 50,
+    alsoOnAll: config.resetAllAlso,
+    alsoHealth: presenterProbes(config, config.resetAllAlso),
+    optional: config.optional,
+  });
+const TARGETS = ["mysql", "mongo", "shop", "postgres", "mail", "redis", "ops", "metadata", "partner", "fetcher", "portal", "intranet"];
+
+test("a target's Reset restarts its running resetsWith services, each in its own call, and notes a stopped one", async () => {
+  // The vendor stand-in and the registry run; the builder doesn't (nor the portal's two).
+  const stopped = new Set([urlOf("builder"), urlOf("prefs"), urlOf("agent")]);
+  const f = fakeStack({ up: (url) => !stopped.has(url) });
+  const result = await clientFor(f)({ kind: "service", name: "intranet" });
+  assert.deepEqual(f.calls, [["intranet"], ["vendors"], ["registry"]]);
+  assert.deepEqual(result.restarted, ["intranet", "vendors", "registry"]);
+  assert.match(result.note ?? "", /build server wasn't running, so it was not restarted/);
+  assert.doesNotMatch(result.note ?? "", /vendor|registry|preferences|agent/, "only the intranet's stopped one is named");
+});
+
+test("a target's Reset with every optional service stopped succeeds and asks the resetter for the target only", async () => {
+  const optional = new Set(config.optional.map((o) => o.healthUrl));
+  const f = fakeStack({ up: (url) => !optional.has(url) });
+  const shop = await clientFor(f)({ kind: "service", name: "shop" });
+  assert.deepEqual(f.calls, [["mysql", "mongo", "shop"]]);
+  assert.deepEqual(shop.restarted, ["mysql", "mongo", "shop"]);
+  assert.match(shop.note ?? "", /vendor stand-in wasn't running/);
+});
+
+test("Reset everything restarts every running resetsWith service and the victim; one absent or refused service never skips the rest", async () => {
+  // The preferences service is stopped; the resetter refuses the registry (its container is gone); the rest run.
+  const f = fakeStack({ up: (url) => url !== urlOf("prefs"), refuse: "registry" });
+  const result = await clientFor(f)({ kind: "all" });
+  assert.deepEqual(f.calls, [TARGETS, ["vendors"], ["registry"], ["builder"], ["agent"], ["victim"]]);
+  assert.deepEqual(result.restarted, [...TARGETS, "vendors", "builder", "agent", "victim"]);
+  assert.match(result.note ?? "", /internal npm registry couldn't be restarted: not resettable: registry/);
+  assert.match(result.note ?? "", /preferences service wasn't running/);
+  assert.ok(!f.calls.flat().includes("converter"), "the converter has no resetsWith: never restarted");
+});
+
+test("a lesson that needs several services names every one that is down in one hint and one command", async () => {
+  const base = await makeDeps();
+  const catalog: CatalogEntry[] = base.catalog.map((c) => ({ ...c, variants: c.variants.map((v) => (v.meta.id === "sqli-auth-bypass" ? { ...v, meta: { ...v.meta, needs: ["vendors", "registry", "builder"] } } : v)) }));
+  const seen: (readonly string[] | undefined)[] = [];
+  const health = async (names?: readonly string[]) => {
+    seen.push(names);
+    return { shop: true, attacker: true, vendors: true, registry: false, builder: false };
+  };
+  const app = await listen(createPublicApp({ ...base, catalog, health }));
+  try {
+    const body = await (await fetch(`${app.base}/v/sqli-auth-bypass?step=2`)).text();
+    assert.deepEqual(seen[0], ["shop", "attacker", "vendors", "registry", "builder"]);
+    assert.doesNotMatch(body, /<iframe [^>]*data-victim/);
+    assert.ok(body.includes("The internal npm registry and the build server aren't running."), "names both by their labels");
+    assert.match(body, /aria-label="Command to start the internal npm registry and the build server"><pre><code>docker compose --profile a08 up -d registry builder<\/code><\/pre>/);
+    assert.doesNotMatch(body, /up -d [^<]*vendors/, "a running service is not in the command");
+  } finally {
+    await app.close();
+  }
 });

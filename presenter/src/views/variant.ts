@@ -22,8 +22,8 @@ export interface VariantViewData {
   running: boolean;
   /** false when the attacker box didn't answer its health check */
   attackerRunning: boolean;
-  /** The first optional service the lesson needs (`needs:`) that didn't answer its health check, if any. */
-  neededDown?: OptionalService | null;
+  /** Every optional service the lesson needs (`needs:`) that didn't answer its health check, in `needs:` order. */
+  neededDown?: readonly OptionalService[];
   /** null when the source files could not be read (used on the Fix step and the guided stage's fix slide) */
   diff: DiffLine[] | null;
   /** The diff's files, for the fix slide's label; null when they could not be read. */
@@ -68,16 +68,31 @@ function href(id: string, step: number, mode: Mode): string {
   return `/v/${id}?step=${step}&mode=${mode}`;
 }
 
-/** The command that starts a service: a profiled one (R15) needs its Compose profile named. */
-export function startCommand(service: string, profile?: string): string {
-  return profile === undefined ? `docker compose up -d ${service}` : `docker compose --profile ${profile} up -d ${service}`;
+/**
+ * The command that starts services: a profiled one (R15) needs its Compose profile named. Several (A08, F1) start
+ * in one command, which names each profile once.
+ */
+export function startCommand(services: string | readonly string[], profile?: string | readonly string[]): string {
+  const names = typeof services === "string" ? [services] : services;
+  const profiles = profile === undefined ? [] : [...new Set(typeof profile === "string" ? [profile] : profile)];
+  return ["docker compose", ...profiles.map((p) => `--profile ${p}`), "up -d", ...names].join(" ");
 }
 
-function notRunning(label: string, service: string, profile?: string): SafeHtml {
+/** "a", "a and b", "a, b and c". */
+function listed(words: readonly string[]): string {
+  return words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+}
+
+/** The pane that says what isn't running and the one command that starts it all; each service as `{ label, name, profile? }`. */
+function notRunning(down: readonly { label: string; name: string; profile?: string }[]): SafeHtml {
+  const what = listed(down.map((d) => `the ${d.label}`));
+  const What = what.charAt(0).toUpperCase() + what.slice(1);
+  const profiles = down.flatMap((d) => (d.profile === undefined ? [] : [d.profile]));
+  const command = startCommand(down.map((d) => d.name), profiles);
   return html`<div class="pane-down" role="status">
-<p class="pane-down-title">The ${label} isn't running.</p>
-<p>Start it from the project folder:</p>
-<figure class="cmd" data-where="host" aria-label="Command to start the ${label}"><pre><code>${startCommand(service, profile)}</code></pre><figcaption><button type="button" data-copy aria-label="Copy command">Copy</button></figcaption></figure>
+<p class="pane-down-title">${What} ${down.length > 1 ? html`aren't` : html`isn't`} running.</p>
+<p>Start ${down.length > 1 ? "them" : "it"} from the project folder:</p>
+<figure class="cmd" data-where="host" aria-label="Command to start ${what}"><pre><code>${command}</code></pre><figcaption><button type="button" data-copy aria-label="Copy command">Copy</button></figcaption></figure>
 </div>`;
 }
 
@@ -186,16 +201,17 @@ export function variantView(d: VariantViewData): SafeHtml {
   const switchLinks = meta.modes.map(
     (m) => html`<a data-mode="${m}" href="${href(meta.id, step, m)}"${m === mode ? raw(' aria-current="true"') : ""}${keyShortcut(MODE_KEYS[m])}>${MODE_LABELS[m]}</a>`,
   );
-  // A lesson that needs an optional service (the converter) can't run its Demo without it: the pane says how to start it.
-  const neededDown = d.neededDown ?? null;
+  // A lesson that needs optional services (the converter, A08's) can't run its Demo without them: the pane names
+  // every one that is down and gives one command that starts them all.
+  const neededDown = d.neededDown ?? [];
   let victim: SafeHtml;
-  if (!d.running) victim = notRunning(label, meta.target);
-  else if (neededDown !== null) victim = notRunning(neededDown.label, neededDown.name, neededDown.profile);
+  if (!d.running) victim = notRunning([{ label, name: meta.target }]);
+  else if (neededDown.length > 0) victim = notRunning(neededDown);
   else victim = html`<iframe data-victim data-variant="${meta.id}" data-entry="${meta.entry}" data-origin="${d.config.origins[meta.target]}" data-attacker-origin="${d.config.origins.collector}" data-mail-origin="${d.config.origins.mail}" src="${victimUrl(d.config.origins[meta.target], meta.id, mode, meta.entry)}" title="The ${label}, in ${MODE_LABELS[mode].toLowerCase()} mode" sandbox="${VICTIM_SANDBOX}" referrerpolicy="no-referrer"></iframe>`;
   // The client sets src from data-src once it listens for "load", so the placeholder can't miss it.
   const terminal = d.attackerRunning
     ? html`<p class="frame-loading" data-terminal-loading>Connecting to the attacker terminal…</p><iframe data-terminal data-src="${d.config.origins.terminal}/" tabindex="-1" title="Attacker terminal: a Kali Linux shell on the lab network" referrerpolicy="no-referrer"></iframe>`
-    : notRunning("attacker box", "attacker");
+    : notRunning([{ label: "attacker box", name: "attacker" }]);
   // The terminal keeps every key it gets (Tab and Escape included), so it is out of the tab order:
   // this button is the way in, and the hint says the way out (browsers move focus to their address
   // bar with F6 on Windows and Linux, ⌘L on a Mac; Tab then returns to the page).

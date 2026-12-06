@@ -12,6 +12,7 @@ const nordvikNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_n
 const backendNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_backend`;
 const imdsNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_imds`;
 const internetNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_internet`;
+const buildNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_build`;
 
 /** A `user` whose uid or gid is root (`root`, `0`, `0:0`, `999:0`, `app:root`). */
 const ROOTISH = /^(root|0)(:|$)|:(root|0)$/;
@@ -267,10 +268,15 @@ const RESETTABLE_NETWORKS: Record<string, string[]> = {
   fetcher: [backendNetwork, imdsNetwork, internetNetwork].sort(),
   // A06's image converter (behind the a06 profile): nordvik only, at 10.68.0.17.
   converter: [nordvikNetwork],
+  // A08 (R14): the intranet joins build for the Deploy page; the builder is on build only, the registry on both
+  // (it listens on build, its uplink requests leave on nordvik); the vendor stand-in, prefs and agent on nordvik only.
+  intranet: [buildNetwork, nordvikNetwork].sort(),
+  builder: [buildNetwork],
+  registry: [buildNetwork, nordvikNetwork].sort(),
 };
 // The resettable services of the core stack; a profiled one counts when its container runs.
 const CORE_RESETTABLE = ["fetcher", "intranet", "mail", "metadata", "mongo", "mysql", "ops", "partner", "portal", "postgres", "redis", "shop", "storage", "victim"];
-const PROFILED_RESETTABLE = ["converter"];
+const PROFILED_RESETTABLE = ["converter", "vendors", "registry", "builder", "prefs", "agent"];
 
 test("every running resettable container (the databases included) is read-only, non-root, capability-free and only on its own networks", async () => {
   const ids = (await compose("ps", "-q")).stdout.trim().split("\n").filter(Boolean);
@@ -628,7 +634,9 @@ test("every container on more than one network has IPv4 forwarding off (no pivot
   const ids = (await compose("ps", "-q")).stdout.trim().split("\n").filter(Boolean);
   const all = JSON.parse((await run("docker", ["inspect", ...ids])).stdout) as { Config: { Labels: Record<string, string> }; NetworkSettings: { Networks: Record<string, unknown> } }[];
   const multi = all.filter((c) => Object.keys(c.NetworkSettings.Networks).length > 1).map((c) => c.Config.Labels["com.docker.compose.service"]!);
-  assert.deepEqual(multi.sort(), ["attacker", "fetcher", "gateway", "portal", "presenter"], "the multi-homed services");
+  // A08 (R14): the intranet joins build; the registry, behind the a08 profile, counts when it runs.
+  const profiled = (await compose("ps", "-q", "registry")).stdout.trim() !== "" ? ["registry"] : [];
+  assert.deepEqual(multi.sort(), ["attacker", "fetcher", "gateway", "intranet", "portal", "presenter", ...profiled].sort(), "the multi-homed services");
   for (const service of multi) {
     const r = await compose("exec", "-T", service, "cat", "/proc/sys/net/ipv4/ip_forward");
     assert.equal(r.stdout.trim(), "0", `${service}: ${r.stdout}${r.stderr}`);

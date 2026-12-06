@@ -284,10 +284,17 @@ services:
     user: "33:33"
     labels:
       nordvik.resettable: "true"
+    # A08 (R14): on nordvik and build, so it must never route between them.
+    sysctls:
+      net.ipv4.ip_forward: "0"
     networks:
       nordvik:
         # Fixed: the gateway proxies to this literal address (no DNS, see gateway/nginx.conf).
         ipv4_address: 10.68.0.13
+      build:
+        # Fixed: the A08 builder takes builds from this address only (BUILDER_CLIENTS), and the presenter probes the
+        # builder and the registry through the intranet's build-health.php (they are on build only).
+        ipv4_address: 10.70.0.13
     # Its lessons run attacker-chosen commands, so memory, processes and scratch space are bounded:
     # a fork bomb or a filled /tmp stays inside this container (SECURITY.md).
     tmpfs:
@@ -669,7 +676,8 @@ networks:
         - subnet: 10.68.0.0/24
           # Dynamic addresses (databases, gateway) come from the top half only, so they
           # never take a fixed one (presenter .10, shop .11, portal .12, intranet .13, victim .14,
-          # mail .15, storage .16, converter .17, attacker .20).
+          # mail .15, storage .16, converter .17, vendors .18, registry .19, attacker .20, prefs .21,
+          # agent .22; the A08 ones come with their tasks).
           ip_range: 10.68.0.128/25
   control:
     internal: true
@@ -702,3 +710,11 @@ networks:
     ipam:
       config:
         - subnet: 198.51.100.0/24
+  # build (A08, R14): where the builder runs a package's install scripts. Its members are the builder (.10), the
+  # intranet (.13, the Deploy page) and the internal registry (.20), every address fixed, no route anywhere else.
+  build:
+    internal: true
+    driver_opts: *no-host
+    ipam:
+      config:
+        - subnet: 10.70.0.0/24

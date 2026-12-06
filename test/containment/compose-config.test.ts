@@ -75,7 +75,8 @@ const MEMBERSHIP: Record<string, string[]> = {
   mongo: ["nordvik"],
   portal: ["backend", "nordvik"],
   postgres: ["nordvik"],
-  intranet: ["nordvik"],
+  // A08 (R14): the intranet also joins `build`, where its Deploy page calls the builder.
+  intranet: ["build", "nordvik"],
   victim: ["nordvik"],
   mail: ["nordvik"],
   redis: ["backend"],
@@ -93,7 +94,7 @@ const FIXED_IPS: Record<string, Record<string, string>> = {
   resetter: { control: "10.66.0.20" },
   shop: { nordvik: "10.68.0.11" },
   portal: { nordvik: "10.68.0.12", backend: "10.69.0.12" },
-  intranet: { nordvik: "10.68.0.13" },
+  intranet: { nordvik: "10.68.0.13", build: "10.70.0.13" },
   victim: { nordvik: "10.68.0.14" },
   mail: { nordvik: "10.68.0.15" },
   redis: { backend: "10.69.0.21" },
@@ -123,6 +124,7 @@ const SUBNETS: Record<string, string> = {
   backend: "10.69.0.0/24",
   imds: "169.254.169.0/24",
   internet: "198.51.100.0/24",
+  build: "10.70.0.0/24",
 };
 // The A10 networks (R2): the fetch worker's world, off nordvik, front, control and edge.
 const A10_NETWORKS = ["backend", "imds", "internet"];
@@ -141,8 +143,11 @@ const bytes = (size: string): string => String(Number(size.slice(0, -1)) * 1024 
 
 // Services behind a Compose profile (A06 R15), by name → their one profile. Every rule below holds for them too:
 // the config is read with every profile on.
-const PROFILED: Record<string, string> = { converter: "a06" };
-const PROFILE_ARGS = ["--profile", "a06"];
+const PROFILED: Record<string, string> = { converter: "a06", vendors: "a08", registry: "a08", builder: "a08", prefs: "a08", agent: "a08" };
+const PROFILE_ARGS = [...new Set(Object.values(PROFILED))].flatMap((p) => ["--profile", p]);
+// The A08 services not in docker-compose.yml yet: absent, they pass. The task that adds one (Tasks 6–9) removes its
+// name here, which makes every rule below strict for it; a name still listed once its service exists fails.
+const NOT_YET: ReadonlySet<string> = new Set(["vendors", "registry", "builder", "prefs", "agent"]);
 
 // Minimal environment so `compose config` never depends on the developer's shell.
 const env = { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "" };
@@ -184,7 +189,10 @@ test("exactly the expected services exist", () => {
 });
 
 test("only the services in PROFILED carry a Compose profile, each exactly its own", () => {
-  for (const name of Object.keys(PROFILED)) assert.ok(compose.services[name], `profiled service ${name} exists`);
+  for (const name of Object.keys(PROFILED)) {
+    if (NOT_YET.has(name)) assert.equal(compose.services[name], undefined, `${name} exists now: remove it from NOT_YET`);
+    else assert.ok(compose.services[name], `profiled service ${name} exists`);
+  }
   for (const [name, s] of entries) {
     const expected = PROFILED[name];
     if (expected === undefined) assert.ok(!s.profiles?.length, `${name} is core, yet has profiles ${s.profiles}`);
@@ -314,11 +322,12 @@ test("the resetter's healthcheck proves it can use the Docker socket, and CI pas
   const check = (svc("resetter").healthcheck?.test ?? []).join(" ");
   assert.match(check, /socketPath:'\/var\/run\/docker\.sock',path:'\/_ping'/);
   const stack = readFileSync(new URL("../../.github/workflows/stack.yml", import.meta.url), "utf8");
-  assert.match(stack, /DOCKER_SOCKET_GID=\$\(stat -c %g \/var\/run\/docker\.sock\) docker compose --profile a06 up -d --build --wait/);
-  // R15: CI runs the profiled services too, logs them, and stops them (a plain `down` leaves a profiled container running).
-  assert.match(stack, /run: docker compose --profile a06 logs --no-color/);
-  assert.match(stack, /run: docker compose --profile a06 down/);
-  assert.doesNotMatch(stack, /docker compose (up|down|logs)\b/, "every compose call names the a06 profile");
+  assert.match(stack, /DOCKER_SOCKET_GID=\$\(stat -c %g \/var\/run\/docker\.sock\) docker compose --profile a06 --profile a08 up -d --build --wait/);
+  // R15, R11: CI runs the profiled services too, logs them, and stops them (a plain `down` leaves a profiled container running).
+  assert.match(stack, /run: docker compose --profile a06 --profile a08 logs --no-color/);
+  assert.match(stack, /run: docker compose --profile a06 --profile a08 down/);
+  assert.doesNotMatch(stack, /docker compose (up|down|logs)\b/, "every compose call names the profiles");
+  assert.doesNotMatch(stack, /--profile a06 (up|down|logs)\b/, "every compose call names the a08 profile too");
 });
 
 test("each service has exactly its expected networks", () => {
@@ -430,7 +439,7 @@ test("every resettable service is on nordvik or the A10 networks only, never on 
   for (const name of resettable) {
     const nets = netNames(svc(name));
     assert.ok(nets.length > 0, `${name} has a network`);
-    for (const n of nets) assert.ok(n === "nordvik" || A10_NETWORKS.includes(n), `${name} is on ${n}`);
+    for (const n of nets) assert.ok(n === "nordvik" || n === "build" || A10_NETWORKS.includes(n), `${name} is on ${n}`);
   }
 });
 
@@ -481,6 +490,43 @@ test("every member of backend, imds and internet has a fixed address there (no i
       assert.equal(ip, FIXED_IPS[name]?.[n], `${name} on ${n} is at its planned address`);
     }
   }
+});
+
+// A08's build network (R14, F9): the builder runs a package's install scripts there, so it reaches only the registry
+// and the intranet. Written against the final topology: a member that doesn't exist yet passes as absent.
+const BUILD_MEMBERS = ["builder", "intranet", "registry"];
+
+test("build is internal, gives the host no address, has exactly 10.70.0.0/24 and no dynamic range", () => {
+  const net = declared["build"];
+  assert.ok(net, "network build is declared");
+  assert.equal(net.internal, true, "build internal");
+  assert.equal(net.driver_opts?.["com.docker.network.bridge.inhibit_ipv4"], "true", "build inhibit_ipv4");
+  assert.deepEqual(net.ipam?.config?.map((c) => c.subnet), ["10.70.0.0/24"]);
+  assert.equal(net.ipam?.config?.[0]?.ip_range, undefined, "no ip_range: every member is pinned");
+});
+
+test("build's members are at most the builder, the intranet and the registry, each at its fixed address", () => {
+  const members = membersOf("build");
+  subsetOf(members, BUILD_MEMBERS, "build");
+  assert.ok(members.includes("intranet"), "the intranet is on build");
+  for (const name of BUILD_MEMBERS) if (!NOT_YET.has(name)) assert.ok(members.includes(name), `${name} is on build`);
+  for (const name of members) assert.equal(netEntry(svc(name), "build")?.ipv4_address, FIXED_IPS[name]?.["build"], `${name} on build is at its planned address`);
+  assert.equal(FIXED_IPS["intranet"]?.["build"], "10.70.0.13");
+});
+
+test("the intranet is on nordvik and build, with IPv4 forwarding off", () => {
+  const i = svc("intranet");
+  assert.deepEqual(netNames(i), ["build", "nordvik"]);
+  assert.equal(netEntry(i, "nordvik")?.ipv4_address, "10.68.0.13");
+  const value = Array.isArray(i.sysctls) ? i.sysctls.find((x) => x.startsWith("net.ipv4.ip_forward="))?.split("=")[1] : i.sysctls?.["net.ipv4.ip_forward"];
+  assert.equal(String(value), "0", "the intranet never routes between nordvik and build");
+});
+
+test("no service on build is on an A10 network, front, control or edge, and the attacker is never on build", () => {
+  for (const name of membersOf("build")) {
+    for (const n of [...A10_NETWORKS, "front", "control", "edge"]) assert.ok(!netNames(svc(name)).includes(n), `${name} is on build and ${n}`);
+  }
+  for (const name of ["attacker", "presenter", "gateway", "resetter", "victim", "shop", "portal"]) assert.ok(!netNames(svc(name)).includes("build"), `${name} on build`);
 });
 
 test("the attacker is never on backend or imds", () => {
@@ -626,11 +672,11 @@ test("storage is locked, resettable, user node, 96m/32, nordvik only at 10.68.0.
 });
 
 // The A06 image converter (R12, R15): behind the a06 profile, on nordvik only, answering the portal alone.
-test("exactly one service is profiled: the converter, under a06; the plain config has no converter", () => {
-  assert.deepEqual(PROFILED, { converter: "a06" });
+test("the profiled services are the converter under a06 and the A08 services under a08; the plain config has no converter", () => {
+  assert.deepEqual(PROFILED, { converter: "a06", vendors: "a08", registry: "a08", builder: "a08", prefs: "a08", agent: "a08" });
   assert.deepEqual(
-    entries.filter(([, s]) => s.profiles?.length).map(([n, s]) => [n, s.profiles]),
-    [["converter", ["a06"]]],
+    entries.filter(([, s]) => s.profiles?.length).map(([n, s]) => [n, s.profiles]).sort(),
+    Object.entries(PROFILED).filter(([n]) => !NOT_YET.has(n)).map(([n, p]) => [n, [p]]).sort(),
   );
   assert.equal(plain.services["converter"], undefined, "a plain `docker compose up` has no converter");
 });

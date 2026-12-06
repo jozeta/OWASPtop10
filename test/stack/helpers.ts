@@ -811,3 +811,136 @@ export async function resetA06Portal(): Promise<void> {
   IF to_regclass('public.a06_avatars') IS NOT NULL THEN DELETE FROM a06_avatars; END IF;
 END $$;`);
 }
+
+// --- A08 (harness, Task 2) ---
+// The A08 services sit behind the a08 profile (R11). A test file names the ones it uses in
+// `before(() => requireServices([...]))`; the resets below touch a service only while it runs, and a table only
+// once the lesson task that creates it has landed, so every A08 test file can share them from the start.
+
+/** requireService for each name, in order (F8): the first one that isn't running and healthy fails with its start command. */
+export async function requireServices(names: readonly string[]): Promise<void> {
+  for (const name of names) await requireService(name);
+}
+
+/** Whether the service has a running container (a profiled one may simply not be started). */
+export async function serviceRunning(name: string): Promise<boolean> {
+  const { stdout } = await compose("ps", "-q", name);
+  return stdout.trim() !== "";
+}
+
+/**
+ * POSTs to a loopback-only hook inside a service's container (`node -e`), which must answer `ok`. The A08
+ * stand-ins keep their reset hooks on 127.0.0.1, like partner's logs, so nothing on their networks can call them.
+ */
+async function loopbackHook(service: string, url: string): Promise<void> {
+  const r = await compose("exec", "-T", service, "node", "-e", `fetch(${JSON.stringify(url)},{method:'POST'}).then(r=>r.text()).then(t=>process.exit(t==='ok'?0:1),()=>process.exit(1))`);
+  if (r.code !== 0) throw new Error(`${service}'s hook ${url} failed: ${r.stdout}${r.stderr}`);
+}
+
+/** The vendor stand-in's reset (R10): the CDN's six files back to Fjordpay 2.4.1, and the public npm stand-in emptied. */
+export const VENDORS_RESET = "http://127.0.0.1:80/__reset";
+/** The desktop agent's reset (Task 9): each mode's instance back to 4.2.0, its log and staging folder emptied. */
+export const AGENT_RESET = "http://127.0.0.1:4400/__reset";
+
+const MODES = ["vulnerable", "naive", "fixed"] as const;
+
+/** Each A08 lesson's target, as the plan's lesson table and the lesson's front matter say. */
+export const A08_TARGETS: Readonly<Record<string, "shop" | "portal" | "intranet">> = {
+  "unsigned-cookie": "shop",
+  "unsigned-webhook": "shop",
+  "script-without-sri": "shop",
+  "insecure-deserialization": "portal",
+  "dependency-confusion": "intranet",
+  "unsigned-update": "portal",
+};
+
+/** An A08 lesson mode's base URL on its target's published port, **with** the trailing slash: `<origin>/v/<id>/<mode>/`. */
+export function a08Base(id: string, mode: string): string {
+  const target = A08_TARGETS[id];
+  if (target === undefined) throw new Error(`a08Base: ${id} is not an A08 lesson`);
+  return `${ORIGINS[target]}/v/${id}/${mode}/`;
+}
+
+/**
+ * Anna's order 1042 as each unsigned-webhook mode's Orders page starts (R3: 1 290 kr, awaiting payment). The
+ * table (`a08_orders (scope, id, customer, total, status)`) and its seed come with Task 5, whose init.sql seeds
+ * exactly these values; resetA08Shop writes them back.
+ */
+export const A08_ORDER_SEED = { id: 1042, customer: "anna.berg", total: 1290, status: "awaiting" } as const;
+
+/** The shop's MySQL schema that holds `table`, or null while no lesson task has created it. */
+async function shopSchemaOf(table: string): Promise<string | null> {
+  const out = (await shopSql(`SELECT table_schema FROM information_schema.tables WHERE table_name = ${lit(table)}`)).trim();
+  return out === "" ? null : out.split("\n")[0]!.trim();
+}
+
+/**
+ * The A08 shop lessons' state: Anna's orders reseeded and the webhook events forgotten (once Task 5 made the
+ * tables), the vendor stand-in reset (while it runs) and the collector's callbacks emptied (the skimmer beacons there).
+ */
+export async function resetA08Shop(): Promise<void> {
+  const orders = await shopSchemaOf("a08_orders");
+  if (orders !== null) {
+    const { id, customer, total, status } = A08_ORDER_SEED;
+    const rows = MODES.map((m) => `(${lit(`unsigned-webhook/${m}`)}, ${id}, ${lit(customer)}, ${total}, ${lit(status)})`).join(", ");
+    await shopSql(`DELETE FROM \`${orders}\`.a08_orders; INSERT INTO \`${orders}\`.a08_orders (scope, id, customer, total, status) VALUES ${rows};`);
+  }
+  const events = await shopSchemaOf("a08_events");
+  if (events !== null) await shopSql(`DELETE FROM \`${events}\`.a08_events;`);
+  if (await serviceRunning("vendors")) await loopbackHook("vendors", VENDORS_RESET);
+  await clearCollector();
+}
+
+/**
+ * resetA01Portal (the A08 portal lessons sign Erik and Anna in), then the devices (`a08_devices`, Task 9), the
+ * desktop agent (while it runs), the hotel Wi-Fi's swap files and the agent's capture (F5), and the collector's
+ * callbacks (the deserialization payload reports there).
+ */
+export async function resetA08Portal(): Promise<void> {
+  await resetA01Portal();
+  await portalSql(`DO $$ BEGIN
+  IF to_regclass('public.a08_devices') IS NOT NULL THEN DELETE FROM a08_devices; END IF;
+END $$;`);
+  if (await serviceRunning("agent")) await loopbackHook("agent", AGENT_RESET);
+  const wifi = await compose("exec", "-T", "attacker", "sh", "-c", "rm -rf /tmp/wifi/swap/*; if [ -e /tmp/wifi/agent.log ]; then : > /tmp/wifi/agent.log; fi");
+  if (wifi.code !== 0) throw new Error(`resetA08Portal: the Wi-Fi swap files or the agent's capture were not cleared: ${wifi.stderr}`);
+  await clearCollector();
+}
+
+/**
+ * The intranet's lesson folders and the Deploy page's build logs (`/tmp/deploy`), the vendor stand-in reset (its
+ * public npm packages go) and the internal registry restarted (its storage is copied to tmpfs at start, so a
+ * restart drops the uplink data it cached), each while it runs.
+ */
+export async function resetA08Intranet(): Promise<void> {
+  await clearIntranetTmp();
+  await compose("exec", "-T", "intranet", "rm", "-rf", "/tmp/deploy");
+  if (await serviceRunning("vendors")) await loopbackHook("vendors", VENDORS_RESET);
+  if (await serviceRunning("registry")) {
+    const r = await compose("restart", "registry");
+    if (r.code !== 0) throw new Error(`resetA08Intranet: the registry did not restart: ${r.stderr}`);
+    await waitHealthy("registry", 90_000);
+  }
+}
+
+/** The build server's API (R6), on `build` only. */
+export const BUILDER_URL = "http://10.70.0.10:4200";
+
+/**
+ * Asks the build server for a build of `mode` from inside `service`'s container, as the Deploy page does from the
+ * intranet (R6: only `10.70.0.13` may). `status` is null when no connection was made (the service is not on `build`),
+ * `body` the answer (the build's log). The intranet's client is PHP's; any other service's is Node's fetch.
+ */
+export async function buildFrom(service: string, mode: string): Promise<{ status: number | null; body: string }> {
+  if (!(MODES as readonly string[]).includes(mode)) throw new Error(`buildFrom: ${mode} is not a mode`);
+  const url = `${BUILDER_URL}/build/${mode}`;
+  const body = JSON.stringify({ branch: "main" });
+  const r =
+    service === "intranet"
+      ? await compose("exec", "-T", "intranet", "php", "-r", `$c=stream_context_create(["http"=>["method"=>"POST","timeout"=>70,"ignore_errors"=>true,"header"=>"Content-Type: application/json\\r\\n","content"=>${JSON.stringify(body)}]]); $r=@file_get_contents(${JSON.stringify(url)},false,$c); if($r===false){echo "FAILED";exit(0);} echo explode(" ",$http_response_header[0])[1],"\\n",$r;`)
+      : await compose("exec", "-T", service, "node", "-e", `fetch(${JSON.stringify(url)},{method:"POST",headers:{"content-type":"application/json"},body:${JSON.stringify(body)},signal:AbortSignal.timeout(70000)}).then(async r=>console.log(r.status+"\\n"+await r.text()),()=>console.log("FAILED"))`);
+  if (r.code !== 0) throw new Error(`buildFrom(${service}, ${mode}) did not run: ${r.stderr}`);
+  if (r.stdout.trim() === "FAILED") return { status: null, body: "" };
+  const nl = r.stdout.indexOf("\n");
+  return { status: Number(r.stdout.slice(0, nl)), body: r.stdout.slice(nl + 1) };
+}

@@ -1,6 +1,6 @@
 // Asks the resetter (on the `control` network) to restart a variant's target, a service or
 // everything, databases first, then waits until the restarted systems answer their health check.
-import type { ServiceInfo } from "./config.ts";
+import type { OptionalService, ServiceInfo } from "./config.ts";
 import type { CatalogEntry } from "./content/load.ts";
 import { checkServices } from "./health.ts";
 import type { Probe } from "./health.ts";
@@ -36,7 +36,10 @@ function isUndiciTimeout(err: unknown): boolean {
 
 export interface ResetResult {
   restarted: string[];
-  /** What "Reset everything" could not do for its extras (the victim bot); the targets reset fine. */
+  /**
+   * What a Reset could not do for its best-effort services (the victim bot, an optional service that resets
+   * with the target), one sentence each; the targets reset fine.
+   */
   note?: string;
 }
 
@@ -62,6 +65,20 @@ export interface ResetClientOptions {
   alsoOnAll?: string[];
   /** Their health probes: probed first (skip when down), then waited for after the restart. */
   alsoHealth?: (Probe & { label?: string })[];
+  /**
+   * The optional services (A08 R11, F2). One whose `resetsWith` names a target being reset (any, for "all") is
+   * restarted after the targets, before `alsoOnAll`, when its probe answers; otherwise it is skipped with a note.
+   */
+  optional?: readonly OptionalService[];
+}
+
+/** A container restarted best effort: probed first, restarted in a call of its own, then waited for. */
+interface BestEffort {
+  name: string;
+  /** How a note names it ("the victim bot", "the build server"). */
+  what: string;
+  /** Absent: restarted without a probe, and not waited for. */
+  probe?: Probe;
 }
 
 function targetsOf(scope: ResetScope, services: ServiceInfo[], catalog: CatalogEntry[]): ServiceInfo[] {
@@ -154,27 +171,51 @@ export function createResetClient(
   }
 
   /**
-   * "Reset everything"'s extras (the victim bot), after the targets and best effort (CR3): skipped
-   * when its probe already fails, and any failure is a note, never the reset's outcome.
+   * The best-effort restarts after the targets (CR3, A08 F2): every service is probed first, and each one that
+   * answers is restarted in a call of its own and waited for. One that is down is skipped, and any failure is a
+   * note, never the reset's outcome; one service's note never skips the next.
    */
-  async function extras(names: string[], health: (Probe & { label?: string })[]): Promise<{ restarted: string[]; note?: string }> {
-    if (names.length === 0) return { restarted: [] };
-    const what = names.map((n) => (n === "victim" ? "the victim bot" : n)).join(", ");
-    const before = await checkServices(health, fetchImpl);
-    if (health.some((h) => before[h.name] !== true)) return { restarted: [], note: `${what} wasn't running, so it was not restarted` };
-    let restarted: string[];
-    try {
-      restarted = await restart(names);
-    } catch (err) {
-      const reason = (err instanceof Error ? err.message : "failed").replace(/^the resetter refused: /, "");
-      return { restarted: [], note: `${what} couldn't be restarted: ${reason}` };
+  async function bestEffort(list: BestEffort[]): Promise<{ restarted: string[]; notes: string[] }> {
+    const restarted: string[] = [];
+    const notes: string[] = [];
+    if (list.length === 0) return { restarted, notes };
+    const before = await checkServices(list.flatMap((b) => (b.probe ? [b.probe] : [])), fetchImpl);
+    for (const { name, what, probe } of list) {
+      if (probe && before[probe.name] !== true) {
+        notes.push(`${what} wasn't running, so it was not restarted`);
+        continue;
+      }
+      try {
+        restarted.push(...(await restart([name])));
+      } catch (err) {
+        const reason = (err instanceof Error ? err.message : "failed").replace(/^the resetter refused: /, "");
+        notes.push(`${what} couldn't be restarted: ${reason}`);
+        continue;
+      }
+      try {
+        if (probe) await waitHealthy([probe]);
+      } catch {
+        notes.push(`${what} not healthy ${Math.round(healthTimeoutMs / 1000)} s after the reset`);
+      }
     }
-    try {
-      await waitHealthy(health);
-    } catch {
-      return { restarted, note: `${what} not healthy ${Math.round(healthTimeoutMs / 1000)} s after the reset` };
-    }
-    return { restarted };
+    return { restarted, notes };
+  }
+
+  /** The optional services that reset with these targets (any target, for "all"), in their configured order. */
+  function optionalFor(scope: ResetScope, targets: ServiceInfo[]): BestEffort[] {
+    const names = new Set(targets.map((t) => t.name));
+    return (opts.optional ?? [])
+      .filter((o) => (o.resetsWith ?? []).some((t) => scope.kind === "all" || names.has(t)))
+      .map((o) => ({ name: o.name, what: `the ${o.label}`, probe: { name: o.name, healthUrl: o.healthUrl } }));
+  }
+
+  /** "Reset everything"'s extras (the victim bot), each with its probe from `alsoHealth`; one without a probe is restarted unprobed. */
+  function extrasFor(scope: ResetScope): BestEffort[] {
+    if (scope.kind !== "all") return [];
+    return (opts.alsoOnAll ?? []).map((name) => {
+      const probe = (opts.alsoHealth ?? []).find((h) => h.name === name);
+      return { name, what: name === "victim" ? "the victim bot" : name, ...(probe ? { probe } : {}) };
+    });
   }
 
   return async (scope) => {
@@ -183,9 +224,9 @@ export function createResetClient(
     running = true;
     try {
       const result = await run(targets);
-      if (scope.kind !== "all") return result;
-      const extra = await extras(opts.alsoOnAll ?? [], opts.alsoHealth ?? []);
-      return { restarted: [...result.restarted, ...extra.restarted], ...(extra.note ? { note: extra.note } : {}) };
+      // The optional services first, the victim bot last: it visits the targets and what they load.
+      const extra = await bestEffort([...optionalFor(scope, targets), ...extrasFor(scope)]);
+      return { restarted: [...result.restarted, ...extra.restarted], ...(extra.notes.length ? { note: extra.notes.join("; ") } : {}) };
     } finally {
       running = false;
     }

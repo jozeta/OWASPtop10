@@ -163,12 +163,13 @@ export function createPublicApp(deps: Deps): express.Express {
     const mode = modeRaw as Mode;
     if (!variant.meta.modes.includes(mode)) return notFound();
 
-    // The lesson's target, the attacker box, and the optional services it needs (R15: the converter).
+    // The lesson's target, the attacker box, and the optional services it needs (R15: the converter; A08's).
     const needs = (variant.meta.needs ?? []).flatMap((n) => config.optional.filter((o) => o.name === n));
     const status = await deps.health([variant.meta.target, "attacker", ...needs.map((o) => o.name)]);
     const running = status[variant.meta.target] === true;
     const attackerRunning = status["attacker"] !== false;
-    const neededDown = needs.find((o) => status[o.name] === false) ?? null;
+    // Every one that is down (F1): the pane names them all in one start command.
+    const neededDown = needs.filter((o) => status[o.name] === false);
     // The Fix step shows the diff; so does the guided stage's closing slide, on the Demo step.
     let diff: DiffLine[] | null = null;
     let diffFiles: DiffFiles | null = null;

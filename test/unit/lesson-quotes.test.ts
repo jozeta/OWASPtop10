@@ -132,6 +132,8 @@ const A10 = ["internal-services", "cloud-metadata", "port-scanning", "blind-ssrf
 const A05 = ["default-credentials", "error-handling", "debug-features", "exposed-files", "xxe", "cloud-storage", "cors", "clickjacking"];
 
 const A06 = ["server-libraries", "client-libraries", "appliance-firmware", "image-processing"];
+// A08's lesson directories (the plan's lesson table): one per lesson, filled by Tasks 4–9.
+const A08 = ["cookie-integrity", "webhooks", "third-party-scripts", "deserialization", "supply-chain", "update-integrity"];
 
 test("checkLessonQuotes: a bash fence is checked against the variant's .cgi files, the shebang included", () => {
   const dir = join(ROOT, "test/fixtures/lesson-quotes/cgi");
@@ -147,6 +149,10 @@ test("checkLessonQuotes: a json fence is checked against the variant's <mode>.pa
   assert.match(checkLessonQuotes(lesson(['"lodash": "4.17.21"'], '"lodash": "4.17.21"'), dir)[0]!, /^Why quotes a line that is not in vulnerable\.package\.json or naive\.package\.json: "lodash": "4\.17\.21"$/);
   // The lockfile's lines are not the manifest's.
   assert.match(checkLessonQuotes(lesson(['"lockfileVersion": 3'], '"lodash": "4.17.21"'), dir)[0]!, /^Why quotes a line that is not in/);
+});
+
+test("the A08 lesson directories are the six the plan names", () => {
+  assert.deepEqual(A08, ["cookie-integrity", "webhooks", "third-party-scripts", "deserialization", "supply-chain", "update-integrity"]);
 });
 
 test("the A06 lesson directories are the four the plan names", () => {
@@ -170,7 +176,7 @@ test("the A05 lesson directories are the eight the plan names", () => {
   assert.deepEqual(A05, ["default-credentials", "error-handling", "debug-features", "exposed-files", "xxe", "cloud-storage", "cors", "clickjacking"]);
 });
 
-for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d)), ...A02.map((d) => lessons("A02", d)), ...A05.map((d) => lessons("A05", d)), ...A06.map((d) => lessons("A06", d)), ...A07.map((d) => lessons("A07", d)), ...A10.map((d) => lessons("A10", d))].flat()) {
+for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d)), ...A02.map((d) => lessons("A02", d)), ...A05.map((d) => lessons("A05", d)), ...A06.map((d) => lessons("A06", d)), ...A08.map((d) => lessons("A08", d)), ...A07.map((d) => lessons("A07", d)), ...A10.map((d) => lessons("A10", d))].flat()) {
   test(`${file.split("/content/")[1]}: Why quotes vulnerable.* and Fix quotes fixed.*, line for line`, () => {
     const text = readFileSync(file, "utf8");
     const source = /^source:\s*(\S+)/m.exec(text)?.[1];

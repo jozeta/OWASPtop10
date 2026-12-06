@@ -147,6 +147,44 @@ test("the registry listens on 10.70.0.20:4873 only, nothing on its nordvik addre
 });
 
 // Review Focus 1's process checks run through each service's own test hook, which its task adds.
-test.todo("prefs: a `sleep 30` read (its test hook) is gone after the 3 s timeout, with no orphan in ps; the child's environment holds no DB_, PORTAL, TRACE or TLS value (Task 7)");
+/** prefs' processes, from /proc: pid, command line (NULs as spaces) and environment variable names. */
+const PROCS = `for (const p of require("fs").readdirSync("/proc").filter((d) => /^\\d+$/.test(d))) { try { const f = (n) => require("fs").readFileSync("/proc/" + p + "/" + n, "utf8").split("\\0").filter(Boolean); const env = f("environ"); console.log(JSON.stringify({ pid: Number(p), cmd: f("cmdline").join(" "), env: env.map((e) => e.split("=")[0]), nodeOptions: (env.find((e) => e.startsWith("NODE_OPTIONS=")) ?? "").slice(13) })); } catch {} }`;
+async function prefsProcs(): Promise<{ pid: number; cmd: string; env: string[]; nodeOptions: string }[]> {
+  const r = await compose("exec", "-T", "prefs", "node", "-e", PROCS);
+  assert.equal(r.code, 0, r.stderr);
+  return r.stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { pid: number; cmd: string; env: string[]; nodeOptions: string });
+}
+
+// No lesson fence can do this (nodeser.py runs `id` or `hostname` only): the test builds its own payload, a function
+// that runs `sleep 30`, and sends it as a Vulnerable cookie through the portal, as any page would.
+test("prefs: a `sleep 30` read is gone after the 3 s timeout with its whole process group, no orphan left; the read's environment is PATH and HOME only (and what it starts, Node's permission flags)", { skip: skipUnless("prefs"), timeout: 60_000 }, async () => {
+  const sleep = Buffer.from(JSON.stringify({ theme: "_$$ND_FUNC$$_function(){require('child_process').execFileSync('sleep',['30']);return 'light'}()", lang: "sv" })).toString("base64");
+  const page = fetch(`${ORIGINS.portal}/v/insecure-deserialization/vulnerable/login`, { headers: { cookie: `nordvik_prefs=${sleep}` }, signal: AbortSignal.timeout(30_000) });
+  // While it runs: the read child and its sleep, with nothing of the portal's or the service's environment.
+  let during: Awaited<ReturnType<typeof prefsProcs>> = [];
+  for (let i = 0; i < 20 && !during.some((p) => p.cmd === "sleep 30"); i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    during = await prefsProcs();
+  }
+  const child = during.find((p) => p.cmd.includes("read-child.ts"));
+  const sleeper = during.find((p) => p.cmd === "sleep 30");
+  assert.ok(child && sleeper, `the read and its sleep run: ${JSON.stringify(during)}`);
+  assert.match(child.cmd, /--permission --allow-fs-read=\/app --allow-fs-read=\/opt\/prefs-vendor --allow-child-process \/app\/targets\/prefs\/src\/read-child\.ts vulnerable$/);
+  assert.deepEqual([...child.env].sort(), ["HOME", "PATH"], `the read: ${child.env.join(" ")}`);
+  // What the read starts gets one more: Node's permission model hands its own flags on to child processes in
+  // NODE_OPTIONS (so a node started by the payload runs under the same model). Nothing of the service's.
+  assert.deepEqual([...sleeper.env].sort(), ["HOME", "NODE_OPTIONS", "PATH"], `the sleep: ${sleeper.env.join(" ")}`);
+  assert.match(sleeper.nodeOptions, /--permission/, sleeper.nodeOptions);
+  assert.doesNotMatch(sleeper.nodeOptions, /DB_|PORTAL|TRACE|TLS/, sleeper.nodeOptions);
+  const res = await page;
+  assert.equal(res.status, 200);
+  await res.text();
+  await new Promise((r) => setTimeout(r, 300));
+  const after = await prefsProcs();
+  assert.ok(!after.some((p) => p.cmd === "sleep 30" || p.cmd.includes("read-child.ts")), `nothing of the read is left: ${JSON.stringify(after.map((p) => p.cmd))}`);
+  const server = after.find((p) => p.cmd.endsWith("targets/prefs/src/server.ts"));
+  assert.ok(server, "the service itself still runs");
+  assert.ok(!server.env.some((n) => /^(DB_|PORTAL|TRACE|TLS)/.test(n)), `the service's own environment holds nothing of the portal's: ${server.env.join(" ")}`);
+});
 test.todo("builder: a `sleep 30` build (its test hook) is killed at 60 s with its process group, no orphan in ps; the build's environment is exactly PATH, HOME, npm_config_cache and DEPLOY_TOKEN (Task 8)");
 test.todo("agent: a `sleep 30` install.sh (its test hook) is killed at 10 s with its process group, no orphan in ps; the install's environment holds no portal or TLS value (Task 9)");

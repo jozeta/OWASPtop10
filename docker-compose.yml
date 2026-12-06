@@ -240,6 +240,9 @@ services:
       # A06: the image service that makes avatar thumbnails (behind the a06 profile, so no depends_on: without it the
       # avatar upload answers 503 "The image service is not running.").
       CONVERTER_URL: http://10.68.0.17:4100
+      # A08: the preferences service that reads the nordvik_prefs cookie (behind the a08 profile, so no depends_on:
+      # without it a page with that cookie answers 503 "The preferences service is not running.").
+      PREFS_URL: http://10.68.0.21:4300
     depends_on:
       postgres:
         condition: service_healthy
@@ -396,6 +399,38 @@ services:
         aliases: [cdn.fjordpay.example, registry.npmjs.example]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:80/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  # Nordvik's preferences service (A08 insecure-deserialization, R5): reads the text of a customer's nordvik_prefs
+  # cookie for the portal, with node-serialize 0.0.4 in the Vulnerable and Naive modes. Behind the a08 profile (R11):
+  # no core service depends_on it, and the portal answers "The preferences service is not running." without it. On
+  # nordvik only at 10.68.0.21:4300, with no port of its own: POST /read/<mode> answers the portal's address only
+  # (PREFS_CLIENTS), /healthz anyone on nordvik. Each read runs in a child process of its own (Node's permission model,
+  # PATH and HOME only, its process group killed at 3 s), so a payload's code runs in that child, on nordvik, like A03's
+  # command injection, and the service holds no secret and no state. A Reset of the portal restarts it while it runs.
+  prefs:
+    profiles: ["a08"]
+    build:
+      context: .
+      dockerfile: targets/prefs/Dockerfile
+    # The name `hostname` prints inside it (the lesson's payload can run it).
+    hostname: prefs
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    tmpfs: ["/tmp:mode=1777,size=16m"]
+    mem_limit: 128m
+    pids_limit: 32
+    environment:
+      PREFS_LISTEN: 10.68.0.21:4300
+      PREFS_CLIENTS: 10.68.0.12
+    networks:
+      nordvik:
+        # Fixed: the portal posts to this literal address (PREFS_URL), and the presenter probes its /healthz.
+        ipv4_address: 10.68.0.21
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://10.68.0.21:4300/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
 
   # Nordvik's image service (A06 imagemagick-file-read): makes the portal's 96x96 avatar thumbnails with ImageMagick

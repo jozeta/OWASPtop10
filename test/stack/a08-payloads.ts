@@ -69,3 +69,24 @@ export const SCRIPT_WITHOUT_SRI_SKIMS: Readonly<Record<Mode, { checkout: boolean
   naive: { checkout: false, cardForm: true },
   fixed: { checkout: false, cardForm: false },
 };
+
+/**
+ * insecure-deserialization: the portal's `nordvik_prefs` cookie (base64 of the JSON, F7) and the lab payload
+ * `nodeser.py <mode> id|hostname [--escape] --cookie` (R9) as the cookie. The payload's one callback is
+ * `/oob/<mode>/<output>`, from the preferences service (10.68.0.21).
+ */
+export const INSECURE_DESERIALIZATION = {
+  /** `{"theme":"light","lang":"sv"}`: what the portal sets without a cookie, and after refusing one. */
+  defaultCookie: "eyJ0aGVtZSI6ImxpZ2h0IiwibGFuZyI6InN2In0=",
+  /** `{"theme":"dark","lang":"en"}`: a real preference, which every mode still shows. */
+  darkCookie: "eyJ0aGVtZSI6ImRhcmsiLCJsYW5nIjoiZW4ifQ==",
+  callback: (mode: Mode) => `/oob/${mode}/`,
+  from: "10.68.0.21",
+} as const;
+
+/** Whether the payload runs (a callback reaches the collector), by mode: plain, and with the flag escaped (`--escape`). */
+export const INSECURE_DESERIALIZATION_RUNS: Readonly<Record<Mode, { plain: boolean; escaped: boolean }>> = {
+  vulnerable: { plain: true, escaped: true },
+  naive: { plain: false, escaped: true },
+  fixed: { plain: false, escaped: false },
+};

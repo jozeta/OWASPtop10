@@ -120,7 +120,13 @@ export async function play(page: Page, c: Case): Promise<void> {
   await expect(page.locator(".victim-panel")).toHaveAttribute("data-current-mode", c.mode);
   // Start every case from a fresh load of the entry page. On Naive and Fixed the switch itself loads
   // it (setting src again could race that load); on Vulnerable the frame is already there.
-  if (c.mode === "vulnerable") await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), `${modeBase}${entry}`);
+  // The address bar shows the same URL before and after that reload, so wait for the reload itself: an entry page that
+  // takes a moment (A08's reads its cookie through the preferences service) would otherwise be replaced mid-check.
+  if (c.mode === "vulnerable") {
+    const reloaded = iframe.evaluate((f) => new Promise<void>((resolve) => f.addEventListener("load", () => resolve(), { once: true })));
+    await iframe.evaluate((f, src) => ((f as HTMLIFrameElement).src = src), `${modeBase}${entry}`);
+    await reloaded;
+  }
   // The frame is on this mode's entry page: it must say so, and fit, before the first step.
   await expect(page.locator("[data-victim-address]")).toHaveText(c.entryAddress ?? `${modeBase}${entry}`);
   await expect(frame.locator("main")).toBeVisible();

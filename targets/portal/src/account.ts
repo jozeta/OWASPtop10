@@ -148,6 +148,8 @@ export interface PortalOptions {
   loginAction?: (req: Request) => string | undefined;
   /** A button or link in its own cell at the end of each row of "My invoices" (A02: Share with your accountant). */
   invoiceAction?: (i: Invoice, nav: PortalNav) => Safe;
+  /** This request's theme for every page the portal sends (A08 insecure-deserialization: the customer's preferences). */
+  theme?: (req: Request) => "light" | "dark" | undefined;
 }
 
 // A customer's password is one for every mode, so a new one revokes their remember-me tokens in every
@@ -272,8 +274,10 @@ export function createPortal(deps: PortalDeps, opts: PortalOptions = {}): Portal
     const carry = carryOf(token(req));
     const notice = notices.get(req);
     const loginAction = opts.loginAction?.(req);
+    const theme = opts.theme?.(req);
     return {
       base,
+      ...(theme ? { theme } : {}),
       ...(loginAction ? { loginAction } : {}),
       ...(notice ? { notice } : {}),
       ...(user ? { user: { username: user.username, role: user.role } } : {}),

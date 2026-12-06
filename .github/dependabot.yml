@@ -28,6 +28,9 @@ updates:
       - /targets/services
       - /targets/fetcher
       - /targets/converter
+      # A08 (R13): the base image only. targets/prefs/vendor (node-serialize 0.0.4, vulnerable on purpose) is no
+      # npm directory here: it is pinned by its lockfile's integrity.
+      - /targets/prefs
       - /victim
       - /mail
     schedule:

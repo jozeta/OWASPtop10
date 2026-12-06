@@ -34,10 +34,13 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export const day = (d: unknown): string =>
   d instanceof Date ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` : String(d ?? "");
 
-/** A whole Nordvik page (frame.js, the stylesheet) around `body`, with no header: the print view and the back office use it. */
-export function page(title: string, body: Safe): string {
+/**
+ * A whole Nordvik page (frame.js, the stylesheet) around `body`, with no header: the print view and the back office use
+ * it. `theme` "dark" is a customer's own choice (A08 insecure-deserialization's preferences); every page is light otherwise.
+ */
+export function page(title: string, body: Safe, theme?: "light" | "dark"): string {
   return html`<!doctype html>
-<html lang="en" data-presenter-origin="${presenterOrigin}">
+<html lang="en"${theme === "dark" ? new Safe(' data-theme="dark"') : ""} data-presenter-origin="${presenterOrigin}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -65,6 +68,8 @@ export interface PortalNav {
   notice?: string;
   /** Where the sign-in form posts, when a lesson sends it elsewhere than its own address (A02: the HTTPS origin). */
   loginAction?: string;
+  /** The customer's chosen theme (A08 insecure-deserialization); light when absent. */
+  theme?: "light" | "dark";
 }
 
 /**
@@ -122,6 +127,7 @@ export function portal(title: string, nav: PortalNav, body: Safe, main: { custom
 </header>
 ${nav.notice ? html`<aside class="service-notice" role="status"><strong>Service notice</strong> ${oneLine(nav.notice)}</aside>` : ""}
 <main${main.customer === undefined ? "" : html` data-customer="${main.customer}"`}${main.role === undefined ? "" : html` data-role="${main.role}"`}${main.csrf === undefined ? "" : html` data-csrf="${main.csrf}"`}${Object.entries(main.data ?? {}).map(([k, v]) => html` data-${k}="${v}"`)}>${body}</main>`,
+    nav.theme,
   );
 }
 

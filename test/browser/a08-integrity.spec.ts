@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ORIGINS, demoFence, inAttacker, requireServices, resetA08Shop } from "../stack/helpers.ts";
+import { ORIGINS, demoFence, inAttacker, requireServices, resetA08Portal, resetA08Shop } from "../stack/helpers.ts";
 import { SCRIPT_WITHOUT_SRI, SCRIPT_WITHOUT_SRI_CONFIRMED, SCRIPT_WITHOUT_SRI_UNAVAILABLE, UNSIGNED_COOKIE_AGAIN, UNSIGNED_COOKIE_OFFICE, UNSIGNED_WEBHOOK_PAID } from "../stack/a08-payloads.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { TerminalCase } from "./victim-cases.ts";
@@ -73,7 +73,40 @@ const swsCase = async (mode: "vulnerable" | "naive" | "fixed", name: string, run
   collector: skims ? { matches: [new RegExp(`POST ${SCRIPT_WITHOUT_SRI.beacon(mode)} `)] } : { none: new RegExp(`/oob/${mode}/card/`) },
 });
 
+// insecure-deserialization: the mode's own payload curl sends the cookie from the attacker box first; the Callbacks page
+// (attacker-web fences: 0 Vulnerable, 1 Naive plain, 2 Naive escaped, 3 Fixed) shows `id`'s output from the preferences
+// service, or nothing.
+const ID_LESSON = "A08/deserialization/node-serialize-cookie.md";
+const idCurl = async (mode: string, escape: boolean) => ({
+  run: [await demoFence(ID_LESSON, "attacker-terminal", new RegExp(`nodeser\\.py ${mode} id${escape ? " --escape" : ""} --cookie\\)" `))],
+  prints: /^200$/m,
+});
+const idCallbacks = (fence: number, mode: string, runs: boolean) => ({
+  openAttacker: fence,
+  shows: runs ? { selector: "tbody", text: new RegExp(`/oob/${mode}/uid=1000\\(node\\)`) } : { selector: "body", text: new RegExp(`No callbacks for ${mode} yet\\.`) },
+});
+const idBefore = async () => {
+  await requireServices(["prefs"]);
+  await resetA08Portal();
+};
+const idCase = async (mode: "vulnerable" | "naive" | "fixed", name: string, escape: boolean, fence: number, runs: boolean): Promise<TerminalCase & { before?: () => Promise<void> }> => ({
+  variant: "insecure-deserialization",
+  target: "portal",
+  mode,
+  name,
+  before: idBefore,
+  attacker: await idCurl(mode, escape),
+  steps: [idCallbacks(fence, mode, runs)],
+  landing: idCallbacks(fence, mode, runs).shows,
+  // The callback is logged by the curl, before the case starts watching the log: the Callbacks page shows it instead.
+  ...(runs ? {} : { collector: { none: new RegExp(`/oob/${mode}/`) } }),
+});
+
 const CASES: (TerminalCase & { before?: () => Promise<void> })[] = [
+  await idCase("vulnerable", "id runs", false, 0, true),
+  await idCase("naive", "plain payload refused", false, 1, false),
+  await idCase("naive", "escaped flag", true, 2, true),
+  await idCase("fixed", "escaped flag refused", true, 3, false),
   await swsCase("vulnerable", "checkout.js swapped", [await swsPut("vulnerable", "checkout.js")], true, 0),
   {
     variant: "script-without-sri",

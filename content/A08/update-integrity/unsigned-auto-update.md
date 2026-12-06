@@ -20,6 +20,10 @@ guide-8-submit: default
 guide-14-field: customer
 guide-15-field: secret
 guide-15-submit: default
+guide-6: Erik asks his laptop to check for updates.
+guide-11: Erik's laptop checks for updates, in the naive mode.
+guide-13: The laptop checks again, with the swapped manifest.
+guide-17: The laptop checks for updates, in the fixed mode.
 guide-1-why: Erik signs in to the customer portal from his laptop, at the hotel, on its Wi-Fi. His customer name first.
 guide-2-why: His password. He lands on Devices: his laptop runs Nordvik Desktop 4.2.0, which reports to the portal every few seconds.
 guide-3-why: The attacker is on the same Wi-Fi. Her update is two files: `VERSION` says 4.2.1, and `install.sh` runs `id`, `hostname` and lists the laptop's Documents, to its output only. Nothing else.
@@ -206,8 +210,8 @@ if (got !== manifest.sha256) return checksumMismatch(manifest, got);
 
 ```ts
 feed: "https://portal.nordvik.example/v/unsigned-update/fixed/downloads/",
-const signature = await download("latest.json.sig");
-if (!verify(null, signed, releaseKey, signature)) return signatureInvalid();
+const signature = await download("latest.json.sig").catch(() => null);
+if (!signature || !verify(null, signed, releaseKey, signature)) return signatureInvalid();
 ```
 
 - **Sign the release, verify on the client.** Nordvik signs `latest.json` with an Ed25519 private key that never leaves
@@ -219,8 +223,9 @@ if (!verify(null, signed, releaseKey, signature)) return signatureInvalid();
   against a compromised download server or mirror; the signature does, because the key is not on that server.
 - **Refuse, don't fall back.** A missing or wrong signature is a refused update ("signature invalid"), never an install
   without the check. A manifest signed by any other key is refused the same way.
-- In a real updater, also refuse older versions (a signed old release with a known bug is still signed), sign the
-  package itself, and keep the signing key offline or in a hardware module. Frameworks such as
+- **Only newer versions.** The agent installs nothing that is not newer than what it runs (in every mode), because a
+  signed old release with a known bug is still signed. A real updater would also sign the package itself, and keep the
+  signing key offline or in a hardware module. Frameworks such as
   [The Update Framework](https://theupdateframework.io/) cover these, and key rotation.
 
 The diff below is the real change between the vulnerable and the fixed code:

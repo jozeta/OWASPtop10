@@ -10,8 +10,8 @@ order: 10
 cwe: CWE-565
 severity: 5
 severity_reason: Any customer edits one cookie and opens the back office as an administrator
-guide-1-why: Anna signs in with her own account, and `curl -D -` prints the answer's headers. The shop hands her its whole session in one cookie, `nordvik_profile`.
-guide-2-why: The cookie's value is plain base64. Decoded, it is her profile as JSON, and the role the back office checks is in it: `"role":"customer"`.
+guide-1-why: Anna signs in with her own account: `curl -D -` prints the answer's headers, and `-c` keeps its cookies in a jar. The shop hands her its whole session in one cookie, `nordvik_profile`.
+guide-2-why: `jar-cookie.py` takes the cookie from the jar. Its value is plain base64. Decoded, it is her profile as JSON, and the role the back office checks is in it: `"role":"customer"`.
 guide-3-why: Anna writes the same JSON with `"role":"admin"`, encodes it again, and hands it to the collector, which keeps it for her own browser.
 guide-4-why: The attacker's page sets the edited cookie and opens the back office. Nothing on the server ever made that value, and nothing checks who did: "Back office · Orders", every customer's orders.
 guide-5-why: The naive fix added an integrity check. Sign in again in this mode and look at the cookie it sets now.
@@ -22,7 +22,7 @@ guide-9-why: The same edit with `--sha256`: the tool computes the hash of the ne
 guide-10-why: The hash matches, so the shop takes the cookie, and the role in it: the back office opens again.
 guide-11-why: Fixed signs the cookie with a key only the server holds. The cookie now ends in `.k2.` and a 64-digit MAC: the key's id, then HMAC-SHA-256 of the base64.
 guide-12-why: The best forgery Anna has: the admin JSON with its SHA-256. She has no key, so she cannot make the MAC.
-guide-13-why: Refused: "Please sign in again.", and the trace shows `profile: refused a cookie`. Her real cookie still opens her own account.
+guide-13-why: Refused: "Please sign in again.", and the trace shows `profile: refused a cookie`. Without the key, no edit of hers carries a MAC the shop accepts.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 source: shop/src/variants/unsigned-cookie
 ---
@@ -47,14 +47,14 @@ Victim pane is her own browser.
 **1. Vulnerable.** Anna signs in, and `curl` prints the headers of the shop's answer:
 
 ```attacker-terminal
-curl -s -o /dev/null -D - -d 'customer=anna.berg&secret=midsommar-pole-7' http://10.68.0.11:3000/v/unsigned-cookie/vulnerable/login
+curl -s -o /dev/null -D - -c ~/unsigned-cookie-vulnerable.jar -d 'customer=anna.berg&secret=midsommar-pole-7' http://10.68.0.11:3000/v/unsigned-cookie/vulnerable/login
 ```
 
 A `303` to her account, and one cookie, `Set-Cookie: nordvik_profile=eyJjdXN0…; Path=/v/unsigned-cookie/vulnerable/`.
-That cookie is the whole session. She decodes it:
+That cookie is the whole session, and `-c` kept it in a jar. She decodes it:
 
 ```attacker-terminal
-/opt/tools/cookie-json.py decode eyJjdXN0b21lciI6ImFubmEuYmVyZyIsInJvbGUiOiJjdXN0b21lciJ9
+/opt/tools/cookie-json.py decode "$(/opt/tools/jar-cookie.py ~/unsigned-cookie-vulnerable.jar nordvik_profile)"
 ```
 
 `{"customer":"anna.berg","role":"customer"}`, and nothing else: no signature, no hash. She writes the same JSON with
@@ -77,13 +77,13 @@ read it.
 **2. Naive fix.** Switch to *Naive fix* (press `2`). The team added an integrity check. Sign in again:
 
 ```attacker-terminal
-curl -s -o /dev/null -D - -d 'customer=anna.berg&secret=midsommar-pole-7' http://10.68.0.11:3000/v/unsigned-cookie/naive/login
+curl -s -o /dev/null -D - -c ~/unsigned-cookie-naive.jar -d 'customer=anna.berg&secret=midsommar-pole-7' http://10.68.0.11:3000/v/unsigned-cookie/naive/login
 ```
 
 The cookie is longer now: the same base64, a dot, and 64 hex digits.
 
 ```attacker-terminal
-/opt/tools/cookie-json.py decode eyJjdXN0b21lciI6ImFubmEuYmVyZyIsInJvbGUiOiJjdXN0b21lciJ9.48d13541381ea4b11b4b16cd9e4466d19a000a347194bd41d95029096fa78e64
+/opt/tools/cookie-json.py decode "$(/opt/tools/jar-cookie.py ~/unsigned-cookie-naive.jar nordvik_profile)"
 ```
 
 The same JSON, and `hash: 48d1… (SHA-256 of the base64 part, no key)`. The edit from before, without a hash:
@@ -113,7 +113,7 @@ wrote it.
 **3. Fixed.** Switch to *Fixed* (press `3`) and sign in:
 
 ```attacker-terminal
-curl -s -o /dev/null -D - -d 'customer=anna.berg&secret=midsommar-pole-7' http://10.68.0.11:3000/v/unsigned-cookie/fixed/login
+curl -s -o /dev/null -D - -c ~/unsigned-cookie-fixed.jar -d 'customer=anna.berg&secret=midsommar-pole-7' http://10.68.0.11:3000/v/unsigned-cookie/fixed/login
 ```
 
 The cookie ends in `.k2.` and 64 hex digits: a key id, then an HMAC-SHA-256 of the base64 made with a key that

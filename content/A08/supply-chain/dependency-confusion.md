@@ -72,7 +72,7 @@ cat /opt/payloads/a08/nordvik-pdf-utils/package.json
 on every machine that installs the package. She publishes it with her own account:
 
 ```attacker-terminal
-cd /opt/payloads/a08/nordvik-pdf-utils && npm publish
+npm publish /opt/payloads/a08/nordvik-pdf-utils
 ```
 
 `+ nordvik-pdf-utils@1.99.0`. Now IT deploys, as on any other day:
@@ -114,7 +114,7 @@ for the one name it names. But `nordvik-pdf-utils@1.2.0` asks for `nordvik-fonts
 that name too:
 
 ```attacker-terminal
-cd /opt/payloads/a08/nordvik-fonts && npm publish
+npm publish /opt/payloads/a08/nordvik-fonts
 ```
 
 `+ nordvik-fonts@2.99.0`. The next deploy:
@@ -130,7 +130,7 @@ main
 Nordvik owns that scope on the public registry too. The attacker tries to claim the name:
 
 ```attacker-terminal
-cd /opt/payloads/a08/nordvik-pdf-utils-scoped && npm publish
+npm publish /opt/payloads/a08/nordvik-pdf-utils-scoped
 ```
 
 `npm error code E403`: `You do not have permission to publish "@nordvik/pdf-utils".` IT deploys:

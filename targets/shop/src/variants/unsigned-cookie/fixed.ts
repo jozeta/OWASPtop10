@@ -10,7 +10,7 @@ const MAC = /^[0-9a-f]{64}$/;
 
 const mac = (key: Buffer, body: string) => createHmac("sha256", key).update(body).digest();
 
-/** The profile's cookie signed with the key `kid` (the shop signs with the first; a test signs with k1). */
+/** The profile's cookie signed with the key `kid` (new cookies are signed with the first). */
 export function signWith(kid: string, profile: Profile): string {
   const signing = KEYS.find((k) => k.kid === kid);
   if (!signing) throw new Error(`unknown key id ${kid}`);

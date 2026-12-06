@@ -935,6 +935,13 @@ test("wifi-swap.py copies the package into the mode's swap folder, --manifest na
     const manifest = JSON.parse(readFileSync(join(root, "naive", "latest.json"), "utf8")) as Record<string, string>;
     assert.deepEqual(manifest, { version: "4.2.1", file: "nordvik-desktop-4.2.1.tar.gz", sha256: createHash("sha256").update("not really a tarball").digest("hex") });
     assert.match(two.stdout, /latest\.json/);
+    // The lesson played again: the package-only swap drops the manifest the earlier --manifest swap left.
+    const again = swap(["naive", pkg]);
+    assert.equal(again.status, 0, again.stderr);
+    assert.throws(() => readFileSync(join(root, "naive", "latest.json")), "the earlier manifest is gone");
+    assert.match(again.stdout, /^Removed the swapped naive\/downloads\/latest\.json\.$/m);
+    assert.doesNotMatch(swap(["vulnerable", pkg]).stdout, /Removed/, "nothing to remove: no line");
+    assert.equal(swap(["naive", pkg, "--manifest"]).status, 0);
     const cleared = swap(["naive", "--clear"]);
     assert.equal(cleared.status, 0, cleared.stderr);
     assert.throws(() => readFileSync(join(root, "naive", "latest.json")));

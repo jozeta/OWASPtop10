@@ -106,7 +106,7 @@ const idCase = async (mode: "vulnerable" | "naive" | "fixed", name: string, esca
 // then IT deploys main on the Deploy page in the Victim pane, and the build log's last lines show the postinstall's
 // report (or Nordvik's own packages, and none).
 const DC = "A08/supply-chain/dependency-confusion.md";
-const dcPublish = (folder: string) => demoFence(DC, "attacker-terminal", `/a08/${folder} && npm publish`);
+const dcPublish = (folder: string) => demoFence(DC, "attacker-terminal", new RegExp(`^npm publish /opt/payloads/a08/${folder}$`));
 const dcBefore = async () => {
   await requireServices(["vendors", "registry", "builder"]);
   await resetA08Intranet();

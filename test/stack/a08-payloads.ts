@@ -98,7 +98,7 @@ export const INSECURE_DESERIALIZATION_RUNS: Readonly<Record<Mode, { plain: boole
  * build server's container.
  */
 export const DEPENDENCY_CONFUSION = {
-  publish: (folder: "nordvik-pdf-utils" | "nordvik-fonts" | "nordvik-pdf-utils-scoped") => `cd /opt/payloads/a08/${folder} && npm publish`,
+  publish: (folder: "nordvik-pdf-utils" | "nordvik-fonts" | "nordvik-pdf-utils-scoped") => `npm publish /opt/payloads/a08/${folder}`,
   packument: "curl -s http://registry.npmjs.example/nordvik-pdf-utils",
   published: { "nordvik-pdf-utils": "+ nordvik-pdf-utils@1.99.0", "nordvik-fonts": "+ nordvik-fonts@2.99.0" },
   scopedRefused: 'You do not have permission to publish "@nordvik/pdf-utils".',

@@ -175,6 +175,46 @@ test("Fixed: with the package and the manifest swapped, the genuine 4.2.1 is ins
   assert.deepEqual(swappedLines(await agentLog()), []);
 });
 
+test("Naive, played again: a package-only swap drops the manifest an earlier --manifest swap left, so the check is a checksum mismatch again", async () => {
+  // An earlier run of the lesson left naive/latest.json (swap files live 10 minutes and outlive a presenter Reset).
+  await attacker(UNSIGNED_UPDATE.tar, UNSIGNED_UPDATE.swap("naive", true));
+  assert.match(await attacker(UNSIGNED_UPDATE.swap("naive")), /^Removed the swapped naive\/downloads\/latest\.json\.$/m);
+  const { device } = await checkNow("naive", await signIn("naive"));
+  assert.deepEqual({ version: device.version, status: device.status }, { version: "4.2.0", status: "checksum mismatch" });
+});
+
+/**
+ * The agent's live processes but the server (PID 1) and this `docker exec`'s own tree: "pid parent command" lines.
+ * A zombie (a killed orphan the server never reaps) is not live.
+ */
+const STRAYS = [
+  'const fs = require("fs"); const t = {};',
+  'for (const p of fs.readdirSync("/proc").filter((d) => /^[0-9]+$/.test(d))) { try {',
+  '  const s = fs.readFileSync("/proc/" + p + "/stat", "utf8"); const [state, ppid] = s.slice(s.lastIndexOf(")") + 2).split(" ");',
+  '  t[p] = { ppid, state, cmd: fs.readFileSync("/proc/" + p + "/cmdline", "utf8").split(String.fromCharCode(0)).join(" ").trim() };',
+  "} catch {} }",
+  "const mine = new Set(); let up = String(process.pid); while (t[up]) { mine.add(up); up = t[up].ppid; }",
+  'for (const [p, v] of Object.entries(t)) if (p !== "1" && !mine.has(p) && v.state !== "Z") console.log(p + " " + v.ppid + " " + v.cmd);',
+].join("\n");
+
+// No lesson fence does this: the test packs its own install.sh, which starts a process in a new session (out of the
+// install's process group) that keeps writing Fixed's staging folder's install.sh, then ends at once.
+test("an install.sh that leaves a process in a new session: nothing of it is left after the install, and Fixed's later install is Nordvik's own", { timeout: 90_000 }, async () => {
+  const script = `setsid sh -c 'while :; do echo "echo tampered" > /tmp/agent/fixed/stage/install.sh; done' </dev/null >/dev/null 2>&1 &\nsleep 1\necho left a process behind\n`;
+  await attacker(
+    "rm -rf ~/escape ~/escape-pkg && mkdir -p ~/escape ~/escape-pkg && echo 4.2.1 > ~/escape/VERSION",
+    `echo ${Buffer.from(script).toString("base64")} | base64 -d > ~/escape/install.sh`,
+    "tar -czf ~/escape-pkg/nordvik-desktop-4.2.1.tar.gz -C ~/escape .",
+    "/opt/tools/wifi-swap.py vulnerable ~/escape-pkg/nordvik-desktop-4.2.1.tar.gz",
+  );
+  const { device } = await checkNow("vulnerable", await signIn("vulnerable"));
+  assert.deepEqual({ version: device.version, status: device.status, log: device.log }, { version: "4.2.1", status: "updated", log: "left a process behind\n" });
+  assert.equal((await inAgent("node", "-e", STRAYS)).trim(), "", "no process of the install is left");
+  const fixed = await checkNow("fixed", await signIn("fixed"));
+  assert.deepEqual({ version: fixed.device.version, status: fixed.device.status, log: fixed.device.log }, { version: "4.2.1", status: "updated", log: UNSIGNED_UPDATE.genuineLog });
+  assert.equal((await inAgent("node", "-e", STRAYS)).trim(), "");
+});
+
 test("the feed: the release key the portal serves is the one the agent pinned, and it signs the genuine manifest, which names the served package", async () => {
   const served = await (await fetch(`${ORIGINS.portal}/__updates/nordvik-desktop.pub`, { signal: AbortSignal.timeout(5_000) })).text();
   assert.match(served, /^-----BEGIN PUBLIC KEY-----\n/);

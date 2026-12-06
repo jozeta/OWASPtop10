@@ -97,10 +97,15 @@ test("Fixed: a manifest signed by another key is refused, though the signature i
   assert.ok(isRelease(await POLICIES.fixed.fetchRelease(feed(files).download, attacker.publicKey)));
 });
 
-test("Fixed: a missing signature fails the check (the download throws), it is never skipped", async () => {
+test("Fixed: a missing signature is refused as \"signature invalid\", never skipped, and the package is never downloaded", async () => {
   const files: Record<string, Buffer> = genuineFeed();
   delete files["latest.json.sig"];
-  await assert.rejects(POLICIES.fixed.fetchRelease(feed(files).download, nordvik.publicKey), ManifestError);
+  const f = feed(files);
+  const r = await POLICIES.fixed.fetchRelease(f.download, nordvik.publicKey);
+  assert.ok(!isRelease(r));
+  assert.equal(r.refused, "signature invalid");
+  assert.equal(r.log[0], "Update refused: signature invalid.");
+  assert.deepEqual(f.asked, ["latest.json", "latest.json.sig"]);
 });
 
 test("parseManifest takes the three fields and refuses anything else as a manifest", () => {

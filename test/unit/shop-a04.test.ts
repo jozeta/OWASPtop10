@@ -24,6 +24,11 @@ import type { Coupon } from "../../targets/shop/src/variants/coupon-stacking/bas
 import { couponKey as vulnerableKey } from "../../targets/shop/src/variants/coupon-stacking/vulnerable.ts";
 import { alreadyApplied as naiveApplied, couponKey as naiveKey } from "../../targets/shop/src/variants/coupon-stacking/naive.ts";
 import { couponKey as fixedKey } from "../../targets/shop/src/variants/coupon-stacking/fixed.ts";
+import { BASKET_EMPTY, CHECK_CARD, NOT_COMPLETED, capturePayment, cardDigits, payPage, paymentsOf, pendingOrder, placePending, basketPage as stepBasketPage } from "../../targets/shop/src/variants/checkout-step-skip/checkout.ts";
+import type { Payments, PendingOrder } from "../../targets/shop/src/variants/checkout-step-skip/checkout.ts";
+import { confirmPayment as vulnerableConfirm } from "../../targets/shop/src/variants/checkout-step-skip/vulnerable.ts";
+import { confirmPayment as naiveConfirm } from "../../targets/shop/src/variants/checkout-step-skip/naive.ts";
+import { confirmPayment as fixedConfirm, notPaid as fixedNotPaid } from "../../targets/shop/src/variants/checkout-step-skip/fixed.ts";
 
 const NAV = { base: "/v/client-trusted-price/vulnerable", user: "anna.berg" };
 
@@ -533,4 +538,155 @@ test("coupon-stacking: the basket page lists the blanket and each applied coupon
   const refused = couponBasketPage(nav, BLANKET, [], { message: "<b>x</b> is already applied." });
   assert.match(refused, /<p class="alert" role="alert">&lt;b&gt;x&lt;\/b&gt; is already applied\.<\/p>/);
   assert.match(refused, /Total <strong>1\s290 SEK<\/strong>/);
+});
+
+// --- checkout-step-skip ---
+
+const PENDING: PendingOrder = { id: 5001, customer: "anna.berg", charged: 1290 };
+const asked = (answer: boolean) => {
+  const seen: Array<[number, number]> = [];
+  const payments: Payments = { captured: async (id, amount) => (seen.push([id, amount]), answer) };
+  return { seen, payments };
+};
+const withQuery = (query: Record<string, unknown>) => ({ query }) as unknown as Request;
+
+test("checkout-step-skip: Vulnerable confirms any pending order, without asking about a payment", async () => {
+  const { seen, payments } = asked(false);
+  assert.equal(await vulnerableConfirm(withQuery({}), PENDING, payments), true);
+  assert.deepEqual(seen, []);
+});
+
+test("checkout-step-skip: Naive confirms on Fjordpay's return flag alone (?status=paid)", async () => {
+  const { seen, payments } = asked(false);
+  assert.equal(await naiveConfirm(withQuery({}), PENDING, payments), false);
+  assert.equal(await naiveConfirm(withQuery({ status: "failed" }), PENDING, payments), false);
+  assert.equal(await naiveConfirm(withQuery({ status: ["paid", "paid"] }), PENDING, payments), false);
+  assert.equal(await naiveConfirm(withQuery({ status: "paid" }), PENDING, payments), true);
+  assert.deepEqual(seen, []);
+});
+
+test("checkout-step-skip: Fixed asks the shop's own payment record for this order and its amount, whatever the URL says", async () => {
+  const no = asked(false);
+  assert.equal(await fixedConfirm(withQuery({ status: "paid" }), PENDING, no.payments), false);
+  assert.deepEqual(no.seen, [[5001, 1290]]);
+  const yes = asked(true);
+  assert.equal(await fixedConfirm(withQuery({}), PENDING, yes.payments), true);
+  assert.equal(fixedNotPaid, "We haven't received your payment yet.");
+  assert.equal(NOT_COMPLETED, "Your payment was not completed.");
+});
+
+test("checkout-step-skip: a card number is 12 to 19 digits, spaces allowed, and passes Luhn", () => {
+  assert.equal(cardDigits("4111 1111 1111 1111"), "4111111111111111");
+  assert.equal(cardDigits("4242424242424242"), "4242424242424242");
+  for (const bad of ["4111 1111 1111 1112", "4111-1111-1111-1111", "41111", "", "4111 1111 1111 1111 1111 1", "abcd", undefined, ["4111111111111111"], 4111111111111111]) {
+    assert.equal(cardDigits(bad), undefined, JSON.stringify(bad));
+  }
+  assert.equal(CHECK_CARD, "Check the card number.");
+  assert.equal(BASKET_EMPTY, "Your basket is empty.");
+});
+
+/** A connection that records each statement by kind and answers from `answers`. */
+function stepConn(answers: { pending?: Array<Record<string, unknown>>; locked?: Array<Record<string, unknown>>; paid?: number; count?: number; lock?: number }) {
+  const calls: string[] = [];
+  const params: unknown[][] = [];
+  const conn = {
+    beginTransaction: async () => void calls.push("begin"),
+    execute: async (sql: string, p: unknown[] = []) => {
+      const word =
+        sql.startsWith("SELECT GET_LOCK") ? "get lock"
+        : sql.startsWith("SELECT RELEASE_LOCK") ? "release lock"
+        : sql.includes("FOR UPDATE") ? "select for update"
+        : sql.startsWith("SELECT COUNT(*) AS n, ") ? "count payments"
+        : sql.startsWith("SELECT COUNT(*)") ? "count orders"
+        : sql.startsWith("SELECT") ? "select pending"
+        : sql.split(" ").slice(0, 3).join(" ");
+      calls.push(word);
+      params.push(p);
+      if (word === "get lock") return [[{ got: answers.lock ?? 1 }], []];
+      if (word === "release lock") return [[{ released: 1 }], []];
+      if (word === "select pending") return [answers.pending ?? [], []];
+      if (word === "select for update") return [answers.locked ?? [], []];
+      if (word === "count payments") return [[{ n: answers.count ?? 0, mine: answers.paid ?? 0 }], []];
+      if (word === "count orders") return [[{ n: 0 }], []];
+      return [{ insertId: 5002, affectedRows: 1 }, []];
+    },
+    commit: async () => void calls.push("commit"),
+    rollback: async () => void calls.push("rollback"),
+    release: () => void calls.push("release"),
+  };
+  return { calls, params, db: { getConnection: async () => conn } as unknown as Pool };
+}
+
+test("checkout-step-skip: pendingOrder takes a lock per customer, reuses the newest pending order, else creates one", async () => {
+  const found = stepConn({ pending: [{ id: 5001, customer: "anna.berg", charged: 1290 }] });
+  assert.deepEqual(await pendingOrder(found.db, "checkout-step-skip/vulnerable", "anna.berg", BLANKET), PENDING);
+  assert.deepEqual(found.calls, ["get lock", "select pending", "release lock", "release"]);
+  assert.match(String(found.params[0]?.[0]), /^a04-pending:[0-9a-f]{40}$/);
+  assert.deepEqual(found.params[1], ["checkout-step-skip/vulnerable", "anna.berg"]);
+
+  const created = stepConn({});
+  assert.deepEqual(await pendingOrder(created.db, "checkout-step-skip/fixed", "anna.berg", BLANKET), { id: 5002, customer: "anna.berg", charged: 1290 });
+  assert.deepEqual(created.calls, ["get lock", "select pending", "begin", "count orders", "INSERT INTO nordvik_a04.a04_orders", "INSERT INTO nordvik_a04.a04_order_lines", "commit", "release lock", "release"]);
+  assert.deepEqual(created.params[3], ["checkout-step-skip/fixed", "anna.berg", 1290, "pending", "none", 0]);
+
+  const busy = stepConn({ lock: 0 });
+  await assert.rejects(pendingOrder(busy.db, "checkout-step-skip/fixed", "anna.berg", BLANKET), /busy/);
+  assert.deepEqual(busy.calls, ["get lock", "release"]);
+});
+
+test("checkout-step-skip: capturePayment locks the pending order, records one captured payment for its amount, and commits", async () => {
+  const ok = stepConn({ locked: [{ id: 5001, customer: "anna.berg", charged: 1290 }] });
+  assert.deepEqual(await capturePayment(ok.db, "checkout-step-skip/fixed", "anna.berg"), { kind: "captured", order: PENDING });
+  assert.deepEqual(ok.calls, ["begin", "select for update", "count payments", "INSERT INTO nordvik_a04.a04_payments", "commit", "release"]);
+  assert.deepEqual(ok.params[0], ["checkout-step-skip/fixed", "anna.berg"]);
+  assert.deepEqual(ok.params[1], [5001, "checkout-step-skip/fixed"]);
+  assert.deepEqual(ok.params[2], ["checkout-step-skip/fixed", 5001, 1290]);
+
+  const twice = stepConn({ locked: [{ id: 5001, customer: "anna.berg", charged: 1290 }], paid: 1 });
+  assert.deepEqual(await capturePayment(twice.db, "checkout-step-skip/fixed", "anna.berg"), { kind: "already", order: PENDING });
+  assert.deepEqual(twice.calls, ["begin", "select for update", "count payments", "commit", "release"]);
+
+  const none = stepConn({});
+  assert.deepEqual(await capturePayment(none.db, "checkout-step-skip/fixed", "anna.berg"), { kind: "empty" });
+  assert.deepEqual(none.calls, ["begin", "select for update", "commit", "release"]);
+
+  const full = stepConn({ locked: [{ id: 5001, customer: "anna.berg", charged: 1290 }], count: MAX_ROWS_PER_SCOPE });
+  await assert.rejects(capturePayment(full.db, "checkout-step-skip/fixed", "anna.berg"), ScopeFull);
+  assert.deepEqual(full.calls, ["begin", "select for update", "count payments", "rollback", "release"]);
+});
+
+test("checkout-step-skip: paymentsOf asks for a captured payment of exactly that order and amount in the mode", async () => {
+  const seen: unknown[][] = [];
+  const db = { execute: async (sql: string, p: unknown[]) => (seen.push([sql, p]), [p[2] === 1290 ? [{ one: 1 }] : [], []]) } as unknown as Pool;
+  const payments = paymentsOf(db, "checkout-step-skip/fixed");
+  assert.equal(await payments.captured(5001, 1290), true);
+  assert.equal(await payments.captured(5001, 1291), false);
+  assert.match(String(seen[0]?.[0]), /FROM nordvik_a04\.a04_payments WHERE scope = \? AND order_id = \? AND amount = \? AND status = 'captured'/);
+  assert.deepEqual(seen[0]?.[1], ["checkout-step-skip/fixed", 5001, 1290]);
+});
+
+test("checkout-step-skip: placePending places only a pending order, once (a conditional UPDATE)", async () => {
+  const seen: unknown[][] = [];
+  let rows = 1;
+  const db = { execute: async (sql: string, p: unknown[]) => (seen.push([sql, p]), [{ affectedRows: rows }, []]) } as unknown as Pool;
+  assert.equal(await placePending(db, "checkout-step-skip/naive", 5001), true);
+  assert.match(String(seen[0]?.[0]), /^UPDATE nordvik_a04\.a04_orders SET status = 'placed', payment = 'card' WHERE scope = \? AND id = \? AND status = 'pending'$/);
+  assert.deepEqual(seen[0]?.[1], ["checkout-step-skip/naive", 5001]);
+  rows = 0;
+  assert.equal(await placePending(db, "checkout-step-skip/naive", 5001), false);
+});
+
+test("checkout-step-skip: Fjordpay's page names the order and amount, has the quiet card field and Pay; the basket links to it", () => {
+  const nav = { base: "/v/checkout-step-skip/fixed", user: "anna.berg" };
+  const page = payPage(nav, PENDING, BLANKET);
+  assert.match(page, /Fjordpay/);
+  assert.match(page, /Order #5001/);
+  assert.match(page, /<form method="post" action="[^"]*checkout\/pay"[^>]*autocomplete="off"/);
+  assert.match(page, /<input name="cardnumber" inputmode="numeric" maxlength="23" autocomplete="off"[^>]*data-1p-ignore/);
+  assert.match(page, /<button type="submit">Pay 1\s290 SEK<\/button>/);
+  assert.doesNotMatch(page, /role="alert"/);
+  assert.match(payPage(nav, PENDING, BLANKET, "<b>x</b>"), /<p class="alert" role="alert">&lt;b&gt;x&lt;\/b&gt;<\/p>/);
+  const basket = stepBasketPage(nav, BLANKET);
+  assert.match(basket, /<h1>Your basket<\/h1>[\s\S]*Wool blanket, fjord blue[\s\S]*Total <strong>1\s290 SEK<\/strong>/);
+  assert.match(basket, /<a class="button" href="\/v\/checkout-step-skip\/fixed\/checkout\/pay">Go to payment<\/a>/);
 });

@@ -60,6 +60,8 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .masked { font-family: "Nordvik Dots", monospace; }
 button { min-height: 2.4rem; padding: .35rem 1.1rem; border: 0; border-radius: .4rem; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
 button.secondary { background: transparent; color: var(--ink); border: 1px solid #c9cfcb; }
+/* A link that looks like the shop's button (the basket's "Go to payment"). */
+a.button { display: inline-flex; align-items: center; min-height: 2.4rem; padding: .35rem 1.1rem; border-radius: .4rem; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
 .alert { margin: 0 0 .7rem; padding: .4rem .7rem; border-radius: .4rem; background: #fbeeec; color: #8a2a1c; }
 .check-result { margin: .7rem 0 .3rem; font-weight: 600; }
 .check-taken { color: #8a2a1c; }

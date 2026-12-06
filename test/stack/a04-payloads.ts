@@ -76,3 +76,23 @@ export const COUPON_ALREADY_APPLIED: Readonly<Record<"naive" | "fixed", (typed: 
 };
 export const UNKNOWN_CODE = "We don't know that code.";
 export const TOO_MANY_COUPONS = "A basket takes at most 10 coupons.";
+
+/**
+ * checkout-step-skip: the confirm addresses the lesson opens after Fjordpay's page (`checkout/pay`) without paying.
+ * `plain` skips the payment step (the Vulnerable attack); `flag` adds Fjordpay's return flag (Naive's bypass). The
+ * honest flow posts `CHECKOUT_CARD` to `checkout/pay`, which returns to `checkout/confirm?status=paid`.
+ */
+export const CHECKOUT_STEP_SKIP = {
+  plain: "checkout/confirm",
+  flag: "checkout/confirm?status=paid",
+} as const;
+export const CHECKOUT_CARD = "4111 1111 1111 1111";
+
+/** What each mode answers each confirm address with no payment: "placed" (200), or 402 and that refusal (still pending). */
+export const CHECKOUT_STEP_SKIP_ANSWERS: Readonly<Record<Mode, { plain: string; flag: string }>> = {
+  vulnerable: { plain: "placed", flag: "placed" },
+  naive: { plain: "Your payment was not completed.", flag: "placed" },
+  fixed: { plain: "We haven't received your payment yet.", flag: "We haven't received your payment yet." },
+};
+export const CHECK_CARD = "Check the card number.";
+export const BASKET_EMPTY = "Your basket is empty.";

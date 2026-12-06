@@ -2,7 +2,7 @@
 // (`<variant>/<mode>`) so one mode's demo never shows in another, and the shop's Orders and order pages. Ordinary,
 // safe code (constant SQL, bound parameters, escaped views): what an order is charged, and when it is placed, is the
 // lesson's mode file's decision.
-import type { Pool, ResultSetHeader } from "mysql2/promise";
+import type { Pool, PoolConnection, ResultSetHeader } from "mysql2/promise";
 import { html, latest, sek, storefront } from "../views.ts";
 import type { Safe, ShopNav } from "../views.ts";
 
@@ -74,27 +74,43 @@ const pad = (n: number) => String(n).padStart(2, "0");
 /** The calendar day as stored: mysql2 reads DATETIME in the process's zone, so use the local fields. */
 const day = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-/** Writes the order and its lines in one transaction and returns the order's number. */
-export async function placeOrder(db: Pool, scope: string, o: NewOrder): Promise<number> {
+/** The bounds every order meets before any connection is taken: 1..MAX_LINES lines, a known status and payment. */
+function checkOrder(o: NewOrder): void {
   if (o.lines.length < 1 || o.lines.length > MAX_LINES) throw new RangeError(`an order has 1 to ${MAX_LINES} lines`);
   if (!Object.hasOwn(STATUS, o.status)) throw new RangeError(`unknown order status ${String(o.status)}`);
   if (!Object.hasOwn(PAYMENT, o.payment)) throw new RangeError(`unknown payment ${String(o.payment)}`);
+}
+
+/**
+ * Writes the order and its lines on `conn`, inside the caller's transaction, after the scope's bound
+ * (MAX_ROWS_PER_SCOPE, else ScopeFull), and returns the order's number. For a caller that holds a lock on that
+ * connection (checkout-step-skip's one pending order); everyone else uses placeOrder.
+ */
+export async function insertOrder(conn: Pick<PoolConnection, "execute">, scope: string, o: NewOrder): Promise<number> {
+  checkOrder(o);
+  // A plain (non-locking) count: two orders placed at the same moment may both pass at 199, so the bound can be
+  // passed by the few requests in flight, never grown without end. A locking read would serialise the race lesson.
+  const [held] = await conn.execute("SELECT COUNT(*) AS n FROM nordvik_a04.a04_orders WHERE scope = ?", [scope]);
+  if (Number((held as Array<{ n: number }>)[0]?.n ?? 0) >= MAX_ROWS_PER_SCOPE) throw new ScopeFull();
+  const [result] = await conn.execute<ResultSetHeader>(
+    "INSERT INTO nordvik_a04.a04_orders (scope, customer, charged, status, payment, points, created) VALUES (?, ?, ?, ?, ?, ?, NOW())",
+    [scope, o.customer, o.charged, o.status, o.payment, o.points ?? 0],
+  );
+  const id = result.insertId;
+  await conn.execute(
+    `INSERT INTO nordvik_a04.a04_order_lines (order_id, slug, name, qty, unit_price) VALUES ${o.lines.map(() => "(?, ?, ?, ?, ?)").join(", ")}`,
+    o.lines.flatMap((l) => [id, l.slug, l.name, l.qty, l.unitPrice]),
+  );
+  return id;
+}
+
+/** Writes the order and its lines in one transaction and returns the order's number. */
+export async function placeOrder(db: Pool, scope: string, o: NewOrder): Promise<number> {
+  checkOrder(o);
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
-    // A plain (non-locking) count: two orders placed at the same moment may both pass at 199, so the bound can be
-    // passed by the few requests in flight, never grown without end. A locking read would serialise the race lesson.
-    const [held] = await conn.execute("SELECT COUNT(*) AS n FROM nordvik_a04.a04_orders WHERE scope = ?", [scope]);
-    if (Number((held as Array<{ n: number }>)[0]?.n ?? 0) >= MAX_ROWS_PER_SCOPE) throw new ScopeFull();
-    const [result] = await conn.execute<ResultSetHeader>(
-      "INSERT INTO nordvik_a04.a04_orders (scope, customer, charged, status, payment, points, created) VALUES (?, ?, ?, ?, ?, ?, NOW())",
-      [scope, o.customer, o.charged, o.status, o.payment, o.points ?? 0],
-    );
-    const id = result.insertId;
-    await conn.execute(
-      `INSERT INTO nordvik_a04.a04_order_lines (order_id, slug, name, qty, unit_price) VALUES ${o.lines.map(() => "(?, ?, ?, ?, ?)").join(", ")}`,
-      o.lines.flatMap((l) => [id, l.slug, l.name, l.qty, l.unitPrice]),
-    );
+    const id = await insertOrder(conn, scope, o);
     await conn.commit();
     return id;
   } catch (err) {

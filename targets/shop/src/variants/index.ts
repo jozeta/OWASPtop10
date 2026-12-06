@@ -80,6 +80,10 @@ import { couponKey as couponFixed } from "./coupon-stacking/fixed.ts";
 import { alreadyApplied as couponNaiveApplied, couponKey as couponNaive } from "./coupon-stacking/naive.ts";
 import { withCoupons } from "./coupon-stacking/basket.ts";
 import { couponKey as couponVulnerable } from "./coupon-stacking/vulnerable.ts";
+import { confirmPayment as stepFixed, notPaid as stepFixedNotPaid } from "./checkout-step-skip/fixed.ts";
+import { confirmPayment as stepNaive } from "./checkout-step-skip/naive.ts";
+import { withPayment } from "./checkout-step-skip/checkout.ts";
+import { confirmPayment as stepVulnerable } from "./checkout-step-skip/vulnerable.ts";
 import { fixed as sqliFixed } from "./sqli-auth-bypass/fixed.ts";
 import { naive as sqliNaive } from "./sqli-auth-bypass/naive.ts";
 import { vulnerable as sqliVulnerable } from "./sqli-auth-bypass/vulnerable.ts";
@@ -128,6 +132,8 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "negative-quantity": { vulnerable: withQuantities(quantityVulnerable), naive: withQuantities(quantityNaive), fixed: withQuantities(quantityFixed) },
   // A04: the basket is the same in every mode; each mode file's couponKey decides what one application of a coupon is.
   "coupon-stacking": { vulnerable: withCoupons(couponVulnerable), naive: withCoupons(couponNaive, couponNaiveApplied), fixed: withCoupons(couponFixed) },
+  // A04: the checkout is the same in every mode; each mode file's confirmPayment decides whether the confirm step places the order.
+  "checkout-step-skip": { vulnerable: withPayment(stepVulnerable), naive: withPayment(stepNaive), fixed: withPayment(stepFixed, stepFixedNotPaid) },
 };
 
 /**

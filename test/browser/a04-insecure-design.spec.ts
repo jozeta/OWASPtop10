@@ -33,7 +33,25 @@ const csApplied = (n: number) => ({
 });
 const CS_LANDING = { selector: "main", text: /(Coupon WELCOME-300\s*−300 SEK[\s\S]*){4}Total 90 SEK/ };
 
+// checkout-step-skip: Anna signs in, lands on her basket, opens Fjordpay's page (her order, awaiting payment) and, without
+// paying, opens the confirm page: the order is placed, and her Orders page lists it as Placed · Paid by card.
+const CSS_SIGNED_IN = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: { selector: "main", text: /Your basket[\s\S]*Wool blanket, fjord blue[\s\S]*Go to payment/ } }; // secret-scan:allow
+const CSS_PLACED = { selector: "tbody", text: /Wool blanket, fjord blue × 1\s*Placed\s*Paid by card\s*1\s290 SEK/ };
+
 const CASES: Array<TerminalCase & { before?: () => Promise<void> }> = [
+  {
+    variant: "checkout-step-skip",
+    target: "shop",
+    mode: "vulnerable",
+    before: resetA04Shop,
+    steps: [
+      CSS_SIGNED_IN,
+      { openLink: 0, shows: { selector: "main", text: /Pay with Fjordpay[\s\S]*Order #\d+[\s\S]*Pay 1\s290 SEK/ } },
+      { openLink: 1, shows: { selector: "main", text: /Thank you![\s\S]*Order #\d+ is placed\./ } },
+      { goto: "orders", shows: CSS_PLACED },
+    ],
+    landing: CSS_PLACED,
+  },
   {
     variant: "coupon-stacking",
     target: "shop",

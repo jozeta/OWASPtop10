@@ -194,7 +194,10 @@ const STRAYS = [
   '  t[p] = { ppid, state, cmd: fs.readFileSync("/proc/" + p + "/cmdline", "utf8").split(String.fromCharCode(0)).join(" ").trim() };',
   "} catch {} }",
   "const mine = new Set(); let up = String(process.pid); while (t[up]) { mine.add(up); up = t[up].ppid; }",
-  'for (const [p, v] of Object.entries(t)) if (p !== "1" && !mine.has(p) && v.state !== "Z") console.log(p + " " + v.ppid + " " + v.cmd);',
+  // Only the server's own tree (the chain reaches PID 1), as the sweep does: a `docker exec` tree (parent 0), such as
+  // the healthcheck running at that moment, is not the install's.
+  'const underServer = (p) => { let q = t[p] && t[p].ppid; while (q && q !== "0") { if (q === "1") return true; q = t[q] && t[q].ppid; } return false; };',
+  'for (const [p, v] of Object.entries(t)) if (p !== "1" && !mine.has(p) && v.state !== "Z" && underServer(p)) console.log(p + " " + v.ppid + " " + v.cmd);',
 ].join("\n");
 
 // No lesson fence does this: the test packs its own install.sh, which starts a process in a new session (out of the

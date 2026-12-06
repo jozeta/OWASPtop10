@@ -453,12 +453,16 @@ checks both a listener on the test machine and one in the Docker host's network 
     256 KiB log, the folder removed afterwards; `--disable-sigusr1`. A package's install script runs as `node` and, on
     `build`, **reaches the internal registry (`10.70.0.20:4873`), the intranet (`10.70.0.13:8080`, the Deploy page's
     own host) and the builder's own loopback listener** (`127.0.0.1:4200`: `/healthz` and the test hook
-    `POST /__test/slow-build`, a 60 s `sleep`); nothing on `nordvik`, `backend` or the host (`a08-containment`
+    `POST /__test/slow-build`, a 60 s `sleep`, and `POST /__test/escape-build`, a `setsid sleep` for the sweep); nothing on `nordvik`, `backend` or the host (`a08-containment`
     asserts it). **Through the intranet it reaches `nordvik` too**: the intranet's own command injection lessons (A03,
     Vulnerable and Naive, on purpose) run a command on the intranet, which is on `nordvik`, so a build's script can use
     them as a pivot. That is the reach those lessons already give anyone with the intranet's address; accepted.
-    **Residual:** as in `prefs`, a process an install script starts in a new session outlives the 60 s kill, inside
-    the builder's 128 processes and read-only root, until it ends or Reset restarts the builder.
+    **The process sweep** ends what a build leaves: before each build starts and after it ends, the server (its
+    container's PID 1, so every orphan is re-parented to it) SIGKILLs every live process in its own tree, also one an
+    install script started in a new session (`setsid`, Node's `detached`), so nothing of one build runs into the next
+    build's folder, Fixed's included. What `docker exec` starts (the healthcheck) is outside that tree and spared.
+    A killed orphan stays a zombie (Node reaps only its own children), one pid of the 128 each, until Reset restarts
+    the builder.
   - **`registry`** (Verdaccio, `registry`): listens on `build` (`10.70.0.20:4873`) only, so nothing on `nordvik`
     reaches it; on `nordvik` (`10.68.0.19`) it only makes its uplink requests to the public npm stand-in. Nobody can
     publish to it (no user, registration off); its storage is seeded in the image and copied to `tmpfs` at start, so a
@@ -468,9 +472,12 @@ checks both a listener on the test machine and one in the Docker host's network 
     `/healthz` only; its reset and test hooks are on loopback. An update's `install.sh` runs detached with `PATH` and
     `HOME`, 10 s (then its group is SIGKILLed), 4 KiB of output kept. It runs **as `node`, the agent's own user**, so a
     hostile package can signal or kill the agent itself (Reset restarts it), and **the three modes share that user
-    and `/tmp`**, so code a Vulnerable or Naive install runs could change another mode's folder, Fixed's included
-    (lesson integrity only, in one container; Reset clears it). It reaches `nordvik` like the other payloads.
-    **Residual:** a process `install.sh` starts in a new session outlives the 10 s kill, inside the 32-process limit.
+    and `/tmp`**, so the agent runs **one install at a time across the three modes, between two process sweeps**
+    (the same sweep as the builder's: every live process of the agent's tree, a `setsid` one included, is SIGKILLed
+    before and after each install). Nothing a Vulnerable or Naive `install.sh` starts outlives its install, so it
+    can't change Fixed's folder (a stack test leaves a writer in a new session and checks Fixed's install is
+    Nordvik's own). A killed orphan stays a zombie, one pid of the 32 each, until Reset. It reaches `nordvik` like
+    the other payloads.
     **The heartbeat's device tokens are fake values in the repository** (`DEMO-DEVICE-TOKEN-<MODE>-NOT-REAL`), and
     the portal can't check the source (heartbeats arrive from the Wi-Fi proxy's address), so anyone on `nordvik` who
     reads them can post a fake report to Erik's Devices page: lesson integrity only. **Trust anchors:** the agent
@@ -481,14 +488,14 @@ checks both a listener on the test machine and one in the Docker host's network 
     the lab CA's key: the image ships the public key, the signed manifest and the package (a stack test finds no
     private key in the portal image beyond the TLS leaf key).
   - **`vendors`** (the third parties' stand-in, `nordvik` `10.68.0.18:80`): the CDN accepts a `PUT` of the six
-    Fjordpay paths with a fake deploy key (`DEMO-FJORDPAY-CDN-KEY-NOT-REAL`, the lesson's premise) and the npm stand-in
+    Fjordpay paths with a fake deploy key (`DEMO-FJORDPAY-CDN-KEY-NOT-REAL`, the lesson's premise) from the attacker
+    box only (`CDN_UPLOADERS`, `10.68.0.20`; code a payload runs elsewhere on `nordvik` gets a 403), and the npm stand-in
     a publish with a fake token; both are in memory, bounded (64 KiB per CDN file; 10 packages, 10 versions, 256 KiB
     per tarball) and reset on loopback only. A swapped `checkout.js` runs in the Victim pane's shop page, which is the
     lesson; it beacons to the collector on `127.0.0.1:8091` and nowhere else (no third-party origin exists).
-  - **A process sweep is planned.** The plan's final fix wave adds a sweep of the service user's processes after each
-    build and each install (and one install at a time across the agent's modes), which will close the new-session
-    residuals above; this section will then say so. Today's bound is the one described: the pids limit, the read-only
-    root and Reset.
+  - **The sweep covers the builder and the agent, not `prefs`.** `prefs` runs two reads at once, so a sweep after one
+    would kill the other; its new-session residual (above) stays, bounded by its 32 processes, the read-only root and
+    Reset, and it holds no state a later Fixed read uses.
 - **Old packages (A08).** node-serialize 0.0.4 (CVE-2017-5941, never fixed) is installed with `npm ci
   --ignore-scripts` from `targets/prefs/vendor/` (lockfile integrity) in a discarded stage, read-only at
   `/opt/prefs-vendor`, and loaded only by the Vulnerable and Naive read children; Fixed never loads it.

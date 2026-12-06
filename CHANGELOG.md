@@ -35,10 +35,17 @@ All notable changes to OWASPtop10 are listed here, newest first.
   Reset of the shop, the intranet or the portal restarts the ones it serves when they run and skips the others with a
   note, which also ends the A06 case where one stopped service skipped every extra of "Reset everything".
 - **The `build` network** (`10.70.0.0/24`, internal, no host address): the builder, the registry and the intranet
-  only, so a package's install script reaches nothing else. IPv4 forwarding is off on the registry and the intranet,
+  only, so a package's install script reaches those three directly, and `nordvik` only through the intranet's
+  command injection lessons (SECURITY.md). IPv4 forwarding is off on the registry and the intranet,
   which are now on two networks.
+- **Nothing a build or an update leaves behind keeps running.** The builder and the agent sweep every process they
+  started, also one started in a new session (`setsid`), before and after each build or install, and the agent
+  installs one update at a time across its three modes, so a Vulnerable install can't change Fixed's. The CDN takes
+  an upload from the attacker box only.
 - **The hotel Wi-Fi swaps an update.** `wifi.py` accepts Erik's laptop as a second client and answers its plain-HTTP
-  `GET`s of the update feed from a swap file (`/opt/tools/wifi-swap.py <mode> <file> [--manifest] [--clear]`); HTTPS is
+  `GET`s of the update feed from a swap file (`/opt/tools/wifi-swap.py <mode> <file> [--manifest] [--clear]`; a
+  package swapped without `--manifest` removes the mode's earlier swapped manifest, so the lesson plays the same
+  again within the swap's 10 minutes); HTTPS is
   still never touched, the laptop's capture is its own (`/tmp/wifi/agent.log`) and it holds at most 3 of the 8
   connections.
 - **npm on the attacker box**, copied from the pinned Node image and configured for the public stand-in with a fake

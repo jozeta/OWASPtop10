@@ -485,7 +485,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `variants/unsigned-update/` (`UpdatePolicy { feed; verify; fetchRelease(download, releaseKey) }`, so the check is in
   the Fix diff); `/srv/laptop/Documents` holds two tiny fake PDFs. Vendors: `targets/services/src/vendors.ts` and
   `vendors/{cdn,npm}.ts`. Attacker: `tools/cookie-json.py`, `tools/nodeser.py <mode> id|hostname [--escape]
-  [--cookie]`, `tools/wifi-swap.py <mode> <file> [--manifest] [--clear]`, `payloads/a08/` (copied to `/opt/payloads/
+  [--cookie]`, `tools/wifi-swap.py <mode> <file> [--manifest] [--clear]` (a package swapped without `--manifest`
+  removes the mode's earlier swapped `latest.json`, so a replayed Naive part shows its checksum mismatch again),
+  `payloads/a08/` (copied to `/opt/payloads/
   a08`: the skimmer templates `checkout.js`/`card-form.js` rendered with `COLLECTOR_PORT` into `~/a08/` by the
   entrypoint, `checkout.orig.js`, the packages `nordvik-pdf-utils`, `nordvik-fonts`, `nordvik-pdf-utils-scoped` and
   the update), Node and npm copied from the pinned node image, `NPM_CONFIG_USERCONFIG=/opt/npm/npmrc` (the public
@@ -625,11 +627,12 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   restart it when its probe answers and skip it with a note when it doesn't (`bestEffort` in `reset.ts`).
   - `vendors` (`targets/services`, `src/vendors.ts`, `nordvik` `10.68.0.18:80`, aliases `cdn.fjordpay.example` and
     `registry.npmjs.example`, `LISTEN`, 96m/32): the third parties, routed by `Host`. The CDN (`vendors/cdn.ts`): GET and
-    PUT on the six `/<mode>/fjordpay/v2/{checkout,card-form}.js` only, PUT with `Bearer DEMO-FJORDPAY-CDN-KEY-NOT-REAL`,
-    64 KiB, seeded from `targets/services/vendors/fjordpay/v2/`. The public npm (`vendors/npm.ts`): packuments,
+    PUT on the six `/<mode>/fjordpay/v2/{checkout,card-form}.js` only, PUT with `Bearer DEMO-FJORDPAY-CDN-KEY-NOT-REAL`
+    from `CDN_UPLOADERS` (`10.68.0.20`, the attacker box; others 403), 64 KiB, seeded from `targets/services/vendors/fjordpay/v2/`. The public npm (`vendors/npm.ts`): packuments,
     tarballs and `PUT /<name>` with `Bearer DEMO-NPM-TOKEN-NOT-REAL`; names `^[a-z0-9-]{1,40}$`, scoped names 404 and a
     403 on publish, 10 packages, 10 versions each, 256 KiB tarballs, a version published once, `dist` computed from the
-    bytes. In memory; `/healthz` on its address (the presenter's probe), `POST /__reset` on loopback. The shop reads
+    bytes. In memory; `/healthz` on its address (the presenter's probe, not counted in `/__count`), `POST /__reset` on
+    loopback. The shop reads
     the CDN at `CDN_URL` (`http://10.68.0.18`) through its `cdn/` path. `resetsWith: shop, intranet`.
   - `registry` (`targets/registry`, Verdaccio 6.11.4 from `vendor/`'s lockfile, 256m/64): listens on `build`
     `10.70.0.20:4873` only; on `nordvik` (`10.68.0.19`) it only makes uplink requests to `registry.npmjs.example`.
@@ -641,8 +644,12 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
     `POST /build/<mode>` (`{"branch":"main"}`) from `BUILDER_CLIENTS` (`10.70.0.13`, the intranet) answers the log as
     text; one build at a time (409), a fresh `mkdtemp` folder, each step detached with env `PATH`, `HOME`,
     `npm_config_cache` and the fake `DEPLOY_TOKEN`, 60 s for the whole build then its group SIGKILLed, a 256 KiB log;
-    the recipe is the mode file (`BuildRecipe`), then `npm ls --all` as plumbing. Loopback `127.0.0.1:4200`: `/healthz`
-    and `POST /__test/slow-build`. `node --disable-sigusr1`. `resetsWith: intranet`.
+    the recipe is the mode file (`BuildRecipe`), then `npm ls --all` as plumbing. **The process sweep** (`sweep.ts`,
+    byte-identical in `targets/agent/src/`, `test/unit/process-sweep.test.ts`): the server is PID 1, so every orphan is
+    re-parented to it; before and after each build it SIGKILLs every live process of its own tree (a `setsid` one
+    included) and spares `docker exec`'s (parent 0); killed orphans stay zombies until Reset. Loopback
+    `127.0.0.1:4200`: `/healthz`, `POST /__test/slow-build` and `POST /__test/escape-build` (a step that leaves a
+    `setsid sleep 300`). `node --disable-sigusr1`. `resetsWith: intranet` (`resetA08Intranet` restarts it too).
   - `prefs` (`targets/prefs`, `nordvik` `10.68.0.21:4300`, `hostname: prefs`, 128m/32): `POST /read/<mode>` (text, 8
     KiB) from `PREFS_CLIENTS` (`10.68.0.12`) only; each read a detached child (`read-child.ts`, `--permission`,
     `--allow-fs-read=/app`, `--allow-fs-read=/opt/prefs-vendor`, `--allow-child-process`, env `PATH`+`HOME`, 3 s then the group
@@ -654,7 +661,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
     `/__updates/nordvik-desktop.pub` directly from `AGENT_PORTAL` (`http://10.68.0.12:3000`) and pins them; every 3 s
     a heartbeat through `AGENT_PROXY` (`10.68.0.20:3128`, the Wi-Fi) to `https://portal.nordvik.example/…/api/devices/
     heartbeat` with `DEMO-DEVICE-TOKEN-<MODE>-NOT-REAL`; downloads with `node:http` (absolute-form plain HTTP, T1-C2);
-    `install.sh` detached, env `PATH`+`HOME`, 10 s, 4 KiB of output. `AGENT_LISTEN` (`10.68.0.22:4400`) answers
+    `install.sh` detached, env `PATH`+`HOME`, 10 s, 4 KiB of output, **one install at a time across the three modes,
+    between two sweeps** (`isolated` in `agent.ts`), so nothing an install starts reaches another mode's folder; Fixed
+    refuses a missing `latest.json.sig` as "signature invalid". `AGENT_LISTEN` (`10.68.0.22:4400`) answers
     `/healthz` only; `/__reset` and `/__test/slow-install` on loopback. `node --disable-sigusr1`. `resetsWith: portal`.
 - `victim` (`victim/`, `10.68.0.14:7002`, `nordvik` only, no port): headless Chromium (Playwright)
   that signs in as a seeded shop or portal user for a lesson's `victim-bot` fence (each action's
@@ -897,7 +906,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   to the update log only; nothing interactive, a stack test asserts the output is exactly those commands'. **The three
   code-running services are bounded, not trusted** (`prefs` 3 s per read, `builder` 60 s per build, `agent` 10 s per
   install; each run in its own process group, killed afterwards, a narrowed environment, read-only root, small pids
-  limits; `node --disable-sigusr1`; SECURITY.md names what a payload can still reach). **The Wi-Fi swap (R8)** answers
+  limits; the builder and the agent also sweep every process they started, a `setsid` one included, before and after
+  each run; `node --disable-sigusr1`; SECURITY.md names what a payload can still reach). **The Wi-Fi swap (R8)** answers
   only the agent's plain-HTTP GETs of exactly the feed URLs, from `/tmp/wifi/swap/<mode>/<file>` (regular, `O_NOFOLLOW`,
   1 MiB, 10 minutes); CONNECT is never touched; the agent's capture is `/tmp/wifi/agent.log`, the victim's stays
   `capture.log`; swap files outlive a presenter Reset (each lesson part swaps first; `resetA08Portal` clears them).

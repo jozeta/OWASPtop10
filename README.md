@@ -405,7 +405,9 @@ What is new for these lessons:
   the webhook) still work, and the other four's Victim panes say which service isn't running, with the command to
   start it.
 - **A build network.** The builder is on a network of its own, `build` (`10.70.0.0/24`), with the registry and the
-  intranet only, so a package's install script reaches nothing else.
+  intranet only. A package's install script reaches those three and nothing else directly; through the intranet's
+  own command injection lessons (Vulnerable and Naive, on purpose) it can reach `nordvik` too, as anyone with the
+  intranet's address can (SECURITY.md).
 - **The hotel Wi-Fi swaps a download.** The A02 proxy gains a second client, Erik's laptop, and one rule: its
   plain-HTTP fetch of the update feed can be answered from a file the attacker put on the swap list
   (`/opt/tools/wifi-swap.py <mode> <file> [--manifest]`). HTTPS is still never touched.
@@ -1292,7 +1294,8 @@ One Docker Compose stack:
   `a06` profile), the A08 services `vendors` (`.18`), `registry` (`.19`, the proxy's requests only), `prefs`
   (`.21:4300`) and `agent` (`.22`) (with the `a08` profile), the attacker, the gateway and the presenter's
   trace intake (`10.68.0.10:8079`). `build` (`10.70.0.0/24`, A08) holds only the builder (`.10`), the intranet
-  (`.13`) and the registry (`.20`), so the install scripts a build runs reach nothing else.
+  (`.13`) and the registry (`.20`), so the install scripts a build runs reach only those directly (and `nordvik`
+  through the intranet's command injection lessons, SECURITY.md).
   `control` (`10.66.0.0/24`) holds only the presenter and the resetter (`10.66.0.20:7000`).
   The A10 networks are `backend` (`10.69.0.0/24`: fetcher `.10`, portal `.12`, Ops `.20`, Redis `.21`), `imds`
   (`169.254.169.0/24`: fetcher, metadata `169.254.169.254`) and `internet` (`198.51.100.0/24`, TEST-NET-2:

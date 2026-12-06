@@ -829,6 +829,19 @@ export async function serviceRunning(name: string): Promise<boolean> {
 }
 
 /**
+ * The optional services a Reset of these targets (or "all") also restarts (R11: `resetsWith`), in their configured
+ * order, as `/api/reset` lists them after the targets: those that run. A stack started without a profile has none.
+ */
+export async function optionalResets(targets: readonly string[] | "all"): Promise<string[]> {
+  const names: string[] = [];
+  for (const o of OPTIONAL_SERVICES) {
+    const resets = (o.resetsWith ?? []).some((t) => targets === "all" || targets.includes(t));
+    if (resets && (await serviceRunning(o.name))) names.push(o.name);
+  }
+  return names;
+}
+
+/**
  * POSTs to a loopback-only hook inside a service's container (`node -e`), which must answer `ok`. The A08
  * stand-ins keep their reset hooks on 127.0.0.1, like partner's logs, so nothing on their networks can call them.
  */

@@ -66,11 +66,87 @@ Nothing built depends on these, and nothing in A06 widens containment.
   `vulncheck.py` says "no known advisories" for anything else, so it is the lesson's tool, not a scanner. A new A06
   component adds its entry, with a new date.
 - **The converter is not restarted by "Reset everything".** It holds no state (each job has its own folder, removed
-  afterwards), and `reset.ts`'s extras skip the whole group when any probe is down, so listing the converter there
-  would also skip the victim bot's restart whenever the `a06` profile is off. To restart it: `docker compose
-  --profile a06 restart converter`. If the owner wants it in Reset everything, the extras need per-service skipping.
+  afterwards). To restart it: `docker compose --profile a06 restart converter`. A08 (R11) made the extras
+  per-service skips (`resetsWith`, `bestEffort` in `reset.ts`), so giving the converter `resetsWith: ["portal"]` would
+  now restart it when it runs and skip it otherwise; that is the owner's call.
 - **Every conversion logs libpng's `Raw profile type` keyword warning** to the converter's log, in every mode. It is
   harmless and not shown to the room.
+
+## A08 lessons paused for the owner's decision (R18)
+
+None: all six A08 lessons were built (`unsigned-cookie`, `unsigned-webhook`, `script-without-sri`,
+`insecure-deserialization`, `dependency-confusion`, `unsigned-update`). No safety check refused A08 content.
+
+## Owner decisions (A08)
+
+Nothing here widens containment, and nothing built depends on these.
+
+- **O1. The agent's trust anchors.** The desktop agent fetches the lab CA and Nordvik's public release key from the
+  portal's `nordvik` address once at start and pins them (like A02's O3 for the victim's CA). The alternative is to
+  build them into the agent image from one shared build stage with the portal. Today a portal rebuild that makes a
+  new CA or key needs `docker compose --profile a08 restart agent`.
+- **O2. The CDN is a path on the shop** (`cdn/`, read from `vendors` with `Host: cdn.fjordpay.example`), because a
+  separate browser origin would need a new published port. A real `cdn.fjordpay.example` origin is a gateway change.
+- **O3. npm in the attacker box** (R12: Node and npm copied from the pinned Node image) so the lesson shows the real
+  `npm publish`, or a small standard-library `npm-publish.py` that sends the same document.
+- **Carried over, unchanged:** the four paused A03 lessons, `log4shell`, A02's O1 and A07's question about ports
+  8081 to 8083. A08's server-side fences use `nordvik` addresses and do not depend on the answer.
+
+## A08 leftovers (accepted, not fixed)
+
+- **The agent's key and CA are fetched at start** (O1 above): accepted like A02's O3; the agent retries for a minute
+  while the portal starts and refuses anything but a PEM certificate and an Ed25519 key.
+- **The public npm stand-in is shared by the three modes (R15)**, because it is one public registry. It cannot change
+  an outcome (Naive pins the direct name, Fixed is scoped and locked), but it orders the lesson: present Vulnerable
+  before Naive, and a version published once can't be published again until Reset of the intranet restarts
+  `vendors`. Recorded in `.claude-standards`.
+- **The CDN sits behind the shop's own path** (O2), so no new port is published; the Victim pane's address bar shows
+  the shop, and the trace names the file and its hash.
+- **`account/devices?check=now` is a GET.** It only asks Erik's laptop to check for updates (it sets a flag the next
+  heartbeat reads), so the lesson can open it as a `victim-link`; it changes nothing an attacker could use, and a
+  CSRF on it only makes the laptop check sooner.
+- **Swap files outlive a presenter Reset.** Reset restarts the portal and the agent, not the attacker's Wi-Fi, so a
+  swap file (at most 10 minutes old) could answer the next Vulnerable or Naive check. Each lesson part puts its own
+  swap in place before it checks; `resetA08Portal` clears them for the tests.
+- **If `log4shell` resumes, it takes `10.71.0.0/24`.** Its plan on `worktree-log4shell` named `10.70.0.0/24` for
+  `warehouse`, which A08's `build` network now uses.
+
+## A08 open items (scheduled for the plan's final fix wave)
+
+- **Semgrep flags the `unsigned-cookie` Naive decode fence** (`generic.secrets.security.detected-jwt-token`,
+  `content/A08/cookie-integrity/unsigned-role-cookie.md`): its literal `eyJ….<hash>` cookie looks like a JWT, and
+  CI's whole-repo Semgrep fails on it. The fence should read the cookie from a jar or a file instead (as the A02 JWT
+  lessons do), and its test follow.
+- **Processes a payload starts outside its process group.** A `setsid`/detached process started by a build's install
+  script or an update's `install.sh` can outlive the group kill (bounded by the pids limit and the read-only root); a
+  sweep of the service user's processes after each build or install, one install at a time across the agent's modes,
+  and a stack test for it are planned (SECURITY.md).
+- **`resetA08Intranet` does not restart the builder**, and the builder API's `readBody` leaves an oversized body
+  unread.
+- **`unsigned-update` wording:** a missing `latest.json.sig` shows "update failed" where the lesson says "signature
+  invalid", and the lesson's "a real updater would also refuse older versions" should say that this agent already
+  does.
+- **`dependency-confusion`'s publish fences `cd` the shared terminal** (`cd /opt/payloads/a08/… && npm publish`), so
+  the next lesson's prompt shows that folder. Harmless, but a subshell (`(cd … && npm publish)`) or `npm publish
+  <folder>` would leave the prompt as it was.
+- **`unsigned-update`'s stage headline for the check step** is the paragraph before its fence, the swap's expected
+  output ("Swapping vulnerable/downloads/… for 10 minutes."), not a sentence about Erik's check; a `guide-6:` caption
+  would fix it. The step shows "Done" while the row still says "checking for updates…": the result arrives a few
+  seconds later on the same live page.
+- **Earlier task minors:** Fixed `unsigned-cookie`'s comment that mentions test plumbing in the Fix diff, and its
+  `guide-13-why` wording; the webhook's Naive prototype-swap test, a full replay store answering 503 rather than 409,
+  and the missing `badge-awaiting` CSS; the vendors `/healthz` placement against `/__count`, the CDN fetch's overall
+  timeout and a PUT source allowlist.
+
+## Flake candidates
+
+- **`a03-xss.spec.ts`' `xss-stored (naive) case 8` in projector mode failed twice** (1280×800 and 1920×950, under a
+  second each) in A08's whole-suite run (2026-12-06), and passed alone and in a full rerun of the file (157/157). The
+  run was stopped before Playwright printed the errors, so the cause is unknown. A08 did not change that lesson, and
+  its harness change (`play()` waiting for the entry's reload) applies to Vulnerable rows only. If it fails again,
+  keep the trace (`test-results/…/trace.zip`).
+- **`a02-services`' hash-speed timing test failed once** on a cold machine right after a rebuild and passed on the
+  rerun (seen during A08's Task 3). If it fails again, widen its bound or warm John up first.
 
 ## Portal (from the Task 3 review)
 

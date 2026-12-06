@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, compose, postForm, waitHealthy } from "./helpers.ts";
+import { ORIGINS, compose, optionalResets, postForm, waitHealthy } from "./helpers.ts";
 
 const login = `${ORIGINS.shop}/v/sqli-auth-bypass/vulnerable/login`;
 const bypass = () => postForm(login, { customer: "admin' -- -", secret: "x" });
@@ -28,7 +28,9 @@ test("Reset for a variant reseeds its database and target", { timeout: 180_000 }
 
   const res = await first;
   assert.equal(res.status, 200, await res.clone().text());
-  assert.deepEqual(await res.json(), { restarted: ["mysql", "mongo", "shop"] });
+  // A08 (R11): the optional services that reset with the shop follow it, when they run.
+  // A stopped one is skipped with a note, so only `restarted` is compared.
+  assert.deepEqual(((await res.json()) as { restarted: string[] }).restarted, ["mysql", "mongo", "shop", ...(await optionalResets(["shop"]))]);
   assert.equal((await bypass()).location, "admin");
 });
 
@@ -44,7 +46,7 @@ test("CR3: Reset everything succeeds with the victim bot stopped, and says it le
     });
     assert.equal(res.status, 200, await res.clone().text());
     const body = (await res.json()) as { restarted: string[]; note?: string };
-    assert.deepEqual(body.restarted, ["mysql", "mongo", "shop", "postgres", "mail", "redis", "ops", "metadata", "partner", "fetcher", "portal", "intranet"]);
+    assert.deepEqual(body.restarted, ["mysql", "mongo", "shop", "postgres", "mail", "redis", "ops", "metadata", "partner", "fetcher", "portal", "intranet", ...(await optionalResets("all"))]);
     assert.match(body.note ?? "", /victim bot wasn't running/);
   } finally {
     await compose("start", "victim");

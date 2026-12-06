@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORIGINS, compose } from "./helpers.ts";
+import { ORIGINS, compose, optionalResets } from "./helpers.ts";
 
 // The Nordvik Club's MongoDB: seeded, authenticated, contained like the other databases, and reset
 // with the shop.
@@ -64,7 +64,8 @@ test("Reset for the shop restarts mongo first and drops what was added to the cl
     signal: AbortSignal.timeout(170_000),
   });
   assert.equal(res.status, 200, await res.clone().text());
-  assert.deepEqual(await res.json(), { restarted: ["mysql", "mongo", "shop"] });
+  // A stopped one is skipped with a note, so only `restarted` is compared.
+  assert.deepEqual(((await res.json()) as { restarted: string[] }).restarted, ["mysql", "mongo", "shop", ...(await optionalResets(["shop"]))]);
   const after = await asShop('db.members.countDocuments({ member: "reset.probe" }) + "/" + db.members.countDocuments()');
   assert.equal(after.stdout.trim(), "0/5", after.stderr);
 });

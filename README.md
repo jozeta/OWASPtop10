@@ -17,7 +17,7 @@ for explaining attacks in front of an audience, not for working through alone.
 > only. Never change that, and never run the stack on a shared or exposed machine. See
 > [SECURITY.md](SECURITY.md) for the threat model.
 
-**Version:** 0.2.0 (released) · **Status:** the foundation is built and seven categories are live, 69 lessons
+**Version:** 0.2.0 (released) · **Status:** the foundation is built and eight categories are live, 75 lessons
 in all (listed under [The lessons](#the-lessons) and in "Unreleased" in the changelog): A01 Broken Access Control
 has thirteen (customer portal and staff intranet), A02 Cryptographic Failures nine (the portal's Wi-Fi sign-in,
 cookies, tokens and share links, and the shop's password table and Club key), A03 Injection sixteen (six SQL
@@ -25,8 +25,11 @@ injection, one NoSQL injection, six XSS and three command injection lessons), A0
 (a print server's factory accounts, a debug error page, a developer toolbar, a deployed `.git` folder, an XML
 import, a public bucket, a CORS policy and a missing framing header), A06 Vulnerable and Outdated Components four
 (an old lodash, an old jQuery, a NAS's old Bash and an old ImageMagick), A07 Identification and Authentication
-Failures eleven (portal and intranet sign-ins, sessions, reset and sign-in codes) and A10 Server-Side Request
-Forgery eight (the portal's previews, logo and invoice imports and webhook test, all fetched by a separate worker).
+Failures eleven (portal and intranet sign-ins, sessions, reset and sign-in codes), A08 Software and Data Integrity
+Failures six (an unsigned role cookie, an unauthenticated payment webhook, a payment script loaded without a hash, a
+preferences cookie that node-serialize runs, dependency confusion in the build and an unsigned desktop update) and A10
+Server-Side Request Forgery eight (the portal's previews, logo and invoice imports and webhook test, all fetched by a
+separate worker).
 Four more A03 lessons and A06's `log4shell` wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The other categories
 follow, one minor version each; 1.0 is all ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
 
@@ -50,7 +53,7 @@ follow, one minor version each; 1.0 is all ten. The full design is in [docs/supe
     <td width="50%"><img src="docs/screenshots/a07-mailbox.png" alt="Fjordpost Mail in the Victim pane: Anna's inbox at 127.0.0.1:8092 opens Reset your Nordvik password with the reset link and its token"><br>A07, the customer's mailbox: a <code>victim-mail</code> fence opens Anna's Fjordpost inbox in the Victim pane, with the reset link whose token the lesson then predicts.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page of The Broken Lab: the OWASP Top 10 lab, 2021 edition, with its ten categories as cards; A01 (13 variants), A02 (9), A03 (16), A05 (8), A06 (4), A07 (11) and A10 (8) are live; under the grid, More labs are on the way"><br>The home page: the OWASP Top 10 lab is the first section, with A01, A02, A03, A05, A06, A07 and A10 live, and a note where more labs will appear.</td>
+    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page of The Broken Lab: the OWASP Top 10 lab, 2021 edition, with its ten categories as cards; A01 (13 variants), A02 (9), A03 (16), A05 (8), A06 (4), A07 (11), A08 (6) and A10 (8) are live; under the grid, More labs are on the way"><br>The home page: the OWASP Top 10 lab is the first section, with A01, A02, A03, A05, A06, A07, A08 and A10 live, and a note where more labs will appear.</td>
     <td width="50%"><img src="docs/screenshots/demo.png" alt="Demo step: lesson text with copyable payloads, and the Victim pane as a white browser window showing the Nordvik back office with Welcome back, admin, above the black attacker terminal"><br>The Demo step: the payload took the Victim pane into Nordvik's back office as admin; the address bar shows <code>…/admin</code>.</td>
   </tr>
   <tr>
@@ -142,6 +145,18 @@ follow, one minor version each; 1.0 is all ten. The full design is in [docs/supe
   <tr>
     <td width="50%"><img src="docs/screenshots/a06-nas-status.png" alt="Shellshock lesson: the Fjordstore NAS-2400's administration page in the Victim pane, its Status panel showing GNU bash 4.3.0 and the volumes; the terminal shows uid=33(www-data) from a User-Agent header"><br>A06, Shellshock: the NAS's status panel says GNU bash 4.3.0, and a <code>User-Agent</code> header runs <code>id</code> on it.</td>
     <td width="50%"><img src="docs/screenshots/a06-avatar.png" alt="ImageMagick lesson: Anna's Account page in the Victim pane with her new 96 by 96 profile picture; the terminal prints the image service's /etc/passwd read out of the same picture"><br>A06, an old ImageMagick: Anna's new profile picture is a plain square in the browser, and its profile chunk holds the image service's <code>/etc/passwd</code>.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a08-cookie-backoffice.png" alt="Unsigned-cookie lesson: the shop's Back office, Orders, in the Victim pane, Signed in as anna.berg with the role admin, every customer's orders below; the terminal shows the decoded cookie and the edited one stashed with the collector"><br>A08, a role cookie nobody signed: Anna, a customer, edits <code>"role"</code> in her base64 cookie and opens the shop's back office.</td>
+    <td width="50%"><img src="docs/screenshots/a08-webhook-paid.png" alt="Unsigned-webhook lesson: Anna's Your orders page in the Victim pane, order 1042 Paid, Ready to ship; the terminal shows the curl that posted payment.succeeded to the shop's webhook and its answer received true"><br>A08, a payment webhook nobody authenticated: one <code>curl</code> from Anna's terminal, and her unpaid order is Paid · Ready to ship.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a08-skimmer-callbacks.png" alt="Script-without-SRI lesson: the collector's Callbacks page in the Victim pane lists a POST to /oob/vulnerable/card/4111111111111111, sent by the swapped Fjordpay script from Erik's checkout"><br>A08, a payment script loaded without a hash: the attacker swapped Fjordpay's <code>checkout.js</code> on its CDN, and Erik's card number arrives on her Callbacks page.</td>
+    <td width="50%"><img src="docs/screenshots/a08-deserialization-callbacks.png" alt="Insecure-deserialization lesson: the collector's Callbacks page in the Victim pane lists /oob/vulnerable/uid=1000(node) from the preferences service at 10.68.0.21; the terminal shows the payload cookie sent to the portal's sign-in page"><br>A08, a cookie node-serialize runs: the portal's sign-in page reads the preferences cookie, and <code>id</code> on the preferences service reports back.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a08-build-log.png" alt="Dependency-confusion lesson: the intranet's Deploy page in the Victim pane, its build log showing nordvik-pdf-utils 1.99.0 from the public registry, the install script's uid, hostname builder and DEPLOY_TOKEN, then Build succeeded"><br>A08, dependency confusion: the build installs the attacker's public <code>nordvik-pdf-utils</code> 1.99.0, and its install script prints the deploy token into the log.</td>
+    <td width="50%"><img src="docs/screenshots/a08-devices-update.png" alt="Unsigned-update lesson: the portal's Devices page in the Victim pane, Erik's laptop at 4.2.1, updated, its update log showing uid=1000(node), the host name eriks-laptop and Erik's Documents"><br>A08, an unsigned update over the hotel Wi-Fi: the attacker swapped the package on its way, and Erik's laptop ran her <code>install.sh</code>.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/projector.png" alt="Projector mode on the IDOR lesson: the lesson title, category, CWE and cheat sheet links in the thin top bar beside the brand; the Victim pane, Attacker terminal, trace strip and Reset fixed on the right from the bar down; the Demo step's text on the left"><br>Projector mode: the lesson's header sits in the top bar, the Victim and Attacker column is fixed on the right, and only the lesson text scrolls.</td>
@@ -364,6 +379,42 @@ Fjordpost Mail, the customers' mail provider, opens in the Victim pane for a les
 by the 302 to the landing page, `S=Location`), the A07 wordlists and the tools `portal-login.py`, `stuff-portal.py`,
 `reset-recipe.py`, `reset-guess.py` and `reset-sandwich.py` in `/opt/tools`.
 
+### A08 Software and Data Integrity Failures
+
+On the shop, the customer portal and the staff intranet, in teaching order. Every lesson is data or code that Nordvik
+trusts without checking who made it: a cookie, a webhook, a third party's script, a serialized object, a package and
+an update. Each Naive fix is a real check that checks the wrong thing; each Fixed checks a signature, a hash or a
+scope the attacker cannot make. The four code-running lessons run a small fixed set of commands (`id`, `hostname`, a
+directory listing) and show their output in the target's own page or on the Callbacks page: nothing interactive.
+
+| # | Lesson | Where | What it shows |
+| --- | --- | --- | --- |
+| 1 | A role cookie nobody signed (`unsigned-cookie`) | shop, sign-in and back office | The shop keeps the customer's profile, role included, in a base64 JSON cookie and believes it: Anna writes `"role":"admin"` and opens **Back office · Orders**. Naive adds a SHA-256 of the cookie with no key, which Anna computes herself; Fixed signs it with HMAC-SHA-256 and a server key (with a key id, so a key can be rotated). |
+| 2 | A payment webhook nobody authenticated (`unsigned-webhook`) | shop, Orders and `webhooks/payment` | Anyone can post Fjordpay's `payment.succeeded` event, so one `curl` marks Anna's unpaid order paid. Naive accepts only Fjordpay's address, behind `trust proxy`, so an `X-Forwarded-For` header is that address; Fixed checks an HMAC signature over the timestamp and the body, a five-minute window, the amount and a replay. |
+| 3 | A payment script loaded without a hash (`script-without-sri`) | shop, checkout | The checkout runs whatever Fjordpay's CDN serves: with the CDN's deploy key the attacker swaps `checkout.js`, and Erik's card number reaches her Callbacks page. Naive adds Subresource Integrity to `checkout.js`, which loads `card-form.js` without one; Fixed serves both files itself, each with its hash, under a strict CSP. Needs the `a08` profile. |
+| 4 | A preferences cookie that node-serialize runs (`insecure-deserialization`) | portal, every page, the sign-in included | The portal's preferences service reads the theme cookie with node-serialize 0.0.4, whose `_$$ND_FUNC$$_` functions run while the cookie is read (CVE-2017-5941): `id` on the service reports to the collector, before any sign-in. Naive refuses the marker in the raw text, and a JSON escape (`\u005f` for its first `_`) spells it after parsing; Fixed reads plain JSON against an allowlist. Needs the `a08` profile. |
+| 5 | An internal package name resolved from the public registry (`dependency-confusion`) | intranet, IT, Deploy | Nordvik's registry also proxies the public npm registry, so the build takes the attacker's public `nordvik-pdf-utils` 1.99.0, and its install script prints the deploy token into the build log. Naive pins `1.2.0`, whose own dependency `nordvik-fonts ^2.0.0` resolves the same way; Fixed uses the `@nordvik` scope, a lockfile and `npm ci`, and the public registry refuses the scope. Needs the `a08` profile. |
+| 6 | An update over the hotel Wi-Fi that nobody signed (`unsigned-update`) | portal, Account, Devices | Nordvik Desktop on Erik's laptop fetches its update over plain HTTP and runs its `install.sh`; the attacker's Wi-Fi answers with her package, and the Devices page shows its output. Naive checks the package's SHA-256 against the unsigned `latest.json`, which she swaps too; Fixed fetches over HTTPS and checks an Ed25519 signature on the manifest. Needs the `a08` profile. |
+
+What is new for these lessons:
+
+- **The `a08` profile and five services.** `vendors` (the third parties: Fjordpay's CDN and the public npm registry),
+  `registry` (Nordvik's own npm registry, Verdaccio), `builder` (the build server), `prefs` (the preferences service)
+  and `agent` (Nordvik Desktop on Erik's laptop) run only when the stack is started with `--profile a08` (see
+  [Installation](#installation)). None publishes a port. Without them the first two lessons (the role cookie and
+  the webhook) still work, and the other four's Victim panes say which service isn't running, with the command to
+  start it.
+- **A build network.** The builder is on a network of its own, `build` (`10.70.0.0/24`), with the registry and the
+  intranet only, so a package's install script reaches nothing else.
+- **The hotel Wi-Fi swaps a download.** The A02 proxy gains a second client, Erik's laptop, and one rule: its
+  plain-HTTP fetch of the update feed can be answered from a file the attacker put on the swap list
+  (`/opt/tools/wifi-swap.py <mode> <file> [--manifest]`). HTTPS is still never touched.
+- **npm on the attacker box** (Node and npm copied from the pinned Node image), configured for the public npm
+  stand-in, and the tools `cookie-json.py` (decode and encode the shop's cookie), `nodeser.py` (the node-serialize
+  payload) and `wifi-swap.py`. The payloads are in `/opt/payloads/a08/` (the packages and the update) and `~/a08/` (Fjordpay's scripts with the skimmer, rendered with the collector's port).
+- **Old or vulnerable packages, pinned.** node-serialize 0.0.4 comes from a lockfile with its integrity, installed in
+  a throwaway build stage; Verdaccio and every other dependency are current.
+
 ### A10 Server-Side Request Forgery
 
 On the customer portal, in teaching order. The portal's four features hand a link to **Nordvik's fetch worker**
@@ -412,9 +463,23 @@ finds `10.69.0.10:4000`, `10.69.0.20:80` and `10.69.0.21:6379`, not the portal.
 
 ## What's new
 
-### Unreleased (A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
+### Unreleased (A08 software and data integrity failures, A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
 
-**A06 Vulnerable and Outdated Components: 4 lessons** (the newest changes):
+**A08 Software and Data Integrity Failures: 6 lessons** (the newest changes):
+
+- **Six things Nordvik trusts without checking who made them**, listed under
+  [The lessons](#a08-software-and-data-integrity-failures): a role cookie, a payment webhook, Fjordpay's checkout
+  script, a preferences cookie read by node-serialize, an internal npm package name and Nordvik Desktop's update.
+  Every Fixed refuses every payload of its lesson while the legitimate use still works.
+- **The `a08` Compose profile** with five services: the third parties' stand-in (`vendors`), Nordvik's npm registry
+  (`registry`), its build server (`builder`), the preferences service (`prefs`) and the desktop agent on Erik's laptop
+  (`agent`). Start the stack with `docker compose --profile a06 --profile a08 up -d --build --wait`. Without the
+  profile, the four lessons that need it show which service to start.
+- **A `build` network** for the build server, the registry and the intranet only.
+- **The hotel Wi-Fi swaps an update** for Erik's laptop (`wifi-swap.py`), and the attacker box has npm and the tools
+  `cookie-json.py` and `nodeser.py`.
+
+**A06 Vulnerable and Outdated Components: 4 lessons:**
 
 - **Four old components**, listed under [The lessons](#a06-vulnerable-and-outdated-components): lodash's
   prototype pollution in the portal's settings import, jQuery's HTML parsing on the shop's product page, Shellshock
@@ -599,7 +664,8 @@ Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
 - **The Fix step shows the real diff**, generated from the vulnerable and fixed source files.
 
 Planned (see the design): all ten categories at full depth (about 90 variants). Heavy services sit behind
-Compose profiles: the first is `a06` (A06's image converter). Automated victims (a headless browser) and a local mail service
+Compose profiles: `a06` (A06's image converter) and `a08` (A08's vendors, npm registry, build server, preferences
+service and desktop agent). Automated victims (a headless browser) and a local mail service
 exist already.
 
 ## Requirements
@@ -615,16 +681,20 @@ exist already.
 ```sh
 git clone <this repository> OWASPtop10
 cd OWASPtop10
-docker compose --profile a06 up --build   # every lesson, A06's image converter included
-docker compose up --build                 # or: npm start: the core stack, without the converter
+docker compose --profile a06 --profile a08 up --build   # every lesson, the A06 and A08 services included
+docker compose up --build                               # or: npm start: the core stack, without them
 ```
 
 The first build takes a few minutes (the Kali image is the largest, and the intranet builds two old Bash
-releases; with `--profile a06` add a few more for the converter's two ImageMagick builds). Docker caches them.
+releases; with `--profile a06` add a few more for the converter's two ImageMagick builds, and with `--profile a08`
+a minute or two for its five small Node images). Docker caches them.
 **The `a06` profile** starts `converter`, the image service of A06's ImageMagick lesson. Without it every other
 lesson works, and that lesson's Victim pane says "The image converter isn't running." with the command that starts
-it (`docker compose --profile a06 up -d converter`). Instead of `--profile a06` on every command you can set
-`COMPOSE_PROFILES=a06` in your shell or in `.env`. When every service is
+it (`docker compose --profile a06 up -d converter`). **The `a08` profile** starts A08's five services: `vendors`,
+`registry`, `builder`, `prefs` and `agent`. Without them the A08 lessons that need one say which isn't running and
+show the one command that starts them, for example `docker compose --profile a08 up -d vendors registry builder`.
+Instead of the `--profile` options on every command you can set `COMPOSE_PROFILES=a06,a08` in your shell or in
+`.env`. When every service is
 healthy, open **<http://127.0.0.1:8080>** in Edge or Chrome. Use exactly `127.0.0.1`: the gateway
 refuses other host names (including `localhost`) to stop DNS rebinding. A link from another site
 opens the presenter, but the gateway refuses everything else another website starts
@@ -651,12 +721,12 @@ existing network in place).
 To run it in the background and wait until it is ready:
 
 ```sh
-docker compose --profile a06 up -d --build --wait
-docker compose --profile a06 down   # stop it again (the targets keep no data between runs)
+docker compose --profile a06 --profile a08 up -d --build --wait
+docker compose --profile a06 --profile a08 down   # stop it again (the targets keep no data between runs)
 ```
 
-Stop it with the same profile: a plain `docker compose down` stops the core stack but leaves the converter running
-(Compose only touches the profiles it is given).
+Stop it with the same profiles: a plain `docker compose down` stops the core stack but leaves the profiled services
+(the converter and A08's five) running, because Compose only touches the profiles it is given.
 
 ## Configuration
 
@@ -673,7 +743,7 @@ Settings are environment variables, read by `docker compose`. Set them in your s
 | `TERMINAL_PORT` | `8090` | Host port of the attacker's web terminal (shown in the Attacker pane). |
 | `COLLECTOR_PORT` | `8091` | Host port of the attacker's collector (its Loot page: `http://127.0.0.1:8091`), where the XSS lessons' payloads send what they steal, and its Callbacks page (`/loot/oob/<mode>`) and attacker pages, which only the presenter may frame. |
 | `MAIL_PORT` | `8092` | Host port of Fjordpost Mail, the customers' mailboxes (`http://127.0.0.1:8092`), which a lesson's `victim-mail` fence opens in the Victim pane. Only the presenter may frame it; the attacker box reads it directly at `http://10.68.0.15:8025`. |
-| `COMPOSE_PROFILES` | none | Compose's own setting: `a06` starts A06's image converter with every `docker compose` command, as `--profile a06` does. |
+| `COMPOSE_PROFILES` | none | Compose's own setting: `a06` starts A06's image converter and `a08` A08's five services with every `docker compose` command, as `--profile a06 --profile a08` does (`COMPOSE_PROFILES=a06,a08` for both). |
 | `COMPOSE_PROJECT_NAME` | `owasptop10` | The Compose project name (also set by `docker compose -p`). The resetter only restarts resettable containers of this project. |
 | `DOCKER_SOCKET_GID` | `0` | The Docker socket's group id, added to the resetter's non-root user so it can restart demo containers. Docker Desktop's socket is `root:root`, hence `0`. On a Linux host, set it to the socket's group (see below). |
 
@@ -710,10 +780,21 @@ export them before running the tests against a stack with changed ports.
 | `MAIL_URL` | portal | `http://10.68.0.15:8025/api/messages` | Where the portal posts customers' emails (the `mail` service). |
 | `REPORTS_DATABASE_URL` | portal | `postgresql://portal_reports:DEMO-REPORTS-DB-PASSWORD-NOT-REAL@postgres:5432/nordvik` (Compose) | The read-only reporting role the A05 invoice search runs as (`verbose-errors`); the lesson's debug page shows this setting. The password is deliberately fake. |
 | `STORAGE_URL` | shop | `http://10.68.0.16:9000` (Compose) | Where the shop's CDN path (`assets/`, A05 `public-bucket`) reads the `storage` stand-in. |
+| `CDN_URL` | shop | none: no CDN (Compose: `http://10.68.0.18`) | Where the shop's `cdn/` path reads Fjordpay's CDN (the `vendors` stand-in, sent with `Host: cdn.fjordpay.example`; A08 `script-without-sri`). When it is unset or the CDN doesn't answer, the path answers 502 and the checkout says "Card payments are unavailable right now." |
+| `PREFS_URL` | portal | none: no preferences service (Compose: `http://10.68.0.21:4300`) | Where the portal sends the text of a customer's `nordvik_prefs` cookie to be read (A08 `insecure-deserialization`). When it is unset or the service doesn't answer, that lesson's pages say "The preferences service is not running." |
+| `PREFS_LISTEN` | prefs | none: required (Compose: `10.68.0.21:4300`) | The preferences service's address on `nordvik` (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). |
+| `PREFS_CLIENTS` | prefs | none: required (Compose: `10.68.0.12`) | Comma-separated addresses that may ask for a read (the portal). Everything else gets a 403; `/healthz` answers anyone on `nordvik`. |
+| `BUILDER_URL` | intranet | none: no build server (Compose: `http://10.70.0.10:4200`) | Where IT's Deploy page asks for a build (A08 `dependency-confusion`), on the `build` network. When it is unset or the builder doesn't answer, the page says "The build server is not running." |
+| `BUILDER_LISTEN` | builder | none: required (Compose: `10.70.0.10:4200`) | The build server's address on `build` (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). Its `/healthz` and test hook also answer on `127.0.0.1:4200`, inside the container. |
+| `BUILDER_CLIENTS` | builder | none: required (Compose: `10.70.0.13`) | Comma-separated addresses that may ask for a build (the intranet's `build` address). Everything else gets a 403; `/healthz` answers anyone on `build`. |
+| `AGENT_LISTEN` | agent | none: required (Compose: `10.68.0.22:4400`) | The desktop agent's address on `nordvik` (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). It answers `/healthz` only; its reset and test hooks are on `127.0.0.1:4400`, inside the container. |
+| `AGENT_PROXY` | agent | none: required (Compose: `10.68.0.20:3128`) | The hotel Wi-Fi proxy (`wifi.py` on the attacker box) that every heartbeat and update download goes through. |
+| `AGENT_PORTAL` | agent | none: required (Compose: `http://10.68.0.12:3000`) | The portal's `nordvik` address, where the agent fetches the lab CA and Nordvik's public release key once at start (directly, not through the Wi-Fi). It retries for a minute while the portal starts. |
+| `AGENT_DIR` | agent | `/tmp/agent` | The agent's folder: the pinned CA and key, and one folder per mode (`<mode>/`) for its installed version and updates. |
 | `CONVERTER_URL` | portal | none: no image service (Compose: `http://10.68.0.17:4100`) | Where the portal sends profile pictures to be converted (A06 `imagemagick-file-read`). When it is unset or the converter doesn't answer, an upload gets "The image service is not running." |
 | `CONVERTER_LISTEN` | converter | none: required (Compose: `10.68.0.17:4100`) | The converter's address on `nordvik` (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). Its test-only `/__jobs` answers on loopback, same port. |
 | `CONVERTER_CLIENTS` | converter | none: required (Compose: `10.68.0.12`) | Comma-separated addresses that may convert (the portal). Everything else gets a 403; `/healthz` and `/version/<mode>` answer anyone on `nordvik`. |
-| `LISTEN` | storage (and the A10 stand-ins) | none: required (Compose: `10.68.0.16:9000`) | The stand-in's address on its network (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). Its `/healthz` answers on loopback only. |
+| `LISTEN` | storage, vendors (and the A10 stand-ins) | none: required (Compose: `10.68.0.16:9000`, `10.68.0.18:80` for vendors) | The stand-in's address on its network (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). Its `/healthz` answers on loopback only (vendors also answers it on its network address, for the presenter's probe; its `POST /__reset` is loopback only). |
 | `MAIL_LISTEN` | mail | `10.68.0.15:8025` | The mail service's address on `nordvik` (a specific IPv4 address and port; `0.0.0.0` is refused). |
 | `MAIL_SENDERS` | mail | `10.68.0.12` | Comma-separated addresses that may post mail (the portal). Everything else gets a 403. |
 | `FETCHER_LISTEN` | fetcher | none: required (Compose: `10.69.0.10:4000`) | The worker's API address on `backend` (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). Its status page is always `127.0.0.1:4001`, inside the container. |
@@ -924,6 +1005,32 @@ The victim bot also signs in as Henrik (intranet staff) and has two new actions,
 `erik-follows-attacker-link` and `henrik-follows-attacker-link`; its forwarder for `127.0.0.1:<INTRANET_PORT>`
 gives it the same intranet URLs as your browser.
 
+### A08 Software and Data Integrity Failures
+
+The lessons are listed under [The lessons](#a08-software-and-data-integrity-failures). Start the stack with
+`--profile a08` for the last four; if you forgot, the Victim pane names the missing services and the command.
+
+- **The cookie and webhook lessons** are Anna's own terminal and browser: `cookie-json.py decode|encode` reads and
+  writes the shop's `nordvik_profile` cookie, and `use-cookie.py` lands the edited one in the Victim pane (as in
+  A02); the webhook lesson posts one `curl` to `http://10.68.0.11:3000/v/unsigned-webhook/<mode>/webhooks/payment`
+  and shows the order on Anna's Orders page.
+- **The script lesson** uploads Fjordpay's files to its CDN with the deploy key in the fence (`curl -X PUT`), then Erik
+  pays in the Victim pane with the test card `4111 1111 1111 1111`; the collector's Callbacks page (`loot/oob`) shows
+  the card number the skimmer sent. Naive's part first puts the genuine `checkout.js` back.
+- **The deserialization lesson** needs no sign-in: `nodeser.py <mode> id [--escape]` prints the payload (with
+  `--cookie`, the cookie value), one `curl` to the portal's sign-in page sends it, and the Callbacks page shows
+  `uid=1000(node)` from the preferences service.
+- **The dependency confusion lesson** publishes with the real `npm publish` (to the public stand-in, with a fake
+  token) and deploys from IT's Deploy page (`main`); the build log in the Victim pane shows which versions were
+  installed and the install script's report. **Present Vulnerable before Naive**: the public registry is shared by
+  the three modes (it is one public registry), and Naive's first `curl` finds the package Vulnerable published. A
+  version can be published once, so Reset the intranet before presenting the lesson again.
+- **The update lesson** swaps files on the hotel Wi-Fi (`wifi-swap.py`) and then opens
+  `account/devices?check=now`, which asks Erik's laptop to check; the Devices page shows the version and the update
+  log within a few seconds. Reset the portal to put every laptop back on 4.2.0.
+- **Watch** the code-running services with `docker stats builder prefs agent` if you like: each payload runs once and
+  ends.
+
 ### A10 Server-Side Request Forgery
 
 Each lesson signs in as a portal customer (Anna Berg, `anna.berg` / `midsommar-pole-7`, in the first fence) and
@@ -961,9 +1068,12 @@ confirmation wherever focus is. When the reset is done, the trace strip is empty
 From the host, `docker compose restart` restarts every container in place: the targets and
 databases come back with their seed data (their data lives in `tmpfs`), but it also restarts the
 presenter, the gateway and the attacker box, so the trace history and the shell's history are
-lost. To start completely fresh, with new containers and networks, run `docker compose --profile a06 down` and
-then `docker compose --profile a06 up -d --wait`. The converter holds no state, so Reset (and Reset everything)
-leaves it running; `docker compose --profile a06 restart converter` restarts it.
+lost. To start completely fresh, with new containers and networks, run `docker compose --profile a06 --profile a08
+down` and then `docker compose --profile a06 --profile a08 up -d --wait`. The converter holds no state, so Reset (and
+Reset everything) leaves it running; `docker compose --profile a06 restart converter` restarts it. A08's services
+restart with the target they serve when they are running (and are skipped, with a note, when they are not): Reset of
+the shop restarts `vendors`, Reset of the intranet `vendors`, `registry` and `builder`, and Reset of the portal
+`prefs` and `agent`.
 
 ### Play the victim yourself
 
@@ -988,6 +1098,9 @@ the ImageMagick lesson shows "The image converter isn't running." and
 ```sh
 docker compose --profile a06 up -d converter
 ```
+
+An A08 lesson names every missing service in one sentence and one command, for example "The internal npm registry
+and the build server aren't running." and `docker compose --profile a08 up -d registry builder`.
 
 The Attacker pane does the same for the attacker box (`docker compose up -d attacker`), and says
 "Connecting to the attacker terminal…" until the terminal has loaded. After a Reset on a page
@@ -1156,23 +1269,30 @@ One Docker Compose stack:
 | `presenter` | Node 24, TypeScript run natively, Express 5, server-rendered pages and a small TypeScript client | `front` (public app), `nordvik` (trace intake only), `control` |
 | `shop` + `mysql` + `mongo` | Nordvik web shop, Express and MySQL 8.4, with the Nordvik Club's members in MongoDB 8.0 | `nordvik` |
 | `portal` + `postgres` | Nordvik customer portal, Express and PostgreSQL 17 | `nordvik`, `backend` (A10; it does not listen there) |
-| `intranet` | Nordvik staff intranet, PHP 8.3 on Apache; the command injection lessons and the staff sign-on of the A07 lessons | `nordvik` |
+| `intranet` | Nordvik staff intranet, PHP 8.3 on Apache; the command injection lessons, the staff sign-on of the A07 lessons and IT's Deploy page (A08) | `nordvik`, `build` (A08; the Deploy page calls the builder there) |
 | `mail` | Fjordpost Mail: the customers' mail provider (a mail catcher, one mailbox per customer, in memory); published on `127.0.0.1:8092` through the gateway for the Victim pane, resets with the portal | `nordvik` |
 | `victim` | The victim bot: headless Chromium (Playwright) driven only by the presenter's Run button; no published port | `nordvik` |
-| `attacker` | Kali with ttyd, tmux, sqlmap, ffuf, hydra, john, curl, netcat, git, git-dumper, psql, the AWS CLI and xmllint, `vulncheck.py` with its advisory snapshot, and the collector (`collector.py`: the Loot and Callbacks pages and the CSRF and phishing pages on `127.0.0.1:8091`; a second listener on `internet` answers `/oob/` only) | `nordvik`, `front`, `internet` |
+| `attacker` | Kali with ttyd, tmux, sqlmap, ffuf, hydra, john, curl, netcat, git, git-dumper, psql, the AWS CLI, xmllint and Node with npm, `vulncheck.py` with its advisory snapshot, and the collector (`collector.py`: the Loot and Callbacks pages and the CSRF and phishing pages on `127.0.0.1:8091`; a second listener on `internet` answers `/oob/` only) | `nordvik`, `front`, `internet` |
 | `resetter` | Node; the only container with the Docker socket | `control` |
 | `fetcher` | Nordvik's fetch worker: fetches the portal's previews, logos, webhooks and imports (A10); never on `nordvik`; no published port | `backend`, `imds`, `internet` |
 | `ops`, `metadata`, `partner` | The A10 stand-ins: Nordvik Ops (`admin.nordvik.internal`), a cloud metadata service (`169.254.169.254`) and the stand-in internet (Fjallgear and Ledgerly); one image; no published port | `backend` / `imds` / `internet` |
 | `redis` | The portal's cache (`cache.nordvik.internal`), ACL without `CONFIG`, `MODULE`, `REPLICAOF`, `SAVE` and scripting; no published port | `backend` |
 | `storage` | Nordvik's object storage (A05): an S3-compatible stand-in at `10.68.0.16:9000`, one read-only bucket per mode; the shop's CDN path and the attacker's AWS CLI read it; no published port | `nordvik` |
 | `converter` | Nordvik's image service (A06, only with `--profile a06`): makes the portal's profile-picture thumbnails with ImageMagick 7.1.0-49 or 7.1.2-25 at `10.68.0.17:4100`, for the portal only; no published port | `nordvik` |
+| `vendors` | The A08 third parties (only with `--profile a08`): Fjordpay's CDN (`cdn.fjordpay.example`) and the public npm registry (`registry.npmjs.example`), in memory, at `10.68.0.18:80`; the A10 stand-ins' image; no published port | `nordvik` |
+| `registry` | Nordvik's own npm registry (A08, `--profile a08`): Verdaccio 6.11.4 with Nordvik's four internal packages, proxying the public stand-in; it listens on `build` only (`10.70.0.20:4873`) and uses `nordvik` (`10.68.0.19`) only for the proxy's requests | `build`, `nordvik` |
+| `builder` | Nordvik's build server (A08, `--profile a08`): builds `invoice-export` with npm for the intranet's Deploy page, one build at a time, at most 60 s; `10.70.0.10:4200` | `build` |
+| `prefs` | Nordvik's preferences service (A08, `--profile a08`): reads the portal's `nordvik_prefs` cookie, each read in a child process of its own, node-serialize 0.0.4 in Vulnerable and Naive; `10.68.0.21:4300`, for the portal only | `nordvik` |
+| `agent` | Nordvik Desktop on Erik's laptop (A08, `--profile a08`): one update agent per mode, reporting to the portal through the hotel Wi-Fi and installing the updates it fetches; `10.68.0.22` | `nordvik` |
 
 - **Networks.** `edge` is the gateway's only connection to the host. `front` (`10.67.0.0/24`)
   carries the presenter's public app (`10.67.0.10`) and the attacker's terminal and keys service
   (`10.67.0.20`); no target joins it. `nordvik` (`10.68.0.0/24`) holds the targets, their
   databases, `mail` (`10.68.0.15:8025`), `storage` (`10.68.0.16:9000`), `converter` (`10.68.0.17:4100`, with the
-  `a06` profile), the attacker, the gateway and the presenter's
-  trace intake (`10.68.0.10:8079`).
+  `a06` profile), the A08 services `vendors` (`.18`), `registry` (`.19`, the proxy's requests only), `prefs`
+  (`.21:4300`) and `agent` (`.22`) (with the `a08` profile), the attacker, the gateway and the presenter's
+  trace intake (`10.68.0.10:8079`). `build` (`10.70.0.0/24`, A08) holds only the builder (`.10`), the intranet
+  (`.13`) and the registry (`.20`), so the install scripts a build runs reach nothing else.
   `control` (`10.66.0.0/24`) holds only the presenter and the resetter (`10.66.0.20:7000`).
   The A10 networks are `backend` (`10.69.0.0/24`: fetcher `.10`, portal `.12`, Ops `.20`, Redis `.21`), `imds`
   (`169.254.169.0/24`: fetcher, metadata `169.254.169.254`) and `internet` (`198.51.100.0/24`, TEST-NET-2:
@@ -1246,13 +1366,14 @@ Run the stack and browser tiers like this (on Linux, prefix the first command wi
 `DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock)`):
 
 ```sh
-docker compose --profile a06 up -d --build --wait
+docker compose --profile a06 --profile a08 up -d --build --wait
 npm run test:stack
 npm run test:browser
-docker compose --profile a06 down
+docker compose --profile a06 --profile a08 down
 ```
 
-The A06 converter tests need the profile: without it they fail with the command that starts the converter.
+The A06 converter tests and the A08 tests need their profiles: without them they fail with the command that starts
+the missing service.
 
 CI runs `npm run check` on every push and pull request, Semgrep, gitleaks and `npm audit` in the
 security workflow, and the stack and browser tiers nightly or on manual dispatch.

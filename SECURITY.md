@@ -138,19 +138,20 @@ Only the latest version on the `main` branch receives security fixes.
 
 ### Trust boundaries
 
-Seven Docker networks, all but `edge` `internal: true` (no internet, no route to the host):
+Eight Docker networks, all but `edge` `internal: true` (no internet, no route to the host):
 
 | Network | Subnet | Members |
 | --- | --- | --- |
 | `edge` | Docker default | `gateway` only. Its ports are published on `127.0.0.1`. |
 | `front` | `10.67.0.0/24` | `gateway`, `presenter` (public app, `10.67.0.10:8080`), `attacker` (ttyd `:7681` and the keys service `:7001`, both on `10.67.0.20` only) |
-| `nordvik` | `10.68.0.0/24` | the targets and their databases, `victim` (`10.68.0.14:7002`), `mail` (`10.68.0.15:8025`), `storage` (A05, `10.68.0.16:9000`, no published port), `converter` (A06, `10.68.0.17:4100`, no published port, only with the `a06` profile), `attacker` (collector `10.68.0.20:8000`), `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
+| `nordvik` | `10.68.0.0/24` | the targets and their databases, `victim` (`10.68.0.14:7002`), `mail` (`10.68.0.15:8025`), `storage` (A05, `10.68.0.16:9000`, no published port), `converter` (A06, `10.68.0.17:4100`, no published port, only with the `a06` profile), the A08 services (only with the `a08` profile, no published ports): `vendors` (`10.68.0.18:80`), `registry` (`10.68.0.19`, its uplink requests only; it listens on `build`), `prefs` (`10.68.0.21:4300`) and `agent` (`10.68.0.22`), `attacker` (collector `10.68.0.20:8000`), `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
 | `control` | `10.66.0.0/24` | `presenter` and `resetter` (`10.66.0.20:7000`) only |
 | `backend` (A10) | `10.69.0.0/24` | `fetcher` (`10.69.0.10:4000`), `portal` (`10.69.0.12`, joined but not listening there), `ops` (`10.69.0.20:80`, alias `admin.nordvik.internal`), `redis` (`10.69.0.21:6379`, alias `cache.nordvik.internal`) |
 | `imds` (A10) | `169.254.169.0/24` | `fetcher` (`169.254.169.10`) and `metadata` (`169.254.169.254:80`, alias `instance-data`) |
 | `internet` (A10) | `198.51.100.0/24` (TEST-NET-2) | `fetcher` (`.10`), `attacker` (`.20`, the "public server": a second collector listener `:8000`) and `partner` (`.80`, the stand-in internet) |
+| `build` (A08) | `10.70.0.0/24` | `builder` (`10.70.0.10:4200`), `intranet` (`10.70.0.13`, joined for IT's Deploy page) and `registry` (`10.70.0.20:4873`) only |
 
-The six internal networks are created with `com.docker.network.bridge.inhibit_ipv4`: the Docker
+The seven internal networks are created with `com.docker.network.bridge.inhibit_ipv4`: the Docker
 host gets no address on their bridges. `internal: true` alone removes the route beyond the subnet,
 but not the bridge's own gateway address, so without it a container could still connect to any
 service listening on the host (on Linux, or the Docker Desktop VM). The runtime containment test
@@ -428,6 +429,70 @@ checks both a listener on the test machine and one in the Docker host's network 
   version in a page; the tool reads it with `json` and runs no code from it. `vulncheck.py` fetches only from the
   three lab targets' `nordvik` addresses (no redirects followed, no proxy, 512 KiB and 5 s per file, at most 10
   scripts) and prints text.
+- **A08's services and what their payloads reach.** Five services run only with the `a08` profile, each hardened like
+  a target (read-only root, `tmpfs` `/tmp`, `cap_drop: [ALL]`, `no-new-privileges`, user `node`, memory and process
+  limits, no published port, a healthcheck), and no core service depends on one. Three of them run attacker-chosen
+  code in their Vulnerable and Naive modes, on purpose, and are bounded rather than trusted. Every lesson payload runs
+  only a fixed command set (`id`, `hostname`, a directory listing) and reports once (R9).
+  - **`prefs`** (deserialization, `nordvik` `10.68.0.21:4300`): `POST /read/<mode>` answers the portal (`10.68.0.12`)
+    only, 8 KiB of text. Each read runs in a child process of its own under Node's permission model
+    (`--allow-fs-read` of the app and the vendored package only, child processes allowed so the payload's `id` can run;
+    the child exits at start if it can write files or start workers), with an environment of `PATH` and `HOME` (and
+    Node's own `NODE_OPTIONS` for its children), in a process group SIGKILLed at 3 s and again once the child ends;
+    two reads at once, eight queued, then 503; the server runs with `--disable-sigusr1`, so no inspector can be
+    opened. **A payload's code reaches `nordvik`**, like the intranet's command injection lessons: every target, the
+    attacker's collector and the trace intake (which validates what it gets). The service holds no secret and no
+    state. **Residual:** a payload that starts a process in a new session (`setsid`, or Node's `detached`) leaves the
+    group, so the 3 s kill does not reach it; it runs on as `node` until it ends or Reset restarts the service,
+    inside the 32-process limit and the read-only root. The service closes the read's pipes at the timeout and
+    shortly after the child exits, so such a process can't keep a read slot busy.
+  - **`builder`** (dependency confusion, `build` `10.70.0.10:4200` only): `POST /build/<mode>` answers the intranet's
+    `build` address (`10.70.0.13`) only. One build at a time, a fresh folder, each step in its own process group with an
+    environment of `PATH`, `HOME`, `npm_config_cache` and the fake `DEPLOY_TOKEN=DEMO-DEPLOY-TOKEN-NOT-REAL`, 60 s for
+    the whole build (then its group is SIGKILLed and its pipes closed), the group killed again after each step, a
+    256 KiB log, the folder removed afterwards; `--disable-sigusr1`. A package's install script runs as `node` and, on
+    `build`, **reaches the internal registry (`10.70.0.20:4873`), the intranet (`10.70.0.13:8080`, the Deploy page's
+    own host) and the builder's own loopback listener** (`127.0.0.1:4200`: `/healthz` and the test hook
+    `POST /__test/slow-build`, a 60 s `sleep`); nothing on `nordvik`, `backend` or the host (`a08-containment`
+    asserts it). **Through the intranet it reaches `nordvik` too**: the intranet's own command injection lessons (A03,
+    Vulnerable and Naive, on purpose) run a command on the intranet, which is on `nordvik`, so a build's script can use
+    them as a pivot. That is the reach those lessons already give anyone with the intranet's address; accepted.
+    **Residual:** as in `prefs`, a process an install script starts in a new session outlives the 60 s kill, inside
+    the builder's 128 processes and read-only root, until it ends or Reset restarts the builder.
+  - **`registry`** (Verdaccio, `registry`): listens on `build` (`10.70.0.20:4873`) only, so nothing on `nordvik`
+    reaches it; on `nordvik` (`10.68.0.19`) it only makes its uplink requests to the public npm stand-in. Nobody can
+    publish to it (no user, registration off); its storage is seeded in the image and copied to `tmpfs` at start, so a
+    Reset drops whatever it cached. IPv4 forwarding is off on it and on the intranet, the two containers on `build`
+    and `nordvik`.
+  - **`agent`** (Nordvik Desktop on Erik's laptop, update integrity, `nordvik` `10.68.0.22`): its network address answers
+    `/healthz` only; its reset and test hooks are on loopback. An update's `install.sh` runs detached with `PATH` and
+    `HOME`, 10 s (then its group is SIGKILLed), 4 KiB of output kept. It runs **as `node`, the agent's own user**, so a
+    hostile package can signal or kill the agent itself (Reset restarts it), and **the three modes share that user
+    and `/tmp`**, so code a Vulnerable or Naive install runs could change another mode's folder, Fixed's included
+    (lesson integrity only, in one container; Reset clears it). It reaches `nordvik` like the other payloads.
+    **Residual:** a process `install.sh` starts in a new session outlives the 10 s kill, inside the 32-process limit.
+    **The heartbeat's device tokens are fake values in the repository** (`DEMO-DEVICE-TOKEN-<MODE>-NOT-REAL`), and
+    the portal can't check the source (heartbeats arrive from the Wi-Fi proxy's address), so anyone on `nordvik` who
+    reads them can post a fake report to Erik's Devices page: lesson integrity only. **Trust anchors:** the agent
+    fetches the lab CA and Nordvik's public release key directly from the portal (`http://10.68.0.12:3000`) once at
+    start and pins them (owner decision O1, docs/backlog.md), so a portal rebuild that makes a new CA or key needs an
+    agent restart. Fixed checks the manifest's Ed25519 signature with that key and talks TLS to the lab CA only.
+    **The release's private signing key exists only in a discarded build stage** of `targets/portal/Dockerfile`, like
+    the lab CA's key: the image ships the public key, the signed manifest and the package (a stack test finds no
+    private key in the portal image beyond the TLS leaf key).
+  - **`vendors`** (the third parties' stand-in, `nordvik` `10.68.0.18:80`): the CDN accepts a `PUT` of the six
+    Fjordpay paths with a fake deploy key (`DEMO-FJORDPAY-CDN-KEY-NOT-REAL`, the lesson's premise) and the npm stand-in
+    a publish with a fake token; both are in memory, bounded (64 KiB per CDN file; 10 packages, 10 versions, 256 KiB
+    per tarball) and reset on loopback only. A swapped `checkout.js` runs in the Victim pane's shop page, which is the
+    lesson; it beacons to the collector on `127.0.0.1:8091` and nowhere else (no third-party origin exists).
+  - **A process sweep is planned.** The plan's final fix wave adds a sweep of the service user's processes after each
+    build and each install (and one install at a time across the agent's modes), which will close the new-session
+    residuals above; this section will then say so. Today's bound is the one described: the pids limit, the read-only
+    root and Reset.
+- **Old packages (A08).** node-serialize 0.0.4 (CVE-2017-5941, never fixed) is installed with `npm ci
+  --ignore-scripts` from `targets/prefs/vendor/` (lockfile integrity) in a discarded stage, read-only at
+  `/opt/prefs-vendor`, and loaded only by the Vulnerable and Naive read children; Fixed never loads it.
+  `.claude-standards` records the waiver.
 - **Targets → presenter.** Targets reach only the trace intake. The presenter's public app listens on
   `front`, which no target joins.
 - **Presenter page → presenter API.** Reset and Send to terminal require the presenter's exact

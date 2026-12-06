@@ -18,7 +18,7 @@ import type { Browser, Page } from "playwright";
 import { splitAddress } from "../../presenter/client/address-typing.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import type { Variant } from "../../presenter/src/content/parse.ts";
-import { ORIGINS, clearIntranetTmp, inAttacker, resetA01Portal, resetA02Portal, resetA02Shop, resetA07Portal, resetA10, restoreShopUsers } from "./helpers.ts";
+import { ORIGINS, clearIntranetTmp, inAttacker, requireServices, resetA01Portal, resetA02Portal, resetA02Shop, resetA07Portal, resetA10, restoreShopUsers } from "./helpers.ts";
 
 const CONTENT = new URL("../../content", import.meta.url).pathname;
 const VARS = { collector: new URL(ORIGINS.collector).host };
@@ -137,6 +137,9 @@ async function walk(v: Variant): Promise<string[]> {
 test("every victim step of every lesson types into a field its page has at that moment", { timeout: 1_800_000 }, async () => {
   const variants = (await loadCatalog(CONTENT, VARS)).flatMap((c) => c.variants).filter((v) => v.guide.some((s) => s.where === "victim"));
   assert.ok(variants.length >= 40);
+  // A lesson that needs a profiled service (A08's) shows the not-running pane instead of the Victim frame: fail at once
+  // with the start command, as the lesson's own stack test does, not with a frame that never appears.
+  await requireServices([...new Set(variants.flatMap((v) => v.meta.needs ?? []))]);
   const problems: string[] = [];
   for (const v of variants) problems.push(...(await walk(v)));
   assert.deepEqual(problems, []);

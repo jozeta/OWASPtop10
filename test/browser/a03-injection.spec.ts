@@ -100,6 +100,8 @@ const CASES: Case[] = [
     variant: "sqli-sqlmap",
     target: "shop",
     mode: "vulnerable",
+    // The entry `products` redirects to its first category; play() waits for the reload, so the bar shows where it landed.
+    entryAddress: new RegExp(`^${ORIGINS.shop.replace(/[.]/g, "\\.")}/v/sqli-sqlmap/vulnerable/products\\?category=1$`),
     steps: [{ submit: ".cat-tabs a:has-text('Textiles')", shows: { selector: ".grid", text: /Wool blanket/ } }],
     landing: { selector: ".grid", text: /Wool blanket/ },
   },

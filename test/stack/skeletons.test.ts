@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { OPTIONAL_SERVICES } from "../../presenter/src/config.ts";
 import { ORIGINS, compose, waitHealthy } from "./helpers.ts";
 
 test("the customer portal landing page renders", async () => {
@@ -24,12 +25,14 @@ test("both health endpoints answer ok", async () => {
   }
 });
 
-test("the presenter reports three systems, the attacker box and the victim browser as running, and the optional converter either way", async () => {
+test("the presenter reports three systems, the attacker box and the victim browser as running, and the optional services either way", async () => {
   const res = await fetch(`${ORIGINS.presenter}/api/status`);
   const status = (await res.json()) as Record<string, unknown>;
-  // The converter runs only under the a06 profile (R15): it is reported, but the core stack's health never depends on it.
-  assert.equal(typeof status["converter"], "boolean", JSON.stringify(status));
-  assert.deepEqual(Object.fromEntries(Object.entries(status).filter(([name]) => name !== "converter")), { shop: true, portal: true, intranet: true, attacker: true, victim: true });
+  // The optional services run only under their profiles (a06's converter, R15; a08's five, R11): each is reported, but
+  // the core stack's health never depends on them.
+  const optional = new Set(OPTIONAL_SERVICES.map((o) => o.name));
+  for (const name of optional) assert.equal(typeof status[name], "boolean", `${name}: ${JSON.stringify(status)}`);
+  assert.deepEqual(Object.fromEntries(Object.entries(status).filter(([name]) => !optional.has(name))), { shop: true, portal: true, intranet: true, attacker: true, victim: true });
 });
 
 test("portal and intranet may only be framed by the presenter, and do not advertise their stack", async () => {

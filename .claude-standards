@@ -973,3 +973,73 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 # - Semgrep: the whole repo with p/default at ERROR is 0 findings (2026-12-03, semgrep 1.185.0); with --disable-nosem on
 #   the A06 folders (lodash-pollution, jquery-xss and shop/src/public/a06, shellshock-cgi, targets/converter, the portal's
 #   imagemagick-file-read) it is 0 too, so every A06 marker is the bare form (or none, for .json and .cgi).
+#
+# A08 (Software and Data Integrity Failures): each lesson is data or code Nordvik trusts without checking who made it.
+# The deciding code is the mode file; every variant folder's shared module (pages.ts, orders.ts, checkout.ts, the
+# portal's insecure-deserialization and unsigned-update index.ts, deploy.php, the services' plumbing) is safe code in
+# every mode. Each vulnerable mode file starts with "VULNERABLE ON PURPOSE: A08 <variant>" and its flawed lines carry a
+# bare "nosemgrep -- intentional demo vulnerability": Semgrep 1.185.0 p/default at ERROR with --disable-nosem reports
+# nothing on any A08 folder (2026-12-06: the three shop variants, targets/prefs, targets/builder, targets/agent,
+# targets/registry, the portal's two A08 variants, the intranet's dependency-confusion, the vendors stand-in,
+# attacker/payloads and attacker/tools). Every fixed.ts has no marker.
+# - targets/shop/src/variants/unsigned-cookie/{vulnerable,naive}.ts (A08 unsigned-cookie, CWE-565; Recap CWE-345):
+#   Vulnerable decodes the nordvik_profile cookie (base64 JSON with the role) and trusts it; Naive appends a SHA-256 of
+#   the base64 with no key, which anyone recomputes. fixed.ts signs with HMAC-SHA-256 and a 32-byte key random at start
+#   (key ids k2 and k1, timingSafeEqual).
+# - targets/shop/src/variants/unsigned-webhook/{vulnerable,naive}.ts (A08 unsigned-webhook, CWE-345; Naive CWE-290):
+#   Vulnerable accepts any well-formed payment.succeeded; Naive allows Fjordpay's address with `trust proxy` on the
+#   webhook's own sub-app, so X-Forwarded-For spoofs it (a unit test asserts no other shop file sets trust proxy).
+#   fixed.ts checks Fjordpay-Signature (HMAC-SHA-256 over "<t>.<raw body>", a key random at start), ±300 s, the amount
+#   against the order and a replay ledger (fail closed at 1000 remembered ids).
+# - targets/shop/src/variants/script-without-sri/{vulnerable,naive}.ts (A08 script-without-sri, CWE-353; Recap
+#   CWE-829): Vulnerable loads Fjordpay's checkout.js from the CDN path with no integrity; Naive pins checkout.js's SRI
+#   only, and checkout.js loads card-form.js without one. fixed.ts self-hosts both files (vendor/SHA256SUMS, sha256
+#   and # sri: sha384) with SRI under a strict CSP. The skimmer templates (attacker/payloads/a08/{checkout,card-form}.js)
+#   are the attacker's lab payloads: they beacon only to the collector's /oob/<mode>/card path.
+# - targets/prefs/src/variants/insecure-deserialization/{vulnerable,naive}.ts (A08 insecure-deserialization, CWE-502):
+#   Vulnerable calls node-serialize's unserialize on the cookie's text (CVE-2017-5941: an IIFE runs while it is read);
+#   Naive refuses the raw text "_$$ND_FUNC$$_" first, which a JSON escape spells after parsing. fixed.ts is JSON.parse
+#   and an allowlist and never loads node-serialize. The code runs in a bounded child (read.ts; SECURITY.md).
+# - targets/builder/src/variants/dependency-confusion/{vulnerable,naive}.ts (A08 dependency-confusion, CWE-427; Recap
+#   CWE-829): Vulnerable asks for nordvik-pdf-utils ^1.2.0 unscoped from a registry that proxies the public one; Naive
+#   pins 1.2.0 and its dependency's open range does the same. fixed.ts uses @nordvik/pdf-utils, the scope's registry,
+#   locks/fixed/package-lock.json and npm ci. The attacker's packages (attacker/payloads/a08/nordvik-*) print id, the
+#   host name and DEPLOY_TOKEN to the build log only (R9).
+# - targets/agent/src/variants/unsigned-update/{vulnerable,naive}.ts (A08 unsigned-update, CWE-494; Recap CWE-345):
+#   Vulnerable downloads the manifest and package over plain HTTP and installs without a check; Naive checks the
+#   package's SHA-256 against the unsigned manifest. fixed.ts fetches over HTTPS (the lab CA only) and verifies
+#   latest.json.sig with Ed25519 before trusting the manifest's hash. The attacker's update (attacker/payloads/a08/
+#   update) runs id, hostname and ls -m of the laptop's Documents, to stdout only (R9).
+# - Fake secrets, each with "secret-scan:allow" on its line: DEMO-FJORDPAY-CDN-KEY-NOT-REAL (the CDN's deploy key, the
+#   lesson's premise), DEMO-NPM-TOKEN-NOT-REAL (the public npm stand-in; attacker/npm/npmrc also carries the
+#   detected-npm-token rule's nosemgrep), DEMO-DEPLOY-TOKEN-NOT-REAL (the build's secret the report prints) and
+#   DEMO-DEVICE-TOKEN-<MODE>-NOT-REAL (the agent's heartbeat). The release key pair and the lab CA are made in discarded
+#   build stages of targets/portal/Dockerfile; no private key is committed.
+# - Semgrep, whole repo (p/default, ERROR, 2026-12-06): 1 finding, not suppressed:
+#   generic.secrets.security.detected-jwt-token on content/A08/cookie-integrity/unsigned-role-cookie.md (the Naive
+#   decode fence's literal cookie, base64 JSON "." hex, which only looks like a JWT; a fake demo value). It is open for
+#   the plan's final fix wave (the fence will read the cookie from a jar or file, as the A02 JWT lessons do;
+#   docs/backlog.md). Every other file is 0.
+#
+# A08 audit waivers (R13): the vulnerable package is the lesson, so it stays; it is pinned and in no manifest
+# Dependabot's npm entries or the root npm audit read.
+# - node-serialize 0.0.4 (CVE-2017-5941, GHSA-q4v7-4rhw-9hqm, critical, no fixed version exists): pinned by integrity in
+#   targets/prefs/vendor/{package.json,package-lock.json}, installed by npm ci --ignore-scripts in the prefs image's
+#   discarded vendor stage into /opt/prefs-vendor (read-only), loaded lazily by the Vulnerable and Naive read children
+#   only. targets/prefs is a Dependabot docker directory only; targets/prefs/vendor is no npm directory, and the root
+#   package-lock.json has no node-serialize (test/unit/a08-pins.test.ts). Cost: once the repo has a remote, GitHub's
+#   dependency graph and lockfile scanners (claude-audit) will report targets/prefs/vendor/package-lock.json: dismiss it
+#   as vulnerable on purpose, naming this entry.
+# - Verdaccio 6.11.4 (targets/registry/vendor, a Dependabot npm directory, kept current, not vulnerable on purpose):
+#   npm audit there reports one low advisory, minimatch 11.0.6 to 11.0.9 (GHSA-3924-r96c-gp9w, a cache-key bypass) under
+#   @verdaccio/core, fixed only by a breaking `npm audit fix --force` today (2026-12-06). Accepted until Verdaccio ships
+#   a fix: the registry listens on build only, its config uses fixed package patterns, and Dependabot proposes the bump.
+# - The builder, the agent and the vendors stand-in use Node's built-ins only (no package.json); Fjordpay 2.4.1 is the
+#   lab's own script, pinned in targets/shop/vendor/SHA256SUMS.
+#
+# A08 per-mode state exception (R15): the public npm stand-in (vendors' registry.npmjs.example) is shared by the three
+# modes of dependency-confusion, because it is one public registry. It cannot change an outcome: Naive pins the direct
+# name and Fixed is scoped (the stand-in answers 403 to a scoped publish) and locked by npm ci. Its only effect is order:
+# Naive's first curl finds what Vulnerable published, and a version is published once until Reset of the intranet
+# restarts vendors. Every other A08 state is per mode (the CDN paths, a08_orders/a08_events and a08_devices with scope,
+# build logs, agent folders, cookies on the mode's path), like key-in-bundle's recorded exception for A02.

@@ -20,8 +20,42 @@ Reference only: the old ASP.NET site at
 reuse its structure: ten category cards, a table of contents, an About page). The sibling
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
-Status: 0.2.0 released, with the A01, A02, A03, A05, A06, A07 and A10 work under "Unreleased" (no version bump until the
-owner numbers the release: four A03 lessons and A06's `log4shell` are paused, see below). **A06 is live: 4 lessons**
+Status: 0.2.0 released, with the A01, A02, A03, A05, A06, A07, A08 and A10 work under "Unreleased" (no version bump until
+the owner numbers the release: four A03 lessons and A06's `log4shell` are paused, see below). **A08 is live: 6 lessons**
+(`content/A08/…`, orders 10 to 60; plan docs/superpowers/plans/2026-12-03-a08-integrity.md, design
+docs/superpowers/specs/2026-12-03-a08-integrity-design.md), each something Nordvik trusts without checking who made it:
+- `unsigned-cookie` (shop: the `nordvik_profile` cookie is base64 JSON with the role, so Anna's `"role":"admin"` opens
+  **Back office · Orders**; naive appends a SHA-256 of the base64 with no key (`cookie-json.py encode --sha256`);
+  fixed `<b64>.<kid>.<HMAC-SHA-256>`, keys `k2`/`k1` random at start; a refused cookie is cleared, 303 `login?again=1`
+  "Please sign in again.");
+- `unsigned-webhook` (shop, `orders` and `POST webhooks/payment`: any `payment.succeeded` marks Anna's #1042 "Paid ·
+  Ready to ship"; naive allows `198.51.100.80` with `trust proxy` on the webhook's own sub-app, so `X-Forwarded-For`
+  spoofs it; fixed `Fjordpay-Signature: t=…,v1=<HMAC>`, ±300 s, the amount, replays 409; orders in
+  `nordvik_a08.a08_orders`, seen ids in `a08_events`);
+- `script-without-sri` (shop `checkout`: the page loads Fjordpay's `checkout.js` from the CDN via the shop's `cdn/` path,
+  the attacker PUTs a skimming copy with the CDN key, Erik's `4111…` card reaches `loot/oob`; naive puts SRI on
+  `checkout.js` only, which loads `card-form.js` with none (the Naive part first restores `checkout.orig.js`); fixed
+  self-hosts both under `/static/vendor/fjordpay/2.4.1/` with SRI and a strict CSP; `needs: vendors`);
+- `insecure-deserialization` (portal, every page of the variant, the sign-in included: the `nordvik_prefs` cookie's
+  text is read by the `prefs` service with node-serialize 0.0.4, so `nodeser.py <mode> id|hostname` runs `id` and one
+  `http.get` to `/oob/<mode>/` before any sign-in; naive refuses `_$$ND_FUNC$$_` in the raw text, and `--escape`'s
+  `\u005f` spells it after `JSON.parse`; fixed `JSON.parse` + an allowlist; `needs: prefs`);
+- `dependency-confusion` (intranet, IT → Deploy: the builder installs `invoice-export` from Nordvik's Verdaccio, which
+  proxies the public npm stand-in, so `^1.2.0` takes the attacker's public `nordvik-pdf-utils` 1.99.0 and its
+  `postinstall` `report.js` prints `id`, the host name and `DEPLOY_TOKEN` into the build log; naive pins `1.2.0`, whose
+  dependency `nordvik-fonts ^2.0.0` takes 2.99.0; fixed `@nordvik/pdf-utils`, the scope's registry, a lockfile and
+  `npm ci`, and the public stand-in answers E403 to a scoped publish; `needs: vendors, registry, builder`; present
+  Vulnerable before Naive: R15's shared public registry);
+- `unsigned-update` (portal, Account → Devices: Nordvik Desktop on Erik's laptop (`agent`) fetches its update over plain
+  HTTP through the hotel Wi-Fi, so `wifi-swap.py` answers with the attacker's package and its `install.sh` runs `id`,
+  `hostname` and `ls -m /srv/laptop/Documents`, shown as the update log; naive checks the package's SHA-256 against the unsigned
+  `latest.json`, swapped too with `--manifest`; fixed HTTPS (lab CA pinned) and an Ed25519 signature on `latest.json`;
+  `account/devices?check=now` only asks the laptop to check; `needs: agent`).
+
+Stack tests reset with `resetA08Shop`, `resetA08Portal` (agent first, then the device rows, `agent.log` and the swap
+files) and `resetA08Intranet` (`test/stack/helpers.ts`; payloads in `test/stack/a08-payloads.ts`);
+`a08-fixed-matrix.test.ts` runs every lesson's payloads against its Fixed, `test/unit/a08-pins.test.ts` pins the old
+and vendored packages, and `a08-containment.test.ts` checks the services' bounds at run time. **A06 is live: 4 lessons**
 (`content/A06/…`, orders 10 to 40; plan docs/superpowers/plans/2026-12-03-a06-components.md, design
 docs/superpowers/specs/2026-12-03-a06-components-design.md). In each the target's own code is the same safe code in
 every mode and the mode file names the component's version, so the Fix diff is the version change; each Demo's Vulnerable and
@@ -142,7 +176,7 @@ The demo-polish pass (docs/superpowers/plans/2026-11-29-demo-polish.md) rewrote 
 land in the Victim pane (Fjordpost Mail, the Callbacks page, use-cookie pages), with a `guide-<n>-why` for every step
 and every lesson within R1's budget (below); the guided stage (docs/superpowers/specs/2026-11-29-guided-stage-design.md)
 plays the attack, then the fix. Next: the owner's decisions in docs/backlog.md (the four paused A03 lessons first),
-then one plan per category in the spec's order (A08, A04, A09).
+then one plan per category in the spec's order (A04, then A09).
 
 ## Commands
 
@@ -155,15 +189,15 @@ npm run test:containment      # docker compose config checked against the contai
 npm run lint                  # ESLint, including no-unsanitized
 npm run typecheck             # tsc for the server and the client
 
-docker compose --profile a06 up -d --build --wait   # the whole stack with A06's converter (or COMPOSE_PROFILES=a06)
-docker compose up -d --build --wait   # the core stack only (npm start = docker compose up --build): no converter
+docker compose --profile a06 --profile a08 up -d --build --wait   # the whole stack (or COMPOSE_PROFILES=a06,a08)
+docker compose up -d --build --wait   # the core stack only (npm start = docker compose up --build): no profiled service
 npm run test:stack            # stack tests against the running stack (one at a time: the victim bot does one run at a time)
 npm run test:browser          # Playwright against the running stack: Chromium, plus Firefox for Reset and Send
-docker compose --profile a06 down     # a plain `down` leaves a profiled container (the converter) running
+docker compose --profile a06 --profile a08 down   # a plain `down` leaves every profiled container running
 ```
 
-The stack and browser tiers expect the `a06` profile (the tests' `compose()` passes `--profile a06`; `requireService`
-fails an A06 converter test with the start command when it isn't running). Without it the imagemagick lesson's
+The stack and browser tiers expect both profiles (the tests' `compose()` names every profile of `OPTIONAL_SERVICES`;
+`requireService`/`requireServices` fail a test with the start command when its service isn't running). Without it the imagemagick lesson's
 Victim pane shows "The image converter isn't running." with `docker compose --profile a06 up -d converter`, and every
 other lesson works.
 
@@ -293,9 +327,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   data or account, 2 limited data, needs a victim action or noisy, 1 information disclosure only) with a one-line
   `severity_reason` (the stars' label on the category page and the lesson header; every new lesson needs both),
   `cheatsheet`, `source`, an optional `needs: <name>[, …]` (services behind a Compose profile that the lesson
-  needs, checked against `OPTIONAL_SERVICES` in `presenter/src/config.ts`, today only `converter`; the lesson page
-  probes them, and the first one down replaces the Victim pane with its start command; an unknown, empty or repeated
-  name is a ContentError), and an
+  needs, checked against `OPTIONAL_SERVICES` in `presenter/src/config.ts`: `converter` (`a06`) and `vendors`,
+  `registry`, `builder`, `prefs`, `agent` (`a08`); the lesson page probes them, and when any is down the Victim pane
+  names every missing one and one start command, `docker compose --profile <p> up -d <names…>`; an unknown, empty or
+  repeated name is a ContentError), and an
   optional integer `order:` that sorts the variants of a category: A03 uses 10, 20, 30 … in teaching
   order, and variants without one come last; the guided presentation's keys, by guide step *n* (the
   *n*-th command fence of the Demo, counted from 1): `guide-<n>-field: <name>` (**required for every
@@ -377,7 +412,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `debug-features`, `exposed-files`, `xxe`, `cloud-storage`, `cors`, `clickjacking`, where a `.conf` mode file is
   quoted in `apache` fences; A06's: `server-libraries`, `client-libraries`, `appliance-firmware`, `image-processing`,
   where a `.cgi` mode file is quoted in `bash` fences and a `.package.json` one in `json` fences; the old libraries'
-  own source in `js` fences was checked by hand, not by the test), so a lesson can't quote code that no longer exists.
+  own source in `js` fences was checked by hand, not by the test; A08's: `cookie-integrity`, `webhooks`,
+  `third-party-scripts`, `deserialization`, `supply-chain`, `update-integrity`, where node-serialize's own
+  `eval` line, Fjordpay's `js` line and the Verdaccio `yaml` rule are not checked by the test), so a lesson can't quote code that no longer exists.
 - **A06 (Vulnerable and Outdated Components) code.** The deciding file is always the mode file; a variant folder's
   shared code is safe. Portal (`targets/portal/src/variants/`): `lodash-pollution/` holds the mode manifests
   `{vulnerable,naive,fixed}.package.json` (npm's `"//"` key carries the marker, which `diff.ts` treats as a comment)
@@ -415,6 +452,44 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   the three targets' `nordvik` addresses and up to 10 same-origin scripts, no redirects; one line per CVE or `no known
   advisories`, the snapshot's date last; exit 1 on a non-200 page, so fences use pages that answer 200) and
   `tools/png-profile.py make <out> <path> [--chunk tEXt|zTXt|iTXt]` / `read <in>`.
+- **A08 (Software and Data Integrity Failures) code.** The deciding code is always the mode file; a variant folder's
+  shared module is safe plumbing outside the Fix diff. Shop (`targets/shop/src/variants/`): `unsigned-cookie/pages.ts`
+  (`ProfileCookie { encode; decode }`, the sign-in, `account`, `admin` "Back office · Orders", strict base64 and
+  `asProfile`; the modes export the cookie codec), `unsigned-webhook/orders.ts` (the Orders page, `parseEvent`, the
+  ledger, the webhook as its own Express sub-app so Naive's `configure(hook)` (`trust proxy`) touches that route only;
+  modes export `acceptWebhook(req, rawBody, ledger)`), `script-without-sri/checkout.ts` (the checkout with a Luhn
+  check, the `cdn/` proxy to `CDN_URL` with `Host: cdn.fjordpay.example`, 64 KiB, 3 s, sandbox CSP;
+  `public/a08/checkout-page.js` shows "Card payments are unavailable right now." on a script error; modes export
+  `CheckoutAssets {scripts, csp}`); the shop image's `vendor` stage checks Fjordpay 2.4.1 against
+  `vendor/SHA256SUMS` (with `# sri:` lines) into `/app/vendor/static`, served at `/static/vendor/`. Loopback hooks
+  `GET /__test/a08/profile-k1` and `POST /__test/a08/webhook-sign`. Schema `nordvik_a08` (`a08_orders`, `a08_events`,
+  `scope` per mode). Portal: `variants/insecure-deserialization/index.ts` (the cookie middleware on every page of the
+  variant: no cookie → the default without asking prefs; strict base64 ≤ 4 KiB, decoded, POSTed to `PREFS_URL/read/
+  <mode>`, the answer re-checked; refused → cookie reset and light; down → 503 "The preferences service is not
+  running."; Account → Preferences; a 23 s bound from `READ_BOUNDS`), `variants/unsigned-update/index.ts` (the same in
+  every mode: `downloads/{latest.json,latest.json.sig,nordvik-desktop-4.2.1.tar.gz}`, `api/devices/heartbeat` (token
+  SHA-256 lookup, strict body), `account/devices` with `?check=now`, `api/devices`; `public/a08/devices.js` polls every
+  2 s), table `a08_devices`; `release/make-release.sh` runs in the portal image's discarded `release` stage (the
+  genuine package, `latest.json`, the Ed25519 key pair and signature) and only the public key, the signed manifest and
+  the package ship to `/opt/nordvik-desktop/` (`GET /__updates/nordvik-desktop.pub` on every listener). `views.ts`'s
+  `page(title, body, theme?)` and `PortalNav.theme` add `class="theme-contrast"`. Prefs (`targets/prefs/src/`):
+  `server.ts`, `read.ts` (`READ_BOUNDS`, `runChild`), `read-child.ts` (fails closed without `--permission` or with
+  `worker`/`fs.write`; one line out, no `process.exit`), `node-serialize.ts`, `prefs.ts` (`isPrefs`, `prefsOf`), the
+  modes `readPrefs(text)` in `variants/insecure-deserialization/`. Builder (`targets/builder/src/`): `build.ts`
+  (`createBuilder`), `api.ts`, `server.ts`, `variants/dependency-confusion/{vulnerable,naive,fixed}.ts` (`BuildRecipe
+  {packageJson, npmrc, command, lockfile?}`; fixed's `locks/fixed/package-lock.json`); its image's
+  `/usr/local/etc/npmrc` turns off update-notifier, audit and fund. Intranet:
+  `variants/dependency-confusion/deploy.php` (same page in every mode: the Deploy form, the last 40 log lines,
+  `deploy/log`, `/tmp/deploy/<mode>.log`, 409/422/503 answers) and `build-health.php` (the presenter's probe of the
+  `build` services). Agent (`targets/agent/src/`): `start.ts`, `agent.ts`, `net.ts`, `install.ts`, `release.ts`,
+  `variants/unsigned-update/` (`UpdatePolicy { feed; verify; fetchRelease(download, releaseKey) }`, so the check is in
+  the Fix diff); `/srv/laptop/Documents` holds two tiny fake PDFs. Vendors: `targets/services/src/vendors.ts` and
+  `vendors/{cdn,npm}.ts`. Attacker: `tools/cookie-json.py`, `tools/nodeser.py <mode> id|hostname [--escape]
+  [--cookie]`, `tools/wifi-swap.py <mode> <file> [--manifest] [--clear]`, `payloads/a08/` (copied to `/opt/payloads/
+  a08`: the skimmer templates `checkout.js`/`card-form.js` rendered with `COLLECTOR_PORT` into `~/a08/` by the
+  entrypoint, `checkout.orig.js`, the packages `nordvik-pdf-utils`, `nordvik-fonts`, `nordvik-pdf-utils-scoped` and
+  the update), Node and npm copied from the pinned node image, `NPM_CONFIG_USERCONFIG=/opt/npm/npmrc` (the public
+  stand-in and its fake token).
 - **A05 (Security Misconfiguration) code.** A feature one lesson uses lives in its variant's folder. Intranet (`targets/intranet/src/`):
   `variants/default-credentials/printer.php` (Fjordprint: sign-in, the vendor's guide, queue, jobs; sessions per mode
   path; the mode files pass the accounts, `factory()` or `chosen()` bcrypt), `variants/xxe-file-read/import.php`
@@ -500,9 +575,15 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   attacker `10.67.0.20` (ttyd `:7681`, keys `:7001`, bound to that address only).
 - `nordvik` (internal, `10.68.0.0/24`): targets, databases, attacker, gateway, and the presenter's
   trace intake `10.68.0.10:8079`. Fixed: shop `10.68.0.11`, portal `10.68.0.12`, intranet
-  `10.68.0.13`, victim `10.68.0.14`, mail `10.68.0.15`, storage `10.68.0.16`, converter `10.68.0.17` (A06, `a06` profile only) and attacker `10.68.0.20` (the
-  collector, `:8000`, bound to that address); everything else takes a dynamic address from `ip_range`
-  `10.68.0.128/25` (the Compose comment on the network lists `.11` to `.17` and `.20` as the fixed ones; with the presenter's intake that is `.10` to `.17` and `.20`). `mongo`
+  `10.68.0.13`, victim `10.68.0.14`, mail `10.68.0.15`, storage `10.68.0.16`, converter `10.68.0.17` (A06, `a06` profile only),
+  vendors `10.68.0.18`, registry `10.68.0.19` (uplink requests only), prefs `10.68.0.21` and agent `10.68.0.22` (A08,
+  `a08` profile only) and attacker `10.68.0.20` (the collector, `:8000`, bound to that address); everything else takes
+  a dynamic address from `ip_range` `10.68.0.128/25` (with the presenter's intake the fixed ones are `.10` to `.22`).
+- `build` (A08, internal, `inhibit_ipv4`, `10.70.0.0/24`, no `ip_range`): builder `10.70.0.10:4200`, intranet
+  `10.70.0.13` (joined; the Deploy page's `BUILDER_URL` and the presenter's probe of the builder and the registry
+  through `build-health.php`) and registry `10.70.0.20:4873`. Code a package's install script runs in the builder
+  reaches only these two and the builder's own loopback (SECURITY.md). The paused `log4shell` once planned
+  `10.70.0.0/24` too; if it resumes it takes `10.71.0.0/24` (docs/backlog.md). `mongo`
   (MongoDB 8.0, the shop's Nordvik Club) is one of those: `nordvik` only, no published port, uid
   999, read-only, data on `tmpfs`, resettable; Reset restarts it with the shop (`resetWith` in
   `presenter/src/config.ts`: `mysql` and `mongo` for the shop, `postgres` for the portal).
@@ -528,16 +609,53 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   user `node`, 96m, 32 pids). The shop reads it at `STORAGE_URL` (`http://10.68.0.16:9000`), the attacker box as
   `storage:9000`. Publishing it (a bucket host in the Victim pane) is owner decision O1 (docs/backlog.md).
 - `converter` (A06, `targets/converter`, `10.68.0.17:4100`, `nordvik` only, no port of its own, **only with the `a06`
-  profile**: `profiles: ["a06"]`, the one profiled service, `PROFILED` in `test/containment/compose-config.test.ts`):
+  profile**: `profiles: ["a06"]`, in `PROFILED` in `test/containment/compose-config.test.ts` with A08's five):
   Nordvik's image service for the portal's avatars. `CONVERTER_LISTEN` (`10.68.0.17:4100`), `CONVERTER_CLIENTS`
   (`10.68.0.12`, the portal; anyone else gets a 403 on `POST /convert/<mode>`), the portal's `CONVERTER_URL`
   (`http://10.68.0.17:4100`); `GET /healthz` and `GET /version/<mode>` answer anyone on `nordvik`. Hardened like a
   target (`*locked`, user `node`, 192m, 32 pids, `/tmp` 16m). Not on `backend` (A10's port scan lists exactly three
   hosts there). No core service `depends_on` it, and the plain config has no converter (containment tests). It holds
-  no state, so it is in no `resetWith`, and **"Reset everything" does not restart it** (R12 planned that; `reset.ts`'s
-  extras skip the whole group when one probe is down, so listing it in `resetAllAlso` would also skip the victim bot's
-  restart whenever the profile is off): `docker compose --profile a06 restart converter` restarts it by hand. The
+  no state, so it is in no `resetWith` and has no `resetsWith`, and **"Reset everything" does not restart it**:
+  `docker compose --profile a06 restart converter` restarts it by hand. (A08's R11 made `reset.ts`'s extras per-service
+  skips, so one stopped optional service no longer skips the victim bot's restart.) The
   presenter probes it as an optional service (`OPTIONAL_SERVICES`, a 300 ms bound, never part of the stack's health).
+- **A08's five services, only with the `a08` profile** (`profiles: ["a08"]`, all in `PROFILED`; no core service
+  `depends_on` one; each hardened like a target: `*locked`, user `node`, resettable, no `ports`, a healthcheck). Each
+  declares `resetsWith` in `OPTIONAL_SERVICES` (never a `resetWith`): a Reset of that target, and "Reset everything",
+  restart it when its probe answers and skip it with a note when it doesn't (`bestEffort` in `reset.ts`).
+  - `vendors` (`targets/services`, `src/vendors.ts`, `nordvik` `10.68.0.18:80`, aliases `cdn.fjordpay.example` and
+    `registry.npmjs.example`, `LISTEN`, 96m/32): the third parties, routed by `Host`. The CDN (`vendors/cdn.ts`): GET and
+    PUT on the six `/<mode>/fjordpay/v2/{checkout,card-form}.js` only, PUT with `Bearer DEMO-FJORDPAY-CDN-KEY-NOT-REAL`,
+    64 KiB, seeded from `targets/services/vendors/fjordpay/v2/`. The public npm (`vendors/npm.ts`): packuments,
+    tarballs and `PUT /<name>` with `Bearer DEMO-NPM-TOKEN-NOT-REAL`; names `^[a-z0-9-]{1,40}$`, scoped names 404 and a
+    403 on publish, 10 packages, 10 versions each, 256 KiB tarballs, a version published once, `dist` computed from the
+    bytes. In memory; `/healthz` on its address (the presenter's probe), `POST /__reset` on loopback. The shop reads
+    the CDN at `CDN_URL` (`http://10.68.0.18`) through its `cdn/` path. `resetsWith: shop, intranet`.
+  - `registry` (`targets/registry`, Verdaccio 6.11.4 from `vendor/`'s lockfile, 256m/64): listens on `build`
+    `10.70.0.20:4873` only; on `nordvik` (`10.68.0.19`) it only makes uplink requests to `registry.npmjs.example`.
+    `config.yaml`: `'@nordvik/*'` local only, `'**'` proxied, no users, web off. The four internal packages
+    (`internal/`) are published in a discarded stage (`seed.sh`), copied to tmpfs at start (`start.sh`), with
+    `/opt/registry-seed/SHA512SUMS`. `ip_forward 0`. Probed through the intranet's `build-health.php`.
+    `resetsWith: intranet`.
+  - `builder` (`targets/builder`, `build` `10.70.0.10:4200` only, `hostname: builder`, 384m/128, `/tmp` 128m):
+    `POST /build/<mode>` (`{"branch":"main"}`) from `BUILDER_CLIENTS` (`10.70.0.13`, the intranet) answers the log as
+    text; one build at a time (409), a fresh `mkdtemp` folder, each step detached with env `PATH`, `HOME`,
+    `npm_config_cache` and the fake `DEPLOY_TOKEN`, 60 s for the whole build then its group SIGKILLed, a 256 KiB log;
+    the recipe is the mode file (`BuildRecipe`), then `npm ls --all` as plumbing. Loopback `127.0.0.1:4200`: `/healthz`
+    and `POST /__test/slow-build`. `node --disable-sigusr1`. `resetsWith: intranet`.
+  - `prefs` (`targets/prefs`, `nordvik` `10.68.0.21:4300`, `hostname: prefs`, 128m/32): `POST /read/<mode>` (text, 8
+    KiB) from `PREFS_CLIENTS` (`10.68.0.12`) only; each read a detached child (`read-child.ts`, `--permission`,
+    `--allow-fs-read=/app`, `--allow-fs-read=/opt/prefs-vendor`, `--allow-child-process`, env `PATH`+`HOME`, 3 s then the group
+    SIGKILLed, pipes destroyed, 2 at once and 8 queued, then 503); node-serialize 0.0.4 from `vendor/`'s lockfile in
+    `/opt/prefs-vendor`, loaded lazily. `node --disable-sigusr1`. The portal reads it at `PREFS_URL`.
+    `resetsWith: portal`.
+  - `agent` (`targets/agent`, `nordvik` `10.68.0.22`, `hostname: eriks-laptop`, 128m/32, `depends_on` portal healthy):
+    three instances in `/tmp/agent/<mode>/`, from 4.2.0; at start it fetches `/__tls/ca.crt` and
+    `/__updates/nordvik-desktop.pub` directly from `AGENT_PORTAL` (`http://10.68.0.12:3000`) and pins them; every 3 s
+    a heartbeat through `AGENT_PROXY` (`10.68.0.20:3128`, the Wi-Fi) to `https://portal.nordvik.example/…/api/devices/
+    heartbeat` with `DEMO-DEVICE-TOKEN-<MODE>-NOT-REAL`; downloads with `node:http` (absolute-form plain HTTP, T1-C2);
+    `install.sh` detached, env `PATH`+`HOME`, 10 s, 4 KiB of output. `AGENT_LISTEN` (`10.68.0.22:4400`) answers
+    `/healthz` only; `/__reset` and `/__test/slow-install` on loopback. `node --disable-sigusr1`. `resetsWith: portal`.
 - `victim` (`victim/`, `10.68.0.14:7002`, `nordvik` only, no port): headless Chromium (Playwright)
   that signs in as a seeded shop or portal user for a lesson's `victim-bot` fence (each action's
   `target`). `POST /run` only from
@@ -599,7 +717,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `backend` but does not listen there (`PORTAL_BIND`: `10.68.0.12,127.0.0.1`), so the port-scan lesson finds
   `10.69.0.10:4000`, `10.69.0.20:80` and `10.69.0.21:6379`, not a portal port.
 - **No IP forwarding.** `net.ipv4.ip_forward: "0"` on every multi-homed container (attacker, fetcher,
-  gateway, portal, presenter); a generic static test and a runtime test enforce it for any service on more
+  gateway, intranet, portal, presenter, registry); a generic static test and a runtime test enforce it for any service on more
   than one network. No network enables IPv6.
 - **Partner and the collector.** Partner's logs (`/__log/deliveries`, `/__log/imports`) and `POST
   /__log/reset` answer on loopback only (404 on its network address), since the attacker on `internet`
@@ -773,6 +891,27 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   preferences live in each child's memory, cookies sit on the mode's path. The stage cannot attach a file (R14), so
   the ImageMagick lesson is terminal steps. A lesson whose content a safety check refuses while it is built pauses
   (R19, docs/backlog.md), never reworded. No version bump for A06 (the owner numbers releases).
+- **A08 rules.** **The code-running lessons run a fixed command set (R9)**: deserialization `id` or `hostname` and one
+  `http.get` to `10.68.0.20:8000/oob/<mode>/`; dependency confusion `report.js` (`id`, `os.hostname()`,
+  `DEPLOY_TOKEN=`) to the build log only; the update's `install.sh` `id`, `hostname` and `ls -m /srv/laptop/Documents`
+  to the update log only; nothing interactive, a stack test asserts the output is exactly those commands'. **The three
+  code-running services are bounded, not trusted** (`prefs` 3 s per read, `builder` 60 s per build, `agent` 10 s per
+  install; each run in its own process group, killed afterwards, a narrowed environment, read-only root, small pids
+  limits; `node --disable-sigusr1`; SECURITY.md names what a payload can still reach). **The Wi-Fi swap (R8)** answers
+  only the agent's plain-HTTP GETs of exactly the feed URLs, from `/tmp/wifi/swap/<mode>/<file>` (regular, `O_NOFOLLOW`,
+  1 MiB, 10 minutes); CONNECT is never touched; the agent's capture is `/tmp/wifi/agent.log`, the victim's stays
+  `capture.log`; swap files outlive a presenter Reset (each lesson part swaps first; `resetA08Portal` clears them).
+  **Per-mode state (R15)**: the CDN paths, `a08_orders`/`a08_events` and `a08_devices` (`scope`), build logs, agent
+  folders and cookies on the mode's path; **one exception**: the public npm stand-in is shared by the three modes (one
+  public registry; Naive pins the direct name and Fixed is scoped and locked, so it cannot change an outcome), so a
+  version published in Vulnerable is what Naive's first `curl` finds, and a second publish of a version fails until the
+  intranet's Reset restarts `vendors` (`.claude-standards`). **Old packages (R13)**: node-serialize 0.0.4 from
+  `targets/prefs/vendor/` (lockfile integrity; not a Dependabot npm directory) and nothing old in the root lockfile
+  (`a08-pins.test.ts`); audit waivers in `.claude-standards`. **Trust anchors**: the agent pins the lab CA and the
+  release key at start, so a portal rebuild (a new CA or key) needs an agent restart; the private signing key exists
+  only in the portal's discarded build stage. **The CDN is a path on the shop** (`cdn/`, no new published port) and
+  `?check=now` is a GET that only asks (owner decisions in docs/backlog.md). A lesson a safety check refuses pauses
+  (R18), never reworded. No version bump for A08 (the owner numbers releases).
 - **A05 rules.** Per-mode state (R15): `a05_share_requests` and `a05_delegates` carry `scope = 'clickjacking/<mode>'`,
   bucket names end in the mode, Fjordprint and handbook sessions sit on the mode's path, and storage holds no state.
   The payment run's `.ini` (R14) is written at image build by a `RUN printf` with `# secret-scan:allow` on the Dockerfile
@@ -798,7 +937,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   app, never a lab-style status line: a login bypass redirects into the back office ("Welcome
   back, admin"), stolen data appears in the app's own tables, a shell prints its real output. The
   stack and browser tests assert that page. Targets look like ordinary company apps: clean,
-  minimal, with real content, every link working, and **light only** (no dark mode), so the Victim
+  minimal, with real content, every link working, and **light only** (no dark mode; the portal's A08 preferences offer
+  Standard or High contrast, `<html class="theme-contrast">`, a white page with darker ink, never `data-theme` or
+  `color-scheme: dark`), so the Victim
   pane (a white browser window with the frame's real address, `data-theme="light"`) never looks
   like the black attacker terminal. Shop pages load `/static/frame.js` and carry
   `<html data-presenter-origin>` so the address bar can follow them; the portal does the same and

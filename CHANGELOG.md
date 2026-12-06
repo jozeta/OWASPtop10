@@ -4,6 +4,48 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A08 Software and Data Integrity Failures: 6 lessons.** Each is data or code Nordvik trusts without checking who
+  made it, with Vulnerable, Naive fix (a real check of the wrong thing) and Fixed modes, stack tests for every mode and
+  rows in the browser table: `unsigned-cookie` (the shop's role cookie is base64 JSON, so Anna writes
+  `"role":"admin"` and opens the back office; Naive appends a SHA-256 with no key, which she computes herself; Fixed
+  signs with HMAC-SHA-256, a server key and a key id), `unsigned-webhook` (anyone can post Fjordpay's
+  `payment.succeeded` to the shop and mark an order paid; Naive allows Fjordpay's address behind `trust proxy`, so
+  `X-Forwarded-For` is that address; Fixed checks an HMAC signature, a five-minute window, the amount and replays),
+  `script-without-sri` (the checkout runs whatever Fjordpay's CDN serves, so a swapped `checkout.js` skims Erik's
+  card; Naive adds SRI to `checkout.js`, which loads `card-form.js` without it; Fixed self-hosts both with their
+  hashes under a strict CSP), `insecure-deserialization` (the portal's preferences cookie is read by node-serialize
+  0.0.4, which runs `_$$ND_FUNC$$_` functions, before any sign-in; Naive refuses the marker in the raw text and a JSON
+  escape spells it; Fixed is `JSON.parse` and an allowlist), `dependency-confusion` (IT's Deploy page builds with a
+  registry that also proxies the public npm registry, so the attacker's public `nordvik-pdf-utils` 1.99.0 runs its
+  install script in the build and prints the deploy token; Naive pins the package and its dependency's open range
+  resolves the same way; Fixed uses the `@nordvik` scope, a lockfile and `npm ci`) and `unsigned-update` (Nordvik
+  Desktop on Erik's laptop fetches its update over plain HTTP on the hotel Wi-Fi and runs its `install.sh`; Naive
+  checks the package against the unsigned manifest's SHA-256, which the attacker swaps too; Fixed fetches over HTTPS
+  and checks an Ed25519 signature). The code-running payloads run only `id`, `hostname` and a directory listing and
+  report on the target's own page or the Callbacks page. Every Fixed mode refuses every payload of its lesson
+  (`test/stack/a08-fixed-matrix.test.ts`), and `test/unit/a08-pins.test.ts` checks the pinned packages.
+- **The `a08` Compose profile and five services**, none with a published port, each hardened like a target:
+  `vendors` (`10.68.0.18`, the third parties' stand-in: Fjordpay's CDN and the public npm registry, in memory),
+  `registry` (Nordvik's npm registry, Verdaccio 6.11.4, listening on `build` only), `builder` (the build server, one
+  build at a time, 60 s, a fresh folder each), `prefs` (the preferences service, `10.68.0.21:4300`, each read in a
+  child process under Node's permission model, 3 s) and `agent` (Nordvik Desktop on Erik's laptop, `10.68.0.22`, one
+  instance per mode). Start the stack with `docker compose --profile a06 --profile a08 up -d --build --wait` (or
+  `COMPOSE_PROFILES=a06,a08`) and stop it with the same profiles. A lesson's `needs:` may list several services, and
+  the not-running hint names them all in one command. Profiled services may restart with a target (`resetsWith`):
+  Reset of the shop, the intranet or the portal restarts the ones it serves when they run and skips the others with a
+  note, which also ends the A06 case where one stopped service skipped every extra of "Reset everything".
+- **The `build` network** (`10.70.0.0/24`, internal, no host address): the builder, the registry and the intranet
+  only, so a package's install script reaches nothing else. IPv4 forwarding is off on the registry and the intranet,
+  which are now on two networks.
+- **The hotel Wi-Fi swaps an update.** `wifi.py` accepts Erik's laptop as a second client and answers its plain-HTTP
+  `GET`s of the update feed from a swap file (`/opt/tools/wifi-swap.py <mode> <file> [--manifest] [--clear]`); HTTPS is
+  still never touched, the laptop's capture is its own (`/tmp/wifi/agent.log`) and it holds at most 3 of the 8
+  connections.
+- **npm on the attacker box**, copied from the pinned Node image and configured for the public stand-in with a fake
+  token, plus `cookie-json.py`, `nodeser.py` and the A08 payloads (`/opt/payloads/a08`, Fjordpay's scripts with the
+  skimmer rendered into `~/a08/`).
+- **The portal's preferences** (A08 `insecure-deserialization`): Account → Preferences sets the theme (Standard or
+  High contrast, both light) and the invoice language.
 - **A06 Vulnerable and Outdated Components: 4 lessons.** In each, Nordvik's own code is fine and the flaw is the
   version of a component it ships; the Fix diff is the version change. Each has Vulnerable, Naive fix (an upgrade
   that stops short, or a filter in front of the same old version) and Fixed modes, stack tests for every mode and

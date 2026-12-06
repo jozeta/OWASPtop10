@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import type { Request, Response } from "express";
 import type { Pool } from "mysql2/promise";
 import { A04_ITEMS, itemOf } from "../../targets/shop/src/a04/catalogue.ts";
-import { money, orderPage, ordersPage, placeOrder } from "../../targets/shop/src/a04/orders.ts";
+import { MAX_ROWS_PER_SCOPE, ScopeFull, money, orderPage, ordersPage, placeOrder } from "../../targets/shop/src/a04/orders.ts";
 import type { A04Order, NewOrder } from "../../targets/shop/src/a04/orders.ts";
 import { html } from "../../targets/shop/src/views.ts";
 import { SCREEN_MS, ScreeningDeclined, screenOrder, screeningHook } from "../../targets/shop/src/a04/screening.ts";
@@ -97,21 +97,32 @@ test("ordersPage: none says No orders yet.; each order links to its page with it
   assert.doesNotMatch(page, /No orders yet/);
 });
 
-test("placeOrder: the order and its lines in one transaction, scoped; the insert id is the order's number", async () => {
+/**
+ * A pooled connection that records each statement's first three words and its parameters: the scope's row count is
+ * `held`, an insert answers insert id 5011, and the statement numbered `failAt` (from 0) throws.
+ */
+function fakeConn(held = 0, failAt = -1) {
   const calls: string[] = [];
   const params: unknown[][] = [];
+  let n = 0;
   const conn = {
     beginTransaction: async () => void calls.push("begin"),
     execute: async (sql: string, p: unknown[]) => {
+      if (n++ === failAt) throw new Error("statement failed");
       calls.push(sql.split(" ").slice(0, 3).join(" "));
       params.push(p);
-      return [{ insertId: 5011, affectedRows: 1 }, []];
+      return sql.startsWith("SELECT COUNT(*)") ? [[{ n: held }], []] : [{ insertId: 5011, affectedRows: 1 }, []];
     },
     commit: async () => void calls.push("commit"),
     rollback: async () => void calls.push("rollback"),
     release: () => void calls.push("release"),
   };
-  const db = { getConnection: async () => conn } as unknown as Pool;
+  return { calls, params, db: { getConnection: async () => conn } as unknown as Pool };
+}
+const MITTENS: NewOrder = { customer: "anna.berg", lines: [{ slug: "mittens", name: "Knitted mittens, grey", qty: 1, unitPrice: 449 }], charged: 449, status: "placed", payment: "giftcard" };
+
+test("placeOrder: the scope's room checked, then the order and its lines in one transaction; the insert id is the order's number", async () => {
+  const { calls, params, db } = fakeConn(MAX_ROWS_PER_SCOPE - 1);
   const id = await placeOrder(db, "client-trusted-price/vulnerable", {
     customer: "anna.berg",
     lines: [{ slug: "wool-blanket", name: "Wool blanket, fjord blue", qty: 1, unitPrice: 1 }],
@@ -120,28 +131,29 @@ test("placeOrder: the order and its lines in one transaction, scoped; the insert
     payment: "card",
   });
   assert.equal(id, 5011);
-  assert.deepEqual(calls, ["begin", "INSERT INTO nordvik_a04.a04_orders", "INSERT INTO nordvik_a04.a04_order_lines", "commit", "release"]);
-  assert.deepEqual(params[0], ["client-trusted-price/vulnerable", "anna.berg", 1, "placed", "card", 0]);
-  assert.deepEqual(params[1], [5011, "wool-blanket", "Wool blanket, fjord blue", 1, 1]);
+  assert.deepEqual(calls, ["begin", "SELECT COUNT(*) AS", "INSERT INTO nordvik_a04.a04_orders", "INSERT INTO nordvik_a04.a04_order_lines", "commit", "release"]);
+  assert.deepEqual(params[0], ["client-trusted-price/vulnerable"]);
+  assert.deepEqual(params[1], ["client-trusted-price/vulnerable", "anna.berg", 1, "placed", "card", 0]);
+  assert.deepEqual(params[2], [5011, "wool-blanket", "Wool blanket, fjord blue", 1, 1]);
+});
+
+test("placeOrder: a scope already holding MAX_ROWS_PER_SCOPE orders is refused (503, a plain message), nothing written", async () => {
+  assert.equal(MAX_ROWS_PER_SCOPE, 200);
+  const { calls, db } = fakeConn(MAX_ROWS_PER_SCOPE);
+  const refused = await placeOrder(db, "gift-card-race/vulnerable", MITTENS).then(
+    () => assert.fail("placed past the bound"),
+    (err: unknown) => err,
+  );
+  assert.ok(refused instanceof ScopeFull);
+  assert.equal(refused.status, 503);
+  assert.equal(refused.message, "The shop can't take more orders right now. Please try again later.");
+  assert.deepEqual(calls, ["begin", "SELECT COUNT(*) AS", "rollback", "release"]);
 });
 
 test("placeOrder: a failed line insert rolls the order back and releases the connection", async () => {
-  const calls: string[] = [];
-  let n = 0;
-  const conn = {
-    beginTransaction: async () => void calls.push("begin"),
-    execute: async () => {
-      if (n++ === 1) throw new Error("lines failed");
-      return [{ insertId: 5012 }, []];
-    },
-    commit: async () => void calls.push("commit"),
-    rollback: async () => void calls.push("rollback"),
-    release: () => void calls.push("release"),
-  };
-  const db = { getConnection: async () => conn } as unknown as Pool;
-  const order: NewOrder = { customer: "anna.berg", lines: [{ slug: "mittens", name: "Knitted mittens, grey", qty: 1, unitPrice: 449 }], charged: 449, status: "placed", payment: "giftcard" };
-  await assert.rejects(placeOrder(db, "gift-card-race/fixed", order), /lines failed/);
-  assert.deepEqual(calls, ["begin", "rollback", "release"]);
+  const { calls, db } = fakeConn(0, 2);
+  await assert.rejects(placeOrder(db, "gift-card-race/fixed", MITTENS), /statement failed/);
+  assert.deepEqual(calls, ["begin", "SELECT COUNT(*) AS", "INSERT INTO nordvik_a04.a04_orders", "rollback", "release"]);
 });
 
 test("placeOrder: an order needs one to ten lines and a known status and payment", async () => {

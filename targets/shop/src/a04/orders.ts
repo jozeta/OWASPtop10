@@ -43,6 +43,23 @@ export interface A04Order extends Required<NewOrder> {
 
 /** An order holds one to this many lines (a lab bound, outside every Fix diff). */
 export const MAX_LINES = 10;
+/**
+ * The most rows a lesson's scope keeps in an A04 table (a lab bound, outside every Fix diff), so a scripted loop or
+ * Task 8's repeated race cannot grow `nordvik_a04` until a Reset. Orders are counted; their lines are bounded by
+ * MAX_LINES per order. The other A04 tables a lesson writes (basket coupons, payments, gift card history, store
+ * credit) apply the same bound with the same check when their code lands.
+ */
+export const MAX_ROWS_PER_SCOPE = 200;
+
+/** The scope is full: the shop answers 503 with this message (`status` is read by the shop's last error handler). */
+export class ScopeFull extends Error {
+  readonly status = 503;
+  constructor() {
+    super("The shop can't take more orders right now. Please try again later.");
+    this.name = "ScopeFull";
+  }
+}
+
 /** Orders listed per customer and mode; the page shows the newest ORDERS_SHOWN of them. */
 const ORDERS_READ = 100;
 export const ORDERS_SHOWN = 5;
@@ -65,6 +82,10 @@ export async function placeOrder(db: Pool, scope: string, o: NewOrder): Promise<
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
+    // A plain (non-locking) count: two orders placed at the same moment may both pass at 199, so the bound can be
+    // passed by the few requests in flight, never grown without end. A locking read would serialise the race lesson.
+    const [held] = await conn.execute("SELECT COUNT(*) AS n FROM nordvik_a04.a04_orders WHERE scope = ?", [scope]);
+    if (Number((held as Array<{ n: number }>)[0]?.n ?? 0) >= MAX_ROWS_PER_SCOPE) throw new ScopeFull();
     const [result] = await conn.execute<ResultSetHeader>(
       "INSERT INTO nordvik_a04.a04_orders (scope, customer, charged, status, payment, points, created) VALUES (?, ?, ?, ?, ?, ?, NOW())",
       [scope, o.customer, o.charged, o.status, o.payment, o.points ?? 0],

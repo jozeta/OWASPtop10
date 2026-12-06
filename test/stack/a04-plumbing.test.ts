@@ -109,14 +109,21 @@ test("resetA04Shop: the gift card back to 500 with its one history line, every l
   assert.equal(left, "key-in-bundle/a04-plumbing", "only points-after-refund's grants go");
 });
 
-test("the screening hook answers 404 through the gateway, ok on loopback", async () => {
+test("the screening hook answers 404 through the gateway and from the attacker box (the shop's own check), ok on loopback", async () => {
   for (const method of ["POST", "DELETE"]) {
     const r = await fetch(`${ORIGINS.shop}/__test/a04/screening-fails`, { method, redirect: "manual", signal: AbortSignal.timeout(10_000) });
     assert.equal(r.status, 404, method);
     assert.equal(await r.text(), "Not found", method);
+    // Straight to the shop on nordvik, no gateway in between: the 404 is the shop's loopback check.
+    const direct = await inAttacker([`curl -s -X ${method} -w ' %{http_code}' http://10.68.0.11:3000/__test/a04/screening-fails`], 10_000);
+    assert.equal(direct.code, 0, direct.stderr);
+    assert.equal(direct.stdout.trim(), "Not found 404", `${method} from 10.68.0.20`);
   }
-  await a04Screening("POST");
-  await a04Screening("DELETE");
+  try {
+    await a04Screening("POST");
+  } finally {
+    await a04Screening("DELETE");
+  }
 });
 
 test("shopJarSignIn keeps Anna's session in the mode's jar; the jar reads her Orders from the attacker box", async () => {

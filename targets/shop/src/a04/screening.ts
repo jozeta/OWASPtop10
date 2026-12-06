@@ -19,6 +19,8 @@ export class ScreeningDeclined extends Error {
   }
 }
 
+// Process-wide, not per mode or lesson: one armed decline hits whichever screening starts next in the shop. Every
+// test that arms it (POST) must disarm it (DELETE) in a `finally`, and resetA04Shop disarms it too.
 let declineNext = false;
 
 /** Screens an order: resolves after SCREEN_MS, or rejects with ScreeningDeclined when the test hook armed a decline. */

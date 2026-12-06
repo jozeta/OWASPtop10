@@ -38,7 +38,24 @@ const CS_LANDING = { selector: "main", text: /(Coupon WELCOME-300\s*−300 SEK[\
 const CSS_SIGNED_IN = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: { selector: "main", text: /Your basket[\s\S]*Wool blanket, fjord blue[\s\S]*Go to payment/ } }; // secret-scan:allow
 const CSS_PLACED = { selector: "tbody", text: /Wool blanket, fjord blue × 1\s*Placed\s*Paid by card\s*1\s290 SEK/ };
 
+// points-after-refund: Anna signs in to her Club page (4 120 points), buys one blanket (+1 290 Club points on the order's
+// page) and returns it to her card: the Club page says the refund and still shows 5 410 points.
+const PAR_SIGNED_IN = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: { selector: "main", text: /Nordvik Club[\s\S]*Club points\s*4\s120[\s\S]*Buy now/ } }; // secret-scan:allow
+const PAR_LANDING = { selector: "main", text: /Refunded 1\s290 SEK to your card\.[\s\S]*Club points\s*5\s410\s*Tier\s*Silver\s*Store credit\s*0 SEK/ };
+
 const CASES: Array<TerminalCase & { before?: () => Promise<void> }> = [
+  {
+    variant: "points-after-refund",
+    target: "shop",
+    mode: "vulnerable",
+    before: resetA04Shop,
+    steps: [
+      PAR_SIGNED_IN,
+      { fill: { qty: "1" }, submit: "button[type=submit]", shows: { selector: "main", text: /Order #\d+[\s\S]*\+1\s290 Club points[\s\S]*Refund to my card/ } },
+      { fill: { reason: "Changed my mind" }, submit: "button[name=card]", shows: PAR_LANDING },
+    ],
+    landing: PAR_LANDING,
+  },
   {
     variant: "checkout-step-skip",
     target: "shop",

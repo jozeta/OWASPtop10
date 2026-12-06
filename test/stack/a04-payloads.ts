@@ -96,3 +96,21 @@ export const CHECKOUT_STEP_SKIP_ANSWERS: Readonly<Record<Mode, { plain: string; 
 };
 export const CHECK_CARD = "Check the card number.";
 export const BASKET_EMPTY = "Your basket is empty.";
+
+/**
+ * points-after-refund: what the lesson types. Anna buys `qty` blankets on the Club page (1 290 SEK, +1 290 Club points
+ * each), then returns the order with `reason` and one of the two buttons (`card` or `credit`).
+ */
+export const POINTS_AFTER_REFUND = { qty: "1", reason: "Changed my mind" } as const;
+/** Anna's Club points before any purchase (the members' seed). */
+export const CLUB_BASE_POINTS = 4120;
+
+/** Each mode's Club page after one blanket and its refund to each button: points, store credit, points taken back. */
+export const POINTS_AFTER_REFUND_LANDINGS: Readonly<Record<Mode, Record<"card" | "credit", { points: number; credit: number; takenBack: boolean }>>> = {
+  vulnerable: { card: { points: 5410, credit: 0, takenBack: false }, credit: { points: 5410, credit: 1290, takenBack: false } },
+  naive: { card: { points: 4120, credit: 0, takenBack: true }, credit: { points: 5410, credit: 1290, takenBack: false } },
+  fixed: { card: { points: 4120, credit: 0, takenBack: true }, credit: { points: 4120, credit: 1290, takenBack: true } },
+};
+export const ALREADY_REFUNDED = "This order is already refunded.";
+export const QTY_RANGE = "Choose a quantity from 1 to 10.";
+export const NO_REASON = "Tell us why you are returning the order, then choose a refund.";

@@ -1,7 +1,8 @@
 // The Nordvik Club's points ledger for A02 (key-in-bundle). A member's points are their base points
 // (db/club-init.js) plus the grants in `points_grants`, one document per grant, tagged with the mode's
 // scope (`<variant>/<mode>`) so one mode's demo never shows in another. Ordinary, safe code: how a
-// grant gets authorised is the variant's own `club.ts`.
+// grant gets authorised is the variant's own `club.ts`. A04's points-after-refund keeps its members' points here
+// too, and takes them back with a negative grant (revokePoints).
 import type { Collection } from "mongodb";
 import type { Member } from "../mongo.ts";
 
@@ -18,13 +19,38 @@ const text = (value: unknown, what: string): string => {
 export const MAX_GRANT_POINTS = 1_000_000;
 export const MAX_GRANTS_PER_MEMBER = 100;
 
-/** Records a grant of `points` (a whole number, 1 to MAX_GRANT_POINTS) to `member` within `scope`. */
-export async function grantPoints(club: Collection<Member>, scope: string, member: string, points: number, reason: string): Promise<void> {
+/** The member already holds MAX_GRANTS_PER_MEMBER grants and revocations in the scope. */
+export class TooManyGrants extends RangeError {
+  constructor() {
+    super("too many grants for this member");
+    this.name = "TooManyGrants";
+  }
+}
+
+const whole = (points: number): number => {
   if (!Number.isSafeInteger(points) || points < 1 || points > MAX_GRANT_POINTS) throw new RangeError(`points must be a whole number from 1 to ${MAX_GRANT_POINTS}`);
+  return points;
+};
+
+/** One ledger document of `points` (positive: a grant, negative: a revocation), within the member's bound. */
+async function record(club: Collection<Member>, scope: string, member: string, points: number, reason: string): Promise<void> {
   const where = { scope: text(scope, "scope"), member: text(member, "member") };
   const grants = club.db.collection("points_grants");
-  if ((await grants.countDocuments(where, { limit: MAX_GRANTS_PER_MEMBER })) >= MAX_GRANTS_PER_MEMBER) throw new RangeError("too many grants for this member");
+  if ((await grants.countDocuments(where, { limit: MAX_GRANTS_PER_MEMBER })) >= MAX_GRANTS_PER_MEMBER) throw new TooManyGrants();
   await grants.insertOne({ ...where, points, reason: String(reason).slice(0, 200), at: new Date() });
+}
+
+/** Records a grant of `points` (a whole number, 1 to MAX_GRANT_POINTS) to `member` within `scope`. */
+export async function grantPoints(club: Collection<Member>, scope: string, member: string, points: number, reason: string): Promise<void> {
+  await record(club, scope, member, whole(points), reason);
+}
+
+/**
+ * Takes `points` (a whole number, 1 to MAX_GRANT_POINTS) back from `member` within `scope`: a negative grant, counted in
+ * the same MAX_GRANTS_PER_MEMBER as the grants.
+ */
+export async function revokePoints(club: Collection<Member>, scope: string, member: string, points: number, reason: string): Promise<void> {
+  await record(club, scope, member, -whole(points), reason);
 }
 
 /** The member's base points plus the scope's grants, and the tier they make. Unknown members have none. */

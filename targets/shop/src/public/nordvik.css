@@ -51,6 +51,13 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .basket-foot { margin: .6rem 0 0; }
 .basket-foot .order-total { margin: 0; }
 .coupon-foot { flex-wrap: wrap; }
+/* points-after-refund: the Club's three figures and the Members' pick. */
+.club-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 36rem; }
+.club-pick { max-width: 36rem; }
+.club-pick p { margin: 0 0 .4rem; }
+.pick-form { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .7rem; }
+.pick-form label { display: flex; align-items: center; gap: .4rem; }
+.pick-form .muted { margin: 0; font-size: .8rem; }
 .coupon-line td { padding-block: .05rem; color: var(--muted); }
 .coupon-form, .coupon-order { display: flex; align-items: center; gap: .5rem; margin: 0; }
 .coupon-form input { width: 11rem; }

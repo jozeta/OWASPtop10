@@ -29,6 +29,12 @@ import type { Payments, PendingOrder } from "../../targets/shop/src/variants/che
 import { confirmPayment as vulnerableConfirm } from "../../targets/shop/src/variants/checkout-step-skip/vulnerable.ts";
 import { confirmPayment as naiveConfirm } from "../../targets/shop/src/variants/checkout-step-skip/naive.ts";
 import { confirmPayment as fixedConfirm, notPaid as fixedNotPaid } from "../../targets/shop/src/variants/checkout-step-skip/fixed.ts";
+import { TooManyGrants } from "../../targets/shop/src/a02/club-ledger.ts";
+import { buyNow, clubView, parseQty, parseReturn, refundOrder, returnForm } from "../../targets/shop/src/variants/points-after-refund/club.ts";
+import type { ClubPoints, OnRefund, RefundedOrder } from "../../targets/shop/src/variants/points-after-refund/club.ts";
+import { onRefund as vulnerableRefund } from "../../targets/shop/src/variants/points-after-refund/vulnerable.ts";
+import { onRefund as naiveRefund } from "../../targets/shop/src/variants/points-after-refund/naive.ts";
+import { onRefund as fixedRefund } from "../../targets/shop/src/variants/points-after-refund/fixed.ts";
 
 const NAV = { base: "/v/client-trusted-price/vulnerable", user: "anna.berg" };
 
@@ -689,4 +695,177 @@ test("checkout-step-skip: Fjordpay's page names the order and amount, has the qu
   const basket = stepBasketPage(nav, BLANKET);
   assert.match(basket, /<h1>Your basket<\/h1>[\s\S]*Wool blanket, fjord blue[\s\S]*Total <strong>1\s290 SEK<\/strong>/);
   assert.match(basket, /<a class="button" href="\/v\/checkout-step-skip\/fixed\/checkout\/pay">Go to payment<\/a>/);
+});
+
+// ---- points-after-refund ------------------------------------------------------------------------------------------
+
+const REFUNDED: RefundedOrder = { id: 5001, customer: "anna.berg", charged: 1290, points: 1290 };
+
+/** A ClubPoints that records what was taken back. */
+function takenBack() {
+  const taken: Array<[number, string]> = [];
+  const points: ClubPoints = { revoke: async (n, reason) => void taken.push([n, reason]) };
+  return { taken, points };
+}
+
+test("points-after-refund: Vulnerable takes nothing back, whatever the refund goes to", async () => {
+  for (const to of ["card", "credit"] as const) {
+    const { taken, points } = takenBack();
+    await vulnerableRefund(REFUNDED, to, points);
+    assert.deepEqual(taken, [], to);
+  }
+});
+
+test("points-after-refund: Naive takes the order's points back for a refund to the card only; store credit keeps them", async () => {
+  const card = takenBack();
+  await naiveRefund(REFUNDED, "card", card.points);
+  assert.deepEqual(card.taken, [[1290, "refund of order #5001"]]);
+  const credit = takenBack();
+  await naiveRefund(REFUNDED, "credit", credit.points);
+  assert.deepEqual(credit.taken, []);
+});
+
+test("points-after-refund: Fixed takes the order's points back for every refund", async () => {
+  for (const to of ["card", "credit"] as const) {
+    const { taken, points } = takenBack();
+    await fixedRefund(REFUNDED, to, points);
+    assert.deepEqual(taken, [[1290, "refund of order #5001"]], to);
+  }
+});
+
+test("points-after-refund: parseQty reads 1 to 10 as typed; parseReturn needs a reason and exactly one of the two buttons", () => {
+  for (const [raw, qty] of [["1", 1], ["10", 10], [" 2 ", 2], ["01", 1]] as const) assert.equal(parseQty(raw), qty, raw);
+  for (const raw of ["0", "11", "-1", "1.5", "1e1", "", "abc", ["1"], undefined, 1]) assert.equal(parseQty(raw), undefined, String(raw));
+  assert.deepEqual(parseReturn({ reason: " Changed my mind ", card: "card" }), { to: "card", reason: "Changed my mind" });
+  assert.deepEqual(parseReturn({ reason: "Too warm", credit: "credit" }), { to: "credit", reason: "Too warm" });
+  for (const bad of [{ reason: "x" }, { reason: "x", card: "card", credit: "credit" }, { reason: "", card: "card" }, { reason: "   ", card: "card" }, { reason: ["x"], card: "card" }, { reason: "x".repeat(201), card: "card" }, undefined]) {
+    assert.equal(parseReturn(bad as never), undefined, JSON.stringify(bad));
+  }
+});
+
+/** A pool whose one connection records the statements of buyNow and refundOrder. */
+function clubConn(answers: { updated?: number; order?: Array<Record<string, unknown>>; credits?: number; mine?: number; orders?: number } = {}) {
+  const calls: string[] = [];
+  const params: unknown[][] = [];
+  const conn = {
+    beginTransaction: async () => void calls.push("begin"),
+    execute: async (sql: string, p: unknown[] = []) => {
+      const word =
+        sql.startsWith("UPDATE nordvik_a04.a04_orders") ? "refund order"
+        : sql.startsWith("SELECT id, customer, charged, points") ? "read order"
+        : sql.includes("FROM nordvik_a04.a04_store_credit") ? "count credit"
+        : sql.startsWith("INSERT INTO nordvik_a04.a04_store_credit") ? "add credit"
+        : sql.startsWith("SELECT COUNT(*)") ? "count orders"
+        : sql.split(" ").slice(0, 3).join(" ");
+      calls.push(word);
+      params.push(p);
+      if (word === "refund order") return [{ affectedRows: answers.updated ?? 1 }, []];
+      if (word === "read order") return [answers.order ?? [{ id: 5001, customer: "anna.berg", charged: 1290, points: 1290 }], []];
+      if (word === "count credit") return [[{ n: answers.credits ?? 0, mine: answers.mine ?? 0 }], []];
+      if (word === "count orders") return [[{ n: answers.orders ?? 0 }], []];
+      return [{ insertId: 5001, affectedRows: 1 }, []];
+    },
+    commit: async () => void calls.push("commit"),
+    rollback: async () => void calls.push("rollback"),
+    release: () => void calls.push("release"),
+  };
+  return { calls, params, db: { getConnection: async () => conn } as unknown as Pool };
+}
+
+const PAR_SCOPE = "points-after-refund/fixed";
+
+test("points-after-refund: buyNow writes the order (1 point per krona) and grants its points in one transaction", async () => {
+  const ok = clubConn();
+  const granted: unknown[][] = [];
+  const grant = async (...a: unknown[]) => void granted.push(a);
+  assert.equal(await buyNow(ok.db, grant, PAR_SCOPE, "anna.berg", BLANKET, 2), 5001);
+  assert.deepEqual(ok.calls, ["begin", "count orders", "INSERT INTO nordvik_a04.a04_orders", "INSERT INTO nordvik_a04.a04_order_lines", "commit", "release"]);
+  assert.deepEqual(ok.params[1], [PAR_SCOPE, "anna.berg", 2580, "placed", "card", 2580]);
+  assert.deepEqual(granted, [[2580, "order #5001"]]);
+
+  const refused = clubConn();
+  await assert.rejects(
+    buyNow(refused.db, async () => { throw new TooManyGrants(); }, PAR_SCOPE, "anna.berg", BLANKET, 1),
+    TooManyGrants,
+  );
+  assert.deepEqual(refused.calls.slice(-2), ["rollback", "release"], "no order without its points");
+
+  const full = clubConn({ orders: MAX_ROWS_PER_SCOPE });
+  await assert.rejects(buyNow(full.db, grant, PAR_SCOPE, "anna.berg", BLANKET, 1), ScopeFull);
+  assert.deepEqual(full.calls, ["begin", "count orders", "rollback", "release"]);
+});
+
+test("points-after-refund: refundOrder marks the order refunded in one conditional UPDATE, then asks the mode, then commits", async () => {
+  const card = clubConn();
+  const asked: unknown[][] = [];
+  const onRefund: OnRefund = async (...a) => void asked.push(a);
+  const { points } = takenBack();
+  assert.deepEqual(await refundOrder(card.db, PAR_SCOPE, "anna.berg", 5001, "card", onRefund, points), REFUNDED);
+  assert.deepEqual(card.calls, ["begin", "refund order", "read order", "commit", "release"]);
+  assert.deepEqual(card.params[0], [PAR_SCOPE, "anna.berg", 5001]);
+  assert.deepEqual(asked, [[REFUNDED, "card", points]]);
+
+  const credit = clubConn();
+  assert.deepEqual(await refundOrder(credit.db, PAR_SCOPE, "anna.berg", 5001, "credit", onRefund, points), REFUNDED);
+  assert.deepEqual(credit.calls, ["begin", "refund order", "read order", "count credit", "add credit", "commit", "release"]);
+  assert.deepEqual(credit.params[3], [PAR_SCOPE, "anna.berg", 1290, 1290]);
+});
+
+test("points-after-refund: an order refunded already asks nothing; a mode that fails rolls the refund back; a full credit scope is refused", async () => {
+  const onRefund: OnRefund = async () => assert.fail("not asked");
+  const { points } = takenBack();
+  const twice = clubConn({ updated: 0 });
+  assert.equal(await refundOrder(twice.db, PAR_SCOPE, "anna.berg", 5001, "card", onRefund, points), undefined);
+  assert.deepEqual(twice.calls, ["begin", "refund order", "rollback", "release"]);
+
+  const failing = clubConn();
+  await assert.rejects(
+    refundOrder(failing.db, PAR_SCOPE, "anna.berg", 5001, "card", async () => { throw new TooManyGrants(); }, points),
+    TooManyGrants,
+  );
+  assert.deepEqual(failing.calls, ["begin", "refund order", "read order", "rollback", "release"]);
+
+  const full = clubConn({ credits: MAX_ROWS_PER_SCOPE });
+  await assert.rejects(refundOrder(full.db, PAR_SCOPE, "anna.berg", 5001, "credit", onRefund, points), ScopeFull);
+  assert.deepEqual(full.calls, ["begin", "refund order", "read order", "count credit", "rollback", "release"]);
+  const mine = clubConn({ credits: MAX_ROWS_PER_SCOPE, mine: 1 });
+  await assert.rejects(refundOrder(mine.db, PAR_SCOPE, "anna.berg", 5001, "credit", onRefund, points), /not asked/, "her own row may grow");
+});
+
+test("points-after-refund: the Club page shows points, tier, store credit, the notice, and the Members' pick with a quiet qty field", () => {
+  const nav = { base: "/v/points-after-refund/fixed", user: "anna.berg" };
+  const page = clubView(nav, { name: "Anna Berg", points: 5410, tier: "Silver", credit: 1290, item: BLANKET, notice: "Refunded <1 290 SEK> to your card." });
+  assert.match(page, /<h1>Nordvik Club<\/h1>/);
+  assert.match(page, /<span class="stat-label">Club points<\/span><span class="stat-value">5\s410<\/span>/);
+  assert.match(page, /<span class="stat-label">Tier<\/span><span class="stat-value">Silver<\/span>/);
+  assert.match(page, /<span class="stat-label">Store credit<\/span><span class="stat-value">1\s290 SEK<\/span>/);
+  assert.match(page, /<p class="check-result" role="status">Refunded &lt;1 290 SEK&gt; to your card\.<\/p>/);
+  assert.match(page, /Members(&#39;|&#x27;|')? pick[\s\S]*Wool blanket, fjord blue[\s\S]*1\s290 SEK/);
+  assert.match(page, /<form method="post" action="\/v\/points-after-refund\/fixed\/club\/buy"[^>]*autocomplete="off"/);
+  assert.match(page, /<input name="qty" class="qty-input" inputmode="numeric" maxlength="2" value="1" autocomplete="off"[^>]*data-1p-ignore/);
+  assert.match(page, /<button type="submit">Buy now<\/button>/);
+  assert.doesNotMatch(clubView(nav, { name: "A", points: 0, tier: "Bronze", credit: 0, item: BLANKET }), /role="status"|role="alert"/);
+  assert.match(clubView(nav, { name: "A", points: 0, tier: "Bronze", credit: 0, item: BLANKET, alert: "<x>" }), /<p class="alert" role="alert">&lt;x&gt;<\/p>/);
+});
+
+test("points-after-refund: a placed order's page shows its points and the return form with the card and credit buttons; a refunded one neither", () => {
+  const nav = { base: "/v/points-after-refund/naive", user: "anna.berg" };
+  const placed: A04Order = {
+    id: 5001,
+    customer: "anna.berg",
+    charged: 1290,
+    status: "placed",
+    payment: "card",
+    points: 1290,
+    created: new Date(2026, 11, 6),
+    lines: [{ slug: "wool-blanket", name: "Wool blanket, fjord blue", qty: 1, unitPrice: 1290 }],
+  };
+  const extra = String(returnForm(nav, placed));
+  assert.match(extra, /\+1\s290 Club points/);
+  assert.match(extra, /<form method="post" action="\/v\/points-after-refund\/naive\/orders\/5001\/refund"[^>]*autocomplete="off"/);
+  assert.match(extra, /<input name="reason" maxlength="200" autocomplete="off"[^>]*data-1p-ignore/);
+  assert.match(extra, /<button type="submit" name="card" value="card">Refund to my card<\/button>/);
+  assert.match(extra, /<button type="submit" name="credit" value="credit" class="secondary">Refund as store credit<\/button>/);
+  assert.match(String(returnForm(nav, placed, "<x>")), /<p class="alert" role="alert">&lt;x&gt;<\/p>/);
+  assert.equal(String(returnForm(nav, { ...placed, status: "refunded" })), "");
 });

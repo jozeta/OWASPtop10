@@ -84,6 +84,10 @@ import { confirmPayment as stepFixed, notPaid as stepFixedNotPaid } from "./chec
 import { confirmPayment as stepNaive } from "./checkout-step-skip/naive.ts";
 import { withPayment } from "./checkout-step-skip/checkout.ts";
 import { confirmPayment as stepVulnerable } from "./checkout-step-skip/vulnerable.ts";
+import { onRefund as refundFixed } from "./points-after-refund/fixed.ts";
+import { onRefund as refundNaive } from "./points-after-refund/naive.ts";
+import { withRefund } from "./points-after-refund/club.ts";
+import { onRefund as refundVulnerable } from "./points-after-refund/vulnerable.ts";
 import { fixed as sqliFixed } from "./sqli-auth-bypass/fixed.ts";
 import { naive as sqliNaive } from "./sqli-auth-bypass/naive.ts";
 import { vulnerable as sqliVulnerable } from "./sqli-auth-bypass/vulnerable.ts";
@@ -134,6 +138,8 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "coupon-stacking": { vulnerable: withCoupons(couponVulnerable), naive: withCoupons(couponNaive, couponNaiveApplied), fixed: withCoupons(couponFixed) },
   // A04: the checkout is the same in every mode; each mode file's confirmPayment decides whether the confirm step places the order.
   "checkout-step-skip": { vulnerable: withPayment(stepVulnerable), naive: withPayment(stepNaive), fixed: withPayment(stepFixed, stepFixedNotPaid) },
+  // A04: the Club and its returns are the same in every mode; each mode file's onRefund decides what a refund takes back.
+  "points-after-refund": { vulnerable: withRefund(refundVulnerable), naive: withRefund(refundNaive), fixed: withRefund(refundFixed) },
 };
 
 /**

@@ -19,6 +19,11 @@ import { ENTER_WHOLE, basketPage, linesOf, parseQuantities, totalOf } from "../.
 import { checkQuantities as vulnerableQuantities } from "../../targets/shop/src/variants/negative-quantity/vulnerable.ts";
 import { checkQuantities as naiveQuantities } from "../../targets/shop/src/variants/negative-quantity/naive.ts";
 import { checkQuantities as fixedQuantities } from "../../targets/shop/src/variants/negative-quantity/fixed.ts";
+import { ALREADY_APPLIED, COUPONS_FULL, TOO_MANY_COUPONS, UNKNOWN_CODE, applyCoupon, basketPage as couponBasketPage, totalAfter } from "../../targets/shop/src/variants/coupon-stacking/basket.ts";
+import type { Coupon } from "../../targets/shop/src/variants/coupon-stacking/basket.ts";
+import { couponKey as vulnerableKey } from "../../targets/shop/src/variants/coupon-stacking/vulnerable.ts";
+import { alreadyApplied as naiveApplied, couponKey as naiveKey } from "../../targets/shop/src/variants/coupon-stacking/naive.ts";
+import { couponKey as fixedKey } from "../../targets/shop/src/variants/coupon-stacking/fixed.ts";
 
 const NAV = { base: "/v/client-trusted-price/vulnerable", user: "anna.berg" };
 
@@ -344,4 +349,103 @@ test("negative-quantity: the basket page has the two quantity fields, the total 
   const refused = basketPage(nav, [BLANKET, POT], { message: "The order total can't be negative.", typed: { "qty-blanket": "1", "qty-pot": '-4"><x' } });
   assert.match(refused, /<p class="alert" role="alert">The order total can(&#39;|&#x27;|')t be negative\.<\/p>/);
   assert.match(refused, /name="qty-pot" value="-4&quot;&gt;&lt;x"/);
+});
+
+// ---- coupon-stacking (Task 5): the key each mode applies a coupon under, and the plumbing around it -----------------
+
+const WELCOME: Coupon = { id: 1, code: "WELCOME-300", amount: 300 };
+
+test("coupon-stacking: Vulnerable's key is new for every request, Naive's is the typed spelling, Fixed's is the coupon", () => {
+  const a = vulnerableKey("WELCOME-300", WELCOME);
+  const b = vulnerableKey("WELCOME-300", WELCOME);
+  assert.match(a, /^[0-9a-f-]{36}$/);
+  assert.notEqual(a, b);
+  assert.equal(naiveKey("WELCOME-300", WELCOME), "WELCOME-300");
+  assert.equal(naiveKey("welcome-300", WELCOME), "welcome-300");
+  assert.equal(naiveApplied("welcome-300"), "welcome-300 is already applied.");
+  assert.equal(fixedKey("WELCOME-300", WELCOME), "coupon:1");
+  assert.equal(fixedKey("wELCOME-300", WELCOME), "coupon:1");
+  assert.equal(ALREADY_APPLIED, "This coupon is already applied.");
+});
+
+/**
+ * A pool whose coupon lookup finds `found`, whose count says the customer holds `mine` and the scope `all`, and whose
+ * insert throws a duplicate key when `duplicate`; it records each statement's first three words and its parameters.
+ */
+function couponDb(found: Coupon | undefined, opts: { mine?: number; all?: number; duplicate?: boolean } = {}) {
+  const calls: string[] = [];
+  const params: unknown[][] = [];
+  const db = {
+    execute: async (sql: string, p: unknown[]) => {
+      calls.push(sql.split(" ").slice(0, 3).join(" "));
+      params.push(p);
+      if (sql.startsWith("SELECT id, code, amount")) return [found ? [found] : [], []];
+      if (sql.startsWith("SELECT COUNT(*)")) return [[{ n: opts.all ?? opts.mine ?? 0, mine: opts.mine ?? 0 }], []];
+      if (sql.startsWith("INSERT") && opts.duplicate) throw Object.assign(new Error("Duplicate entry"), { code: "ER_DUP_ENTRY", errno: 1062 });
+      return [{ affectedRows: 1 }, []];
+    },
+  } as unknown as Pool;
+  return { calls, params, db };
+}
+const INSERTED = "INSERT INTO nordvik_a04.a04_basket_coupons";
+
+test("coupon-stacking: applyCoupon looks the code up, checks the room, then inserts under the mode's key", async () => {
+  const { calls, params, db } = couponDb(WELCOME, { mine: 3, all: 3 });
+  const r = await applyCoupon(db, "coupon-stacking/naive", "anna.berg", "welcome-300", naiveKey);
+  assert.deepEqual(r, { kind: "applied", coupon: WELCOME });
+  assert.deepEqual(calls, ["SELECT id, code,", "SELECT COUNT(*) AS", INSERTED]);
+  assert.deepEqual(params[0], ["welcome-300"]);
+  assert.deepEqual(params[2], ["coupon-stacking/naive", "anna.berg", 1, "welcome-300"]);
+});
+
+test("coupon-stacking: an unknown code, and a typed code over 32 characters (never looked up, P19), are unknown", async () => {
+  const none = couponDb(undefined);
+  assert.deepEqual(await applyCoupon(none.db, "coupon-stacking/fixed", "anna.berg", "SUMMER-500", fixedKey), { kind: "unknown" });
+  assert.deepEqual(none.calls, ["SELECT id, code,"]);
+  const long = couponDb(WELCOME);
+  assert.deepEqual(await applyCoupon(long.db, "coupon-stacking/naive", "anna.berg", "W".repeat(33), naiveKey), { kind: "unknown" });
+  assert.deepEqual(long.calls, []);
+  const fits = couponDb(WELCOME);
+  assert.equal((await applyCoupon(fits.db, "coupon-stacking/naive", "anna.berg", "W".repeat(32), naiveKey)).kind, "applied");
+  // 32 characters of three bytes each are longer than the key's 64 bytes: refused, nothing inserted.
+  const wide = couponDb(WELCOME);
+  assert.deepEqual(await applyCoupon(wide.db, "coupon-stacking/naive", "anna.berg", "€".repeat(32), naiveKey), { kind: "unknown" });
+  assert.ok(!wide.calls.includes(INSERTED));
+});
+
+test("coupon-stacking: the eleventh coupon is too many; a full scope is refused; a duplicate key is a duplicate", async () => {
+  const ten = couponDb(WELCOME, { mine: 10, all: 10 });
+  assert.deepEqual(await applyCoupon(ten.db, "coupon-stacking/vulnerable", "anna.berg", "WELCOME-300", vulnerableKey), { kind: "too-many" });
+  assert.ok(!ten.calls.includes(INSERTED));
+  const full = couponDb(WELCOME, { mine: 0, all: MAX_ROWS_PER_SCOPE });
+  assert.deepEqual(await applyCoupon(full.db, "coupon-stacking/vulnerable", "anna.berg", "WELCOME-300", vulnerableKey), { kind: "scope-full" });
+  assert.ok(!full.calls.includes(INSERTED));
+  const dup = couponDb(WELCOME, { mine: 1, duplicate: true });
+  assert.deepEqual(await applyCoupon(dup.db, "coupon-stacking/fixed", "anna.berg", "welcome-300", fixedKey), { kind: "duplicate" });
+  assert.equal(UNKNOWN_CODE, "We don't know that code.");
+  assert.equal(TOO_MANY_COUPONS, "A basket takes at most 10 coupons.");
+  assert.match(COUPONS_FULL, /can't take more coupons/);
+});
+
+test("coupon-stacking: the total takes each applied coupon off and never goes below 0", () => {
+  assert.equal(totalAfter(1290, []), 1290);
+  assert.equal(totalAfter(1290, [WELCOME, WELCOME, WELCOME, WELCOME]), 90);
+  assert.equal(totalAfter(1290, Array<Coupon>(5).fill(WELCOME)), 0);
+});
+
+test("coupon-stacking: the basket page lists the blanket and each applied coupon, the coupon form and Place order; values escaped", () => {
+  const nav = { base: "/v/coupon-stacking/vulnerable", user: "anna.berg" };
+  const page = couponBasketPage(nav, BLANKET, [WELCOME, WELCOME, WELCOME, WELCOME]);
+  assert.match(page, /<h1>Your basket<\/h1>/);
+  assert.match(page, /Wool blanket, fjord blue/);
+  assert.equal(page.match(/Coupon WELCOME-300<\/td><td class="num">−300 SEK<\/td>/g)?.length, 4);
+  assert.match(page, /Total <strong>90 SEK<\/strong>/);
+  assert.match(page, /<form method="post" action="basket\/coupon"[^>]*autocomplete="off"/);
+  assert.match(page, /<input name="coupon" type="text" autocomplete="off"[^>]*data-1p-ignore/);
+  assert.match(page, /<button type="submit" name="apply">Apply<\/button>/);
+  assert.match(page, /<form method="post" action="basket"[^>]*>[\s\S]*<button type="submit">Place order<\/button>/);
+  assert.doesNotMatch(page, /role="alert"/);
+  const refused = couponBasketPage(nav, BLANKET, [], { message: "<b>x</b> is already applied." });
+  assert.match(refused, /<p class="alert" role="alert">&lt;b&gt;x&lt;\/b&gt; is already applied\.<\/p>/);
+  assert.match(refused, /Total <strong>1\s290 SEK<\/strong>/);
 });

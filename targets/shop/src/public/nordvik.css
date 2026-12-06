@@ -50,6 +50,10 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .qty-input { width: 4.5rem; min-height: 2.25rem; text-align: right; }
 .basket-foot { margin: .6rem 0 0; }
 .basket-foot .order-total { margin: 0; }
+.coupon-foot { flex-wrap: wrap; }
+.coupon-line td { padding-block: .05rem; color: var(--muted); }
+.coupon-form, .coupon-order { display: flex; align-items: center; gap: .5rem; margin: 0; }
+.coupon-form input { width: 11rem; }
 /* The password shows dots without being type=password, so no browser or manager offers to save it. */
 /* A password is a text field drawn as dots by a font, not by -webkit-text-security: Safari treats a field with that style as a password field and offers its password AutoFill. */
 @font-face { font-family: "Nordvik Dots"; src: url(nordvik-dots.woff) format("woff"); font-display: block; }

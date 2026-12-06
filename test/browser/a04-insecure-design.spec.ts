@@ -23,7 +23,25 @@ const CTP_CHARGED_1 = { selector: "tbody", text: /Wool blanket, fjord blue × 1[
 const NQ_SIGNED_IN = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: { selector: "main", text: /Your basket[\s\S]*Wool blanket, fjord blue[\s\S]*Enamel coffee pot[\s\S]*Place order/ } }; // secret-scan:allow
 const NQ_REFUND = { selector: "main", text: /Enamel coffee pot\s*−4\s*379 SEK\s*−1\s516 SEK[\s\S]*Total −226 SEK[\s\S]*We refund 226 SEK to your card\./ };
 
+// coupon-stacking: Anna signs in, lands on her basket (the wool blanket, 1 290 SEK), and applies WELCOME-300 four
+// times: four coupon lines and Total 90 SEK.
+const CS_SIGNED_IN = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: { selector: "main", text: /Your basket[\s\S]*Wool blanket, fjord blue[\s\S]*Total 1\s290 SEK/ } }; // secret-scan:allow
+const csApplied = (n: number) => ({
+  fill: { coupon: "WELCOME-300" },
+  submit: "button[name=apply]",
+  shows: { selector: "main", text: new RegExp(`${"Coupon WELCOME-300[\\s\\S]*".repeat(n)}Total ${String(1290 - 300 * n).replace(/(\d)(\d{3})$/, "$1\\s$2")} SEK`) },
+});
+const CS_LANDING = { selector: "main", text: /(Coupon WELCOME-300\s*−300 SEK[\s\S]*){4}Total 90 SEK/ };
+
 const CASES: Array<TerminalCase & { before?: () => Promise<void> }> = [
+  {
+    variant: "coupon-stacking",
+    target: "shop",
+    mode: "vulnerable",
+    before: resetA04Shop,
+    steps: [CS_SIGNED_IN, csApplied(1), csApplied(2), csApplied(3), csApplied(4)],
+    landing: CS_LANDING,
+  },
   {
     variant: "negative-quantity",
     target: "shop",

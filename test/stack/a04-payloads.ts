@@ -50,3 +50,29 @@ export const NEGATIVE_QUANTITY_CHARGES: Readonly<Record<Mode, { plain: number | 
 /** Quantities the plumbing can't read: ENTER_WHOLE in every mode, no order placed. */
 export const NEGATIVE_QUANTITY_NOT_WHOLE = ["abc", "1.5", "-1000"] as const;
 export const ENTER_WHOLE = "Enter a whole number.";
+
+/**
+ * coupon-stacking: the codes typed into the basket's coupon field, in order, and the basket's total after them (whole
+ * SEK; the blanket is 1 290). `plain` is the Vulnerable attack (the same code four times); `spellings` is Naive's
+ * bypass (the code, then three other spellings the case-insensitive lookup finds); `honest` is one application.
+ */
+export const COUPON_STACKING = {
+  plain: ["WELCOME-300", "WELCOME-300", "WELCOME-300", "WELCOME-300"],
+  spellings: ["WELCOME-300", "welcome-300", "Welcome-300", "wELCOME-300"],
+  honest: ["WELCOME-300"],
+} as const;
+
+/** Each mode's basket total after each list: every code after the first that the mode refuses leaves 990. */
+export const COUPON_STACKING_TOTALS: Readonly<Record<Mode, { plain: number; spellings: number; honest: number }>> = {
+  vulnerable: { plain: 90, spellings: 90, honest: 990 },
+  naive: { plain: 990, spellings: 90, honest: 990 },
+  fixed: { plain: 990, spellings: 990, honest: 990 },
+};
+
+/** The refusal for an application the mode's key already has (Naive names the typed code), with 409. */
+export const COUPON_ALREADY_APPLIED: Readonly<Record<"naive" | "fixed", (typed: string) => string>> = {
+  naive: (typed) => `${typed} is already applied.`,
+  fixed: () => "This coupon is already applied.",
+};
+export const UNKNOWN_CODE = "We don't know that code.";
+export const TOO_MANY_COUPONS = "A basket takes at most 10 coupons.";

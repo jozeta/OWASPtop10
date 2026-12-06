@@ -7,7 +7,7 @@ import { OPTIONAL_SERVICES, loadConfig } from "../../presenter/src/config.ts";
 import { OPTIONAL_PROBE_TIMEOUT_MS, checkServices, presenterProbes } from "../../presenter/src/health.ts";
 import { ContentError, parseVariant } from "../../presenter/src/content/parse.ts";
 import type { CatalogEntry } from "../../presenter/src/content/load.ts";
-import { createResetClient } from "../../presenter/src/reset.ts";
+import { OPTIONAL_HEALTH_TIMEOUT_MS, createResetClient } from "../../presenter/src/reset.ts";
 import { startCommand } from "../../presenter/src/views/variant.ts";
 import { FIXTURE_CONTENT, ROOT_PACKAGE_JSON, listen, makeDeps } from "../helpers/presenter.ts";
 import type { Running } from "../helpers/presenter.ts";
@@ -256,6 +256,29 @@ test("Reset everything restarts every running resetsWith service and the victim;
   assert.match(result.note ?? "", /internal npm registry couldn't be restarted: not resettable: registry/);
   assert.match(result.note ?? "", /preferences service wasn't running/);
   assert.ok(!f.calls.flat().includes("converter"), "the converter has no resetsWith: never restarted");
+});
+
+test("build-health.php gives up on its own probe before /api/status gives up on it, so no intranet worker waits on an abandoned probe", () => {
+  const php = readFileSync(new URL("../../targets/intranet/www/build-health.php", import.meta.url), "utf8");
+  const timeout = Number(/'timeout' => ([\d.]+)/.exec(php)?.[1]);
+  assert.ok(timeout > 0 && timeout * 1000 < OPTIONAL_PROBE_TIMEOUT_MS, `timeout ${timeout} s`);
+});
+
+test("an optional service gets a shorter health wait after its restart (30 s by default) than the core services", async () => {
+  assert.equal(OPTIONAL_HEALTH_TIMEOUT_MS, 30_000);
+  // The vendor stand-in answers before its restart and never after it; the core services always answer.
+  let restarted = false;
+  const f = fakeStack({ up: (url) => url !== urlOf("vendors") || !restarted });
+  const impl = (async (input: string | URL, init?: RequestInit) => {
+    if (String(input).startsWith(config.resetterUrl) && String(init?.body).includes('"vendors"')) restarted = true;
+    return f.impl(input, init);
+  }) as unknown as typeof fetch;
+  const reset = createResetClient(config.resetterUrl, config.services, [], impl, { pollMs: 1, healthTimeoutMs: 5_000, optionalHealthTimeoutMs: 50, optional: config.optional });
+  const t0 = performance.now();
+  const result = await reset({ kind: "service", name: "shop" });
+  assert.ok(performance.now() - t0 < 2_000, "gave up on the optional bound, not the core one");
+  assert.deepEqual(result.restarted, ["mysql", "mongo", "shop", "vendors"]);
+  assert.match(result.note ?? "", /vendor stand-in not healthy 0\.05 s after the reset/);
 });
 
 test("a lesson that needs several services names every one that is down in one hint and one command", async () => {

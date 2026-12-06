@@ -15,7 +15,7 @@ if (!is_string($service) || !array_key_exists($service, BUILD_HEALTH)) {
     echo "unknown service";
     exit;
 }
-$context = stream_context_create(['http' => ['timeout' => 1, 'ignore_errors' => true, 'follow_location' => 0]]);
+$context = stream_context_create(['http' => ['timeout' => 0.25, 'ignore_errors' => true, 'follow_location' => 0]]);
 $body = @file_get_contents(BUILD_HEALTH[$service], false, $context, 0, 4096);
 $status = isset($http_response_header[0]) ? (int) (explode(' ', $http_response_header[0])[1] ?? 0) : 0;
 if ($body === false || $status !== 200) {

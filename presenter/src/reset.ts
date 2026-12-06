@@ -26,6 +26,15 @@ export function resetBudgetMs(services: number): number {
   return Math.min(services * RESET_BUDGET_PER_SERVICE_MS, MAX_RESET_BUDGET_MS);
 }
 
+/**
+ * How long an optional service (A08's) may take to answer its health check after a best-effort restart: shorter
+ * than the targets' 90 s, so Reset everything with every optional service running stays bounded (5 × 30 s).
+ */
+export const OPTIONAL_HEALTH_TIMEOUT_MS = 30_000;
+
+/** A wait as a note says it: "90", "0.05". */
+const seconds = (ms: number): string => String(Math.round(ms / 10) / 100);
+
 const UNDICI_TIMEOUTS = new Set(["UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"]);
 
 /** undici rejects fetch with a TypeError whose cause carries the code. */
@@ -55,6 +64,8 @@ export class ResetError extends Error {
 export interface ResetClientOptions {
   /** How long a restarted system may take to answer its health check (default 90 s). */
   healthTimeoutMs?: number;
+  /** How long a restarted optional service may take to answer its health check (default OPTIONAL_HEALTH_TIMEOUT_MS). */
+  optionalHealthTimeoutMs?: number;
   pollMs?: number;
   /** How long the resetter itself may take (default RESET_BUDGET_PER_SERVICE_MS per restarted service). */
   requestTimeoutMs?: number;
@@ -79,6 +90,8 @@ interface BestEffort {
   what: string;
   /** Absent: restarted without a probe, and not waited for. */
   probe?: Probe;
+  /** Its own health wait after the restart (absent: the targets' healthTimeoutMs). */
+  timeoutMs?: number;
 }
 
 function targetsOf(scope: ResetScope, services: ServiceInfo[], catalog: CatalogEntry[]): ServiceInfo[] {
@@ -118,14 +131,14 @@ export function createResetClient(
   const endpoint = new URL("/reset", resetterUrl).href;
   let running = false;
 
-  async function waitHealthy(targets: (Probe & { label?: string })[]): Promise<void> {
-    const deadline = Date.now() + healthTimeoutMs;
+  async function waitHealthy(targets: (Probe & { label?: string })[], timeoutMs = healthTimeoutMs): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
     for (;;) {
       const status = await checkServices(targets, fetchImpl);
       const down = targets.filter((t) => status[t.name] !== true);
       if (down.length === 0) return;
       if (Date.now() >= deadline) {
-        throw new ResetError(502, `${down.map((t) => t.label ?? t.name).join(", ")} not healthy ${Math.round(healthTimeoutMs / 1000)} s after the reset`);
+        throw new ResetError(502, `${down.map((t) => t.label ?? t.name).join(", ")} not healthy ${seconds(timeoutMs)} s after the reset`);
       }
       await new Promise((r) => setTimeout(r, pollMs));
     }
@@ -180,7 +193,7 @@ export function createResetClient(
     const notes: string[] = [];
     if (list.length === 0) return { restarted, notes };
     const before = await checkServices(list.flatMap((b) => (b.probe ? [b.probe] : [])), fetchImpl);
-    for (const { name, what, probe } of list) {
+    for (const { name, what, probe, timeoutMs = healthTimeoutMs } of list) {
       if (probe && before[probe.name] !== true) {
         notes.push(`${what} wasn't running, so it was not restarted`);
         continue;
@@ -193,9 +206,9 @@ export function createResetClient(
         continue;
       }
       try {
-        if (probe) await waitHealthy([probe]);
+        if (probe) await waitHealthy([probe], timeoutMs);
       } catch {
-        notes.push(`${what} not healthy ${Math.round(healthTimeoutMs / 1000)} s after the reset`);
+        notes.push(`${what} not healthy ${seconds(timeoutMs)} s after the reset`);
       }
     }
     return { restarted, notes };
@@ -206,7 +219,7 @@ export function createResetClient(
     const names = new Set(targets.map((t) => t.name));
     return (opts.optional ?? [])
       .filter((o) => (o.resetsWith ?? []).some((t) => scope.kind === "all" || names.has(t)))
-      .map((o) => ({ name: o.name, what: `the ${o.label}`, probe: { name: o.name, healthUrl: o.healthUrl } }));
+      .map((o) => ({ name: o.name, what: `the ${o.label}`, probe: { name: o.name, healthUrl: o.healthUrl }, timeoutMs: opts.optionalHealthTimeoutMs ?? OPTIONAL_HEALTH_TIMEOUT_MS }));
   }
 
   /** "Reset everything"'s extras (the victim bot), each with its probe from `alsoHealth`; one without a probe is restarted unprobed. */

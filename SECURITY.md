@@ -230,7 +230,10 @@ checks both a listener on the test machine and one in the Docker host's network 
 - **Attacker pages that set cookies and fetch sessions (A07).** The collector's fixation pages set a
   session cookie for a target path in the victim's browser (ports don't isolate cookies) and a page can
   fetch a session id from a target for the attacker. Both serve the lessons only: the pages are the
-  collector's own files, framed only by the presenter, and the victim bot opens only a page a lesson names.
+  collector's own files, framed only by the presenter, and the victim bot opens only a page a lesson names, or (A04
+  `erik-opens-reset-mail`) the link in Erik's newest reset mail, followed only when its parsed origin is the portal's or
+  the collector's `127.0.0.1` origin and its path is not under `/loot/` (the userinfo before an `@` is never taken for
+  the host); anything else ends the run with "the link leaves the lab", and requests elsewhere are aborted.
 - **The CORS attacker pages (A05 `cors-reflect-origin`).** Every attacker page gets the collector's `PAGE_CSP`
   (no `connect-src`). The two CORS pages, and only they, get `PAGE_CSP` plus `connect-src 'self' <portal origin>`
   (`page_csp` in `collector.py`): their script reads the portal's account API with Erik's cookie and beacons the
@@ -526,9 +529,10 @@ checks both a listener on the test machine and one in the Docker host's network 
   and a mode; the presenter takes only a fence *index* from its page, never a URL or an action. One
   run at a time (409 while busy), 20 s per run, each in a fresh browser context that is closed
   afterwards. Inside the container, loopback forwarders map `127.0.0.1:<SHOP_PORT>` to the shop and
-  `127.0.0.1:<PORTAL_PORT>` to the portal, `127.0.0.1:<INTRANET_PORT>` to the intranet and `127.0.0.1:<COLLECTOR_PORT>` to the
-  collector, so the bot uses the same URLs as the presenter's browser; nothing else is forwarded (not the mail: the bot
-  never reads a mailbox). One action makes a real mouse click (A05 `erik-plays-attacker-game`, clickjacking): it
+  `127.0.0.1:<PORTAL_PORT>` to the portal, `127.0.0.1:<INTRANET_PORT>` to the intranet, `127.0.0.1:<COLLECTOR_PORT>` to the
+  collector and `127.0.0.1:<MAIL_PORT>` to Fjordpost Mail (A04: Erik reads his own mailbox, whose sign-in takes only the
+  mail's public origin), so the bot uses the same URLs as the presenter's browser; nothing else is forwarded. The bot
+  was already on `nordvik`, where it could reach the mail service directly. One action makes a real mouse click (A05 `erik-plays-attacker-game`, clickjacking): it
   opens only Erik's prize pages on the collector for the run's mode (a literal pattern, never the build views), clicks
   the bait's centre once and logs the frame's final URL; a click cannot reach a page the run did not open.
 - **Presenter → attacker keys service.** Send to terminal only types validated text into the

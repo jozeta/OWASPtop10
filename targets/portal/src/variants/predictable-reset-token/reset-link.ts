@@ -4,6 +4,7 @@
 // stored address only), at most three live links per customer in 15 minutes, a link is live for 15 minutes and used up in the same statement that checks
 // it, a change through it ends the customer's other links, every answer to a dead or made-up token is the same page, and the link page sends no Referer.
 // How the token is made, and what the database keeps of it, are the mode's `t`, so the diff shows them.
+// A04's reset-host-poisoning reuses these pages with a strong token; its mode decides only where the link starts.
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { Request, Response, Router } from "express";
 import { MESSAGES, afterResponse, createPortal, endCredentials, field } from "../../account.ts";
@@ -23,6 +24,12 @@ export interface ResetTokens {
   /** The value to look a token from a link up by (the same mapping as `store`). */
   find: (token: string) => string;
 }
+
+/**
+ * Where the mailed link starts (scheme, host and anything the mode lets before the mode's path), for the request that
+ * asked. A07's lessons pass none: their links start with PORTAL_ORIGIN. A04's reset-host-poisoning passes its mode's.
+ */
+export type LinkOrigin = (req: Request) => string;
 
 /** A link lives this long. */
 const LINK_MINUTES = 15;
@@ -120,8 +127,8 @@ const donePage = (nav: PortalNav): string =>
 <p><a class="button" href="${nav.base}/login">Sign in</a></p>`,
   );
 
-/** One mode's portal with emailed reset links made by `t`. */
-export function resetLinkRouter(deps: PortalDeps, t: ResetTokens): Router {
+/** One mode's portal with emailed reset links made by `t`, starting with `linkOrigin` (default: the portal's own). */
+export function resetLinkRouter(deps: PortalDeps, t: ResetTokens, linkOrigin: LinkOrigin = () => PORTAL_ORIGIN): Router {
   const { db } = deps;
   const scope = `${deps.variant}/${deps.mode}`;
   const note = (detail: string) => deps.trace({ variant: deps.variant, mode: deps.mode, kind: "note", detail });
@@ -147,6 +154,7 @@ export function resetLinkRouter(deps: PortalDeps, t: ResetTokens): Router {
 
   router.post("/reset", async (req, res) => {
     const username = field(req, FIELD_USER).trim();
+    const origin = linkOrigin(req);
     try {
       const token = t.issue(username);
       const stored = t.store(token);
@@ -157,11 +165,11 @@ export function resetLinkRouter(deps: PortalDeps, t: ResetTokens): Router {
         // The mail goes after the answer (or once the client left), so a customer's answer takes no
         // longer than a stranger's.
         afterResponse(res, () => {
-          note(`reset link issued for ${added.username} (stored ${short(stored)})`);
+          note(`reset link issued for ${added.username} (stored ${short(stored)})${origin === PORTAL_ORIGIN ? "" : `, mailed as ${origin}${base}/reset/choose?token=…`}`);
           void sendMail(deps, {
             to: added.email,
             subject: "Reset your Nordvik password",
-            text: `Someone asked to reset the password of ${added.username}. To choose a new one, open ${PORTAL_ORIGIN}${base}/reset/choose?token=${token} within ${LINK_MINUTES} minutes. If it was not you, ignore this email.`,
+            text: `Someone asked to reset the password of ${added.username}. To choose a new one, open ${origin}${base}/reset/choose?token=${token} within ${LINK_MINUTES} minutes. If it was not you, ignore this email.`,
           });
         });
       }

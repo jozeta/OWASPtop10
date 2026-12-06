@@ -73,7 +73,7 @@ test("mail to an unknown recipient is dropped, and mailboxes are separate", () =
 });
 
 test("every form of the mail pages has autocomplete=\"off\" (CR6)", () => {
-  const pages = [loginPage(PRESENTER, ANNA), inboxPage(PRESENTER, ANNA, [], 8082)];
+  const pages = [loginPage(PRESENTER, ANNA), inboxPage(PRESENTER, ANNA, [])];
   for (const p of pages) {
     const forms = p.match(/<form\b[^>]*>/g) ?? [];
     assert.ok(forms.length > 0);
@@ -82,7 +82,7 @@ test("every form of the mail pages has autocomplete=\"off\" (CR6)", () => {
 });
 
 test("every mail page tells the presenter where it is: data-presenter-origin and /static/frame.js", () => {
-  for (const p of [loginPage(PRESENTER, ANNA), loginPage(PRESENTER, ANNA, "Wrong address or password."), inboxPage(PRESENTER, ANNA, [], 8082)]) {
+  for (const p of [loginPage(PRESENTER, ANNA), loginPage(PRESENTER, ANNA, "Wrong address or password."), inboxPage(PRESENTER, ANNA, [])]) {
     assert.match(p, /<html lang="en" data-presenter-origin="http:\/\/127\.0\.0\.1:8080">/);
     assert.match(p, /<script src="\/static\/frame\.js" defer><\/script>/);
   }

@@ -297,7 +297,7 @@ test("A02: a run that runs out of budget while its browser is still starting lea
   const r = await compose(
     "exec", "-T", "victim", "node", "--input-type=module", "-e",
     `const { runAction } = await import("/app/victim/src/actions.ts");
-const res = await runAction(undefined, { action: "erik-signs-in-on-wifi", variant: "cleartext-login", mode: "vulnerable" }, () => {}, { shop: 8081, portal: 8082, intranet: 8083, collector: 8091 }, 30);
+const res = await runAction(undefined, { action: "erik-signs-in-on-wifi", variant: "cleartext-login", mode: "vulnerable" }, () => {}, { shop: 8081, portal: 8082, intranet: 8083, collector: 8091, mail: 8092 }, 30);
 console.log("RESULT " + JSON.stringify(res));`,
   );
   assert.match(r.stdout, /"ok":false/, r.stdout + r.stderr);

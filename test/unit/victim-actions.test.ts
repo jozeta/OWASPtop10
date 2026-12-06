@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { IDENTITIES, LANDING, SIGN_IN_FIELDS, attackerPageUrl, landedOn, linkUrl, modeBase, offPortal, onPortalLogin, onSignInPage, parseRun, RunError, wifiBase } from "../../victim/src/actions.ts";
+import { IDENTITIES, LANDING, MAIL_IDENTITY, SIGN_IN_FIELDS, attackerPageUrl, landedOn, linkUrl, mailLoginUrl, modeBase, offPortal, onPortalLogin, onSignInPage, parseRun, resetMailLink, RunError, wifiBase } from "../../victim/src/actions.ts";
 import { launchWifiBrowser } from "../../victim/src/browser.ts";
 import { VICTIM_ACTIONS, VictimCommandError, parseVictimCommand } from "../../packages/trace/src/victim.ts";
 
@@ -323,7 +323,7 @@ test("runAction gives the run's context the run's own budget as its default time
       close: async () => {},
     }),
   } as never;
-  const result = await runAction(fakeBrowser, { action: "admin-reads-support", variant: "sqli-auth-bypass", mode: "fixed" }, () => {}, { shop: 1, portal: 2, intranet: 3, collector: 4 }, 4321);
+  const result = await runAction(fakeBrowser, { action: "admin-reads-support", variant: "sqli-auth-bypass", mode: "fixed" }, () => {}, { shop: 1, portal: 2, intranet: 3, collector: 4, mail: 5 }, 4321);
   assert.equal(result.ok, false);
   assert.deepEqual(timeouts, [4321]);
 });
@@ -337,6 +337,63 @@ test("D2: no victim bot action may open the out-of-band callbacks page (loot/oob
     assert.throws(() => attackerPageUrl(8091, "loot/oob", "vulnerable", action), RunError, action);
   }
   assert.throws(() => parseVictimCommand("erik-opens-attacker-page loot/oob"), VictimCommandError);
+});
+
+// A04 reset-host-poisoning (R11, P9, T1-S2): the bot clicks the link in Erik's newest reset mail, wherever the request
+// that made it said, but only when the link's origin (parsed, so a user name before "@" is not the host) is the portal's
+// or the collector's loopback origin, and never under /loot/. A string prefix check would pass the userinfo trick.
+const PORTS = { shop: 8081, portal: 8082, intranet: 8083, collector: 8091, mail: 8092 };
+
+test("A04: erik-opens-reset-mail takes no path, signs in to Erik's mailbox on the mail forwarder, and is the portal's", () => {
+  const spec = VICTIM_ACTIONS["erik-opens-reset-mail"];
+  assert.equal(spec.who, "erik.lund");
+  assert.equal(spec.target, "portal");
+  assert.equal(spec.path, null);
+  assert.equal(spec.label, "Erik opens Nordvik's reset mail and clicks its link");
+  assert.deepEqual(parseVictimCommand("erik-opens-reset-mail"), { action: "erik-opens-reset-mail" });
+  for (const text of ["erik-opens-reset-mail loot/oob", "erik-opens-reset-mail login", "erik-opens-reset-mail http://127.0.0.1:8091/oob/x"]) {
+    assert.throws(() => parseVictimCommand(text), VictimCommandError, text);
+  }
+  assert.deepEqual(parseRun({ action: "erik-opens-reset-mail", variant: "reset-host-poisoning", mode: "naive" }), { action: "erik-opens-reset-mail", variant: "reset-host-poisoning", mode: "naive" });
+  assert.throws(() => parseRun({ action: "erik-opens-reset-mail", path: "loot/oob", variant: "reset-host-poisoning", mode: "naive" }), RunError);
+  assert.deepEqual(MAIL_IDENTITY, { address: "erik.lund@nordvik.example", password: "kanelbulle-88" }); // secret-scan:allow
+  assert.equal(mailLoginUrl(8092), "http://127.0.0.1:8092/login?address=erik.lund%40nordvik.example");
+});
+
+test("D2 + A04: the reset mail's link is followed only to the portal's or the collector's origin, never under /loot/", () => {
+  for (const ok of [
+    "http://127.0.0.1:8082/v/reset-host-poisoning/fixed/reset/choose?token=ab",
+    "http://127.0.0.1:8091/oob/vulnerable/v/reset-host-poisoning/vulnerable/reset/choose?token=ab",
+    // The Naive bypass: the part before "@" is a user name; the origin is the collector's.
+    "http://127.0.0.1:8082@127.0.0.1:8091/oob/naive/v/reset-host-poisoning/naive/reset/choose?token=ab",
+  ]) {
+    assert.equal(resetMailLink(ok, PORTS), new URL(ok).href, ok);
+  }
+  for (const no of [
+    "http://127.0.0.1:8091/loot/oob/vulnerable",
+    "http://127.0.0.1:8091/loot/",
+    "http://127.0.0.1:8091/oob/../loot/oob/vulnerable",
+    "http://127.0.0.1:8091/oob/%2e%2e/loot/oob/naive",
+    "http://127.0.0.1:8082@127.0.0.1:8091/loot/oob/naive",
+    "http://127.0.0.1:8091/LOOT/oob/naive",
+    // A string prefix check would take these: the host is after the "@".
+    "http://127.0.0.1:8082@10.68.0.20:8000/oob/naive/x",
+    "http://127.0.0.1:8082@example.org/x",
+    "http://127.0.0.1:8091.example.org/x",
+    "http://127.0.0.1:80821/x",
+    "http://10.68.0.20:8000/oob/x",
+    "http://10.68.0.12:3000/v/reset-host-poisoning/vulnerable/reset/choose?token=ab",
+    "https://127.0.0.1:8091/oob/x",
+    "http://localhost:8091/oob/x",
+    "http://127.0.0.1:8081/v/x/vulnerable/login",
+    "http://127.0.0.1:8092/",
+    "javascript:alert(1)",
+    "file:///etc/passwd",
+    "not a url",
+    "",
+  ]) {
+    assert.throws(() => resetMailLink(no, PORTS), (err: unknown) => err instanceof RunError && err.message === "the link leaves the lab", no);
+  }
 });
 
 test("A05: erik-plays-attacker-game opens Erik's prize pages only, never the build views or another decoy", () => {

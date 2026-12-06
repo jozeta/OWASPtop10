@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { demoFence, inAttacker, resetA04Shop } from "../stack/helpers.ts";
+import { demoFence, inAttacker, resetA04Portal, resetA04Shop } from "../stack/helpers.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { TerminalCase } from "./victim-cases.ts";
 
 // The A04 case table: one row per lesson mode, added by each lesson task (Tasks 3–9). A row may run the lesson's
 // terminal fences first (the sign-in into the mode's jar and the edited checkout), plays its victim and victim-link steps
 // in the Victim frame, checks the landing text, and that no page needs scrolling at 1280×800 and 1920×950. `before`
-// puts the lesson's data back first (resetA04Shop).
+// puts the lesson's data back first (resetA04Shop, or resetA04Portal for the portal lesson).
 
 // client-trusted-price: the lesson's own fences sign Anna in from the attacker box and post the checkout with price=1;
 // then she signs in in the Victim pane, lands on her checkout, and her Orders page shows the blanket charged 1 SEK.
@@ -48,7 +48,38 @@ const PAR_LANDING = { selector: "main", text: /Refunded 1\s290 SEK to your card\
 const GCR = "A04/race-conditions/gift-card-race.md";
 const GCR_LANDING = { selector: "main", text: /Balance\s*51 SEK[\s\S]*Order #\d+\s*−449 SEK[\s\S]*Order #\d+\s*−449 SEK[\s\S]*Loaded\s*\+500 SEK/ };
 
+// reset-host-poisoning: the attacker's curl (the lesson's own fence) mails Erik a genuine reset message whose link starts
+// with the collector; Erik opens his mailbox in the Victim pane, the bot clicks the link, Callbacks · vulnerable shows
+// his token, reset-loot.py chooses taken-over-4, and the attacker signs in as Erik: "Welcome back, erik.lund".
+const RHP = "A04/reset-links/host-header-poisoning.md";
+const RHP_POISONED = { selector: "main", text: /Reset your Nordvik password[\s\S]*http:\/\/127\.0\.0\.1:8091\/oob\/vulnerable\/v\/reset-host-poisoning\/vulnerable\/reset\/choose\?token=[0-9a-f]{64}/ };
+const RHP_LANDING = { selector: "main", text: /Welcome back, erik\.lund/ };
+
 const CASES: Array<TerminalCase & { before?: () => Promise<void> }> = [
+  {
+    variant: "reset-host-poisoning",
+    target: "portal",
+    mode: "vulnerable",
+    before: resetA04Portal,
+    attacker: { run: [await demoFence(RHP, "attacker-terminal", /oob\/vulnerable' .*\/vulnerable\/reset$/)], prints: /^200$/m },
+    steps: [
+      { openLink: 0, shows: { selector: "main", text: /Sign in to your mailbox/ } },
+      { fill: { secret: "kanelbulle-88" }, submit: "button[type=submit]", shows: RHP_POISONED }, // secret-scan:allow
+      { runVictim: 0, shows: RHP_POISONED },
+      {
+        openAttacker: 0,
+        shows: { selector: "tbody", text: /\/oob\/vulnerable\/v\/reset-host-poisoning\/vulnerable\/reset\/choose\?token=[0-9a-f]{64}/ },
+        then: async () => {
+          const r = await inAttacker([await demoFence(RHP, "attacker-terminal", "reset-loot.py vulnerable")], 10_000);
+          expect(r.code, r.stderr).toBe(0);
+          expect(r.stdout.trim()).toMatch(/^token [0-9a-f]{8}… → Your password has been changed\.$/);
+        },
+      },
+      { openLink: 1, shows: { selector: "main", text: /Customer name/ } },
+      { fill: { customer: "erik.lund", secret: "taken-over-4" }, submit: "button[type=submit]", shows: RHP_LANDING }, // secret-scan:allow
+    ],
+    landing: RHP_LANDING,
+  },
   {
     variant: "gift-card-race",
     target: "shop",

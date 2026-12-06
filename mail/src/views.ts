@@ -27,12 +27,17 @@ const QUIET = new Safe('autocomplete="off" autocapitalize="none" spellcheck="fal
 /** `YYYY-MM-DD HH:MM:SS`, UTC. */
 export const stamp = (at: number): string => new Date(at).toISOString().slice(0, 19).replace("T", " ");
 
-/** The text, escaped, with the portal's own `http://127.0.0.1:<port>/…` URLs as links (nothing else is linked). */
-export function linkify(text: string, portalPort: number): Safe {
-  const url = new RegExp(`http://127\\.0\\.0\\.1:${portalPort}/[^\\s<>"']*`, "g");
+/**
+ * An http:// or https:// URL in a message, as a mail client links it: up to whitespace, a quote or a "<", at most 2000
+ * characters. No other scheme is linked (no javascript:, no data:), and the `html` tag escapes the href.
+ */
+const URL_IN_TEXT = /https?:\/\/[^\s<>"']{1,2000}/g;
+
+/** The text, escaped, with every http(s) URL in it as a link (A04 R12: a poisoned reset link looks like a link). */
+export function linkify(text: string): Safe {
   const parts: Safe[] = [];
   let last = 0;
-  for (const m of text.matchAll(url)) {
+  for (const m of text.matchAll(URL_IN_TEXT)) {
     parts.push(html`${text.slice(last, m.index)}<a href="${m[0]}">${m[0]}</a>`);
     last = m.index + m[0].length;
   }
@@ -83,7 +88,7 @@ ${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="
  * (subject, sender, time) that opens on a click. Every message's text is in the page, so a curl of the
  * inbox reads them all; the list fits the Victim pane with ten messages.
  */
-export const inboxPage = (presenterOrigin: string, address: string, messages: Message[], portalPort: number): string =>
+export const inboxPage = (presenterOrigin: string, address: string, messages: Message[]): string =>
   page(
     presenterOrigin,
     "Inbox",
@@ -94,7 +99,7 @@ ${
     ? html`<ol class="messages">${messages.map(
         (m, i) => html`<li><details${i === 0 ? new Safe(" open") : ""}>
 <summary><h2>${m.subject}</h2><span class="meta">${m.from} · <time datetime="${new Date(m.at).toISOString()}">${stamp(m.at)}</time></span></summary>
-<p class="text">${linkify(m.text, portalPort)}</p>
+<p class="text">${linkify(m.text)}</p>
 </details></li>`,
       )}</ol>`
     : html`<p class="muted">No messages yet.</p>`

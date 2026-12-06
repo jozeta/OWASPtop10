@@ -1,5 +1,6 @@
 // Loopback forwarders inside the victim's container: 127.0.0.1:<SHOP_PORT> → the shop,
-// 127.0.0.1:<PORTAL_PORT> → the portal and 127.0.0.1:<COLLECTOR_PORT> → the collector. So the bot's
+// 127.0.0.1:<PORTAL_PORT> → the portal, 127.0.0.1:<COLLECTOR_PORT> → the collector, and so on for the
+// intranet and Fjordpost Mail (server.ts lists them). So the bot's
 // Chromium uses the same URLs as the presenter's browser (the same Host, the same cookie domain, the
 // same payloads), and the gateway, which refuses nordvik sources on the collector's port, is never in
 // the way.

@@ -337,7 +337,6 @@ services:
     environment:
       MAIL_LISTEN: 10.68.0.15:8025
       MAIL_SENDERS: 10.68.0.12
-      PORTAL_PORT: ${PORTAL_PORT:-8082}
       PRESENTER_ORIGIN: http://127.0.0.1:${PRESENTER_PORT:-8080}
       MAIL_PUBLIC_ORIGIN: http://127.0.0.1:${MAIL_PORT:-8092}
     networks:
@@ -576,7 +575,8 @@ services:
   # seccomp=unconfined, a custom profile or SYS_ADMIN, each weakening this container, which is the
   # real boundary (SECURITY.md). So it is locked down like a target, on nordvik only, with no ports
   # and bounded memory and processes. Loopback forwarders inside it give its Chromium the same
-  # 127.0.0.1:<port> URLs as the presenter's browser: the shop, the portal and the collector.
+  # 127.0.0.1:<port> URLs as the presenter's browser: the shop, the portal, the intranet, the collector and
+  # Fjordpost Mail (A04: Erik opens his reset mail at the mail's own public origin, as he would).
   victim:
     build:
       context: .
@@ -597,6 +597,7 @@ services:
       PORTAL_PORT: ${PORTAL_PORT:-8082}
       INTRANET_PORT: ${INTRANET_PORT:-8083}
       COLLECTOR_PORT: ${COLLECTOR_PORT:-8091}
+      MAIL_PORT: ${MAIL_PORT:-8092}
       TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace
     networks:
       nordvik:

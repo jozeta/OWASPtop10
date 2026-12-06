@@ -42,6 +42,42 @@ export interface Ports {
   portal: number;
   intranet: number;
   collector: number;
+  /** Fjordpost Mail's public port (MAIL_PORT): its sign-in takes only its own origin. */
+  mail: number;
+}
+
+/** Erik's Fjordpost mailbox (mail/src/mailboxes.ts): a fake demo password, the one the lessons show. */
+export const MAIL_IDENTITY = { address: "erik.lund@nordvik.example", password: "kanelbulle-88" } as const; // secret-scan:allow
+
+/** Erik's mailbox sign-in on the bot's mail forwarder, as a victim-mail fence opens it in the Victim pane. */
+export const mailLoginUrl = (mailPort: number): string => `http://127.0.0.1:${mailPort}/login?address=${encodeURIComponent(MAIL_IDENTITY.address)}`;
+
+/** The subject of the portal's reset mail (predictable-reset-token/reset-link.ts). */
+const RESET_SUBJECT = "Reset your Nordvik password";
+
+/**
+ * Whether the bot may follow `href` from a reset mail: parsed (so a user name before "@" is never taken for the host),
+ * its origin exactly the portal's or the collector's loopback origin, and its path not under /loot/ (D2: no bot
+ * action opens the attacker's loot pages). A string prefix check would pass `http://127.0.0.1:8082@elsewhere/`.
+ */
+function labLink(href: string, ports: Ports): URL | null {
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return null;
+  }
+  const origins = [`http://127.0.0.1:${ports.portal}`, `http://127.0.0.1:${ports.collector}`];
+  const path = url.pathname.toLowerCase();
+  if (!origins.includes(url.origin) || path === "/loot" || path.startsWith("/loot/")) return null;
+  return url;
+}
+
+/** The reset mail's link as the bot will open it, or a RunError "the link leaves the lab" (A04 R11, P9). */
+export function resetMailLink(href: string, ports: Ports): string {
+  const url = labLink(href, ports);
+  if (url === null) throw new RunError("the link leaves the lab");
+  return url.href;
 }
 
 export class RunError extends Error {
@@ -229,6 +265,8 @@ async function openLogin(page: Page, url: string, who: string, target: VictimTar
 }
 
 const STEP_MS = 3000;
+/** How long the reset mail's link gets to load after the click. */
+const LINK_LOAD_MS = 5000;
 /** The prize game: the longest wait for its frame to load, and the wait after the click (a form post in the frame). */
 const GAME_FRAME_MS = 5000;
 const GAME_AFTER_CLICK_MS = 1000;
@@ -371,6 +409,42 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
     const link = await newShareLink(page, before);
     if (!SHARE_TOKEN.test(link)) throw new RunError("the share link carries no token");
     log.push(`share link: ${oneLine(link)}`);
+    return;
+  }
+  if (run.action === "erik-opens-reset-mail") {
+    // A04 reset-host-poisoning: Erik signs in to his own mailbox at Fjordpost Mail, opens the newest reset mail for the
+    // lesson's mode, and clicks its link: a real click on the link the portal mailed, wherever the request that made it
+    // said. Checked before the click and again where it lands: the portal's or the collector's origin, never /loot/.
+    const opened = await page.goto(mailLoginUrl(ports.mail));
+    if (!opened?.ok()) throw new RunError(`Erik's mailbox did not open — Fjordpost Mail answered ${opened?.status() ?? "nothing"}`);
+    const signedIn = page.waitForEvent("load");
+    signedIn.catch(() => {}); // awaited below
+    await page.fill("[name=address]", MAIL_IDENTITY.address);
+    await page.fill("[name=secret]", MAIL_IDENTITY.password);
+    await page.press("[name=secret]", "Enter");
+    await signedIn;
+    if ((await page.locator("form.who").count()) === 0) throw new RunError("Erik's mailbox sign-in failed — reset the portal");
+    log.push("signed in to Fjordpost Mail");
+    const where = `/v/${run.variant}/${run.mode}/reset/choose`;
+    // The inbox lists the newest first; the newest reset mail that names this mode's reset page.
+    const mail = page.locator("ol.messages > li").filter({ has: page.locator("h2", { hasText: RESET_SUBJECT }) }).filter({ hasText: where }).first();
+    if ((await mail.count()) === 0) throw new RunError("no reset mail for this mode");
+    if (!(await mail.locator("details").evaluate((d) => (d as HTMLDetailsElement).open))) await mail.locator("summary").click();
+    const link = mail.locator("p.text a").filter({ hasText: where }).first();
+    if ((await link.count()) === 0) throw new RunError("no reset mail for this mode");
+    resetMailLink((await link.getAttribute("href")) ?? "", ports);
+    log.push(`opened "${RESET_SUBJECT}"`);
+    // Nothing outside the lab's two origins loads while the link opens (a redirect elsewhere is refused, not followed).
+    await page.route((url) => labLink(url.href, ports) === null, (route) => route.abort("blockedbyclient"));
+    const followed = page.waitForEvent("load");
+    followed.catch(() => {}); // awaited below
+    await link.click();
+    // A refused navigation never loads: then the mail page is still there, and the check below says so.
+    await Promise.race([followed, page.waitForTimeout(LINK_LOAD_MS)]);
+    const landed = page.url();
+    if (labLink(landed, ports) === null) throw new RunError("the link leaves the lab");
+    log.push(`clicked the link → ${oneLine(landed)}`);
+    await page.waitForTimeout(SETTLE_MS);
     return;
   }
   if (run.action === "erik-opens-help-link") {

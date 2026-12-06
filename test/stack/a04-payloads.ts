@@ -136,3 +136,26 @@ export const GIFT_CARD_RACE_OUTCOMES: Readonly<Record<Mode, Record<"parallel" | 
   naive: { parallel: { codes: "303,409", balance: 51, orders: 1 }, twoSessions: { codes: "303,303", balance: 51, orders: 2 } },
   fixed: { parallel: { codes: "303,402", balance: 51, orders: 1 }, twoSessions: { codes: "303,402", balance: 51, orders: 1 } },
 };
+
+/**
+ * reset-host-poisoning: the `X-Forwarded-Host` values the lesson's curls send with `customer=erik.lund` to the portal's
+ * nordvik address (`http://10.68.0.12:3000/v/reset-host-poisoning/<mode>/reset`), for the collector at `collector`
+ * (its host:port as the browser and the bot reach it). `plain` is Vulnerable's attack (refused by Naive), `userinfo`
+ * Naive's bypass. RESET_HOST_LINKS says where each one's mailed link starts, per mode; Fixed's is always the portal's.
+ * The portal mails at most three live links per customer and mode: reset between the payloads and the honest use (P12).
+ */
+export const RESET_HOST_POISONING = {
+  customer: "erik.lund",
+  mailbox: "erik.lund@nordvik.example",
+  newPassword: "taken-over-4", // secret-scan:allow (a demo value the lesson chooses)
+  plain: (mode: Mode, collector: string) => `${collector}/oob/${mode}`,
+  userinfo: (mode: Mode, collector: string) => `127.0.0.1:8082@${collector}/oob/${mode}`,
+} as const;
+/** The genuine start of a reset link in each mode: the portal's published origin. */
+export const PORTAL_LINK_ORIGIN = "http://127.0.0.1:8082";
+/** Where each payload's mailed link starts, per mode ("portal" = PORTAL_LINK_ORIGIN, "header" = http:// + the header). */
+export const RESET_HOST_LINKS: Readonly<Record<Mode, Record<"plain" | "userinfo", "portal" | "header">>> = {
+  vulnerable: { plain: "header", userinfo: "header" },
+  naive: { plain: "portal", userinfo: "header" },
+  fixed: { plain: "portal", userinfo: "portal" },
+};

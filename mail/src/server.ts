@@ -24,8 +24,6 @@ const host = listen[1]!;
 const listenPort = Number(listen[2]);
 const senders = new Set((process.env["MAIL_SENDERS"] ?? "").split(",").map((s) => s.trim()).filter(Boolean));
 if (!senders.size || [...senders].some((s) => !IPV4.test(s))) fail("MAIL_SENDERS must be a comma-separated list of IPv4 addresses");
-const portalPort = Number(process.env["PORTAL_PORT"] || 8082);
-if (!Number.isInteger(portalPort) || portalPort < 1 || portalPort > 65535) fail("PORTAL_PORT must be a port number");
 /** `http://127.0.0.1:<port>`: the only shape a lab origin has (every gateway port is on loopback). */
 function loopbackOrigin(name: string): string {
   const value = process.env[name] ?? "";
@@ -156,7 +154,7 @@ app.post("/logout", sameOrigin, (req, res) => {
 app.get("/", (req, res) => {
   const address = sessionOf(req);
   if (!address) return void res.redirect(303, "login");
-  res.type("html").send(inboxPage(presenterOrigin, address, store.inbox(address, SHOWN), portalPort));
+  res.type("html").send(inboxPage(presenterOrigin, address, store.inbox(address, SHOWN)));
 });
 
 app.use((_req: Request, res: Response) => {

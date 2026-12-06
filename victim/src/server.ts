@@ -29,16 +29,18 @@ const host = listen[1]!;
 const listenPort = Number(listen[2]);
 const presenter = process.env["PRESENTER_SOURCE"] ?? "";
 if (!IPV4.test(presenter)) fail("PRESENTER_SOURCE must be the presenter's IPv4 address");
-const ports = { shop: port("SHOP_PORT", 8081), portal: port("PORTAL_PORT", 8082), intranet: port("INTRANET_PORT", 8083), collector: port("COLLECTOR_PORT", 8091) };
+const ports = { shop: port("SHOP_PORT", 8081), portal: port("PORTAL_PORT", 8082), intranet: port("INTRANET_PORT", 8083), collector: port("COLLECTOR_PORT", 8091), mail: port("MAIL_PORT", 8092) };
 const trace = createTracer({ service: "victim", endpoint: process.env["TRACE_ENDPOINT"] || undefined });
 
 // The same 127.0.0.1:<port> URLs as the presenter's browser, straight to the shop, the portal, the
-// intranet and the collector (their fixed nordvik addresses only).
+// intranet, the collector and Fjordpost Mail (their fixed nordvik addresses only). The mail's sign-in
+// checks Origin against its public origin, 127.0.0.1:<MAIL_PORT>, so the bot uses that one too.
 await startForwarders([
   { listen: ports.shop, to: { host: "10.68.0.11", port: 3000 } },
   { listen: ports.portal, to: { host: "10.68.0.12", port: 3000 } },
   { listen: ports.intranet, to: { host: "10.68.0.13", port: 8080 } },
   { listen: ports.collector, to: { host: "10.68.0.20", port: 8000 } },
+  { listen: ports.mail, to: { host: "10.68.0.15", port: 8025 } },
 ]);
 const browser = keepBrowser();
 try {

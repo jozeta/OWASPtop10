@@ -23,6 +23,9 @@ export const VICTIM_ACTIONS = {
   // A literal pattern on purpose: pagesMatching("csrf/prize") would also take the -reveal build views, which
   // show the room the frame and are never the page Erik plays.
   "erik-plays-attacker-game": { who: "erik.lund", target: "portal", label: "Erik, signed in to the portal, plays the attacker's prize game", path: /^csrf\/prize(-overview)?$/ },
+  // A04 reset-host-poisoning: Erik signs in to his Fjordpost mailbox and clicks the link in the newest reset mail for the
+  // lesson's mode, wherever it points; the bot follows it only to the portal's or the collector's origin, never /loot/.
+  "erik-opens-reset-mail": { who: "erik.lund", target: "portal", label: "Erik opens Nordvik's reset mail and clicks its link", path: null },
 } as const;
 
 export type VictimTarget = (typeof VICTIM_ACTIONS)[keyof typeof VICTIM_ACTIONS]["target"];

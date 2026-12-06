@@ -74,6 +74,9 @@ import { vulnerable as corsVulnerable } from "./cors-reflect-origin/vulnerable.t
 import { fixed as clickjackingFixed } from "./clickjacking/fixed.ts";
 import { naive as clickjackingNaive } from "./clickjacking/naive.ts";
 import { vulnerable as clickjackingVulnerable } from "./clickjacking/vulnerable.ts";
+import { fixed as resetHostFixed } from "./reset-host-poisoning/fixed.ts";
+import { naive as resetHostNaive } from "./reset-host-poisoning/naive.ts";
+import { vulnerable as resetHostVulnerable } from "./reset-host-poisoning/vulnerable.ts";
 
 export interface PortalDeps {
   /** The portal's own role: reads its tables, changes password hashes, keeps reset codes. */
@@ -88,7 +91,8 @@ export type ModeFactory = (deps: PortalDeps) => Router;
  * The portal's lesson variants (the A01 lessons, then A07's, then A05's, then A10's: ssrf/, then A02's, then A06's:
  * lodash-pollution runs each mode in a child process of its own and mounts a proxy to it; imagemagick-file-read's
  * thumbnails come from the converter; then A08's: insecure-deserialization's preferences are read by the prefs service,
- * and unsigned-update's devices are what the desktop agent reports).
+ * and unsigned-update's devices are what the desktop agent reports; then A04's reset-host-poisoning, A07's reset pages
+ * with a strong token and the mode's link origin).
  * sqli-time-blind and sqli-stacked-rce are paused (docs/backlog.md) and come back here with their lessons. The plain
  * portal is mounted at /app.
  */
@@ -121,4 +125,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   ...IMAGEMAGICK_VARIANTS,
   ...DESERIALIZATION_VARIANTS,
   ...UPDATE_VARIANTS,
+  "reset-host-poisoning": { vulnerable: resetHostVulnerable, naive: resetHostNaive, fixed: resetHostFixed },
 };

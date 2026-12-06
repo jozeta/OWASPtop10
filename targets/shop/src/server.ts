@@ -10,6 +10,7 @@ import { connectMongo } from "./mongo.ts";
 import { homePage } from "./views.ts";
 import { pepperDigest } from "./variants/md5-unsalted/fixed.ts";
 import { signWith } from "./variants/unsigned-cookie/fixed.ts";
+import { signPayment } from "./variants/unsigned-webhook/fixed.ts";
 import type { Product } from "./views.ts";
 import { PASSWORD_SCHEMES, VARIANTS } from "./variants/index.ts";
 
@@ -60,6 +61,25 @@ app.get("/__test/a08/profile-k1", (req, res) => {
     return;
   }
   res.type("text").send(signWith("k1", { customer: "anna.berg", role: "customer" }));
+});
+
+// Test hook: Fjordpay's signature for an A08 unsigned-webhook event, `POST /__test/a08/webhook-sign?t=<unix time>` with
+// the event as the raw body, answered to loopback only, so a test can deliver an event Fjordpay really signed (and one
+// signed 301 s ago). The secret never leaves the process.
+app.post("/__test/a08/webhook-sign", (req, res, next) => {
+  if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "")) {
+    res.status(404).type("text").send("Not found");
+    return;
+  }
+  express.raw({ type: () => true, limit: "8kb" })(req, res, (err?: unknown) => {
+    if (err) return next(err);
+    const t = Number(req.query["t"]);
+    if (!Number.isSafeInteger(t) || t < 0 || !Buffer.isBuffer(req.body)) {
+      res.status(400).type("text").send("t and a body");
+      return;
+    }
+    res.type("text").send(signPayment(t, req.body));
+  });
 });
 
 app.get("/", async (_req: Request, res: Response) => {

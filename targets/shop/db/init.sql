@@ -155,3 +155,28 @@ INSERT INTO nordvik_a06.a06_reviews (scope, product, author, body, seed, created
   ('jquery-xss/fixed',      'wool-blanket', 'lars.holm',   'Lovely colour, a little <i>itchy</i> at first.', TRUE, '2026-11-09 11:47:00'),
   ('jquery-xss/fixed',      'wool-blanket', 'sofia.nyman', '<b>Warm and soft.</b> Bought two.',              TRUE, '2026-11-21 20:14:00');
 GRANT SELECT, INSERT, DELETE ON nordvik_a06.* TO 'shop'@'%';
+
+-- A08 unsigned-webhook (R3): Anna's order 1042 (1 290 SEK, awaiting payment) once per mode (scope =
+-- 'unsigned-webhook/<mode>'), which Fjordpay's payment webhook marks paid, and the event ids Fixed has taken (each
+-- once; the shop forgets them after 10 minutes). Its own schema, like A02's and A06's. The tests' reset
+-- (resetA08Shop, A08_ORDER_SEED) writes the same rows back.
+CREATE DATABASE IF NOT EXISTS nordvik_a08;
+CREATE TABLE IF NOT EXISTS nordvik_a08.a08_orders (
+  scope VARCHAR(64) NOT NULL,
+  id INT NOT NULL,
+  customer VARCHAR(64) NOT NULL,
+  total INT NOT NULL,
+  status VARCHAR(16) NOT NULL,
+  PRIMARY KEY (scope, id)
+);
+INSERT INTO nordvik_a08.a08_orders (scope, id, customer, total, status) VALUES
+  ('unsigned-webhook/vulnerable', 1042, 'anna.berg', 1290, 'awaiting'),
+  ('unsigned-webhook/naive',      1042, 'anna.berg', 1290, 'awaiting'),
+  ('unsigned-webhook/fixed',      1042, 'anna.berg', 1290, 'awaiting');
+CREATE TABLE IF NOT EXISTS nordvik_a08.a08_events (
+  scope VARCHAR(64) NOT NULL,
+  id VARCHAR(64) NOT NULL,
+  seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (scope, id)
+);
+GRANT SELECT, INSERT, UPDATE, DELETE ON nordvik_a08.* TO 'shop'@'%';

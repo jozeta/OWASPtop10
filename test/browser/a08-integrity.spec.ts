@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { ORIGINS, demoFence, inAttacker, resetA08Shop } from "../stack/helpers.ts";
-import { UNSIGNED_COOKIE_AGAIN, UNSIGNED_COOKIE_OFFICE } from "../stack/a08-payloads.ts";
+import { UNSIGNED_COOKIE_AGAIN, UNSIGNED_COOKIE_OFFICE, UNSIGNED_WEBHOOK_PAID } from "../stack/a08-payloads.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { TerminalCase } from "./victim-cases.ts";
 
@@ -28,7 +28,29 @@ const ucLand = (mode: string, fence: number, refused: boolean) => ({
 const UC_WELCOME = { selector: "h1", text: /Welcome back, anna\.berg/ };
 const UC_ANNA = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: UC_WELCOME }; // secret-scan:allow
 
+// unsigned-webhook: the lesson's own curl pays order 1042 from the attacker box first (Vulnerable, or Naive's with the
+// spoofed X-Forwarded-For), then Anna signs in in the Victim pane and her Orders page shows it paid.
+const UW = "A08/webhooks/unsigned-payment-webhook.md";
+const uwCurl = async (mode: string, spoof: boolean) => ({
+  run: [await demoFence(UW, "attacker-terminal", new RegExp(`${spoof ? "X-Forwarded-For" : "Content-Type: application/json' -d"}.*/v/unsigned-webhook/${mode}/webhooks/payment$`))],
+  prints: /^\{"received":true\}$/,
+});
+const UW_SIGNED_IN = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: { selector: "h1", text: /Welcome back, anna\.berg/ } }; // secret-scan:allow
+const UW_PAID = { selector: "main", text: new RegExp(`#1042[\\s\\S]*${UNSIGNED_WEBHOOK_PAID}`) };
+const uwCase = async (mode: "vulnerable" | "naive", spoof: boolean): Promise<TerminalCase & { before?: () => Promise<void> }> => ({
+  variant: "unsigned-webhook",
+  target: "shop",
+  mode,
+  before: resetA08Shop,
+  entryAddress: new RegExp(`^${ORIGINS.shop.replace(/[.]/g, "\\.")}/v/unsigned-webhook/${mode}/login$`),
+  attacker: await uwCurl(mode, spoof),
+  steps: [UW_SIGNED_IN, { goto: "orders", shows: UW_PAID }],
+  landing: UW_PAID,
+});
+
 const CASES: (TerminalCase & { before?: () => Promise<void> })[] = [
+  await uwCase("vulnerable", false),
+  await uwCase("naive", true),
   { variant: "unsigned-cookie", target: "shop", mode: "vulnerable", before: resetA08Shop, attacker: await ucStash("vulnerable", false), steps: [ucLand("vulnerable", 0, false)], landing: UC_OFFICE },
   { variant: "unsigned-cookie", target: "shop", mode: "naive", name: "plain edit refused", before: resetA08Shop, attacker: await ucStash("naive", false), steps: [ucLand("naive", 1, true)], landing: UC_AGAIN, absent: ["table"] },
   { variant: "unsigned-cookie", target: "shop", mode: "naive", name: "hash recomputed", before: resetA08Shop, attacker: await ucStash("naive", true), steps: [ucLand("naive", 2, false)], landing: UC_OFFICE },

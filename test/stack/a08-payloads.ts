@@ -26,3 +26,23 @@ export const UNSIGNED_COOKIE_OPENS: Readonly<Record<Mode, { forged: boolean; for
 export const UNSIGNED_COOKIE_OFFICE = "Back office · Orders";
 export const UNSIGNED_COOKIE_AGAIN = "Please sign in again.";
 export const UNSIGNED_COOKIE_NOTE = "profile: refused a cookie";
+
+/**
+ * unsigned-webhook: the payment event the lesson's `curl` posts (R3), and the address Naive's X-Forwarded-For claims
+ * (Fjordpay's published sender). The body is sent byte for byte as written here.
+ */
+export const UNSIGNED_WEBHOOK = {
+  body: '{"id":"evt_1042","event":"payment.succeeded","order":1042,"amount":1290}',
+  spoofedSender: "198.51.100.80",
+} as const;
+
+/** What each mode answers the unsigned event, plain and with the spoofed X-Forwarded-For (status, then body). */
+export const UNSIGNED_WEBHOOK_ANSWERS: Readonly<Record<Mode, { plain: readonly [number, string]; spoofed: readonly [number, string] }>> = {
+  vulnerable: { plain: [200, '{"received":true}'], spoofed: [200, '{"received":true}'] },
+  naive: { plain: [403, '{"error":"unknown sender"}'], spoofed: [200, '{"received":true}'] },
+  fixed: { plain: [400, '{"error":"invalid signature"}'], spoofed: [400, '{"error":"invalid signature"}'] },
+};
+
+/** The order's status on Anna's Orders page before and after a payment event is accepted. */
+export const UNSIGNED_WEBHOOK_AWAITING = "Awaiting payment";
+export const UNSIGNED_WEBHOOK_PAID = "Paid · Ready to ship";

@@ -61,6 +61,9 @@ import { vulnerable as secondVulnerable } from "./sqli-second-order/vulnerable.t
 import { fixed as profileFixed } from "./unsigned-cookie/fixed.ts";
 import { naive as profileNaive } from "./unsigned-cookie/naive.ts";
 import { vulnerable as profileVulnerable } from "./unsigned-cookie/vulnerable.ts";
+import { fixed as webhookFixed } from "./unsigned-webhook/fixed.ts";
+import { naive as webhookNaive } from "./unsigned-webhook/naive.ts";
+import { vulnerable as webhookVulnerable } from "./unsigned-webhook/vulnerable.ts";
 import { fixed as sqliFixed } from "./sqli-auth-bypass/fixed.ts";
 import { naive as sqliNaive } from "./sqli-auth-bypass/naive.ts";
 import { vulnerable as sqliVulnerable } from "./sqli-auth-bypass/vulnerable.ts";
@@ -99,6 +102,8 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "jquery-xss": { vulnerable: withJquery(jqueryVulnerable), naive: withJquery(jqueryNaive), fixed: withJquery(jqueryFixed) },
   // A08: the profile cookie is the session; each mode file's ProfileCookie decides what it is and how it is checked.
   "unsigned-cookie": { vulnerable: profileVulnerable, naive: profileNaive, fixed: profileFixed },
+  // A08: Fjordpay's payment webhook marks Orders paid; each mode file's acceptWebhook decides which events to believe.
+  "unsigned-webhook": { vulnerable: webhookVulnerable, naive: webhookNaive, fixed: webhookFixed },
 };
 
 /**

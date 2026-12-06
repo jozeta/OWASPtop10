@@ -35,6 +35,7 @@ COOKIES = {
     # Two cookies: the value needs its "<name>=" prefix (jar-cookie.py prints it), which picks the cookie.
     "session-logout": ("nordvik_portal_session", "nordvik_portal_remember"),
     "mfa-code-brute-force": ("nordvik_portal_session",),
+    "unsigned-cookie": ("nordvik_profile",),
 }
 # What a share token may look like (the portal's own check): hex or base64url, at most 128 characters.
 SHARE_TOKEN = re.compile(r"[A-Za-z0-9_-]{1,128}")

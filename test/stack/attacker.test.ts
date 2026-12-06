@@ -467,3 +467,108 @@ test("A06: the advisory snapshot is read-only, and vulncheck.py and png-profile.
   assert.match(r.stdout, /^no known components found\nadvisory snapshot of \d{4}-\d{2}-\d{2}\nexit=0$/m);
   assert.match(r.stdout, /^wrote \/tmp\/a06\.png \(zTXt profile = \/etc\/hostname\)\nno profile in this image$/m);
 });
+
+// ---- A08: npm, the payload templates and the tools ---------------------------------------------------------------
+
+test("A08: node and npm come from the pinned Node 24 image, and npm reads the attacker's own read-only npmrc", async () => {
+  const r = await inAttacker([
+    "cd ~ && node -v && npm -v",
+    "npm config get registry",
+    "echo \"userconfig=$NPM_CONFIG_USERCONFIG\"",
+    "stat -c '%a %n' /opt/npm /opt/npm/npmrc",
+    "touch /opt/npm/npmrc 2>/dev/null; echo \"touch=$?\"",
+  ]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split("\n"), [
+    "v24.22.3",
+    "11.19.1",
+    "http://registry.npmjs.example/",
+    "userconfig=/opt/npm/npmrc",
+    "555 /opt/npm",
+    "444 /opt/npm/npmrc",
+    "touch=1",
+  ]);
+});
+
+test("A08: npm reads the fake publish token without the line's secret-scan comment", async () => {
+  // npm's ini parser ends a value at an unescaped "#" or ";", so the comment is not part of the token.
+  const r = await inAttacker(["cd ~ && node -e \"const ini=require('/usr/local/lib/node_modules/npm/node_modules/ini');console.log(JSON.stringify(ini.parse(require('fs').readFileSync('/opt/npm/npmrc','utf8'))))\""]);
+  assert.equal(r.code, 0, r.stderr);
+  const cfg = JSON.parse(r.stdout) as Record<string, string>;
+  assert.equal(cfg["//registry.npmjs.example/:_authToken"], "DEMO-NPM-TOKEN-NOT-REAL");
+  assert.equal(cfg["registry"], "http://registry.npmjs.example/");
+});
+
+test("A08: the entrypoint renders the skimmer templates into ~/a08 with the configured collector port", async () => {
+  const collectorPort = new URL(ORIGINS.collector).port;
+  for (const name of ["checkout.js", "card-form.js"]) {
+    const r = await inAttacker([`cat /opt/payloads/a08/${name}`, "echo '=====SPLIT====='", `cat ~/a08/${name}`]);
+    assert.equal(r.code, 0, r.stderr);
+    const [template, rendered] = r.stdout.split("=====SPLIT=====\n") as [string, string];
+    assert.match(template, /\{\{collector_port\}\}/, `${name}: the template names the port as a placeholder`);
+    assert.equal(rendered, template.replaceAll("{{collector_port}}", collectorPort), name);
+    assert.match(rendered, new RegExp(`//127\\.0\\.0\\.1:${collectorPort}/oob/`), `${name} beacons to the configured port`);
+    assert.doesNotMatch(rendered, /\{\{/);
+  }
+});
+
+test("A08: the payloads are read-only lab files, and each package's postinstall runs report.js", async () => {
+  const r = await inAttacker([
+    "stat -c '%a %n' /opt/payloads /opt/payloads/a08 /opt/payloads/a08/nordvik-pdf-utils /opt/payloads/a08/nordvik-pdf-utils/report.js",
+    "touch /opt/payloads/a08/x 2>/dev/null; echo \"touch=$?\"",
+    "for p in nordvik-pdf-utils nordvik-fonts nordvik-pdf-utils-scoped; do node -p \"const j=require('/opt/payloads/a08/'+process.argv[1]+'/package.json'); j.name+'@'+j.version+' '+j.scripts.postinstall\" $p; done",
+    "cat /opt/payloads/a08/update/VERSION",
+    "head -2 /opt/payloads/a08/update/install.sh",
+  ]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split("\n"), [
+    "555 /opt/payloads",
+    "555 /opt/payloads/a08",
+    "555 /opt/payloads/a08/nordvik-pdf-utils",
+    "444 /opt/payloads/a08/nordvik-pdf-utils/report.js",
+    "touch=1",
+    "nordvik-pdf-utils@1.99.0 node report.js",
+    "nordvik-fonts@2.99.0 node report.js",
+    "@nordvik/pdf-utils@1.99.0 node report.js",
+    "4.2.1",
+    "#!/bin/sh",
+    "# Lab payload (A08 unsigned-update): the fixed command set, to stdout only.",
+  ]);
+});
+
+test("A08: report.js prints exactly id, the host name and the deploy token; install.sh runs only id, hostname and ls", async () => {
+  const r = await inAttacker([
+    "cd /tmp && DEPLOY_TOKEN=DEMO-DEPLOY-TOKEN-NOT-REAL node /opt/payloads/a08/nordvik-pdf-utils/report.js",
+    "echo '=====SPLIT====='",
+    "id; hostname",
+  ]);
+  assert.equal(r.code, 0, r.stderr);
+  const [report, expected] = r.stdout.split("=====SPLIT=====\n") as [string, string];
+  assert.equal(report, `${expected}DEPLOY_TOKEN=DEMO-DEPLOY-TOKEN-NOT-REAL\n`);
+  // install.sh lists a folder only the agent has (Task 9 runs it there); here its lines are checked.
+  const sh = await inAttacker(["grep -v '^#' /opt/payloads/a08/update/install.sh"]);
+  assert.deepEqual(sh.stdout.trim().split("\n"), ["id", "hostname", 'echo "Documents: $(ls -m /srv/laptop/Documents)"']);
+});
+
+test("A08: nodeser.py, cookie-json.py and wifi-swap.py run in the image; a swap lands in /tmp/wifi/swap and --clear removes it", async () => {
+  const r = await inAttacker([
+    "/opt/tools/nodeser.py vulnerable id --cookie | base64 -d | grep -c '_\\$\\$ND_FUNC\\$\\$_'",
+    "/opt/tools/cookie-json.py decode \"$(/opt/tools/cookie-json.py encode '{\"customer\":\"anna.berg\",\"role\":\"admin\"}' --sha256)\" | head -1",
+    "cd ~ && rm -f nordvik-desktop-4.2.1.tar.gz && tar -czf ~/nordvik-desktop-4.2.1.tar.gz -C /opt/payloads/a08/update . && tar -tzf ~/nordvik-desktop-4.2.1.tar.gz | sort | tr '\\n' ' '; echo",
+    "/opt/tools/wifi-swap.py naive ~/nordvik-desktop-4.2.1.tar.gz --manifest",
+    "stat -c '%a %U' /tmp/wifi/swap/naive",
+    "cmp ~/nordvik-desktop-4.2.1.tar.gz /tmp/wifi/swap/naive/nordvik-desktop-4.2.1.tar.gz && echo same",
+    "python3 -c \"import json,hashlib;m=json.load(open('/tmp/wifi/swap/naive/latest.json'));print(m['version'], m['file'], m['sha256']==hashlib.sha256(open('/tmp/wifi/swap/naive/nordvik-desktop-4.2.1.tar.gz','rb').read()).hexdigest())\"",
+    "/opt/tools/wifi-swap.py naive --clear",
+    "test -e /tmp/wifi/swap/naive; echo \"exists=$?\"",
+    "rm -f ~/nordvik-desktop-4.2.1.tar.gz",
+  ]);
+  assert.equal(r.code, 0, r.stderr);
+  const lines = r.stdout.trim().split("\n");
+  assert.equal(lines[0], "1", "the cookie decodes to the flagged JSON");
+  assert.equal(lines[1], '{"customer":"anna.berg","role":"admin"}');
+  assert.equal(lines[2], "./ ./VERSION ./install.sh ");
+  assert.match(lines[3]!, /^Swapping naive\/downloads\/nordvik-desktop-4\.2\.1\.tar\.gz \(\d+ bytes\) for 10 minutes\.$/);
+  assert.match(lines[4]!, /^Swapping naive\/downloads\/latest\.json \(\d+ bytes\) for 10 minutes\.$/);
+  assert.deepEqual(lines.slice(5), ["700 kali", "same", "4.2.1 nordvik-desktop-4.2.1.tar.gz True", "Cleared the swaps for naive.", "exists=1"]);
+});

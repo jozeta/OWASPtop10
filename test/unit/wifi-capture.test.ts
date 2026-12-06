@@ -93,3 +93,132 @@ a.feed(b"\\r\\n")
   for (const line of text.split("\n").filter(Boolean).slice(2)) assert.match(line, /^\[d00[12]\] [<>] /, line);
   assert.match(text, /\[d001\] > GET \/one HTTP\/1\.1\n/);
 });
+
+// ---- A08 (R8): the swap rule and the agent's own capture ----------------------------------------------------------
+
+/** Runs python `steps` with `wifi` imported and `D` a fresh directory; returns the JSON the steps print. */
+function pyWifi(steps: string, env: Record<string, string> = {}): any { // eslint-disable-line @typescript-eslint/no-explicit-any -- the driver's JSON, asserted below
+  const dir = mkdtempSync(join(tmpdir(), "wifi-swap-"));
+  try {
+    const script = `
+import importlib.util, json, os, sys, time
+spec = importlib.util.spec_from_file_location("wifi", ${JSON.stringify(wifi)})
+wifi = importlib.util.module_from_spec(spec); spec.loader.exec_module(wifi)
+D = ${JSON.stringify(dir)}
+${steps}
+`;
+    const r = spawnSync("python3", ["-I", "-c", script], { encoding: "utf8", env: { PATH: process.env["PATH"] ?? "", ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const AGENT = "10.68.0.22";
+const VICTIM = "10.68.0.14";
+const CFG = `cfg = {"upstream": "portal.nordvik.example", "agent": "${AGENT}", "capture": D + "/capture.log", "agent_capture": D + "/agent.log", "swap_dir": D + "/swap"}`;
+const FEED = "http://portal.nordvik.example/v/unsigned-update";
+
+test("the swap matcher takes exactly the six feed URLs, from the agent, on a GET", { skip }, () => {
+  const six = ["vulnerable", "naive", "fixed"].flatMap((m) => [`${FEED}/${m}/downloads/latest.json`, `${FEED}/${m}/downloads/nordvik-desktop-4.2.1.tar.gz`]);
+  const out = pyWifi(`${CFG}
+print(json.dumps([wifi.swap_target(cfg, "${AGENT}", "GET", u) for u in ${JSON.stringify(six)}]))`);
+  assert.deepEqual(out, ["vulnerable", "naive", "fixed"].flatMap((m) => [[m, "latest.json"], [m, "nordvik-desktop-4.2.1.tar.gz"]]));
+});
+
+test("the swap matcher refuses other URLs, other methods and every client but the agent (Review Focus 3)", { skip }, () => {
+  const refused: [string, string, string][] = [
+    [VICTIM, "GET", `${FEED}/vulnerable/downloads/latest.json`],
+    ["10.68.0.20", "GET", `${FEED}/vulnerable/downloads/latest.json`],
+    [AGENT, "HEAD", `${FEED}/vulnerable/downloads/latest.json`],
+    [AGENT, "POST", `${FEED}/vulnerable/downloads/latest.json`],
+    [AGENT, "CONNECT", "portal.nordvik.example:443"],
+    [AGENT, "GET", `${FEED}/vulnerable/downloads/latest.json.sig`],
+    [AGENT, "GET", `${FEED}/vulnerable/downloads/latest.json?x=1`],
+    [AGENT, "GET", `${FEED}/vulnerable/downloads/nordvik-desktop-4.2.tar.gz`],
+    [AGENT, "GET", `${FEED}/vulnerable/downloads/other-4.2.1.tar.gz`],
+    [AGENT, "GET", `${FEED}/vulnerable/downloads/../downloads/latest.json`],
+    [AGENT, "GET", `${FEED}/vulnerable/downloads//latest.json`],
+    [AGENT, "GET", `${FEED}/odd/downloads/latest.json`],
+    [AGENT, "GET", `${FEED}/vulnerable/latest.json`],
+    [AGENT, "GET", "http://portal.nordvik.example:80/v/unsigned-update/vulnerable/downloads/latest.json"],
+    [AGENT, "GET", "http://PORTAL.nordvik.example/v/unsigned-update/vulnerable/downloads/latest.json"],
+    [AGENT, "GET", "https://portal.nordvik.example/v/unsigned-update/vulnerable/downloads/latest.json"],
+    [AGENT, "GET", "http://portal.nordvik.example/v/other/vulnerable/downloads/latest.json"],
+    [AGENT, "GET", `${FEED}/vulnerable/downloads/latest.json\n`],
+  ];
+  const out = pyWifi(`${CFG}
+print(json.dumps([wifi.swap_target(cfg, s, m, u) for s, m, u in ${JSON.stringify(refused)}]))`);
+  out.forEach((r: unknown, i: number) => assert.equal(r, null, refused[i]!.join(" ")));
+  const none = pyWifi(`${CFG}
+cfg["agent"] = None
+print(json.dumps(wifi.swap_target(cfg, "${AGENT}", "GET", "${FEED}/vulnerable/downloads/latest.json")))`);
+  assert.equal(none, null, "no agent configured: nothing is ever swapped");
+});
+
+test("a swap file answers only when it is a fresh regular file of at most 1 MiB, never through a symlink", { skip }, () => {
+  const out = pyWifi(`
+root = D + "/swap"
+os.makedirs(root + "/vulnerable"); os.makedirs(root + "/naive"); os.makedirs(D + "/elsewhere")
+def put(mode, name, data):
+    with open(os.path.join(root, mode, name), "wb") as f: f.write(data)
+res = {}
+put("vulnerable", "latest.json", b'{"version":"4.2.1"}')
+res["fresh"] = (wifi.read_swap(root, "vulnerable", "latest.json") or b"").decode()
+res["missing"] = wifi.read_swap(root, "vulnerable", "nordvik-desktop-4.2.1.tar.gz")
+put("vulnerable", "nordvik-desktop-4.2.1.tar.gz", b"x" * (2 * 1024 * 1024))
+res["two MiB"] = wifi.read_swap(root, "vulnerable", "nordvik-desktop-4.2.1.tar.gz")
+put("vulnerable", "nordvik-desktop-4.2.1.tar.gz", b"x" * (1024 * 1024))
+res["one MiB"] = len(wifi.read_swap(root, "vulnerable", "nordvik-desktop-4.2.1.tar.gz") or b"")
+put("naive", "latest.json", b"old")
+old = time.time() - 11 * 60
+os.utime(os.path.join(root, "naive", "latest.json"), (old, old))
+res["eleven minutes old"] = wifi.read_swap(root, "naive", "latest.json")
+future = time.time() + 3600
+os.utime(os.path.join(root, "naive", "latest.json"), (future, future))
+res["dated in the future"] = wifi.read_swap(root, "naive", "latest.json")
+with open(D + "/elsewhere/secret", "wb") as f: f.write(b"not for the agent")
+os.symlink(D + "/elsewhere/secret", os.path.join(root, "naive", "nordvik-desktop-4.2.1.tar.gz"))
+res["symlinked file"] = wifi.read_swap(root, "naive", "nordvik-desktop-4.2.1.tar.gz")
+with open(D + "/elsewhere/latest.json", "wb") as f: f.write(b"via a linked folder")
+os.symlink(D + "/elsewhere", os.path.join(root, "fixed"))
+res["symlinked folder"] = wifi.read_swap(root, "fixed", "latest.json")
+os.makedirs(os.path.join(root, "vulnerable", "dir.json"))
+res["a folder"] = wifi.read_swap(root, "vulnerable", "dir.json")
+os.mkfifo(os.path.join(root, "vulnerable", "fifo.json"))
+res["a fifo"] = wifi.read_swap(root, "vulnerable", "fifo.json")
+os.rename(root, D + "/real-swap"); os.symlink(D + "/real-swap", root)
+res["symlinked root"] = wifi.read_swap(root, "vulnerable", "latest.json")
+print(json.dumps(res))`);
+  assert.equal(out["fresh"], '{"version":"4.2.1"}');
+  assert.equal(out["one MiB"], 1024 * 1024);
+  for (const name of ["missing", "two MiB", "eleven minutes old", "dated in the future", "symlinked file", "symlinked folder", "a folder", "a fifo", "symlinked root"]) {
+    assert.equal(out[name], null, name);
+  }
+});
+
+test("captures are per client: the victim's stays capture.log, the agent's is agent.log", { skip }, () => {
+  const out = pyWifi(`${CFG}
+print(json.dumps({"victim": wifi.capture_path(cfg, "${VICTIM}"), "agent": wifi.capture_path(cfg, "${AGENT}")}))`);
+  assert.match(out.victim, /\/capture\.log$/);
+  assert.match(out.agent, /\/agent\.log$/);
+  const env = { WIFI_BIND: "10.68.0.20", WIFI_CLIENTS: `${VICTIM},${AGENT}`, WIFI_AGENT: AGENT, WIFI_UPSTREAM: "portal.nordvik.example", WIFI_UPSTREAM_IP: "10.68.0.12" };
+  const cfg = pyWifi(`c = wifi.config()
+print(json.dumps({k: c[k] for k in ("agent", "capture", "agent_capture", "swap_dir")} | {"clients": sorted(c["clients"])}))`, env);
+  assert.deepEqual(cfg, { agent: AGENT, capture: "/tmp/wifi/capture.log", agent_capture: "/tmp/wifi/agent.log", swap_dir: "/tmp/wifi/swap", clients: [VICTIM, AGENT] });
+  const noAgent = pyWifi(`print(json.dumps(wifi.config()["agent"]))`, { ...env, WIFI_AGENT: "" });
+  assert.equal(noAgent, null, "the agent is optional (A02's tests run without one)");
+});
+
+test("WIFI_AGENT must be one of WIFI_CLIENTS and a specific address", { skip }, () => {
+  const base = { PATH: process.env["PATH"] ?? "", WIFI_BIND: "10.68.0.20", WIFI_UPSTREAM: "portal.nordvik.example", WIFI_UPSTREAM_IP: "10.68.0.12" };
+  for (const agent of [AGENT, "0.0.0.0", "agent"]) {
+    const r = spawnSync("python3", ["-I", "-c", `import importlib.util
+spec = importlib.util.spec_from_file_location("wifi", ${JSON.stringify(wifi)})
+wifi = importlib.util.module_from_spec(spec); spec.loader.exec_module(wifi)
+wifi.config()`], { encoding: "utf8", env: { ...base, WIFI_CLIENTS: agent === AGENT ? VICTIM : `${VICTIM},${agent}`, WIFI_AGENT: agent } });
+    assert.notEqual(r.status, 0, agent);
+    assert.match(r.stderr, /WIFI_AGENT|WIFI_CLIENTS/, agent);
+  }
+});

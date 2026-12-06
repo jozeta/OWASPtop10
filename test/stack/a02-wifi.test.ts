@@ -70,7 +70,7 @@ class Upstream:
 
 def start_proxy(port=3129, upstream_ip="127.0.0.1", capture=None):
     kill_stale(port)
-    env = dict(os.environ, WIFI_BIND="127.0.0.1", WIFI_CLIENTS="127.0.0.1", WIFI_UPSTREAM="localhost",
+    env = dict(os.environ, WIFI_BIND="127.0.0.1", WIFI_CLIENTS="127.0.0.1", WIFI_AGENT="", WIFI_UPSTREAM="localhost",
                WIFI_UPSTREAM_IP=upstream_ip, WIFI_PORT=str(port), WIFI_CAPTURE=capture or D + "/capture.log")
     p = subprocess.Popen(["python3", "-I", "/opt/wifi.py"], env=env, stderr=subprocess.DEVNULL)
     for _ in range(50):
@@ -259,4 +259,119 @@ finally:
   assert.deepEqual(out, { same: true, keptFirst: false, hasNext: true });
   const left = await inAttacker(["ss -ltnH | grep -c ':313[01] ' || true"]);
   assert.equal(left.stdout.trim(), "0", "no test listener is left behind");
+});
+
+// ---- A08 (R8): the swap rule, on a loopback instance with a victim (127.0.0.1) and an agent (127.0.0.2) -------------
+// The production instance's agent (10.68.0.22) is tested with the agent itself (a08-unsigned-update, F5).
+
+const SWAP_PRELUDE = String.raw`
+FEED = "/v/unsigned-update/%s/downloads/%s"
+def start_swap_proxy(port=3132):
+    kill_stale(port)
+    env = dict(os.environ, WIFI_BIND="127.0.0.1", WIFI_CLIENTS="127.0.0.1,127.0.0.2", WIFI_AGENT="127.0.0.2",
+               WIFI_UPSTREAM="localhost", WIFI_UPSTREAM_IP="127.0.0.1", WIFI_PORT=str(port),
+               WIFI_CAPTURE=D + "/capture.log", WIFI_AGENT_CAPTURE=D + "/agent.log", WIFI_SWAP=D + "/swap")
+    p = subprocess.Popen(["python3", "-I", "/opt/wifi.py"], env=env, stderr=subprocess.DEVNULL)
+    for _ in range(50):
+        try: socket.create_connection(("127.0.0.1", port), timeout=0.2).close(); return p
+        except OSError: time.sleep(0.1)
+    p.kill(); raise SystemExit("proxy did not start")
+
+def ask_from(src, raw, port=3132, wait=3.0):
+    s = socket.create_connection(("127.0.0.1", port), source_address=(src, 0)); s.settimeout(wait); s.sendall(raw)
+    out = b""
+    try:
+        while True:
+            d = s.recv(65536)
+            if not d: break
+            out += d
+    except (socket.timeout, ConnectionError): pass
+    s.close(); return out
+
+def put(mode, name, data, age=0):
+    os.makedirs(D + "/swap/" + mode, exist_ok=True)
+    path = D + "/swap/%s/%s" % (mode, name)
+    with open(path, "wb") as f: f.write(data)
+    if age: os.utime(path, (time.time() - age, time.time() - age))
+
+def get(path):
+    return b"GET http://localhost%s HTTP/1.1\r\nHost: localhost\r\nUser-Agent: nordvik-desktop\r\n\r\n" % path.encode()
+`;
+
+test("the swap answers the agent's feed GET from the swap file, never the victim's, a stale file, other URLs or a CONNECT", async () => {
+  const out = await run(SWAP_PRELUDE + String.raw`
+up80 = Upstream(80)
+up443 = Upstream(443)
+proxy = start_swap_proxy()
+try:
+    res = {}
+    put("vulnerable", "nordvik-desktop-4.2.1.tar.gz", b"ATTACKER-PACKAGE")
+    put("naive", "latest.json", b'{"version":"4.2.1"}')
+    put("fixed", "latest.json", b"stale", age=11 * 60)
+    res["agent package"] = ask_from("127.0.0.2", get(FEED % ("vulnerable", "nordvik-desktop-4.2.1.tar.gz"))).decode("latin1")
+    res["agent manifest"] = ask_from("127.0.0.2", get(FEED % ("naive", "latest.json"))).decode("latin1")
+    res["reached after swaps"] = len(up80.received)
+    res["victim same path"] = ask_from("127.0.0.1", get(FEED % ("vulnerable", "nordvik-desktop-4.2.1.tar.gz"))).decode("latin1")
+    res["agent stale"] = ask_from("127.0.0.2", get(FEED % ("fixed", "latest.json"))).decode("latin1")
+    res["agent other url"] = ask_from("127.0.0.2", get(FEED % ("vulnerable", "nordvik-desktop-4.2.1.tar.gz") + "?x")).decode("latin1")
+    res["agent head"] = ask_from("127.0.0.2", get(FEED % ("naive", "latest.json")).replace(b"GET ", b"HEAD ", 1)).decode("latin1")
+    res["agent connect"] = ask_from("127.0.0.2", b"CONNECT localhost:443 HTTP/1.1\r\n\r\n" + get(FEED % ("naive", "latest.json"))).decode("latin1")
+    time.sleep(0.5)
+    res["upstream paths"] = sorted(r.split(b"\r\n")[0].decode("latin1") for r in up80.received)
+    res["tunnelled"] = [r.split(b"\r\n")[0].decode("latin1") for r in up443.received]
+    res["capture"] = capture(D + "/capture.log").decode()
+    res["agent log"] = capture(D + "/agent.log").decode()
+    print("RESULT " + json.dumps(res))
+finally:
+    proxy.kill()
+`);
+  assert.match(out["agent package"], /^HTTP\/1\.1 200 OK\r\nContent-Type: application\/gzip\r\nContent-Length: 16\r\n[\s\S]*\r\n\r\nATTACKER-PACKAGE$/);
+  assert.match(out["agent manifest"], /^HTTP\/1\.1 200 OK\r\nContent-Type: application\/json; charset=utf-8\r\n[\s\S]*\r\n\r\n\{"version":"4\.2\.1"\}$/);
+  assert.equal(out["reached after swaps"], 0, "a swapped request never reaches the portal");
+  for (const name of ["victim same path", "agent stale", "agent other url"]) assert.match(out[name], /upstream says hello$/, name);
+  assert.match(out["agent head"], /^HTTP\/1\.1 200 OK/, "a HEAD is relayed");
+  assert.doesNotMatch(out["agent head"], /version/);
+  assert.match(out["agent connect"], /^HTTP\/1\.1 200 Connection Established\r\n\r\nHTTP\/1\.1 200 OK[\s\S]*upstream says hello$/, "a CONNECT is an opaque tunnel");
+  assert.deepEqual(out["tunnelled"], ["GET http://localhost/v/unsigned-update/naive/downloads/latest.json HTTP/1.1"], "the tunnel carried the request untouched");
+  assert.deepEqual(out["upstream paths"], [
+    "GET /v/unsigned-update/fixed/downloads/latest.json HTTP/1.1",
+    "GET /v/unsigned-update/vulnerable/downloads/nordvik-desktop-4.2.1.tar.gz HTTP/1.1",
+    "GET /v/unsigned-update/vulnerable/downloads/nordvik-desktop-4.2.1.tar.gz?x HTTP/1.1",
+    "HEAD /v/unsigned-update/naive/downloads/latest.json HTTP/1.1",
+  ]);
+  const agentLog = out["agent log"] as string;
+  const swapped = agentLog.split("\n").filter((l) => l.startsWith("swapped "));
+  assert.deepEqual(swapped, [
+    "swapped http://localhost/v/unsigned-update/vulnerable/downloads/nordvik-desktop-4.2.1.tar.gz (16 bytes)",
+    "swapped http://localhost/v/unsigned-update/naive/downloads/latest.json (19 bytes)",
+  ]);
+  assert.match(agentLog, /^--- \S+ 127\.0\.0\.2 → localhost:443 \(CONNECT, encrypted\)$/m, "the agent's tunnel is in its own capture");
+  const capture = out["capture"] as string;
+  assert.doesNotMatch(capture, /127\.0\.0\.2|\/naive\/|\/fixed\/|\?x|CONNECT/, "the victim's capture holds none of the agent's traffic");
+  assert.equal(capture.split("\n").filter((l) => l.startsWith("--- ")).length, 1, "the victim's one connection");
+  assert.match(capture, /^--- \S+ 127\.0\.0\.1 → localhost:80 \(HTTP\)$/m);
+  assert.doesNotMatch(capture, /swapped/);
+});
+
+test("the agent holds at most 3 of the 8 connections; the victim still gets through", async () => {
+  const out = await run(SWAP_PRELUDE + String.raw`
+up80 = Upstream(80)
+proxy = start_swap_proxy(3133)
+try:
+    held = []
+    for _ in range(3):
+        s = socket.create_connection(("127.0.0.1", 3133), source_address=("127.0.0.2", 0)); s.sendall(b"GET http://local"); held.append(s)
+    time.sleep(0.3)
+    fourth = ask_from("127.0.0.2", get("/x"), port=3133, wait=2.0)
+    victim = ask_from("127.0.0.1", get("/y"), port=3133)
+    for s in held: s.close()
+    time.sleep(0.5)
+    again = ask_from("127.0.0.2", get("/z"), port=3133)
+    print("RESULT " + json.dumps({"fourth": fourth.decode("latin1"), "victim": victim.decode("latin1"), "again": again.decode("latin1")}))
+finally:
+    proxy.kill()
+`);
+  assert.equal(out["fourth"], "", "the agent's fourth connection is closed without a byte");
+  assert.match(out["victim"], /upstream says hello$/);
+  assert.match(out["again"], /upstream says hello$/, "a slot comes back when a connection ends");
 });

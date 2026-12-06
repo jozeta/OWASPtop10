@@ -859,11 +859,14 @@ test("the hotel Wi-Fi proxy binds to the attacker's nordvik address only, takes 
   assert.equal(a.environment?.["WIFI_BIND"], "10.68.0.20");
   assert.equal(a.environment?.["WIFI_BIND"], FIXED_IPS["attacker"]!["nordvik"]);
   assert.doesNotMatch(String(a.environment?.["WIFI_BIND"]), /^(0\.0\.0\.0|::|\*)?$/, "no wildcard bind");
-  assert.equal(a.environment?.["WIFI_CLIENTS"], FIXED_IPS["victim"]!["nordvik"], "the victim is the only client");
+  // The victim and (A08, R8) the desktop agent at its fixed nordvik address; only the agent's plain-HTTP feed GETs
+  // can be swapped, and the agent holds at most 3 of the 8 connections.
+  assert.equal(a.environment?.["WIFI_CLIENTS"], `${FIXED_IPS["victim"]!["nordvik"]},10.68.0.22`, "the victim and the agent are the only clients");
+  assert.equal(a.environment?.["WIFI_AGENT"], "10.68.0.22", "the agent's fixed nordvik address (R14)");
   assert.equal(a.environment?.["WIFI_UPSTREAM"], "portal.nordvik.example");
   assert.equal(a.environment?.["WIFI_UPSTREAM_IP"], FIXED_IPS["portal"]!["nordvik"], "the name must resolve to the portal's nordvik address");
-  // The test-only knobs (port, capture path, upstream ports) are never set in the stack.
-  for (const knob of ["WIFI_PORT", "WIFI_CAPTURE", "WIFI_UPSTREAM_PORTS"]) assert.equal(a.environment?.[knob], undefined, knob);
+  // The test-only knobs (port, capture paths, swap folder, upstream ports) are never set in the stack.
+  for (const knob of ["WIFI_PORT", "WIFI_CAPTURE", "WIFI_AGENT_CAPTURE", "WIFI_SWAP", "WIFI_UPSTREAM_PORTS"]) assert.equal(a.environment?.[knob], undefined, knob);
   assert.match((a.healthcheck?.test ?? []).join(" "), /nc -z -w 3 10\.68\.0\.20 3128/, "the healthcheck opens the proxy's port");
 });
 

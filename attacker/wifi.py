@@ -14,6 +14,16 @@ the attacker's way to see them.
                      certificate or key, so the capture holds ciphertext only
   anything else      `403 Forbidden`, the connection closed, one line on stderr
 
+The swap (A08's unsigned-update, R8): Erik's desktop agent (WIFI_AGENT, one of WIFI_CLIENTS) downloads its
+update feed through the same Wi-Fi. A plain-HTTP GET from the agent whose absolute URL is exactly
+  http://<WIFI_UPSTREAM>/v/unsigned-update/(vulnerable|naive|fixed)/downloads/(latest.json|nordvik-desktop-<x.y.z>.tar.gz)
+is answered from <WIFI_SWAP>/<mode>/<file> when the attacker put one there (attacker/tools/wifi-swap.py): a regular
+file, opened without following a symlink at any step under WIFI_SWAP, at most 1 MiB and written in the last 10
+minutes. Anything else is relayed as before: other URLs, the victim's requests (also to the same path), HEAD and
+POST, and CONNECT tunnels, which are never touched (no TLS is terminated). The agent holds at most 3 of the 8
+connections, and its traffic goes to its own capture (/tmp/wifi/agent.log), never the victim's, so A02's lessons
+see no heartbeat; each swap writes a line `swapped <url> (<n> bytes)` there.
+
 Containment (the attacker box is the only place this runs, and it is operator-controlled):
 - Listens on one specific address (WIFI_BIND, no default, never a wildcard) and accepts connections
   from WIFI_CLIENTS only (the victim, 10.68.0.14); every other source is closed without a byte.
@@ -22,7 +32,8 @@ Containment (the attacker box is the only place this runs, and it is operator-co
 - At most 8 connections at a time (the ninth is closed), 10 s without data closes a connection, a
   request head is at most 64 KiB and a request body at most 1 MiB, a connection lives 120 s at most.
 - The capture (/tmp/wifi/capture.log) is capped at 4 MiB: past it, the file is cut to its last 1 MiB.
-  It starts afresh when the victim opens its first connection after 30 s of quiet.
+  It starts afresh when the victim opens its first connection after 30 s of quiet. The agent's capture
+  (/tmp/wifi/agent.log) has the same rules, on its own.
 
 The capture holds, per connection, a line `--- <time> <source> → <host>:<port> (HTTP)` or
 `(CONNECT, encrypted)`, a line `[<id>] connection opened`, then the bytes in both directions as they
@@ -34,7 +45,8 @@ drive the presenter's terminal), and a carriage return that is not followed by a
 middle dot (it would overwrite the line).
 
 Environment: WIFI_BIND and WIFI_CLIENTS (comma-separated) and WIFI_UPSTREAM / WIFI_UPSTREAM_IP are
-required. WIFI_PORT (3128), WIFI_UPSTREAM_PORTS ("80,443") and WIFI_CAPTURE are for tests only.
+required. WIFI_AGENT (optional) is the client whose feed can be swapped. WIFI_PORT (3128), WIFI_UPSTREAM_PORTS
+("80,443"), WIFI_CAPTURE, WIFI_AGENT_CAPTURE and WIFI_SWAP are for tests only.
 """
 
 import codecs
@@ -45,6 +57,7 @@ import re
 import select
 import socket
 import socketserver
+import stat
 import sys
 import threading
 import time
@@ -59,6 +72,14 @@ MAX_LIFETIME = 120
 HEAD_LIMIT = 64 * 1024
 BODY_LIMIT = 1024 * 1024
 CAPTURE = "/tmp/wifi/capture.log"
+AGENT_CAPTURE = "/tmp/wifi/agent.log"
+SWAP_DIR = "/tmp/wifi/swap"
+SWAP_LIMIT = 1024 * 1024
+SWAP_SECONDS = 10 * 60
+# A swap file's time may be this far ahead of the clock (a copy on the same box is never further ahead).
+SWAP_SKEW = 5
+SWAP_MODES = ("vulnerable", "naive", "fixed")
+AGENT_CONNECTIONS = 3
 CAPTURE_CAP = 4 * 1024 * 1024
 CAPTURE_KEEP = 1024 * 1024
 QUIET_SECONDS = 30
@@ -110,6 +131,12 @@ def config():
         except ValueError:
             sys.exit("wifi: WIFI_CLIENTS holds a bad address %r" % client)
     cfg["clients"] = frozenset(clients)
+    agent = os.environ.get("WIFI_AGENT", "")
+    if agent and specific_address("WIFI_AGENT") not in cfg["clients"]:
+        sys.exit("wifi: WIFI_AGENT %r must be one of WIFI_CLIENTS" % agent)
+    cfg["agent"] = agent or None
+    cfg["agent_capture"] = os.environ.get("WIFI_AGENT_CAPTURE", AGENT_CAPTURE)
+    cfg["swap_dir"] = os.environ.get("WIFI_SWAP", SWAP_DIR)
     upstream = os.environ.get("WIFI_UPSTREAM", "").lower()
     if not re.fullmatch(r"[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?", upstream):
         sys.exit("wifi: WIFI_UPSTREAM must be a host name (got %r)" % upstream)
@@ -119,6 +146,48 @@ def config():
         sys.exit("wifi: WIFI_UPSTREAM_PORTS must be the plain port and the TLS port")
     cfg["http_port"], cfg["tls_port"] = ports
     return cfg
+
+
+def capture_path(cfg, src):
+    """The capture a client's traffic goes to: the agent's own, or the victim's (A02's)."""
+    return cfg["agent_capture"] if src == cfg["agent"] else cfg["capture"]
+
+
+def swap_target(cfg, src, method, target):
+    """(mode, file) when this request may be answered from a swap file: a GET from the agent for exactly one of the
+    six feed URLs; else None."""
+    if cfg["agent"] is None or src != cfg["agent"] or method != "GET":
+        return None
+    m = re.fullmatch(r"http://%s/v/unsigned-update/(%s)/downloads/(latest\.json|nordvik-desktop-[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\.tar\.gz)"
+                     % (re.escape(cfg["upstream"]), "|".join(SWAP_MODES)), target)
+    return (m.group(1), m.group(2)) if m else None
+
+
+def read_swap(root, mode, name):
+    """The swap file's bytes, or None: each step under `root` (the root too) is opened without following a symlink,
+    and the file must be a regular file of at most SWAP_LIMIT bytes, written in the last SWAP_SECONDS."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    fds = []
+    try:
+        fds.append(os.open(root, flags | os.O_DIRECTORY))
+        fds.append(os.open(mode, flags | os.O_DIRECTORY, dir_fd=fds[0]))
+        fds.append(os.open(name, flags, dir_fd=fds[1]))
+        info = os.fstat(fds[2])
+        age = time.time() - info.st_mtime
+        if not stat.S_ISREG(info.st_mode) or info.st_size > SWAP_LIMIT or not -SWAP_SKEW <= age < SWAP_SECONDS:
+            return None
+        data = b""
+        while len(data) <= SWAP_LIMIT:
+            chunk = os.read(fds[2], CHUNK)
+            if not chunk:
+                return data
+            data += chunk
+        return None  # it grew past the limit while being read
+    except OSError:
+        return None
+    finally:
+        for fd in fds:
+            os.close(fd)
 
 
 class Capture:
@@ -213,8 +282,10 @@ class Wifi(socketserver.ThreadingTCPServer):
 
     def __init__(self, cfg):
         self.cfg = cfg
-        self.capture = Capture(cfg["capture"])
+        # One capture per file: the victim's (A02) and the agent's (A08), never mixed.
+        self.captures = {path: Capture(path) for path in {cfg["capture"], cfg["agent_capture"]}}
         self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        self.agent_slots = threading.BoundedSemaphore(AGENT_CONNECTIONS)
         super().__init__((cfg["bind"], cfg["port"]), Handler)
 
 
@@ -225,15 +296,20 @@ def sanitize(text, limit=200):
 class Handler(socketserver.BaseRequestHandler):
     def setup(self):
         self.cfg = self.server.cfg
-        self.capture = self.server.capture
         self.src = self.client_address[0]
+        self.capture = self.server.captures[capture_path(self.cfg, self.src)]
         self.deadline = time.monotonic() + MAX_LIFETIME
         self.counted = False
+        self.agent_counted = False
         self.streams = []
 
     def handle(self):
         if self.src not in self.cfg["clients"]:
             return  # closed without a byte; not counted, not logged as the victim
+        if self.src == self.cfg["agent"]:
+            if not self.server.agent_slots.acquire(blocking=False):
+                return  # the agent holds at most AGENT_CONNECTIONS of the MAX_CONNECTIONS
+            self.agent_counted = True
         if not self.server.slots.acquire(blocking=False):
             return
         self.counted = True
@@ -252,6 +328,8 @@ class Handler(socketserver.BaseRequestHandler):
     def finish(self):
         if self.counted:
             self.server.slots.release()
+        if self.agent_counted:
+            self.server.agent_slots.release()
 
     # --- reading the request --------------------------------------------------------------------
 
@@ -376,6 +454,10 @@ class Handler(socketserver.BaseRequestHandler):
             raise Refuse("request body too large")
         if method != "POST" and length:
             raise Refuse("a body on %s" % method)
+        swap = swap_target(self.cfg, self.src, method, target)
+        data = read_swap(self.cfg["swap_dir"], *swap) if swap else None
+        if data is not None:
+            return self.answer_swap(target, swap[1], raw, data)
         up = self.connect_upstream(self.cfg["http_port"])
         with up:
             self.open_capture("HTTP")
@@ -399,6 +481,16 @@ class Handler(socketserver.BaseRequestHandler):
                     break
                 self.request.sendall(data)
                 self.log_upstream(data)
+
+    def answer_swap(self, url, name, raw, data):
+        """The agent's feed GET answered with the attacker's file, as the portal would answer it; the upstream never
+        sees the request."""
+        self.open_capture("HTTP")
+        self.log_client(raw)
+        self.capture.write(None, "", "swapped %s (%d bytes)\n" % (url, len(data)))
+        kind = "application/json; charset=utf-8" if name == "latest.json" else "application/gzip"
+        head = "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % (kind, len(data))
+        self.request.sendall(head.encode("ascii") + data)
 
     # --- CONNECT ---------------------------------------------------------------------------------
 

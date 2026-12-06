@@ -603,10 +603,17 @@ services:
       # connections from the victim bot only and relays only portal.nordvik.example :80 and CONNECT :443,
       # after checking that the name resolves to exactly the portal's address.
       WIFI_BIND: 10.68.0.20
-      WIFI_CLIENTS: 10.68.0.14
+      # A08 (R8): Erik's desktop agent (10.68.0.22, the a08 profile's `agent`) is the second client. Only its
+      # plain-HTTP GETs of the unsigned-update feed can be answered from a swap file; it holds at most 3 of the 8
+      # connections, and its traffic goes to /tmp/wifi/agent.log, never the victim's capture.
+      WIFI_CLIENTS: 10.68.0.14,10.68.0.22
+      WIFI_AGENT: 10.68.0.22
       WIFI_UPSTREAM: portal.nordvik.example
       WIFI_UPSTREAM_IP: 10.68.0.12
       # The collector's attacker pages point at the portal, the shop (the use-cookie pages) and the intranet and report to the presenter on these ports.
+      # COLLECTOR_PORT is the collector's port as the presenter's browser reaches it: the entrypoint writes it into the
+      # A08 payload templates (~/a08/*.js), whose skimmer beacons there.
+      COLLECTOR_PORT: ${COLLECTOR_PORT:-8091}
       SHOP_PORT: ${SHOP_PORT:-8081}
       PORTAL_PORT: ${PORTAL_PORT:-8082}
       INTRANET_PORT: ${INTRANET_PORT:-8083}

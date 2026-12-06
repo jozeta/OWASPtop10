@@ -45,6 +45,19 @@ esac
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
 # No Kali login banner in the shell (it names the image). Home is a tmpfs, so the image cannot ship the file.
 touch "$HOME/.hushlogin"
+# A08: the skimmer templates, with the collector's port as the presenter's browser reaches it, in ~/a08 (the lesson
+# diffs and uploads them from there). Digits only, so the value can't change the files in any other way.
+cport="${COLLECTOR_PORT:-8091}"
+case "$cport" in
+  "" | *[!0-9]*)
+    echo "attacker: COLLECTOR_PORT must be a port number (got '${cport}')" >&2
+    exit 64
+    ;;
+esac
+mkdir -p "$HOME/a08"
+for template in /opt/payloads/a08/*.js; do
+  sed "s/{{collector_port}}/${cport}/g" "$template" > "$HOME/a08/$(basename "$template")"
+done
 tmux -u new-session -d -s attack -x 120 -y 30
 ATTACKER_BIND="$bind" python3 /opt/keys.py &
 # The hotel Wi-Fi proxy (A02): wifi.py checks WIFI_CLIENTS and the upstream itself and exits without them.

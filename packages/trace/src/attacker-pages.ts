@@ -44,6 +44,7 @@ export const ATTACKER_PAGES = [
   "phish/use-cookie-xss-cookie-theft",
   "phish/use-cookie-session-logout",
   "phish/use-cookie-mfa-code-brute-force",
+  "phish/use-cookie-unsigned-cookie",
   "loot/oob",
 ] as const;
 

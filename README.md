@@ -726,7 +726,8 @@ export them before running the tests against a stack with changed ports.
 | `COLLECTOR_PUBLIC_BIND` | attacker | `198.51.100.20` (Compose; empty means no second listener) | The collector's second listener on `internet`, for the blind lesson's callbacks. It answers `/oob/` only. |
 | `PORTAL_TLS_BIND` | portal | `10.68.0.12` (Compose; no code default, never a wildcard) | The address the portal's `portal.nordvik.example` face listens on, ports 80 (HTTP) and 443 (HTTPS), serving the same app as `:3000`. The portal refuses to start without it. |
 | `WIFI_BIND` | attacker | `10.68.0.20` (Compose; no code default, never a wildcard) | The address the hotel Wi-Fi proxy (`wifi.py`) listens on, port 3128. |
-| `WIFI_CLIENTS` | attacker | `10.68.0.14` (Compose) | Comma-separated addresses the proxy accepts (the victim bot). Everything else is refused. |
+| `WIFI_CLIENTS` | attacker | `10.68.0.14,10.68.0.22` (Compose) | Comma-separated addresses the proxy accepts (the victim bot and the A08 desktop agent). Everything else is refused. |
+| `WIFI_AGENT` | attacker | `10.68.0.22` (Compose; optional, one of `WIFI_CLIENTS`) | The A08 desktop agent: only its plain-HTTP GETs of the `unsigned-update` feed can be answered from a swap file (`wifi-swap.py`); it holds at most 3 of the 8 connections and has its own capture, `/tmp/wifi/agent.log`. |
 | `WIFI_UPSTREAM` | attacker | `portal.nordvik.example` (Compose) | The only name the proxy forwards to (ports 80 and 443). |
 | `WIFI_UPSTREAM_IP` | attacker | `10.68.0.12` (Compose) | The address that name must resolve to, or the proxy refuses to forward. |
 | `RESETTER_LISTEN` | resetter | `10.66.0.20:7000` | The resetter's address on `control`. |

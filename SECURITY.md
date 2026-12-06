@@ -276,6 +276,13 @@ checks both a listener on the test machine and one in the Docker host's network 
   idle timeout, a 64 KiB request head, one request per connection, a capture capped at 4 MiB (cut to its last
   1 MiB). It is a lab proxy for one lesson, not a general relay: nothing outside `nordvik` is reachable
   through it, and the capture holds only Erik's demo password and demo cookie.
+  **A08 (`unsigned-update`) adds one client and one rule, nothing else.** Erik's desktop agent (`WIFI_AGENT`,
+  `10.68.0.22`) is the second client. Only its plain-HTTP `GET`s of exactly the six feed URLs
+  (`http://portal.nordvik.example/v/unsigned-update/<mode>/downloads/{latest.json,nordvik-desktop-<x.y.z>.tar.gz}`)
+  can be answered from a file the attacker put in `/tmp/wifi/swap/<mode>/` (`wifi-swap.py`): a regular file, opened
+  without following a symlink at any step, at most 1 MiB, written in the last 10 minutes. The victim's requests,
+  every other URL and every `CONNECT` are relayed untouched, and still no TLS is terminated. The agent holds at most
+  3 of the 8 connections, and its traffic goes to its own capture (`/tmp/wifi/agent.log`), never the victim's.
 - **The victim's run-time trust in the lab CA (A02, owner decision O3).** Before each Wi-Fi run the victim bot
   fetches the CA certificate from the portal over plain HTTP (`http://10.68.0.12:3000/__tls/ca.crt`) and trusts it
   in a throwaway NSS database for that run only; the other runs, and the other containers, trust nothing of it.

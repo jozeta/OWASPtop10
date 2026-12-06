@@ -35,6 +35,10 @@ RUN python3 -m venv /opt/git-dumper \
  && rm /tmp/git-dumper-requirements.txt \
  && ln -s /opt/git-dumper/bin/git-dumper /usr/local/bin/git-dumper
 
+# Node and npm (A08: `npm publish` in dependency-confusion, `node` for the payloads), copied from the same pinned
+# Node 24 image the targets use (Node v24.22.3, npm 11.19.1), not from Kali's apt: one binary, pinned by digest.
+COPY --from=node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 /usr/local /usr/local
+
 COPY tmux.conf /etc/tmux.conf
 COPY keys.py /opt/keys.py
 COPY collector.py /opt/collector.py
@@ -55,9 +59,15 @@ RUN python3 -c "print('\\n'.join('%04x' % i for i in range(65536)))" > /opt/word
 # The attacker's own AWS account (A05 public-bucket), fake keys: the config is copied, the credentials written here.
 COPY aws/config /opt/aws/config
 RUN printf '[default]\naws_access_key_id = DEMO-ATTACKER-ACCESS-KEY-NOT-REAL\naws_secret_access_key = DEMO-ATTACKER-SECRET-KEY-NOT-REAL\n' > /opt/aws/credentials # secret-scan:allow
-RUN chmod 0555 /opt/keys.py /opt/collector.py /opt/wifi.py /opt/entrypoint.sh /opt/pages /opt/wordlists /opt/advisories /opt/tools /opt/aws \
- && chmod 0444 /opt/pages/* /opt/wordlists/* /opt/advisories/* /opt/aws/* \
- && chmod 0555 /opt/tools/*
+# A08's lab payloads (the skimmer templates the entrypoint renders into ~/a08, the npm packages, the update) and the
+# attacker's npm account on the public registry stand-in (a fake token): read-only, like the rest of /opt.
+COPY payloads /opt/payloads
+COPY npm/npmrc /opt/npm/npmrc
+RUN chmod 0555 /opt/keys.py /opt/collector.py /opt/wifi.py /opt/entrypoint.sh /opt/pages /opt/wordlists /opt/advisories /opt/tools /opt/aws /opt/npm \
+ && chmod 0444 /opt/pages/* /opt/wordlists/* /opt/advisories/* /opt/aws/* /opt/npm/npmrc \
+ && chmod 0555 /opt/tools/* \
+ && find /opt/payloads -type d -exec chmod 0555 {} + \
+ && find /opt/payloads -type f -exec chmod 0444 {} +
 
 USER kali
 WORKDIR /home/kali
@@ -68,6 +78,8 @@ ENV TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8
 # The AWS CLI reads the attacker's own profile from the read-only /opt/aws.
 ENV PAGER=cat PSQL_PAGER=cat AWS_PAGER="" \
     AWS_CONFIG_FILE=/opt/aws/config AWS_SHARED_CREDENTIALS_FILE=/opt/aws/credentials
+# npm reads the attacker's own account from the read-only /opt/npm; its cache is ~/.npm on the home tmpfs.
+ENV NPM_CONFIG_USERCONFIG=/opt/npm/npmrc
 # ttyd and keys bind to ATTACKER_BIND only (the address on the `front` network), the collector to
 # COLLECTOR_BIND (the address on `nordvik`) and COLLECTOR_PUBLIC_BIND (on the stand-in `internet`, A10);
 # the first two have no defaults, the entrypoint refuses to start without them. The Wi-Fi proxy binds to

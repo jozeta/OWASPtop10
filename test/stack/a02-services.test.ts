@@ -105,7 +105,7 @@ tls.socket = ctx.wrap_socket(tls.socket, server_side=True)
 for s in (plain, tls): threading.Thread(target=s.serve_forever, daemon=True).start()
 
 def start(upstream_ip="127.0.0.1", capture=D + "/capture.log"):
-    env = dict(os.environ, WIFI_BIND="127.0.0.1", WIFI_CLIENTS="127.0.0.1", WIFI_UPSTREAM="localhost",
+    env = dict(os.environ, WIFI_BIND="127.0.0.1", WIFI_CLIENTS="127.0.0.1", WIFI_AGENT="", WIFI_UPSTREAM="localhost",
                WIFI_UPSTREAM_IP=upstream_ip, WIFI_PORT="3129", WIFI_CAPTURE=capture)
     p = subprocess.Popen(["python3", "-I", "/opt/wifi.py"], env=env, stderr=subprocess.DEVNULL)
     for _ in range(50):
@@ -239,7 +239,7 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"ok")
     def log_message(self, *a): pass
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 80), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
-env = dict(os.environ, WIFI_BIND="127.0.0.1", WIFI_CLIENTS="127.0.0.1", WIFI_UPSTREAM="localhost", WIFI_UPSTREAM_IP="127.0.0.1", WIFI_PORT="3130", WIFI_CAPTURE="/tmp/wifi-test2/capture.log")
+env = dict(os.environ, WIFI_BIND="127.0.0.1", WIFI_CLIENTS="127.0.0.1", WIFI_AGENT="", WIFI_UPSTREAM="localhost", WIFI_UPSTREAM_IP="127.0.0.1", WIFI_PORT="3130", WIFI_CAPTURE="/tmp/wifi-test2/capture.log")
 p = subprocess.Popen(["python3", "-I", "/opt/wifi.py"], env=env, stderr=subprocess.DEVNULL)
 time.sleep(1)
 def get(path):

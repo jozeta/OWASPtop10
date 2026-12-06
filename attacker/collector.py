@@ -97,6 +97,7 @@ PAGES = {
     ("phish", "use-cookie-xss-cookie-theft"): (REDIRECT, "xss-cookie-theft"),
     ("phish", "use-cookie-session-logout"): (REDIRECT, "session-logout"),
     ("phish", "use-cookie-mfa-code-brute-force"): (REDIRECT, "mfa-code-brute-force"),
+    ("phish", "use-cookie-unsigned-cookie"): (REDIRECT, "unsigned-cookie"),
     ("loot", "oob"): (VIEW, None),
 }
 MODES = ("vulnerable", "naive", "fixed")
@@ -126,10 +127,12 @@ USE_COOKIE = {
     "xss-cookie-theft": (("nordvik_session",), "admin"),
     "session-logout": (("nordvik_portal_session", "nordvik_portal_remember"), "invoices"),
     "mfa-code-brute-force": (("nordvik_portal_session",), "invoices"),
+    # A08: the shop's role cookie, forged with cookie-json.py; it lands on the back office.
+    "unsigned-cookie": (("nordvik_profile",), "admin"),
 }
 # The lessons on the shop (the others are on the portal), and a cookie that sits below the mode's path: the Club
 # sets its cookie on `<mode>/club`, so a cookie on `<mode>/` would sit beside it instead of replacing it.
-USE_COOKIE_SHOP = ("nosqli-login-bypass", "xss-cookie-theft")
+USE_COOKIE_SHOP = ("nosqli-login-bypass", "xss-cookie-theft", "unsigned-cookie")
 USE_COOKIE_SUBPATH = {"nosqli-login-bypass": "club"}
 # A share token as the portal checks it: nothing that could step out of share/ (no "/", ".", "%").
 SHARE_TOKEN = re.compile(r"[A-Za-z0-9_-]{1,128}")

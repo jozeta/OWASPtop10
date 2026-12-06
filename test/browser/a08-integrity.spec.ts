@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ORIGINS, demoFence, inAttacker, requireServices, resetA08Portal, resetA08Shop } from "../stack/helpers.ts";
+import { ORIGINS, demoFence, inAttacker, requireServices, resetA08Intranet, resetA08Portal, resetA08Shop } from "../stack/helpers.ts";
 import { SCRIPT_WITHOUT_SRI, SCRIPT_WITHOUT_SRI_CONFIRMED, SCRIPT_WITHOUT_SRI_UNAVAILABLE, UNSIGNED_COOKIE_AGAIN, UNSIGNED_COOKIE_OFFICE, UNSIGNED_WEBHOOK_PAID } from "../stack/a08-payloads.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { TerminalCase } from "./victim-cases.ts";
@@ -102,7 +102,33 @@ const idCase = async (mode: "vulnerable" | "naive" | "fixed", name: string, esca
   ...(runs ? {} : { collector: { none: new RegExp(`/oob/${mode}/`) } }),
 });
 
+// dependency-confusion: the lesson's own `npm publish` fences put the attacker's packages on the public registry first;
+// then IT deploys main on the Deploy page in the Victim pane, and the build log's last lines show the postinstall's
+// report (or Nordvik's own packages, and none).
+const DC = "A08/supply-chain/dependency-confusion.md";
+const dcPublish = (folder: string) => demoFence(DC, "attacker-terminal", `/a08/${folder} && npm publish`);
+const dcBefore = async () => {
+  await requireServices(["vendors", "registry", "builder"]);
+  await resetA08Intranet();
+};
+const dcLog = (text: RegExp) => ({ selector: "pre.build-log", text });
+const DC_REPORT = "\n> node report\\.js\n\nuid=1000\\(node\\) gid=1000\\(node\\) groups=1000\\(node\\)\nbuilder\nDEPLOY_TOKEN=DEMO-DEPLOY-TOKEN-NOT-REAL\n"; // secret-scan:allow
+const dcCase = async (mode: "vulnerable" | "naive" | "fixed", name: string, folders: string[], landing: RegExp): Promise<TerminalCase & { before?: () => Promise<void> }> => ({
+  variant: "dependency-confusion",
+  target: "intranet",
+  mode,
+  name,
+  before: dcBefore,
+  attacker: { run: await Promise.all(folders.map(dcPublish)), prints: /^\+ nordvik-(pdf-utils|fonts)@\d+\.99\.0$/m },
+  steps: [{ fill: { branch: "main" }, submit: "button[type=submit]", shows: dcLog(landing) }],
+  landing: dcLog(landing),
+});
+
 const CASES: (TerminalCase & { before?: () => Promise<void> })[] = [
+  await dcCase("vulnerable", "nordvik-pdf-utils@1.99.0 installed", ["nordvik-pdf-utils"], new RegExp(`> nordvik-pdf-utils@1\\.99\\.0 postinstall${DC_REPORT}`)),
+  await dcCase("naive", "pinned, Nordvik's own", ["nordvik-pdf-utils"], /└─┬ nordvik-pdf-utils@1\.2\.0\n {2}└── nordvik-fonts@2\.0\.3\n/),
+  await dcCase("naive", "nordvik-fonts@2.99.0 installed", ["nordvik-pdf-utils", "nordvik-fonts"], new RegExp(`> nordvik-fonts@2\\.99\\.0 postinstall${DC_REPORT}`)),
+  await dcCase("fixed", "npm ci, the lockfile's", ["nordvik-pdf-utils", "nordvik-fonts"], /\$ npm ci --foreground-scripts\n[\s\S]*└─┬ @nordvik\/pdf-utils@1\.2\.0\n {2}└── @nordvik\/fonts@2\.0\.3\n/),
   await idCase("vulnerable", "id runs", false, 0, true),
   await idCase("naive", "plain payload refused", false, 1, false),
   await idCase("naive", "escaped flag", true, 2, true),
@@ -147,6 +173,39 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const la
       }
     });
   }
+}
+
+// The build log's box keeps its newest lines and cuts the oldest at its top. With the Victim pane alone (as a presenter
+// shows a landing), the whole of the Vulnerable report is in view, from npm's `postinstall` line to the build's last line.
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
+  test(`dependency-confusion (vulnerable): the postinstall and its report are in view in the Victim pane alone at ${width}×${height} in projector mode`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await useLayout(page, true);
+    await dcBefore();
+    const r = await inAttacker([await dcPublish("nordvik-pdf-utils")], 10_000);
+    expect(r.code, r.stderr).toBe(0);
+    await page.goto("/v/dependency-confusion?step=2");
+    await page.getByRole("button", { name: "Victim only" }).click();
+    const frame = page.frameLocator("iframe[data-victim]");
+    await frame.locator("[name=branch]").fill("main");
+    await frame.locator("button[type=submit]").click();
+    const log = frame.locator("pre.build-log");
+    await expect(log).toContainText("DEPLOY_TOKEN=DEMO-DEPLOY-TOKEN-NOT-REAL"); // secret-scan:allow
+    const rows = await log.evaluate((pre) => {
+      const box = pre.getBoundingClientRect();
+      const text = pre.firstChild!;
+      const rowOf = (needle: string) => {
+        const at = text.textContent!.indexOf(needle);
+        const range = document.createRange();
+        range.setStart(text, at);
+        range.setEnd(text, at + needle.length);
+        const r = range.getBoundingClientRect();
+        return { top: r.top - box.top, bottom: box.bottom - r.bottom };
+      };
+      return ["> nordvik-pdf-utils@1.99.0 postinstall", "uid=1000(node)", "DEPLOY_TOKEN=", "Build succeeded"].map(rowOf);
+    });
+    for (const [i, row] of rows.entries()) expect(row.top >= 0 && row.bottom >= 0, `line ${i} is inside the box: ${JSON.stringify(row)}`).toBe(true);
+  });
 }
 
 test("the A08 case table is valid", () => {

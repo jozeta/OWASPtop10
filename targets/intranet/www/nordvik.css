@@ -85,6 +85,15 @@ button { display: inline-flex; align-items: center; min-height: 2.2rem; padding:
   main:has(> .output) > .output { flex: 0 1 auto; min-height: 3em; }
 }
 
+/* ---- IT's Deploy page (A08 dependency-confusion): the form, a line on the last build, and its log ----------- */
+/* The log fills what the frame has left below the form, newest lines at the bottom (the server keeps the last 40), one
+   row per line as a CI log shows it: a long line is cut at the box's edge, not wrapped (the whole log wraps them). */
+.output.build-log { max-height: none; white-space: pre; overflow-wrap: normal; }
+.log-head { margin: 0 0 .3rem; font-size: .85rem; color: var(--muted); }
+.log-head strong { color: var(--ink); }
+/* The whole log: every line, from the top, scrolled inside the frame. */
+.output.whole-log { justify-content: flex-start; max-height: none; overflow: auto; }
+
 /* ---- the staff handbook (A05 exposed-git): its chapters, and the editor's drafts --------------- */
 .handbook-chapters { margin: 0 0 .6rem; padding-left: 1.2rem; }
 .handbook-chapters li { margin: 0 0 .25rem; }

@@ -20,13 +20,13 @@ export default defineConfig([
     languageOptions: { globals: { process: "readonly" } },
   },
   // A08: Fjordpay's browser scripts as the vendor ships them (no lint comment in a third party's file), and the
-  // attacker's copies with the skimmer's lines; the attacker's npm packages are CommonJS.
+  // attacker's copies with the skimmer's lines; the attacker's npm packages and Nordvik's internal ones are CommonJS.
   {
     files: ["attacker/payloads/a08/*.js", "targets/services/vendors/fjordpay/**/*.js"],
     languageOptions: { sourceType: "script", globals: { window: "readonly", document: "readonly", location: "readonly", navigator: "readonly" } },
   },
   {
-    files: ["attacker/payloads/a08/*/*.js"],
+    files: ["attacker/payloads/a08/*/*.js", "targets/registry/internal/*/*.js"],
     languageOptions: { sourceType: "commonjs", globals: { require: "readonly", exports: "writable", module: "writable" } },
   },
 ]);

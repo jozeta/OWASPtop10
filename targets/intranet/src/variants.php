@@ -61,4 +61,11 @@ return [
         'naive' => __DIR__ . '/variants/shellshock-cgi/nas.php',
         'fixed' => __DIR__ . '/variants/shellshock-cgi/nas.php',
     ],
+    // A08: the Deploy page is the same in every mode; the mode files are the build server's recipes
+    // (targets/builder/src/variants/dependency-confusion), which the page asks for by its mode.
+    'dependency-confusion' => [
+        'vulnerable' => __DIR__ . '/variants/dependency-confusion/deploy.php',
+        'naive' => __DIR__ . '/variants/dependency-confusion/deploy.php',
+        'fixed' => __DIR__ . '/variants/dependency-confusion/deploy.php',
+    ],
 ];

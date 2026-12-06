@@ -63,6 +63,8 @@ const ALLOWED_CAP_ADD: Record<string, string[]> = {
   storage: [],
   converter: [],
   vendors: [],
+  registry: [],
+  builder: [],
   prefs: [],
 };
 
@@ -89,6 +91,9 @@ const MEMBERSHIP: Record<string, string[]> = {
   storage: ["nordvik"],
   converter: ["nordvik"],
   vendors: ["nordvik"],
+  // A08 (R14): the registry listens on build; on nordvik it only reaches its uplink, the public npm stand-in.
+  registry: ["build", "nordvik"],
+  builder: ["build"],
   prefs: ["nordvik"],
 };
 const FIXED_IPS: Record<string, Record<string, string>> = {
@@ -109,6 +114,8 @@ const FIXED_IPS: Record<string, Record<string, string>> = {
   storage: { nordvik: "10.68.0.16" },
   converter: { nordvik: "10.68.0.17" },
   vendors: { nordvik: "10.68.0.18" },
+  registry: { nordvik: "10.68.0.19", build: "10.70.0.20" },
+  builder: { build: "10.70.0.10" },
   prefs: { nordvik: "10.68.0.21" },
 };
 // What each gateway port proxies to: the service, its network and its port there (S1).
@@ -144,6 +151,8 @@ const NEW_LIMITS: Record<string, [mem: string, pids: number]> = {
   storage: ["96m", 32],
   converter: ["192m", 32],
   vendors: ["96m", 32],
+  registry: ["256m", 64],
+  builder: ["384m", 128],
   prefs: ["128m", 32],
 };
 /** "64m" as `compose config` prints a mem_limit: bytes, as a string. */
@@ -155,7 +164,7 @@ const PROFILED: Record<string, string> = { converter: "a06", vendors: "a08", reg
 const PROFILE_ARGS = [...new Set(Object.values(PROFILED))].flatMap((p) => ["--profile", p]);
 // The A08 services not in docker-compose.yml yet: absent, they pass. The task that adds one (Tasks 6–9) removes its
 // name here, which makes every rule below strict for it; a name still listed once its service exists fails.
-const NOT_YET: ReadonlySet<string> = new Set(["registry", "builder", "agent"]);
+const NOT_YET: ReadonlySet<string> = new Set(["agent"]);
 
 // Minimal environment so `compose config` never depends on the developer's shell.
 const env = { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "" };
@@ -399,7 +408,7 @@ test("the pin check skips only a stage declared on an earlier line", () => {
 test("every base image is pinned by digest (S4)", () => {
   for (const [name, s] of entries) if (s.image) assert.match(s.image, PINNED_IMAGE, `${name} image ${s.image}`);
   const root = new URL("../../", import.meta.url);
-  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "targets/services", "targets/fetcher", "targets/converter", "victim", "mail"]) {
+  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "targets/services", "targets/fetcher", "targets/converter", "targets/prefs", "targets/registry", "targets/builder", "victim", "mail"]) {
     const file = readFileSync(new URL(`${dir}/Dockerfile`, root), "utf8");
     const { froms, unpinned } = unpinnedFroms(file);
     assert.ok(froms > 0, `${dir} has a FROM`);
@@ -754,6 +763,63 @@ test("prefs is locked, resettable, node, 128m/32, a 16m /tmp, named prefs, nordv
   assert.equal(portal.environment?.["PREFS_URL"], "http://10.68.0.21:4300");
   assert.equal(portal.depends_on?.["prefs"], undefined, "the portal does not wait for a profiled service");
   assert.doesNotMatch(nginx, /10\.68\.0\.21/, "the gateway proxies nothing to prefs");
+});
+
+// The A08 internal npm registry and build server (R6, R14): behind the a08 profile; the builder on build only, the
+// registry listening on build and reaching its uplink from nordvik; the intranet asks the builder without waiting for it.
+test("the registry is locked, resettable, node, 256m/64, a 32m /tmp, at 10.68.0.19 and 10.70.0.20 with forwarding off, no ports, and listens on its build address only", () => {
+  const s = svc("registry") as Service & { tmpfs?: string[]; build?: { dockerfile?: string }; profiles?: string[]; environment?: Record<string, string> };
+  assert.deepEqual(s.profiles, ["a08"]);
+  assert.equal(s.read_only, true, "read_only");
+  assert.ok(s.security_opt?.includes("no-new-privileges:true"), "no-new-privileges");
+  assert.deepEqual(caps(s.cap_drop), ["ALL"], "cap_drop");
+  assert.ok(!s.cap_add?.length, "adds no capabilities");
+  assert.equal(s.labels?.["nordvik.resettable"], "true", "resettable");
+  assert.equal(s.user, "node");
+  assert.equal(String(s.mem_limit), bytes("256m"), "mem_limit 256m");
+  assert.equal(s.pids_limit, 64, "pids_limit 64");
+  assert.ok(!s.ports?.length, "the registry publishes nothing");
+  assert.ok(!s.volumes?.length, "the registry mounts nothing");
+  assert.ok((s.tmpfs ?? []).includes("/tmp:mode=1777,size=32m"), `a bounded /tmp: ${s.tmpfs?.join(" ")}`);
+  assert.deepEqual(netNames(s), ["build", "nordvik"]);
+  assert.equal(netEntry(s, "nordvik")?.ipv4_address, "10.68.0.19");
+  assert.equal(netEntry(s, "build")?.ipv4_address, "10.70.0.20");
+  for (const n of ["nordvik", "build"]) assert.ok(!(netEntry(s, n) as { aliases?: string[] } | null)?.aliases?.length, `no other names on ${n}`);
+  const value = Array.isArray(s.sysctls) ? s.sysctls.find((x) => x.startsWith("net.ipv4.ip_forward="))?.split("=")[1] : s.sysctls?.["net.ipv4.ip_forward"];
+  assert.equal(String(value), "0", "the registry never routes between nordvik and build");
+  assert.ok(s.build?.dockerfile?.endsWith("targets/registry/Dockerfile") ?? false, `builds targets/registry/Dockerfile: ${s.build?.dockerfile}`);
+  assert.match((s.healthcheck?.test ?? []).join(" "), /http:\/\/10\.70\.0\.20:4873\/-\/ping/, "a healthcheck on its own address");
+  const config = readFileSync(new URL("../../targets/registry/config.yaml", import.meta.url), "utf8");
+  assert.deepEqual([...config.matchAll(/^listen:\s*(.+)$/gm)].map((m) => m[1]!.trim()), ["10.70.0.20:4873"], "Verdaccio listens on the build address alone");
+  assert.match(config, /^\s+max_users: -1$/m, "registration is off");
+  assert.deepEqual([...config.matchAll(/^\s+url:\s*(.+)$/gm)].map((m) => m[1]!.trim()), ["http://registry.npmjs.example/"], "one uplink, the public npm stand-in");
+  assert.doesNotMatch(nginx, /10\.68\.0\.19|10\.70\.0\.20/, "the gateway proxies nothing to the registry");
+});
+
+test("the builder is locked, resettable, node, 384m/128, a 128m /tmp, named builder, build only at 10.70.0.10, no ports, BUILDER_LISTEN and BUILDER_CLIENTS, and the intranet reaches it without depending on it", () => {
+  const s = svc("builder") as Service & { tmpfs?: string[]; build?: { dockerfile?: string }; profiles?: string[]; hostname?: string; environment?: Record<string, string> };
+  assert.deepEqual(s.profiles, ["a08"]);
+  assert.equal(s.read_only, true, "read_only");
+  assert.ok(s.security_opt?.includes("no-new-privileges:true"), "no-new-privileges");
+  assert.deepEqual(caps(s.cap_drop), ["ALL"], "cap_drop");
+  assert.ok(!s.cap_add?.length, "adds no capabilities");
+  assert.equal(s.labels?.["nordvik.resettable"], "true", "resettable");
+  assert.equal(s.user, "node");
+  assert.equal(String(s.mem_limit), bytes("384m"), "mem_limit 384m");
+  assert.equal(s.pids_limit, 128, "pids_limit 128");
+  assert.ok(!s.ports?.length, "the builder publishes nothing");
+  assert.ok(!s.volumes?.length, "the builder mounts nothing");
+  assert.ok((s.tmpfs ?? []).includes("/tmp:mode=1777,size=128m"), `a bounded /tmp: ${s.tmpfs?.join(" ")}`);
+  assert.equal(s.hostname, "builder", "the hostname the lesson's package prints");
+  assert.deepEqual(netNames(s), ["build"], "build only");
+  assert.equal(netEntry(s, "build")?.ipv4_address, "10.70.0.10");
+  assert.ok(s.build?.dockerfile?.endsWith("targets/builder/Dockerfile") ?? false, `builds targets/builder/Dockerfile: ${s.build?.dockerfile}`);
+  assert.deepEqual(s.environment, { BUILDER_LISTEN: "10.70.0.10:4200", BUILDER_CLIENTS: FIXED_IPS["intranet"]!["build"] }, "nothing else in its environment");
+  assert.match((s.healthcheck?.test ?? []).join(" "), /http:\/\/10\.70\.0\.10:4200\/healthz/, "a healthcheck on its own address");
+  const intranet = svc("intranet") as Service & { depends_on?: Record<string, unknown> };
+  assert.equal(intranet.environment?.["BUILDER_URL"], "http://10.70.0.10:4200");
+  for (const name of ["builder", "registry", "vendors"]) assert.equal(intranet.depends_on?.[name], undefined, `the intranet does not wait for ${name}`);
+  assert.doesNotMatch(nginx, /10\.70\.0\.10/, "the gateway proxies nothing to the builder");
 });
 
 // The A06 image converter (R12, R15): behind the a06 profile, on nordvik only, answering the portal alone.

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { OPTIONAL_SERVICES } from "../../presenter/src/config.ts";
-import { ORIGINS, compose, serviceRunning, waitHealthy } from "./helpers.ts";
+import { ORIGINS, buildFrom, compose, serviceRunning, waitHealthy } from "./helpers.ts";
 
 const run = promisify(execFile);
 const project = process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10";
@@ -146,6 +146,12 @@ test("the registry listens on 10.70.0.20:4873 only, nothing on its nordvik addre
   assert.deepEqual(listeners, ["10.70.0.20:4873"], r.stdout);
 });
 
+test("the builder listens on 10.70.0.10:4200, and on loopback (its healthcheck and test hook) only besides", { skip: skipUnless("builder") }, async () => {
+  const r = await compose("exec", "-T", "builder", "node", "-e", LISTENERS);
+  const listeners = r.stdout.trim().split("\n").filter((l) => l && !l.startsWith("127.0.0.11:")).sort();
+  assert.deepEqual(listeners, ["10.70.0.10:4200", "127.0.0.1:4200"], r.stdout);
+});
+
 // Review Focus 1's process checks run through each service's own test hook, which its task adds.
 /** prefs' processes, from /proc: pid, command line (NULs as spaces) and environment variable names. */
 const PROCS = `for (const p of require("fs").readdirSync("/proc").filter((d) => /^\\d+$/.test(d))) { try { const f = (n) => require("fs").readFileSync("/proc/" + p + "/" + n, "utf8").split("\\0").filter(Boolean); const env = f("environ"); console.log(JSON.stringify({ pid: Number(p), cmd: f("cmdline").join(" "), env: env.map((e) => e.split("=")[0]), nodeOptions: (env.find((e) => e.startsWith("NODE_OPTIONS=")) ?? "").slice(13) })); } catch {} }`;
@@ -202,5 +208,50 @@ test("prefs: a `sleep 30` read is gone after the 3 s timeout with its whole proc
   assert.ok(server, "the service itself still runs");
   assert.ok(!server.env.some((n) => /^(DB_|PORTAL|TRACE|TLS)/.test(n)), `the service's own environment holds nothing of the portal's: ${server.env.join(" ")}`);
 });
-test.todo("builder: a `sleep 30` build (its test hook) is killed at 60 s with its process group, no orphan in ps; the build's environment is exactly PATH, HOME, npm_config_cache and DEPLOY_TOKEN (Task 8)");
+/** The builder's processes, from /proc (the same reader as prefs'). */
+async function builderProcs(): Promise<{ pid: number; cmd: string; env: string[] }[]> {
+  const r = await compose("exec", "-T", "builder", "node", "-e", PROCS);
+  assert.equal(r.code, 0, r.stderr);
+  return r.stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { pid: number; cmd: string; env: string[] });
+}
+
+// The builder's loopback-only hook runs a build whose one step is `sh -c "sleep 90 & sleep 90; wait"`: no recipe and no
+// npm, only the build's own bounds. Meanwhile the Deploy page's build is refused as busy.
+test("builder: a build past 60 s (its test hook's `sleep 90`) is killed with its process group, no orphan left; its environment is exactly PATH, HOME, npm_config_cache and DEPLOY_TOKEN; a second build meanwhile is 409", { skip: skipUnless("builder"), timeout: 120_000 }, async () => {
+  const server = (await builderProcs()).find((p) => p.cmd.endsWith("targets/builder/src/server.ts"));
+  assert.ok(server, "the server runs");
+  assert.match(server.cmd, /^node --disable-sigusr1 targets\/builder\/src\/server\.ts$/);
+  const started = Date.now();
+  const hook = compose("exec", "-T", "builder", "node", "-e", "fetch('http://127.0.0.1:4200/__test/slow-build',{method:'POST'}).then(async r=>console.log(r.status+'\\n'+await r.text()))");
+  let during: Awaited<ReturnType<typeof builderProcs>> = [];
+  for (let i = 0; i < 50 && during.filter((p) => p.cmd === "sleep 90").length < 2; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    during = await builderProcs();
+  }
+  const sleepers = during.filter((p) => p.cmd === "sleep 90");
+  const shell = during.find((p) => p.cmd === "sh -c sleep 90 & sleep 90; wait");
+  assert.equal(sleepers.length, 2, `the build's step and its child run: ${JSON.stringify(during.map((p) => p.cmd))}`);
+  assert.ok(shell, "the step's shell runs");
+  assert.deepEqual([...shell.env].sort(), ["DEPLOY_TOKEN", "HOME", "PATH", "npm_config_cache"], `the step: ${shell.env.join(" ")}`);
+  // What the step starts gets one more: the shell exports its PWD. Nothing of the server's.
+  for (const p of sleepers) assert.deepEqual([...p.env].sort(), ["DEPLOY_TOKEN", "HOME", "PATH", "PWD", "npm_config_cache"], `${p.cmd}: ${p.env.join(" ")}`);
+  assert.ok(!server.env.some((n) => n === "DEPLOY_TOKEN"), "the server's own environment has no deploy token");
+  // One build at a time: the intranet's own call, and the Deploy page.
+  const busy = await buildFrom("intranet", "vulnerable");
+  assert.equal(busy.status, 409);
+  assert.equal(busy.body, "A build is already running.\n");
+  const page = await fetch(`${ORIGINS.intranet}/v/dependency-confusion/vulnerable/deploy`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "branch=main", signal: AbortSignal.timeout(20_000) });
+  assert.equal(page.status, 409);
+  assert.match(await page.text(), /A build is already running\. Try again in a moment\./);
+  const r = await hook;
+  const took = Date.now() - started;
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^200\n\$ sh -c sleep 90 & sleep 90; wait\nBuild stopped after 60\.0 s: a build may run for at most 60\.0 s\.\n/);
+  assert.ok(took >= 59_000 && took < 75_000, `stopped at the limit: ${took} ms`);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const after = await builderProcs();
+  assert.ok(!after.some((p) => p.cmd.startsWith("sleep") || p.cmd.startsWith("sh -c")), `nothing of the build is left: ${JSON.stringify(after.map((p) => p.cmd))}`);
+  assert.equal((await compose("exec", "-T", "builder", "sh", "-c", "ls -A /tmp")).stdout.trim(), "", "its folder is gone");
+  await waitHealthy("builder", 15_000);
+});
 test.todo("agent: a `sleep 30` install.sh (its test hook) is killed at 10 s with its process group, no orphan in ps; the install's environment holds no portal or TLS value (Task 9)");

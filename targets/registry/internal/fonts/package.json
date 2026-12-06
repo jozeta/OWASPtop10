@@ -1,0 +1,7 @@
+{
+  "name": "nordvik-fonts",
+  "version": "2.0.3",
+  "description": "Nordvik's internal font list for documents.",
+  "main": "index.js",
+  "license": "UNLICENSED"
+}

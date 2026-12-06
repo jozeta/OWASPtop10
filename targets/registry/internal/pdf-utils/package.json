@@ -1,0 +1,10 @@
+{
+  "name": "nordvik-pdf-utils",
+  "version": "1.2.0",
+  "description": "Nordvik's internal PDF helpers for invoice exports.",
+  "main": "index.js",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "nordvik-fonts": "^2.0.0"
+  }
+}

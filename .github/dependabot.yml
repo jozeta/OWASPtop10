@@ -15,6 +15,13 @@ updates:
         patterns:
           - "playwright*"
           - "@playwright/*"
+  # A08 (R13): Verdaccio, Nordvik's internal npm registry, is kept current like any dependency. Its manifest and
+  # lockfile sit in targets/registry/vendor, outside the root workspaces.
+  - package-ecosystem: npm
+    directory: /targets/registry/vendor
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
   # Base images, one entry per Dockerfile directory. Targets that later need a deliberately old
   # image get an `ignore` rule here, with the reason in .claude-standards.
   - package-ecosystem: docker
@@ -31,6 +38,9 @@ updates:
       # A08 (R13): the base image only. targets/prefs/vendor (node-serialize 0.0.4, vulnerable on purpose) is no
       # npm directory here: it is pinned by its lockfile's integrity.
       - /targets/prefs
+      # A08 dependency-confusion: Nordvik's internal registry (Verdaccio) and the build server.
+      - /targets/registry
+      - /targets/builder
       - /victim
       - /mail
     schedule:

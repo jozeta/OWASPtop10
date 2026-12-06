@@ -1,0 +1,32 @@
+# Nordvik's internal npm registry (A08 dependency-confusion, R6): Verdaccio, as many companies run it. It serves
+# Nordvik's own packages from its storage and proxies everything else from the public npm (the `npmjs` uplink, the
+# stand-in at registry.npmjs.example), merging the two: for a name it holds, it also lists every version the public
+# registry has. That merge is the lesson's confusion. The `@nordvik` scope has no uplink: its names come from this
+# storage only.
+# Nobody can publish here: there is no user (the seeded storage was published in a discarded build stage) and
+# registration is off (max_users: -1).
+# It listens on its `build` address only (10.70.0.20); on `nordvik` (10.68.0.19) it only makes the uplink's requests.
+storage: /tmp/verdaccio/storage
+listen: 10.70.0.20:4873
+auth:
+  htpasswd:
+    file: /tmp/verdaccio/htpasswd
+    max_users: -1
+uplinks:
+  npmjs:
+    url: http://registry.npmjs.example/
+    # Ask the public registry every time: a version published a moment ago is in the very next build.
+    maxage: 0
+    timeout: 5s
+packages:
+  '@nordvik/*':
+    access: $all
+    publish: $authenticated
+  '**':
+    access: $all
+    publish: $authenticated
+    proxy: npmjs
+max_body_size: 1mb
+web:
+  enable: false
+log: { type: stdout, format: pretty, level: http }

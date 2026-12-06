@@ -90,3 +90,31 @@ export const INSECURE_DESERIALIZATION_RUNS: Readonly<Record<Mode, { plain: boole
   naive: { plain: false, escaped: true },
   fixed: { plain: false, escaped: false },
 };
+
+/**
+ * dependency-confusion: the attacker's three packages on the public npm stand-in (R6), each published with the real
+ * `npm publish` from /opt/payloads/a08/<folder>, and what IT's Deploy page shows after a build. A package's
+ * `postinstall` runs report.js (R9), whose report in the build log is `id`, `hostname` and the deploy token, in the
+ * build server's container.
+ */
+export const DEPENDENCY_CONFUSION = {
+  publish: (folder: "nordvik-pdf-utils" | "nordvik-fonts" | "nordvik-pdf-utils-scoped") => `cd /opt/payloads/a08/${folder} && npm publish`,
+  packument: "curl -s http://registry.npmjs.example/nordvik-pdf-utils",
+  published: { "nordvik-pdf-utils": "+ nordvik-pdf-utils@1.99.0", "nordvik-fonts": "+ nordvik-fonts@2.99.0" },
+  scopedRefused: 'You do not have permission to publish "@nordvik/pdf-utils".',
+  /** The report's last line; the first two are `id` and `hostname` in the build server. */
+  token: "DEPLOY_TOKEN=DEMO-DEPLOY-TOKEN-NOT-REAL", // secret-scan:allow
+  hostname: "builder",
+  /** The lines npm prints before a package's postinstall runs. */
+  postinstall: (pkg: string) => [`> ${pkg} postinstall`, "> node report.js"],
+} as const;
+
+/**
+ * Whose postinstall reports in each mode's build (null: no report), after the attacker published nordvik-pdf-utils@1.99.0,
+ * and after nordvik-fonts@2.99.0 too. The scoped package is never published (403).
+ */
+export const DEPENDENCY_CONFUSION_REPORTS: Readonly<Record<Mode, { afterPdfUtils: string | null; afterFonts: string | null }>> = {
+  vulnerable: { afterPdfUtils: "nordvik-pdf-utils@1.99.0", afterFonts: "nordvik-pdf-utils@1.99.0" },
+  naive: { afterPdfUtils: null, afterFonts: "nordvik-fonts@2.99.0" },
+  fixed: { afterPdfUtils: null, afterFonts: null },
+};

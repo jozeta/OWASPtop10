@@ -299,13 +299,15 @@ function importsOf(files: string[]): string[] {
 /**
  * The shared page modules each target renders a lesson's pages with (its sign-in and the storefront
  * or app pages), beside the variant's own folder and its imports. The A10 lessons' variants live in
- * the fetcher; their pages are the portal's.
+ * the fetcher; their pages are the portal's. A08 dependency-confusion's live in the build server, its page on the intranet.
  */
 const SHARED: Record<string, string[]> = {
   shop: ["targets/shop/src/views.ts", "targets/shop/src/storefront.ts", "targets/shop/src/account.ts"],
   portal: ["targets/portal/src/views.ts", "targets/portal/src/account.ts"],
   intranet: ["targets/intranet/src/layout.php", "targets/intranet/src/sso.php"],
   fetcher: ["targets/portal/src/ssrf"],
+  // A08 dependency-confusion's recipes live in the build server; its page is the intranet's Deploy page.
+  builder: ["targets/intranet/src/variants/dependency-confusion"],
 };
 
 /** FIELD_* constants of a target, wherever they are defined (a constant isn't a field). */

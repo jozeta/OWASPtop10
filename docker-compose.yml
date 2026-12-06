@@ -312,6 +312,9 @@ services:
     environment:
       PRESENTER_ORIGIN: http://127.0.0.1:${PRESENTER_PORT:-8080}
       TRACE_ENDPOINT: http://10.68.0.10:8079/api/trace
+      # A08 dependency-confusion: IT's Deploy page asks the build server here (on build, behind the a08 profile, so
+      # no depends_on: without it the page says the build server is not running).
+      BUILDER_URL: http://10.70.0.10:4200
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/healthz.php')==='ok'?0:1);"]
       <<: *health
@@ -399,6 +402,71 @@ services:
         aliases: [cdn.fjordpay.example, registry.npmjs.example]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:80/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  # Nordvik's internal npm registry (A08 dependency-confusion, R6): Verdaccio 6.11.4, serving Nordvik's own packages
+  # and proxying the rest from the public npm stand-in (vendors' registry.npmjs.example), merging the two. Behind the
+  # a08 profile (R11). It listens on build only (10.70.0.20:4873), for the builder; on nordvik (10.68.0.19) it only
+  # makes the uplink's requests, so nothing there reaches it. Its storage is seeded in the image and copied to tmpfs
+  # at start, so a Reset of the intranet (resetsWith) drops whatever it cached from the public registry. Nobody can
+  # publish to it (no user, registration off).
+  registry:
+    profiles: ["a08"]
+    build:
+      context: .
+      dockerfile: targets/registry/Dockerfile
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    # On build and nordvik (R14): it must never route between them.
+    sysctls:
+      net.ipv4.ip_forward: "0"
+    tmpfs: ["/tmp:mode=1777,size=32m"]
+    mem_limit: 256m
+    pids_limit: 64
+    networks:
+      nordvik:
+        # Fixed, below the dynamic range: its uplink requests to the vendor stand-in come from here.
+        ipv4_address: 10.68.0.19
+      build:
+        # Fixed: the builder's .npmrc names this literal address, and Verdaccio listens on it alone (config.yaml).
+        ipv4_address: 10.70.0.20
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://10.70.0.20:4873/-/ping').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+      start_period: 10s
+
+  # Nordvik's build server (A08 dependency-confusion, R6): builds invoice-export for IT's Deploy page with npm, from
+  # the internal registry, and answers the log. Behind the a08 profile (R11): no core service depends_on it, and the
+  # Deploy page answers "The build server is not running." without it. On build only (R14) at 10.70.0.10:4200, with
+  # no port of its own: POST /build/<mode> answers the intranet's build address only (BUILDER_CLIENTS), /healthz
+  # anyone on build. A build is the lesson's code execution: npm runs a package's install scripts as node, in a fresh
+  # folder with only PATH, HOME, npm_config_cache and a fake DEPLOY_TOKEN, one build at a time, its process group
+  # killed at 60 s. On build, that code reaches the registry and the intranet only (F8, SECURITY.md).
+  builder:
+    profiles: ["a08"]
+    build:
+      context: .
+      dockerfile: targets/builder/Dockerfile
+    # The name `hostname` prints inside it (the lesson's package prints it).
+    hostname: builder
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    tmpfs: ["/tmp:mode=1777,size=128m"]
+    mem_limit: 384m
+    pids_limit: 128
+    environment:
+      BUILDER_LISTEN: 10.70.0.10:4200
+      BUILDER_CLIENTS: 10.70.0.13
+    networks:
+      build:
+        # Fixed: the intranet posts to this literal address (BUILDER_URL), and probes its /healthz.
+        ipv4_address: 10.70.0.10
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://10.70.0.10:4200/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
 
   # Nordvik's preferences service (A08 insecure-deserialization, R5): reads the text of a customer's nordvik_prefs

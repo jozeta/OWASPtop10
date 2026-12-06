@@ -1,6 +1,6 @@
 // The A08 stand-ins as their neighbours see them. vendors (R10): Fjordpay's CDN at Host cdn.fjordpay.example on
 // 10.68.0.18:80 refuses a PUT without Fjordpay's deploy key, to any path but its six, or over 64 KiB; the public npm
-// registry's routes are absent until dependency-confusion (Task 8); its reset and its request count answer on loopback
+// registry (dependency-confusion) answers npm's own requests within the lab's bounds; its reset and its request count answer on loopback
 // only, its /healthz on its network address too (the presenter's probe).
 import { afterEach, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -48,10 +48,21 @@ test("vendors refuses a PUT without the key, with another one, to another path, 
   assert.match((await curl(CHECKOUT)).body, /^\/\*! Fjordpay Checkout 2\.4\.1 /, "the file is still Fjordpay's");
 });
 
-test("vendors: the public npm registry's routes are absent until dependency-confusion", async () => {
-  for (const args of ["http://registry.npmjs.example/nordvik-pdf-utils", `-X PUT -H 'Authorization: Bearer DEMO-NPM-TOKEN-NOT-REAL' --data-binary '{}' http://registry.npmjs.example/nordvik-pdf-utils`]) {
-    assert.equal((await curl(args)).status, 404, args);
-  }
+test("vendors: the public npm registry (dependency-confusion) at registry.npmjs.example: Not found, the token, @nordvik, the size bound, publish documents only, and only on its own name", async () => {
+  const npm = "http://registry.npmjs.example";
+  const token = "-H 'Authorization: Bearer DEMO-NPM-TOKEN-NOT-REAL'"; // secret-scan:allow
+  assert.deepEqual(await curl(`${npm}/nordvik-pdf-utils`), { status: 404, body: '{"error":"Not found"}\n' });
+  assert.equal((await curl(`-X PUT -H 'Content-Type: application/json' --data-binary '{}' ${npm}/nordvik-pdf-utils`)).status, 401, "no token");
+  assert.equal((await curl(`-X PUT ${token} -H 'Content-Type: application/json' --data-binary '{}' ${npm}/nordvik-pdf-utils`)).status, 400, "not a publish document");
+  const scoped = await curl(`-X PUT ${token} -H 'Content-Type: application/json' --data-binary '{}' ${npm}/@nordvik%2fpdf-utils`);
+  assert.equal(scoped.status, 403);
+  assert.ok(scoped.body.includes('You do not have permission to publish \\"@nordvik/pdf-utils\\"'), scoped.body);
+  const big = await curl(`-X PUT ${token} -H 'Content-Type: application/json' --data-binary @<(head -c 600000 /dev/zero | tr '\\0' a) ${npm}/nordvik-pdf-utils`);
+  assert.equal(big.status, 413, "over 512 KiB");
+  assert.equal((await curl(`-X DELETE ${token} ${npm}/nordvik-pdf-utils`)).status, 405);
+  // The CDN's host serves no npm route, and the npm host none of the CDN's files.
+  assert.equal((await curl("-H 'Host: cdn.fjordpay.example' http://10.68.0.18/nordvik-pdf-utils")).status, 404);
+  assert.equal((await curl(`${npm}/vulnerable/fjordpay/v2/checkout.js`)).status, 404);
 });
 
 test("vendors: /__reset and /__count answer on its loopback listener only; /healthz on the network address too", async () => {

@@ -1,0 +1,18 @@
+# The seeding stage's config (targets/registry/Dockerfile): no uplink, loopback only, and one throwaway user who
+# publishes Nordvik's four internal packages. The stage is discarded; only the storage is kept.
+storage: /seed/storage
+listen: 127.0.0.1:4873
+auth:
+  htpasswd:
+    file: /seed/htpasswd
+    max_users: 1
+packages:
+  '@nordvik/*':
+    access: $all
+    publish: $authenticated
+  '**':
+    access: $all
+    publish: $authenticated
+web:
+  enable: false
+log: { type: stdout, format: pretty, level: warn }

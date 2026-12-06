@@ -231,3 +231,35 @@ test("unsigned-webhook: the vulnerable and naive files carry the marker; fixed's
   assert.match(src, /randomBytes\(32\)/);
   assert.match(src, /timingSafeEqual/);
 });
+
+test("unsigned-webhook: when a mode's replay store is full, a signed event is a 503 to try again later, not a 409 \"already processed\", and pays nothing", async () => {
+  const sql: string[] = [];
+  const db = {
+    execute: async (q: string) => {
+      sql.push(q);
+      if (q.includes("COUNT(*)")) return [[{ n: 1000 }], []];
+      if (q.startsWith("SELECT total")) return [[{ total: 1290 }], []];
+      return [{ affectedRows: 1 }, []];
+    },
+  };
+  const traced: string[] = [];
+  const deps = { db, club: {}, trace: (e: { detail?: string }) => void traced.push(e.detail ?? ""), variant: "unsigned-webhook", mode: "fixed" };
+  const app = express();
+  app.use("/v/unsigned-webhook/fixed", (VARIANTS["unsigned-webhook"]!.fixed as unknown as (d: typeof deps) => express.Router)(deps));
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const body = JSON.stringify({ id: "evt_full", event: "payment.succeeded", order: 1042, amount: 1290 });
+    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v/unsigned-webhook/fixed/webhooks/payment`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "fjordpay-signature": signPayment(Math.floor(Date.now() / 1000), Buffer.from(body)) },
+      body,
+    });
+    assert.equal(res.status, 503);
+    assert.deepEqual(await res.json(), { error: "too many recent events; try again later" });
+    assert.ok(!sql.some((q) => q.startsWith("UPDATE") || q.includes("INSERT")), sql.join("\n"));
+    assert.ok(traced.some((t) => t.endsWith("refused: too many recent events; try again later")), traced.join("\n"));
+  } finally {
+    server.close();
+  }
+});

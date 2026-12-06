@@ -2,7 +2,8 @@
 // publishes its checkout script and card form under `/<mode>/fjordpay/v2/`, one copy per lesson mode so the three
 // modes never share a swapped file. Ordinary code: GET serves a file, PUT replaces it with Fjordpay's deploy key
 // (the vendor was breached, so the attacker holds that key; the lesson does not show how). The lab's bounds: these
-// six paths and no others, 64 KiB per file, state in memory, seeded at start and by the loopback-only reset.
+// six paths and no others, 64 KiB per file, a PUT only from the uploaders' addresses (the attacker box's, so no code
+// that runs elsewhere on `nordvik` can swap a file), state in memory, seeded at start and by the loopback-only reset.
 import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import express from "express";
@@ -33,8 +34,11 @@ export function hasDeployKey(header: string | undefined): boolean {
   return got.length === want.length && timingSafeEqual(got, want);
 }
 
-/** The CDN, seeded from the folder `seedDir` (a `file:` URL ending in `/`) that holds Fjordpay 2.4.1's two files. */
-export function createCdn(seedDir: URL): Cdn {
+/**
+ * The CDN, seeded from the folder `seedDir` (a `file:` URL ending in `/`) that holds Fjordpay 2.4.1's two files. With
+ * `uploaders`, a PUT from any other address is refused (403) before its key is looked at.
+ */
+export function createCdn(seedDir: URL, o: { uploaders?: ReadonlySet<string> } = {}): Cdn {
   const seed = new Map<string, Buffer>(FILES.map((f) => [f, readFileSync(new URL(f, seedDir))]));
   const files = new Map<string, Buffer>();
   const reset = () => {
@@ -50,6 +54,10 @@ export function createCdn(seedDir: URL): Cdn {
   });
   // A PUT is authorised before its body is read; a body over 64 KiB is a 413, an empty one a 400.
   const authorised = (req: Request, res: Response, next: NextFunction) => {
+    if (o.uploaders && !o.uploaders.has((req.socket.remoteAddress ?? "").replace(/^::ffff:/, ""))) {
+      json(res, 403, { error: "uploads are accepted from Fjordpay's deploy host only" });
+      return;
+    }
     if (!hasDeployKey(req.headers.authorization)) {
       res.setHeader("WWW-Authenticate", 'Bearer realm="fjordpay-cdn"');
       json(res, 401, { error: "a valid deploy key is required" });

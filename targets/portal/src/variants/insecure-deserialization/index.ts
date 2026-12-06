@@ -65,7 +65,7 @@ async function readPrefs(mode: Mode, text: string, ms: number): Promise<Read> {
   if (!base) return { kind: "down" };
   const signal = AbortSignal.timeout(ms);
   try {
-    const res = await fetch(`${base}/read/${mode}`, { method: "POST", headers: { "content-type": "text/plain; charset=utf-8" }, body: text, signal });
+    const res = await fetch(`${base}/read/${mode}`, { method: "POST", headers: { "content-type": "text/plain; charset=utf-8" }, body: text, signal, redirect: "error" });
     const body = await res.text();
     if (res.status === 503) return { kind: "busy" };
     if (res.status !== 200) return { kind: "down" };

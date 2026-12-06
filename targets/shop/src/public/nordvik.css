@@ -141,6 +141,7 @@ th { font-size: .7rem; font-weight: 600; letter-spacing: .05em; text-transform: 
 .badge-packing { background: #fbf1df; color: #7a5413; }
 .badge-shipped { background: #e6efeb; color: var(--accent); }
 .badge-returned { background: #fbeeec; color: #8a2a1c; }
+.badge-awaiting { background: #fbf1df; color: #7a5413; }
 
 /* ---- A05 debug-switch-user: the developer toolbar's strip and the profiler ---------------------- */
 /* The strip is fixed to the frame's bottom edge, as framework toolbars are, so it adds no height to a page. */

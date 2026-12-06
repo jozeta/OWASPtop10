@@ -30,9 +30,10 @@ export interface StandIn {
 /**
  * A stand-in service named `name` (for logs). `healthy` decides `/healthz` on the loopback listener
  * (the healthcheck). Nothing health- or test-related is on the network address, so probes never move the count.
- * `maxHeaderSize` bounds a request's head on the network listener (Node's own default when left out).
+ * `maxHeaderSize` bounds a request's head on the network listener (Node's own default when left out); `networkHealth`
+ * says the service also answers `GET /healthz` on its network address, which is then not counted either.
  */
-export function standIn(name: string, healthy: () => Promise<boolean> = async () => true, opts: { maxHeaderSize?: number } = {}): StandIn {
+export function standIn(name: string, healthy: () => Promise<boolean> = async () => true, opts: { maxHeaderSize?: number; networkHealth?: boolean } = {}): StandIn {
   const listen = /^(\d{1,3}(?:\.\d{1,3}){3}):(\d+)$/.exec(process.env["LISTEN"] ?? "");
   if (!listen || listen[1] === "0.0.0.0" || listen[1]!.startsWith("127.")) fail(name, "LISTEN must be <its network IPv4 address>:<port>");
   const host = listen[1]!;
@@ -43,8 +44,10 @@ export function standIn(name: string, healthy: () => Promise<boolean> = async ()
   const app = express();
   app.disable("x-powered-by");
   app.set("case sensitive routing", true);
-  app.use((_req, res, next) => {
-    seen++;
+  app.use((req, res, next) => {
+    // A service that answers /healthz on its network address too (opts.networkHealth: vendors, for the presenter's
+    // probe) does not count it, so a probe never moves the count.
+    if (!(opts.networkHealth && req.method === "GET" && req.path === "/healthz")) seen++;
     res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "same-origin");

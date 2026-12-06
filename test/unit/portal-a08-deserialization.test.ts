@@ -179,6 +179,28 @@ test("no preferences service: a page with the cookie answers 503 with the portal
   }
 });
 
+test("the portal never follows a redirect from the preferences service: a 307 elsewhere is no service, and the other address gets no read", async () => {
+  const elsewhere = await fakePrefs(() => ({ status: 200, body: '{"prefs":{"theme":"contrast","lang":"en"}}' }));
+  const redirecting = http.createServer((req, res) => {
+    req.resume();
+    req.on("end", () => res.writeHead(307, { location: `${elsewhere.url}${req.url ?? ""}` }).end());
+  });
+  redirecting.listen(0, "127.0.0.1");
+  await new Promise((r) => redirecting.once("listening", r));
+  const p = await servePortal(`http://127.0.0.1:${(redirecting.address() as AddressInfo).port}`, "vulnerable");
+  try {
+    const r = await p.get("login", prefsCookie(DEFAULT_COOKIE));
+    assert.equal(r.status, 503);
+    assert.ok(r.text.includes(MESSAGES.notRunning), r.text);
+    assert.deepEqual(elsewhere.reads, []);
+  } finally {
+    p.close();
+    redirecting.closeAllConnections();
+    redirecting.close();
+    elsewhere.close();
+  }
+});
+
 test("the portal waits longer than the preferences service's worst case, from the service's own bounds", () => {
   const { slots, queue, timeoutMs } = READ_BOUNDS;
   // The last queued read waits for every read ahead of it (the running ones and the queue) and then runs itself.

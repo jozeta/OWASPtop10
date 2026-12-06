@@ -91,9 +91,18 @@ function cdnUrl(): URL | undefined {
   }
 }
 
-/** GETs `path` from the CDN with Host cdn.fjordpay.example: the status and body, or an error word. */
+/** GETs `path` from the CDN with Host cdn.fjordpay.example: the status and body, or an error word. TIMEOUT_MS bounds both
+ * the whole fetch and any silence in it. */
 function fromCdn(origin: URL, path: string): Promise<{ status: number; body: Buffer } | { error: "timed out" | "failed" | "too large" }> {
-  return new Promise((resolve) => {
+  return new Promise((done) => {
+    const deadline = setTimeout(() => {
+      req.destroy();
+      resolve({ error: "timed out" });
+    }, TIMEOUT_MS);
+    const resolve = (answer: { status: number; body: Buffer } | { error: "timed out" | "failed" | "too large" }) => {
+      clearTimeout(deadline);
+      done(answer);
+    };
     const req = request({ host: origin.hostname, port: origin.port || 80, path, method: "GET", headers: { host: CDN_HOST }, timeout: TIMEOUT_MS }, (res) => {
       const chunks: Buffer[] = [];
       let size = 0;

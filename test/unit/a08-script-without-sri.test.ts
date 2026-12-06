@@ -230,6 +230,21 @@ test("cdn/: an answer over 64 KiB, or none at all, is a 502 and the browser gets
   } finally {
     big.close();
   }
+  // A CDN that keeps sending a byte now and then is never idle, but the whole fetch has the same 3 s bound.
+  const drip = await serve("vulnerable", (_url, res) => {
+    res.writeHead(200, { "content-type": "application/javascript" });
+    const t = setInterval(() => res.write("/"), 200);
+    res.on("close", () => clearInterval(t));
+  });
+  try {
+    const started = Date.now();
+    const r = await raw(drip.port, `${drip.path}/cdn/fjordpay/v2/checkout.js`);
+    assert.equal(r.status, 502);
+    assert.ok(Date.now() - started < 4_500, `stopped at the bound: ${Date.now() - started} ms`);
+    assert.ok(drip.events.some((e) => e.detail?.endsWith("→ timed out")), JSON.stringify(drip.events));
+  } finally {
+    drip.close();
+  }
   const previous = process.env["CDN_URL"];
   const s = await serve("vulnerable");
   try {
@@ -280,6 +295,28 @@ test("createCdn: the six paths serve Fjordpay 2.4.1; a PUT with the deploy key r
     assert.equal((await s.call("GET", "/naive/fjordpay/v2/card-form.js")).text, read(`${VENDOR}card-form.js`));
   } finally {
     s.close();
+  }
+});
+
+test("createCdn with uploaders: a PUT from any other address is a 403 before the key is looked at, and changes nothing", async () => {
+  const key = `Bearer ${DEPLOY_KEY}`;
+  for (const [uploaders, want] of [[new Set(["10.68.0.20"]), 403], [new Set(["127.0.0.1"]), 201]] as const) {
+    const cdn = createCdn(new URL(VENDOR, ROOT), { uploaders });
+    const app = express();
+    app.use(cdn.router);
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise((r) => server.once("listening", r));
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/vulnerable/fjordpay/v2/checkout.js`;
+      const r = await fetch(url, { method: "PUT", body: "/* swapped */", headers: { authorization: key } });
+      assert.equal(r.status, want, [...uploaders].join());
+      if (want === 403) {
+        assert.deepEqual(await r.json(), { error: "uploads are accepted from Fjordpay's deploy host only" });
+        assert.equal(await (await fetch(url)).text(), read(`${VENDOR}checkout.js`));
+      }
+    } finally {
+      server.close();
+    }
   }
 });
 

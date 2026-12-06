@@ -24,7 +24,7 @@ export type Verdict = { ok: true; event: PaymentEvent } | { ok: false; status: n
 export interface Ledger {
   /** The order's total in SEK, or undefined for an order this mode doesn't have. */
   total(order: number): Promise<number | undefined>;
-  /** Records the event id; false when it was already recorded (a replay). */
+  /** Records the event id; false when it was already recorded (a replay). Throws LedgerFull when it can't remember more. */
   firstTime(id: string): Promise<boolean>;
 }
 
@@ -32,6 +32,13 @@ export interface Ledger {
 export interface WebhookMode {
   acceptWebhook(req: Request, rawBody: Buffer, ledger: Ledger): Verdict | Promise<Verdict>;
   configure?(hook: Express): void;
+}
+
+/** The mode's replay store holds its most event ids: the webhook answers 503, so Fjordpay tries again later. */
+export class LedgerFull extends Error {
+  constructor() {
+    super("too many recent events; try again later");
+  }
 }
 
 export const INVALID_EVENT: Verdict = { ok: false, status: 400, error: "invalid event" };
@@ -113,8 +120,8 @@ export function ordersShop(deps: ShopDeps, mode: WebhookMode) {
     async firstTime(id) {
       await deps.db.execute(`DELETE FROM nordvik_a08.a08_events WHERE scope = ? AND seen_at < NOW() - INTERVAL ${REMEMBER_MINUTES} MINUTE`, [scope]);
       const [[count]] = (await deps.db.execute("SELECT COUNT(*) AS n FROM nordvik_a08.a08_events WHERE scope = ?", [scope])) as unknown as [Array<{ n: number }>];
-      // Full: refuse rather than forget an id that could then be replayed.
-      if (Number(count!.n) >= MAX_EVENTS) return false;
+      // Full: refuse (for now) rather than forget an id that could then be replayed.
+      if (Number(count!.n) >= MAX_EVENTS) throw new LedgerFull();
       const [result] = await deps.db.execute("INSERT IGNORE INTO nordvik_a08.a08_events (scope, id) VALUES (?, ?)", [scope, id]);
       return (result as { affectedRows: number }).affectedRows === 1;
     },
@@ -127,7 +134,13 @@ export function ordersShop(deps: ShopDeps, mode: WebhookMode) {
   hook.post("/webhooks/payment", express.raw({ type: () => true, limit: MAX_BODY }), async (req, res) => {
     const from = `webhook from ${peer(req)} (req.ip ${(req.ip ?? "").replace(/^::ffff:/, "")})`;
     const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-    const verdict = await mode.acceptWebhook(req, raw, ledger);
+    let verdict: Verdict;
+    try {
+      verdict = await mode.acceptWebhook(req, raw, ledger);
+    } catch (err) {
+      if (!(err instanceof LedgerFull)) throw err;
+      verdict = { ok: false, status: 503, error: err.message };
+    }
     if (!verdict.ok) {
       trace("note", `${from} refused: ${verdict.error}`);
       answer(res, verdict.status, { error: verdict.error });

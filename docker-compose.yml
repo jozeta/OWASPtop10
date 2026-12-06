@@ -395,6 +395,8 @@ services:
     pids_limit: 32
     environment:
       LISTEN: 10.68.0.18:80
+      # The CDN takes an upload (PUT, with the fake deploy key) from the attacker box only.
+      CDN_UPLOADERS: 10.68.0.20
     networks:
       nordvik:
         # Fixed: the shop reads this literal address (CDN_URL), and the presenter probes its /healthz.

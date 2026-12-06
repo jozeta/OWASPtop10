@@ -45,6 +45,10 @@ test("vendors refuses a PUT without the key, with another one, to another path, 
   const big = await curl(`-X PUT ${KEY} --data-binary @<(head -c 65537 /dev/zero | tr '\\0' 'a') ${CHECKOUT}`);
   assert.equal(big.status, 413);
   assert.equal((await curl(`-X PUT ${KEY} --data-binary '' ${CHECKOUT}`)).status, 400);
+  // With the key, but from another address on nordvik (the portal, where the prefs payloads' pivot would come from).
+  // node:http, since fetch does not send a Host header of its own choosing.
+  const other = await compose("exec", "-T", "portal", "node", "-e", `require("http").request({host:"10.68.0.18",port:80,path:"/vulnerable/fjordpay/v2/checkout.js",method:"PUT",headers:{host:"cdn.fjordpay.example",authorization:"Bearer ${SCRIPT_WITHOUT_SRI.deployKey}"}},(r)=>console.log(r.statusCode)).end("x")`);
+  assert.equal(other.stdout.trim(), "403", other.stderr);
   assert.match((await curl(CHECKOUT)).body, /^\/\*! Fjordpay Checkout 2\.4\.1 /, "the file is still Fjordpay's");
 });
 
@@ -69,8 +73,11 @@ test("vendors: /__reset and /__count answer on its loopback listener only; /heal
   assert.equal((await curl("-X POST http://10.68.0.18/__reset")).status, 404);
   assert.equal((await curl("-X POST -H 'Host: cdn.fjordpay.example' http://10.68.0.18/__reset")).status, 404);
   assert.equal((await curl("http://10.68.0.18/__count")).status, 404);
+  const count = async () => Number((await compose("exec", "-T", "vendors", "node", "-e", "fetch('http://127.0.0.1:80/__count').then(r=>r.text()).then(t=>console.log(t))")).stdout.trim());
+  const before = await count();
   const health = await curl("http://10.68.0.18/healthz");
   assert.deepEqual([health.status, health.body], [200, "ok"]);
+  assert.equal(await count(), before, "the presenter's probe of /healthz is not a request a test counts");
   const r = await compose("exec", "-T", "vendors", "node", "-e", `fetch(${JSON.stringify(VENDORS_RESET)},{method:'POST'}).then(r=>r.text()).then(t=>console.log(t))`);
   assert.equal(r.stdout.trim(), "ok");
 });

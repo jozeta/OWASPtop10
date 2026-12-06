@@ -1,0 +1,8 @@
+{
+  "name": "nordvik-prefs-vendor",
+  "private": true,
+  "description": "node-serialize 0.0.4, pinned by version and integrity: the A08 insecure-deserialization lesson's flaw (vulnerable on purpose, no fixed release exists).",
+  "dependencies": {
+    "node-serialize": "0.0.4"
+  }
+}

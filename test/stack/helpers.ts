@@ -898,10 +898,14 @@ export async function resetA08Shop(): Promise<void> {
  */
 export async function resetA08Portal(): Promise<void> {
   await resetA01Portal();
-  await portalSql(`DO $$ BEGIN
-  IF to_regclass('public.a08_devices') IS NOT NULL THEN DELETE FROM a08_devices; END IF;
-END $$;`);
+  // The agent first (it waits for any check in progress), then its devices back to the seed, so no report of the old
+  // state lands after the reset.
   if (await serviceRunning("agent")) await loopbackHook("agent", AGENT_RESET);
+  await portalSql(`DO $$ BEGIN
+  IF to_regclass('public.a08_devices') IS NOT NULL THEN
+    UPDATE a08_devices SET version = '4.2.0', status = 'online', log = '', last_seen = NULL, check_requested = false;
+  END IF;
+END $$;`);
   const wifi = await compose("exec", "-T", "attacker", "sh", "-c", "rm -rf /tmp/wifi/swap/*; if [ -e /tmp/wifi/agent.log ]; then : > /tmp/wifi/agent.log; fi");
   if (wifi.code !== 0) throw new Error(`resetA08Portal: the Wi-Fi swap files or the agent's capture were not cleared: ${wifi.stderr}`);
   await clearCollector();

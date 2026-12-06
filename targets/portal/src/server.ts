@@ -2,6 +2,8 @@ import express from "express";
 import type { NextFunction, Request, Response } from "express";
 import http from "node:http";
 import https from "node:https";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { listenOrExit } from "./listen.ts";
 import { fileURLToPath } from "node:url";
 import { A02_BEFORE_BODY } from "./a02/index.ts";
@@ -74,6 +76,15 @@ app.get("/healthz", (_req, res) => {
 app.get("/__tls/ca.crt", (_req, res) => {
   res.type("application/x-pem-file").setHeader("cache-control", "no-store");
   res.send(tls.ca);
+});
+
+// Nordvik Desktop's public release key (A08 unsigned-update), on every listener: what the desktop agent's installer
+// shipped with. The agent fetches it once at start, directly, and pins it.
+app.get("/__updates/nordvik-desktop.pub", async (_req, res) => {
+  const key = await readFile(join(process.env["NORDVIK_DESKTOP_DIR"] ?? "/opt/nordvik-desktop", "nordvik-desktop.pub"), "utf8").catch(() => undefined);
+  if (key === undefined) return res.status(404).type("text").send("Not found");
+  res.type("application/x-pem-file").setHeader("cache-control", "no-store");
+  res.send(key);
 });
 
 // The tests' reset of the A10 logo stores: answers only the container's own loopback (ssrf/index.ts).

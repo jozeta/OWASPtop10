@@ -157,6 +157,26 @@ CREATE TABLE a06_avatars (
 );
 GRANT SELECT, INSERT, UPDATE (png) ON a06_avatars TO portal;
 
+-- A08 unsigned-update: Erik's laptop running Nordvik Desktop, one per lesson mode (scope 'unsigned-update/<mode>', R15).
+-- The desktop agent's heartbeat (by device token, kept as its SHA-256) writes the version, status and update log;
+-- Erik's Devices page sets check_requested (and shows 'checking') when he asks the laptop to check for updates.
+CREATE TABLE a08_devices (
+  scope VARCHAR(80) PRIMARY KEY,
+  customer INT NOT NULL REFERENCES customers(id),
+  name VARCHAR(80) NOT NULL,
+  token_sha256 CHAR(64) NOT NULL UNIQUE,
+  version VARCHAR(20) NOT NULL DEFAULT '4.2.0',
+  status VARCHAR(40) NOT NULL DEFAULT 'online',
+  log TEXT NOT NULL DEFAULT '' CHECK (octet_length(log) <= 4096),
+  last_seen TIMESTAMPTZ,
+  check_requested BOOLEAN NOT NULL DEFAULT false
+);
+INSERT INTO a08_devices (scope, customer, name, token_sha256) VALUES
+  ('unsigned-update/vulnerable', 2, 'Erik''s laptop', encode(sha256('DEMO-DEVICE-TOKEN-VULNERABLE-NOT-REAL'::bytea), 'hex')), -- secret-scan:allow
+  ('unsigned-update/naive', 2, 'Erik''s laptop', encode(sha256('DEMO-DEVICE-TOKEN-NAIVE-NOT-REAL'::bytea), 'hex')), -- secret-scan:allow
+  ('unsigned-update/fixed', 2, 'Erik''s laptop', encode(sha256('DEMO-DEVICE-TOKEN-FIXED-NOT-REAL'::bytea), 'hex')); -- secret-scan:allow
+GRANT SELECT, UPDATE (version, status, log, last_seen, check_requested) ON a08_devices TO portal;
+
 -- A05 verbose-errors: the reporting database user the invoice search runs as (REPORTS_DATABASE_URL). Read-only:
 -- the invoices' columns but public_id (A01 idor-uuid-leak's guess-proof ids), and the customers' public columns
 -- (never password_hash or role), nothing else. Its URL is what the lesson's debug error page leaks, so it can read

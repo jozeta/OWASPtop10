@@ -255,3 +255,8 @@ main.debug { max-width: none; padding: 0 0 .3rem; display: grid; grid-template-c
 .avatar[hidden] { display: none; }
 .avatar-empty { display: inline-flex; align-items: center; justify-content: center; font-size: 1.6rem; font-weight: 700; color: var(--accent); background: var(--accent-soft); }
 .avatar-form input[type="file"] { padding: .3rem .5rem; font-size: .85rem; }
+
+/* ---- A08 unsigned-update: Devices (the update log under the table, a few lines, scrolls inside) ------------------ */
+.head-row > a.button.compact { min-height: 1.9rem; padding: .2rem .9rem; }
+.update-log-head { margin: .3rem 0 0; }
+pre.body.update-log { margin-top: .15rem; max-height: 3.7rem; line-height: 1.2; }

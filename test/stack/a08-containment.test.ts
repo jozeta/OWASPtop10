@@ -254,4 +254,57 @@ test("builder: a build past 60 s (its test hook's `sleep 90`) is killed with its
   assert.equal((await compose("exec", "-T", "builder", "sh", "-c", "ls -A /tmp")).stdout.trim(), "", "its folder is gone");
   await waitHealthy("builder", 15_000);
 });
-test.todo("agent: a `sleep 30` install.sh (its test hook) is killed at 10 s with its process group, no orphan in ps; the install's environment holds no portal or TLS value (Task 9)");
+/** The agent's processes, from /proc (the same reader as prefs'). */
+async function agentProcs(): Promise<{ pid: number; cmd: string; env: string[] }[]> {
+  const r = await compose("exec", "-T", "agent", "node", "-e", PROCS);
+  assert.equal(r.code, 0, r.stderr);
+  return r.stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { pid: number; cmd: string; env: string[] });
+}
+
+test("the agent listens on 10.68.0.22:4400 (its health only), and on loopback (its hooks) besides", { skip: skipUnless("agent") }, async () => {
+  const r = await compose("exec", "-T", "agent", "node", "-e", LISTENERS);
+  const listeners = r.stdout.trim().split("\n").filter((l) => l && !l.startsWith("127.0.0.11:")).sort();
+  assert.deepEqual(listeners, ["10.68.0.22:4400", "127.0.0.1:4400"], r.stdout);
+  // From the presenter's network neighbour, the attacker box: /healthz answers, the hooks do not exist there.
+  const from = (path: string, method: string) => compose("exec", "-T", "attacker", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "-X", method, `http://10.68.0.22:4400${path}`);
+  assert.equal((await from("/healthz", "GET")).stdout, "200");
+  for (const path of ["/__reset", "/__test/slow-install"]) assert.equal((await from(path, "POST")).stdout, "404", path);
+});
+
+// The agent's loopback-only hook runs an install.sh of `env`, then `sleep 30 &`, `sleep 30` and `wait`: no package and
+// no download, only the install's own bounds (R7).
+test("agent: a `sleep 30` install.sh (its test hook) is killed at 10 s with its process group, no orphan left; the install's environment is PATH and HOME only", { skip: skipUnless("agent"), timeout: 60_000 }, async () => {
+  const agent = (await agentProcs()).find((p) => p.cmd.endsWith("targets/agent/src/start.ts"));
+  assert.ok(agent, "the agent runs");
+  assert.match(agent.cmd, /^node --disable-sigusr1 targets\/agent\/src\/start\.ts$/);
+  const started = Date.now();
+  const hook = compose("exec", "-T", "agent", "node", "-e", "fetch('http://127.0.0.1:4400/__test/slow-install',{method:'POST'}).then(async r=>console.log(r.status+'\\n'+await r.text()))");
+  let during: Awaited<ReturnType<typeof agentProcs>> = [];
+  for (let i = 0; i < 50 && during.filter((p) => p.cmd === "sleep 30").length < 2; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    during = await agentProcs();
+  }
+  const sleepers = during.filter((p) => p.cmd === "sleep 30");
+  const shell = during.find((p) => p.cmd === "sh install.sh");
+  assert.equal(sleepers.length, 2, `the script and its background sleep run: ${JSON.stringify(during.map((p) => p.cmd))}`);
+  assert.ok(shell, "the script's shell runs");
+  assert.deepEqual([...shell.env].sort(), ["HOME", "PATH"], `install.sh: ${shell.env.join(" ")}`);
+  const r = await hook;
+  const took = Date.now() - started;
+  assert.equal(r.code, 0, r.stderr);
+  const [status, body] = [r.stdout.split("\n")[0], r.stdout.slice(r.stdout.indexOf("\n") + 1)];
+  assert.equal(status, "200");
+  const result = JSON.parse(body) as { code: number | null; log: string; ms: number };
+  assert.equal(result.code, null, "stopped, not ended");
+  assert.ok(result.ms >= 9_900 && result.ms < 12_000, `stopped at 10 s: ${result.ms} ms`);
+  assert.ok(took < 20_000, `the hook answered in ${took} ms`);
+  // `env` printed the script's environment: PATH, HOME and what sh itself exports (PWD), nothing of the agent's.
+  const names = result.log.split("\n").filter((l) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(l)).map((l) => l.split("=")[0]!).sort();
+  assert.deepEqual(names.filter((n) => n !== "PWD"), ["HOME", "PATH"], result.log);
+  assert.doesNotMatch(result.log, /AGENT_|portal|BEGIN|TOKEN/, result.log);
+  assert.match(result.log, /\[install\.sh was stopped after 10 s\.\]\n$/);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const after = await agentProcs();
+  assert.ok(!after.some((p) => p.cmd === "sleep 30" || p.cmd === "sh install.sh"), `nothing of the install is left: ${JSON.stringify(after.map((p) => p.cmd))}`);
+  await waitHealthy("agent", 15_000);
+});

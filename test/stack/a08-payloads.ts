@@ -118,3 +118,27 @@ export const DEPENDENCY_CONFUSION_REPORTS: Readonly<Record<Mode, { afterPdfUtils
   naive: { afterPdfUtils: null, afterFonts: "nordvik-fonts@2.99.0" },
   fixed: { afterPdfUtils: null, afterFonts: null },
 };
+
+/**
+ * unsigned-update: Nordvik Desktop on Erik's laptop (the desktop agent, R7) and the attacker's package (R9:
+ * /opt/payloads/a08/update, whose install.sh prints `id`, `hostname` and the laptop's Documents). `wifi-swap.py` puts it
+ * on the hotel Wi-Fi's swap list for a mode; with `--manifest` it also swaps latest.json, naming the package's hash.
+ * Erik's Devices page shows `Nordvik Desktop <version> · <status>` and the update log.
+ */
+export const UNSIGNED_UPDATE = {
+  tar: "tar -czf ~/nordvik-desktop-4.2.1.tar.gz -C /opt/payloads/a08/update .",
+  swap: (mode: Mode, manifest = false) => `/opt/tools/wifi-swap.py ${mode} ~/nordvik-desktop-4.2.1.tar.gz${manifest ? " --manifest" : ""}`,
+  check: "account/devices?check=now",
+  /** The genuine 4.2.1's install.sh output, the whole update log. */
+  genuineLog: "Installed Nordvik Desktop 4.2.1\n",
+  /** The attacker's install.sh's last line: `ls -m` of the laptop's Documents. */
+  documents: "Documents: bank-details.pdf, payslips-2026.pdf",
+  hostname: "eriks-laptop",
+} as const;
+
+/** Which package each mode ends up running (or its refusal), after the package-only swap and after the --manifest swap. */
+export const UNSIGNED_UPDATE_OUTCOME: Readonly<Record<Mode, { packageOnly: "attacker" | "checksum mismatch" | "genuine"; withManifest: "attacker" | "genuine" }>> = {
+  vulnerable: { packageOnly: "attacker", withManifest: "attacker" },
+  naive: { packageOnly: "checksum mismatch", withManifest: "attacker" },
+  fixed: { packageOnly: "genuine", withManifest: "genuine" },
+};

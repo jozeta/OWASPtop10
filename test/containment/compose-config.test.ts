@@ -66,6 +66,7 @@ const ALLOWED_CAP_ADD: Record<string, string[]> = {
   registry: [],
   builder: [],
   prefs: [],
+  agent: [],
 };
 
 // Exact network membership per service.
@@ -95,6 +96,7 @@ const MEMBERSHIP: Record<string, string[]> = {
   registry: ["build", "nordvik"],
   builder: ["build"],
   prefs: ["nordvik"],
+  agent: ["nordvik"],
 };
 const FIXED_IPS: Record<string, Record<string, string>> = {
   gateway: { front: "10.67.0.2" },
@@ -117,6 +119,7 @@ const FIXED_IPS: Record<string, Record<string, string>> = {
   registry: { nordvik: "10.68.0.19", build: "10.70.0.20" },
   builder: { build: "10.70.0.10" },
   prefs: { nordvik: "10.68.0.21" },
+  agent: { nordvik: "10.68.0.22" },
 };
 // What each gateway port proxies to: the service, its network and its port there (S1).
 const UPSTREAMS: Record<string, [service: string, net: string, port: number]> = {
@@ -154,6 +157,7 @@ const NEW_LIMITS: Record<string, [mem: string, pids: number]> = {
   registry: ["256m", 64],
   builder: ["384m", 128],
   prefs: ["128m", 32],
+  agent: ["128m", 32],
 };
 /** "64m" as `compose config` prints a mem_limit: bytes, as a string. */
 const bytes = (size: string): string => String(Number(size.slice(0, -1)) * 1024 ** { k: 1, m: 2, g: 3 }[size.slice(-1) as "k" | "m" | "g"]);
@@ -164,7 +168,7 @@ const PROFILED: Record<string, string> = { converter: "a06", vendors: "a08", reg
 const PROFILE_ARGS = [...new Set(Object.values(PROFILED))].flatMap((p) => ["--profile", p]);
 // The A08 services not in docker-compose.yml yet: absent, they pass. The task that adds one (Tasks 6–9) removes its
 // name here, which makes every rule below strict for it; a name still listed once its service exists fails.
-const NOT_YET: ReadonlySet<string> = new Set(["agent"]);
+const NOT_YET: ReadonlySet<string> = new Set<string>();
 
 // Minimal environment so `compose config` never depends on the developer's shell.
 const env = { PATH: process.env["PATH"] ?? "", HOME: process.env["HOME"] ?? "" };
@@ -408,7 +412,7 @@ test("the pin check skips only a stage declared on an earlier line", () => {
 test("every base image is pinned by digest (S4)", () => {
   for (const [name, s] of entries) if (s.image) assert.match(s.image, PINNED_IMAGE, `${name} image ${s.image}`);
   const root = new URL("../../", import.meta.url);
-  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "targets/services", "targets/fetcher", "targets/converter", "targets/prefs", "targets/registry", "targets/builder", "victim", "mail"]) {
+  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "targets/services", "targets/fetcher", "targets/converter", "targets/prefs", "targets/registry", "targets/builder", "targets/agent", "victim", "mail"]) {
     const file = readFileSync(new URL(`${dir}/Dockerfile`, root), "utf8");
     const { froms, unpinned } = unpinnedFroms(file);
     assert.ok(froms > 0, `${dir} has a FROM`);
@@ -763,6 +767,37 @@ test("prefs is locked, resettable, node, 128m/32, a 16m /tmp, named prefs, nordv
   assert.equal(portal.environment?.["PREFS_URL"], "http://10.68.0.21:4300");
   assert.equal(portal.depends_on?.["prefs"], undefined, "the portal does not wait for a profiled service");
   assert.doesNotMatch(nginx, /10\.68\.0\.21/, "the gateway proxies nothing to prefs");
+});
+
+// The A08 desktop agent (R7, R14, F3): Erik's laptop, behind the a08 profile; it fetches its CA and release key from the
+// portal's nordvik address and everything else through the hotel Wi-Fi.
+test("the agent is locked, resettable, node, 128m/32, a 32m /tmp, named eriks-laptop, nordvik only at 10.68.0.22, no ports, and waits for the portal", () => {
+  const s = svc("agent") as Service & { tmpfs?: string[]; build?: { dockerfile?: string }; profiles?: string[]; hostname?: string; depends_on?: Record<string, { condition?: string }> };
+  assert.deepEqual(s.profiles, ["a08"]);
+  assert.equal(s.read_only, true, "read_only");
+  assert.ok(s.security_opt?.includes("no-new-privileges:true"), "no-new-privileges");
+  assert.deepEqual(caps(s.cap_drop), ["ALL"], "cap_drop");
+  assert.ok(!s.cap_add?.length, "adds no capabilities");
+  assert.equal(s.labels?.["nordvik.resettable"], "true", "resettable");
+  assert.equal(s.user, "node");
+  assert.equal(String(s.mem_limit), bytes("128m"), "mem_limit 128m");
+  assert.equal(s.pids_limit, 32, "pids_limit 32");
+  assert.ok(!s.ports?.length, "the agent publishes nothing");
+  assert.ok(!s.volumes?.length, "the agent mounts nothing");
+  assert.ok((s.tmpfs ?? []).includes("/tmp:mode=1777,size=32m"), `a bounded /tmp: ${s.tmpfs?.join(" ")}`);
+  assert.equal(s.hostname, "eriks-laptop", "the hostname the lesson's install.sh prints");
+  assert.deepEqual(netNames(s), ["nordvik"], "nordvik only");
+  const entry = netEntry(s, "nordvik") as { ipv4_address?: string; aliases?: string[] } | null;
+  assert.equal(entry?.ipv4_address, "10.68.0.22");
+  assert.ok(!entry?.aliases?.length, "no other names");
+  assert.ok(s.build?.dockerfile?.endsWith("targets/agent/Dockerfile") ?? false, `builds targets/agent/Dockerfile: ${s.build?.dockerfile}`);
+  assert.deepEqual(s.environment, { AGENT_LISTEN: "10.68.0.22:4400", AGENT_PROXY: "10.68.0.20:3128", AGENT_PORTAL: "http://10.68.0.12:3000" });
+  assert.match((s.healthcheck?.test ?? []).join(" "), /http:\/\/10\.68\.0\.22:4400\/healthz/, "a healthcheck on its own address");
+  assert.deepEqual(Object.keys(s.depends_on ?? {}), ["portal"]);
+  assert.equal(s.depends_on?.["portal"]?.condition, "service_healthy");
+  const attacker = svc("attacker");
+  assert.equal(attacker.environment?.["WIFI_AGENT"], "10.68.0.22", "the Wi-Fi's agent is this address");
+  assert.doesNotMatch(nginx, /10\.68\.0\.22/, "the gateway proxies nothing to the agent");
 });
 
 // The A08 internal npm registry and build server (R6, R14): behind the a08 profile; the builder on build only, the

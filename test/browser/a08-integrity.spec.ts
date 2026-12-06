@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { ORIGINS, demoFence, inAttacker, requireServices, resetA08Intranet, resetA08Portal, resetA08Shop } from "../stack/helpers.ts";
-import { SCRIPT_WITHOUT_SRI, SCRIPT_WITHOUT_SRI_CONFIRMED, SCRIPT_WITHOUT_SRI_UNAVAILABLE, UNSIGNED_COOKIE_AGAIN, UNSIGNED_COOKIE_OFFICE, UNSIGNED_WEBHOOK_PAID } from "../stack/a08-payloads.ts";
+import { SCRIPT_WITHOUT_SRI, SCRIPT_WITHOUT_SRI_CONFIRMED, SCRIPT_WITHOUT_SRI_UNAVAILABLE, UNSIGNED_COOKIE_AGAIN, UNSIGNED_COOKIE_OFFICE, UNSIGNED_UPDATE, UNSIGNED_WEBHOOK_PAID } from "../stack/a08-payloads.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { TerminalCase } from "./victim-cases.ts";
 
@@ -124,7 +124,34 @@ const dcCase = async (mode: "vulnerable" | "naive" | "fixed", name: string, fold
   landing: dcLog(landing),
 });
 
+// unsigned-update: the attacker packs her update and puts it (and, with --manifest, a latest.json naming it) on the hotel
+// Wi-Fi's swap list with the lesson's own fences; Erik signs in, lands on Devices and asks his laptop to check. The row
+// then shows what the laptop installed, and the update log what its install.sh printed (or the refusal).
+const uuBefore = async () => {
+  await requireServices(["agent"]);
+  await resetA08Portal();
+};
+const UU_SIGN_IN = { fill: { customer: "erik.lund", secret: "lingonberry-2021" }, submit: "button[type=submit]", shows: { selector: "h1", text: /^Your devices$/ } }; // secret-scan:allow
+const UU_CHECK = { goto: UNSIGNED_UPDATE.check, shows: { selector: "main", text: /Your laptop will check for updates in a few seconds\./ } };
+const UU_ATTACKER = new RegExp(`Nordvik Desktop 4\\.2\\.1 · updated[\\s\\S]*uid=1000\\(node\\)[\\s\\S]*${UNSIGNED_UPDATE.hostname}[\\s\\S]*${UNSIGNED_UPDATE.documents.replace(/\./g, "\\.")}`);
+// The fences by their constants (a08-unsigned-update.test.ts pins them to the lesson; the two tar fences are the same).
+const uuCase = (mode: "vulnerable" | "naive" | "fixed", name: string, run: string[], landing: RegExp): TerminalCase & { before?: () => Promise<void> } => ({
+  variant: "unsigned-update",
+  target: "portal",
+  mode,
+  name,
+  before: uuBefore,
+  attacker: { run, prints: /^Swapping \w+\/downloads\/(latest\.json|nordvik-desktop-4\.2\.1\.tar\.gz) \(\d+ bytes\) for 10 minutes\.$/m },
+  steps: [UU_SIGN_IN, UU_CHECK],
+  landing: { selector: "main", text: landing },
+});
+const { tar: uuTar, swap: uuSwap } = UNSIGNED_UPDATE;
+
 const CASES: (TerminalCase & { before?: () => Promise<void> })[] = [
+  uuCase("vulnerable", "swapped package installed", [uuTar, uuSwap("vulnerable")], UU_ATTACKER),
+  uuCase("naive", "checksum mismatch", [uuTar, uuSwap("naive")], /Nordvik Desktop 4\.2\.0 · checksum mismatch[\s\S]*Update refused: checksum mismatch\./),
+  uuCase("naive", "swapped manifest, installed", [uuTar, uuSwap("naive"), uuSwap("naive", true)], UU_ATTACKER),
+  uuCase("fixed", "the genuine 4.2.1", [uuTar, uuSwap("fixed", true)], /Nordvik Desktop 4\.2\.1 · updated[\s\S]*Installed Nordvik Desktop 4\.2\.1/),
   await dcCase("vulnerable", "nordvik-pdf-utils@1.99.0 installed", ["nordvik-pdf-utils"], new RegExp(`> nordvik-pdf-utils@1\\.99\\.0 postinstall${DC_REPORT}`)),
   await dcCase("naive", "pinned, Nordvik's own", ["nordvik-pdf-utils"], /└─┬ nordvik-pdf-utils@1\.2\.0\n {2}└── nordvik-fonts@2\.0\.3\n/),
   await dcCase("naive", "nordvik-fonts@2.99.0 installed", ["nordvik-pdf-utils", "nordvik-fonts"], new RegExp(`> nordvik-fonts@2\\.99\\.0 postinstall${DC_REPORT}`)),

@@ -41,6 +41,8 @@ updates:
       # A08 dependency-confusion: Nordvik's internal registry (Verdaccio) and the build server.
       - /targets/registry
       - /targets/builder
+      # A08 unsigned-update: the desktop agent (Node's built-ins only).
+      - /targets/agent
       - /victim
       - /mail
     schedule:

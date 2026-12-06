@@ -501,6 +501,41 @@ services:
       test: ["CMD", "node", "-e", "fetch('http://10.68.0.21:4300/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
 
+  # Nordvik Desktop on Erik's laptop (A08 unsigned-update, R7): the desktop app's update agent, one instance per lesson
+  # mode. At start it fetches the lab CA and Nordvik's public release key directly from the portal's nordvik address
+  # (AGENT_PORTAL); then every heartbeat and every update download goes through the hotel Wi-Fi (AGENT_PROXY, the
+  # attacker's wifi.py, which swaps only this address's plain-HTTP feed GETs, R8). On nordvik only, with no port of its
+  # own: AGENT_LISTEN answers /healthz for the healthcheck and the presenter's probe (F3), and its reset and test hooks
+  # are on loopback. Behind the a08 profile; it restarts with the portal (resetsWith), back to 4.2.0.
+  agent:
+    profiles: ["a08"]
+    build:
+      context: .
+      dockerfile: targets/agent/Dockerfile
+    # The name `hostname` prints on the laptop (the lesson's install.sh runs it).
+    hostname: eriks-laptop
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    tmpfs: ["/tmp:mode=1777,size=32m"]
+    mem_limit: 128m
+    pids_limit: 32
+    environment:
+      AGENT_LISTEN: 10.68.0.22:4400
+      AGENT_PROXY: 10.68.0.20:3128
+      AGENT_PORTAL: http://10.68.0.12:3000
+    networks:
+      nordvik:
+        # Fixed: the Wi-Fi's WIFI_AGENT names this address, and the presenter probes its /healthz.
+        ipv4_address: 10.68.0.22
+    depends_on:
+      portal:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://10.68.0.22:4400/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
   # Nordvik's image service (A06 imagemagick-file-read): makes the portal's 96x96 avatar thumbnails with ImageMagick
   # (7.1.0-49 for Vulnerable and Naive, 7.1.2-25 for Fixed), built from source in targets/converter/Dockerfile.
   # Behind the a06 profile (R15): too heavy for the core stack, so a plain `docker compose up` leaves it out, no core

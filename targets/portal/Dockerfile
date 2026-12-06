@@ -45,6 +45,16 @@ RUN set -eu; mkdir /out; umask 077; \
     openssl x509 -req -in leaf.csr -CA /out/ca.crt -CAkey ca.key -CAcreateserial -days 397 -sha256 -extfile leaf.ext -out /out/leaf.crt; \
     openssl verify -CAfile /out/ca.crt -verify_hostname portal.nordvik.example /out/leaf.crt
 
+# A08 unsigned-update: Nordvik Desktop 4.2.1's release, its manifest, the manifest's Ed25519 signature and the public
+# release key (release/make-release.sh). The private key exists only in this stage, which is discarded; the final
+# stage copies only /out (the package, latest.json, latest.json.sig and nordvik-desktop.pub).
+FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS release
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssl \
+ && rm -rf /var/lib/apt/lists/*
+COPY targets/portal/release/make-release.sh /release/make-release.sh
+RUN sh /release/make-release.sh /out
+
 FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
 ENV NODE_ENV=production
 WORKDIR /app
@@ -58,6 +68,9 @@ RUN install -d -o root -g root -m 0555 /opt/portal-tls
 COPY --from=tls --chown=node:node --chmod=0400 /out/leaf.key /opt/portal-tls/leaf.key
 COPY --from=tls --chown=node:node --chmod=0444 /out/leaf.crt /out/ca.crt /opt/portal-tls/
 COPY --from=lodash /opt/lodash /opt/lodash
+# Nordvik Desktop's update feed (A08 unsigned-update): public files, read-only, root-owned.
+RUN install -d -o root -g root -m 0555 /opt/nordvik-desktop
+COPY --from=release --chmod=0444 /out/ /opt/nordvik-desktop/
 USER node
 EXPOSE 3000 80 443
 CMD ["node", "targets/portal/src/server.ts"]

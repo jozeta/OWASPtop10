@@ -65,7 +65,7 @@ export function linesOf(qty: Quantities, items: CatalogueItem[]): Line[] {
 /** The order's total: each line's quantity times its unit price. */
 export const totalOf = (lines: Line[]): number => lines.reduce((sum, l) => sum + l.qty * l.unitPrice, 0);
 
-/** The basket: each item with its price, a quantity field and its sum, the total, the saved card and "Place order". */
+/** The basket: each item with its price, a quantity field and its sum, the total, "Place order" and the saved card (a refusal takes the saved card's line, so the page keeps its height). */
 export function basketPage(nav: ShopNav, items: CatalogueItem[], refused?: { message: string; typed: Record<string, string> }): string {
   // Each line's quantity field, written out so its name is in the markup as the customer's browser gets it.
   const fields: Record<string, (value: string, label: string) => Safe> = {
@@ -96,7 +96,7 @@ ${refused ? html`<p class="alert" role="alert">${refused.message}</p>` : ""}
     )}</tbody>
 </table></div>
 <div class="head-row basket-foot"><p class="order-total">Total <strong>${money(total)}</strong></p><button type="submit">Place order</button></div>
-<p class="muted small">Paid with your saved card ending 4242 · Free delivery in 2–4 days</p>
+${refused ? "" : html`<p class="muted small">Paid with your saved card ending 4242 · Free delivery in 2–4 days</p>`}
 </form>`,
   );
 }

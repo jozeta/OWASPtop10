@@ -26,8 +26,8 @@ const NQ_REFUND = { selector: "main", text: /Enamel coffee pot\s*−4\s*379 SEK\
 // coupon-stacking: Anna signs in, lands on her basket (the wool blanket, 1 290 SEK), and applies WELCOME-300 four
 // times: four coupon lines and Total 90 SEK.
 const CS_SIGNED_IN = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: { selector: "main", text: /Your basket[\s\S]*Wool blanket, fjord blue[\s\S]*Total 1\s290 SEK/ } }; // secret-scan:allow
-const csApplied = (n: number) => ({
-  fill: { coupon: "WELCOME-300" },
+const csApplied = (n: number, code = "WELCOME-300") => ({
+  fill: { coupon: code },
   submit: "button[name=apply]",
   shows: { selector: "main", text: new RegExp(`${"Coupon WELCOME-300[\\s\\S]*".repeat(n)}Total ${String(1290 - 300 * n).replace(/(\d)(\d{3})$/, "$1\\s$2")} SEK`) },
 });
@@ -54,6 +54,243 @@ const GCR_LANDING = { selector: "main", text: /Balance\s*51 SEK[\s\S]*Order #\d+
 const RHP = "A04/reset-links/host-header-poisoning.md";
 const RHP_POISONED = { selector: "main", text: /Reset your Nordvik password[\s\S]*http:\/\/127\.0\.0\.1:8091\/oob\/vulnerable\/v\/reset-host-poisoning\/vulnerable\/reset\/choose\?token=[0-9a-f]{64}/ };
 const RHP_LANDING = { selector: "main", text: /Welcome back, erik\.lund/ };
+
+// The Naive and Fixed parts of every lesson, one row per outcome the Demo shows: Naive's refused plain attack, Naive's
+// bypass landing, and Fixed refusing the bypass while the honest use still works where the Demo shows it.
+const ORDERS_EMPTY = { selector: "main", text: /No orders yet\./ };
+const ctpCharged = (sek: RegExp) => ({ selector: "tbody", text: new RegExp(`Wool blanket, fjord blue × 1[\\s\\S]*Paid by card[\\s\\S]*${sek.source}`) });
+const CTP_N_1 = ctpCharged(/(?<![\d\s])1 SEK/);
+const CTP_F_1290 = ctpCharged(/1\s290 SEK/);
+const refusal = (message: string) => ({ selector: "main", text: new RegExp(message.replace(".", "\\.")) });
+const NQ_153 = { selector: "main", text: /Enamel coffee pot\s*−3\s*379 SEK\s*−1\s137 SEK[\s\S]*Total 153 SEK/ };
+const CS_ONE = { selector: "main", text: /Coupon WELCOME-300\s*−300 SEK[\s\S]*Total 990 SEK/ };
+const csRefused = (code: string, message: string) => ({ fill: { coupon: code }, submit: "button[name=apply]", shows: { selector: "main", text: new RegExp(`${message.replace(".", "\\.")}[\\s\\S]*Total 990 SEK`) } });
+const CSS_PLACED_PAGE = { selector: "main", text: /Thank you![\s\S]*Order #\d+ is placed\./ };
+const cssPay = (link: number) => ({ openLink: link, shows: { selector: "main", text: /Pay with Fjordpay[\s\S]*Order #\d+[\s\S]*Pay 1\s290 SEK/ } });
+const cssRefused = (link: number, message: string) => ({ openLink: link, shows: { selector: "main", text: new RegExp(`${message.replace(".", "\\.")}[\\s\\S]*Pay 1\\s290 SEK`) } });
+const PAR_BUY = { fill: { qty: "1" }, submit: "button[type=submit]", shows: { selector: "main", text: /Order #\d+[\s\S]*\+1\s290 Club points[\s\S]*Refund to my card/ } };
+const parRefund = (button: "card" | "credit", text: RegExp) => ({ fill: { reason: "Changed my mind" }, submit: `button[name=${button}]`, shows: { selector: "main", text } });
+const PAR_N_CARD = /Refunded 1\s290 SEK to your card\.\s*1\s290 Club points were taken back\.[\s\S]*Club points\s*4\s120/;
+const PAR_N_CREDIT = { selector: "main", text: /Refunded 1\s290 SEK as store credit\.[\s\S]*Club points\s*5\s410\s*Tier\s*Silver\s*Store credit\s*1\s290 SEK/ };
+const PAR_F_CREDIT = { selector: "main", text: /Refunded 1\s290 SEK as store credit\.\s*1\s290 Club points were taken back\.[\s\S]*Club points\s*4\s120[\s\S]*Store credit\s*1\s290 SEK/ };
+const gcrFence = (match: RegExp) => demoFence(GCR, "attacker-terminal", match);
+const GCR_SIGN_IN = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]" }; // secret-scan:allow
+const gcrCard = (balance: string, lines: number, loaded: number) => ({ selector: "main", text: new RegExp(`Balance\\s*${balance} SEK${"[\\s\\S]*Order #\\d+\\s*−449 SEK".repeat(lines)}[\\s\\S]*Loaded\\s*\\+${loaded} SEK`) });
+const GCR_N_PLAIN = gcrCard("500", 1, 949);
+const GCR_N_BYPASS = gcrCard("51", 3, 949);
+// Fixed: exactly one −449 SEK line.
+const GCR_F = { selector: "main", text: /^(?![\s\S]*−449 SEK[\s\S]*−449 SEK)[\s\S]*Balance\s*51 SEK[\s\S]*Order #\d+\s*−449 SEK[\s\S]*Loaded\s*\+500 SEK/ };
+const rhpFence = (match: RegExp) => demoFence(RHP, "attacker-terminal", match);
+const RHP_MAILBOX = { fill: { secret: "kanelbulle-88" }, submit: "button[type=submit]" }; // secret-scan:allow
+const RHP_SIGN_IN_MAIL = { selector: "main", text: /Sign in to your mailbox/ };
+const RHP_N_POISONED = { selector: "main", text: /http:\/\/127\.0\.0\.1:8082@127\.0\.0\.1:8091\/oob\/naive\/v\/reset-host-poisoning\/naive\/reset\/choose\?token=[0-9a-f]{64}/ };
+const RHP_N_LOOT = { selector: "tbody", text: /\/oob\/naive\/v\/reset-host-poisoning\/naive\/reset\/choose\?token=[0-9a-f]{64}/ };
+// Fixed: the mailbox outlasts the portal's reset, so older modes' mails may be there; none of them links to /oob/fixed.
+const RHP_F_GENUINE = { selector: "main", text: /^(?![\s\S]*\/oob\/fixed)[\s\S]*http:\/\/127\.0\.0\.1:8082\/v\/reset-host-poisoning\/fixed\/reset\/choose\?token=[0-9a-f]{64}/ };
+
+const NAIVE_AND_FIXED: Array<TerminalCase & { before?: () => Promise<void> }> = [
+  {
+    variant: "client-trusted-price",
+    target: "shop",
+    mode: "naive",
+    name: "edited price refused",
+    before: resetA04Shop,
+    attacker: { run: await ctpFences("naive", "item=wool-blanket&qty=1&price=1"), prints: /^400 $/m },
+    steps: [CTP_SIGNED_IN, { goto: "orders", shows: ORDERS_EMPTY }],
+    landing: ORDERS_EMPTY,
+  },
+  {
+    variant: "client-trusted-price",
+    target: "shop",
+    mode: "naive",
+    name: "edited total",
+    before: resetA04Shop,
+    attacker: { run: await ctpFences("naive", "item=wool-blanket&qty=1&price=1290&total=1"), prints: /^303 http:\/\/10\.68\.0\.11:3000\/v\/client-trusted-price\/naive\/orders\/\d+$/m },
+    steps: [CTP_SIGNED_IN, { goto: "orders", shows: CTP_N_1 }],
+    landing: CTP_N_1,
+  },
+  {
+    variant: "client-trusted-price",
+    target: "shop",
+    mode: "fixed",
+    before: resetA04Shop,
+    attacker: { run: await ctpFences("fixed", "item=wool-blanket&qty=1&price=1290&total=1"), prints: /^303 http:\/\/10\.68\.0\.11:3000\/v\/client-trusted-price\/fixed\/orders\/\d+$/m },
+    steps: [CTP_SIGNED_IN, { goto: "orders", shows: CTP_F_1290 }],
+    landing: CTP_F_1290,
+  },
+  {
+    variant: "negative-quantity",
+    target: "shop",
+    mode: "naive",
+    name: "−4 refused",
+    before: resetA04Shop,
+    steps: [NQ_SIGNED_IN, { fill: { "qty-pot": "-4" }, submit: "button[type=submit]", shows: refusal("The order total can't be negative.") }],
+    landing: refusal("The order total can't be negative."),
+  },
+  {
+    variant: "negative-quantity",
+    target: "shop",
+    mode: "naive",
+    name: "−3 placed",
+    before: resetA04Shop,
+    steps: [NQ_SIGNED_IN, { fill: { "qty-pot": "-3" }, submit: "button[type=submit]", shows: NQ_153 }],
+    landing: NQ_153,
+  },
+  {
+    variant: "negative-quantity",
+    target: "shop",
+    mode: "fixed",
+    before: resetA04Shop,
+    steps: [NQ_SIGNED_IN, { fill: { "qty-pot": "-3" }, submit: "button[type=submit]", shows: refusal("Quantities are 0 to 10.") }],
+    landing: refusal("Quantities are 0 to 10."),
+  },
+  {
+    variant: "coupon-stacking",
+    target: "shop",
+    mode: "naive",
+    name: "same code refused",
+    before: resetA04Shop,
+    steps: [CS_SIGNED_IN, csApplied(1), csRefused("WELCOME-300", "WELCOME-300 is already applied.")],
+    landing: CS_ONE,
+  },
+  {
+    variant: "coupon-stacking",
+    target: "shop",
+    mode: "naive",
+    name: "refused, then other spellings",
+    before: resetA04Shop,
+    // As the lesson plays it: the refusal page is at basket/coupon, and the next code is typed there.
+    steps: [CS_SIGNED_IN, csApplied(1), csRefused("WELCOME-300", "WELCOME-300 is already applied."), csApplied(2, "welcome-300"), csApplied(3, "Welcome-300"), csApplied(4, "wELCOME-300")],
+    landing: CS_LANDING,
+  },
+  {
+    variant: "coupon-stacking",
+    target: "shop",
+    mode: "fixed",
+    before: resetA04Shop,
+    steps: [CS_SIGNED_IN, csApplied(1), csRefused("welcome-300", "This coupon is already applied.")],
+    landing: CS_ONE,
+  },
+  {
+    variant: "checkout-step-skip",
+    target: "shop",
+    mode: "naive",
+    name: "no flag refused",
+    before: resetA04Shop,
+    steps: [CSS_SIGNED_IN, cssPay(2), cssRefused(3, "Your payment was not completed.")],
+    landing: refusal("Your payment was not completed."),
+  },
+  {
+    variant: "checkout-step-skip",
+    target: "shop",
+    mode: "naive",
+    name: "status=paid",
+    before: resetA04Shop,
+    steps: [CSS_SIGNED_IN, cssPay(2), { openLink: 4, shows: CSS_PLACED_PAGE }, { goto: "orders", shows: CSS_PLACED }],
+    landing: CSS_PLACED,
+  },
+  {
+    variant: "checkout-step-skip",
+    target: "shop",
+    mode: "fixed",
+    before: resetA04Shop,
+    steps: [CSS_SIGNED_IN, cssPay(5), cssRefused(6, "We haven't received your payment yet."), { fill: { cardnumber: "4111 1111 1111 1111" }, submit: "button[type=submit]", shows: CSS_PLACED_PAGE }],
+    landing: CSS_PLACED_PAGE,
+  },
+  {
+    variant: "points-after-refund",
+    target: "shop",
+    mode: "naive",
+    name: "card refund, then store credit",
+    before: resetA04Shop,
+    steps: [PAR_SIGNED_IN, PAR_BUY, parRefund("card", PAR_N_CARD), PAR_BUY, parRefund("credit", PAR_N_CREDIT.text)],
+    landing: PAR_N_CREDIT,
+  },
+  {
+    variant: "points-after-refund",
+    target: "shop",
+    mode: "fixed",
+    before: resetA04Shop,
+    steps: [PAR_SIGNED_IN, PAR_BUY, parRefund("credit", PAR_F_CREDIT.text)],
+    landing: PAR_F_CREDIT,
+  },
+  {
+    variant: "gift-card-race",
+    target: "shop",
+    mode: "naive",
+    name: "one jar, 409",
+    before: resetA04Shop,
+    attacker: {
+      run: [await gcrFence(/-c ~\/naive\.jar .*\/v\/gift-card-race\/naive\/login$/), await gcrFence(/--parallel-immediate -b ~\/naive\.jar/)],
+      prints: /^(?=[\s\S]*^303 http:\/\/10\.68\.0\.11:3000\/v\/gift-card-race\/naive\/giftcard\?order=\d+$)(?=[\s\S]*^409 $)/m,
+    },
+    steps: [{ ...GCR_SIGN_IN, shows: GCR_N_PLAIN }],
+    landing: GCR_N_PLAIN,
+  },
+  {
+    variant: "gift-card-race",
+    target: "shop",
+    mode: "naive",
+    name: "two sessions",
+    before: resetA04Shop,
+    attacker: {
+      run: [
+        await gcrFence(/-c ~\/naive\.jar .*\/v\/gift-card-race\/naive\/login$/),
+        await gcrFence(/--parallel-immediate -b ~\/naive\.jar/),
+        await gcrFence(/-c ~\/naive-2\.jar /),
+        await gcrFence(/for j in naive naive-2/),
+      ],
+      prints: /^409 $[\s\S]*^303 .+\n303 .+$/m,
+    },
+    steps: [{ ...GCR_SIGN_IN, shows: GCR_N_BYPASS }],
+    landing: GCR_N_BYPASS,
+  },
+  {
+    variant: "gift-card-race",
+    target: "shop",
+    mode: "fixed",
+    before: resetA04Shop,
+    attacker: {
+      run: [await gcrFence(/for j in fixed fixed-2; do curl -s -o \/dev\/null -c/), await gcrFence(/for j in fixed fixed-2; do curl -s -b/)],
+      prints: /^(?=[\s\S]*^303 http:\/\/10\.68\.0\.11:3000\/v\/gift-card-race\/fixed\/giftcard\?order=\d+$)(?=[\s\S]*^402 $)/m,
+    },
+    steps: [{ ...GCR_SIGN_IN, shows: GCR_F }],
+    landing: GCR_F,
+  },
+  {
+    variant: "reset-host-poisoning",
+    target: "portal",
+    mode: "naive",
+    name: "userinfo header",
+    before: resetA04Portal,
+    attacker: { run: [await rhpFence(/Forwarded-Host: [^@']*\/oob\/naive' /), await rhpFence(/8082@.*oob\/naive' .*\/naive\/reset$/)], prints: /^200\n200$/m },
+    steps: [
+      { openLink: 2, shows: RHP_SIGN_IN_MAIL },
+      { ...RHP_MAILBOX, shows: RHP_N_POISONED },
+      { runVictim: 0, shows: RHP_N_POISONED },
+      {
+        openAttacker: 0,
+        shows: RHP_N_LOOT,
+        then: async () => {
+          const r = await inAttacker(["/opt/tools/reset-loot.py naive taken-over-4"], 10_000); // secret-scan:allow
+          expect(r.code, r.stderr).toBe(0);
+          expect(r.stdout.trim()).toMatch(/^token [0-9a-f]{8}… → Your password has been changed\.$/);
+        },
+      },
+    ],
+    landing: RHP_N_LOOT,
+  },
+  {
+    variant: "reset-host-poisoning",
+    target: "portal",
+    mode: "fixed",
+    before: resetA04Portal,
+    attacker: { run: [await rhpFence(/8082@.*oob\/fixed' .*\/fixed\/reset$/)], prints: /^200$/m },
+    steps: [{ openLink: 3, shows: RHP_SIGN_IN_MAIL }, { ...RHP_MAILBOX, shows: RHP_F_GENUINE }],
+    landing: RHP_F_GENUINE,
+    collector: { none: /\/oob\/fixed\// },
+  },
+];
 
 const CASES: Array<TerminalCase & { before?: () => Promise<void> }> = [
   {
@@ -145,6 +382,7 @@ const CASES: Array<TerminalCase & { before?: () => Promise<void> }> = [
     steps: [CTP_SIGNED_IN, { goto: "orders", shows: CTP_CHARGED_1 }],
     landing: CTP_CHARGED_1,
   },
+  ...NAIVE_AND_FIXED,
 ];
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {

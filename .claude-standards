@@ -974,6 +974,42 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   the A06 folders (lodash-pollution, jquery-xss and shop/src/public/a06, shellshock-cgi, targets/converter, the portal's
 #   imagemagick-file-read) it is 0 too, so every A06 marker is the bare form (or none, for .json and .cgi).
 #
+# A04 (Insecure Design): each lesson is a feature that breaks when used in an order, an amount or a timing its designers
+# never pictured. The deciding code is the mode file's one exported function; the shared modules (targets/shop/src/a04/,
+# each variant folder's checkout.ts, basket.ts, club.ts, giftcard.ts, the portal's reset-host-poisoning/tokens.ts and
+# predictable-reset-token/reset-link.ts) are safe code in every mode. Each vulnerable and naive mode file starts with
+# "VULNERABLE ON PURPOSE: A04 <variant>" and its flawed line carries a bare "nosemgrep -- intentional demo
+# vulnerability": Semgrep 1.185.0 p/default at ERROR with --disable-nosem reports nothing on any A04 folder (2026-12-06:
+# the six shop variants, targets/shop/src/a04, the portal's reset-host-poisoning, mail/src and attacker/tools; the one
+# finding under victim/src is A02's CA fetch, already suppressed with its rule id). Every fixed.ts has no marker.
+# - targets/shop/src/variants/client-trusted-price/{vulnerable,naive}.ts (A04 client-trusted-price, CWE-472): Vulnerable
+#   charges the posted price times the quantity; Naive prices the line from the catalogue and charges the posted total.
+#   fixed.ts charges the catalogue's price times the quantity and reads neither.
+# - targets/shop/src/variants/negative-quantity/{vulnerable,naive}.ts (A04 negative-quantity, CWE-1284): Vulnerable
+#   accepts any whole-number quantity; Naive refuses only a negative total. fixed.ts allows 0 to 10 per line.
+# - targets/shop/src/variants/coupon-stacking/{vulnerable,naive}.ts (A04 coupon-stacking, CWE-837): Vulnerable applies a
+#   coupon under a random key (once per request); Naive under the typed text, compared as bytes while the lookup ignores
+#   case. fixed.ts keys it by the coupon's id, enforced by the table's primary key.
+# - targets/shop/src/variants/checkout-step-skip/{vulnerable,naive}.ts (A04 checkout-step-skip, CWE-841): Vulnerable
+#   places the pending order without asking; Naive trusts ?status=paid in the return address. fixed.ts asks the shop's
+#   own payment record whether that amount was captured.
+# - targets/shop/src/variants/points-after-refund/{vulnerable,naive}.ts (A04 points-after-refund, CWE-840; Recap
+#   CWE-841): Vulnerable never takes the Club points back; Naive only for a refund to the card. fixed.ts reverses them on
+#   every refund (A02's ledger gains revokePoints, a negative grant bounded like grantPoints).
+# - targets/shop/src/variants/gift-card-race/{vulnerable,naive}.ts (A04 gift-card-race, CWE-362): Vulnerable reads the
+#   balance, awaits the 600 ms screening and writes it; Naive adds a per-session in-memory lock (released in finally).
+#   fixed.ts debits with one conditional UPDATE before the screening and credits back if it declines.
+# - targets/portal/src/variants/reset-host-poisoning/{vulnerable,naive}.ts (A04 reset-host-poisoning, CWE-640):
+#   Vulnerable builds the reset link's origin from X-Forwarded-Host (else Host); Naive only when it starts with the
+#   portal's host, which a user name before "@" satisfies. fixed.ts uses PORTAL_ORIGIN from configuration. The tokens
+#   are A07 Fixed's strategy in every mode (32 random bytes, SHA-256 stored), so the link's origin is the only flaw.
+# - Not vulnerable, recorded for reviews: Fjordpost Mail links every http(s) URL (owner decision O2; no other scheme, the
+#   href escaped, test/unit/mail-linkify.test.ts); the victim bot's erik-opens-reset-mail follows only the portal's
+#   127.0.0.1 origin or the collector's /oob/ path and never a redirect (SECURITY.md); the shop's test hook
+#   POST|DELETE /__test/a04/screening-fails answers loopback only.
+# - No new secret: GC-2611-7305 and WELCOME-300 are shop data; taken-over-4 is the demo password the lesson chooses for
+#   Erik (secret-scan:allow where a test names it). No new dependency, so no audit waiver.
+#
 # A08 (Software and Data Integrity Failures): each lesson is data or code Nordvik trusts without checking who made it.
 # The deciding code is the mode file; every variant folder's shared module (pages.ts, orders.ts, checkout.ts, the
 # portal's insecure-deserialization and unsigned-update index.ts, deploy.php, the services' plumbing) is safe code in

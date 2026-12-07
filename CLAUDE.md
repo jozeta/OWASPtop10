@@ -20,8 +20,43 @@ Reference only: the old ASP.NET site at
 reuse its structure: ten category cards, a table of contents, an About page). The sibling
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
-Status: 0.2.0 released, with the A01, A02, A03, A05, A06, A07, A08 and A10 work under "Unreleased" (no version bump until
-the owner numbers the release: four A03 lessons and A06's `log4shell` are paused, see below). **A08 is live: 6 lessons**
+Status: 0.2.0 released, with the A01, A02, A03, A04, A05, A06, A07, A08 and A10 work under "Unreleased" (no version bump
+until the owner numbers the release: four A03 lessons and A06's `log4shell` are paused, see below). **A04 is live: 7
+lessons** (`content/A04/…`, orders 10 to 70; plan docs/superpowers/plans/2026-12-06-a04-insecure-design.md, design
+docs/superpowers/specs/2026-12-06-a04-insecure-design-design.md), each a feature that breaks when used in an order, an
+amount or a timing its designers never pictured (no new service, port, network or profile):
+- `client-trusted-price` (shop `checkout`: the form posts hidden `item`, `qty`, `price`, `total`; the attack is two
+  terminal `curl`s (sign-in into `~/<mode>.jar`, then the form with `price=1`), Orders shows 1 SEK; naive prices the line
+  from the catalogue and charges the posted `total`; fixed reads neither; mode export `chargeFor`);
+- `negative-quantity` (shop `basket`: `qty-blanket`, `qty-pot` take −999..999, −4 pots make "Total −226 SEK · We refund
+  226 SEK to your card"; naive refuses a negative total, −3 gives 153 SEK; fixed 0 to 10; `checkQuantities`);
+- `coupon-stacking` (shop `basket`, `coupon`: `WELCOME-300` four times, 90 SEK; the key a coupon is applied under is the
+  mode's `couponKey` over a unique `apply_key VARBINARY(64)`: vulnerable `randomUUID()`, naive the typed text (the
+  lookup's collation ignores case, so `welcome-300` is new), fixed `coupon:<id>`; 10 coupons and 32 characters are the
+  plumbing's bounds);
+- `checkout-step-skip` (shop: `checkout/pay` is Fjordpay's page and creates the pending order, `checkout/confirm` asks
+  `confirmPayment`: vulnerable `true`, naive `?status=paid`, fixed the shop's own `a04_payments` record captured for
+  the amount; the honest card is `4111 1111 1111 1111`);
+- `points-after-refund` (shop `club`: buy a blanket (+1 290 points on A02's ledger, scope `points-after-refund/<mode>`,
+  `revokePoints` a negative grant), the order's return form `reason` and buttons `card`/`credit`; `onRefund`: vulnerable
+  nothing, naive only for `card`, fixed always);
+- `gift-card-race` (shop `giftcard`, `POST buy`: `payWithGiftCard` reads the balance, awaits `screenOrder()` (Fjordpay's
+  fraud screening, `SCREEN_MS = 600` in `a04/screening.ts`, outside the diff), writes it; `curl -Z
+  --parallel-immediate … buy?try=[1-2]` double-spends every time (spike: 50/50); naive's per-session in-memory lock
+  falls to two jars (its card seeded at 949 so both Naive steps show); fixed `debitIfEnough` (`UPDATE … WHERE balance >=
+  ?`) before the screening, credited back if it declines);
+- `reset-host-poisoning` (portal `reset`, Fjordpost Mail and the victim bot: A07's `resetLinkRouter(deps, tokens,
+  link?)` takes a `LinkOrigin`, A07's mails unchanged; the tokens are strong (`tokens.ts`, 32 random bytes, SHA-256
+  stored); `linkOrigin`: vulnerable `X-Forwarded-Host` (else `Host`), naive the header only if it `startsWith` the
+  portal's host (`127.0.0.1:8082@<collector>/oob/naive` passes), fixed `PORTAL_ORIGIN`; the curl goes to
+  `10.68.0.12:3000` (the gateway refuses other `Host`s), the header carries the collector's `/oob/<mode>` prefix
+  (owner decision O1), the bot's `erik-opens-reset-mail` clicks, `loot/oob` shows the token, `reset-loot.py <mode>
+  taken-over-4` sets Erik's password).
+
+Stack tests reset with `resetA04Shop` (the `nordvik_a04` rows and seeds, the `points-after-refund/*` Club grants, the
+screening hook) and `resetA04Portal` (`resetA07Portal`, then the collector's log) (`test/stack/helpers.ts`; payloads in
+`test/stack/a04-payloads.ts`); `a04-fixed-matrix.test.ts` runs every lesson's payloads against its Fixed, and
+`test/browser/a04-insecure-design.spec.ts` has a row for every outcome of every mode. **A08 is live: 6 lessons**
 (`content/A08/…`, orders 10 to 60; plan docs/superpowers/plans/2026-12-03-a08-integrity.md, design
 docs/superpowers/specs/2026-12-03-a08-integrity-design.md), each something Nordvik trusts without checking who made it:
 - `unsigned-cookie` (shop: the `nordvik_profile` cookie is base64 JSON with the role, so Anna's `"role":"admin"` opens
@@ -176,7 +211,7 @@ The demo-polish pass (docs/superpowers/plans/2026-11-29-demo-polish.md) rewrote 
 land in the Victim pane (Fjordpost Mail, the Callbacks page, use-cookie pages), with a `guide-<n>-why` for every step
 and every lesson within R1's budget (below); the guided stage (docs/superpowers/specs/2026-11-29-guided-stage-design.md)
 plays the attack, then the fix. Next: the owner's decisions in docs/backlog.md (the four paused A03 lessons first),
-then one plan per category in the spec's order (A04, then A09).
+then one plan per category in the spec's order (A09 next).
 
 ## Commands
 
@@ -414,7 +449,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   where a `.cgi` mode file is quoted in `bash` fences and a `.package.json` one in `json` fences; the old libraries'
   own source in `js` fences was checked by hand, not by the test; A08's: `cookie-integrity`, `webhooks`,
   `third-party-scripts`, `deserialization`, `supply-chain`, `update-integrity`, where node-serialize's own
-  `eval` line, Fjordpay's `js` line and the Verdaccio `yaml` rule are not checked by the test), so a lesson can't quote code that no longer exists.
+  `eval` line, Fjordpay's `js` line and the Verdaccio `yaml` rule are not checked by the test; A04's: `price-integrity`,
+  `promotions`, `workflow`, `loyalty`, `race-conditions`, `reset-links`), so a lesson can't quote code that no longer exists.
 - **A06 (Vulnerable and Outdated Components) code.** The deciding file is always the mode file; a variant folder's
   shared code is safe. Portal (`targets/portal/src/variants/`): `lodash-pollution/` holds the mode manifests
   `{vulnerable,naive,fixed}.package.json` (npm's `"//"` key carries the marker, which `diff.ts` treats as a comment)
@@ -452,6 +488,22 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   the three targets' `nordvik` addresses and up to 10 same-origin scripts, no redirects; one line per CVE or `no known
   advisories`, the snapshot's date last; exit 1 on a non-200 page, so fences use pages that answer 200) and
   `tools/png-profile.py make <out> <path> [--chunk tEXt|zTXt|iTXt]` / `read <in>`.
+- **A04 (Insecure Design) code.** The deciding code is always the mode file (one exported function each, named above);
+  a variant folder's shared module is safe code in every mode. Shop: `targets/shop/src/a04/` (`catalogue.ts` the three
+  products by slug, `wool-blanket`, `coffee-pot`, `mittens`, priced from `products` by name; `orders.ts` the orders and
+  their lines, the Orders and order pages, `sek()`-style money with U+2212 for negatives, `MAX_ROWS_PER_SCOPE` 200
+  answering 503 `ScopeFull`; `screening.ts` Fjordpay's fraud screening and the loopback hook
+  `POST|DELETE /__test/a04/screening-fails`; `shop.ts` `a04Storefront`, the sign-in, Orders and a lesson's links,
+  landing and `orderExtra`) and the variant folders' `checkout.ts` (client-trusted-price and checkout-step-skip),
+  `basket.ts` (negative-quantity and coupon-stacking), `club.ts` (points-after-refund) and `giftcard.ts`
+  (gift-card-race). The rows live in the MySQL schema **`nordvik_a04`** (`db/init.sql`: `a04_orders` from 5001,
+  `a04_order_lines`, `a04_coupons`, `a04_basket_coupons`, `a04_payments`, `a04_giftcards`, `a04_giftcard_history`,
+  `a04_store_credit`), each row scoped `<variant>/<mode>`, re-seeded at every MySQL start. Portal:
+  `targets/portal/src/variants/reset-host-poisoning/` (`tokens.ts`, the mode files' `linkOrigin`) over
+  `predictable-reset-token/reset-link.ts`. Mail: `mail/src/views.ts`'s `linkify` links every `https?://` URL (up to
+  2000 characters, no other scheme, the `href` escaped). Victim: `erik-opens-reset-mail` in `victim/src/actions.ts`.
+  Attacker: `attacker/tools/reset-loot.py <mode> <new password>` (15 lines at most, A07's rule) over `portal_reset.py`
+  (`collected_token` reads `http://10.68.0.20:8000/log.txt`; `PORTAL_V` beside A07's unchanged `PORTAL`).
 - **A08 (Software and Data Integrity Failures) code.** The deciding code is always the mode file; a variant folder's
   shared module is safe plumbing outside the Fix diff. Shop (`targets/shop/src/variants/`): `unsigned-cookie/pages.ts`
   (`ProfileCookie { encode; decode }`, the sign-in, `account`, `admin` "Back office · Orders", strict base64 and
@@ -601,7 +653,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `MAIL_PUBLIC_ORIGIN`. The Victim address bar takes the mail origin's reports for any path on it. Mailbox
   passwords: admin `postmaster-Fjord-19`, erik `kanelbulle-88`, anna `lingon-sylt-12`, sofia `skargard-sol-3`,
   lars `hamnkrog-41` (`mail/src/mailboxes.ts`, in no wordlist). The mail cookie (`Path=/`) reaches every
-  target port (SECURITY.md, Known costs).
+  target port (SECURITY.md, Known costs). A message's `http://` and `https://` URLs are links (A04 R12, owner decision
+  O2), so a poisoned reset link looks like one; in the Victim pane a click on a collector link shows the browser's
+  refusal (`frame-ancestors 'none'` on `/oob/`), and only the victim bot follows it.
 - `storage` (A05, `targets/services`, `10.68.0.16:9000`, `nordvik` only, no port of its own): an S3-compatible
   stand-in (`standIn`, `LISTEN`; `/healthz` on loopback only; an 8 KiB request head), one bucket per mode
   (`nordvik-shop-assets-<mode>`), read-only for everyone (no write API: PUT, DELETE and POST are 405), so it holds no
@@ -672,8 +726,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `target`). `POST /run` only from
   `10.68.0.10`, one run at a time (409), a fresh context per run. Loopback forwarders inside it map
   `127.0.0.1:<SHOP_PORT>` to the shop, `127.0.0.1:<PORTAL_PORT>` to the portal,
-  `127.0.0.1:<INTRANET_PORT>` to the intranet and `127.0.0.1:<COLLECTOR_PORT>` to the collector, so its
-  URLs match the presenter's browser. Chromium's sandbox is off (`--no-sandbox`); the container is
+  `127.0.0.1:<INTRANET_PORT>` to the intranet, `127.0.0.1:<COLLECTOR_PORT>` to the collector and
+  `127.0.0.1:<MAIL_PORT>` to Fjordpost Mail (A04, `MAIL_PORT` in its environment), so its URLs match the presenter's
+  browser. Chromium's sandbox is off (`--no-sandbox`); the container is
   locked like a target instead (SECURITY.md). Only "Reset everything" restarts it (`resetAllAlso`),
   after the targets and best effort: skipped when it isn't running, any failure a `note`. A run
   fails (`ok: false`) when the sign-in doesn't land on the user's own page (`admin`, `account`). A07 adds
@@ -683,7 +738,12 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   (a Chromium whose proxy is `http://10.68.0.20:3128`, with the lab CA trusted in an NSS db; loopback is
   proxied too, so the victim's own forwarders still work) and the share and help actions; it fetches the CA
   certificate from `http://10.68.0.12:3000/__tls/ca.crt` before each Wi-Fi run, never through the proxy. A
-  browser close that hangs is abandoned, not killed.
+  browser close that hangs is abandoned, not killed. A04 adds `erik-opens-reset-mail` (`target: portal`, no path):
+  Erik signs in to his own mailbox at `127.0.0.1:<MAIL_PORT>`, opens the newest "Reset your Nordvik password" whose
+  text names `/v/reset-host-poisoning/<mode>/reset/choose`, and clicks its link; the link is parsed (`new URL`, so a
+  user name before `@` is never the host) and allowed only on the portal's `127.0.0.1` origin or on the collector's
+  with a path under `/oob/`; a route fetches every request under the same rule with no redirects followed (a 3xx
+  aborts the run), and the final URL is checked again. No such mail: `ok: false`, "no reset mail for this mode".
 - **The hotel Wi-Fi (A02): `attacker/wifi.py` on the attacker's `nordvik` address, `:3128`.** It is a logging
   proxy, not `tcpdump` (a Docker bridge only delivers frames addressed to a container, ARP spoofing needs IP
   forwarding which is off, and the attacker's shell has `CapEff` 0 under `no-new-privileges`, so a sniffer cannot
@@ -902,6 +962,23 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   preferences live in each child's memory, cookies sit on the mode's path. The stage cannot attach a file (R14), so
   the ImageMagick lesson is terminal steps. A lesson whose content a safety check refuses while it is built pauses
   (R19, docs/backlog.md), never reworded. No version bump for A06 (the owner numbers releases).
+- **A04 rules.** **One schema, one module (R2)**: the shop's A04 rows live in `nordvik_a04` only, every row carries
+  `scope = '<variant>/<mode>'`, and the lessons never add rows to `products` (they read it by name; the design's
+  "jacket" is the wool blanket, owner decision O3), so A03's listings and its UNION lesson's table list are unchanged.
+  **Constant baskets (R3)**: each lesson's basket is a constant in its variant folder and placing an order never
+  empties it; only applied coupons are stored (cleared by an order), so a Demo part can run again without a cart.
+  **A unique key decides (R6)**: Fixed coupon-stacking has no check-then-insert, so no race of its own; the plumbing's
+  coupon and row caps are unlocked counts (a few over under parallel Vulnerable or Naive) on purpose. **The race is
+  deterministic (R9)**: `SCREEN_MS` 600 ms between the read and the write is lab plumbing outside the diff; the
+  50-run tests under load assert 50/50 on Vulnerable and Naive's two sessions, 0/50 on Fixed; if a machine ever misses,
+  `SCREEN_MS` grows, never a looser assertion. **The reset lesson goes around the gateway (R10)**: the attacker's curl
+  reaches the portal's `nordvik` address, since the gateway refuses any other `Host`; the poisoned header carries the
+  collector's `/oob/<mode>` prefix because Callbacks lists only that path (owner decision O1). **Every URL in a mail is
+  a link (R12)**, and only the victim bot follows a poisoned one, under its URL rule (above, SECURITY.md). Per-mode
+  state: rows by `scope`, Club grants by `points-after-refund/<mode>`, cookies on the mode's path, jars `~/<mode>.jar`
+  (`~/<mode>-2.jar` for the second session), Naive's lock in the shop's memory per session; reset links per mode.
+  Reset before presenting a lesson again where state stays (coupons, points, the gift card, Erik's password). A lesson
+  a safety check refuses pauses (R17), never reworded. No version bump for A04 (the owner numbers releases).
 - **A08 rules.** **The code-running lessons run a fixed command set (R9)**: deserialization `id` or `hostname` and one
   `http.get` to `10.68.0.20:8000/oob/<mode>/`; dependency confusion `report.js` (`id`, `os.hostname()`,
   `DEPLOY_TOKEN=`) to the build log only; the update's `install.sh` `id`, `hostname` and `ls -m /srv/laptop/Documents`

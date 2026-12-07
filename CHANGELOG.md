@@ -4,6 +4,35 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A04 Insecure Design: 7 lessons.** In each, a Nordvik feature works for honest customers and breaks when someone
+  uses it in an order or an amount its designers never pictured, with Vulnerable, Naive fix (the half-measure that
+  treats the symptom) and Fixed modes, stack tests for every mode and rows in the browser table:
+  `client-trusted-price` (the shop charges the `price` the checkout form posts, so Anna's blanket costs 1 SEK; Naive
+  prices the line from the catalogue and charges the posted `total`; Fixed posts neither and prices on the server),
+  `negative-quantity` (the basket takes −4 coffee pots, so the order totals −226 SEK and is refunded to her card;
+  Naive refuses a negative total and −3 gives the blanket for 153 SEK; Fixed allows 0 to 10 per line),
+  `coupon-stacking` (`WELCOME-300` applies once per request, four times: 90 SEK; Naive keys it by the typed spelling
+  while the lookup ignores case, so `welcome-300` is a new one; Fixed keys it by the coupon's id), `checkout-step-skip`
+  (the confirm page places the pending order without asking whether Fjordpay was paid; Naive checks `?status=paid` in
+  the return address, which Anna types; Fixed asks the shop's own payment record), `points-after-refund` (a refund
+  never takes the Club points back; Naive reverses them only for a refund to the card, so store credit keeps them;
+  Fixed reverses every refund, on A02's Club ledger), `gift-card-race` (the balance is read, Fjordpay's fraud
+  screening takes 600 ms, then the balance is written, so two requests at once buy two pairs of mittens from a card
+  that held one; Naive locks per session and two sessions race as before; Fixed debits with one conditional `UPDATE`
+  first) and `reset-host-poisoning` (the portal builds the reset mail's link from `X-Forwarded-Host`, so Erik's genuine
+  mail links to the attacker's server and his click hands over the token; Naive takes the header only when it starts
+  with the portal's host, and `127.0.0.1:8082@` passes; Fixed builds it from configuration). Each lesson lands on the
+  shop's or the portal's own page; the shop lessons keep their rows in a schema of their own, `nordvik_a04`, so A03's
+  table list is unchanged. Every Fixed mode refuses every payload of its lesson (`test/stack/a04-fixed-matrix.test.ts`).
+  No new service, port, network or profile.
+- **Fjordpost Mail links every `http://` and `https://` URL** in a message, as a mail client does (before, only the
+  portal's own), so a poisoned reset link looks like a link. No other scheme is linked, and the `href` is escaped.
+- **The victim bot's `erik-opens-reset-mail`**: Erik signs in to his own mailbox, opens the newest reset mail for the
+  lesson's mode and clicks its link. The bot follows only the portal's `127.0.0.1` origin or the collector's `/oob/`
+  path (the URL parsed, so a user name before `@` is never the host), never a redirect, and it gains a loopback
+  forwarder for Fjordpost Mail's port.
+- **The attacker's `reset-loot.py <mode> <new password>`** reads the newest reset token for the mode from the
+  collector's log and chooses the new password with it on the portal.
 - **A08 Software and Data Integrity Failures: 6 lessons.** Each is data or code Nordvik trusts without checking who
   made it, with Vulnerable, Naive fix (a real check of the wrong thing) and Fixed modes, stack tests for every mode and
   rows in the browser table: `unsigned-cookie` (the shop's role cookie is base64 JSON, so Anna writes

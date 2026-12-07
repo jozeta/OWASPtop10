@@ -17,11 +17,13 @@ for explaining attacks in front of an audience, not for working through alone.
 > only. Never change that, and never run the stack on a shared or exposed machine. See
 > [SECURITY.md](SECURITY.md) for the threat model.
 
-**Version:** 0.2.0 (released) · **Status:** the foundation is built and eight categories are live, 75 lessons
+**Version:** 0.2.0 (released) · **Status:** the foundation is built and nine categories are live, 82 lessons
 in all (listed under [The lessons](#the-lessons) and in "Unreleased" in the changelog): A01 Broken Access Control
 has thirteen (customer portal and staff intranet), A02 Cryptographic Failures nine (the portal's Wi-Fi sign-in,
 cookies, tokens and share links, and the shop's password table and Club key), A03 Injection sixteen (six SQL
-injection, one NoSQL injection, six XSS and three command injection lessons), A05 Security Misconfiguration eight
+injection, one NoSQL injection, six XSS and three command injection lessons), A04 Insecure Design seven (a price,
+a quantity, a coupon, a skipped payment step, Club points after a refund, a gift card race and a poisoned reset
+link), A05 Security Misconfiguration eight
 (a print server's factory accounts, a debug error page, a developer toolbar, a deployed `.git` folder, an XML
 import, a public bucket, a CORS policy and a missing framing header), A06 Vulnerable and Outdated Components four
 (an old lodash, an old jQuery, a NAS's old Bash and an old ImageMagick), A07 Identification and Authentication
@@ -53,7 +55,7 @@ follow, one minor version each; 1.0 is all ten. The full design is in [docs/supe
     <td width="50%"><img src="docs/screenshots/a07-mailbox.png" alt="Fjordpost Mail in the Victim pane: Anna's inbox at 127.0.0.1:8092 opens Reset your Nordvik password with the reset link and its token"><br>A07, the customer's mailbox: a <code>victim-mail</code> fence opens Anna's Fjordpost inbox in the Victim pane, with the reset link whose token the lesson then predicts.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page of The Broken Lab: the OWASP Top 10 lab, 2021 edition, with its ten categories as cards; A01 (13 variants), A02 (9), A03 (16), A05 (8), A06 (4), A07 (11), A08 (6) and A10 (8) are live; under the grid, More labs are on the way"><br>The home page: the OWASP Top 10 lab is the first section, with A01, A02, A03, A05, A06, A07, A08 and A10 live, and a note where more labs will appear.</td>
+    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page of The Broken Lab: the OWASP Top 10 lab, 2021 edition, with its ten categories as cards; A01 (13 variants), A02 (9), A03 (16), A04 (7), A05 (8), A06 (4), A07 (11), A08 (6) and A10 (8) are live; under the grid, More labs are on the way"><br>The home page: the OWASP Top 10 lab is the first section, with A01, A02, A03, A04, A05, A06, A07, A08 and A10 live, and a note where more labs will appear.</td>
     <td width="50%"><img src="docs/screenshots/demo.png" alt="Demo step: lesson text with copyable payloads, and the Victim pane as a white browser window showing the Nordvik back office with Welcome back, admin, above the black attacker terminal"><br>The Demo step: the payload took the Victim pane into Nordvik's back office as admin; the address bar shows <code>…/admin</code>.</td>
   </tr>
   <tr>
@@ -157,6 +159,18 @@ follow, one minor version each; 1.0 is all ten. The full design is in [docs/supe
   <tr>
     <td width="50%"><img src="docs/screenshots/a08-build-log.png" alt="Dependency-confusion lesson: the intranet's Deploy page in the Victim pane, its build log showing nordvik-pdf-utils 1.99.0 from the public registry, the install script's uid, hostname builder and DEPLOY_TOKEN, then Build succeeded"><br>A08, dependency confusion: the build installs the attacker's public <code>nordvik-pdf-utils</code> 1.99.0, and its install script prints the deploy token into the log.</td>
     <td width="50%"><img src="docs/screenshots/a08-devices-update.png" alt="Unsigned-update lesson: the portal's Devices page in the Victim pane, Erik's laptop at 4.2.1, updated, its update log showing uid=1000(node), the host name eriks-laptop and Erik's Documents"><br>A08, an unsigned update over the hotel Wi-Fi: the attacker swapped the package on its way, and Erik's laptop ran her <code>install.sh</code>.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a04-price-order.png" alt="Client-trusted-price lesson: Anna's Orders page in the Victim pane lists order 5001, the wool blanket, Placed, Paid by card, 1 SEK; the terminal shows the curl that posted the checkout form with price=1 and its 303; the trace strip says order 5001 charged 1 SEK"><br>A04, a checkout that charges the posted price: Anna posts the checkout's form with <code>price=1</code>, and her Orders page says the blanket cost 1 SEK.</td>
+    <td width="50%"><img src="docs/screenshots/a04-negative-refund.png" alt="Negative-quantity lesson: the shop's order page in the Victim pane, the blanket 1 × 1 290 SEK and the enamel coffee pot −4 × 379 SEK = −1 516 SEK, Total −226 SEK, We refund 226 SEK to your card"><br>A04, a negative quantity: −4 coffee pots, and the order totals −226 SEK, refunded to Anna's card.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a04-coupon-basket.png" alt="Coupon-stacking lesson: Anna's basket in the Victim pane, the wool blanket at 1 290 SEK and four lines of Coupon WELCOME-300 at −300 SEK each, Total 90 SEK"><br>A04, a coupon applied again and again: four lines of <code>WELCOME-300</code>, and the blanket costs 90 SEK.</td>
+    <td width="50%"><img src="docs/screenshots/a04-club-refund.png" alt="Points-after-refund lesson: the Nordvik Club page in the Victim pane shows 5 410 Club points, Silver, no store credit; the trace strip says refund: order 5001, 1 290 SEK to your card; Club points taken back: none; points now 5 410"><br>A04, Club points after a refund: the blanket is refunded to Anna's card, and its 1 290 points stay.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a04-giftcard-race.png" alt="Gift-card-race lesson: Anna's gift card page in the Victim pane, balance 51 SEK, two lines of −449 SEK, each an order, from a card loaded with 500 SEK"><br>A04, a gift card spent twice at once: two requests in the same moment, two pairs of mittens, and the 500 SEK card says 51 SEK.</td>
+    <td width="50%"><img src="docs/screenshots/a04-reset-mail.png" alt="Reset-host-poisoning lesson: Erik's Fjordpost inbox in the Victim pane opens a genuine Reset your Nordvik password mail from Nordvik, whose link starts with http://127.0.0.1:8091/oob/vulnerable/, the attacker's collector"><br>A04, a poisoned reset link: Nordvik's own mail to Erik, and its link leads to the attacker's server.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/projector.png" alt="Projector mode on the IDOR lesson: the lesson title, category, CWE and cheat sheet links in the thin top bar beside the brand; the Victim pane, Attacker terminal, trace strip and Reset fixed on the right from the bar down; the Demo step's text on the left"><br>Projector mode: the lesson's header sits in the top bar, the Victim and Attacker column is fixed on the right, and only the lesson text scrolls.</td>
@@ -281,6 +295,40 @@ In teaching order.
 Four more A03 lessons (not in the table) are paused until the owner decides on them: two on the customer portal (a
 time-based blind injection and stacked queries), and two on the intranet (a template injection and a
 reverse shell); see [docs/backlog.md](docs/backlog.md).
+
+### A04 Insecure Design
+
+On the shop and the customer portal, in teaching order. Each lesson is a feature that works for the honest customer
+and breaks when someone uses it in an order, an amount or a timing its designers never pictured: no line of it is a
+classic injection, and the fix is a change of design. Each Naive fix treats the symptom the first incident showed;
+each Fixed shows both attacks refused and the honest purchase, coupon, payment, refund or reset still working. On the
+shop the attacker is Anna, an ordinary customer, in her own browser and terminal; in the reset lesson the Victim pane
+is Erik's own browser and the attacker is outside.
+
+| # | Lesson | Where | What it shows |
+| --- | --- | --- | --- |
+| 1 | A checkout that charges the posted price (`client-trusted-price`) | shop, checkout and Orders | The checkout form posts the blanket's price, and the shop charges what arrives: Anna posts `price=1` from her terminal, and her Orders page says the blanket cost 1 SEK. Naive prices the line from the catalogue and charges the posted `total`; Fixed posts neither and prices every line on the server. |
+| 2 | A basket that takes a negative quantity (`negative-quantity`) | shop, basket | Any whole number is a quantity: −4 coffee pots make the order total −226 SEK, refunded to her card. Naive refuses a negative total, so −3 still buys the blanket for 153 SEK; Fixed allows 0 to 10 of each item. |
+| 3 | A coupon applied again and again (`coupon-stacking`) | shop, basket | `WELCOME-300` is applied once per request, so four requests take 1 290 SEK to 90 SEK. Naive remembers the code as typed while the lookup ignores case, so `welcome-300` is a new coupon; Fixed remembers the coupon's id, enforced by a unique key. |
+| 4 | A confirm page that never asks about the payment (`checkout-step-skip`) | shop, Fjordpay's page and the confirm page | Anna opens Fjordpay's page, doesn't pay, and opens the confirm page Fjordpay would return her to: the order is placed and listed as paid by card. Naive checks `?status=paid` in the return address, which she types; Fixed asks the shop's own payment record whether that amount was captured. |
+| 5 | Club points a refund never takes back (`points-after-refund`) | shop, Nordvik Club | Anna buys a blanket (+1 290 points) and returns it to her card: her money is back and the points stay. Naive takes them back for a refund to the card only, so a refund as store credit keeps them; Fixed takes them back on every refund, on A02's Club ledger. |
+| 6 | A gift card spent twice at once (`gift-card-race`) | shop, gift card | The shop reads the balance, waits for Fjordpay's fraud screening (600 ms) and writes the new balance: two requests at once from Anna's terminal buy two pairs of mittens (898 SEK) from a 500 SEK card. Naive allows one payment at a time per session, and two sessions race as before; Fixed debits with one conditional `UPDATE` before the screening. |
+| 7 | A reset link built from a request header (`reset-host-poisoning`) | portal, password reset, Fjordpost Mail | The portal writes the reset mail's link from `X-Forwarded-Host`: the attacker asks for Erik's reset with their own server in it, Erik's genuine mail links there, the victim bot clicks it as Erik, and the token on the Callbacks page sets his password. Naive takes the header only when it starts with the portal's host, and `127.0.0.1:8082@<attacker>` does; Fixed builds the link from configuration. |
+
+What is new for these lessons:
+
+- **A schema of their own.** The shop's A04 orders, payments, coupons, gift cards and store credit are in
+  `nordvik_a04`, every row tagged with its lesson and mode, so a Vulnerable order never shows in Naive or Fixed and
+  A03's UNION lesson lists the same tables as before. Each lesson's basket is fixed (the blanket, the coffee pot, the
+  mittens), so a Demo part can be played again; Reset puts the gift cards, coupons and points back.
+- **Fjordpost Mail links every web address** in a message, not only the portal's, so the poisoned reset link looks
+  like a link. In the Victim pane a click on a link to the attacker's collector shows the browser's refusal (the
+  collector may not be framed); in the lesson the victim bot clicks it.
+- **The victim bot's `erik-opens-reset-mail`.** Erik signs in to his own mailbox, opens the newest reset mail for the
+  mode and clicks its link, which may lead only to the portal or the collector's `/oob/` path, never through a
+  redirect.
+- **`/opt/tools/reset-loot.py <mode> <new password>`** on the attacker box reads the newest token for the mode from the
+  collector's log and chooses the new password on the portal.
 
 ### A05 Security Misconfiguration
 
@@ -465,9 +513,19 @@ finds `10.69.0.10:4000`, `10.69.0.20:80` and `10.69.0.21:6379`, not the portal.
 
 ## What's new
 
-### Unreleased (A08 software and data integrity failures, A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
+### Unreleased (A04 insecure design, A08 software and data integrity failures, A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
 
-**A08 Software and Data Integrity Failures: 6 lessons** (the newest changes):
+**A04 Insecure Design: 7 lessons** (the newest changes):
+
+- **Seven features that break when used in an order, an amount or a timing nobody pictured**, listed under
+  [The lessons](#a04-insecure-design): a checkout that charges the posted price, a basket that takes a negative
+  quantity, a coupon applied again and again, a confirm page that never asks about the payment, Club points a refund
+  never takes back, a gift card spent twice at once and a reset link built from a request header. Every Fixed refuses
+  every payload of its lesson while the honest use still works.
+- **Fjordpost Mail links every web address** in a message, and the victim bot can open Erik's reset mail and click
+  its link (`erik-opens-reset-mail`). No new service, port, network or profile.
+
+**A08 Software and Data Integrity Failures: 6 lessons:**
 
 - **Six things Nordvik trusts without checking who made them**, listed under
   [The lessons](#a08-software-and-data-integrity-failures): a role cookie, a payment webhook, Fjordpay's checkout
@@ -946,6 +1004,28 @@ to fifteen fences.
   strip shows Erik's real link when the victim bot shares. The `ffuf` sweep of the naive part tries 65 536 links.
 - **Reset** the lesson's system (the shop, or the portal with its Postgres) between parts when the data changed;
   the attacker box's jars and pot files stay.
+
+### A04 Insecure Design
+
+The lessons are listed under [The lessons](#a04-insecure-design). Anna (`anna.berg`, `midsommar-pole-7`) signs in to
+each shop lesson in the Victim pane, and every mode has its own sign-in.
+
+- **Five shop lessons play in the Victim pane alone**: the basket's quantities, the coupon field, Fjordpay's page and
+  the confirm page, the Club's buy and return forms. The price lesson posts the checkout's form from the terminal
+  instead (`curl -c ~/<mode>.jar` signs in once per mode, then one `curl -b` posts the edited form), because a hidden
+  field can't be typed into, and shows the result on Anna's Orders page.
+- **The gift card race** is two `curl` requests at once (`-Z --parallel-immediate` with one jar, or two jars in the
+  background for Naive's second session); the Victim pane's gift card page shows the balance and one line per order.
+  Fjordpay's fraud screening takes 600 ms on purpose, so the race is won every time, also on a slow laptop.
+- **The reset lesson** sends its request from the attacker box straight to the portal's `nordvik` address
+  (`10.68.0.12:3000`), because the gateway refuses any other `Host`. Erik's mailbox opens in the Victim pane; the
+  victim bot's **Run** (`erik-opens-reset-mail`) clicks the link as Erik; the Callbacks page (`loot/oob`) shows the
+  token, and `reset-loot.py <mode> taken-over-4` chooses his new password. A manual click on the poisoned link in the
+  Victim pane shows the browser's refusal: the collector may not be framed.
+- **Reset** before presenting a lesson again where state stays (the lesson's What says so): the coupons stay in the
+  basket, the Club keeps its points, the gift card stays at 51 SEK, and Erik's password stays `taken-over-4`. In the
+  reset lesson, reset the customer portal before each part, since it mails at most three live links per customer and
+  mode (a portal Reset also empties the mailboxes).
 
 ### A05 Security Misconfiguration
 

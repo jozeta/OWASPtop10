@@ -365,6 +365,9 @@ test("negative-quantity: the basket page has the two quantity fields, the total 
   const refused = basketPage(nav, [BLANKET, POT], { message: "The order total can't be negative.", typed: { "qty-blanket": "1", "qty-pot": '-4"><x' } });
   assert.match(refused, /<p class="alert" role="alert">The order total can(&#39;|&#x27;|')t be negative\.<\/p>/);
   assert.match(refused, /name="qty-pot" value="-4&quot;&gt;&lt;x"/);
+  // The alert takes the saved card's line, so the refused page fits the Victim pane at 1920×950 too.
+  assert.match(page, /saved card ending 4242/);
+  assert.doesNotMatch(refused, /saved card ending 4242/);
 });
 
 // ---- coupon-stacking (Task 5): the key each mode applies a coupon under, and the plumbing around it -----------------
@@ -541,10 +544,11 @@ test("coupon-stacking: the basket page lists the blanket and each applied coupon
   assert.match(page, /Wool blanket, fjord blue/);
   assert.equal(page.match(/Coupon WELCOME-300<\/td><td class="num">−300 SEK<\/td>/g)?.length, 4);
   assert.match(page, /Total <strong>90 SEK<\/strong>/);
-  assert.match(page, /<form method="post" action="basket\/coupon"[^>]*autocomplete="off"/);
+  // Absolute: a refusal is rendered at basket/coupon, where a relative action would post to basket/basket/coupon.
+  assert.match(page, /<form method="post" action="\/v\/coupon-stacking\/vulnerable\/basket\/coupon"[^>]*autocomplete="off"/);
   assert.match(page, /<input name="coupon" type="text" autocomplete="off"[^>]*data-1p-ignore/);
   assert.match(page, /<button type="submit" name="apply">Apply<\/button>/);
-  assert.match(page, /<form method="post" action="basket"[^>]*>[\s\S]*<button type="submit">Place order<\/button>/);
+  assert.match(page, /<form method="post" action="\/v\/coupon-stacking\/vulnerable\/basket"[^>]*>[\s\S]*<button type="submit">Place order<\/button>/);
   assert.doesNotMatch(page, /role="alert"/);
   const refused = couponBasketPage(nav, BLANKET, [], { message: "<b>x</b> is already applied." });
   assert.match(refused, /<p class="alert" role="alert">&lt;b&gt;x&lt;\/b&gt; is already applied\.<\/p>/);

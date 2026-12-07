@@ -72,6 +72,65 @@ Nothing built depends on these, and nothing in A06 widens containment.
 - **Every conversion logs libpng's `Raw profile type` keyword warning** to the converter's log, in every mode. It is
   harmless and not shown to the room.
 
+## A04 lessons paused for the owner's decision (R17)
+
+None: all seven A04 lessons were built (`client-trusted-price`, `negative-quantity`, `coupon-stacking`,
+`checkout-step-skip`, `points-after-refund`, `gift-card-race`, `reset-host-poisoning`). No safety check refused A04
+content, and every spike passed (the race 50/50 at 600 ms).
+
+## Owner decisions (A04)
+
+Nothing here widens containment, and nothing built depends on these.
+
+- **O1. The poisoned header carries the collector's `/oob/<mode>` prefix** (R10), because the Callbacks page lists
+  only that path. A collector that logged every path would let the header be a bare host, as a real attacker's would.
+- **O2. Fjordpost Mail links every URL** (R12). The alternative is linking only the portal's port and the
+  collector's, which keeps the Victim pane from showing a refused frame on a manual click (below).
+- **O3. The design's "jacket" is the wool blanket** (R2): adding a product would change A03's listings.
+- **Carried over, unchanged:** the four paused A03 lessons, `log4shell`, A02's O1, A07's question about ports 8081 to
+  8083 and A08's O1 to O3. A04's server-side fences use `nordvik` addresses and do not depend on the answers.
+
+## A04 leftovers (accepted, not fixed)
+
+- **A manual click on a collector link in the Victim pane shows the browser's refusal.** Fjordpost Mail links every
+  URL (O2), and the collector's `/oob/` answers `frame-ancestors 'none'`, so clicking Erik's poisoned link by hand in
+  the presenter shows a refused frame. The lesson never does: the victim bot clicks it, and the stage never clicks a
+  link.
+- **Each lesson's basket is a constant (R3)**: the blanket; the blanket and the coffee pot; the mittens. Placing an
+  order never empties it, so a Demo part runs again without a cart feature that teaches nothing. A later lesson that
+  needs a real cart adds one.
+- **Fjordpay's fraud screening is a 600 ms constant** (`SCREEN_MS`, `targets/shop/src/a04/screening.ts`, outside the
+  Fix diff). It makes the race deterministic (50/50 under load in Task 8); the What says the provider takes about half
+  a second. If a slower machine ever misses, raise it to 1 000 ms rather than loosen the tests.
+- **Naive gift card seeded at 949 SEK** (not 500), so the plain parallel attempt spends 449 and the two-session bypass
+  starts from 500 and lands at 51; the lesson names 949 for Naive.
+- **Unlocked caps.** The coupon cap (10 per basket) and the per-scope row cap (`MAX_ROWS_PER_SCOPE`, 200) count without
+  locks, so parallel Vulnerable or Naive requests can overshoot by a few, and restoring a failed order's claimed
+  coupons can push a basket past 10 (the scope cap bounds it). Fixed's unique key decides on its own.
+- **A refund's Club revocation is outside the MySQL transaction.** `points-after-refund` commits MySQL last, after the
+  Mongo revocation; a MySQL commit failure after the revocation leaves the points taken back and the order placed
+  (rare, no compensation).
+- **The reset lesson's fences hard-code `127.0.0.1:8082`** (only `{{collector}}` is a placeholder), so a non-default
+  `PORTAL_PORT` breaks Naive's `@` fence.
+- **The price lesson's attack is two terminal steps**, not a Victim-pane edit: a hidden field can't be typed by
+  `nordvik:fill`, which fills only named text fields.
+- **Zombie processes under ttyd in the attacker.** After a browser run in A04's Task 8 the attacker box showed 57
+  zombie `tmux:` processes (from the browser tests' terminal connections; ttyd is PID 1 there and doesn't reap); after
+  Task 11's whole suite it had 2. Harmless until the pids limit; an attacker restart clears them. An init (`tini`, or Compose's `init: true`) would reap them.
+
+## A04 open items (scheduled for the plan's final fix wave)
+
+- **Lesson wording:** client-trusted-price's "the page posts the total too" (P2); negative-quantity's Fix remark on
+  `min="0"` for a `type=text` field; checkout-step-skip should say Fjordpay's record is a lab stand-in written for any
+  Luhn-valid card; points-after-refund's "one transaction" (the Mongo revocation is outside MySQL's) in the lesson and
+  `club.ts`'s header; gift-card-race's Fix should name the two-transaction crash window, and "same millisecond" read
+  "at the same moment".
+- **Code:** client-trusted-price `fixed.ts` as an expression-bodied arrow (a shorter Fix diff); negative-quantity strips
+  control characters from the refusal's trace detail; checkout-step-skip destroys the pooled connection when
+  `RELEASE_LOCK` or the rollback fails (with a unit case); the gift card's credit-back failure should keep the 402, not
+  mask it; `revokePoints` is exempt from the 100-entry cap (or the buy keeps two slots free).
+- **Tests:** the race test's `$( (` spacing, and an optional trace-order assertion for Fixed's overlap.
+
 ## A08 lessons paused for the owner's decision (R18)
 
 None: all six A08 lessons were built (`unsigned-cookie`, `unsigned-webhook`, `script-without-sri`,
@@ -143,8 +202,14 @@ Nothing here widens containment, and nothing built depends on these.
 - **`a03-xss.spec.ts`' `xss-stored (naive) case 8` in projector mode failed twice** (1280×800 and 1920×950, under a
   second each) in A08's whole-suite run (2026-12-06), and passed alone and in a full rerun of the file (157/157). The
   run was stopped before Playwright printed the errors, so the cause is unknown. A08 did not change that lesson, and
-  its harness change (`play()` waiting for the entry's reload) applies to Vulnerable rows only. If it fails again,
-  keep the trace (`test-results/…/trace.zip`).
+  its harness change (`play()` waiting for the entry's reload) applies to Vulnerable rows only. It failed again in
+  A04's whole-suite run (2026-12-07, 1280×800, normal layout) with "locator.evaluate: Execution context was destroyed,
+  most likely because of a navigation", the same harness race as A05's note below (the fit check runs while the frame
+  still navigates), and passed in a rerun of every `xss-stored` row (16/16).
+- **`a02-crypto.spec.ts`' `ecb-prefs-cookie vulnerable` at 1280×800 failed once** in A04's whole-suite run
+  (2026-12-07): the lesson's first terminal fence printed nothing for the next one (`ecb-blocks.py split` got no value,
+  then "Nothing to stash: the value is empty."), so the sign-in's cookie wasn't there yet. All 12 `ecb-prefs-cookie`
+  rows passed in a rerun. If it fails again, look at the portal sign-in fence's timing against the shared terminal.
 - **`a02-services`' hash-speed timing test failed once** on a cold machine right after a rebuild and passed on the
   rerun (seen during A08's Task 3). If it fails again, widen its bound or warm John up first.
 
@@ -195,10 +260,6 @@ These are about the portal's password-reset feature.
   payload) can reach the gateway's target ports, so a spray from any of them can lock out every browser
   behind the gateway's shared address in `password-spraying` (SECURITY.md, Known costs). Refusing them is a gateway
   change; the lessons use `nordvik` addresses for server-side requests, so check them first.
-- **A04 planning note (from the A01/A04/A02 overlaps, resolved by R10).** Reset-token randomness and rate
-  limits touch A04 (insecure design). A07 owns the clock-based reset token and the code limits, A02 owns
-  `random-share-link` (a different generator) and the shop's password storage; the portal's seed bcrypt cost
-  stays at 8 (O6 below). Plan A04's lessons so they do not repeat those.
 
 ## Owner decisions (A02)
 

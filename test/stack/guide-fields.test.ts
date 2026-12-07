@@ -18,7 +18,7 @@ import type { Browser, Page } from "playwright";
 import { splitAddress } from "../../presenter/client/address-typing.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import type { Variant } from "../../presenter/src/content/parse.ts";
-import { ORIGINS, clearIntranetTmp, inAttacker, requireServices, resetA01Portal, resetA02Portal, resetA02Shop, resetA07Portal, resetA10, restoreShopUsers } from "./helpers.ts";
+import { ORIGINS, clearIntranetTmp, inAttacker, requireServices, resetA01Portal, resetA02Portal, resetA02Shop, resetA04Portal, resetA04Shop, resetA07Portal, resetA10, restoreShopUsers } from "./helpers.ts";
 
 const CONTENT = new URL("../../content", import.meta.url).pathname;
 const VARS = { collector: new URL(ORIGINS.collector).host };
@@ -39,6 +39,9 @@ after(async () => {
   await resetA10();
   await resetA02Shop();
   await resetA02Portal();
+  // A04: the walk places orders, applies coupons, buys and refunds on the Club, and tries sign-ins on the reset lesson.
+  await resetA04Shop();
+  await resetA04Portal();
   await clearIntranetTmp();
   // sqli-second-order's walk signs up hostile names and changes the admin's password (the lesson's
   // Change password step): put the shop's users back as seeded.

@@ -183,8 +183,8 @@ ${refused ? html`<p class="alert" role="alert">${refused.message}</p>` : ""}
 ${applied.map((c) => html`<tr class="coupon-line"><td colspan="3">Coupon ${c.code}</td><td class="num">${money(-c.amount)}</td></tr>`)}</tbody>
 </table></div>
 <div class="head-row basket-foot coupon-foot">
-<form method="post" action="basket/coupon" class="coupon-form" autocomplete="off"><input name="coupon" type="text" ${QUIET} aria-label="Coupon code" placeholder="Coupon code"><button type="submit" name="apply">Apply</button></form>
-<form method="post" action="basket" class="coupon-order" autocomplete="off"><p class="order-total">Total <strong>${money(totalAfter(item.price, applied))}</strong></p><button type="submit">Place order</button></form>
+<form method="post" action="${nav.base}/basket/coupon" class="coupon-form" autocomplete="off"><input name="coupon" type="text" ${QUIET} aria-label="Coupon code" placeholder="Coupon code"><button type="submit" name="apply">Apply</button></form>
+<form method="post" action="${nav.base}/basket" class="coupon-order" autocomplete="off"><p class="order-total">Total <strong>${money(totalAfter(item.price, applied))}</strong></p><button type="submit">Place order</button></form>
 </div>
 <p class="muted small">Paid with your saved card ending 4242 · Free delivery in 2–4 days</p>`,
   );

@@ -227,6 +227,21 @@ checks both a listener on the test machine and one in the Docker host's network 
   mode, so the `/v/<variant>/<mode>/` rule of the targets doesn't apply; reports are still checked for
   origin, shape and length and shown as text, and the targets' rule is unchanged); and the presenter can
   type into the mail sign-in (see `nordvik:fill` above).
+- **Fjordpost Mail links every web address (A04, owner decision O2).** A message's `http://` and `https://` URLs (up to
+  whitespace, a quote or `<`, at most 2000 characters) become links, as in a real mail client, so a poisoned reset
+  link looks like one; before, only the portal's own URLs were. No other scheme is linked (no `javascript:`, no
+  `data:`), and the `html` tag escapes the `href` and the text (`test/unit/mail-linkify.test.ts`). Only the portal
+  sends mail, so a message's text is one of the portal's own templates with the link
+  the lesson's mode built. A click in the presenter's Victim frame on a link to the collector shows the browser's
+  refusal (the collector's `/oob/` answers `frame-ancestors 'none'`); a click on any other host leaves the lab's
+  origins and loads nothing, because the frame's sandbox and the presenter's `frame-src` allow only the lab's origins.
+  Only the victim bot follows a poisoned link, under its URL rule (next item).
+- **The reset lesson's direct path to the portal (A04 `reset-host-poisoning`).** The gateway refuses any `Host` but
+  its own, so the lesson's `curl` goes from the attacker box to the portal's `nordvik` address (`10.68.0.12:3000`), as
+  A07's and A08's server-side fences do, and sets `X-Forwarded-Host` there. No path changed: the attacker box was
+  already on `nordvik`. The gateway passes a client's `X-Forwarded-Host` on unchanged, but a browser can't set it, and
+  only the A04 variant's Vulnerable and Naive modes read it; every other portal page builds its links from
+  configuration (`PORTAL_ORIGIN`).
 - **Attacker pages that set cookies and fetch sessions (A07).** The collector's fixation pages set a
   session cookie for a target path in the victim's browser (ports don't isolate cookies) and a page can
   fetch a session id from a target for the attacker. Both serve the lessons only: the pages are the

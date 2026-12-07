@@ -32,6 +32,11 @@ guide-10-why: Fixed allows exactly the partner dashboard's origin, on every answ
 guide-11-why: And the password.
 guide-12-why: The copied request: the preflight names no origin, so the browser never sends it.
 guide-13-why: The simple request: the portal answers, but names no origin, so the browser keeps the answer from the attacker's page.
+summary-vulnerability: `api/account` echoes any `Origin` back with credentials allowed, so any site can read it with the visitor's cookie.
+summary-exploit: The attacker's page reads Erik's refund account from `api/account` with his cookie and sends it home to the Callbacks page.
+summary-fix: One exact allowlist decides the preflight and every answer, so an unknown origin gets no CORS headers.
+guide-3-highlight: Your refunds go to SE00 1111 2222 3333 4444 5555.
+guide-4-highlight: SE0011112222333344445555
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html
 source: portal/src/variants/cors-reflect-origin
 ---

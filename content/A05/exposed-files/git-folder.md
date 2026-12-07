@@ -37,6 +37,12 @@ guide-15-why: Fixed serves only the built site and refuses every dotfile and arc
 guide-16-why: Handbook admin, to try the password anyway.
 guide-17-why: The editor name.
 guide-18-why: The password from the history: "Wrong editor name or password.". It was changed when it left the repository, so the history holds nothing that works.
+summary-vulnerability: Apache serves the handbook's whole checkout, `.git` folder included, so its history is public.
+summary-exploit: `git-dumper` rebuilds the repository, the log shows the 2019 admin password, and it still signs in.
+summary-fix: Only a built `public/` folder is served, and dotfiles and archives answer 404.
+guide-1-highlight: .git/HEAD
+guide-4-highlight: Midnattsol-Handbook-19
+guide-7-highlight: Salary review 2022
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
 source: intranet/src/variants/exposed-git
 ---

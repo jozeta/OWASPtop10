@@ -38,6 +38,11 @@ guide-10-why: Fixed ships no built-in accounts. `admin` first:
 guide-11-why: Refused. There is no account named admin any more, so its factory password opens nothing.
 guide-12-why: Then the technician's account:
 guide-13-why: Refused too. The only account is Henrik's, named and with the password he chose at setup, and it still signs in.
+summary-vulnerability: The print server ships `admin`/`admin` and `service`/`fjordprint`, printed in its own guide, and nobody changed them.
+summary-exploit: The guide's factory login opens the print queue, and HR's payslip job shows the CEO's salary.
+summary-fix: No built-in accounts: setup creates a named account per administrator with a chosen password.
+guide-3-highlight: Jobs held for release at the printer.
+guide-4-highlight: Payslip November 2021
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
 source: intranet/src/variants/default-credentials
 ---

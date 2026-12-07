@@ -29,6 +29,11 @@ guide-3-why: The naive fix refuses any invoice whose text contains `file://`. Th
 guide-4-why: libxml also takes a plain path as an entity's address, with no `file://` in front. The same file, and the same SFTP password in the note.
 guide-5-why: Fixed parses without expanding entities or loading DTDs, and refuses any invoice that has a DOCTYPE at all: "Invoices with a DOCTYPE are not accepted."
 guide-6-why: A real supplier invoice has no DOCTYPE, so the import still works: Fjällgear AB, 12 450 SEK, "Winter boots, 30 pairs".
+summary-vulnerability: The importer expands external entities, so a DOCTYPE can pull any file the server reads into the invoice note.
+summary-exploit: An entity for `file:///etc/passwd` fills the note with the server's `/etc/passwd`, then Finance's payment run settings.
+summary-fix: The parser expands no entities and loads no DTD, and any document with a DOCTYPE is refused.
+guide-1-highlight: root:x:0:0:
+guide-2-highlight: nordvik-payments
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html
 source: intranet/src/variants/xxe-file-read
 ---

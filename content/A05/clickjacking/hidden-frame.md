@@ -34,6 +34,10 @@ guide-12-why: Fixed sends `frame-ancestors` on every answer of the portal. Sign 
 guide-13-why: And the password.
 guide-14-why: The requests page in the attacker's frame: refused, an error page in its place.
 guide-15-why: And the Overview: refused too. Erik's own portal still opens in the Victim pane, which is the site's one allowed frame.
+summary-vulnerability: The portal sends no `frame-ancestors`, so any site can frame its Sharing requests page under a bait button.
+summary-exploit: Erik clicks the attacker's prize game and his click lands on the framed Accept: Anna now reads his invoices.
+summary-fix: Every answer carries `frame-ancestors` for the site itself, so the browser refuses the attacker's frame.
+guide-5-highlight: Anna Berg can see your invoices.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html
 source: portal/src/variants/clickjacking
 ---

@@ -18,6 +18,10 @@ guide-5-why: The bucket still lets anyone read every object, so the label opens 
 guide-6-why: Fixed allows only the product pictures and no listing. The CDN's folder: AccessDenied.
 guide-7-why: The attacker's own account gets the same: AccessDenied. Fixed grants nothing to Authenticated Users, so a signature from any AWS account changes nothing.
 guide-8-why: The label, even with its exact name: AccessDenied. The product pictures on the shop's pages still load, from products/.
+summary-vulnerability: The bucket's policy lets anyone list it, so a request for the folder returns every key, shipping labels included.
+summary-exploit: `curl` on `assets/` prints the bucket's listing, with the labels folder, and each label holds a customer's address.
+summary-fix: Public read is granted on `products/*` only, with no listing and no ACL grants.
+guide-1-highlight: </ListBucketResult>
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Secure_Cloud_Architecture_Cheat_Sheet.html
 source: services/src/variants/public-bucket
 ---

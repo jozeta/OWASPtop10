@@ -30,6 +30,10 @@ guide-8-why: The same switch. The listener is a separate feature, and nobody swi
 guide-9-why: Fixed has no debug tools in production, switch user included. Sign in once more:
 guide-10-why: And the password.
 guide-11-why: The same switch: My account, as Anna. The parameter means nothing here, like any unknown parameter, and an admin gets the page as without it too.
+summary-vulnerability: The dev toolbar and `?_switch_user=` stay on in production, and the switch works for any signed-in user.
+summary-exploit: Anna adds `?_switch_user=admin` to an address and the back office opens as admin.
+summary-fix: The toolbar is off and switching does not exist: `_switch_user` means nothing.
+guide-4-highlight: Welcome back, admin
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Attack_Surface_Analysis_Cheat_Sheet.html
 source: shop/src/variants/debug-switch-user
 ---

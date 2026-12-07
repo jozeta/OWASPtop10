@@ -97,7 +97,8 @@ Only the latest version on the `main` branch receives security fixes.
   rules as `nordvik:fill`: only from `window.parent` at the page's `data-presenter-origin`, the presenter posting to
   the frame's exact current origin. Its `text` is text only, 1 to 120 characters with no control character (else
   `bad-message`), matched literally within one visible text node, never in a script, style, field, option or title.
-  The match is wrapped in one `mark` made with `createElement` and `textContent`, so the lesson's text never becomes
+  A node that is exactly the text (trimmed) is preferred over an earlier match inside a longer node; either way
+  the match is wrapped in one `mark` made with `createElement` and `textContent`, so the lesson's text never becomes
   markup; the mark is styled through the CSSOM (no `style` attribute, so no target's `style-src` is loosened) and
   pulsed with `mark.animate`; only the frame's own window scrolls to it (`scrollTo`, never `scrollIntoView`, which
   could scroll the presenter's page). The answer is the mark's rect or one fixed reason (`not-found`), checked for

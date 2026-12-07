@@ -33,7 +33,7 @@ guide-14-why: The upper-case bypass: "Admins only." too. Every spelling that rea
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
 source: portal/src/variants/vertical-admin-api
 guide-5-highlight: "status":"paid"
-guide-6-highlight: NV-2021-0192
+guide-6-highlight: paid
 summary-vulnerability: The back office's Mark paid API, named in the public `portal.js`, checks only that someone is signed in, never that they are an admin.
 summary-exploit: Signed in as Anna, a customer, one `POST` to `api/admin/invoices/NV-2021-0192/paid` marks her own open invoice paid. Nobody paid it.
 summary-fix: The route checks the role from the session, `[requireSignedIn, requireAdmin]`: anything but an admin session is refused, whatever the path's spelling.

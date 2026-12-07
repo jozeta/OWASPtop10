@@ -51,7 +51,7 @@ curl -s http://10.68.0.11:3000/v/public-bucket/vulnerable/assets/ | xmllint --fo
 ```
 
 S3's listing, **ListBucketResult**, for `nordvik-shop-assets-vulnerable`: the three product pictures, and
-`labels/2021-11-30/order-1042.svg`, `order-1043.svg` and `order-1044.svg` (the keys scroll past in the terminal; the stage marks the listing's closing tag). The trace strip shows
+`labels/2021-11-30/order-1042.svg`, `order-1043.svg` and `order-1044.svg`, each one a `<Key>` in the XML. The trace strip shows
 `cdn: GET /nordvik-shop-assets-vulnerable/ → 200 ListBucketResult (6 keys)`. Open the first label in the
 browser:
 

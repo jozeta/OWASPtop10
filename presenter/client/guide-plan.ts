@@ -34,6 +34,15 @@ export function viewFor(where: GuideWhere): StageView {
   return where === "attacker-terminal" ? "attacker" : "victim";
 }
 
+const STOP = /[.!?…]$/;
+
+/** What the live region says when step `n` (from 1) ends: its status, then the highlight, each closed by one stop. */
+export function stepAnnouncement(n: number, status: string, highlight?: string): string {
+  if (highlight === undefined) return `Step ${n}: ${status}`;
+  const end = (s: string): string => (STOP.test(s) ? s : `${s}.`);
+  return `Step ${n}: ${end(status)} Look at: ${end(highlight)}`;
+}
+
 /** Who acts and where, for the stage's label (CSS uppercases it). */
 export function perspectiveLabel(where: GuideWhere): string {
   switch (where) {

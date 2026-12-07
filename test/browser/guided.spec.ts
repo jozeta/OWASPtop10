@@ -1000,7 +1000,7 @@ test.describe("stage choreography", () => {
     expect(at(/^Step 1: Done$/), JSON.stringify(said)).toBeGreaterThan(at(/^Step 1 of 5\. /));
     expect(at(/^Step 2 of 5\. /), JSON.stringify(said)).toBeGreaterThan(at(/^Step 1: Done$/));
     // Step 2 has a highlight (guide-2-highlight), so its end message names it (R13).
-    expect(at(/^Step 2: Done Look at: root:x:0:0:root:\/root:\/bin\/bash\.$/), JSON.stringify(said)).toBeGreaterThan(at(/^Step 2 of 5\. /));
+    expect(at(/^Step 2: Done\. Look at: root:x:0:0:root:\/root:\/bin\/bash\.$/), JSON.stringify(said)).toBeGreaterThan(at(/^Step 2 of 5\. /));
   });
 
   test("the bot's status is unhidden before its text is set, so a screen reader announces it", async ({ page }) => {
@@ -2652,7 +2652,7 @@ test("a highlight marks the version after the UNION, in the frame only, and the 
     await expect(stateOf(page), `step ${i + 1}`).toHaveText("Done");
   }
   await expect(third).toHaveAttribute("data-highlight-state", "found");
-  await expect(page.locator("[data-guide-live]")).toContainText("Look at: 8.4..");
+  await expect(page.locator("[data-guide-live]")).toHaveText(/^Step 3: Done\. Look at: 8\.4\.$/);
   const mark = page.frameLocator("iframe[data-victim]").locator("mark.nordvik-highlight");
   await expect(mark).toHaveCount(1);
   await expect(mark).toHaveText("8.4.");

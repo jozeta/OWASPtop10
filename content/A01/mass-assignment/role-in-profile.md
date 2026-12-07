@@ -42,7 +42,7 @@ guide-17-why: My invoices: she is still a customer. Neither update reached the d
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html
 source: portal/src/variants/mass-assignment
 guide-4-highlight: {"ok":true}
-guide-7-highlight: Welcome back, anna.berg
+guide-7-highlight: admin
 summary-vulnerability: `PATCH api/profile` writes every key of the JSON body as a column of the customer's row, `role` included.
 summary-exploit: Anna adds `"role":"admin"` to her profile update; at her next sign-in she lands in the back office, with every customer's email.
 summary-fix: An allowlist: only `full_name`, `email` and `city` are accepted, any other key is a 400, and one constant `UPDATE` is keyed on the session's id.

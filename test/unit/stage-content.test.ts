@@ -14,10 +14,9 @@ const CONTENT = fileURLToPath(new URL("../../content/", import.meta.url));
 
 /**
  * Lessons with no highlight yet, each with its reason; the test below fails once one gains a highlight, so the list
- * only shrinks. unsigned-update (A08 unsigned-auto-update.md): its update log fills about 5 s after the step, past the Victim highlight's
- * wait (Ruling T11-C1: the final wave raises the wait and adds 'bank-details.pdf').
+ * only shrinks. Empty: every lesson marks its payoff.
  */
-const NO_HIGHLIGHT_YET = ["unsigned-update"];
+const NO_HIGHLIGHT_YET: readonly string[] = [];
 
 const lessons = async (): Promise<Variant[]> => (await loadCatalog(CONTENT, VARS)).flatMap((c) => c.variants);
 

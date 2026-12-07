@@ -21,7 +21,9 @@
 // `nordvik:highlight` (same sender rules) marks the text the room should notice after a step: `text` is a
 // string of 1 to 120 characters with no control character (else `nordvik:highlight-refused` bad-message),
 // matched literally within one visible text node (never in a script, style, field, option or title, nor under
-// an element with no client rects or with visibility: hidden). The first match is wrapped in one <mark> made
+// an element with no client rects or with visibility: hidden). The first text node that is exactly the text
+// (trimmed) wins, else the first match inside a longer one, so "90 SEK" marks a total, not "1 290 SEK" above
+// it. That match is wrapped in one <mark> made
 // with createElement and textContent, so the message's text is only ever text; its look is set through the
 // CSSOM, its pulse is mark.animate (none under reduced motion). Only this frame's own window scrolls to it
 // (scrollTo, never scrollIntoView, which could scroll the presenter's page). It answers `nordvik:highlighted`
@@ -185,9 +187,11 @@
     parent.normalize();
   };
 
-  // The first text node holding `text` that the page shows, depth first; null when none (or past the bounds).
+  // The text node holding `text` that the page shows, depth first: the first one that is exactly `text` (trimmed),
+  // else the first one that contains it; null when none (only the nodes within the bounds are searched).
   const findText = (root, text) => {
     let nodes = 0;
+    let first = null;
     const walk = (node, depth) => {
       if (depth > SNAP_DEPTH) return null;
       const kids = node.childNodes;
@@ -197,7 +201,11 @@
         const kid = kids[i];
         if (kid.nodeType === 3) {
           const at = kid.data.indexOf(text);
-          if (at >= 0 && getComputedStyle(node).getPropertyValue("visibility") !== "hidden") return { node: kid, at };
+          if (at >= 0 && getComputedStyle(node).getPropertyValue("visibility") !== "hidden") {
+            const found = { node: kid, at };
+            if (kid.data.trim() === text) return found;
+            if (!first) first = found;
+          }
         } else if (kid.nodeType === 1 && !MARK_SKIP.includes(kid.localName) && kid.getClientRects().length > 0) {
           const found = walk(kid, depth + 1);
           if (found) return found;
@@ -205,7 +213,7 @@
       }
       return null;
     };
-    return walk(root, 0);
+    return walk(root, 0) || first;
   };
 
   const highlight = (data) => {

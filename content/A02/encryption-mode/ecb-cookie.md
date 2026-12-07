@@ -10,7 +10,7 @@ order: 40
 cwe: CWE-327
 severity: 4
 severity_reason: Any customer forges an admin role from their own cookie and opens the back office
-guide-6-highlight: erik.lund@nordvik.example
+guide-6-highlight: Hello, AAAAAAAAAA
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default

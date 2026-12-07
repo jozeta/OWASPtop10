@@ -34,7 +34,7 @@ import { announce } from "./announce.ts";
 import { figureAttackerUrl, openAttackerFigure } from "./attacker-page.ts";
 import { sendFigure, stopTerminalTyping } from "./copy.ts";
 import { PACE, leadInMs, pauses, travelMs, typingDelays } from "./guide-pace.ts";
-import { perspectiveLabel, stagePlan, viewFor } from "./guide-plan.ts";
+import { perspectiveLabel, stagePlan, stepAnnouncement, viewFor } from "./guide-plan.ts";
 import type { GuideWhere, StageView } from "./guide-plan.ts";
 import { clearOf, distanceTo, hidePointer, pointerAt, pointerGeometry, pointTo, restAt, restBeside, restInCorner } from "./guide-pointer.ts";
 import type { Rect } from "./guide-pointer.ts";
@@ -663,7 +663,7 @@ async function runStep(i: number, replay: boolean, token: number): Promise<boole
   state = finished(state, i, ok);
   show();
   // The outcome, for screen readers too: the card's status line is inside the stage's own region.
-  if (parts) parts.live.textContent = `Step ${i + 1}: ${statusText(i)}${marked ? ` Look at: ${steps[i]!.highlight ?? ""}.` : ""}`;
+  if (parts) parts.live.textContent = stepAnnouncement(i + 1, statusText(i), marked ? steps[i]!.highlight : undefined);
   // Back to Next only when the presenter hasn't moved on meanwhile (focus on Next, or nowhere).
   const active = document.activeElement;
   if (parts && (active === null || active === document.body || active === parts.next)) parts.next.focus({ preventScroll: true });

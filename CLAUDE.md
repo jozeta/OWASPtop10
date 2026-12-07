@@ -289,7 +289,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   **Highlights** (`guide-<n>-highlight`): after a step of the attack that worked, and before its still is taken, the
   stage marks the text the room should notice. In the Victim pane `client/victim-highlight.ts`'s `highlightVictim`
   posts `nordvik:highlight` to the frame's exact origin, again every `HIGHLIGHT_RETRY_MS` (300 ms) for at most
-  `HIGHLIGHT_WAIT_MS` (4000 ms), since a result may still be drawing; frame.js wraps the first visible match in a
+  `HIGHLIGHT_WAIT_MS` (8000 ms: A08's update log fills about 5 s after its step), since a result may still be drawing; frame.js wraps the first visible whole-node match, else the first visible match, in a
   `<mark>` (below) and answers its rect, and a found mark under the pointer moves the pointer clear of it (`clearOf`).
   In the terminal the stage reads the read-only screen once (`GET /api/terminal/screen`) and `client/term-highlight.ts`'s
   `markRuns` marks the last single-line occurrence after the step's own command line; `stills.ts`'s `flashTerminal`
@@ -297,7 +297,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `TERM_HIGHLIGHT_MS` (6000 ms), then fades it (400 ms, at once under reduced motion); Back, Next, Reset and the
   closing slides end it at once (`hideFlash`), and the step's still keeps the mark. The step's `li` gets
   `data-highlight-state="found" | "missing"` (the walk and the tests read it); missing changes nothing visible and the
-  step stays done; found adds " Look at: <text>." to the live region's end message. **The pointer steps aside** after
+  step stays done; found adds ". Look at: <text>." to the live region's end message (`stepAnnouncement`, one stop, never two). **The pointer steps aside** after
   every typing click (a Victim field, the address bar, the terminal): `restBeside` puts it `STEP_ASIDE_GAP_PX` (10 px)
   below the typed box, above it when there is no room below, clamped inside the pane (the terminal: `restInCorner`,
   the box's bottom-right corner), sized by the measured pointer; `PACE.stepAsideMs` (200 ms) is added to the lead-in with the
@@ -351,7 +351,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `nordvik:highlight` (same sender rules) takes `text`, 1 to 120 characters with no control character (else
   `nordvik:highlight-refused` `bad-message`; a bad `id` gets no answer), matched literally and case-sensitively within
   one visible text node (never in `script`, `style`, `noscript`, `template`, `textarea`, `select`, `option` or `title`,
-  nor under an element with no client rects or `visibility: hidden`). The first match is split out into one `mark`
+  nor under an element with no client rects or `visibility: hidden`). The first text node that is exactly the text
+  (trimmed) wins over an earlier match inside a longer node (`90 SEK` marks the total, not `1 290 SEK`), else the
+  first match; it is split out into one `mark`
   made with `createElement` and `textContent`, styled through the CSSOM (`#ffe58a`, a pulse by `mark.animate`, none
   under reduced motion), and only the frame's own window scrolls to it (`scrollTo`, never `scrollIntoView`). It
   answers `nordvik:highlighted` with the mark's rect or `nordvik:highlight-refused` `not-found`, changing nothing. The
@@ -425,8 +427,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   it must be within one text node of the page the step leaves (`Welcome back, <strong>admin</strong>` can mark only
   one node's part), and on an `attacker-terminal` step at most 60 characters (`TERMINAL_HIGHLIGHT_MAX`, one screen
   line) and printed by that step's own command (text in the command itself or an earlier output is "missing"; a long
-  line wraps at the terminal's width); one or two per lesson, the most specific text; every lesson but A08's
-  `unsigned-update` has one (`NO_HIGHLIGHT_YET` in `test/unit/stage-content.test.ts`, which only shrinks)); the three
+  line wraps at the terminal's width); one or two per lesson, the most specific text; every lesson has one
+  (`test/unit/stage-content.test.ts`)); the three
   **required** keys `summary-vulnerability`, `summary-exploit` and `summary-fix` (the recap slide: the flaw in the
   code, what the Vulnerable demo did and got, what Fixed does; each at most 200 characters (`SUMMARY_MAX`), one or two
   sentences, `backticks` as `<code>`, and short enough that the recap fits at 1024×768); and `copy: <n>` (optional:

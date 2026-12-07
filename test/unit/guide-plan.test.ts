@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { perspectiveLabel, stagePlan, viewFor } from "../../presenter/client/guide-plan.ts";
+import { perspectiveLabel, stagePlan, stepAnnouncement, viewFor } from "../../presenter/client/guide-plan.ts";
+
+test("stepAnnouncement: the live region's end of a step, never a doubled stop", () => {
+  assert.equal(stepAnnouncement(4, "Done"), "Step 4: Done");
+  assert.equal(stepAnnouncement(4, "Done", "8.4."), "Step 4: Done. Look at: 8.4.");
+  assert.equal(stepAnnouncement(4, "Done", "is placed."), "Step 4: Done. Look at: is placed.");
+  assert.equal(stepAnnouncement(2, "Done", "reports"), "Step 2: Done. Look at: reports.");
+  assert.equal(stepAnnouncement(2, "Done", "Thank you!"), "Step 2: Done. Look at: Thank you!");
+  assert.equal(stepAnnouncement(3, "That didn't work.", "x"), "Step 3: That didn't work. Look at: x.");
+});
 
 test("stagePlan: the pointer only goes to the right-hand view", () => {
   const s = (m: ReturnType<typeof stagePlan>) => m.map((x) => `${x.gesture}:${x.spot}`);

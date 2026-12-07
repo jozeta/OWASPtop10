@@ -222,6 +222,27 @@ test("the first visible match is wrapped in one mark: script, textarea, option, 
   assert.deepEqual(p.scrolls, [], "in view: no scroll");
 });
 
+test("a visible text node that is exactly the text (trimmed) wins over an earlier match inside a longer one", () => {
+  // The basket: the blanket's price "1 290 SEK" holds "90 SEK", but the total is its own node, "90 SEK".
+  const price = el("td", [t("1 290 SEK")]);
+  const hiddenTotal = el("strong", [t("90 SEK")], { visibility: "hidden" });
+  const total = el("strong", [t(" 90 SEK\n")]);
+  const later = el("strong", [t("90 SEK")]);
+  const body = el("body", [el("table", [el("tr", [price])]), el("p", [hiddenTotal]), el("p", [t("Total "), total]), el("p", [later])]);
+  const p = page(body);
+  p.post(hl("90 SEK"));
+  assert.equal(p.answers()[0]!["type"], "nordvik:highlighted");
+  assert.equal(shape(price), '<td>"1 290 SEK"</td>', "the longer node is passed over");
+  assert.deepEqual(total.childNodes.map(shape), ['" "', '<mark>"90 SEK"</mark>', '"\\n"']);
+  assert.equal(shape(later), '<strong>"90 SEK"</strong>', "the first exact node only");
+  assert.equal(marks(body).length, 1);
+  // With no exact node, the first visible match inside a longer node is still marked.
+  const only = el("td", [t("1 290 SEK")]);
+  const q = page(el("body", [el("p", [only])]));
+  q.post(hl("90 SEK"));
+  assert.deepEqual(only.childNodes.map(shape), ['"1 2"', '<mark>"90 SEK"</mark>']);
+});
+
 test("markup-looking text stays text: the mark holds it as text, and the only element made is the mark", () => {
   const payload = "<img src=x onerror=alert(1)>";
   const cell = el("td", [t(`Review: ${payload} (posted)`)]);

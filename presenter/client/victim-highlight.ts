@@ -8,7 +8,7 @@ import { frameOrigin } from "./victim-address.ts";
 import { pageRect, rectOf } from "./victim-fill.ts";
 import type { FillRect } from "./victim-fill.ts";
 
-export const HIGHLIGHT_WAIT_MS = 4000;
+export const HIGHLIGHT_WAIT_MS = 8000;
 export const HIGHLIGHT_RETRY_MS = 300;
 
 const REASONS: readonly string[] = ["bad-message", "not-found"];

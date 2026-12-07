@@ -29,7 +29,7 @@ test("a highlight's rect is clamped like a fill's (0..10000)", () => {
   assert.deepEqual(acceptHighlightReply({ type: "nordvik:highlighted", id: "h-1", rect: { x: -5, y: 2e6, width: 30, height: 12 } }, "h-1"), { type: "nordvik:highlighted", id: "h-1", rect: { x: 0, y: 10000, width: 30, height: 12 } });
 });
 
-test("the stage asks again about every 300 ms for at most 4 s (F8)", () => {
-  assert.equal(HIGHLIGHT_WAIT_MS, 4000);
+test("the stage asks again about every 300 ms for at most 8 s (F8, T11-C1: the A08 update log fills about 5 s after its step)", () => {
+  assert.equal(HIGHLIGHT_WAIT_MS, 8000);
   assert.equal(HIGHLIGHT_RETRY_MS, 300);
 });

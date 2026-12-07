@@ -21,6 +21,7 @@ guide-14-field: customer
 guide-15-field: secret
 guide-15-submit: default
 guide-6: Erik asks his laptop to check for updates.
+guide-6-highlight: bank-details.pdf
 guide-11: Erik's laptop checks for updates, in the naive mode.
 guide-13: The laptop checks again, with the swapped manifest.
 guide-17: The laptop checks for updates, in the fixed mode.

@@ -42,7 +42,7 @@ summary-vulnerability: The print server ships `admin`/`admin` and `service`/`fjo
 summary-exploit: The guide's factory login opens the print queue, and HR's payslip job shows the CEO's salary.
 summary-fix: No built-in accounts: setup creates a named account per administrator with a chosen password.
 guide-3-highlight: Jobs held for release at the printer.
-guide-4-highlight: Payslip November 2021
+guide-4-highlight: 98 500 SEK
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
 source: intranet/src/variants/default-credentials
 ---

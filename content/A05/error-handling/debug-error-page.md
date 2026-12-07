@@ -36,7 +36,7 @@ guide-14-why: The API too: only an error and a reference. The details are in the
 summary-vulnerability: The error page is the debug page: it prints the query, the stack and `REPORTS_DATABASE_URL` with its password.
 summary-exploit: A bad date shows the database URL, and `psql` with it lists every customer's open invoices.
 summary-fix: Every error, page or API, answers one generic message and a reference; details go to the log.
-guide-3-highlight: invalid input syntax for type date
+guide-3-highlight: REPORTS_DATABASE_URL
 guide-4-highlight: NV-2021-0187
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html
 source: portal/src/variants/verbose-errors

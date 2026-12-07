@@ -35,7 +35,7 @@ import { sendFigure, stopTerminalTyping } from "./copy.ts";
 import { PACE, leadInMs, pauses, travelMs, typingDelays } from "./guide-pace.ts";
 import { perspectiveLabel, stagePlan, viewFor } from "./guide-plan.ts";
 import type { GuideWhere, StageView } from "./guide-plan.ts";
-import { distanceTo, hidePointer, pointTo } from "./guide-pointer.ts";
+import { distanceTo, hidePointer, pointerGeometry, pointTo, restAt, restBeside, restInCorner } from "./guide-pointer.ts";
 import type { Rect } from "./guide-pointer.ts";
 import { back, busy, cleared, finished, initialState, next, onClosing, replayNext, showsStill, startReplay } from "./guide-state.ts";
 import type { GuideState } from "./guide-state.ts";
@@ -388,6 +388,15 @@ function addressRect(): Rect | null {
   return r && r.width > 0 && r.height > 0 ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
 }
 
+/** The Victim frame's box (the page the pointer rests on beside a field or the address bar). */
+function victimPaneRect(): Rect | null {
+  const r = document.querySelector<HTMLElement>("iframe[data-victim]")?.getBoundingClientRect();
+  return r && r.width > 0 && r.height > 0 ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+}
+
+/** The step aside after a typing click: a short move (PACE.stepAsideMs), a jump when reduced. */
+const asideMs = (reduced: boolean) => (reduced ? 0 : PACE.stepAsideMs);
+
 /** The terminal's box in the attacker view, or null when it isn't laid out. */
 function terminalRect(): Rect | null {
   const r = document.querySelector<HTMLElement>(".pane-attacker .terminal-frame")?.getBoundingClientRect();
@@ -443,6 +452,9 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
       if (box) {
         await pointTo(box, "click", { reducedMotion: reduced, travelMs: travelMs(distanceTo(box), reduced), restMs: pace.restMs });
         if (gone()) return null;
+        // Off the prompt it is about to type at: into the terminal's bottom-right corner.
+        await restAt(restInCorner(box, pointerGeometry()), { reducedMotion: reduced, travelMs: asideMs(reduced) });
+        if (gone()) return null;
         if (pace.clickToTypeMs > 0) await wait(pace.clickToTypeMs);
         if (gone()) return null;
       }
@@ -463,6 +475,10 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
       const bar = address === null ? null : addressRect();
       if (address && bar) {
         await pointTo(bar, "click", { reducedMotion: reduced, travelMs: travelMs(distanceTo(bar), reduced), restMs: pace.restMs });
+        if (gone()) return null;
+        // Off the address it is about to type: just below the bar, in the Victim pane.
+        const pane = victimPaneRect();
+        if (pane) await restAt(restBeside(bar, pane, pointerGeometry()), { reducedMotion: reduced, travelMs: asideMs(reduced) });
         if (gone()) return null;
         if (pace.clickToTypeMs > 0) await wait(pace.clickToTypeMs);
         if (gone()) return null;
@@ -497,7 +513,7 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
       if (!ready) return fail(NOT_LOADED);
       const loaded = s.submit !== undefined ? nextLoad() : Promise.resolve();
       // The page types the keys at the human pace and waits submitDelay before it presses the button;
-      // meanwhile the pointer goes to the field, clicks it, and after the last key goes to the button.
+      // meanwhile the pointer goes to the field, clicks it, steps aside, and after the last key goes to the button.
       // The page sets the timing (frame.js), the pointer follows it: delays[0] covers the pointer's
       // longest travel to the field, and submitDelay its longest travel to the button plus the rest.
       const delays = victimDelays(s.text, human, reduced);
@@ -510,6 +526,10 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
         const started = performance.now();
         void (async () => {
           await pointTo(at.field, "click", { reducedMotion: reduced, travelMs: travelMs(distanceTo(at.field), reduced), restMs: pace.restMs });
+          if (gone() || refused) return;
+          // Off the field before its first key (leadInMs counts the step aside), so the text stays in sight.
+          const pane = victimPaneRect();
+          if (pane) await restAt(restBeside(at.field, pane, pointerGeometry()), { reducedMotion: reduced, travelMs: asideMs(reduced) });
           if (gone() || refused || !at.submit || submitDelay === undefined) return;
           const left = typingMs - (performance.now() - started);
           if (left > 0) await wait(left);

@@ -665,11 +665,14 @@ test("with reduced motion the pointer jumps and the action still happens", async
   await openGuide(page);
   await step(page);
   await expect(page.locator("[data-guide-pointer]")).toBeVisible();
-  // It jumped: no animation ran or is running, and it sits on the address bar.
+  // It jumped: no animation ran or is running, and it rests just below the address bar, in the Victim pane.
   expect(await page.locator("[data-guide-pointer]").evaluate((el) => el.getAnimations().length)).toBe(0);
   const bar = (await page.locator(".victim-address .address-url").boundingBox())!;
+  const pane = (await page.locator("iframe[data-victim]").boundingBox())!;
   const p = (await page.locator("[data-guide-pointer]").boundingBox())!;
-  expect(p.x + p.width / 2 >= bar.x && p.x + p.width / 2 <= bar.x + bar.width).toBe(true);
+  expect(p.x + p.width / 2 >= bar.x && p.x + p.width / 2 <= bar.x + bar.width, "under the bar").toBe(true);
+  expect(p.y >= bar.y + bar.height, "below the bar, not on it").toBe(true);
+  expect(p.y >= pane.y && p.y + p.height <= pane.y + pane.height + 1, "inside the Victim pane").toBe(true);
   await expect(page.locator("[data-victim-address]")).toHaveText(/doc=travel-policy\.txt$/);
 });
 
@@ -689,10 +692,10 @@ test.describe("stage choreography", () => {
     return seen;
   }
 
-  const centre = (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
-  const inside = (pt: { x: number; y: number }, b: { x: number; y: number; width: number; height: number }) => pt.x >= b.x && pt.x <= b.x + b.width && pt.y >= b.y && pt.y <= b.y + b.height;
+  type Box = { x: number; y: number; width: number; height: number };
+  const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-  test("a victim step: the pointer clicks the field, the payload appears key by key, then the form submits", async ({ page }) => {
+  test("a victim step: the pointer clicks the field and steps aside, the payload appears key by key, then the form submits", async ({ page }) => {
     test.setTimeout(120_000);
     await resetTarget("sqli-auth-bypass");
     await projector(page);
@@ -711,7 +714,7 @@ test.describe("stage choreography", () => {
         if (v !== "" && atFirstKey === null) {
           const pointer = (await page.locator("[data-guide-pointer]").boundingBox())!;
           const box = (await field.boundingBox())!;
-          atFirstKey = inside(centre(pointer), box);
+          atFirstKey = !overlaps(pointer, box);
         }
         return v;
       },
@@ -719,13 +722,44 @@ test.describe("stage choreography", () => {
     );
     const prefixes = new Set(values.filter((v) => v.length > 0 && v.length < payload.length && payload.startsWith(v)));
     expect(prefixes.size, `typed key by key: ${JSON.stringify([...prefixes])}`).toBeGreaterThanOrEqual(3);
-    expect(atFirstKey, "the pointer is on the field when the first key appears").toBe(true);
+    expect(atFirstKey, "the pointer has stepped off the field when the first key appears").toBe(true);
     await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
     await expect(stateOf(page)).toHaveText("Done");
     // Step 2: the password, then the pointer clicks Sign in and the page submits.
     await step(page);
     await expect(stateOf(page)).toHaveText("Done");
     await expect(page.frameLocator("iframe[data-victim]").locator("body")).toContainText("Welcome back, admin");
+  });
+
+  test("while a fill types, the pointer never covers the field", async ({ page }) => {
+    test.setTimeout(120_000);
+    await resetTarget("sqli-auth-bypass");
+    await projector(page);
+    await openGuide(page, "/v/sqli-auth-bypass?step=2");
+    const li = page.locator("li[data-guide-step]").first();
+    expect(await li.getAttribute("data-where")).toBe("victim");
+    const fieldName = (await li.getAttribute("data-field"))!;
+    const payload = ((await page.locator("[data-deck] figure.cmd code").first().textContent()) ?? "").replace(/\n+$/, "");
+    const field = page.frameLocator("iframe[data-victim]").locator(`[name="${fieldName}"]`);
+    await next(page).click();
+    // From the first typed character to the last: the pointer's box and the field's box, every 100 ms.
+    const seen = await sample(
+      page,
+      async () => {
+        const value = await field.inputValue();
+        if (value === "") return { value, pointer: null, box: null };
+        return { value, pointer: await page.locator("[data-guide-pointer]").boundingBox(), box: await field.boundingBox() };
+      },
+      (v) => v.value === payload,
+    );
+    const typing = seen.filter((v) => v.value !== "");
+    expect(typing.length, "samples while typing").toBeGreaterThanOrEqual(3);
+    for (const v of typing) {
+      expect(v.pointer && v.box, "the pointer and the field are both laid out").toBeTruthy();
+      expect(overlaps(v.pointer!, v.box!), `at ${JSON.stringify(v.value)}: pointer ${JSON.stringify(v.pointer)} over field ${JSON.stringify(v.box)}`).toBe(false);
+    }
+    await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
+    await expect(stateOf(page)).toHaveText("Done");
   });
 
   test("a victim-link step types the path into the address bar, then loads it", async ({ page }) => {
@@ -1794,10 +1828,11 @@ for (const [w, h] of [[1280, 800], [1920, 950]] as const) {
           if (proof.output) await expect.poll(pane, { timeout: 20_000 }).toMatch(proof.output);
           await clearLine();
         }
-        // The pointer rests in the step's spot: the page's field or button, the address bar, or the terminal; a bot step has none.
+        // The pointer rests in the step's spot: beside the page's field or on its button, in the Victim pane below the
+        // address bar, or in the terminal's corner; a bot step has none.
         if (where === "victim-bot") await expect(page.locator("[data-guide-pointer]")).toBeHidden();
         else {
-          const spot = where === "attacker-terminal" ? ".terminal-frame" : where === "victim" ? "iframe[data-victim]" : ".victim-address";
+          const spot = where === "attacker-terminal" ? ".terminal-frame" : "iframe[data-victim]";
           const tip = (await page.locator("[data-guide-pointer]").boundingBox())!;
           const area = (await page.locator(spot).boundingBox())!;
           // The element's box starts 0.4rem left of and 0.25rem above the tip.

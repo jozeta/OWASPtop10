@@ -3,7 +3,7 @@
 
 export const PACE = {
   travelMinMs: 700, travelMaxMs: 1000, travelFarPx: 1200,
-  restMs: 300, rippleMs: 300, clickToTypeMs: 250,
+  restMs: 300, rippleMs: 300, clickToTypeMs: 250, stepAsideMs: 200,
   humanCps: 9, jitter: 0.3, punctPauseMs: 120, beforeEnterMs: 400,
   humanChars: 40, fastCps: 25, longTextBudgetMs: 10_000, fillMaxTotalMs: 120_000,
   afterActionMs: 600, transitionMs: 300,
@@ -30,10 +30,14 @@ export function travelMs(distancePx: number, reducedMotion: boolean): number {
   return Math.round(PACE.travelMinMs + (PACE.travelMaxMs - PACE.travelMinMs) * t);
 }
 
-/** The wait before a field's first key: the longest travel, the rest and the click-to-type pause. */
+/**
+ * The wait before a field's first key: the longest travel, the rest, the click's ripple, the step aside off
+ * the field and the click-to-type pause (reduced: no ripple and the step aside is a jump).
+ */
 export function leadInMs(reducedMotion: boolean): number {
   const p = pauses(reducedMotion);
-  return travelMs(PACE.travelFarPx, reducedMotion) + p.restMs + p.clickToTypeMs;
+  const aside = reducedMotion ? 0 : PACE.rippleMs + PACE.stepAsideMs;
+  return travelMs(PACE.travelFarPx, reducedMotion) + p.restMs + aside + p.clickToTypeMs;
 }
 
 function humanDelays(chars: string[], rand: () => number): number[] {

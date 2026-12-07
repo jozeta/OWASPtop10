@@ -9,7 +9,7 @@ const sum = (a: number[]) => a.reduce((s, n) => s + n, 0);
 test("the pace numbers are the design's", () => {
   assert.deepEqual(PACE, {
     travelMinMs: 700, travelMaxMs: 1000, travelFarPx: 1200,
-    restMs: 300, rippleMs: 300, clickToTypeMs: 250,
+    restMs: 300, rippleMs: 300, clickToTypeMs: 250, stepAsideMs: 200,
     humanCps: 9, jitter: 0.3, punctPauseMs: 120, beforeEnterMs: 400,
     humanChars: 40, fastCps: 25, longTextBudgetMs: 10_000, fillMaxTotalMs: 120_000,
     afterActionMs: 600, transitionMs: 300,
@@ -62,7 +62,8 @@ test("reduced motion: the text appears at once and the pauses are shortened", ()
   assert.ok(typingDelays("hello world", { human: true, reducedMotion: true }).every((n) => n === 0));
   assert.deepEqual(pauses(true), PACE.reduced);
   assert.deepEqual(pauses(false), { restMs: 300, clickToTypeMs: 250, beforeEnterMs: 400, afterActionMs: 600 });
-  assert.equal(leadInMs(false), 1550);
+  // The pointer's longest travel, its rest, the click's ripple, the step aside, then the click-to-type pause.
+  assert.equal(leadInMs(false), 1000 + 300 + 250 + 300 + 200);
   assert.equal(leadInMs(true), 100);
 });
 

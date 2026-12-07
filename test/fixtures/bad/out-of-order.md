@@ -10,6 +10,9 @@ cwe: CWE-89
 severity: 3
 severity_reason: A fixture lesson
 guide-1-field: customer
+summary-vulnerability: The login glues the name into the SQL string.
+summary-exploit: A quote and a comment sign in as admin.
+summary-fix: A bound parameter.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-auth-bypass
 ---
@@ -45,3 +48,5 @@ Use parameterised queries.
 ## Recap
 
 Never concatenate input into SQL.
+
+See [CWE-89: SQL Injection](https://cwe.mitre.org/data/definitions/89.html).

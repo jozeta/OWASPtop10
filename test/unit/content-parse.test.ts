@@ -41,10 +41,13 @@ test("parseVariant reads the fixture", () => {
   ]);
 });
 
-test("each bad fixture throws ContentError naming the file and reason", () => {
+test("each bad fixture throws ContentError naming the file, for its own reason", () => {
+  // Matched against e.reason, not e.message: the message starts with the file's name, which a loose pattern would match.
   const reasons: Record<string, RegExp> = {
-    "missing-key": /cwe/, "unknown-category": /category/, "out-of-order": /order|expected/i,
-    "four-steps": /five|5|step/i, "bad-mode": /mode/, "bad-id": /id/, "no-fixed-mode": /modes must include "vulnerable" and "fixed"/,
+    "missing-key": /cwe/, "unknown-category": /category/,
+    "out-of-order": /^steps out of order: expected "## Why" at position 3, found "## Fix"$/,
+    "four-steps": /^expected five steps \(What, Demo, Why, Fix, Recap\), found 4$/, "bad-mode": /^unknown mode "bogus"$/,
+    "bad-id": /^id "Bad_ID" must match/, "no-fixed-mode": /modes must include "vulnerable" and "fixed"/,
     // A lesson with its recap summaries must link its own CWE in the Recap: the recap slide shows that link's text.
     "summary-no-cwe": /Recap has no link to CWE-89/,
   };
@@ -55,7 +58,7 @@ test("each bad fixture throws ContentError naming the file and reason", () => {
     assert.throws(() => parseVariant(readFileSync(p, "utf8"), p), (e: unknown) => {
       assert.ok(e instanceof ContentError);
       assert.ok(e.message.includes(f), `${f}: ${e.message}`);
-      assert.match(e.message, reasons[f.replace(/\.md$/, "")]!);
+      assert.match(e.reason, reasons[f.replace(/\.md$/, "")]!, f);
       return true;
     });
   }

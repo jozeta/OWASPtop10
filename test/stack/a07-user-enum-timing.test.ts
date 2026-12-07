@@ -104,17 +104,28 @@ test("naive, the plain attack: one request per name calls at least 3 of the 25 s
   assert.ok(falseCustomers.length >= 3, `false customers: ${falseCustomers.length}`);
 });
 
-test("naive, the bypass: the trimmed mean of 10 is at least 170 ms exactly for the customers", { timeout: 180_000 }, async () => {
+/**
+ * Requests per name in the naive bypass. A stranger's wait is uniform from 0 to 200 ms (a standard deviation of about
+ * 58 ms), so a trimmed mean of 14 moves by about 15 ms, while every customer's request waits the full 200 ms.
+ */
+const BYPASS_SAMPLES = 16;
+/** The least gap between the fastest customer's and the slowest stranger's trimmed mean (expected: about 80 ms). */
+const BYPASS_GAP_MS = 30;
+
+test("naive, the bypass: trimmed means of 14 put every customer above every stranger, by a clear gap", { timeout: 180_000 }, async () => {
   const customers = ["erik.lund", "anna.berg", "sofia.nyman"];
   const unknown = (await strangers()).slice(0, 3).concat(["nils.ek", "olle.berg", "karin.ost"]);
-  const s = await sample("naive", [...customers, ...unknown]);
-  const slow: string[] = [];
-  for (const [name, xs] of Object.entries(s)) {
-    const mean = trimmedMean(xs);
-    console.log(`naive ${name.padEnd(12)} trimmed mean ${Math.round(mean)} ms: ${round(xs).join(" ")}`);
-    if (mean >= 170) slow.push(name);
-  }
-  assert.deepEqual(slow.sort(), [...customers].sort());
+  const s = await sample("naive", [...customers, ...unknown], BYPASS_SAMPLES);
+  const means = Object.fromEntries(Object.entries(s).map(([name, xs]) => [name, trimmedMean(xs)]));
+  for (const [name, xs] of Object.entries(s)) console.log(`naive ${name.padEnd(12)} trimmed mean ${Math.round(means[name]!)} ms: ${round(xs).join(" ")}`);
+  // Decided by the order, not by a fixed bound: a busy machine slows every name alike (they are sampled in turn), so
+  // the gap between the two groups survives where an absolute threshold would not.
+  const fastestCustomer = Math.min(...customers.map((n) => means[n]!));
+  const slowestStranger = Math.max(...unknown.map((n) => means[n]!));
+  console.log(`naive fastest customer ${Math.round(fastestCustomer)} ms, slowest stranger ${Math.round(slowestStranger)} ms`);
+  assert.ok(fastestCustomer - slowestStranger >= BYPASS_GAP_MS, `gap ${Math.round(fastestCustomer - slowestStranger)} ms`);
+  // Every customer's failure waits the full 200 ms, whatever the load.
+  for (const n of customers) assert.ok(means[n]! >= 200, `${n} trimmed mean ${Math.round(means[n]!)} ms`);
 });
 
 test("fixed: a customer and an unknown name take the same time", { timeout: 180_000 }, async () => {

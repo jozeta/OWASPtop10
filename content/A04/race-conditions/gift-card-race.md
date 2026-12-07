@@ -22,7 +22,7 @@ guide-14-submit: default
 guide-1-why: Anna Berg is an ordinary customer of the shop. She signs in in her own browser.
 guide-2-why: Her password. The shop opens her gift card page: 500 SEK on card GC-2611-7305, and the mittens at 449 SEK.
 guide-3-why: The same sign-in from the terminal. `-c` keeps her session cookie in a file, a cookie jar, so the next command can use it.
-guide-4-why: Two purchases with her session, sent in the same millisecond: `-Z --parallel-immediate` starts both at once, `[1-2]` makes the URL twice. Both answer 303, the order is placed. Twice.
+guide-4-why: Two purchases with her session, sent at the same moment: `-Z --parallel-immediate` starts both at once, `[1-2]` makes the URL twice. Both answer 303, the order is placed. Twice.
 guide-5-why: Her gift card page again: balance 51 SEK, and two "−449 SEK" orders paid from a card that held 500.
 guide-6-why: The team's fix: one payment at a time per session. Sign in again in this mode.
 guide-7-why: The same password. In this mode her card holds 949 SEK, so the plain attempt leaves 500 for the next one.
@@ -56,7 +56,7 @@ requests the design pictured one after the other.
 
 This is an **insecure design**: the check and the change are two steps with a slow call between them, and nothing
 holds the balance in between. The attacker is Anna Berg, an ordinary customer, with her own card; her terminal
-sends two requests in the same millisecond.
+sends two requests at the same moment.
 
 Each mode has its own card. After a run it holds 51 SEK: Reset before presenting this again.
 
@@ -136,8 +136,8 @@ Two `303`s. Her card:
 giftcard
 ```
 
-**Balance 51 SEK** and three "−449 SEK" lines from 949: 1 347 SEK of mittens. Two sessions, two requests in the
-same millisecond, one balance.
+**Balance 51 SEK** and three "−449 SEK" lines from 949: 1 347 SEK of mittens. Two sessions, two requests at the
+same moment, one balance.
 
 **3. Fixed.** Switch to *Fixed* (press `3`) and sign in:
 
@@ -223,7 +223,7 @@ The diff below is the real change between the vulnerable and the fixed code:
 ## Recap
 
 - Any check followed by a change is a race if another request can run between them. Web servers run many requests
-  at once, and an attacker can send them in the same millisecond.
+  at once, and an attacker can send them at the same moment.
 - A per-session or per-user lock stops double clicks, not attackers: lock or update the shared resource itself.
 - Check and change in one atomic statement (`UPDATE … WHERE balance >= ?`), and test it with parallel requests.
 - Weakness: [CWE-362: Concurrent Execution using Shared Resource with Improper Synchronization ('Race

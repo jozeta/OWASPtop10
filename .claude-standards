@@ -995,7 +995,8 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   own payment record whether that amount was captured.
 # - targets/shop/src/variants/points-after-refund/{vulnerable,naive}.ts (A04 points-after-refund, CWE-840; Recap
 #   CWE-841): Vulnerable never takes the Club points back; Naive only for a refund to the card. fixed.ts reverses them on
-#   every refund (A02's ledger gains revokePoints, a negative grant bounded like grantPoints).
+#   every refund (A02's ledger gains revokePoints, a negative grant; it is not held to the grants' cap of 100 entries,
+#   so a refund never fails on a full ledger, only to twice it).
 # - targets/shop/src/variants/gift-card-race/{vulnerable,naive}.ts (A04 gift-card-race, CWE-362): Vulnerable reads the
 #   balance, awaits the 600 ms screening and writes it; Naive adds a per-session in-memory lock (released in finally).
 #   fixed.ts debits with one conditional UPDATE before the screening and credits back if it declines.
@@ -1004,9 +1005,10 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   portal's host, which a user name before "@" satisfies. fixed.ts uses PORTAL_ORIGIN from configuration. The tokens
 #   are A07 Fixed's strategy in every mode (32 random bytes, SHA-256 stored), so the link's origin is the only flaw.
 # - Not vulnerable, recorded for reviews: Fjordpost Mail links every http(s) URL (owner decision O2; no other scheme, the
-#   href escaped, test/unit/mail-linkify.test.ts); the victim bot's erik-opens-reset-mail follows only the portal's
-#   127.0.0.1 origin or the collector's /oob/ path and never a redirect (SECURITY.md); the shop's test hook
-#   POST|DELETE /__test/a04/screening-fails answers loopback only.
+#   href escaped, test/unit/mail-linkify.test.ts); the victim bot's erik-opens-reset-mail follows only the lesson's own
+#   /v/reset-host-poisoning/<mode>/ pages on the portal's 127.0.0.1 origin or the collector's /oob/ path, never a
+#   redirect, with the rule on the whole browser context (popups closed, WebSockets refused; SECURITY.md); the
+#   shop's test hook POST|DELETE /__test/a04/screening-fails answers loopback only.
 # - No new secret: GC-2611-7305 and WELCOME-300 are shop data; taken-over-4 is the demo password the lesson chooses for
 #   Erik (secret-scan:allow where a test names it). No new dependency, so no audit waiver.
 #

@@ -161,9 +161,9 @@ Changed my mind
 ## Why
 
 The plumbing is the same in every mode. Buy now writes the order with its points (1 290 for one blanket) and the
-ledger's grant in one transaction. A refund changes the order from *placed* to *refunded* in one conditional `UPDATE`,
-so an order is refunded once even when two refunds arrive together; it writes the store credit when the money goes
-there, then asks the mode what else to undo, and commits. `vulnerable.ts`:
+ledger's grant together: the grant goes in last, and a refused grant undoes the order. A refund changes the order
+from *placed* to *refunded* in one conditional `UPDATE`, so an order is refunded once even when two refunds arrive
+together; it writes the store credit when the money goes there, then asks the mode what else to undo, and commits. `vulnerable.ts`:
 
 ```ts
 return; // nosemgrep -- intentional demo vulnerability
@@ -194,9 +194,11 @@ await points.revoke(order.points, `refund of order #${order.id}`);
 
 - **An undo undoes every effect.** List what an action changes (money, points, stock, tier, vouchers) and reverse
   each of them in its undo, on every path, not just the one the report named.
-- **One place, one transaction.** The revocation runs inside the refund's transaction, before it commits: if the
-  ledger refuses it, there is no refund either, and the order's conditional `UPDATE` means a second refund of the
-  same order finds it refunded and undoes nothing twice.
+- **One place, in order.** The revocation runs before the refund commits: if the ledger refuses it, there is no
+  refund either, and the order's conditional `UPDATE` means a second refund of the same order finds it refunded and
+  undoes nothing twice. The ledger is another database, so one window stays: a revocation that went in is not taken
+  back if the refund's own commit then fails. A real shop closes it with an outbox, a row written in the refund's
+  transaction that a worker turns into the ledger's entry.
 - **Think in abuse cases.** "Buy, then refund at once, a hundred times" is a test case for any feature that rewards
   a purchase.
 

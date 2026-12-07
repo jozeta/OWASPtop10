@@ -167,8 +167,8 @@ if (!lines.every((l) => l.qty >= 0 && l.qty <= 10)) return "Quantities are 0 to 
   on the server.
 - **Check the inputs, not only the result.** A check on the total cannot tell an honest order from a negative line
   hidden in a positive sum.
-- A `min="0"` on the field or a browser-side check helps honest customers; it stops nobody, since the request is the
-  customer's.
+- A browser-side check (a script, or `min="0"` on a number field) helps honest customers; it stops nobody, since the
+  request is the customer's.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

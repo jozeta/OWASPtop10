@@ -307,7 +307,7 @@ is Erik's own browser and the attacker is outside.
 
 | # | Lesson | Where | What it shows |
 | --- | --- | --- | --- |
-| 1 | A checkout that charges the posted price (`client-trusted-price`) | shop, checkout and Orders | The checkout form posts the blanket's price, and the shop charges what arrives: Anna posts `price=1` from her terminal, and her Orders page says the blanket cost 1 SEK. Naive prices the line from the catalogue and charges the posted `total`; Fixed posts neither and prices every line on the server. |
+| 1 | A checkout that charges the posted price (`client-trusted-price`) | shop, checkout and Orders | The checkout form posts the blanket's price, and the shop charges what arrives: Anna posts `price=1` from her terminal, and her Orders page says the blanket cost 1 SEK. Naive prices the line from the catalogue and charges the posted `total`; Fixed reads neither and prices every line on the server. |
 | 2 | A basket that takes a negative quantity (`negative-quantity`) | shop, basket | Any whole number is a quantity: −4 coffee pots make the order total −226 SEK, refunded to her card. Naive refuses a negative total, so −3 still buys the blanket for 153 SEK; Fixed allows 0 to 10 of each item. |
 | 3 | A coupon applied again and again (`coupon-stacking`) | shop, basket | `WELCOME-300` is applied once per request, so four requests take 1 290 SEK to 90 SEK. Naive remembers the code as typed while the lookup ignores case, so `welcome-300` is a new coupon; Fixed remembers the coupon's id, enforced by a unique key. |
 | 4 | A confirm page that never asks about the payment (`checkout-step-skip`) | shop, Fjordpay's page and the confirm page | Anna opens Fjordpay's page, doesn't pay, and opens the confirm page Fjordpay would return her to: the order is placed and listed as paid by card. Naive checks `?status=paid` in the return address, which she types; Fixed asks the shop's own payment record whether that amount was captured. |
@@ -325,8 +325,8 @@ What is new for these lessons:
   like a link. In the Victim pane a click on a link to the attacker's collector shows the browser's refusal (the
   collector may not be framed); in the lesson the victim bot clicks it.
 - **The victim bot's `erik-opens-reset-mail`.** Erik signs in to his own mailbox, opens the newest reset mail for the
-  mode and clicks its link, which may lead only to the portal or the collector's `/oob/` path, never through a
-  redirect.
+  mode and clicks its link, which may lead only to the lesson's own pages on the portal or the collector's `/oob/` path,
+  never through a redirect.
 - **`/opt/tools/reset-loot.py <mode> <new password>`** on the attacker box reads the newest token for the mode from the
   collector's log and chooses the new password on the portal.
 
@@ -798,7 +798,7 @@ Settings are environment variables, read by `docker compose`. Set them in your s
 | --- | --- | --- |
 | `PRESENTER_PORT` | `8080` | Host port of the presenter app (`http://127.0.0.1:8080`). |
 | `SHOP_PORT` | `8081` | Host port of the Nordvik shop (shown in the Victim pane). |
-| `PORTAL_PORT` | `8082` | Host port of the Nordvik customer portal. The victim bot and the attacker's pages use it too (they send Erik back to the portal on this port), so change it only through this setting. The A02 lessons' Fixed fences that POST to the portal send `Origin: http://127.0.0.1:8082`: with another port, change it in those fences (random-share-link, ecb-prefs-cookie). |
+| `PORTAL_PORT` | `8082` | Host port of the Nordvik customer portal. The victim bot and the attacker's pages use it too (they send Erik back to the portal on this port), so change it only through this setting. The A02 lessons' Fixed fences that POST to the portal send `Origin: http://127.0.0.1:8082`: with another port, change it in those fences (random-share-link, ecb-prefs-cookie), and the reset-host-poisoning fences' `X-Forwarded-Host: 127.0.0.1:8082@…` header (Naive and Fixed). |
 | `INTRANET_PORT` | `8083` | Host port of the Nordvik intranet. The victim bot and the attacker's session-fixation pages use it too (they send Henrik back to the intranet on this port), so change it only through this setting. |
 | `TERMINAL_PORT` | `8090` | Host port of the attacker's web terminal (shown in the Attacker pane). |
 | `COLLECTOR_PORT` | `8091` | Host port of the attacker's collector (its Loot page: `http://127.0.0.1:8091`), where the XSS lessons' payloads send what they steal, and its Callbacks page (`/loot/oob/<mode>`) and attacker pages, which only the presenter may frame. |

@@ -232,10 +232,16 @@ checks both a listener on the test machine and one in the Docker host's network 
   link looks like one; before, only the portal's own URLs were. No other scheme is linked (no `javascript:`, no
   `data:`), and the `html` tag escapes the `href` and the text (`test/unit/mail-linkify.test.ts`). Only the portal
   sends mail, so a message's text is one of the portal's own templates with the link
-  the lesson's mode built. A click in the presenter's Victim frame on a link to the collector shows the browser's
-  refusal (the collector's `/oob/` answers `frame-ancestors 'none'`); a click on any other host leaves the lab's
-  origins and loads nothing, because the frame's sandbox and the presenter's `frame-src` allow only the lab's origins.
-  Only the victim bot follows a poisoned link, under its URL rule (next item).
+  the lesson's mode built. A plain click in the presenter's Victim frame on a link to any host but the frame's own
+  loads nothing: the frame shows the browser's refusal, because the presenter's `frame-src` lists only the lab's framed
+  paths (and the collector's `/oob/` answers `frame-ancestors 'none'` as well). The frame's sandbox has `allow-popups`,
+  though, so a modifier-click or a middle-click opens the link in a new top-level tab, which carries the frame's sandbox
+  but no `frame-src`: it loads whatever the link names. For a poisoned link that is the collector's `/oob/`, which logs
+  the token exactly as the bot's click does (checked by hand in Chromium through Playwright, 2026-12-07: a
+  Cmd-click and a middle-click opened `http://127.0.0.1:8091/oob/vulnerable/…` in a new tab, the Callbacks page
+  showed its token, and a plain click left the frame on Chromium's error page). Only the presenter writes the header
+  that makes such a link, from the attacker box, so this is the lesson's own effect reached by another click, not a
+  way out of the lab. The victim bot follows a poisoned link only under its URL rule (next item).
 - **The reset lesson's direct path to the portal (A04 `reset-host-poisoning`).** The gateway refuses any `Host` but
   its own, so the lesson's `curl` goes from the attacker box to the portal's `nordvik` address (`10.68.0.12:3000`), as
   A07's and A08's server-side fences do, and sets `X-Forwarded-Host` there. No path changed: the attacker box was
@@ -247,11 +253,16 @@ checks both a listener on the test machine and one in the Docker host's network 
   fetch a session id from a target for the attacker. Both serve the lessons only: the pages are the
   collector's own files, framed only by the presenter, and the victim bot opens only a page a lesson names, or (A04
   `erik-opens-reset-mail`) the link in Erik's newest reset mail. The URL is parsed (the userinfo before an `@` is never
-  taken for the host) and allowed only on the portal's `127.0.0.1` origin, or on the collector's with a path under
-  `/oob/` (never its loot pages `/`, `/log.txt`, `/loot/…`, nor its redirecting `/phish/` and `/csrf/` pages); anything
-  else ends the run with "the link leaves the lab" before the click. While the link opens, every request goes through a
-  route that applies the same rule before sending it and fetches it without following redirects: a 3xx answer is
-  aborted, so a redirect's target is never requested, and the run fails. The final URL is checked again.
+  taken for the host, and `..` or `%2e%2e` are resolved before the path is read) and allowed only on the portal's
+  `127.0.0.1` origin under the lesson's own `/v/reset-host-poisoning/<mode>/` for the run's mode (so never another
+  lesson's portal page, such as `token-in-localstorage`'s help page, a DOM XSS on purpose), or on the collector's with a
+  path under `/oob/` (never its loot pages `/`, `/log.txt`, `/loot/…`, nor its redirecting `/phish/` and `/csrf/`
+  pages); anything else ends the run with "the link leaves the lab" before the click. While the link opens, every
+  request of the run's browser context (the mail page, and any popup or other page, which is closed as it opens) goes
+  through a route that applies the same rule before sending it, with one addition for a page's subresources only (not a
+  page load): the portal's `/static/` stylesheet, script and font. The route fetches each request without following
+  redirects: a 3xx answer is aborted, so a redirect's target is never requested, and the run fails. WebSockets are
+  refused. The final URL is checked again.
 - **The CORS attacker pages (A05 `cors-reflect-origin`).** Every attacker page gets the collector's `PAGE_CSP`
   (no `connect-src`). The two CORS pages, and only they, get `PAGE_CSP` plus `connect-src 'self' <portal origin>`
   (`page_csp` in `collector.py`): their script reads the portal's account API with Erik's cookie and beacons the

@@ -27,7 +27,7 @@ guide-5-why: Her Orders page: the wool blanket, charged 1 SEK. The shop charged 
 guide-6-why: The team's fix after a pentest: the line's price comes from the catalogue now. Sign in again in this mode.
 guide-7-why: The same password. Each mode has its own sessions.
 guide-8-why: And the terminal's session for this mode, in `~/naive.jar`.
-guide-9-why: The same `price=1` order: `400`, "Your basket changed." The checkout now posts a total as well, and this request has none.
+guide-9-why: The same `price=1` order: `400`, "Your basket changed." Naive now needs the total the page posts, and this request has none.
 guide-10-why: The catalogue's price and `total=1`. The line is priced correctly, but the card is charged the total the browser computed: `303`.
 guide-11-why: Orders: the wool blanket at 1 290 SEK on the order's line, and charged 1 SEK. The fix moved the trust from one hidden field to the next.
 guide-12-why: Fixed prices the order on the server. Sign in once more.
@@ -93,7 +93,7 @@ orders
 order #… charged 1 SEK`.
 
 **2. Naive fix.** Switch to *Naive fix* (press `2`). After a pentest named the `price` field, the team prices each
-line from the catalogue, and the page posts the total too. Sign in again:
+line from the catalogue and charges the total the page posts. Sign in again:
 
 ```victim
 anna.berg

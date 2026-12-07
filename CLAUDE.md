@@ -741,9 +741,11 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   browser close that hangs is abandoned, not killed. A04 adds `erik-opens-reset-mail` (`target: portal`, no path):
   Erik signs in to his own mailbox at `127.0.0.1:<MAIL_PORT>`, opens the newest "Reset your Nordvik password" whose
   text names `/v/reset-host-poisoning/<mode>/reset/choose`, and clicks its link; the link is parsed (`new URL`, so a
-  user name before `@` is never the host) and allowed only on the portal's `127.0.0.1` origin or on the collector's
-  with a path under `/oob/`; a route fetches every request under the same rule with no redirects followed (a 3xx
-  aborts the run), and the final URL is checked again. No such mail: `ok: false`, "no reset mail for this mode".
+  user name before `@` is never the host) and allowed only on the portal's `127.0.0.1` origin under
+  `/v/reset-host-poisoning/<mode>/` (plus `/static/` for a page's subresources) or on the collector's with a path under
+  `/oob/`; a route on the run's browser context (so popups too, each closed as it opens; WebSockets refused) fetches
+  every request under the same rule with no redirects followed (a 3xx aborts the run), and the final URL is checked
+  again. No such mail: `ok: false`, "no reset mail for this mode".
 - **The hotel Wi-Fi (A02): `attacker/wifi.py` on the attacker's `nordvik` address, `:3128`.** It is a logging
   proxy, not `tcpdump` (a Docker bridge only delivers frames addressed to a container, ARP spoofing needs IP
   forwarding which is off, and the attacker's shell has `CapEff` 0 under `no-new-privileges`, so a sniffer cannot

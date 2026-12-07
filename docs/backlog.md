@@ -109,7 +109,7 @@ Nothing here widens containment, and nothing built depends on these.
   coupons can push a basket past 10 (the scope cap bounds it). Fixed's unique key decides on its own.
 - **A refund's Club revocation is outside the MySQL transaction.** `points-after-refund` commits MySQL last, after the
   Mongo revocation; a MySQL commit failure after the revocation leaves the points taken back and the order placed
-  (rare, no compensation).
+  (rare, no compensation; the lesson's Fix names it and an outbox as the real answer). The same holds for a buy's grant.
 - **The reset lesson's fences hard-code `127.0.0.1:8082`** (only `{{collector}}` is a placeholder), so a non-default
   `PORTAL_PORT` breaks Naive's `@` fence.
 - **The price lesson's attack is two terminal steps**, not a Victim-pane edit: a hidden field can't be typed by
@@ -118,18 +118,15 @@ Nothing here widens containment, and nothing built depends on these.
   zombie `tmux:` processes (from the browser tests' terminal connections; ttyd is PID 1 there and doesn't reap); after
   Task 11's whole suite it had 2. Harmless until the pids limit; an attacker restart clears them. An init (`tini`, or Compose's `init: true`) would reap them.
 
-## A04 open items (scheduled for the plan's final fix wave)
+## A04 open items (parked after the final fix wave)
 
-- **Lesson wording:** client-trusted-price's "the page posts the total too" (P2); negative-quantity's Fix remark on
-  `min="0"` for a `type=text` field; checkout-step-skip should say Fjordpay's record is a lab stand-in written for any
-  Luhn-valid card; points-after-refund's "one transaction" (the Mongo revocation is outside MySQL's) in the lesson and
-  `club.ts`'s header; gift-card-race's Fix should name the two-transaction crash window, and "same millisecond" read
-  "at the same moment".
-- **Code:** client-trusted-price `fixed.ts` as an expression-bodied arrow (a shorter Fix diff); negative-quantity strips
-  control characters from the refusal's trace detail; checkout-step-skip destroys the pooled connection when
-  `RELEASE_LOCK` or the rollback fails (with a unit case); the gift card's credit-back failure should keep the 402, not
-  mask it; `revokePoints` is exempt from the 100-entry cap (or the buy keeps two slots free).
-- **Tests:** the race test's `$( (` spacing, and an optional trace-order assertion for Fixed's overlap.
+- **Lesson wording:** checkout-step-skip could say Fjordpay's record is a lab stand-in written for any Luhn-valid card;
+  gift-card-race's Fix could name the two-transaction crash window (the debit committed, the order in a second
+  transaction); client-trusted-price's "nothing reads them" could add that the plumbing checks the posted price and
+  total are whole numbers.
+- **Code:** client-trusted-price `fixed.ts` as an expression-bodied arrow (a shorter Fix diff).
+- **Tests:** the race test's `$( (` spacing, an optional trace-order assertion for Fixed's overlap, and Fixed's upper
+  bound and mixed signs for negative-quantity in the fixed matrix.
 
 ## A08 lessons paused for the owner's decision (R18)
 

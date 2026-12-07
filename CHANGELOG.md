@@ -8,7 +8,8 @@ All notable changes to OWASPtop10 are listed here, newest first.
   uses it in an order or an amount its designers never pictured, with Vulnerable, Naive fix (the half-measure that
   treats the symptom) and Fixed modes, stack tests for every mode and rows in the browser table:
   `client-trusted-price` (the shop charges the `price` the checkout form posts, so Anna's blanket costs 1 SEK; Naive
-  prices the line from the catalogue and charges the posted `total`; Fixed posts neither and prices on the server),
+  prices the line from the catalogue and charges the posted `total`; Fixed reads neither and prices every line on the
+  server),
   `negative-quantity` (the basket takes −4 coffee pots, so the order totals −226 SEK and is refunded to her card;
   Naive refuses a negative total and −3 gives the blanket for 153 SEK; Fixed allows 0 to 10 per line),
   `coupon-stacking` (`WELCOME-300` applies once per request, four times: 90 SEK; Naive keys it by the typed spelling
@@ -28,9 +29,10 @@ All notable changes to OWASPtop10 are listed here, newest first.
 - **Fjordpost Mail links every `http://` and `https://` URL** in a message, as a mail client does (before, only the
   portal's own), so a poisoned reset link looks like a link. No other scheme is linked, and the `href` is escaped.
 - **The victim bot's `erik-opens-reset-mail`**: Erik signs in to his own mailbox, opens the newest reset mail for the
-  lesson's mode and clicks its link. The bot follows only the portal's `127.0.0.1` origin or the collector's `/oob/`
-  path (the URL parsed, so a user name before `@` is never the host), never a redirect, and it gains a loopback
-  forwarder for Fjordpost Mail's port.
+  lesson's mode and clicks its link. The bot follows only the lesson's own `/v/reset-host-poisoning/<mode>/` pages on
+  the portal's `127.0.0.1` origin or the collector's `/oob/` path (the URL parsed, so a user name before `@` is never
+  the host), never a redirect; the rule holds for every page of the run (a popup is closed as it opens, WebSockets are
+  refused), and it gains a loopback forwarder for Fjordpost Mail's port.
 - **The attacker's `reset-loot.py <mode> <new password>`** reads the newest reset token for the mode from the
   collector's log and chooses the new password with it on the portal.
 - **A08 Software and Data Integrity Failures: 6 lessons.** Each is data or code Nordvik trusts without checking who

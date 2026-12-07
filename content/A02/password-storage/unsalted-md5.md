@@ -10,6 +10,11 @@ order: 20
 cwe: CWE-916
 severity: 4
 severity_reason: A stolen table gives most customers' plaintext passwords within seconds
+summary-vulnerability: Passwords are stored as plain `md5(password)`: no salt, so equal passwords share a hash, and MD5 is built to be fast.
+summary-exploit: The UNION search dumps the hashes, John cracks six accounts from a wordlist in seconds, and the attacker signs in as Erik.
+summary-fix: argon2id over an HMAC pepper, with a random salt per row: each guess is costly and no two rows share a hash.
+guide-3-highlight: lingonberry-2021
+guide-6-highlight: Welcome back, erik.lund
 guide-5-field: customer
 guide-6-field: secret
 guide-6-submit: default

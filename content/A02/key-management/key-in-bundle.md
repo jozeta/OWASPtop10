@@ -10,6 +10,10 @@ order: 50
 cwe: CWE-321
 severity: 3
 severity_reason: Anyone who opens the Club app's script, or any member who asks its config API, signs any number of free points
+summary-vulnerability: The Club script ships its HMAC signing key in `CLUB_CONFIG`, and the points API accepts any request signed with it.
+summary-exploit: Anna reads the key from `app.js`, signs a request for 100 000 points and her Club page jumps to Gold.
+summary-fix: No key reaches a client: the points API accepts only a signed-in admin session, a JSON body and the exact `Origin`.
+guide-6-highlight: 104 120 points
 guide-2-field: customer
 guide-3-field: secret
 guide-3-submit: default

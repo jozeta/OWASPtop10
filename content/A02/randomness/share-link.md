@@ -10,6 +10,11 @@ order: 80
 cwe: CWE-338
 severity: 3
 severity_reason: A customer who makes a few share links of their own can open the invoices other customers share
+summary-vulnerability: Share links are made from `Math.random()`, whose internal state can be solved from a few of its outputs.
+summary-exploit: Anna collects five of her own links, z3 solves the generator, and she opens Erik's next link, his shared invoice.
+summary-fix: Links come from `crypto.randomBytes(16)` and only a hash is stored, so there is nothing to predict or guess.
+guide-2-highlight: Erik's next share link:
+guide-5-highlight: NV-2021-0187 · Erik Lund
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#secure-random-number-generation
 source: portal/src/variants/random-share-link
 ---

@@ -10,6 +10,11 @@ order: 30
 cwe: CWE-760
 severity: 4
 severity_reason: A stolen table gives most customers' plaintext passwords within seconds, even with a salt
+summary-vulnerability: Passwords are stored as `sha1("nordvik" + password)`: one salt for every row, and a hash that is fast to guess.
+summary-exploit: The UNION search dumps the hashes, John cracks them with the salt and a wordlist, and the attacker signs in as Erik.
+summary-fix: argon2id over an HMAC pepper, with a random salt per row: each guess is costly and no two rows share a hash.
+guide-3-highlight: lingonberry-2021
+guide-6-highlight: Welcome back, erik.lund
 guide-5-field: customer
 guide-6-field: secret
 guide-6-submit: default

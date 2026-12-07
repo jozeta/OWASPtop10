@@ -10,6 +10,11 @@ order: 70
 cwe: CWE-326
 severity: 4
 severity_reason: One customer's own token is enough to find the signing secret offline, and then anyone writes a token for any user or role
+summary-vulnerability: The tokens are signed with HS256 under a guessable constant, `nordvik2021`, which an offline wordlist run finds in seconds.
+summary-exploit: John cracks the secret from Anna's own token, and she signs a new one with `role` set to `admin` and opens the customer list.
+summary-fix: Fixed signs with an ES256 key pair made at start; the private key never leaves the process, so there is nothing to guess.
+guide-2-highlight: nordvik2021
+guide-4-highlight: "role": "admin"
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
 source: portal/src/variants/jwt-weak-secret
 ---

@@ -10,6 +10,11 @@ order: 10
 cwe: CWE-319
 severity: 3
 severity_reason: Reads one customer's password and session from the Wi-Fi they share
+summary-vulnerability: The portal's sign-in and session cookie travel over plain HTTP: `formAction` is `http`, nothing redirects to HTTPS, and the cookie has no `Secure` flag.
+summary-exploit: Erik signs in over the hotel Wi-Fi; the attacker reads `customer=erik.lund&secret=…` from the capture and signs in as him.
+summary-fix: The portal serves HTTPS only: it redirects, sends HSTS and marks the session cookie `Secure`, so the capture holds only ciphertext.
+guide-2-highlight: customer=erik.lund&secret=lingonberry-2021
+guide-4-highlight: Welcome back, Erik
 guide-3-field: customer
 guide-4-field: secret
 guide-4-submit: default

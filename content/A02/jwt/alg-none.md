@@ -10,6 +10,10 @@ order: 60
 cwe: CWE-347
 severity: 4
 severity_reason: Anyone writes a token for any customer, or for an admin, without knowing a key, and the API reads it as genuine
+summary-vulnerability: The verifier runs the check the token's own header names, and `VERIFIERS.none` accepts everything, so the signature is never looked at.
+summary-exploit: Anna forges a token with `alg` set to `none` and `sub` set to `erik.lund`, with no signature, and the API treats her as Erik.
+summary-fix: Fixed verifies with `jose` and an explicit `algorithms` list, plus issuer, audience and expiry, so `none` is refused in any spelling.
+guide-4-highlight: "sub": "erik.lund"
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default

@@ -10,6 +10,10 @@ order: 90
 cwe: CWE-922
 severity: 4
 severity_reason: One script on one page sends a signed-in customer's API token to the attacker, who then reads that customer's invoices from their own machine for as long as the token lives
+summary-vulnerability: The app keeps its API token in `localStorage`, where any script of the origin reads it, and the help page writes the search text with `innerHTML`.
+summary-exploit: A help link runs an `onerror` script in Erik's page that sends his token to the attacker, who uses it in the API console as Erik.
+summary-fix: Fixed keeps the token in an `HttpOnly` cookie that scripts cannot read, so the same XSS finds nothing to steal.
+guide-3-highlight: "sub": "erik.lund"
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#local-storage
 source: portal/src/variants/token-in-localstorage
 ---

@@ -23,6 +23,10 @@ guide-10-why: The hash matches, so the shop takes the cookie, and the role in it
 guide-11-why: Fixed signs the cookie with a key only the server holds. The cookie now ends in `.k2.` and a 64-digit MAC: the key's id, then HMAC-SHA-256 of the base64.
 guide-12-why: The best forgery Anna has: the admin JSON with its SHA-256. She has no key, so she cannot make the MAC.
 guide-13-why: Refused: "Please sign in again.", and the trace shows `profile: refused a cookie`. Without the key, no edit of hers carries a MAC the shop accepts.
+summary-vulnerability: The shop reads `customer` and `role` from the `nordvik_profile` cookie, which is plain base64 JSON with no signature.
+summary-exploit: Anna edits `role` to `admin`, re-encodes the cookie and the shop opens its back office orders for her.
+summary-fix: Fixed signs the cookie with HMAC-SHA-256 and checks the tag before it reads any field.
+guide-4-highlight: Back office · Orders
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 source: shop/src/variants/unsigned-cookie
 ---

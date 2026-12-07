@@ -35,6 +35,10 @@ guide-13-why: And the password.
 guide-14-why: The plain curl: `400 {"error":"invalid signature"}`. There is no `Fjordpay-Signature` header, and Anna cannot make one without Fjordpay's secret.
 guide-15-why: The spoofed address changes nothing: the shop no longer asks where a request comes from, only whether Fjordpay signed it. `400 {"error":"invalid signature"}` again.
 guide-16-why: Order 1042 still awaits payment. An event Fjordpay really signs still marks it paid, once.
+summary-vulnerability: The shop marks an order paid on any `payment.succeeded` POST to the webhook, with no check that Fjordpay sent it.
+summary-exploit: Anna posts the event herself and her unpaid order #1042 becomes Paid and ready to ship.
+summary-fix: Fixed verifies Fjordpay's HMAC signature over the raw body, the timestamp, the amount and that the event is new.
+guide-5-highlight: Paid · Ready to ship
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html
 source: shop/src/variants/unsigned-webhook
 ---

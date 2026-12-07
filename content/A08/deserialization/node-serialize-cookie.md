@@ -24,6 +24,10 @@ guide-10-why: A callback again, with `id`'s output. A filter on the text cannot 
 guide-11-why: Fixed reads the cookie with `JSON.parse` and an allowlist of two keys and their values. The plain payload first.
 guide-12-why: Then the escaped one. Both pages answer `200`, and both cookies are refused and reset to the default.
 guide-13-why: No callbacks for Fixed. `JSON.parse` makes strings, numbers and objects, never functions, and a theme that is not `light` or `contrast` refuses the cookie.
+summary-vulnerability: The preferences service reads the `nordvik_prefs` cookie with node-serialize, which calls any function the text marks.
+summary-exploit: A cookie with a `_$$ND_FUNC$$_` theme runs `id` on the server and reports its output to the attacker's collector.
+summary-fix: Fixed uses `JSON.parse` and accepts only a known theme and language.
+guide-5-highlight: uid=1000(node)
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html
 source: prefs/src/variants/insecure-deserialization
 ---

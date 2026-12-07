@@ -21,6 +21,7 @@ guide-8-why: The same form with the `ls`: the HR share, as on Vulnerable.
 guide-9-why: The current firmware's script runs the operating system's Bash 5. The scan finds no known advisories.
 guide-10-why: The classic payload: the normal status. Bash 5 imports functions only from variables named `BASH_FUNC_…`, so `User-Agent` is just text.
 guide-11-why: The CVE-2014-6278 form: the normal status too. No request header is ever parsed as code.
+guide-3-highlight: uid=33(www-data)
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html
 source: intranet/src/variants/shellshock-cgi
 summary-vulnerability: The NAS's status script runs on Bash 4.3.0, which runs commands it finds after a function definition in its environment: every request header.

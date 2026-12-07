@@ -32,6 +32,10 @@ guide-10-field: branch
 guide-10-submit: default
 guide-13-field: branch
 guide-13-submit: default
+summary-vulnerability: The build installs the internal `nordvik-pdf-utils` by name, so a higher version on the public registry wins and its install script runs.
+summary-exploit: The attacker publishes `nordvik-pdf-utils@1.99.0`, and its `postinstall` prints the build's `id` and deploy token in the log.
+summary-fix: Fixed uses the `@nordvik` scope on Nordvik's own registry and installs from a lockfile with `npm ci`.
+guide-5-highlight: DEPLOY_TOKEN=DEMO-DEPLOY-TOKEN-NOT-REAL
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/NPM_Security_Cheat_Sheet.html
 source: builder/src/variants/dependency-confusion
 ---

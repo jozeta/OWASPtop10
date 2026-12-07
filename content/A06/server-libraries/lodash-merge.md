@@ -45,6 +45,11 @@ guide-14-why: Fixed pins lodash 4.17.21. Sign in once more.
 guide-15-why: And the password.
 guide-16-why: The `constructor.prototype` import. 4.17.21 skips both `__proto__` and a `constructor` that is a function, so the merge only touches Anna's own settings.
 guide-17-why: The back office refuses Anna. The import still works: `{"newsletter":false}` turns her newsletter off.
+summary-vulnerability: The portal merges the pasted settings with lodash 4.17.4's `merge`, which copies a `__proto__` key onto `Object.prototype`.
+summary-exploit: Anna imports `{"__proto__":{"isAdmin":true}}` and the back office opens for her, and for every customer after her.
+summary-fix: Fixed pins lodash 4.17.21, past every `merge` advisory; the import code is unchanged.
+guide-1-highlight: CVE-2018-3721
+guide-5-highlight: Back office · Customers
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html
 source: portal/src/variants/lodash-pollution
 ---

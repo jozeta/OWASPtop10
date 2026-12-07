@@ -35,6 +35,10 @@ guide-15-why: Both of them.
 guide-16-why: The checkout loads nothing from the CDN now: the shop serves its own pinned copies of Fjordpay 2.4.1, each with its hash.
 guide-17-why: Erik pays and the order is confirmed: Fjordpay's real card form is running.
 guide-18-why: The Callbacks page has nothing from this mode. The swapped files never ran, and the strict CSP would have stopped a beacon anyway.
+summary-vulnerability: The checkout loads Fjordpay's `checkout.js` from a CDN with no `integrity` attribute, so whatever the CDN serves runs on the page.
+summary-exploit: With Fjordpay's deploy key the attacker adds a card skimmer to the script, and Erik's card number reaches the Callbacks page.
+summary-fix: Fixed serves pinned copies from the shop with `integrity` hashes and a strict CSP.
+guide-6-highlight: card/4111111111111111
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Third_Party_Javascript_Management_Cheat_Sheet.html
 source: shop/src/variants/script-without-sri
 ---

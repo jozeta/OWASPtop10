@@ -28,6 +28,10 @@ guide-14-why: Fixed upgraded the image service to ImageMagick 7.1.2-25 and has n
 guide-15-why: The zTXt image that got past the scrubber.
 guide-16-why: The upload works as before: the profile picture is updated.
 guide-17-why: No profile in the thumbnail. 7.1.2-25 treats a `profile` chunk as plain text and reads no file, whatever chunk carries it.
+summary-vulnerability: The image service runs ImageMagick 7.1.0-49, which reads the file a PNG `profile` text chunk names and embeds it in the thumbnail.
+summary-exploit: Anna uploads a PNG whose `profile` chunk says `/etc/passwd`, and the thumbnail she downloads holds the file.
+summary-fix: Fixed runs ImageMagick 7.1.2-25, outside the advisory; a scrubber in front of the old version was not enough.
+guide-5-highlight: root:x:0:0:root:/root:/bin/bash
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html
 source: converter/src/variants/imagemagick-file-read
 ---

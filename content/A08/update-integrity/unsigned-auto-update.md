@@ -41,6 +41,9 @@ guide-14-why: Sign in in the fixed mode.
 guide-15-why: The same password.
 guide-16-why: Both files swapped this time: her package, and a manifest that names it and its hash.
 guide-17-why: The fixed agent downloads over HTTPS, so the Wi-Fi sees a tunnel and has nothing to swap, and it checks the manifest's Ed25519 signature with Nordvik's key. The genuine 4.2.1 is installed.
+summary-vulnerability: The desktop agent downloads its update over HTTP and installs it with no check that Nordvik produced it.
+summary-exploit: The Wi-Fi swaps in the attacker's package, which runs on Erik's laptop as Erik and lists his documents.
+summary-fix: Fixed uses HTTPS and installs only a package whose signed manifest verifies against the agent's pinned key.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html
 source: agent/src/variants/unsigned-update
 ---

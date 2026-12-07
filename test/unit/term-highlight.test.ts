@@ -41,6 +41,30 @@ test("the last occurrence is marked: the output's, not the typed command's", () 
   ]);
 });
 
+test("with the step's command: text only in an earlier output and in the command line itself is not found", () => {
+  const screen = "kali$ ffuf -u x/FUZZ\nreports\nkali$ ffuf -u y/reports/FUZZ\n2021-09\nkali$ ";
+  const runs = [{ text: screen, classes: [] }];
+  assert.deepEqual(markRuns(runs, "reports", "ffuf -u y/reports/FUZZ"), { runs, found: false });
+  // The same screen, the text in this command's own output: found there.
+  const r = markRuns(runs, "2021-09", "ffuf -u y/reports/FUZZ");
+  assert.equal(r.found, true);
+  assert.equal(r.runs.find((p) => p.mark)?.text, "2021-09");
+});
+
+test("with the step's command: the last occurrence of the command counts, also when the screen wrapped it", () => {
+  // tmux's capture-pane breaks a long command at the pane's width.
+  const runs = [{ text: "kali$ curl -s http://a/\nb | grep ok\nok first\nkali$ curl -s http://a/\nb | grep ok\nok second\n", classes: [] }];
+  const r = markRuns(runs, "ok s", "curl -s http://a/b | grep ok");
+  assert.equal(r.found, true);
+  assert.equal(r.runs.find((p) => p.mark)?.text, "ok s");
+  assert.equal(markRuns(runs, "ok first", "curl -s http://a/b | grep ok").found, false);
+});
+
+test("with the step's command scrolled off the screen: every visible line is this step's output", () => {
+  const runs = [{ text: "line 40\nreports\nkali$ ", classes: [] }];
+  assert.equal(markRuns(runs, "reports", "ffuf -u x/FUZZ").found, true);
+});
+
 test("a match that would cross a line break is not found, and the runs are unchanged", () => {
   const runs = [{ text: "repo\nrts", classes: [] }];
   assert.deepEqual(markRuns(runs, "reports"), { runs, found: false });

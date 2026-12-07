@@ -357,6 +357,8 @@ test's assertions on the Vulnerable landing are the real text to highlight.
   without the user scrolling sideways, and on the terminal ≤ 60 characters, one line, preferably text the command
   line itself doesn't contain. Prefer the most specific text (`8.4.`… a version, "Welcome back, admin", a sum) over a
   word that may appear elsewhere first.
+- A terminal highlight must be text this step's command prints: the stage searches only the screen after the step's
+  own command line, so text in the command itself or in an earlier command's output is "missing".
 
 Each content task, step by step:
 

@@ -615,7 +615,8 @@ async function markResult(i: number, reduced: boolean): Promise<boolean> {
     const text = typeof body === "object" && body !== null ? (body as { text?: unknown }).text : undefined;
     // A stop, Back or Reset meanwhile: nothing is shown or recorded for this run.
     if (signal?.aborted || gen !== flashGen) return false;
-    const found = typeof text === "string" && flashTerminal(text, s.highlight);
+    // Only this step's output counts: the text after its own command line on the screen.
+    const found = typeof text === "string" && flashTerminal(text, s.highlight, s.text.trim());
     if (found) flashing = i;
     s.li.dataset["highlightState"] = found ? "found" : "missing";
     return found;
@@ -655,7 +656,8 @@ async function runStep(i: number, replay: boolean, token: number): Promise<boole
   // The view as this step ended, for Back later. In the background: the next step need not wait, and a
   // Back that comes before it is kept shows the live view, then the still once it is (refreshStill).
   const view = viewFor(steps[i]!.where);
-  void captureStill(i, view, view === "attacker" ? steps[i]!.highlight : undefined).then((kept) => {
+  const term = view === "attacker" && steps[i]!.highlight !== undefined;
+  void captureStill(i, view, term ? steps[i]!.highlight : undefined, term ? steps[i]!.text.trim() : undefined).then((kept) => {
     if (kept && token === session) refreshStill(i);
   });
   state = finished(state, i, ok);

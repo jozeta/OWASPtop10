@@ -8,13 +8,36 @@ import type { AnsiRun } from "./ansi.ts";
 
 export type MarkedRun = AnsiRun & { mark?: true };
 
-/** The runs with the last single-line occurrence of `text` split out and marked; the input is never changed. */
-export function markRuns(runs: AnsiRun[], text: string): { runs: MarkedRun[]; found: boolean } {
+/**
+ * Where the output of `command` starts on the screen `all`: just past the last occurrence of the command line,
+ * matched with the screen's line breaks left out (capture-pane breaks a long line at the pane's width). 0 when
+ * the command is not on the screen: it scrolled off the top, so every visible line came after it.
+ */
+export function outputStart(all: string, command: string): number {
+  if (command === "") return 0;
+  let flat = "";
+  const at: number[] = [];
+  for (let i = 0; i < all.length; i += 1) {
+    if (all[i] === "\n") continue;
+    flat += all[i];
+    at.push(i);
+  }
+  const k = flat.lastIndexOf(command);
+  return k < 0 ? 0 : at[k + command.length - 1]! + 1;
+}
+
+/**
+ * The runs with the last single-line occurrence of `text` split out and marked; the input is never changed.
+ * With the step's `command`, only the output after its last command line counts: neither the typed command
+ * nor an earlier command's output can be marked.
+ */
+export function markRuns(runs: AnsiRun[], text: string, command?: string): { runs: MarkedRun[]; found: boolean } {
   const copy = (): MarkedRun[] => runs.map((r) => ({ text: r.text, classes: [...r.classes] }));
   if (text === "" || text.includes("\n")) return { runs: copy(), found: false };
   const all = runs.map((r) => r.text).join("");
+  const from = command === undefined ? 0 : outputStart(all, command);
   const start = all.lastIndexOf(text);
-  if (start < 0) return { runs: copy(), found: false };
+  if (start < from) return { runs: copy(), found: false };
   const end = start + text.length;
   const out: MarkedRun[] = [];
   let at = 0;

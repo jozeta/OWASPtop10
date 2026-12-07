@@ -2719,10 +2719,16 @@ test("Back during the overlay: the previous step without it, nothing re-shows la
   await resetTarget("path-traversal");
   await clearLine();
   // path-traversal's step 3 (the curl that prints /etc/passwd) gets a highlight for this test only.
-  await page.route(/\/v\/path-traversal\?step=2$/, async (route) => {
-    const res = await route.fetch();
-    const body = (await res.text()).replace('data-n="3" data-where="attacker-terminal"', 'data-n="3" data-where="attacker-terminal" data-highlight="root:x:0:0:root"');
-    await route.fulfill({ response: res, body });
+  // Not by page.route: a presenter document served through route.fulfill gets its Victim frame as an opaque
+  // origin ("null"), so no snapshot is ever answered and no Victim still is kept. The attribute is set as the
+  // parser adds the step's item instead, before the stage's module reads the steps.
+  await page.addInitScript(() => {
+    new MutationObserver((_, obs) => {
+      const li = document.querySelector('li[data-guide-step][data-n="3"][data-where="attacker-terminal"]');
+      if (!li) return;
+      li.setAttribute("data-highlight", "root:x:0:0:root");
+      obs.disconnect();
+    }).observe(document, { childList: true, subtree: true });
   });
   await projector(page);
   await openGuide(page);
@@ -2740,11 +2746,11 @@ test("Back during the overlay: the previous step without it, nothing re-shows la
   await page.locator("button[data-guide-back]").click();
   await expect(count(page)).toHaveText(/^Step 2 \//);
   await expect(termFlash(page)).toBeHidden();
-  await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "victim");
-  // The overlay's timer never shows anything again, here or later.
+  await expect(stillFrame(page)).toBeVisible();
+  // The overlay's timer never shows anything again, here or over the still.
   await page.waitForTimeout(7000);
   await expect(termFlash(page)).toBeHidden();
-  await expect(count(page)).toHaveText(/^Step 2 \//);
+  await expect(stillFrame(page)).toBeVisible();
   // Next onto the newest step: the live terminal, no overlay and no still.
   await next(page).click();
   await expect(count(page)).toHaveText(/^Step 3 \//);

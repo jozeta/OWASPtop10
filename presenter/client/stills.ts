@@ -18,7 +18,7 @@ import type { StageView } from "./guide-plan.ts";
 import { frameOrigin } from "./victim-address.ts";
 import { PAGE_ID } from "./page-id.ts";
 
-type Still = { kind: "victim"; id: string; address: string } | { kind: "terminal"; text: string; highlight?: string | undefined };
+type Still = { kind: "victim"; id: string; address: string } | { kind: "terminal"; text: string; highlight?: string | undefined; command?: string | undefined };
 
 const SNAPSHOT_WAIT_MS = 3000;
 /** frame.js and the server cap a page at 512 KiB of UTF-8, so no more characters than that are passed on. */
@@ -143,13 +143,13 @@ async function json(r: Response | null): Promise<Record<string, unknown> | null>
  * Keeps a still of `view` as step `index` ended (a newer one for the step replaces it). Resolves with
  * whether one was kept; never throws. Not kept when the stills were cleared meanwhile.
  */
-export async function captureStill(index: number, view: StageView, highlight?: string): Promise<boolean> {
+export async function captureStill(index: number, view: StageView, highlight?: string, command?: string): Promise<boolean> {
   const gen = generation;
   if (view === "attacker") {
     const body = await json(await fetch("/api/terminal/screen", { cache: "no-store" }).catch(() => null));
     const text = body?.["text"];
     if (typeof text !== "string" || gen !== generation) return false;
-    stills.set(index, { kind: "terminal", text, highlight });
+    stills.set(index, { kind: "terminal", text, highlight, command });
     return true;
   }
   const variant = document.querySelector<HTMLElement>("iframe[data-victim]")?.dataset["variant"];
@@ -196,7 +196,7 @@ export function showStill(index: number): boolean {
     hideStill();
     // The step's highlight stays marked in its still (S-O1); a text no longer on the screen is simply unmarked.
     const runs = parseAnsi(still.text);
-    parts.terminalText.replaceChildren(...renderRuns(still.highlight === undefined ? runs : markRuns(runs, still.highlight).runs));
+    parts.terminalText.replaceChildren(...renderRuns(still.highlight === undefined ? runs : markRuns(runs, still.highlight, still.command).runs));
     parts.terminal.hidden = false;
     parts.terminalTag.hidden = false;
     revealMark(parts.terminal);
@@ -241,13 +241,16 @@ function revealMark(box: HTMLElement): void {
 /**
  * Shows the screen `text` (the pane's read-only capture) over the live terminal with `highlight` marked, for
  * TERM_HIGHLIGHT_MS, then fades it out (at once under reduced motion). Returns whether the highlight was
- * found; not found shows nothing. A later flash or hideFlash ends this one, so its timer never hides or
- * re-shows anything else.
+ * found in the output of `command` (the step's command line; markRuns); not found shows nothing. A later flash
+ * or hideFlash ends this one, so its timer never hides or re-shows anything else.
+ * The copy is drawn in the still's font (.still-terminal pre, 15 px), not the live terminal's: its line breaks
+ * are the screen's own (the pane's width), so at another font size its lines are wider or narrower than the
+ * xterm under it, as in a still.
  */
-export function flashTerminal(text: string, highlight: string): boolean {
+export function flashTerminal(text: string, highlight: string, command?: string): boolean {
   hideFlash();
   if (!parts) return false;
-  const marked = markRuns(parseAnsi(text), highlight);
+  const marked = markRuns(parseAnsi(text), highlight, command);
   if (!marked.found) return false;
   const { flash, flashText } = parts;
   flashText.replaceChildren(...renderRuns(marked.runs));

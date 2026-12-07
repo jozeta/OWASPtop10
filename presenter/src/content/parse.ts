@@ -146,17 +146,23 @@ export interface Summary {
 export const SUMMARY_MAX = 200;
 const SUMMARY_PARTS = ["vulnerability", "exploit", "fix"] as const;
 
-/** `guide-<n>: caption`, `guide-<n>-field: name`, `guide-<n>-submit: default | name`, `guide-<n>-why: text`. */
+/** `guide-<n>: caption`, `guide-<n>-field: name`, `guide-<n>-submit: default | name`, `guide-<n>-why: text`, `guide-<n>-highlight: text`. */
 export interface GuideMeta {
   caption?: string;
   field?: string;
   submit?: string;
   /** One or two sentences under the step's status line: why the step, and what its command or payload does. */
   why?: string;
+  /** The text in the step's result the room should notice: plain, matched literally (content/guide.ts checks where it may stand). */
+  highlight?: string;
 }
 
 /** The longest guide-<n>-why, and the bound the fallback from the prose is cut to. */
 export const WHY_MAX = 300;
+/** The longest guide-<n>-highlight (frame.js refuses a longer one). */
+export const HIGHLIGHT_MAX = 120;
+// eslint-disable-next-line no-control-regex -- a highlight is one line of plain text: frame.js refuses these
+const CONTROL = /[\u0000-\u001f\u007f]/;
 
 export interface Variant {
   meta: VariantMeta;
@@ -167,7 +173,7 @@ export interface Variant {
   recapCwe?: RecapCwe;
 }
 
-const GUIDE_KEY = /^guide-(\d+)(?:-(field|submit|why))?$/;
+const GUIDE_KEY = /^guide-(\d+)(?:-(field|submit|why|highlight))?$/;
 
 /** Collects the guide keys; a malformed key, step 0, an empty value or a bad field name is a ContentError. */
 function guideMeta(data: Record<string, string>, file: string): Record<number, GuideMeta> | undefined {
@@ -175,7 +181,7 @@ function guideMeta(data: Record<string, string>, file: string): Record<number, G
   for (const [key, value] of Object.entries(data)) {
     if (!key.startsWith("guide")) continue;
     const m = GUIDE_KEY.exec(key);
-    if (!m) throw new ContentError(file, `unknown front matter key "${key}" (guide keys are guide-<n>, guide-<n>-field, guide-<n>-submit and guide-<n>-why)`);
+    if (!m) throw new ContentError(file, `unknown front matter key "${key}" (guide keys are guide-<n>, guide-<n>-field, guide-<n>-submit, guide-<n>-why and guide-<n>-highlight)`);
     const n = Number(m[1]);
     if (!Number.isSafeInteger(n) || n < 1 || m[1]!.startsWith("0")) throw new ContentError(file, `${key}: guide steps count from 1`);
     if (value === "") throw new ContentError(file, `${key} is empty`);
@@ -189,6 +195,10 @@ function guideMeta(data: Record<string, string>, file: string): Record<number, G
     } else if (m[2] === "why") {
       if (value.length > WHY_MAX) throw new ContentError(file, `${key} is longer than ${WHY_MAX} characters`);
       entry.why = value;
+    } else if (m[2] === "highlight") {
+      if (value.length > HIGHLIGHT_MAX) throw new ContentError(file, `${key} is longer than ${HIGHLIGHT_MAX} characters`);
+      if (CONTROL.test(value)) throw new ContentError(file, `${key} has a control character`);
+      entry.highlight = value;
     } else {
       entry.caption = value;
     }

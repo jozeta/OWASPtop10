@@ -23,7 +23,8 @@ export type FillReply =
 
 const clamp = (n: number) => Math.min(10000, Math.max(0, n));
 
-function rectOf(v: unknown): FillRect | null {
+/** A finite rect from a frame's answer, clamped to 0..10000; null when it isn't one. */
+export function rectOf(v: unknown): FillRect | null {
   if (typeof v !== "object" || v === null) return null;
   const o = v as Record<string, unknown>;
   const nums = [o["x"], o["y"], o["width"], o["height"]];

@@ -18,6 +18,15 @@
 // ("as it was"): it answers `nordvik:snapshot` with the page serialised (see the snapshot section), or
 // `nordvik:snapshot-refused` with one fixed reason.
 // A fill keeps the typed text in view: after each key the caret and the scroll go to the end, never a focus.
+// `nordvik:highlight` (same sender rules) marks the text the room should notice after a step: `text` is a
+// string of 1 to 120 characters with no control character (else `nordvik:highlight-refused` bad-message),
+// matched literally within one visible text node (never in a script, style, field, option or title, nor under
+// an element with no client rects or with visibility: hidden). The first match is wrapped in one <mark> made
+// with createElement and textContent, so the message's text is only ever text; its look is set through the
+// CSSOM, its pulse is mark.animate (none under reduced motion). Only this frame's own window scrolls to it
+// (scrollTo, never scrollIntoView, which could scroll the presenter's page). It answers `nordvik:highlighted`
+// with the mark's rect, or `nordvik:highlight-refused` not-found and changes nothing. The mark stays through a
+// snapshot (the still keeps it) and goes at the next fill, the next highlight or a navigation.
 // This file is the same in the shop, the portal, the intranet, Fjordpost Mail and the attacker's pages.
 (() => {
   const origin = document.documentElement.dataset.presenterOrigin;
@@ -81,6 +90,7 @@
   const fill = (data) => {
     const id = data.id;
     if (typeof id !== "string" || !ID.test(id)) return;
+    unmark();
     const { field, value, submit } = data;
     if (typeof field !== "string" || !FIELD.test(field) || typeof value !== "string") return refuse(id, "bad-message");
     if (submit !== undefined && (typeof submit !== "string" || (submit !== "default" && !FIELD.test(submit)))) return refuse(id, "bad-message");
@@ -154,6 +164,87 @@
       else typing = setTimeout(tick, ms / steps);
     };
     tick();
+  };
+
+  // ---- the highlight: one <mark> around the text the room should notice ------------------------------
+  const MARK_MAX = 120;
+  // eslint-disable-next-line no-control-regex -- a highlight is one line of plain text
+  const MARK_CONTROL = /[\u0000-\u001f\u007f]/;
+  // Text in these is no page text (or is a field's own): never searched.
+  const MARK_SKIP = ["script", "style", "noscript", "template", "textarea", "select", "option", "title"];
+  const MARK_COLOUR = "#ffe58a";
+  let marked = null;
+
+  // Puts the marked text back as text, joined with its neighbours again.
+  const unmark = () => {
+    const mark = marked;
+    marked = null;
+    if (!mark || !mark.parentNode) return;
+    const parent = mark.parentNode;
+    parent.replaceChild(document.createTextNode(mark.textContent), mark);
+    parent.normalize();
+  };
+
+  // The first text node holding `text` that the page shows, depth first; null when none (or past the bounds).
+  const findText = (root, text) => {
+    let nodes = 0;
+    const walk = (node, depth) => {
+      if (depth > SNAP_DEPTH) return null;
+      const kids = node.childNodes;
+      for (let i = 0; i < kids.length; i += 1) {
+        nodes += 1;
+        if (nodes > SNAP_NODES) return null;
+        const kid = kids[i];
+        if (kid.nodeType === 3) {
+          const at = kid.data.indexOf(text);
+          if (at >= 0 && getComputedStyle(node).getPropertyValue("visibility") !== "hidden") return { node: kid, at };
+        } else if (kid.nodeType === 1 && !MARK_SKIP.includes(kid.localName) && kid.getClientRects().length > 0) {
+          const found = walk(kid, depth + 1);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    return walk(root, 0);
+  };
+
+  const highlight = (data) => {
+    const id = data.id;
+    if (typeof id !== "string" || !ID.test(id)) return;
+    const text = data.text;
+    if (typeof text !== "string" || text.length < 1 || text.length > MARK_MAX || MARK_CONTROL.test(text)) {
+      return answer({ type: "nordvik:highlight-refused", id, reason: "bad-message" });
+    }
+    unmark();
+    const found = document.body ? findText(document.body, text) : null;
+    if (!found) return answer({ type: "nordvik:highlight-refused", id, reason: "not-found" });
+    const { node, at } = found;
+    const parent = node.parentNode;
+    const mark = document.createElement("mark");
+    mark.className = "nordvik-highlight";
+    mark.textContent = text;
+    mark.style.setProperty("background-color", MARK_COLOUR);
+    mark.style.setProperty("color", "inherit");
+    mark.style.setProperty("border-radius", "3px");
+    mark.style.setProperty("box-shadow", `0 0 0 3px ${MARK_COLOUR}`);
+    const before = node.data.slice(0, at);
+    const after = node.data.slice(at + text.length);
+    if (before !== "") parent.insertBefore(document.createTextNode(before), node);
+    parent.insertBefore(mark, node);
+    if (after !== "") parent.insertBefore(document.createTextNode(after), node);
+    parent.removeChild(node);
+    marked = mark;
+    // Into view in this frame only, centred: the presenter's page never scrolls.
+    const r = mark.getBoundingClientRect();
+    if (r.y < 0 || r.y + r.height > window.innerHeight) {
+      window.scrollTo({ top: Math.max(0, window.scrollY + r.y - (window.innerHeight - r.height) / 2), behavior: "instant" });
+    }
+    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!reduced && typeof mark.animate === "function") {
+      const ring = (px) => ({ boxShadow: `0 0 0 ${px}px ${MARK_COLOUR}` });
+      mark.animate([ring(3), ring(9), ring(3), ring(9), ring(3)], { duration: 900, easing: "ease-in-out" });
+    }
+    answer({ type: "nordvik:highlighted", id, rect: rect(mark) });
   };
 
   // ---- the snapshot: this page as it is now, for the guided stage's still ----------------------------
@@ -429,6 +520,7 @@
     if (e.data.type === "nordvik:where") report();
     else if (e.data.type === "nordvik:snapshot") snapshot(e.data);
     else if (e.data.type === "nordvik:fill") fill(e.data);
+    else if (e.data.type === "nordvik:highlight") highlight(e.data);
     else if (e.data.type === "nordvik:fill-stop" && typing) {
       clearTimeout(typing);
       typing = null;

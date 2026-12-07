@@ -2603,3 +2603,66 @@ test("a long fill keeps its last character in view, and the presenter's focus st
   expect(inView, "the end of the text is in view").toBe(true);
   expect(await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200) ?? "")).toBe(focusBefore);
 });
+
+test("a highlight marks the version after the UNION, in the frame only, and the still keeps it", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await resetTarget("sqli-union-enumeration");
+  await projector(page);
+  await openGuide(page, "/v/sqli-union-enumeration?step=2");
+  const third = page.locator('li[data-guide-step][data-n="3"]');
+  await expect(third).toHaveAttribute("data-highlight", "8.4.");
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  for (let i = 0; i < 3; i++) {
+    await step(page);
+    await expect(stateOf(page), `step ${i + 1}`).toHaveText("Done");
+  }
+  await expect(third).toHaveAttribute("data-highlight-state", "found");
+  await expect(page.locator("[data-guide-live]")).toContainText("Look at: 8.4..");
+  const mark = page.frameLocator("iframe[data-victim]").locator("mark.nordvik-highlight");
+  await expect(mark).toHaveCount(1);
+  await expect(mark).toHaveText("8.4.");
+  const inView = await mark.evaluate((m) => {
+    const r = m.getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth;
+  });
+  expect(inView, "inside the frame's viewport").toBe(true);
+  expect(await page.evaluate(() => window.scrollY), "the presenter's page never scrolls").toBe(scrollBefore);
+  // Step 4 replaces the page; Back onto step 3 shows its still, with the mark.
+  await step(page);
+  await expect(stateOf(page)).toHaveText("Done");
+  await page.locator("button[data-guide-back]").click();
+  await expect(stillFrame(page)).toBeVisible();
+  const kept = page.frameLocator("iframe[data-still-frame]").locator("mark");
+  await expect(kept).toHaveCount(1);
+  await expect(kept).toHaveText("8.4.");
+});
+
+test("a highlight that isn't on the page changes nothing: not-found, and no mark", async ({ page }) => {
+  await page.goto("/v/sqli-union-enumeration?step=2");
+  await expect(page.frameLocator("iframe[data-victim]").locator('[name="q"]')).toHaveCount(1);
+  const before = await page.frameLocator("iframe[data-victim]").locator("body").innerHTML();
+  let answer = "no-answer";
+  for (let i = 0; i < 4 && answer === "no-answer"; i++) {
+    answer = await page.evaluate(
+      (n) =>
+        new Promise<string>((resolve) => {
+          const target = document.querySelector<HTMLIFrameElement>("iframe[data-victim]")!.contentWindow!;
+          const id = `missing-${n}`;
+          const on = (e: MessageEvent) => {
+            const d = e.data as { type?: string; id?: string; reason?: string } | null;
+            if (e.source !== target || d?.id !== id) return;
+            window.removeEventListener("message", on);
+            resolve(d.type === "nordvik:highlight-refused" ? (d.reason ?? "refused") : (d.type ?? "other"));
+          };
+          window.addEventListener("message", on);
+          window.setTimeout(() => resolve("no-answer"), 4000);
+          target.postMessage({ type: "nordvik:highlight", id, text: "No such text on this page 9.9.9" }, "*");
+        }),
+      Math.floor(Math.random() * 1e9),
+    );
+  }
+  expect(answer).toBe("not-found");
+  await expect(page.frameLocator("iframe[data-victim]").locator("mark")).toHaveCount(0);
+  expect(await page.frameLocator("iframe[data-victim]").locator("body").innerHTML()).toBe(before);
+});

@@ -16,6 +16,7 @@ guide-2-field: q
 guide-2-submit: default
 guide-3-field: q
 guide-3-submit: default
+guide-3-highlight: 8.4.
 guide-4-field: q
 guide-4-submit: default
 guide-5-field: q

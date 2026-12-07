@@ -62,6 +62,11 @@ export function clearOf(at: Point, avoid: Rect, pane: Rect, g: PointerGeometry =
 /** Where the pointer's tip is now; null while it has not been shown since the stage opened. */
 let at: Point | null = null;
 
+/** Where the pointer's tip is now (null while it isn't shown): a highlight moves it clear of the mark. */
+export function pointerAt(): Point | null {
+  return at;
+}
+
 function pointer(): HTMLElement | null {
   return document.querySelector<HTMLElement>("[data-guide-pointer]");
 }

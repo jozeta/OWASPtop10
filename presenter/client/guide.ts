@@ -36,7 +36,7 @@ import { sendFigure, stopTerminalTyping } from "./copy.ts";
 import { PACE, leadInMs, pauses, travelMs, typingDelays } from "./guide-pace.ts";
 import { perspectiveLabel, stagePlan, viewFor } from "./guide-plan.ts";
 import type { GuideWhere, StageView } from "./guide-plan.ts";
-import { distanceTo, hidePointer, pointerGeometry, pointTo, restAt, restBeside, restInCorner } from "./guide-pointer.ts";
+import { clearOf, distanceTo, hidePointer, pointerAt, pointerGeometry, pointTo, restAt, restBeside, restInCorner } from "./guide-pointer.ts";
 import type { Rect } from "./guide-pointer.ts";
 import { back, busy, cleared, finished, initialState, next, onClosing, onSummary, replayNext, showsStill, startReplay } from "./guide-state.ts";
 import type { GuideState } from "./guide-state.ts";
@@ -48,6 +48,7 @@ import { captureStill, clearStills, hasStill, hideStill, initStills, showStill }
 import { setMode } from "./switch.ts";
 import { frameOrigin } from "./victim-address.ts";
 import { fillReasonText, fillVictim, stopFill } from "./victim-fill.ts";
+import { highlightVictim } from "./victim-highlight.ts";
 import { figureLinkUrl, openLinkFigure } from "./victim-link.ts";
 import { actionLabel, runFigure } from "./victim-run.ts";
 import { clearTerminal } from "./terminal-clear.ts";
@@ -65,6 +66,8 @@ interface StepData {
   caption: string;
   field?: string | undefined;
   submit?: string | undefined;
+  /** The text the room should notice once the step is done (guide-<n>-highlight). */
+  highlight?: string | undefined;
   text: string;
 }
 
@@ -581,6 +584,30 @@ function clearStaleTerminal(i: number): void {
   terminalCleared = clearTerminal({ signal: clearAbort.signal });
 }
 
+/**
+ * After a Victim-view step that worked: asks the page to mark the step's highlight (frame.js), and records
+ * on the step's item whether it showed (`data-highlight-state`, found or missing; the walk and the tests read
+ * it). Not found changes nothing visible. A found mark under the pointer moves the pointer clear of it.
+ * True when the mark shows. Terminal highlights are not marked here.
+ */
+async function markResult(i: number, reduced: boolean): Promise<boolean> {
+  const s = steps[i];
+  if (!s || s.highlight === undefined || viewFor(s.where) !== "victim") return false;
+  const r = await highlightVictim(s.highlight, stepAbort ? { signal: stepAbort.signal } : {});
+  s.li.dataset["highlightState"] = r.found ? "found" : "missing";
+  if (!r.found) return false;
+  const at = pointerAt();
+  const pane = victimPaneRect();
+  const clear = at && pane ? clearOf(at, r.rect, pane, pointerGeometry()) : null;
+  if (clear) await restAt(clear, { reducedMotion: reduced, travelMs: asideMs(reduced) });
+  return true;
+}
+
+/** Forgets every step's highlight state (a new presentation, a Reset): a step marks again when it runs again. */
+function clearHighlightStates(): void {
+  for (const s of steps) delete s.li.dataset["highlightState"];
+}
+
 /** Runs step i; false when the session ended meanwhile (nothing is recorded then). */
 async function runStep(i: number, replay: boolean, token: number): Promise<boolean> {
   const reduced = reducedMotion() || replay;
@@ -591,6 +618,9 @@ async function runStep(i: number, replay: boolean, token: number): Promise<boole
   speak();
   const ok = await perform(i, replay, token);
   if (ok === null || token !== session) return false;
+  // The result the room should notice, marked in the page before the pause and the still (which keeps it).
+  const marked = ok ? await markResult(i, reduced) : false;
+  if (token !== session) return false;
   // A short pause before the step reports its end (and the next slide may turn), so the result is seen.
   await wait(pauses(reduced).afterActionMs);
   if (token !== session) return false;
@@ -603,7 +633,7 @@ async function runStep(i: number, replay: boolean, token: number): Promise<boole
   state = finished(state, i, ok);
   show();
   // The outcome, for screen readers too: the card's status line is inside the stage's own region.
-  if (parts) parts.live.textContent = `Step ${i + 1}: ${statusText(i)}`;
+  if (parts) parts.live.textContent = `Step ${i + 1}: ${statusText(i)}${marked ? ` Look at: ${steps[i]!.highlight ?? ""}.` : ""}`;
   // Back to Next only when the presenter hasn't moved on meanwhile (focus on Next, or nowhere).
   const active = document.activeElement;
   if (parts && (active === null || active === document.body || active === parts.next)) parts.next.focus({ preventScroll: true });
@@ -697,6 +727,7 @@ function onReset(e: Event): void {
     // which only its own end may change (cleared keeps it). A replay never starts under a running step.
     // The stills show what is gone now: the server forgot them, and so does the stage.
     clearStills();
+    clearHighlightStates();
     state = cleared(state);
     // Steps run again from here (a replay, or Next): the next terminal step starts on a clean terminal, so
     // the output of the run before the Reset doesn't show twice. Not under a running step: its output is new.
@@ -753,6 +784,7 @@ function open(): void {
   failures.clear();
   notes.clear();
   clearStills();
+  clearHighlightStates();
   // A fresh presentation starts with a clean terminal: the shared pane may hold another lesson's output.
   // Cleared by the first terminal step only, so a stage without one never wipes the shared pane.
   terminalStale = true;
@@ -822,6 +854,7 @@ function readSteps(root: HTMLElement): StepData[] {
       caption: li.dataset["caption"] ?? "",
       field: li.dataset["field"],
       submit: li.dataset["submit"],
+      highlight: li.dataset["highlight"],
       text: "",
     });
   }

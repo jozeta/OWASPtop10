@@ -459,3 +459,47 @@ test("the fix slide: a bounded title, lead and points; a Fix step with no text g
   // A lead that is only a lead-in to code ends as a sentence.
   assert.deepEqual(fixSlide(withFix("Use parameters:\n\n```ts\nx\n```")), { title: "Use parameters.", lead: "", points: [] });
 });
+
+// ---- guide-<n>-highlight: the text the room should notice after a step --------------------------
+
+/** A Vulnerable part with a victim, a terminal, a bot and a link step, then a Naive step. */
+const MARKS = [
+  "**1. Vulnerable.** Search for the version.",
+  fence("victim", "x' UNION SELECT @@version -- -"),
+  "Then from the attacker box:",
+  fence("attacker-terminal", "curl -s http://10.68.0.11:8081/x"),
+  "Have Erik follow the link.",
+  fence("victim-bot", "erik-follows-portal-link login?next=/x"),
+  "Open the loot:",
+  fence("victim-link", "loot"),
+  "**2. Naive fix.** The filter.",
+  fence("victim-link", "search?q=x"),
+].join("\n\n");
+
+test("guide-<n>-highlight: parsed onto its step, as written; a step without one has none", () => {
+  const v = parseVariant(lesson(MARKS, `${F1}guide-1-highlight: 8.4.\nguide-2-highlight: root:x:0:0\nguide-4-highlight: <img src=x onerror=alert(1)>\n`), "x.md");
+  assert.equal(v.guide[0]!.highlight, "8.4.");
+  assert.equal(v.guide[1]!.highlight, "root:x:0:0");
+  assert.equal(v.guide[3]!.highlight, "<img src=x onerror=alert(1)>");
+  assert.equal(v.guide[2]!.highlight, undefined);
+  assert.ok(!("highlight" in v.guide[4]!));
+});
+
+test("guide-<n>-highlight: outside the stage's attack, on a victim-bot step, too long or empty is a ContentError", () => {
+  refused(() => parseVariant(lesson(MARKS, `${F1}guide-5-highlight: q=x\n`), "x.md"), /guide-5-highlight: step 5 is not part of the stage's attack/);
+  refused(() => parseVariant(lesson(MARKS, `${F1}guide-3-highlight: Done\n`), "x.md"), /guide-3-highlight: step 3 is a victim-bot step/);
+  refused(() => parseVariant(lesson(MARKS, `${F1}guide-1-highlight: ${"x".repeat(121)}\n`), "x.md"), /guide-1-highlight is longer than 120 characters/);
+  assert.equal(parseVariant(lesson(MARKS, `${F1}guide-1-highlight: ${"x".repeat(120)}\n`), "x.md").guide[0]!.highlight!.length, 120);
+  refused(() => parseVariant(lesson(MARKS, `${F1}guide-2-highlight: ${"x".repeat(61)}\n`), "x.md"), /guide-2-highlight on a terminal step is longer than 60 characters/);
+  assert.equal(parseVariant(lesson(MARKS, `${F1}guide-2-highlight: ${"x".repeat(60)}\n`), "x.md").guide[1]!.highlight!.length, 60);
+  refused(() => parseVariant(lesson(MARKS, `${F1}guide-1-highlight:\n`), "x.md"), /guide-1-highlight is empty/);
+  refused(() => parseVariant(lesson(MARKS, `${F1}guide-9-highlight: x\n`), "x.md"), /guide-9 names a step the Demo doesn't have/);
+  refused(() => parseVariant(lesson(MARKS, `${F1}guide-1-highlights: x\n`), "x.md"), /unknown front matter key "guide-1-highlights"/);
+  refused(() => parseVariant(lesson(MARKS, `${F1}guide-1-highlight: a\u0007b\n`), "x.md"), /guide-1-highlight has a control character/);
+});
+
+test("sqli-union-enumeration marks the database version its UNION shows (step 3)", async () => {
+  const v = (await loadCatalog(CONTENT_DIR, VARS)).flatMap((c) => c.variants).find((x) => x.meta.id === "sqli-union-enumeration")!;
+  assert.equal(v.guide[2]!.highlight, "8.4.");
+  assert.equal(v.guide[2]!.mode, "vulnerable");
+});

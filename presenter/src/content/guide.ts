@@ -40,7 +40,16 @@ export interface GuideStep {
   field?: string;
   /** victim only: "default" or a submit button's name. */
   submit?: string;
+  /**
+   * The text in this step's result the room should notice (`guide-<n>-highlight`): the stage marks it in the
+   * Victim page (frame.js's nordvik:highlight) or the terminal. Only on a step of the stage's attack, never a
+   * victim-bot step, and at most TERMINAL_HIGHLIGHT_MAX characters on a terminal step (one screen line).
+   */
+  highlight?: string;
 }
+
+/** A terminal highlight is one line of the screen: the narrowest stage terminal is wider than this. */
+export const TERMINAL_HIGHLIGHT_MAX = 60;
 
 /** A form control's name a victim step may type into (frame.js checks the same pattern). */
 export const FIELD_NAME = /^[A-Za-z][\w-]{0,40}$/;
@@ -374,12 +383,22 @@ export function guideSteps(variant: Variant, file: string): GuideStep[] {
     if (found[copy - 1]!.where !== "victim") throw new ContentError(file, `copy: step ${copy} is a ${found[copy - 1]!.where}, not a victim step`);
   }
   let bots = 0;
+  // The stage's attack is the Demo's leading Vulnerable run (attackSteps): a highlight past it is never shown.
+  const firstOther = found.findIndex((f) => f.mode !== "vulnerable");
+  const attackLength = firstOther < 0 ? found.length : firstOther;
   const ownWhys = Object.values(keys).some((k) => k.why !== undefined);
   return found.map((f, i): GuideStep => {
     const n = i + 1;
     const meta = keys[n] ?? {};
     if ((meta.field !== undefined || meta.submit !== undefined) && f.where !== "victim") {
       throw new ContentError(file, `guide-${n}-${meta.field !== undefined ? "field" : "submit"}: step ${n} is a ${f.where}, not a victim step`);
+    }
+    if (meta.highlight !== undefined) {
+      if (i >= attackLength) throw new ContentError(file, `guide-${n}-highlight: step ${n} is not part of the stage's attack`);
+      if (f.where === "victim-bot") throw new ContentError(file, `guide-${n}-highlight: step ${n} is a victim-bot step`);
+      if (f.where === "attacker-terminal" && meta.highlight.length > TERMINAL_HIGHLIGHT_MAX) {
+        throw new ContentError(file, `guide-${n}-highlight on a terminal step is longer than ${TERMINAL_HIGHLIGHT_MAX} characters`);
+      }
     }
     if (meta.submit !== undefined && meta.field === undefined) throw new ContentError(file, `guide-${n}-submit needs guide-${n}-field`);
     if (f.where === "victim" && demo.commands[i]!.text.length > FILL_MAX) throw new ContentError(file, `step ${n}: a victim fence is longer than ${FILL_MAX} characters`);
@@ -405,6 +424,7 @@ export function guideSteps(variant: Variant, file: string): GuideStep[] {
       why,
       ...(meta.field !== undefined ? { field: meta.field } : {}),
       ...(meta.submit !== undefined ? { submit: meta.submit } : {}),
+      ...(meta.highlight !== undefined ? { highlight: meta.highlight } : {}),
     };
   });
 }

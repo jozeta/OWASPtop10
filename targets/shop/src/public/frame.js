@@ -17,10 +17,22 @@
 // `nordvik:snapshot` (same sender rules) asks for the page as it is now, for the guided stage's Back
 // ("as it was"): it answers `nordvik:snapshot` with the page serialised (see the snapshot section), or
 // `nordvik:snapshot-refused` with one fixed reason.
+// A fill keeps the typed text in view: after each key the caret and the scroll go to the end, never a focus.
 // This file is the same in the shop, the portal, the intranet, Fjordpost Mail and the attacker's pages.
 (() => {
   const origin = document.documentElement.dataset.presenterOrigin;
   if (!origin || window.parent === window) return;
+  // Keeps the caret and the scroll at the end of what was typed, without focusing the field (a focus in
+  // this frame would take keyboard focus from the stage's Next). email and number inputs refuse a selection.
+  const toEnd = (el) => {
+    try {
+      el.setSelectionRange(el.value.length, el.value.length);
+    } catch {
+      // no selection on this input type; the scroll below still applies
+    }
+    if (el.tagName === "TEXTAREA") el.scrollTop = el.scrollHeight;
+    else el.scrollLeft = el.scrollWidth;
+  };
   const report = () => window.parent.postMessage({ type: "nordvik:location", href: location.href }, origin);
 
   const FIELD = /^[A-Za-z][\w-]{0,40}$/;
@@ -122,6 +134,7 @@
         at += 1;
         while (at < chars.length && delays[at] === 0) at += 1;
         el.value = chars.slice(0, at).join("");
+        toEnd(el);
         fire(el, "input");
         if (at >= chars.length) done();
         else typing = setTimeout(key, delays[at]);
@@ -135,6 +148,7 @@
     const tick = () => {
       step += 1;
       el.value = value.slice(0, Math.round((value.length * step) / steps));
+      toEnd(el);
       fire(el, "input");
       if (step >= steps) done();
       else typing = setTimeout(tick, ms / steps);

@@ -2333,3 +2333,40 @@ test.describe("stage cursor", () => {
     expect(await cursorOf(page, ".stage-fix-scroll")).toBe("none");
   });
 });
+
+test("a long fill keeps its last character in view, and the presenter's focus stays where it was", async ({ page }) => {
+  await resetTarget("sqli-auth-bypass");
+  await projector(page);
+  await openGuide(page, "/v/sqli-auth-bypass?step=2");
+  const field = page.frameLocator("iframe[data-victim]").locator('[name="customer"]');
+  await expect(field).toHaveCount(1);
+  const focusBefore = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200) ?? "");
+  const value = `${"a".repeat(120)}Z`;
+  let answer = "no-answer";
+  for (let i = 0; i < 4 && answer === "no-answer"; i++) {
+    answer = await page.evaluate(
+      ({ value, n }) =>
+        new Promise<string>((resolve) => {
+          const target = document.querySelector<HTMLIFrameElement>("iframe[data-victim]")!.contentWindow!;
+          const id = `scroll-${n}`;
+          const on = (e: MessageEvent) => {
+            const d = e.data as { type?: string; id?: string; reason?: string } | null;
+            if (e.source !== target || d?.id !== id) return;
+            if (d.type === "nordvik:filled" || d.type === "nordvik:fill-refused") {
+              window.removeEventListener("message", on);
+              resolve(d.type === "nordvik:filled" ? "filled" : (d.reason ?? "refused"));
+            }
+          };
+          window.addEventListener("message", on);
+          window.setTimeout(() => resolve("no-answer"), 4000);
+          target.postMessage({ type: "nordvik:fill", id, field: "customer", value, delays: Array.from(value, () => 0) }, "*");
+        }),
+      { value, n: Math.floor(Math.random() * 1e9) },
+    );
+  }
+  expect(answer).toBe("filled");
+  await expect(field).toHaveValue(value);
+  const inView = await field.evaluate((el) => (el as HTMLInputElement).scrollLeft + (el as HTMLInputElement).clientWidth >= (el as HTMLInputElement).scrollWidth - 1);
+  expect(inView, "the end of the text is in view").toBe(true);
+  expect(await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200) ?? "")).toBe(focusBefore);
+});

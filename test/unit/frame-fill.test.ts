@@ -34,6 +34,19 @@ function makeField(name: string, o: FakeOpts = {}) {
     readOnly: o.readOnly ?? false,
     value: "",
     form: null as unknown,
+    scrollWidth: 900,
+    scrollHeight: 400,
+    scrollLeft: 0,
+    scrollTop: 0,
+    selections: [] as [number, number][],
+    focused: 0,
+    focus() {
+      this.focused += 1;
+    },
+    setSelectionRange(a: number, b: number) {
+      if (o.type === "email") throw new Error("InvalidStateError");
+      this.selections.push([a, b]);
+    },
     events,
     getAttribute: (k: string) => attrs[k] ?? null,
     getClientRects: () => (o.visible === false ? [] : [{}]),
@@ -380,4 +393,39 @@ test("without delays, ms works as before", () => {
   p.flush();
   assert.equal(f.value, "admin' -- -");
   assert.equal(p.types().at(-1), "nordvik:filled");
+});
+
+test("a fill keeps the caret and the scroll at the end", () => {
+  const f = makeField("customer");
+  const p = page([f]);
+  p.post(fillMsg({ value: "a".repeat(60), delays: Array.from({ length: 60 }, () => 0) }));
+  p.flush();
+  assert.equal(f.value.length, 60);
+  assert.deepEqual(f.selections.at(-1), [60, 60]);
+  assert.equal(f.scrollLeft, 900);
+});
+
+test("a textarea scrolls to its last line", () => {
+  const f = makeField("note", { tag: "TEXTAREA" });
+  const p = page([f]);
+  p.post(fillMsg({ field: "note", value: "line\n".repeat(30), ms: 0 }));
+  p.flush();
+  assert.equal(f.scrollTop, 400);
+});
+
+test("an input whose setSelectionRange throws (email) still fills and scrolls", () => {
+  const f = makeField("customer", { type: "email" });
+  const p = page([f]);
+  p.post(fillMsg({ value: "a@example.test", ms: 0 }));
+  p.flush();
+  assert.equal(f.value, "a@example.test");
+  assert.equal(f.scrollLeft, 900);
+});
+
+test("a fill never focuses the field", () => {
+  const f = makeField("customer");
+  const p = page([f]);
+  p.post(fillMsg({ value: "hello", ms: 0 }));
+  p.flush();
+  assert.equal(f.focused, 0);
 });

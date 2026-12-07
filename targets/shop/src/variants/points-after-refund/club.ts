@@ -2,10 +2,12 @@
 // `points-after-refund/<mode>`), her store credit, the notice of her last action and the Members' pick, the wool
 // blanket, bought with her saved card for 1 Club point per krona; each order's page has a return form (a reason and
 // two buttons: "Refund to my card", "Refund as store credit"). Ordinary, safe code, the same in every mode: buying
-// writes the order and grants its points in one transaction; a refund marks the order refunded in one conditional
-// UPDATE (two refunds of one order at the same moment: one wins, the other finds it refunded), writes the store credit
-// when that is where the money goes, and commits only after the mode's `onRefund` has run, so a refund the ledger
-// refused is no refund at all. Whether a refund takes the order's points back is the mode file's `onRefund`.
+// writes the order, then grants its points before it commits, so a refused grant undoes the order; a refund marks the
+// order refunded in one conditional UPDATE (two refunds of one order at the same moment: one wins, the other finds it
+// refunded), writes the store credit when that is where the money goes, and commits only after the mode's `onRefund`
+// has run, so a refund the ledger refused is no refund at all. The ledger is MongoDB and the orders MySQL, so this is
+// an order of writes, not one transaction: a ledger entry that went in is not rolled back if the MySQL commit after it
+// fails (a real shop would use an outbox). Whether a refund takes the order's points back is the mode file's `onRefund`.
 import type { Request, Response } from "express";
 import type { Pool, RowDataPacket, ResultSetHeader } from "mysql2/promise";
 import { TooManyGrants, grantPoints, pointsOf, revokePoints } from "../../a02/club-ledger.ts";
@@ -80,8 +82,9 @@ export function parseReturn(body: unknown): { to: RefundTo; reason: string } | u
 export type Grant = (points: number, reason: string) => Promise<void>;
 
 /**
- * Buys `qty` of the item with the customer's saved card: the order (placed, paid by card, 1 point per krona) and the
- * grant of its points in one transaction, so there is never an order without its points or the other way round.
+ * Buys `qty` of the item with the customer's saved card: the order (placed, paid by card, 1 point per krona), then the
+ * grant of its points before the order commits, so a refused grant leaves no order. The grant is MongoDB's and is not
+ * rolled back if the MySQL commit after it fails.
  * Returns the order's number.
  */
 export async function buyNow(db: Pool, grant: Grant, scope: string, customer: string, item: CatalogueItem, qty: number): Promise<number> {
@@ -111,7 +114,7 @@ export async function buyNow(db: Pool, grant: Grant, scope: string, customer: st
 }
 
 /**
- * Refunds one of the customer's placed orders in the mode, in one transaction: the conditional UPDATE from `placed` to
+ * Refunds one of the customer's placed orders in the mode, in one MySQL transaction: the conditional UPDATE from `placed` to
  * `refunded` (it locks the row; a second refund of the same order waits for it and then changes nothing), the store
  * credit when the money goes there (within MAX_ROWS_PER_SCOPE customers' rows, else ScopeFull), then the mode's
  * `onRefund`, then the commit. Returns the order, or undefined when it was not a placed order of hers (already refunded).

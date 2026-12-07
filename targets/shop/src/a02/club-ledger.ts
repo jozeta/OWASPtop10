@@ -15,11 +15,16 @@ const text = (value: unknown, what: string): string => {
   return value;
 };
 
-/** One grant is at most this many points, and a member gets at most this many grants per scope. */
+/**
+ * One grant is at most this many points, and a member gets no new grant once they hold this many ledger entries
+ * (grants and revocations) per scope. A revocation is held to twice it instead: it undoes an earlier grant, so a refund
+ * never fails because the ledger is full, and the ledger still has a bound.
+ */
 export const MAX_GRANT_POINTS = 1_000_000;
 export const MAX_GRANTS_PER_MEMBER = 100;
+const MAX_ENTRIES_PER_MEMBER = 2 * MAX_GRANTS_PER_MEMBER;
 
-/** The member already holds MAX_GRANTS_PER_MEMBER grants and revocations in the scope. */
+/** The member already holds as many ledger entries in the scope as a grant (or a revocation) may follow. */
 export class TooManyGrants extends RangeError {
   constructor() {
     super("too many grants for this member");
@@ -32,25 +37,25 @@ const whole = (points: number): number => {
   return points;
 };
 
-/** One ledger document of `points` (positive: a grant, negative: a revocation), within the member's bound. */
-async function record(club: Collection<Member>, scope: string, member: string, points: number, reason: string): Promise<void> {
+/** One ledger document of `points` (positive: a grant, negative: a revocation), within `bound` entries for the member. */
+async function record(club: Collection<Member>, scope: string, member: string, points: number, reason: string, bound: number): Promise<void> {
   const where = { scope: text(scope, "scope"), member: text(member, "member") };
   const grants = club.db.collection("points_grants");
-  if ((await grants.countDocuments(where, { limit: MAX_GRANTS_PER_MEMBER })) >= MAX_GRANTS_PER_MEMBER) throw new TooManyGrants();
+  if ((await grants.countDocuments(where, { limit: bound })) >= bound) throw new TooManyGrants();
   await grants.insertOne({ ...where, points, reason: String(reason).slice(0, 200), at: new Date() });
 }
 
 /** Records a grant of `points` (a whole number, 1 to MAX_GRANT_POINTS) to `member` within `scope`. */
 export async function grantPoints(club: Collection<Member>, scope: string, member: string, points: number, reason: string): Promise<void> {
-  await record(club, scope, member, whole(points), reason);
+  await record(club, scope, member, whole(points), reason, MAX_GRANTS_PER_MEMBER);
 }
 
 /**
- * Takes `points` (a whole number, 1 to MAX_GRANT_POINTS) back from `member` within `scope`: a negative grant, counted in
- * the same MAX_GRANTS_PER_MEMBER as the grants.
+ * Takes `points` (a whole number, 1 to MAX_GRANT_POINTS) back from `member` within `scope`: a negative grant. It is not
+ * held to MAX_GRANTS_PER_MEMBER (a refund must not fail on a full ledger), only to twice it.
  */
 export async function revokePoints(club: Collection<Member>, scope: string, member: string, points: number, reason: string): Promise<void> {
-  await record(club, scope, member, -whole(points), reason);
+  await record(club, scope, member, -whole(points), reason, MAX_ENTRIES_PER_MEMBER);
 }
 
 /** The member's base points plus the scope's grants, and the tier they make. Unknown members have none. */

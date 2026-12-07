@@ -67,11 +67,14 @@ export async function newestPending(db: Executor, scope: string, customer: strin
 /**
  * The customer's pending order for the basket: the newest one, or a new one when there is none. A named lock per
  * scope and customer, held on the one connection that reads and inserts, makes the read and the insert one step, so
- * two page loads at the same moment still leave one pending order.
+ * two page loads at the same moment still leave one pending order. When the lock's release or a rollback fails, the
+ * connection may still hold the lock or a transaction, so it is destroyed (its session ends and MySQL frees the lock)
+ * instead of going back to the pool, where the customer's next pay page would wait on it.
  */
 export async function pendingOrder(db: Pool, scope: string, customer: string, item: CatalogueItem): Promise<PendingOrder> {
   const name = `a04-pending:${createHash("sha256").update(`${scope}\n${customer}`).digest("hex").slice(0, 40)}`;
   const conn = await db.getConnection();
+  let broken = false;
   try {
     const [got] = await conn.execute<RowDataPacket[]>("SELECT GET_LOCK(?, ?) AS got", [name, LOCK_WAIT_S]);
     if (Number(got[0]?.["got"]) !== 1) throw new Error("the customer's pending order is busy");
@@ -90,14 +93,19 @@ export async function pendingOrder(db: Pool, scope: string, customer: string, it
         await conn.commit();
         return { id, customer, charged: item.price };
       } catch (err) {
-        await conn.rollback().catch(() => {});
+        await conn.rollback().catch(() => {
+          broken = true;
+        });
         throw err;
       }
     } finally {
-      await conn.execute("SELECT RELEASE_LOCK(?) AS released", [name]).catch(() => {});
+      await conn.execute("SELECT RELEASE_LOCK(?) AS released", [name]).catch(() => {
+        broken = true;
+      });
     }
   } finally {
-    conn.release();
+    if (broken) conn.destroy();
+    else conn.release();
   }
 }
 

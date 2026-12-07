@@ -58,13 +58,25 @@ test("pointsOf after a grant and its revocation is the base again; another scope
   assert.deepEqual(await pointsOf(club, SCOPE, "erik.lund"), { points: 2340, tier: "Silver" });
 });
 
-test("grants and revocations share MAX_GRANTS_PER_MEMBER per scope and member (TooManyGrants, a RangeError)", async () => {
+test("a grant is refused once the member holds MAX_GRANTS_PER_MEMBER ledger entries per scope (TooManyGrants, a RangeError)", async () => {
   const { club, grants } = fakeClub({ "anna.berg": 0 });
   for (let i = 0; i < MAX_GRANTS_PER_MEMBER - 1; i++) await grantPoints(club, SCOPE, "anna.berg", 1, "x");
   await revokePoints(club, SCOPE, "anna.berg", 1, "the hundredth");
-  await assert.rejects(revokePoints(club, SCOPE, "anna.berg", 1, "one too many"), TooManyGrants);
   await assert.rejects(grantPoints(club, SCOPE, "anna.berg", 1, "one too many"), (e: unknown) => e instanceof TooManyGrants && e instanceof RangeError && /too many grants/.test(e.message));
   assert.equal(grants.length, MAX_GRANTS_PER_MEMBER);
-  await revokePoints(club, "points-after-refund/naive", "anna.berg", 1, "another scope");
+  await grantPoints(club, "points-after-refund/naive", "anna.berg", 1, "another scope");
   await grantPoints(club, SCOPE, "erik.lund", 1, "another member");
+});
+
+test("a revocation is not held to the grants' cap, so a refund never fails on a full ledger; its own bound is twice it", async () => {
+  const { club, grants } = fakeClub({ "anna.berg": 0 });
+  for (let i = 0; i < MAX_GRANTS_PER_MEMBER; i++) await grantPoints(club, SCOPE, "anna.berg", 1, `order #${i}`);
+  await assert.rejects(grantPoints(club, SCOPE, "anna.berg", 1, "one too many"), TooManyGrants);
+  // Every one of the hundred orders refunded: each revocation still goes in.
+  for (let i = 0; i < MAX_GRANTS_PER_MEMBER; i++) await revokePoints(club, SCOPE, "anna.berg", 1, `refund of order #${i}`);
+  assert.equal(grants.length, 2 * MAX_GRANTS_PER_MEMBER);
+  assert.deepEqual(await pointsOf(club, SCOPE, "anna.berg"), { points: 0, tier: "Bronze" });
+  // A revocation never follows more grants than that, so the ledger still has a bound.
+  await assert.rejects(revokePoints(club, SCOPE, "anna.berg", 1, "past the bound"), TooManyGrants);
+  assert.equal(grants.length, 2 * MAX_GRANTS_PER_MEMBER);
 });

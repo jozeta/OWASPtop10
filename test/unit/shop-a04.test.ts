@@ -15,7 +15,7 @@ import { BASKET_CHANGED, checkoutPage, parsePriceForm } from "../../targets/shop
 import { chargeFor as vulnerableCharge } from "../../targets/shop/src/variants/client-trusted-price/vulnerable.ts";
 import { chargeFor as naiveCharge } from "../../targets/shop/src/variants/client-trusted-price/naive.ts";
 import { chargeFor as fixedCharge } from "../../targets/shop/src/variants/client-trusted-price/fixed.ts";
-import { ENTER_WHOLE, basketPage, linesOf, parseQuantities, totalOf } from "../../targets/shop/src/variants/negative-quantity/basket.ts";
+import { ENTER_WHOLE, basketPage, linesOf, parseQuantities, postedDetail, totalOf } from "../../targets/shop/src/variants/negative-quantity/basket.ts";
 import { checkQuantities as vulnerableQuantities } from "../../targets/shop/src/variants/negative-quantity/vulnerable.ts";
 import { checkQuantities as naiveQuantities } from "../../targets/shop/src/variants/negative-quantity/naive.ts";
 import { checkQuantities as fixedQuantities } from "../../targets/shop/src/variants/negative-quantity/fixed.ts";
@@ -301,6 +301,12 @@ test("client-trusted-price: the checkout page posts item, qty, price and total a
 // ---- negative-quantity (Task 4): the basket's quantity parsing, and what each mode lets through ---------------------
 
 const POT = { slug: "coffee-pot" as const, name: "Enamel coffee pot", price: 379 };
+
+test("negative-quantity: the trace's posted values drop control characters, then are cut to 16 characters", () => {
+  assert.equal(postedDetail({ "qty-blanket": "-3", "qty-pot": "1" }), "qty-blanket=-3, qty-pot=1");
+  assert.equal(postedDetail({ "qty-blanket": "1\r\n\u0007x\u0000", "qty-pot": "\u001b[31m2\u007f\u009b " }), "qty-blanket=1x, qty-pot=[31m2");
+  assert.equal(postedDetail({ "qty-blanket": `${"\n".repeat(20)}${"9".repeat(20)}` }), `qty-blanket=${"9".repeat(16)}, qty-pot=`);
+});
 
 test("negative-quantity: parseQuantities reads qty-blanket and qty-pot as whole numbers -999..999, else Enter a whole number", () => {
   assert.deepEqual(parseQuantities({ "qty-blanket": "1", "qty-pot": "-4" }), { "wool-blanket": 1, "coffee-pot": -4 });
@@ -601,7 +607,7 @@ test("checkout-step-skip: a card number is 12 to 19 digits, spaces allowed, and 
 });
 
 /** A connection that records each statement by kind and answers from `answers`. */
-function stepConn(answers: { pending?: Array<Record<string, unknown>>; locked?: Array<Record<string, unknown>>; paid?: number; count?: number; lock?: number }) {
+function stepConn(answers: { pending?: Array<Record<string, unknown>>; locked?: Array<Record<string, unknown>>; paid?: number; count?: number; lock?: number; failRelease?: boolean; failRollback?: boolean; failInsert?: boolean }) {
   const calls: string[] = [];
   const params: unknown[][] = [];
   const conn = {
@@ -618,7 +624,11 @@ function stepConn(answers: { pending?: Array<Record<string, unknown>>; locked?: 
       calls.push(word);
       params.push(p);
       if (word === "get lock") return [[{ got: answers.lock ?? 1 }], []];
-      if (word === "release lock") return [[{ released: 1 }], []];
+      if (word === "release lock") {
+        if (answers.failRelease) throw new Error("connection lost");
+        return [[{ released: 1 }], []];
+      }
+      if (answers.failInsert && word.startsWith("INSERT")) throw new Error("insert failed");
       if (word === "select pending") return [answers.pending ?? [], []];
       if (word === "select for update") return [answers.locked ?? [], []];
       if (word === "count payments") return [[{ n: answers.count ?? 0, mine: answers.paid ?? 0 }], []];
@@ -626,8 +636,12 @@ function stepConn(answers: { pending?: Array<Record<string, unknown>>; locked?: 
       return [{ insertId: 5002, affectedRows: 1 }, []];
     },
     commit: async () => void calls.push("commit"),
-    rollback: async () => void calls.push("rollback"),
+    rollback: async () => {
+      calls.push("rollback");
+      if (answers.failRollback) throw new Error("connection lost");
+    },
     release: () => void calls.push("release"),
+    destroy: () => void calls.push("destroy"),
   };
   return { calls, params, db: { getConnection: async () => conn } as unknown as Pool };
 }
@@ -647,6 +661,23 @@ test("checkout-step-skip: pendingOrder takes a lock per customer, reuses the new
   const busy = stepConn({ lock: 0 });
   await assert.rejects(pendingOrder(busy.db, "checkout-step-skip/fixed", "anna.berg", BLANKET), /busy/);
   assert.deepEqual(busy.calls, ["get lock", "release"]);
+});
+
+test("checkout-step-skip: pendingOrder destroys its connection when RELEASE_LOCK or the rollback fails, never pools it", async () => {
+  // A connection that may still hold the customer's lock (or an open transaction) must not go back to the pool, where
+  // every later pay page of hers would wait on that lock: destroying it ends its session, and MySQL frees the lock.
+  const unreleased = stepConn({ pending: [{ id: 5001, customer: "anna.berg", charged: 1290 }], failRelease: true });
+  assert.deepEqual(await pendingOrder(unreleased.db, "checkout-step-skip/fixed", "anna.berg", BLANKET), PENDING);
+  assert.deepEqual(unreleased.calls, ["get lock", "select pending", "release lock", "destroy"]);
+
+  const unrolled = stepConn({ failInsert: true, failRollback: true });
+  await assert.rejects(pendingOrder(unrolled.db, "checkout-step-skip/fixed", "anna.berg", BLANKET), /insert failed/);
+  assert.deepEqual(unrolled.calls, ["get lock", "select pending", "begin", "count orders", "INSERT INTO nordvik_a04.a04_orders", "rollback", "release lock", "destroy"]);
+
+  // A failed insert whose rollback works: the connection is clean and goes back to the pool.
+  const rolled = stepConn({ failInsert: true });
+  await assert.rejects(pendingOrder(rolled.db, "checkout-step-skip/fixed", "anna.berg", BLANKET), /insert failed/);
+  assert.deepEqual(rolled.calls, ["get lock", "select pending", "begin", "count orders", "INSERT INTO nordvik_a04.a04_orders", "rollback", "release lock", "release"]);
 });
 
 test("checkout-step-skip: capturePayment locks the pending order, records one captured payment for its amount, and commits", async () => {
@@ -955,6 +986,15 @@ test("gift-card-race: Fixed takes the balance in one step before the screening: 
   const back = memoryCards();
   await assert.rejects(fixedPay(back.store, GC, 449, "s1", declined), ScreeningDeclined);
   assert.equal(back.balance(), 500, "credited back");
+});
+
+test("gift-card-race: Fixed keeps the screening's decline (the 402) when putting the money back fails, and logs the failure", async (t) => {
+  const { store } = memoryCards();
+  const failing = { ...store, credit: async () => Promise.reject(new Error("the database went away")) };
+  const logged = t.mock.method(console, "error", () => {});
+  await assert.rejects(fixedPay(failing, GC, 449, "s1", declined), ScreeningDeclined);
+  assert.equal(logged.mock.callCount(), 1);
+  assert.match(String(logged.mock.calls[0]!.arguments[0]), /gift-card-race: putting the payment back on the card failed/);
 });
 
 test("gift-card-race: parseBuy reads a catalogue item and a trimmed code of letters, digits and dashes up to 32", () => {

@@ -107,8 +107,15 @@ const typedOf = (body: unknown): Record<string, string> =>
     return v === undefined ? [] : [[b.field, v]];
   }));
 
-/** The trace's view of what was posted: each field's value as typed (cut, so a long value stays one short line). */
-const posted = (typed: Record<string, string>) => BASKET.map((b) => `${b.field}=${(typed[b.field] ?? "").slice(0, TYPED_MAX)}`).join(", ");
+/** Control characters (C0, DEL, C1) and the Unicode line and paragraph separators: never part of a trace line. */
+const CONTROL = /[\p{Cc}\u2028\u2029]/gu;
+
+/**
+ * The trace's view of what was posted: each field's value as typed, without control characters and cut, so a long or
+ * odd value stays one short line.
+ */
+export const postedDetail = (typed: Record<string, string>) =>
+  BASKET.map((b) => `${b.field}=${(typed[b.field] ?? "").replace(CONTROL, "").slice(0, TYPED_MAX)}`).join(", ");
 
 /** The mode's basket on the shared A04 storefront. */
 export const withQuantities =
@@ -137,7 +144,7 @@ export const withQuantities =
       if (!items) return void res.status(503).type("text").send("Service Unavailable");
       const typed = typedOf(req.body);
       const refuse = (message: string) => {
-        note(`basket: posted ${posted(typed)}; refused: ${message}`);
+        note(`basket: posted ${postedDetail(typed)}; refused: ${message}`);
         send(res, 400, basketPage(sf.nav(req), items, { message, typed }));
       };
       const qty = parseQuantities(req.body);
@@ -149,7 +156,7 @@ export const withQuantities =
       const charged = totalOf(lines);
       try {
         const id = await placeOrder(deps.db, sf.scope, { customer: user.username, lines, charged, status: "placed", payment: "card" });
-        note(`basket: posted ${posted(typed)}; order #${id} charged ${money(charged)}`);
+        note(`basket: posted ${postedDetail(typed)}; order #${id} charged ${money(charged)}`);
         res.redirect(303, `orders/${id}`);
       } catch (err) {
         if (!(err instanceof ScopeFull)) throw err;

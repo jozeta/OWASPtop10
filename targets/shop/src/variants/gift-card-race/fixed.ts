@@ -8,7 +8,8 @@ export const payWithGiftCard: PayWithGiftCard = async (cards, code, amount, _ses
   try {
     await screen();
   } catch (err) {
-    await cards.credit(code, amount);
+    // The screening's answer stands: a failed credit-back is logged, never answered in its place.
+    await cards.credit(code, amount).catch((back: unknown) => console.error("gift-card-race: putting the payment back on the card failed", back));
     throw err;
   }
   return { ok: true };

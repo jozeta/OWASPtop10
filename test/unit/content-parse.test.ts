@@ -45,6 +45,8 @@ test("each bad fixture throws ContentError naming the file and reason", () => {
   const reasons: Record<string, RegExp> = {
     "missing-key": /cwe/, "unknown-category": /category/, "out-of-order": /order|expected/i,
     "four-steps": /five|5|step/i, "bad-mode": /mode/, "bad-id": /id/, "no-fixed-mode": /modes must include "vulnerable" and "fixed"/,
+    // A lesson with its recap summaries must link its own CWE in the Recap: the recap slide shows that link's text.
+    "summary-no-cwe": /Recap has no link to CWE-89/,
   };
   const files = readdirSync(fx("bad")).filter((f) => f.endsWith(".md"));
   assert.equal(files.length, Object.keys(reasons).length);
@@ -327,7 +329,11 @@ test("victim-mail takes exactly a mailbox address, one line, Demo step only", ()
 
 // ---- the stage's recap slide: summary-vulnerability, summary-exploit, summary-fix (optional until every lesson has them) ----
 
-const withKeys = (keys: string) => readFileSync(good, "utf8").replace("severity_reason: A fixture lesson\n", `severity_reason: A fixture lesson\n${keys}`);
+/** The good fixture with front-matter keys added, and a Recap that links its CWE (a lesson with summaries needs it). */
+const withKeys = (keys: string) =>
+  readFileSync(good, "utf8")
+    .replace("severity_reason: A fixture lesson\n", `severity_reason: A fixture lesson\n${keys}`)
+    .replace("Never concatenate input into SQL.", "Never concatenate input into SQL. [CWE-89: SQL Injection](https://cwe.mitre.org/data/definitions/89.html).");
 const SUMMARY = "summary-vulnerability: The query glues `name` into the SQL.\nsummary-exploit: <b>admin' --</b> signs in as the admin.\nsummary-fix: A bound parameter.\n";
 
 test("the three summary keys are parsed into meta.summary; none present leaves it undefined", () => {
@@ -337,6 +343,23 @@ test("the three summary keys are parsed into meta.summary; none present leaves i
     fix: "A bound parameter.",
   });
   assert.equal(parseVariant(readFileSync(good, "utf8"), good).meta.summary, undefined);
+  // The recap's CWE line is read once, at load, and kept on the variant.
+  assert.deepEqual(parseVariant(withKeys(SUMMARY), "x.md").recapCwe, { text: "CWE-89: SQL Injection", href: "https://cwe.mitre.org/data/definitions/89.html" });
+  assert.equal(parseVariant(readFileSync(good, "utf8"), good).recapCwe, undefined);
+});
+
+test("a lesson with summaries and no Recap CWE link stops the catalog from loading", async () => {
+  const { mkdtemp, mkdir, copyFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "content-"));
+  try {
+    await mkdir(join(dir, "A03/sql-injection"), { recursive: true });
+    await copyFile(fx("bad/summary-no-cwe.md"), join(dir, "A03/sql-injection/summary-no-cwe.md"));
+    await assert.rejects(loadCatalog(dir, VARS), (e: unknown) => e instanceof ContentError && /summary-no-cwe\.md/.test(e.message) && /Recap has no link to CWE-89/.test(e.reason));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("summary keys: all three or none, none empty, at most 200 characters, no unknown summary-… key", async () => {

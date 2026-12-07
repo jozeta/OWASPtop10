@@ -36,7 +36,7 @@ guide-14-why: Shared with you again: "Erik Lund shares 3 invoices with you". Lea
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
 source: portal/src/variants/csrf-token-unchecked
 summary-vulnerability: Account → Sharing's form carries a `csrf` token, but the server never compares it with the session's.
-summary-exploit: Anna's sale page posts the Sharing form with her own copied token: Erik's portal adds her, and she reads his invoices under Shared with you.
+summary-exploit: Anna's sale page posts the Sharing form with her own copied token: the portal adds her to Erik's sharing list, and she reads his invoices under Shared with you.
 summary-fix: Fixed requires the exact `Origin` and this session's own token, compared in constant time by `sameToken`; a missing field is refused.
 ---
 

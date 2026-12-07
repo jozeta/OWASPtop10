@@ -4,7 +4,7 @@ import { victimUrl } from "../../shared/urls.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
 import type { Config, OptionalService } from "../config.ts";
 import type { CatalogEntry } from "../content/load.ts";
-import { attackSteps, copyFigure, fixSlide, recapCwe } from "../content/guide.ts";
+import { attackSteps, copyFigure, fixSlide } from "../content/guide.ts";
 import { renderMarkdown } from "../content/render.ts";
 import { DEMO_STEP } from "../content/parse.ts";
 import type { Variant } from "../content/parse.ts";
@@ -130,7 +130,7 @@ function stageView(variant: Variant, diff: DiffLine[] | null, files: DiffFiles |
   // The recap: the lesson's title, its three summaries, and its severity and CWE (the Recap's own link text, as text).
   const recap =
     summary !== undefined
-      ? html`\n<div class="stage-summary" data-guide-summary hidden><div class="stage-summary-inner"><p class="stage-kicker">Recap</p><h2 class="stage-summary-title">${variant.meta.title}</h2><ol class="stage-summary-blocks">${SUMMARY_BLOCKS.map(([key, name]) => html`<li class="stage-summary-block" data-summary="${key}"><h3>${name}</h3><p>${withInlineCode(summary[key])}</p></li>`)}</ol><p class="stage-summary-foot">${severityStars(variant.meta.severity, variant.meta.severityReason, true)}<span class="severity-reason">${variant.meta.severityReason}</span><span class="stage-summary-cwe">${recapCwe(variant).text}</span></p></div></div>`
+      ? html`\n<div class="stage-summary" data-guide-summary role="region" aria-label="Recap" tabindex="0" hidden><div class="stage-summary-inner"><p class="stage-kicker">Recap</p><h2 class="stage-summary-title">${variant.meta.title}</h2><ol class="stage-summary-blocks">${SUMMARY_BLOCKS.map(([key, name]) => html`<li class="stage-summary-block" data-summary="${key}"><h3>${name}</h3><p>${withInlineCode(summary[key])}</p></li>`)}</ol><p class="stage-summary-foot">${severityStars(variant.meta.severity, variant.meta.severityReason, true)}<span class="severity-reason">${variant.meta.severityReason}</span><span class="stage-summary-cwe">${variant.recapCwe?.text ?? variant.meta.cwe}</span></p></div></div>`
       : "";
   return html`<div class="stage" id="guide" data-guide data-fences="${variant.guide.length}" data-closing="${closing}" data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>
 <div class="stage-card">

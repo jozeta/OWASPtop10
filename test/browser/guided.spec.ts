@@ -2341,8 +2341,18 @@ test("the recap slide: three blocks, the stars and the CWE, Back to the fix", as
   await next(page).click();
   await expect(count(page)).toHaveText("Step 4 / 5");
   const onFix = await terminalBox(page);
-  await next(page).click();
+  // Focus in the fix's diff box: when that box hides for the recap, focus goes to the recap layer, not to body.
+  await settled(page);
+  await page.locator(".stage-fix-scroll").focus();
+  await expect(page.locator(".stage-fix-scroll")).toBeFocused();
+  await next(page).dispatchEvent("click");
   await expect(count(page)).toHaveText("Step 5 / 5");
+  await expect(page.locator("[data-guide-summary]")).toBeFocused();
+  // Under the recap nothing of the card takes focus: the narration and the view are inert.
+  await expect(page.locator(".stage-narration")).toHaveAttribute("inert", "");
+  await expect(page.locator("[data-stage-box]")).toHaveAttribute("inert", "");
+  await expect(page.locator("[data-guide-summary]")).toHaveAttribute("tabindex", "0");
+  await expect(page.locator("[data-guide-summary]")).toHaveAccessibleName("Recap");
   await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "summary");
   await expect(page.locator('[data-stage-pill="summary"]')).toHaveAttribute("aria-current", "step");
   await expect(page.locator('[data-stage-pill="fix"]')).not.toHaveAttribute("aria-current", /.*/);
@@ -2415,6 +2425,18 @@ test("the recap slide: three blocks, the stars and the CWE, Back to the fix", as
     await settled(page);
     await page.screenshot({ path: `${RECAP_SHOTS}task-3-recap-${w}x${h}.png` });
   }
+  // At 375 the layer scrolls; a keyboard reaches it (Tab from Next goes into it, never into the narration) and scrolls it.
+  const layer = page.locator("[data-guide-summary]");
+  expect(await layer.evaluate((el) => el.scrollHeight > el.clientHeight), "the recap scrolls at 375").toBe(true);
+  await layer.focus();
+  await page.keyboard.press("End");
+  await expect.poll(() => layer.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await next(page).focus();
+  for (let i = 0; i < 6; i += 1) {
+    await page.keyboard.press("Shift+Tab");
+    expect(await page.evaluate(() => document.activeElement?.closest(".stage-narration, [data-stage-box]") === null), "focus never lands in the narration or the view").toBe(true);
+  }
+  await layer.evaluate((el) => (el.scrollTop = 0));
   await page.setViewportSize({ width: 1280, height: 800 });
   // Next on the recap does nothing; Back is the fix, live (no still), its diff in view; Next the recap again.
   await next(page).click();
@@ -2425,6 +2447,8 @@ test("the recap slide: three blocks, the stars and the CWE, Back to the fix", as
   await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "fix");
   await expect(page.locator('[data-stage-pill="fix"]')).toHaveAttribute("aria-current", "step");
   await expect(recap).toBeHidden();
+  await expect(page.locator(".stage-narration")).not.toHaveAttribute("inert", /.*/);
+  await expect(page.locator("[data-stage-box]")).not.toHaveAttribute("inert", /.*/);
   await expect(page.locator("[data-guide-fix]")).toBeVisible();
   await expect(page.locator("[data-stage-fix-code]")).toBeVisible();
   await expect(page.locator("[data-guide-live]")).toHaveText(/^Step 4 of 5\. The fix\. /);

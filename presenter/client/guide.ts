@@ -290,16 +290,28 @@ function show(): void {
       line.dataset["status"] = state.status[j] ?? "todo";
     }
   });
-  // The fix slide: its narration and its diff (static: no figure, no pointer, no still). The recap: its layer.
+  // The fix slide: its narration and its diff (static: no figure, no pointer, no still). The recap: its layer,
+  // over the whole card, whose narration and view are inert meanwhile (nothing under the layer takes focus).
   const summary = onSummary(state);
   const fix = onClosing(state) && !summary;
+  const focused = document.activeElement;
   if (parts.summary) parts.summary.hidden = !summary;
+  for (const under of parts.root.querySelectorAll<HTMLElement>(".stage-narration, [data-stage-box]")) under.toggleAttribute("inert", summary);
   const wasFix = !parts.fixCode.hidden;
   parts.fixNarration.hidden = !fix;
   parts.fixCode.hidden = !fix;
   if (fix && !wasFix) scrollToChange(parts.fixCode);
   if (i >= 0 && !onClosing(state)) placeFigure(i);
   else figures.forEach(returnHome);
+  // Focus in a part that just hid (the fix's diff box, the narration, the recap) is not dropped on body: it goes to
+  // the recap's layer when that shows, else to Next.
+  const closingPart = focused instanceof HTMLElement && focused.closest("[data-stage-fix-code], [data-guide-fix], [data-guide-summary]") !== null;
+  if (closingPart && !(focused as HTMLElement).checkVisibility({ visibilityProperty: true })) {
+    if (summary && parts.summary) parts.summary.focus({ preventScroll: true });
+    else parts.next.focus({ preventScroll: true });
+  } else if (summary && parts.summary && focused instanceof HTMLElement && focused.closest(".stage-narration, [data-stage-box]")) {
+    parts.summary.focus({ preventScroll: true });
+  }
   // An earlier ended step shows its still (if it has one); anything else shows the live view.
   if (showsStill(state)) showStill(i);
   else hideStill();

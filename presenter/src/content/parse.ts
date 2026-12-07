@@ -12,8 +12,8 @@ import { VICTIM_ACTIONS, VictimCommandError, parseVictimCommand } from "../../..
 import { ATTACKER_PAGES } from "../../../packages/trace/src/attacker-pages.ts";
 import { MAILBOX_ADDRESSES, isMailboxAddress } from "../../../packages/trace/src/mailboxes.ts";
 import { isAttackerWeb } from "../../shared/attacker-web.ts";
-import { FIELD_NAME, guideSteps } from "./guide.ts";
-import type { GuideStep } from "./guide.ts";
+import { FIELD_NAME, guideSteps, recapCwe } from "./guide.ts";
+import type { GuideStep, RecapCwe } from "./guide.ts";
 
 /** Values lessons may use as `{{name}}`. Any other placeholder is a ContentError. */
 export interface LessonVars {
@@ -163,6 +163,8 @@ export interface Variant {
   steps: Step[];
   /** The Demo's guided-presentation steps, one per command fence (content/guide.ts). */
   guide: GuideStep[];
+  /** With meta.summary: the Recap's link to the lesson's CWE, for the recap slide (read at load, so a missing one is a ContentError then). */
+  recapCwe?: RecapCwe;
 }
 
 const GUIDE_KEY = /^guide-(\d+)(?:-(field|submit|why))?$/;
@@ -456,5 +458,6 @@ export function parseVariant(source: string, file: string, vars: Partial<LessonV
   });
   const variant: Variant = { meta, steps, guide: [] };
   variant.guide = guideSteps(variant, file);
+  if (meta.summary !== undefined) variant.recapCwe = recapCwe(variant, file);
   return variant;
 }

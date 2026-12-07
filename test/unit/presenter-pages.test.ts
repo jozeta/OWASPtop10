@@ -239,7 +239,8 @@ test("a lesson with summary keys ends the stage with a recap slide: three pills,
       assert.match(body, /<p class="stage-lead">2 steps, then the fix and a recap\. Press → to start\.<\/p>/);
       const pills = [...body.matchAll(/<li class="stage-pill" data-stage-pill="([a-z]+)"( aria-current="step")?><span class="stage-pill-n">(\d)<\/span> <span class="stage-pill-name">([^<]+)<\/span><\/li>/g)].map((m) => [m[1], m[2] !== undefined, m[3], m[4]]);
       assert.deepEqual(pills, [["attack", true, "1", "Attack"], ["fix", false, "2", "Fix"], ["summary", false, "3", "Recap"]]);
-      const layer = /<div class="stage-summary" data-guide-summary hidden>([\s\S]*?)<\/div>\n<\/div>\n<div class="stage-shield"/.exec(body)?.[1];
+      // Focusable with a name: on a phone the layer scrolls, and a keyboard scrolls it.
+      const layer = /<div class="stage-summary" data-guide-summary role="region" aria-label="Recap" tabindex="0" hidden>([\s\S]*?)<\/div>\n<\/div>\n<div class="stage-shield"/.exec(body)?.[1];
       assert.ok(layer, "the recap layer is the card's last child, hidden");
       assert.match(layer, /<p class="stage-kicker">Recap<\/p><h2 class="stage-summary-title">Recap &lt;i&gt;title&lt;\/i&gt;<\/h2>/);
       const blocks = [...layer.matchAll(/<li class="stage-summary-block" data-summary="([a-z]+)"><h3>([^<]+)<\/h3><p>(.*?)<\/p><\/li>/g)].map((m) => m.slice(1));

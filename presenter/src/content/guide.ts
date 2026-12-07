@@ -339,9 +339,10 @@ export interface RecapCwe {
 
 /**
  * The Recap step's first link to `https://cwe.mitre.org/data/definitions/<n>.html`, where `CWE-<n>` is the
- * lesson's `cwe` (its text may wrap over lines). None is a ContentError: every lesson's Recap names its weakness.
+ * lesson's `cwe` (its text may wrap over lines). None is a ContentError naming `file` (by default the lesson's id):
+ * every lesson's Recap names its weakness. parseVariant calls it for every lesson with summaries.
  */
-export function recapCwe(variant: Variant): RecapCwe {
+export function recapCwe(variant: Variant, file: string = variant.meta.id): RecapCwe {
   const n = /^CWE-(\d+)$/.exec(variant.meta.cwe)?.[1];
   const href = n === undefined ? null : `https://cwe.mitre.org/data/definitions/${n}.html`;
   const recap = variant.steps.find((s) => s.name === "Recap");
@@ -351,7 +352,7 @@ export function recapCwe(variant: Variant): RecapCwe {
     const link = t as Tokens.Link;
     if (link.href === href) found = { text: collapse(plain(link.tokens)), href };
   });
-  if (found === null) throw new ContentError(variant.meta.id, `the Recap has no link to ${variant.meta.cwe}'s entry (${href ?? "a CWE-<n> id"})`);
+  if (found === null) throw new ContentError(file, `the Recap has no link to ${variant.meta.cwe}'s entry (${href ?? "a CWE-<n> id"})`);
   return found;
 }
 

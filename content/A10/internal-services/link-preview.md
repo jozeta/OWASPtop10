@@ -44,9 +44,9 @@ guide-9-why: Fixed previews only the two sites customers share, by exact host na
 guide-10-why: Her password.
 guide-11-why: The console: "We show previews for links to www.fjallgear.example and www.ledgerly.example." Refused before any request, so Ops sees nothing.
 guide-12-why: A forum thread customers do share. The card is "Which winter boots for Abisko? · Fjallgear", fetched from the one address the worker checked and pinned.
-summary-vulnerability: The link preview hands the customer's link to `curl` unchecked, so the fetch worker opens any address it can reach, internal ones included.
-summary-exploit: Anna's links to `admin.nordvik.internal` show the Ops console in the preview card: its deploy token, then Erik's name and email from the customer list.
-summary-fix: Fixed previews only `www.fjallgear.example` and `www.ledgerly.example`, by exact host name, through `safeFetch`, which pins the address it checked.
+summary-vulnerability: The preview hands the customer's link to `curl` unchecked, so the fetch worker opens internal addresses too.
+summary-exploit: Anna's links to `admin.nordvik.internal` show the Ops console in the card: its deploy token, then Erik's email.
+summary-fix: Fixed previews only `www.fjallgear.example` and `www.ledgerly.example`, by exact host, through `safeFetch`.
 guide-3-highlight: DEMO-DEPLOY-TOKEN-NOT-REAL
 guide-4-highlight: erik.lund@nordvik.example
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html

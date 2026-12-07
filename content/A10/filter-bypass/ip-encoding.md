@@ -41,9 +41,9 @@ guide-8-why: Fixed decides on the parsed link: the parser turns every spelling i
 guide-9-why: Her password.
 guide-10-why: The decimal form: "We show previews for links to www.fjallgear.example and www.ledgerly.example." The trace: fixed: 127.0.0.1 is not an allowed host. No request is made.
 guide-11-why: A forum thread customers share still previews, from the one address the worker checked and pinned.
-summary-vulnerability: The link preview hands any link to `curl`, so the worker reads its own loopback status page; Naive's regex on the link's text misses other spellings.
-summary-exploit: Anna's preview of `127.0.0.1:4001/internal/status` shows the worker's status page, Ledgerly API key included.
-summary-fix: Fixed parses the link, so every spelling becomes `127.0.0.1`, and allows only two host names through `safeFetch`.
+summary-vulnerability: The preview hands any link to `curl`, so the worker reads its own loopback status page.
+summary-exploit: Anna's preview of `127.0.0.1:4001/internal/status` shows the worker's status page and Ledgerly key.
+summary-fix: Fixed parses the link, so every spelling is `127.0.0.1`, and allows two host names through `safeFetch`.
 guide-3-highlight: DEMO-LEDGERLY-API-KEY-NOT-REAL
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-ip-encoding

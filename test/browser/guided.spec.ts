@@ -2146,7 +2146,7 @@ for (const [w, h] of [[375, 812], [768, 1024], [1024, 768], [1280, 800], [1920, 
         if (g.guide > 0 || g.page > 0 || g.across > 0 || (w >= 900 && g.tall > 1) || g.small || g.whySmall) wide.push(`${v.meta.id} step ${i + 1}: guide +${g.guide}px, page +${g.page}px, narration +${g.across}px wide, narration +${g.tall}px tall${g.small ? ", command under --fs-s" : ""}${g.whySmall ? ", why under --fs-s" : ""}`);
       }
       // Then the recap (every lesson has one): its layer over the card, nothing sideways, the bar in the window, and
-      // at 1280 px and wider the three blocks, title, stars and CWE fit the layer without scrolling (narrower, the layer scrolls).
+      // from 1024 px wide (a projector's size) the three blocks, title, stars and CWE fit the layer without scrolling (narrower, the layer scrolls).
       const r = await page.evaluate(async () => {
         const guide = document.querySelector<HTMLElement>("#guide")!;
         document.querySelector<HTMLElement>("[data-guide-fix]")!.hidden = true;
@@ -2175,7 +2175,7 @@ for (const [w, h] of [[375, 812], [768, 1024], [1024, 768], [1280, 800], [1920, 
         r.page > 0 ? `page +${r.page}px` : "",
         r.inCard ? "" : "the layer leaves the card",
         r.barInside ? "" : "the bar leaves the window",
-        w >= 1280 && r.tall > 1 ? `+${r.tall}px taller than the layer` : "",
+        w >= 1024 && r.tall > 1 ? `+${r.tall}px taller than the layer` : "",
       ].filter((p) => p !== "");
       if (recapProblems.length > 0) wide.push(`${v.meta.id} recap: ${recapProblems.join(", ")}`);
     }

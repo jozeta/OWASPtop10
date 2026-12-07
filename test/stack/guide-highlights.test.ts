@@ -5,8 +5,8 @@
 //
 // Each lesson: a fresh Chromium context at 1280×900 with reduced motion (the stage's fast pace), the lesson's Demo
 // step, its own Reset (and the confirmation), G to open the stage, → for each attack step (waiting for it to end),
-// then → through the closing slides to the last one. HIGHLIGHT_ONLY=<category> (A01, …) narrows the walk to one
-// category, for the content tasks; unset, it walks every lesson (about an hour).
+// then → through the closing slides to the last one. HIGHLIGHT_ONLY=<category> (A01, …) or <lesson id> narrows the walk to one
+// category or one lesson, for the content tasks; unset, it walks every lesson (about an hour).
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -35,7 +35,7 @@ after(async () => {
 const lessonsWithHighlights = async (): Promise<Variant[]> =>
   (await loadCatalog(CONTENT, VARS))
     .flatMap((c) => c.variants)
-    .filter((v) => (ONLY === undefined || ONLY === "" || v.meta.category === ONLY) && attackSteps(v).some((s) => s.highlight !== undefined));
+    .filter((v) => (ONLY === undefined || ONLY === "" || v.meta.category === ONLY || v.meta.id === ONLY) && attackSteps(v).some((s) => s.highlight !== undefined));
 
 /** The page the Victim frame shows now. */
 async function victimUrl(page: Page): Promise<string> {

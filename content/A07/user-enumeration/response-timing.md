@@ -26,7 +26,7 @@ guide-7-why: But a customer always waits the full 200 ms, a stranger 100 on aver
 guide-8-why: Fixed makes every failure wait the same 200 ms, after the same bcrypt work. Four bars of the same length.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#authentication-and-error-messages
 source: portal/src/variants/user-enum-timing
-guide-5-highlight: nils.ek 0.00
+guide-5-highlight: nils.ek 0.0
 summary-vulnerability: A wrong password waits 200 ms only for a real customer; an unknown name answers at once, so the clock tells which names exist.
 summary-exploit: curl times one sign-in per name: about `0.21` s for `erik.lund` and `0.002` for `nils.ek`, behind the same message.
 summary-fix: Fixed runs bcrypt against a dummy hash for unknown names and delays every failure by the same 200 ms.

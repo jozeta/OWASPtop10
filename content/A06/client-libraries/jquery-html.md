@@ -35,9 +35,9 @@ guide-9-why: Fixed serves jQuery 3.7.1. The link is a selector, refused as inval
 guide-10-why: Each mode has its own sign-ins, so Anna signs in again.
 guide-11-why: The same password, back to the product page.
 guide-12-why: The same review passes the allowlist and is stored. 3.7.1's `htmlPrefilter` leaves the HTML as it is, so the browser builds exactly what the server checked: one picture with its alt text, and the price stays.
-summary-vulnerability: The product page loads jQuery 1.8.3, where `$()` treats a string with a tag anywhere in it as HTML, so the `?review=` link becomes markup.
-summary-exploit: A link with an `<img onerror>` in `review` runs in the visitor's browser and rewrites the price to the attacker's words.
-summary-fix: Fixed loads jQuery 3.7.1, past every advisory in the snapshot, so the link is only a selector.
+summary-vulnerability: The product page loads jQuery 1.8.3, whose `$()` turns the `?review=` link's text into HTML.
+summary-exploit: A link with an `<img onerror>` in `review` rewrites the price to the attacker's words.
+summary-fix: Fixed loads jQuery 3.7.1, so the link is only a selector.
 guide-1-highlight: CVE-2012-6708
 guide-2-highlight: Sold out: order at nordvik-outlet.example
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html

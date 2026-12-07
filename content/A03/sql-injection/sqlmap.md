@@ -20,9 +20,9 @@ guide-1-highlight: back-end DBMS: MySQL
 guide-3-highlight: fa19d0b2cf866d5eb316667e61745a6e
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-sqlmap
-summary-vulnerability: The Products page pastes `category` from the URL into its SQL as a bare number: no quote to break out of, but built from input all the same.
-summary-exploit: sqlmap finds the injection in `products?category=2` by itself, names MySQL and its version, lists the tables and dumps every user's password hash.
-summary-fix: Fixed accepts only a number of at most three digits and binds it as a `?` parameter. Blocking the tool's `User-Agent` was never a fix.
+summary-vulnerability: The Products page pastes `category` from the URL into its SQL as a bare number.
+summary-exploit: sqlmap finds the injection in `products?category=2` by itself, names MySQL and dumps every user's password hash.
+summary-fix: Fixed accepts only a number of up to three digits and binds it as a `?` parameter.
 ---
 
 ## What

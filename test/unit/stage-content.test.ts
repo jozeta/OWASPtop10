@@ -13,7 +13,7 @@ import { VARS } from "../helpers/presenter.ts";
 const CONTENT = fileURLToPath(new URL("../../content/", import.meta.url));
 
 /** Categories whose lessons must all carry the summary keys (each content task adds its own; Task 13 removes the list). */
-const DONE: string[] = ["A01", "A02", "A03", "A04", "A05", "A06", "A08"];
+const DONE: string[] = ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08"];
 
 /** The lessons the browser specs open the stage on: they carry summaries from the start, so no spec changes shape later. */
 const STAGED = [

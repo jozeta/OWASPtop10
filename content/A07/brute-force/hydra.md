@@ -30,6 +30,8 @@ source: intranet/src/variants/brute-force-hydra
 summary-vulnerability: The staff sign-in checks the password and nothing else: nothing limits how many guesses anyone may make.
 summary-exploit: hydra tries a 40-word list against `linnea.forsberg` and finds `Kanelbulle1` in seconds; signed in with it, her intranet opens.
 summary-fix: Fixed counts failures per staff ID, reserved before the password is checked, and locks the account for 15 minutes after five.
+guide-1-highlight: 1 valid password found
+guide-3-highlight: linnea.forsberg
 ---
 
 ## What

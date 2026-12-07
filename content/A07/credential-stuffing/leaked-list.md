@@ -27,6 +27,11 @@ guide-9-why: Sofia's own mailbox at Fjordpost Mail, her mail provider.
 guide-10-why: Her mailbox password. The newest mail: "Your Nordvik password was found in a data breach". At most one mail per 15 minutes, however often the list is replayed.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html
 source: portal/src/variants/credential-stuffing
+guide-2-highlight: password: cloudberry-jam-3
+guide-4-highlight: Welcome back, sofia.nyman
+summary-vulnerability: The portal accepts any right password, even one already leaked in another site's breach, and nothing slows replaying a whole list.
+summary-exploit: hydra replays the 40-pair Fjallgear leak and signs in as `sofia.nyman` and `lars.holm`, who reused their passwords here.
+summary-fix: Fixed screens a right password against known breaches before starting a session, and answers exactly like a wrong password.
 ---
 
 ## What

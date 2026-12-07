@@ -21,6 +21,10 @@ guide-8-why: Fixed keeps the session in a cookie and ignores any sid in the addr
 guide-9-why: The chosen sid opens nothing: the sign-in page. Erik's own address has no sid to leak.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 source: portal/src/variants/session-id-in-url
+guide-3-highlight: Welcome back, erik.lund
+summary-vulnerability: The portal carries the session in `?sid=` and adopts any sid a link brings, so an address is a session and an attacker can choose it.
+summary-exploit: The attacker's link plants her `sid`; Erik signs in on it, and she opens `invoices?sid=…`: his invoices, no password.
+summary-fix: Fixed keeps the session in an HttpOnly cookie (`url: false`) and never reads a sid from the address.
 ---
 
 ## What

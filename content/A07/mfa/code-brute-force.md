@@ -34,6 +34,10 @@ guide-15-why: Erik himself, in the Victim pane.
 guide-16-why: "Too many sign-in attempts. Try again in 15 minutes.": fifteen guesses per quarter hour against a million codes.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html
 source: portal/src/variants/mfa-code-brute-force
+guide-6-highlight: Welcome back, erik.lund
+summary-vulnerability: The emailed 3-digit code has no attempt counter, so one pending sign-in can try all 1000 codes.
+summary-exploit: With Erik's password, ffuf tries `000` to `999` until one redirects: the session is signed in as `erik.lund`, without his mailbox.
+summary-fix: Fixed counts attempts in the `UPDATE` that reads the code, and a new sign-in gets a new code.
 ---
 
 ## What

@@ -25,6 +25,7 @@ source: intranet/src/variants/session-fixation
 summary-vulnerability: PHP accepts any session id a browser brings (`use_strict_mode` off) and the sign-in keeps it, so an id chosen before it stays valid after.
 summary-exploit: The attacker's link sets `NORDVIK_SSO` in Henrik's browser; he signs in on the real page, and the attacker's copy of the id is signed in as him.
 summary-fix: Fixed calls `session_regenerate_id(true)` the moment the password is right: a new id, and the old session deleted.
+guide-3-highlight: henrik.dahl
 ---
 
 ## What

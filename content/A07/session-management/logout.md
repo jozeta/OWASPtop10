@@ -28,6 +28,10 @@ guide-15-why: Then the remember-me cookie as well: the whole jar.
 guide-16-why: The sign-in page again: the token's row is gone, so no copy of it works. The trace: `session ended, remember-me token revoked`.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 source: portal/src/variants/session-logout
+guide-4-highlight: Welcome back, anna.berg
+summary-vulnerability: Sign out only clears the browser's cookies: the session stays open on the server and the remember-me token stays valid for 30 days.
+summary-exploit: Anna signs out, yet a copy of her session cookie from the jar still opens `anna.berg`'s invoices.
+summary-fix: Fixed destroys the session on the server and revokes the remember-me token, then clears both cookies.
 ---
 
 ## What

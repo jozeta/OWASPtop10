@@ -37,6 +37,10 @@ guide-13-why: Erik's own mailbox at Fjordpost Mail: the code is there, for him.
 guide-14-why: His mailbox password. "Your Nordvik sign-in code": with it, his code page opens his invoices.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html
 source: portal/src/variants/mfa-step-skipped
+guide-3-highlight: Welcome back, erik.lund
+summary-vulnerability: The password step already creates the session and only marks it code-pending; the pages never check the mark.
+summary-exploit: After Erik's password the attacker skips the code page and opens `invoices`: his invoices, the code never entered.
+summary-fix: Fixed (`pending: false`) creates no session until every factor is done, so no page opens after the password alone.
 ---
 
 ## What

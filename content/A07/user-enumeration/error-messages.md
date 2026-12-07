@@ -34,6 +34,11 @@ guide-11-why: Fixed answers every name with "Invalid username or password.". Mat
 guide-12-why: The reset form says "If … is registered, we have sent a 6-digit code to it." to everyone: `30` again. Apart from the address typed, the answers are the same bytes.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#authentication-and-error-messages
 source: portal/src/variants/user-enum-messages
+guide-4-highlight: Wrong password for that customer.
+guide-5-highlight: sofia.nyman
+summary-vulnerability: The sign-in answers differently for an unknown username and a wrong password, so it tells anyone who is a customer.
+summary-exploit: ffuf posts 30 likely names and keeps those answering `Wrong password for that customer`: all five real accounts, no strangers.
+summary-fix: Fixed gives every path the same answer, `Invalid username or password.`, with the same status and no cookie.
 ---
 
 ## What

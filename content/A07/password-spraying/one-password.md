@@ -27,6 +27,11 @@ guide-8-why: Mattias at his own desk, another source.
 guide-9-why: He signs in. The limit is on the attacker's address, not on his account, so the spray locked nobody out.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
 source: intranet/src/variants/password-spraying
+guide-2-highlight: 1 valid password found
+guide-4-highlight: mattias.holmgren
+summary-vulnerability: The staff sign-on counts failures only per account, so one password tried once against every account never reaches the limit of five.
+summary-exploit: hydra tries `Vinter2021!` once against all 14 staff IDs and finds `mattias.holmgren`; signed in with it, his intranet opens.
+summary-fix: Fixed adds a count per source across every account, taken from the connection's address and reserved before the password check.
 ---
 
 ## What

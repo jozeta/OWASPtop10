@@ -367,9 +367,21 @@ test("D2 + A04: the reset mail's link is followed only to the portal's or the co
     // The Naive bypass: the part before "@" is a user name; the origin is the collector's.
     "http://127.0.0.1:8082@127.0.0.1:8091/oob/naive/v/reset-host-poisoning/naive/reset/choose?token=ab",
   ]) {
-    assert.equal(resetMailLink(ok, PORTS), new URL(ok).href, ok);
+    const mode = /\/(vulnerable|naive|fixed)\//.exec(ok)![1]! as "vulnerable" | "naive" | "fixed";
+    assert.equal(resetMailLink(ok, PORTS, mode), new URL(ok).href, ok);
   }
   for (const no of [
+    // The portal: only the lesson's own pages for the run's mode (the parsed path, never a prefix of the text).
+    "http://127.0.0.1:8082/v/token-in-localstorage/vulnerable/help#q=/v/reset-host-poisoning/vulnerable/reset/choose?token=ab",
+    "http://127.0.0.1:8082/v/token-in-localstorage/vulnerable/help?x=/v/reset-host-poisoning/vulnerable/reset/choose",
+    "http://127.0.0.1:8082/v/reset-host-poisoning/naive/reset/choose?token=ab",
+    "http://127.0.0.1:8082/v/reset-host-poisoning/vulnerable/../../token-in-localstorage/vulnerable/help",
+    "http://127.0.0.1:8082/v/reset-host-poisoning/vulnerable/%2e%2e/%2e%2e/token-in-localstorage/vulnerable/help",
+    "http://127.0.0.1:8082/v/reset-host-poisoning/vulnerable",
+    "http://127.0.0.1:8082/v/reset-host-poisoning/vulnerablex/reset/choose",
+    "http://127.0.0.1:8082/app/login?next=/v/reset-host-poisoning/vulnerable/reset/choose",
+    "http://127.0.0.1:8082/static/nordvik.css",
+    "http://127.0.0.1:8082/",
     "http://127.0.0.1:8091/loot/oob/vulnerable",
     "http://127.0.0.1:8091/loot/",
     "http://127.0.0.1:8091/oob/../loot/oob/vulnerable",
@@ -400,16 +412,16 @@ test("D2 + A04: the reset mail's link is followed only to the portal's or the co
     "not a url",
     "",
   ]) {
-    assert.throws(() => resetMailLink(no, PORTS), (err: unknown) => err instanceof RunError && err.message === "the link leaves the lab", no);
+    assert.throws(() => resetMailLink(no, PORTS, "vulnerable"), (err: unknown) => err instanceof RunError && err.message === "the link leaves the lab", no);
   }
 });
 
 test("A04: while the reset link opens, a request outside the rule is never sent and a redirect is never followed", async () => {
   /** A fake Playwright route for `url` whose fetch answers `status`; records what the handler did. */
-  const fake = (url: string, status = 200) => {
+  const fake = (url: string, status = 200, navigation = true) => {
     const did: string[] = [];
     const route = {
-      request: () => ({ url: () => url }),
+      request: () => ({ url: () => url, isNavigationRequest: () => navigation }),
       abort: async (code?: string) => void did.push(`abort ${code}`),
       fetch: async (o: { maxRedirects: number }) => (did.push(`fetch maxRedirects=${o.maxRedirects}`), { status: () => status }),
       fulfill: async (o: { response: { status(): number } }) => void did.push(`fulfill ${o.response.status()}`),
@@ -417,23 +429,42 @@ test("A04: while the reset link opens, a request outside the rule is never sent 
     return { route, did };
   };
   const redirects: string[] = [];
-  const handle = resetLinkRoute(PORTS, (from) => redirects.push(from));
+  const handle = resetLinkRoute(PORTS, "naive", (from) => redirects.push(from));
   const ok = fake("http://127.0.0.1:8091/oob/naive/v/reset-host-poisoning/naive/reset/choose?token=ab");
   await handle(ok.route);
   assert.deepEqual(ok.did, ["fetch maxRedirects=0", "fulfill 200"]);
-  const portal = fake("http://127.0.0.1:8082/static/portal.css");
-  await handle(portal.route);
-  assert.deepEqual(portal.did, ["fetch maxRedirects=0", "fulfill 200"]);
+  // The lesson's page, and the portal's stylesheet and frame.js as that page's subresources (never as a page).
+  for (const [url, navigation] of [
+    ["http://127.0.0.1:8082/v/reset-host-poisoning/naive/reset/choose?token=ab", true],
+    ["http://127.0.0.1:8082/static/nordvik.css", false],
+    ["http://127.0.0.1:8082/static/frame.js", false],
+  ] as const) {
+    const r = fake(url, 200, navigation);
+    await handle(r.route);
+    assert.deepEqual(r.did, ["fetch maxRedirects=0", "fulfill 200"], url);
+  }
   // Not in the rule: aborted before anything is sent.
-  for (const url of ["http://127.0.0.1:8091/", "http://127.0.0.1:8091/log.txt", "http://127.0.0.1:8091/phish/sso/naive", "http://127.0.0.1:8091/csrf/x/naive", "http://127.0.0.1:8083/v/x/naive/sso/login"]) {
-    const r = fake(url);
+  for (const [url, navigation] of [
+    ["http://127.0.0.1:8091/", true],
+    ["http://127.0.0.1:8091/log.txt", true],
+    ["http://127.0.0.1:8091/phish/sso/naive", true],
+    ["http://127.0.0.1:8091/csrf/x/naive", true],
+    ["http://127.0.0.1:8083/v/x/naive/sso/login", true],
+    // Another lesson's page on the portal (its DOM XSS), as a page or a frame's source, and another mode's page.
+    ["http://127.0.0.1:8082/v/token-in-localstorage/naive/help#q=x", true],
+    ["http://127.0.0.1:8082/v/token-in-localstorage/naive/help", false],
+    ["http://127.0.0.1:8082/v/reset-host-poisoning/vulnerable/reset/choose?token=ab", true],
+    ["http://127.0.0.1:8082/static/a02/help.js", true],
+    ["http://127.0.0.1:8082/app/login", false],
+  ] as const) {
+    const r = fake(url, 200, navigation);
     await handle(r.route);
     assert.deepEqual(r.did, ["abort blockedbyclient"], url);
   }
   assert.deepEqual(redirects, []);
   // A redirect in the rule (the portal's 303 to its sign-in): fetched without following, then aborted and reported.
   for (const status of [301, 302, 303, 307, 308]) {
-    const r = fake("http://127.0.0.1:8082/v/reset-host-poisoning/vulnerable/invoices", status);
+    const r = fake("http://127.0.0.1:8082/v/reset-host-poisoning/naive/invoices", status);
     await handle(r.route);
     assert.deepEqual(r.did, ["fetch maxRedirects=0", "abort blockedbyclient"], String(status));
   }

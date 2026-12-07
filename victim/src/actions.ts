@@ -55,28 +55,36 @@ export const mailLoginUrl = (mailPort: number): string => `http://127.0.0.1:${ma
 /** The subject of the portal's reset mail (predictable-reset-token/reset-link.ts). */
 const RESET_SUBJECT = "Reset your Nordvik password";
 
+/** The one lesson whose reset mail the bot follows (A04). */
+const RESET_LESSON = "reset-host-poisoning";
+
 /**
- * Whether the bot may load `href` while it follows a reset mail's link: parsed (so a user name before "@" is never
- * taken for the host), then either the portal's loopback origin (any path), or the collector's loopback origin with a
- * path under /oob/ only: its out-of-band log, which answers a plain 200. Never the collector's loot pages (`/`,
- * `/log.txt`, `/loot/…`, D2) or its redirecting /phish/ and /csrf/ pages. A string prefix check would pass
- * `http://127.0.0.1:8082@elsewhere/`.
+ * Whether the bot may load `href` while it follows a reset mail's link in `mode`: parsed (so a user name before "@"
+ * is never taken for the host, and `..` or `%2e%2e` are resolved before the path is read), then either the portal's
+ * loopback origin under the lesson's own `/v/reset-host-poisoning/<mode>/` (and, for a page's subresources only, the
+ * portal's `/static/` stylesheet, script and font), or the collector's loopback origin with a path under /oob/ only:
+ * its out-of-band log, which answers a plain 200. Never another lesson's portal pages (token-in-localstorage's help
+ * page runs any script its link carries), the collector's loot pages (`/`, `/log.txt`, `/loot/…`, D2) or its
+ * redirecting /phish/ and /csrf/ pages. A string prefix check would pass `http://127.0.0.1:8082@elsewhere/`.
  */
-function labLink(href: string, ports: Ports): URL | null {
+function labLink(href: string, ports: Ports, mode: VictimRun["mode"], subresource = false): URL | null {
   let url: URL;
   try {
     url = new URL(href);
   } catch {
     return null;
   }
-  if (url.origin === `http://127.0.0.1:${ports.portal}`) return url;
+  if (url.origin === `http://127.0.0.1:${ports.portal}`) {
+    if (url.pathname.startsWith(`/v/${RESET_LESSON}/${mode}/`)) return url;
+    return subresource && url.pathname.startsWith("/static/") ? url : null;
+  }
   if (url.origin === `http://127.0.0.1:${ports.collector}` && url.pathname.startsWith("/oob/")) return url;
   return null;
 }
 
 /** The minimal part of Playwright's Route that resetLinkRoute uses (so a unit test can pass a fake). */
 export interface LinkRoute<A extends { status(): number }> {
-  request(): { url(): string };
+  request(): { url(): string; isNavigationRequest(): boolean };
   abort(code?: string): Promise<void>;
   fetch(options: { maxRedirects: number }): Promise<A>;
   fulfill(options: { response: A }): Promise<void>;
@@ -88,10 +96,11 @@ export interface LinkRoute<A extends { status(): number }> {
  * outside labLink's rule is aborted unsent, and an answer that redirects (3xx) is aborted too and reported through
  * `onRedirect`, so the bot never requests a redirect's target. Anything else is handed to the page as it came.
  */
-export function resetLinkRoute<A extends { status(): number }>(ports: Ports, onRedirect: (from: string) => void): (route: LinkRoute<A>) => Promise<void> {
+export function resetLinkRoute<A extends { status(): number }>(ports: Ports, mode: VictimRun["mode"], onRedirect: (from: string) => void): (route: LinkRoute<A>) => Promise<void> {
   return async (route) => {
-    const url = route.request().url();
-    if (labLink(url, ports) === null) return route.abort("blockedbyclient");
+    const request = route.request();
+    const url = request.url();
+    if (labLink(url, ports, mode, !request.isNavigationRequest()) === null) return route.abort("blockedbyclient");
     const response = await route.fetch({ maxRedirects: 0 });
     if (response.status() >= 300 && response.status() < 400) {
       onRedirect(url);
@@ -102,8 +111,8 @@ export function resetLinkRoute<A extends { status(): number }>(ports: Ports, onR
 }
 
 /** The reset mail's link as the bot will open it, or a RunError "the link leaves the lab" (A04 R11, P9). */
-export function resetMailLink(href: string, ports: Ports): string {
-  const url = labLink(href, ports);
+export function resetMailLink(href: string, ports: Ports, mode: VictimRun["mode"]): string {
+  const url = labLink(href, ports, mode);
   if (url === null) throw new RunError("the link leaves the lab");
   return url.href;
 }
@@ -442,7 +451,8 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
   if (run.action === "erik-opens-reset-mail") {
     // A04 reset-host-poisoning: Erik signs in to his own mailbox at Fjordpost Mail, opens the newest reset mail for the
     // lesson's mode, and clicks its link: a real click on the link the portal mailed, wherever the request that made it
-    // said. Checked before the click and again where it lands: the portal's or the collector's origin, never /loot/.
+    // said. Checked before the click and again where it lands: the lesson's own pages for this mode on the portal, or the
+    // collector's /oob/, never /loot/.
     const opened = await page.goto(mailLoginUrl(ports.mail));
     if (!opened?.ok()) throw new RunError(`Erik's mailbox did not open — Fjordpost Mail answered ${opened?.status() ?? "nothing"}`);
     const signedIn = page.waitForEvent("load");
@@ -460,12 +470,20 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
     if (!(await mail.locator("details").evaluate((d) => (d as HTMLDetailsElement).open))) await mail.locator("summary").click();
     const link = mail.locator("p.text a").filter({ hasText: where }).first();
     if ((await link.count()) === 0) throw new RunError("no reset mail for this mode");
-    resetMailLink((await link.getAttribute("href")) ?? "", ports);
+    resetMailLink((await link.getAttribute("href")) ?? "", ports, run.mode);
     log.push(`opened "${RESET_SUBJECT}"`);
-    // Every request while the link opens goes through resetLinkRoute: one outside the rule is never sent, and a
-    // redirect is never followed (its target is never requested). The landing is checked again below.
+    // Every request while the link opens, from this page or any other page of the run's context (a popup the landed
+    // page opens, a new tab), goes through resetLinkRoute: one outside the rule is never sent, and a redirect is never
+    // followed (its target is never requested). Any other page is closed as it opens, and WebSockets are refused (a
+    // route never sees them). The landing is checked again below.
     let redirected = false;
-    await page.route("**/*", resetLinkRoute(ports, () => (redirected = true)));
+    const context = page.context();
+    await context.route("**/*", resetLinkRoute(ports, run.mode, () => (redirected = true)));
+    await context.routeWebSocket(/.*/, (ws) => ws.close());
+    context.on("page", (other) => {
+      log.push("closed a page the link opened");
+      void other.close().catch(() => {});
+    });
     const followed = page.waitForEvent("load");
     followed.catch(() => {}); // awaited below
     await link.click();
@@ -473,7 +491,7 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
     await Promise.race([followed, page.waitForTimeout(LINK_LOAD_MS)]);
     if (redirected) throw new RunError("the link redirects, and Erik's browser did not follow it");
     const landed = page.url();
-    if (labLink(landed, ports) === null) throw new RunError("the link leaves the lab");
+    if (labLink(landed, ports, run.mode) === null) throw new RunError("the link leaves the lab");
     log.push(`clicked the link → ${oneLine(landed)}`);
     await page.waitForTimeout(SETTLE_MS);
     return;

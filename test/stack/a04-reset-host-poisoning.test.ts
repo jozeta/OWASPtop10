@@ -210,6 +210,16 @@ test("the bot never opens a collector page but /oob/, and never follows a redire
   const refused = await bot("vulnerable");
   assert.equal(refused.ok, false, JSON.stringify(refused));
   assert.equal(refused.log.at(-1), "failed: the link leaves the lab");
+  // A link to another lesson's portal page (token-in-localstorage's help, a DOM XSS on purpose): refused before the
+  // click, though it is the portal's origin and its text names this mode's reset page.
+  await resetA04Portal();
+  before = await inboxLinks("vulnerable");
+  assert.equal(await attacker([curl("vulnerable", "127.0.0.1:8082/v/token-in-localstorage/vulnerable/help?x=")]), "200");
+  const [otherLesson] = await newLinks("vulnerable", before);
+  assert.ok(otherLesson!.startsWith(`${PORTAL_LINK_ORIGIN}/v/token-in-localstorage/vulnerable/help?x=/v/${ID}/vulnerable/reset/choose?token=`), otherLesson);
+  const outside = await bot("vulnerable");
+  assert.equal(outside.ok, false, JSON.stringify(outside));
+  assert.deepEqual(outside.log, ["signed in to Fjordpost Mail", "failed: the link leaves the lab"]);
   // A link the rule allows that answers with a redirect (the portal's signed-out invoices → its sign-in): not followed.
   await resetA04Portal();
   before = await inboxLinks("vulnerable");

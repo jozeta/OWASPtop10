@@ -50,6 +50,10 @@ guide-11-why: Fixed takes the points back for every refund. Sign in once more.
 guide-12-why: And the password.
 guide-13-why: The honest purchase still earns its points: +1 290.
 guide-14-why: The store-credit refund that kept the points a moment ago: 1 290 SEK of store credit, and "1 290 Club points were taken back." She is at 4 120.
+summary-vulnerability: The refund undoes the payment and returns before it touches the Club's ledger, so the points a purchase earned are never taken back.
+summary-exploit: Anna buys a blanket and returns it to her card: the money is back and the Club page shows 5 410 points, 1 290 more than she started with.
+summary-fix: `points.revoke` runs on every refund path, card or store credit, before the refund commits, so an undo reverses all of the purchase's effects.
+guide-4-highlight: 5 410
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Abuse_Case_Cheat_Sheet.html
 source: shop/src/variants/points-after-refund
 ---

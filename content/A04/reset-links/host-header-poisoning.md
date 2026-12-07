@@ -35,6 +35,11 @@ guide-13-why: Two new mails: the older one links to the portal, the newest to `h
 guide-14-why: Fixed builds the link from its own configuration. The same `@` header, sent once more.
 guide-15-why: Erik's mailbox once more.
 guide-16-why: The newest mail links to `http://127.0.0.1:8082/v/reset-host-poisoning/fixed/reset/choose?token=…`, the portal itself, whatever the request said. Only Erik can open it.
+summary-vulnerability: The reset mail's link is built from the `X-Forwarded-Host` header, so the request decides where the mail's link points.
+summary-exploit: Erik's click on a genuine Nordvik mail sends his token to the attacker, who sets a new password and signs in as Erik.
+summary-fix: The link's host comes from the portal's own configuration; the header is ignored, so only Erik can open his link.
+guide-6-highlight: Your password has been changed.
+guide-9-highlight: Welcome back, erik.lund
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
 source: portal/src/variants/reset-host-poisoning
 ---

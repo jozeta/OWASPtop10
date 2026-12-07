@@ -36,6 +36,10 @@ guide-14-why: And the password. The card holds 500 SEK.
 guide-15-why: Both sign-ins at once: two jars, two sessions in this mode.
 guide-16-why: The two-session attack: one 303, one 402, "The gift card balance is too low."
 guide-17-why: Her card: 51 SEK and one order. The database let one purchase have the money.
+summary-vulnerability: The purchase reads the card's balance, checks it, then writes balance minus price: two requests at once both read 500 SEK.
+summary-exploit: Two parallel purchases both succeed: two pairs of mittens, 898 SEK, from a 500 SEK card that ends at 51 SEK.
+summary-fix: The balance is checked and debited in one atomic step, so the second request finds too little and gets 402.
+guide-5-highlight: 51 SEK
 cheatsheet: https://wstg.owasp.org/latest/14-Business_Logic/10-Payment_Functionality/
 source: shop/src/variants/gift-card-race
 ---

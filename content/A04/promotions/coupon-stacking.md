@@ -59,6 +59,10 @@ guide-14-why: Fixed applies each coupon under its own id. Sign in once more.
 guide-15-why: And the password.
 guide-16-why: One WELCOME-300 is still applied, and the honest customer still gets 300 SEK off: 990 SEK.
 guide-17-why: welcome-300 is the same coupon, whatever the spelling: "This coupon is already applied." The total stays 990 SEK.
+summary-vulnerability: The basket keys each coupon application by something other than the coupon, so the database's uniqueness check never fires.
+summary-exploit: Anna applies `WELCOME-300` four times: four coupon lines, and the blanket costs 90 SEK instead of 1 290.
+summary-fix: Each coupon is stored under its own id whatever the spelling, so the second application is refused.
+guide-6-highlight: Coupon WELCOME-300
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Abuse_Case_Cheat_Sheet.html
 source: shop/src/variants/coupon-stacking
 ---

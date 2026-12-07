@@ -36,6 +36,10 @@ guide-11-why: And the password.
 guide-12-why: Fjordpay's page, with this mode's order awaiting payment.
 guide-13-why: The flag that worked a moment ago: "We haven't received your payment yet." The shop has no captured payment for this order.
 guide-14-why: The honest customer pays with a test card. Fjordpay captures 1 290 SEK, sends her back, and the order is placed.
+summary-vulnerability: The confirm page places the order without asking whether Fjordpay captured a payment: reaching the page is treated as proof of payment.
+summary-exploit: Anna opens `checkout/confirm` without paying and gets Order is placed, Paid by card, with no payment on record.
+summary-fix: The order is placed only when the payment record exists, so the flag in the address means nothing.
+guide-4-highlight: is placed.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html
 source: shop/src/variants/checkout-step-skip
 ---

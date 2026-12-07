@@ -38,6 +38,10 @@ guide-7-why: −3 pots take 1 137 SEK off the blanket and leave a total of 153 S
 guide-8-why: Fixed checks each quantity. Sign in once more.
 guide-9-why: And the password.
 guide-10-why: The same −3: "Quantities are 0 to 10." A quantity is a count of things, and the shop now says what a count may be.
+summary-vulnerability: `checkQuantities` accepts any whole number, so a quantity of -4 is a line worth -1 516 SEK that pays for the other lines.
+summary-exploit: Anna types -4 for the coffee pot: the order's total is -226 SEK and the shop refunds her card.
+summary-fix: Every quantity is checked against what a customer can order, 0 to 10, instead of only checking the sum.
+guide-3-highlight: −226 SEK
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html
 source: shop/src/variants/negative-quantity
 ---

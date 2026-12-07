@@ -35,6 +35,10 @@ guide-13-why: And the password.
 guide-14-why: The terminal's session for this mode, in `~/fixed.jar`.
 guide-15-why: The same edited total, `total=1`: `303`, an order like any other. The shop no longer reads the posted price or total at all.
 guide-16-why: Orders: charged 1 290 SEK, the catalogue's price times the quantity. The page's own Place order works as before.
+summary-vulnerability: The checkout charges `form.price * form.qty`: the price is a hidden field of the page, so it is whatever the request says.
+summary-exploit: Anna posts the checkout form with `price=1` and her Orders page lists the wool blanket charged 1 SEK.
+summary-fix: The server computes `item.price * form.qty` from the catalogue and never reads the posted price or total.
+guide-5-highlight: 1 SEK
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html
 source: shop/src/variants/client-trusted-price
 ---

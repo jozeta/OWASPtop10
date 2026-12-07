@@ -30,6 +30,10 @@ guide-5-why: The naive fix puts the archive path in double quotes, so `;` and `#
 guide-6-why: The same call to the collector, inside `$( )`: no semicolon needed. The shell runs the inner `$(whoami)`, then curl.
 guide-7-why: The Callbacks page for Naive: the intranet server called back again, with `www-data` in the path.
 guide-8-why: Fixed allows only letters, digits, `-` and `_` in a label and runs tar from an argument list, with no shell: the payload is refused at once and nothing reaches the collector.
+summary-vulnerability: The Invoice archive pastes the label into a `tar` shell command, so `;` and `$( )` run commands, but the page never shows their output.
+summary-exploit: A label that calls the collector with `$(whoami)` in the path sends the answer, `www-data`, to the Callbacks page.
+summary-fix: `tar` runs from an argument list with no shell, and the label must be letters, digits, `-` and `_`.
+guide-3-highlight: /oob/vulnerable/www-data
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
 source: intranet/src/variants/cmdi-blind
 ---

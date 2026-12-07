@@ -29,6 +29,7 @@ guide-8-why: The admin opens the inbox, and the message reads the back office as
 guide-9-why: The collector's Callbacks page for Naive: one row whose path is the shop's customer list. `HttpOnly` hid the cookie, not the admin's session.
 guide-10-why: Fixed encodes every message and sends `script-src 'self'`, so the tag is shown as text and no handler runs.
 guide-11-why: The admin reads the inbox: the message is plain text, and nothing new reaches the collector.
+guide-4-highlight: Welcome back, admin
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-cookie-theft
 summary-vulnerability: The Support inbox writes each message into the page as typed, and the admin's session cookie is readable by script.

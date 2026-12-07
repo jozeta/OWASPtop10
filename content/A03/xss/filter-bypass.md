@@ -36,6 +36,10 @@ guide-7-why: And Anna once more, for the bypass.
 guide-8-why: An HTML parser accepts `/` where a person writes a space: `<svg/onload=…>` has no whitespace before `onload`, so the pattern never matches and the handler runs.
 guide-9-why: The same card in Fixed.
 guide-10-why: Fixed escapes the whole message, then turns back only `<b>`, `<i>` and their closing tags, so the `svg` is only text and nothing runs.
+summary-vulnerability: The gift card designer deletes `<script>` tags, then writes the rest of the message into the page as markup with `Safe`.
+summary-exploit: An `<img onerror>` message passes the filter and rewrites the recipient line to "Shop moved: nordvik-outlet.example".
+summary-fix: The message is fully encoded, and only `<b>` and `<i>` without attributes are allowed back, under a strict CSP.
+guide-4-highlight: Shop moved: nordvik-outlet.example
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-filter-bypass
 ---

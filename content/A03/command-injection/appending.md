@@ -26,6 +26,10 @@ guide-3-why: The naive fix refuses `;`, `&` and `|`: "That host name contains ch
 guide-4-why: The naive fix refuses `;`, `&` and `|`, the characters from one incident report. `$( )` has none of them, so the same trick still runs.
 guide-5-why: A line break ends a command too. A single-line field can't hold one, but a link can: `%0a` decodes to a newline, and the shell runs `id` after the ping.
 guide-6-why: Fixed allows only letters, digits, dots and hyphens in a host, and runs ping from an argument list with no shell: the payload is refused before anything runs.
+summary-vulnerability: The Network check builds a shell command line from `host`, so `;`, `&&`, `|` and `$( )` start a second command.
+summary-exploit: `10.68.0.11; id` pings as before and prints `uid=33(www-data)` under it: `id` ran on the intranet server.
+summary-fix: `proc_open` takes an argument list with no shell, behind an allowlist of what a host looks like, so `;` is only a strange host name.
+guide-1-highlight: uid=33(www-data)
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
 source: intranet/src/variants/cmdi-append
 ---

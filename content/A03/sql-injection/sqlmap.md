@@ -16,6 +16,8 @@ guide-3-why: `--dump` reads the chosen columns of `users`, row by row, through t
 guide-4-why: The naive fix refuses any request whose `User-Agent` says sqlmap. A 403 to every request, so the tool finds no injection point.
 guide-5-why: `--random-agent` sends a browser's `User-Agent`. The query is still built from the input, so the injection is back.
 guide-6-why: Fixed accepts only one to three digits and sends the number as a bound parameter, so no payload changes the query: nothing is injectable.
+guide-1-highlight: back-end DBMS: MySQL
+guide-3-highlight: fa19d0b2cf866d5eb316667e61745a6e
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-sqlmap
 summary-vulnerability: The Products page pastes `category` from the URL into its SQL as a bare number: no quote to break out of, but built from input all the same.

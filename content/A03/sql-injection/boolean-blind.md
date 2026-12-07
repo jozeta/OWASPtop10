@@ -32,6 +32,10 @@ guide-5-why: The loop asks for us: for each position it tries every hex digit an
 guide-6-why: The naive fix escapes every `'` as `\'`, so the whole text is one username nobody has: "Available", even though `erik.lund` exists.
 guide-7-why: The shop turns our `\'` into `\\'`: an escaped backslash, then a quote that ends the string. The rest needs no quotes: `0x61646d696e` is `admin` and `0x66` is `f`, written in hex.
 guide-8-why: Fixed binds the name as a parameter, so the backslash, the quote and the `OR` are only characters of a username nobody has: "Available".
+summary-vulnerability: The username check pastes the name into its SQL, and the page's "taken" or "available" answer is a yes-or-no oracle for any condition.
+summary-exploit: A loop asks sixteen questions per position about `substring(password_hash,i,1)` and reads the admin's hash start, `fa19d0b2`, from the answers.
+summary-fix: `db.execute` binds the name as a value, so quotes, `AND` and `--` are only characters of a name nobody has.
+guide-5-highlight: fa19d0b2
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-boolean-blind
 ---

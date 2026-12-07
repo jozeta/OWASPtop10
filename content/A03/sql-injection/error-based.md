@@ -28,6 +28,11 @@ guide-3-why: `substring(password_hash, 26)` asks for the hash from character 26 
 guide-4-why: The naive fix refuses input with the word `extractvalue` in it: "Your input contains forbidden words." The query never runs.
 guide-5-why: The naive fix blocks the word `extractvalue`. `updatexml` fails on an invalid XPath the same way and quotes it in the error, so the same hash comes out.
 guide-6-why: Fixed accepts only five digits and binds the number as a parameter, so the payload never reaches the database and no error is shown.
+summary-vulnerability: The order lookup pastes `order` into its SQL as a bare number, and the page prints the database's error message unchanged.
+summary-exploit: `extractvalue(1, concat(0x7e, …))` puts the MySQL version and the admin's password hash into the error the page prints.
+summary-fix: The order number must be five digits and is bound as a parameter, and a database error is logged, never shown.
+guide-1-highlight: ~8.4.
+guide-2-highlight: admin:fa19d0b2cf866d5eb316667e6
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-error-based
 ---

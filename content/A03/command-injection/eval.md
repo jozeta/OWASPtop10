@@ -25,6 +25,10 @@ guide-2-why: PHP needs no shell to read the server: `scandir` lists the applicat
 guide-3-why: The naive fix refuses expressions that name a function that runs commands: "Calculations can't call functions." Nothing runs.
 guide-4-why: The naive fix refuses names such as `shell_exec`. But PHP calls a function whose name is a string, and `'shell_ex' . 'ec'` builds that string at run time, where the regular expression never looks.
 guide-5-why: Fixed never runs the expression: it parses numbers, `+ - * /`, brackets and `%` itself, so a function call is not a calculation it knows.
+summary-vulnerability: The Quick calculator passes the expression to PHP's `eval`, so a function call runs as code instead of failing as arithmetic.
+summary-exploit: `shell_exec('id')` as the expression returns `uid=33(www-data)` as the result, and `scandir` lists the intranet's PHP files.
+summary-fix: The expression is parsed as arithmetic by `nordvik_arith` and never evaluated, so a function call is just text it refuses.
+guide-1-highlight: uid=33(www-data)
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html
 source: intranet/src/variants/cmdi-eval
 ---

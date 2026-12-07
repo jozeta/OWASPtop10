@@ -49,6 +49,10 @@ guide-15-why: The stored name finishes the query by itself, so this password lan
 guide-16-why: Prove it from the sign-in page, as in Vulnerable.
 guide-17-why: The admin account, whose password we never knew.
 guide-18-why: The naive password works for `admin`: the back office again. The blocklist at the door never saw a comment.
+summary-vulnerability: Change password reads the stored username back and pastes it into an `UPDATE`, so a name saved safely at sign-up is injected later.
+summary-exploit: Signing up as `admin' -- -` and changing the password rewrites the admin's password, and the new one opens the back office.
+summary-fix: The `UPDATE` binds every value and finds the row by the session's `id`, not by a name read back from the database.
+guide-8-highlight: Welcome back, admin
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-second-order
 ---

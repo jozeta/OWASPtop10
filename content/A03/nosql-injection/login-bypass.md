@@ -32,6 +32,11 @@ guide-12-why: Anna's page again: one operator off the list, and the bypass is ba
 guide-13-why: Fixed accepts only strings for both fields, so the object in `code` is refused with `400` before any query runs. The jar stays empty, and there is nothing to hand over.
 guide-14-why: A real member still signs in with the form: Erik Lund.
 guide-15-why: His real code. The Fixed query compares it as a plain string, `{"$eq":"4821"}`, and finds Erik.
+summary-vulnerability: The Club login passes the JSON body's `member` and `code` straight into the MongoDB filter, so an object such as `{"$ne": null}` is an operator.
+summary-exploit: A JSON body with `"code": {"$ne": null}` signs in as Anna Berg without her code, and `$regex` signs in as the staff account.
+summary-fix: Both fields must be strings, and the filter compares them with `$eq`, so a value is never read as an operator.
+guide-5-highlight: Welcome back, Anna Berg
+guide-8-highlight: STAFF-40
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/nosqli-login-bypass
 ---

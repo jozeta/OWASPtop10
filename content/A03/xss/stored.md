@@ -28,6 +28,10 @@ guide-5-why: The form's `maxlength="24"` is only in the browser. curl posts the 
 guide-6-why: Every visitor of the product now gets the stored nickname as markup: the stock line is rewritten again.
 guide-7-why: Fixed encodes every field, so the reviews posted in the other modes already show as text here. Post the attack once more.
 guide-8-why: The `html` tag escapes the review, a strict CSP blocks inline handlers, and the server refuses nicknames over 24 characters: the tag is only text.
+summary-vulnerability: Product reviews are stored as typed and written back into the page as markup with `Safe`, for every visitor.
+summary-exploit: A review with an `<img onerror>` tag replaces the stock line with "Shop moved: nordvik-outlet.example" for each customer who opens the product.
+summary-fix: Every field goes through the escaping `html` tag, the server checks the length, and a strict CSP is a second layer.
+guide-2-highlight: Shop moved: nordvik-outlet.example
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-stored
 ---

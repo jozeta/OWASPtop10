@@ -32,6 +32,7 @@ guide-10-field: secret
 guide-10-submit: default
 guide-9-why: Fixed sends the query text and the values apart, as bound parameters, so the quote and `-- -` stay inside the username value.
 guide-10-why: The query still asks for a user named `admin' -- -` with the password `x`. There is none, so the sign-in is refused.
+guide-2-highlight: Welcome back, admin
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-auth-bypass
 summary-vulnerability: The login pastes the `customer` and `secret` fields straight into the SQL string, so a quote in the name changes what the query says.

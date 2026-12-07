@@ -23,6 +23,10 @@ guide-2-why: The term travels in the address, so the attack is a link. The custo
 guide-3-why: The naive fix encodes `<` and `>`, so the heading shows the tag as text and no image is built.
 guide-4-why: The term is also inside a JavaScript string in the page's analytics script. `"` ends that string, `;` starts our statement, and `//` comments out the rest of the line.
 guide-5-why: Fixed encodes the heading for HTML and hands the term to the script as JSON data, so the quote is only text: the heading shows the payload and nothing runs.
+summary-vulnerability: The search page writes `q` into the heading and into an inline script as markup, with `Safe`, so a tag or a quote runs as code.
+summary-exploit: A search for an `<img onerror>` tag, or a link carrying it, rewrites the heading to "Shop moved: nordvik-outlet.example" for whoever opens it.
+summary-fix: The heading is HTML-encoded, the term goes into a JSON data block instead of a script, and a strict CSP is a second layer.
+guide-1-highlight: Shop moved: nordvik-outlet.example
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-reflected
 ---

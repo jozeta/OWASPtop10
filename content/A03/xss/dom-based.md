@@ -20,6 +20,10 @@ guide-1-why: The page's own `stores.js` reads the city from the address and writ
 guide-2-why: The naive fix is a server filter: any request with `<` or `>` in it is refused. The form puts the city in `?city=`, so the server sees the tag and blocks it.
 guide-3-why: The script also reads `#city=`, and a browser never sends the part after `#` to the server. The filter sees a plain `/stores`, and the script writes the tag into the page again.
 guide-4-why: Fixed writes the city with `textContent`, so a tag is only text: "Stores near <img src=x …>" and no image is built.
+summary-vulnerability: The store finder's script writes the city into the page with `innerHTML`, so the address's text becomes elements in the browser.
+summary-exploit: An `<img onerror>` tag typed as the city replaces the list of stores with "Shop moved: nordvik-outlet.example".
+summary-fix: The script sets the city with `textContent`, so it is never parsed as markup, and a strict CSP is a second layer.
+guide-1-highlight: Shop moved: nordvik-outlet.example
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-dom
 ---

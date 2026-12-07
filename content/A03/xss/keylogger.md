@@ -24,6 +24,11 @@ guide-8-why: `'unsafe-inline'` still allows handler attributes. This `onerror` s
 guide-9-why: The Callbacks page for Naive: the inline handler's request carries Erik's username and password again.
 guide-10-why: Fixed never prints text from the link. The attacker's link opens a sign-in page with no notice and no script.
 guide-11-why: `msg=expired` is a code: the page shows the one sentence the shop wrote for it, encoded.
+summary-vulnerability: The sign-in page writes the link's `msg` into the page with `new Safe(msg)`, and its CSP allows `'unsafe-inline'`.
+summary-exploit: A `<script src>` in the link loads the attacker's keylogger, which sends Erik's username and password to the collector as he types them.
+summary-fix: The link carries a code and the page shows only notices it knows, encoded, under a strict CSP.
+guide-3-highlight: /oob/vulnerable/erik.lund/lingonberry-2021
+guide-6-highlight: Welcome back, erik.lund
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-keylogger
 ---

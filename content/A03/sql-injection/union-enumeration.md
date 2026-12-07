@@ -38,6 +38,10 @@ guide-6-why: Now the data itself: every username and its password hash, shown as
 guide-7-why: The naive fix deletes the words `union select` from the input, so what is left is a broken query: "Search is unavailable right now."
 guide-8-why: MySQL reads a comment `/**/` between two words as whitespace. The filter looks for `union select` with a space and misses it, and the database still runs the UNION.
 guide-9-why: Fixed binds the search text as a parameter, so the whole payload is only a product name to look for: no product has it.
+summary-vulnerability: The product search pastes `q` into a `LIKE` string, so a `UNION SELECT` adds rows of the attacker's choice to the results.
+summary-exploit: `UNION SELECT` lists the MySQL version, the tables and columns of `information_schema`, then every user's password hash in the shop's own table.
+summary-fix: `db.execute` binds the search text as a value, so `UNION` and `--` are only text to look for.
+guide-6-highlight: fa19d0b2cf866d5eb316667e61745a6e
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-union-enumeration
 ---

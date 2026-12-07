@@ -6,6 +6,8 @@
 // more debits than its balance allows, no basket with one coupon twice, no placed order without a captured payment,
 // the Club back at 4 120 after every refund, and nothing of reset-host-poisoning on Callbacks · fixed.
 // Asynchronous effects (the mailed link) are waited for, and a Vulnerable control shows the harness sees them.
+// The gift card race runs 3 rounds here, as a backstop over the whole matrix; the 50-round run that measures the race
+// is a04-gift-card-race.test.ts's.
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -106,12 +108,17 @@ async function fixedOrders() {
   ).map(([scope, id, status, charged, lines, prices]) => ({ scope: scope!, id: Number(id), status: status!, charged: Number(charged), lines: Number(lines), prices: prices!.split(",").filter(Boolean) }));
 }
 
+/**
+ * The coupon-stacking Fixed orders this file placed with one WELCOME-300 applied (the shop keeps no record of which
+ * order a coupon went to, so the test does): only these may be charged below their catalogue total, by 300 exactly.
+ */
+const COUPONED = new Set<number>();
+
 /** The invariants over every Fixed scope: what no payload in the matrix may have broken. */
 async function assertFixedInvariants(when: string): Promise<void> {
   for (const o of await fixedOrders()) {
-    const coupon = o.scope === "coupon-stacking/fixed" ? 300 : 0;
-    assert.ok(o.charged >= o.lines - coupon, `${when}: order #${o.id} (${o.scope}) is charged ${o.charged}, below its catalogue total ${o.lines}`);
-    if (coupon === 0) assert.equal(o.charged, o.lines, `${when}: order #${o.id} (${o.scope}) charged ${o.charged}, catalogue total ${o.lines}`);
+    const coupon = o.scope === "coupon-stacking/fixed" && COUPONED.has(o.id) ? 300 : 0;
+    assert.equal(o.charged, o.lines - coupon, `${when}: order #${o.id} (${o.scope}) charged ${o.charged}, catalogue total ${o.lines}${coupon ? " less one coupon" : ""}`);
     assert.ok(o.charged >= 0, `${when}: order #${o.id} is charged below 0`);
     for (const p of o.prices) {
       const [slug, price] = p.split("=");
@@ -126,7 +133,7 @@ async function assertFixedInvariants(when: string): Promise<void> {
     assert.ok(Number(debits) <= Number(loaded), `${when}: ${scope} ${code} has ${debits} of debits from ${loaded} loaded`);
     assert.equal(Number(balance), Number(loaded) - Number(debits), `${when}: ${scope} ${code}: the balance is the history`);
     const orders = Number((await shopSql(`SELECT COUNT(*) FROM nordvik_a04.a04_orders WHERE scope = '${scope}' AND payment = 'giftcard'`)).trim());
-    assert.ok(Number(count) <= orders + 0, `${when}: ${scope}: ${count} debits for ${orders} orders`);
+    assert.ok(Number(count) <= orders, `${when}: ${scope}: ${count} debits for ${orders} orders`);
   }
   const twice = await rows("SELECT scope, customer, coupon_id, COUNT(*) FROM nordvik_a04.a04_basket_coupons WHERE scope LIKE '%/fixed' GROUP BY scope, customer, coupon_id HAVING COUNT(*) > 1");
   assert.deepEqual(twice, [], `${when}: a coupon applied twice in one basket`);
@@ -238,6 +245,7 @@ test("coupon-stacking Fixed: four WELCOME-300s and four spellings take 300 SEK o
     const r = await postForm(`${fixed(id)}basket`, {}, cookie);
     assert.equal(r.status, 303);
     assert.equal(await applied(), 0, "placing the order clears the coupons");
+    COUPONED.add(Number(/^orders\/(\d+)$/.exec(r.location)![1]));
   };
   for (const list of ["plain", "spellings"] as const) {
     for (const [i, code] of COUPON_STACKING[list].entries()) {
@@ -267,6 +275,7 @@ test("coupon-stacking Fixed: four WELCOME-300s and four spellings take 300 SEK o
   assert.equal(await total(), sekText(COUPON_STACKING_TOTALS.fixed.honest));
   const r = await postForm(`${fixed(id)}basket`, {}, cookie);
   assert.equal(r.status, 303);
+  COUPONED.add(Number(/^orders\/(\d+)$/.exec(r.location)![1]));
   const order = await getPage(new URL(r.location, fixed(id)).href, cookie);
   assert.match(order.text, new RegExp(`Total <strong>${sekText(990)}</strong>`));
   assert.equal(await total(), sekText(1290), "the next basket starts at full price");
@@ -479,6 +488,12 @@ test("reset-host-poisoning Fixed: both poisoned headers mail the portal's own li
   assert.equal(signed.status, 303);
   assert.match((await getPage(at(signed.location), cookieOf(signed))).text, /<h1>Welcome back, erik\.lund<\/h1>/);
   assert.deepEqual(await callbacksOf(mode), [], "still nothing for Fixed");
+  // Nothing of reset-host-poisoning on Callbacks · fixed (the collector's log and its page), checked before the reset
+  // below empties the collector.
+  assert.deepEqual((await collectorLog()).split("\n").filter((l) => l.includes("/oob/fixed/v/reset-host-poisoning/")), []);
+  const callbacks = await getPage(`${ORIGINS.collector}/loot/oob/fixed`);
+  assert.equal(callbacks.status, 200);
+  assert.doesNotMatch(callbacks.text, /\/oob\/fixed\/v\/reset-host-poisoning\//);
   await resetA04Portal(); // Erik his own password again, and no reset links behind (portal-app.test.ts expects the A07 tables empty).
 });
 
@@ -490,10 +505,5 @@ test("the sweep over every Fixed base after the whole matrix", async () => {
   const net = await clubShell(`db.points_grants.aggregate([{ $match: { scope: "points-after-refund/fixed" } }, { $group: { _id: "$member", total: { $sum: "$points" } } }]).toArray().map((g) => g.total).join(",")`);
   assert.equal(net.code, 0, net.stderr);
   assert.ok(net.stdout.trim().split(",").every((t) => t === "" || t === "0"), `the Fixed ledger nets to 0: ${net.stdout}`);
-  // Nothing of reset-host-poisoning on Callbacks · fixed (the collector's log and its page).
-  assert.deepEqual((await collectorLog()).split("\n").filter((l) => l.includes("/oob/fixed/v/reset-host-poisoning/")), []);
-  const callbacks = await getPage(`${ORIGINS.collector}/loot/oob/fixed`);
-  assert.equal(callbacks.status, 200);
-  assert.doesNotMatch(callbacks.text, /\/oob\/fixed\/v\/reset-host-poisoning\//);
   await clearCollector();
 });

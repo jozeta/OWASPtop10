@@ -25,7 +25,7 @@ const lessons = files.sort().map((file) => {
 });
 
 const lesson = (demo: string, fields = 1) =>
-  `---\nid: x\ncategory: A01\nvulnerability: v\ntitle: t\ntarget: portal\nentry: login\nmodes: vulnerable, naive, fixed\ncwe: CWE-1\nseverity: 3\nseverity_reason: r\ncheatsheet: https://example.org\nsource: portal/src/variants/x\n${Array.from({ length: fields }, (_, i) => `guide-${i + 1}-field: customer\n`).join("")}---\n## What\n\n## Demo\n\n${demo}\n\n## Why\n\n## Fix\n\n## Recap\n`;
+  `---\nid: x\ncategory: A01\nvulnerability: v\ntitle: t\ntarget: portal\nentry: login\nmodes: vulnerable, naive, fixed\ncwe: CWE-1\nseverity: 3\nseverity_reason: r\nsummary-vulnerability: v\nsummary-exploit: e\nsummary-fix: f\ncheatsheet: https://example.org\nsource: portal/src/variants/x\n${Array.from({ length: fields }, (_, i) => `guide-${i + 1}-field: customer\n`).join("")}---\n## What\n\n## Demo\n\n${demo}\n\n## Why\n\n## Fix\n\n## Recap\n\n[CWE-1](https://cwe.mitre.org/data/definitions/1.html)\n`;
 const fence = (where: string, text: string) => `\`\`\`${where}\n${text}\n\`\`\``;
 
 test("demoBudget: three sign-ins that differ only in the mode word count one distinct, three in all", () => {

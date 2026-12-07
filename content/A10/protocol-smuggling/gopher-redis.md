@@ -54,6 +54,8 @@ source: fetcher/src/variants/ssrf-gopher-redis
 summary-vulnerability: The webhook test lets `curl` use every protocol and shows the answer, so a `gopher://` endpoint sends raw lines to the internal Redis.
 summary-exploit: Anna's gopher endpoints read Ops's deploy token from the cache and write a service notice: every customer is told to pay a new bank account.
 summary-fix: Fixed allows only `hooks.ledgerly.example` over `http:` or `https:` through `safeFetch`, which also refuses private addresses.
+guide-4-highlight: DEMO-DEPLOY-TOKEN-NOT-REAL
+guide-7-highlight: Nordvik has a new bank account.
 ---
 
 ## What

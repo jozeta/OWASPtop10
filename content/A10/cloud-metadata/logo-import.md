@@ -44,6 +44,11 @@ guide-9-why: Fixed imports logos only from the two sites customers use, by exact
 guide-10-why: Her password.
 guide-11-why: The second name too: "We import logos from www.fjallgear.example and www.ledgerly.example." The trace: instance-data is not an allowed host. The metadata service sees no request.
 guide-12-why: A real logo from Ledgerly: "Logo saved." It is saved only because its bytes and its content type both say PNG.
+summary-vulnerability: The logo import fetches any address the customer gives, and shows a non-image answer as text in its error box.
+summary-exploit: Anna points the import at `169.254.169.254`: the box names the worker's role, then shows the role's access key, secret key and session token.
+summary-fix: Fixed imports logos only from `www.fjallgear.example` and `www.ledgerly.example`, by exact host name, through `safeFetch`.
+guide-3-highlight: nordvik-fetch-worker
+guide-4-highlight: DEMO-ACCESS-KEY-NOT-REAL
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-cloud-metadata
 ---

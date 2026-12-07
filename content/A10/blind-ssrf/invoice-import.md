@@ -44,6 +44,10 @@ guide-11-why: Her password.
 guide-12-why: The @ link: "We import invoices only from invoices.ledgerly.example." Userinfo is refused at once, and nothing is queued.
 guide-13-why: The real invoice host: "Thanks." The trace shows the pinned GET to 198.51.100.80: the key goes to the one host it belongs to.
 guide-14-why: The callbacks page for Fixed: "No callbacks for fixed yet." The attacker heard nothing.
+summary-vulnerability: The invoice import queues a fetch of any link the customer gives, and sends Nordvik's Ledgerly API key with it.
+summary-exploit: Anna's link to the attacker's server shows nothing on the page, but the collector's Callbacks page logs the worker's request with the Ledgerly key.
+summary-fix: Fixed checks the link before anything is queued and imports only from `invoices.ledgerly.example`: the key goes to the one host it belongs to.
+guide-4-highlight: Bearer DEMO-LEDGERLY-API-KEY-NOT-REAL
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-blind-callback
 ---

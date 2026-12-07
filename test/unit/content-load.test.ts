@@ -25,7 +25,7 @@ test("a lesson without order sorts after the ordered ones", async () => {
 
 // Categories belong to labs: a second lab brings its own category, a folder no lab lists is an error.
 const LESSON = (category: string) =>
-  `---\nid: x-${category.toLowerCase()}\ncategory: ${category}\nvulnerability: v\ntitle: t\ntarget: shop\nentry: login\nmodes: vulnerable, fixed\ncwe: CWE-1\nseverity: 2\nseverity_reason: r\ncheatsheet: https://example.org\nsource: shop/src/variants/x\n---\n## What\n\n## Demo\n\n## Why\n\n## Fix\n\n## Recap\n`;
+  `---\nid: x-${category.toLowerCase()}\ncategory: ${category}\nvulnerability: v\ntitle: t\ntarget: shop\nentry: login\nmodes: vulnerable, fixed\ncwe: CWE-1\nseverity: 2\nseverity_reason: r\nsummary-vulnerability: v\nsummary-exploit: e\nsummary-fix: f\ncheatsheet: https://example.org\nsource: shop/src/variants/x\n---\n## What\n\n## Demo\n\n## Why\n\n## Fix\n\n## Recap\n\n[CWE-1](https://cwe.mitre.org/data/definitions/1.html)\n`;
 
 const otherLab: Lab = {
   id: "other-lab",

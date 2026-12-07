@@ -44,7 +44,7 @@ async function openStage(page: Page, path = LESSON): Promise<void> {
 }
 
 const count = (page: Page) => page.locator("[data-guide-count]");
-/** The stage's closing slides (data-closing): 1, the fix, or 2, the fix and then the recap (a lesson with summary-* keys). */
+/** The stage's closing slides (data-closing): always 2, the fix and then the recap (every lesson has its summary-* keys). */
 const closingOf = async (page: Page): Promise<number> => Number(await page.locator("#guide").getAttribute("data-closing"));
 
 /** Exit and Reset and replay live in the bar's More menu. */
@@ -2145,6 +2145,39 @@ for (const [w, h] of [[375, 812], [768, 1024], [1024, 768], [1280, 800], [1920, 
         if (g.headSmall) wide.push(`${v.meta.id} step ${i + 1}: headline under --fs-l`);
         if (g.guide > 0 || g.page > 0 || g.across > 0 || (w >= 900 && g.tall > 1) || g.small || g.whySmall) wide.push(`${v.meta.id} step ${i + 1}: guide +${g.guide}px, page +${g.page}px, narration +${g.across}px wide, narration +${g.tall}px tall${g.small ? ", command under --fs-s" : ""}${g.whySmall ? ", why under --fs-s" : ""}`);
       }
+      // Then the recap (every lesson has one): its layer over the card, nothing sideways, the bar in the window, and
+      // at 1280 px and wider the three blocks, title, stars and CWE fit the layer without scrolling (narrower, the layer scrolls).
+      const r = await page.evaluate(async () => {
+        const guide = document.querySelector<HTMLElement>("#guide")!;
+        document.querySelector<HTMLElement>("[data-guide-fix]")!.hidden = true;
+        document.querySelector<HTMLElement>("[data-stage-fix-code]")!.hidden = true;
+        const layer = document.querySelector<HTMLElement>("[data-guide-summary]")!;
+        layer.hidden = false;
+        guide.dataset["stageView"] = "summary";
+        await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+        const box = (el: Element) => el.getBoundingClientRect();
+        const card = box(document.querySelector(".stage-card")!);
+        const l = box(layer);
+        const bar = box(document.querySelector(".stage-bar")!);
+        const se = document.scrollingElement!;
+        return {
+          sideways: Math.max(se.scrollWidth - se.clientWidth, layer.scrollWidth - layer.clientWidth, guide.scrollWidth - guide.clientWidth),
+          page: Math.max(0, se.scrollHeight - se.clientHeight),
+          inCard: l.left >= card.left - 2 && l.right <= card.right + 2 && l.top >= card.top - 2 && l.bottom <= card.bottom + 2,
+          barInside: bar.right <= window.innerWidth + 0.5 && bar.bottom <= window.innerHeight + 0.5,
+          tall: layer.scrollHeight - layer.clientHeight,
+          blocks: layer.querySelectorAll(".stage-summary-block").length,
+        };
+      });
+      const recapProblems = [
+        r.blocks !== 3 ? `${r.blocks} blocks` : "",
+        r.sideways > 0 ? `+${r.sideways}px sideways` : "",
+        r.page > 0 ? `page +${r.page}px` : "",
+        r.inCard ? "" : "the layer leaves the card",
+        r.barInside ? "" : "the bar leaves the window",
+        w >= 1280 && r.tall > 1 ? `+${r.tall}px taller than the layer` : "",
+      ].filter((p) => p !== "");
+      if (recapProblems.length > 0) wide.push(`${v.meta.id} recap: ${recapProblems.join(", ")}`);
     }
     test.info().annotations.push({ type: "fit-min", description: `${w}×${h}: ${atMin.length === 0 ? "none" : atMin.join(", ")}` });
     console.log(`fit-min ${w}×${h}: ${atMin.length === 0 ? "none" : atMin.join(", ")}`);

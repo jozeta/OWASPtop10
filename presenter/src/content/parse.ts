@@ -86,7 +86,7 @@ export type StepName = (typeof STEP_NAMES)[number];
 export const DEMO_STEP = 2;
 
 /** The Demo step of a parsed lesson (every lesson has the five steps, in order). */
-export function demoStep(variant: Variant): Step {
+export function demoStep(variant: Pick<Variant, "steps">): Step {
   return variant.steps[DEMO_STEP - 1]!;
 }
 
@@ -131,8 +131,8 @@ export interface VariantMeta {
   needs?: string[];
   /** `copy: <n>`: the 1-based Demo fence (a victim one) that C copies, the lesson's payload (default: the first victim fence). */
   copy?: number;
-  /** `summary-vulnerability`, `summary-exploit`, `summary-fix`: the stage's recap slide (all three or none; required later). */
-  summary?: Summary;
+  /** `summary-vulnerability`, `summary-exploit`, `summary-fix`: the stage's recap slide (all three, required). */
+  summary: Summary;
 }
 
 /** The recap slide's three blocks: the flaw, what the Vulnerable demo did and got, what Fixed does. Backticks are code. */
@@ -169,8 +169,8 @@ export interface Variant {
   steps: Step[];
   /** The Demo's guided-presentation steps, one per command fence (content/guide.ts). */
   guide: GuideStep[];
-  /** With meta.summary: the Recap's link to the lesson's CWE, for the recap slide (read at load, so a missing one is a ContentError then). */
-  recapCwe?: RecapCwe;
+  /** The Recap's link to the lesson's CWE, for the recap slide (read at load, so a missing one is a ContentError then). */
+  recapCwe: RecapCwe;
 }
 
 const GUIDE_KEY = /^guide-(\d+)(?:-(field|submit|why|highlight))?$/;
@@ -206,19 +206,17 @@ function guideMeta(data: Record<string, string>, file: string): Record<number, G
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** The three summary keys, all or none; an empty, too long or unknown summary-… key is a ContentError. */
-function summaryMeta(data: Record<string, string>, file: string): Summary | undefined {
+/** The three summary keys, all required; a missing, empty, too long or unknown summary-… key is a ContentError. */
+function summaryMeta(data: Record<string, string>, file: string): Summary {
   const known = SUMMARY_PARTS.map((p) => `summary-${p}`);
   for (const key of Object.keys(data)) {
     if (key.startsWith("summary") && !known.includes(key)) {
       throw new ContentError(file, `unknown front matter key "${key}" (summary keys are ${known.join(", ")})`);
     }
   }
-  const present = known.filter((k) => data[k] !== undefined);
-  if (present.length === 0) return undefined;
   for (const key of known) {
     const value = data[key];
-    if (value === undefined) throw new ContentError(file, `missing front matter key "${key}" (the three summary keys go together)`);
+    if (value === undefined) throw new ContentError(file, `missing front matter key "${key}"`);
     if (value === "") throw new ContentError(file, `${key} is empty`);
     if (value.length > SUMMARY_MAX) throw new ContentError(file, `${key} is longer than ${SUMMARY_MAX} characters`);
   }
@@ -293,7 +291,7 @@ function buildMeta(data: Record<string, string>, file: string, categories: reado
     ...(data.order !== undefined ? { order: Number(data.order) } : {}),
     ...(data.copy !== undefined ? { copy: Number(data.copy) } : {}),
     ...(guide !== undefined ? { guide } : {}),
-    ...(summary !== undefined ? { summary } : {}),
+    summary,
     id: d.id,
     category: d.category,
     vulnerability: d.vulnerability,
@@ -466,8 +464,5 @@ export function parseVariant(source: string, file: string, vars: Partial<LessonV
     }
     return { name: STEP_NAMES[i]!, markdown, commands };
   });
-  const variant: Variant = { meta, steps, guide: [] };
-  variant.guide = guideSteps(variant, file);
-  if (meta.summary !== undefined) variant.recapCwe = recapCwe(variant, file);
-  return variant;
+  return { meta, steps, guide: guideSteps({ meta, steps }, file), recapCwe: recapCwe({ meta, steps }, file) };
 }

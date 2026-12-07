@@ -42,6 +42,10 @@ guide-9-why: Fixed follows redirects itself, at most three, and checks every Loc
 guide-10-why: Her password.
 guide-11-why: The forum link again: "That link redirects to an address we do not preview." The trace: hop 2 Location http://169.254.169.254/… → refused. The metadata service sees no connection.
 guide-12-why: A redirect between two allowed sites still works: the forum sends the worker on to Ledgerly, both hops checked, and the card is Ledgerly's.
+summary-vulnerability: The preview checks only the first host and lets `curl` follow redirects, so a public site's redirect leads the worker to any address.
+summary-exploit: Anna's link to the metadata service shows the role's access keys in the preview card.
+summary-fix: Fixed follows redirects itself in `safeFetch`, at most three, and checks every `Location` like the first link.
+guide-3-highlight: DEMO-ACCESS-KEY-NOT-REAL
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-redirect
 ---

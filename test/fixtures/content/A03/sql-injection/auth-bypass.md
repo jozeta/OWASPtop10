@@ -9,6 +9,9 @@ modes: vulnerable, naive, fixed
 cwe: CWE-89
 severity: 3
 severity_reason: A fixture lesson
+summary-vulnerability: The query glues `name` into the SQL.
+summary-exploit: `admin' --` signs in as the admin.
+summary-fix: A bound parameter.
 guide-1: <b>bold</b> & co
 guide-1-field: customer
 guide-1-why: The quote closes the <i>name</i> and `--` comments out the rest.
@@ -46,4 +49,4 @@ Use parameterised queries.
 
 ## Recap
 
-Never concatenate input into SQL.
+Never concatenate input into SQL. [CWE-89: SQL Injection](https://cwe.mitre.org/data/definitions/89.html).

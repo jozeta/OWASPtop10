@@ -71,7 +71,7 @@ test("loadCatalog returns all ten categories; only A03 is live", async () => {
 });
 
 const lesson = (modes: string, body: string, extra = "") =>
-  `---\nid: x\ncategory: A03\nvulnerability: v\ntitle: t\ntarget: shop\nentry: /login\nmodes: ${modes}\ncwe: CWE-89\nseverity: 3\nseverity_reason: One other customer's data\ncheatsheet: https://example.org\nsource: shop/src/variants/x\n${extra}---\n${body}`;
+  `---\nid: x\ncategory: A03\nvulnerability: v\ntitle: t\ntarget: shop\nentry: /login\nmodes: ${modes}\ncwe: CWE-89\nseverity: 3\nseverity_reason: One other customer's data\nsummary-vulnerability: v\nsummary-exploit: e\nsummary-fix: f\ncheatsheet: https://example.org\nsource: shop/src/variants/x\n${extra}---\n${body}\n\n[CWE-89](https://cwe.mitre.org/data/definitions/89.html)\n`;
 /** Every victim step names the field the guided presentation types into (presenter/src/content/guide.ts). */
 const F1 = "guide-1-field: customer\n";
 const FIVE = "## What\n\n## Demo\n\n## Why\n\n## Fix\n\n## Recap\n";
@@ -327,25 +327,34 @@ test("victim-mail takes exactly a mailbox address, one line, Demo step only", ()
   }
 });
 
-// ---- the stage's recap slide: summary-vulnerability, summary-exploit, summary-fix (optional until every lesson has them) ----
+// ---- the stage's recap slide: summary-vulnerability, summary-exploit, summary-fix (required on every lesson) ----
 
-/** The good fixture with front-matter keys added, and a Recap that links its CWE (a lesson with summaries needs it). */
+/** The good fixture (it has its summaries and a Recap that links its CWE) with its summary-* keys replaced by `keys`. */
 const withKeys = (keys: string) =>
   readFileSync(good, "utf8")
-    .replace("severity_reason: A fixture lesson\n", `severity_reason: A fixture lesson\n${keys}`)
-    .replace("Never concatenate input into SQL.", "Never concatenate input into SQL. [CWE-89: SQL Injection](https://cwe.mitre.org/data/definitions/89.html).");
+    .replace(/^summary-.*\n/gm, "")
+    .replace("severity_reason: A fixture lesson\n", `severity_reason: A fixture lesson\n${keys}`);
 const SUMMARY = "summary-vulnerability: The query glues `name` into the SQL.\nsummary-exploit: <b>admin' --</b> signs in as the admin.\nsummary-fix: A bound parameter.\n";
 
-test("the three summary keys are parsed into meta.summary; none present leaves it undefined", () => {
+test("the three summary keys are parsed into meta.summary, and the recap's CWE line is kept on the variant", () => {
   assert.deepEqual(parseVariant(withKeys(SUMMARY), "x.md").meta.summary, {
     vulnerability: "The query glues `name` into the SQL.",
     exploit: "<b>admin' --</b> signs in as the admin.",
     fix: "A bound parameter.",
   });
-  assert.equal(parseVariant(readFileSync(good, "utf8"), good).meta.summary, undefined);
   // The recap's CWE line is read once, at load, and kept on the variant.
-  assert.deepEqual(parseVariant(withKeys(SUMMARY), "x.md").recapCwe, { text: "CWE-89: SQL Injection", href: "https://cwe.mitre.org/data/definitions/89.html" });
-  assert.equal(parseVariant(readFileSync(good, "utf8"), good).recapCwe, undefined);
+  const cwe = { text: "CWE-89: SQL Injection", href: "https://cwe.mitre.org/data/definitions/89.html" };
+  assert.deepEqual(parseVariant(withKeys(SUMMARY), "x.md").recapCwe, cwe);
+  assert.deepEqual(parseVariant(readFileSync(good, "utf8"), good).recapCwe, cwe);
+});
+
+test("a lesson missing any summary-* key is a ContentError naming the key", () => {
+  for (const key of ["summary-vulnerability", "summary-exploit", "summary-fix"]) {
+    const source = readFileSync(good, "utf8").replace(new RegExp(`^${key}: .*\\n`, "m"), "");
+    assert.notEqual(source, readFileSync(good, "utf8"), `the fixture has ${key}`);
+    assert.throws(() => parseVariant(source, "x.md"), (e: unknown) => e instanceof ContentError && e.reason.startsWith(`missing front matter key "${key}"`), key);
+  }
+  assert.throws(() => parseVariant(withKeys(""), "x.md"), (e: unknown) => e instanceof ContentError && e.reason.startsWith('missing front matter key "summary-vulnerability"'));
 });
 
 test("a lesson with summaries and no Recap CWE link stops the catalog from loading", async () => {
@@ -362,7 +371,7 @@ test("a lesson with summaries and no Recap CWE link stops the catalog from loadi
   }
 });
 
-test("summary keys: all three or none, none empty, at most 200 characters, no unknown summary-… key", async () => {
+test("summary keys: all three, none empty, at most 200 characters, no unknown summary-… key", async () => {
   const { SUMMARY_MAX } = await import("../../presenter/src/content/parse.ts");
   assert.equal(SUMMARY_MAX, 200);
   const refused = (keys: string, reason: RegExp) =>

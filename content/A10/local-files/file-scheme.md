@@ -44,6 +44,11 @@ guide-9-why: Fixed parses the link and allows only http and https, to two host n
 guide-10-why: Her password.
 guide-11-why: The fragment trick: "We import logos from www.fjallgear.example and www.ledgerly.example." The trace: the scheme file: is not allowed. No file is opened.
 guide-12-why: A real logo from Fjallgear still saves: "Logo saved."
+summary-vulnerability: The logo import hands any address to `curl`, whatever its scheme, so a `file://` link reads the worker's own disk.
+summary-exploit: Anna's `file:///etc/passwd` shows the worker's accounts, and `file:///proc/self/environ` its environment with the Ledgerly API key.
+summary-fix: Fixed parses the link and allows only `http` and `https` to two host names, through `safeFetch`: no file is opened.
+guide-3-highlight: root:x:0:0:root
+guide-4-highlight: LEDGERLY_API_KEY=DEMO-LEDGERLY-API-KEY-NOT-REAL
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-file-read
 ---

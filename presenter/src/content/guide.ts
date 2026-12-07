@@ -349,9 +349,9 @@ export interface RecapCwe {
 /**
  * The Recap step's first link to `https://cwe.mitre.org/data/definitions/<n>.html`, where `CWE-<n>` is the
  * lesson's `cwe` (its text may wrap over lines). None is a ContentError naming `file` (by default the lesson's id):
- * every lesson's Recap names its weakness. parseVariant calls it for every lesson with summaries.
+ * every lesson's Recap names its weakness. parseVariant calls it for every lesson.
  */
-export function recapCwe(variant: Variant, file: string = variant.meta.id): RecapCwe {
+export function recapCwe(variant: Pick<Variant, "meta" | "steps">, file: string = variant.meta.id): RecapCwe {
   const n = /^CWE-(\d+)$/.exec(variant.meta.cwe)?.[1];
   const href = n === undefined ? null : `https://cwe.mitre.org/data/definitions/${n}.html`;
   const recap = variant.steps.find((s) => s.name === "Recap");
@@ -366,7 +366,7 @@ export function recapCwe(variant: Variant, file: string = variant.meta.id): Reca
 }
 
 /** The guide of a parsed lesson (its front matter's guide keys already collected in meta.guide). */
-export function guideSteps(variant: Variant, file: string): GuideStep[] {
+export function guideSteps(variant: Pick<Variant, "meta" | "steps">, file: string): GuideStep[] {
   const demo = demoStep(variant);
   const found = walk(demo.markdown, variant.meta.modes, file);
   // The deck's figures (Markdown's view) and the commands (the line parser's view) must be the same

@@ -9,6 +9,9 @@ modes: vulnerable, naive, fixed
 cwe: CWE-601
 severity: 3
 severity_reason: A fixture lesson
+summary-vulnerability: A fixture flaw.
+summary-exploit: A fixture exploit.
+summary-fix: A fixture fix.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
 source: portal/src/variants/phish-bot
 ---
@@ -42,3 +45,5 @@ Allow only the portal's own paths.
 ## Recap
 
 Never take a URL.
+
+See [CWE-601](https://cwe.mitre.org/data/definitions/601.html).

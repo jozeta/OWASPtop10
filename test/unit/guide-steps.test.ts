@@ -13,7 +13,7 @@ import { VARS } from "../helpers/presenter.ts";
 const CONTENT_DIR = fileURLToPath(new URL("../../content", import.meta.url));
 
 const lesson = (demo: string, extra = "", modes = "vulnerable, naive, fixed", target = "portal") =>
-  `---\nid: x\ncategory: A01\nvulnerability: v\ntitle: t\ntarget: ${target}\nentry: login\nmodes: ${modes}\ncwe: CWE-1\nseverity: 3\nseverity_reason: r\ncheatsheet: https://example.org\nsource: portal/src/variants/x\n${extra}---\n## What\n\n## Demo\n\n${demo}\n\n## Why\n\n## Fix\n\n## Recap\n`;
+  `---\nid: x\ncategory: A01\nvulnerability: v\ntitle: t\ntarget: ${target}\nentry: login\nmodes: ${modes}\ncwe: CWE-1\nseverity: 3\nseverity_reason: r\nsummary-vulnerability: v\nsummary-exploit: e\nsummary-fix: f\ncheatsheet: https://example.org\nsource: portal/src/variants/x\n${extra}---\n## What\n\n## Demo\n\n${demo}\n\n## Why\n\n## Fix\n\n## Recap\n\n[CWE-1](https://cwe.mitre.org/data/definitions/1.html)\n`;
 const fence = (where: string, text: string) => `\`\`\`${where}\n${text}\n\`\`\``;
 const refused = (fn: () => unknown, re: RegExp, label?: string) =>
   assert.throws(fn, (e: unknown) => e instanceof ContentError && re.test(e.message), label);

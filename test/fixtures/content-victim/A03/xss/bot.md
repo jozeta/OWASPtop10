@@ -9,6 +9,9 @@ modes: vulnerable, naive, fixed
 cwe: CWE-79
 severity: 3
 severity_reason: A fixture lesson
+summary-vulnerability: A fixture flaw.
+summary-exploit: A fixture exploit.
+summary-fix: A fixture fix.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-bot
 order: 10
@@ -49,3 +52,5 @@ Escape it.
 ## Recap
 
 Encode output for its context.
+
+See [CWE-79](https://cwe.mitre.org/data/definitions/79.html).

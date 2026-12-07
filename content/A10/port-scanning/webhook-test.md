@@ -52,6 +52,11 @@ guide-15-why: The port sweep reuses the four hosts and keeps only "delivered": 1
 guide-16-why: Fixed sends test events only to the registered integration, hooks.ledgerly.example. The same sign-in.
 guide-17-why: Her password.
 guide-18-why: Ops: "Webhooks can only go to a registered integration (hooks.ledgerly.example)." Every other endpoint gets the same text, before any connection: nothing to tell apart.
+summary-vulnerability: The webhook test POSTs to any address the customer types and reports curl's own error and the address that answered.
+summary-exploit: Open, closed and absent read differently, so `sweep.py` maps the backend from Anna's session: the fetch worker, Ops and Redis on `10.69.0.21:6379`.
+summary-fix: Fixed sends test events only to the registered integration, `hooks.ledgerly.example`; every other endpoint gets the same refusal before any connection.
+guide-8-highlight: 4 live
+guide-9-highlight: 10.69.0.21:6379  live
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-port-scan
 ---

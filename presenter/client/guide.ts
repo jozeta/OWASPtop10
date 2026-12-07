@@ -1,8 +1,8 @@
 // The guided stage (projector mode, the Demo step, any width): a full-window walkthrough of the Demo's
 // attack, like a simple slide deck. One attack, then the fix (owner, 2026-11-30): the stage runs only the
 // Demo's Vulnerable part, every step in order, then shows one closing fix slide (the Fix step's text on
-// the left, the real vulnerable → fixed diff on the right; static, no pointer, no still), and, when the
-// lesson has its summary, a recap slide (Vulnerability, Exploit, Fix over the whole card). Naive and Fixed
+// the left, the real vulnerable → fixed diff on the right; static, no pointer, no still), then a recap
+// slide (the lesson's summaries: Vulnerability, Exploit, Fix over the whole card). Naive and Fixed
 // stay on the lesson page. Each attack slide is one Demo fence: the narration on the left (who acts, the
 // step's title, why, and the command as a read-only block) and one live view on the right, the Victim
 // pane or the attacker terminal, never both (pane-layout.ts's stageLayout: both stay laid out, the
@@ -90,8 +90,8 @@ interface Parts {
   /** The fix slide: its narration, and its diff in the right-hand box. */
   fixNarration: HTMLElement;
   fixCode: HTMLElement;
-  /** The recap slide's layer over the card (data-closing="2"), or null when the lesson has none. */
-  summary: HTMLElement | null;
+  /** The recap slide's layer over the card (every lesson has one: data-closing="2"). */
+  summary: HTMLElement;
 }
 
 /** What the right-hand side shows: a live view, the fix slide's diff, or the recap over the whole card. */
@@ -309,7 +309,7 @@ function show(): void {
   const summary = onSummary(state);
   const fix = onClosing(state) && !summary;
   const focused = document.activeElement;
-  if (parts.summary) parts.summary.hidden = !summary;
+  parts.summary.hidden = !summary;
   for (const under of parts.root.querySelectorAll<HTMLElement>(".stage-narration, [data-stage-box]")) under.toggleAttribute("inert", summary);
   const wasFix = !parts.fixCode.hidden;
   parts.fixNarration.hidden = !fix;
@@ -321,9 +321,9 @@ function show(): void {
   // the recap's layer when that shows, else to Next.
   const closingPart = focused instanceof HTMLElement && focused.closest("[data-stage-fix-code], [data-guide-fix], [data-guide-summary]") !== null;
   if (closingPart && !(focused as HTMLElement).checkVisibility({ visibilityProperty: true })) {
-    if (summary && parts.summary) parts.summary.focus({ preventScroll: true });
+    if (summary) parts.summary.focus({ preventScroll: true });
     else parts.next.focus({ preventScroll: true });
-  } else if (summary && parts.summary && focused instanceof HTMLElement && focused.closest(".stage-narration, [data-stage-box]")) {
+  } else if (summary && focused instanceof HTMLElement && focused.closest(".stage-narration, [data-stage-box]")) {
     parts.summary.focus({ preventScroll: true });
   }
   // The terminal highlight shows only on its own step, live: any other step, a still or a closing slide ends it.
@@ -361,7 +361,7 @@ function scrollToChange(code: HTMLElement): void {
 function speak(): void {
   if (!parts || !isOpen) return;
   if (onSummary(state)) {
-    parts.live.textContent = `Step ${total()} of ${total()}. The recap. ${parts.summary?.querySelector(".stage-summary-title")?.textContent ?? ""}`;
+    parts.live.textContent = `Step ${total()} of ${total()}. The recap. ${parts.summary.querySelector(".stage-summary-title")?.textContent ?? ""}`;
     return;
   }
   if (onClosing(state)) {
@@ -370,7 +370,7 @@ function speak(): void {
   }
   const s = steps[state.index];
   const asItWas = showsStill(state) && hasStill(state.index) ? " Shown as it was at the end of that step." : "";
-  parts.live.textContent = s ? `Step ${state.index + 1} of ${total()}. ${s.section !== "" ? `${s.section}. ` : ""}${s.caption}${asItWas}` : `${steps.length} steps, then the fix${state.closing === 2 ? " and a recap" : ""}. Press Next to start.`;
+  parts.live.textContent = s ? `Step ${state.index + 1} of ${total()}. ${s.section !== "" ? `${s.section}. ` : ""}${s.caption}${asItWas}` : `${steps.length} steps, then the fix and a recap. Press Next to start.`;
 }
 
 // ---- performing one step --------------------------------------------------------------------------
@@ -811,7 +811,7 @@ function open(): void {
   if (parts.startStatus) parts.startStatus.textContent = "";
   session += 1;
   isOpen = true;
-  state = initialState(steps.length, parts.summary ? 2 : 1);
+  state = initialState(steps.length, 2);
   failures.clear();
   notes.clear();
   clearStills();
@@ -994,8 +994,9 @@ export function initGuide(): void {
   const fixCode = q<HTMLElement>("[data-stage-fix-code]");
   if (!root || !start || !deck || !intro || !count || !live || !nextB || !backB || !replayB || !exit || !more || !menu || !fixNarration || !fixCode) return;
   const pills = [...root.querySelectorAll<HTMLElement>("[data-stage-pill]")];
-  // The recap is there exactly when the server said two closing slides.
-  const summary = root.dataset["closing"] === "2" ? q<HTMLElement>("[data-guide-summary]") : null;
+  // The recap, the second of the two closing slides every stage ends with.
+  const summary = q<HTMLElement>("[data-guide-summary]");
+  if (!summary) return;
   parts = { root, start, startStatus, deck, intro, count, live, next: nextB, back: backB, replay: replayB, exit, more, menu, pills, fixNarration, fixCode, summary };
   steps = readSteps(root);
   // A step's text is its figure's code, as Copy and Send read it.

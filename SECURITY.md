@@ -78,8 +78,8 @@ Only the latest version on the `main` branch receives security fixes.
   the targets their own host names (`*.nordvik.localhost`) is decided before the lessons that steal
   cookies with XSS.
 - Lesson content (`content/**`) is trusted: it comes from this repository only.
-- **One message changes a page in the Victim pane: `nordvik:fill`** (the guided presentation types a
-  lesson's payload). `frame.js`, the same file in the shop, the portal, the intranet, Fjordpost Mail and
+- **Two messages change a page in the Victim pane: `nordvik:fill` and `nordvik:highlight`.** `nordvik:fill`: the
+  guided presentation types a lesson's payload. `frame.js`, the same file in the shop, the portal, the intranet, Fjordpost Mail and
   the attacker's pages, accepts it only from `window.parent` with `event.origin` equal to the page's
   `data-presenter-origin`, and fills only the visible, enabled, editable text field the message names,
   looked up with `getElementsByName` (never a selector, never script), with a value of at most 4096
@@ -93,6 +93,17 @@ Only the latest version on the `main` branch receives security fixes.
   `frame.js`: `delays` (one wait per code point of the value, the first at most 3000 ms, each other at most
   1000 ms, at most 120 000 ms in all) and `submitDelay` (the wait before the button, at most 3000 ms); any
   other value is refused as `bad-message`, so no message can keep a page typing for long.
+- **`nordvik:highlight`** (the guided stage marks the text the room should notice after a step) has the same sender
+  rules as `nordvik:fill`: only from `window.parent` at the page's `data-presenter-origin`, the presenter posting to
+  the frame's exact current origin. Its `text` is text only, 1 to 120 characters with no control character (else
+  `bad-message`), matched literally within one visible text node, never in a script, style, field, option or title.
+  The match is wrapped in one `mark` made with `createElement` and `textContent`, so the lesson's text never becomes
+  markup; the mark is styled through the CSSOM (no `style` attribute, so no target's `style-src` is loosened) and
+  pulsed with `mark.animate`; only the frame's own window scrolls to it (`scrollTo`, never `scrollIntoView`, which
+  could scroll the presenter's page). The answer is the mark's rect or one fixed reason (`not-found`), checked for
+  shape and id on the presenter side, which takes no text back from the frame. It changes only the frame's own page,
+  and a page script (an XSS payload) can see or forge nothing it could not already: it can already read and change
+  its own page, and the presenter accepts nothing from it but a rect, which only moves the decorative pointer.
   Accepted: `frame.js` runs deferred, so a lesson's injected script (an XSS payload on the same page)
   runs first and can change `data-presenter-origin` or put an earlier input of the same name on the
   page. It gains nothing it doesn't already have: the gateway's `frame-ancestors` lets only the
@@ -232,9 +243,11 @@ checks both a listener on the test machine and one in the Docker host's network 
   link looks like one; before, only the portal's own URLs were. No other scheme is linked (no `javascript:`, no
   `data:`), and the `html` tag escapes the `href` and the text (`test/unit/mail-linkify.test.ts`). Only the portal
   sends mail, so a message's text is one of the portal's own templates with the link
-  the lesson's mode built. A plain click in the presenter's Victim frame on a link to any host but the frame's own
-  loads nothing: the frame shows the browser's refusal, because the presenter's `frame-src` lists only the lab's framed
-  paths (and the collector's `/oob/` answers `frame-ancestors 'none'` as well). The frame's sandbox has `allow-popups`,
+  the lesson's mode built. A plain click in the presenter's Victim frame on a link to a host or path the presenter's
+  `frame-src` does not list loads nothing: the frame shows the browser's refusal (and the collector's `/oob/` answers
+  `frame-ancestors 'none'` as well). The listed ones (the three targets, the portal among them, so the genuine reset
+  link opens; Fjordpost Mail; the collector's `/csrf/`, `/phish/` and `/loot/oob/`) load in the frame as any link
+  does. The frame's sandbox has `allow-popups`,
   though, so a modifier-click or a middle-click opens the link in a new top-level tab, which carries the frame's sandbox
   but no `frame-src`: it loads whatever the link names. For a poisoned link that is the collector's `/oob/`, which logs
   the token exactly as the bot's click does (checked by hand in Chromium through Playwright, 2026-12-07: a

@@ -999,7 +999,8 @@ test.describe("stage choreography", () => {
     expect(at(/^Step 1 of 5\. Vulnerable\. /), JSON.stringify(said)).toBeGreaterThanOrEqual(0);
     expect(at(/^Step 1: Done$/), JSON.stringify(said)).toBeGreaterThan(at(/^Step 1 of 5\. /));
     expect(at(/^Step 2 of 5\. /), JSON.stringify(said)).toBeGreaterThan(at(/^Step 1: Done$/));
-    expect(at(/^Step 2: Done$/), JSON.stringify(said)).toBeGreaterThan(at(/^Step 2 of 5\. /));
+    // Step 2 has a highlight (guide-2-highlight), so its end message names it (R13).
+    expect(at(/^Step 2: Done Look at: root:x:0:0:root:\/root:\/bin\/bash\.$/), JSON.stringify(said)).toBeGreaterThan(at(/^Step 2 of 5\. /));
   });
 
   test("the bot's status is unhidden before its text is set, so a screen reader announces it", async ({ page }) => {

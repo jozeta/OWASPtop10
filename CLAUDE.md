@@ -227,6 +227,7 @@ npm run typecheck             # tsc for the server and the client
 docker compose --profile a06 --profile a08 up -d --build --wait   # the whole stack (or COMPOSE_PROFILES=a06,a08)
 docker compose up -d --build --wait   # the core stack only (npm start = docker compose up --build): no profiled service
 npm run test:stack            # stack tests against the running stack (one at a time: the victim bot does one run at a time)
+HIGHLIGHT_ONLY=A05 node --test test/stack/guide-highlights.test.ts   # the highlight walk for one category or one lesson id
 npm run test:browser          # Playwright against the running stack: Chromium, plus Firefox for Reset and Send
 docker compose --profile a06 --profile a08 down   # a plain `down` leaves every profiled container running
 ```
@@ -235,6 +236,13 @@ The stack and browser tiers expect both profiles (the tests' `compose()` names e
 `requireService`/`requireServices` fail a test with the start command when its service isn't running). Without it the imagemagick lesson's
 Victim pane shows "The image converter isn't running." with `docker compose --profile a06 up -d converter`, and every
 other lesson works.
+
+`npm run test:stack` includes the **highlight walk** (`test/stack/guide-highlights.test.ts`, about 80 minutes for every
+lesson): for each lesson with a `guide-<n>-highlight` it opens a fresh Chromium at 1280×900 with reduced motion, presses
+the lesson's Reset, opens the stage with G, plays every attack step and goes on to the recap, and asserts every step is
+`done` and every highlighted step's `li` has `data-highlight-state="found"`. `HIGHLIGHT_ONLY=<category>` (`A01`, …) or
+`HIGHLIGHT_ONLY=<lesson id>` narrows it; unset, it walks every lesson. It launches Chromium, so CI installs the Playwright
+browsers before the stack tests.
 
 Presenter: <http://127.0.0.1:8080> (exactly `127.0.0.1`; the gateway refuses other Host names).
 Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error --metrics off`.
@@ -264,19 +272,41 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   The guided presentation is **the stage** (the Demo step in projector mode, any width): a full-window dark
   slide deck (`data-theme="dark"`, `#guide`) over the lesson, one live view at a time. **One attack, then the
   fix** (owner, 2026-11-30): the stage runs only the Demo's Vulnerable part (`attackSteps(variant)`, the leading
-  `vulnerable` steps, so step n is still the n-th figure), then one closing **fix slide** (`fixSlide(variant)`:
+  `vulnerable` steps, so step n is still the n-th figure), then two closing slides, the **fix slide** and the **recap slide**. The fix slide (`fixSlide(variant)`:
   the Fix step's first paragraph as title and lead, its first list before any bold-led part as points; on the
   right `diffView`'s real vulnerable → fixed diff with `diffModes`/`modeFile`'s file names, opened three lines above `firstCodeChange`'s line (`data-first-code`: the first change that is not a comment, blank or `<?php`), computed in `app.ts`
   for the Demo step too; static, no pointer, no still; `data-stage-view="fix"` hides the panel by visibility and
   `stageLayout("fix")` makes both panes inert, so the terminal keeps its size). Naive and Fixed stay on the lesson
-  page; the `guide-<n>-*` keys still count every Demo fence. `guide-state.ts`'s closing slide is index
-  `status.length` (`initialState(n, true)`, `onClosing`; `closingSeen` makes Back from it show the last step's
-  still; Reset clears it).
+  page; the `guide-<n>-*` keys still count every Demo fence. The **recap slide** (`data-stage-view="summary"`) is a
+  layer (`.stage-summary`, `[data-guide-summary]`, a focusable `role="region"`) over the whole card, so both panes stay
+  laid out as on the fix slide (`stageLayout("summary")`, panes inert): the kicker "Recap", the title, three blocks
+  Vulnerability (amber), Exploit (red) and Fix (green) from the lesson's `summary-*` keys (side by side, stacked at
+  480 px and below; every lesson's recap fits without scrolling from 1024×768 up, `guided.spec.ts`'s fit test), and a
+  footer with the stars, the severity reason and the CWE as text (`recapCwe(variant)`: the Recap step's own link text
+  to its `cwe.mitre.org` page, not a link on the slide). `#guide[data-closing="2"]` is the number of closing slides;
+  `guide-state.ts`'s closing slides are indexes `status.length` and `status.length + 1` (`initialState(n, 2)`,
+  `onClosing`; `closingSeen` makes Back from the fix slide show the last step's still; Reset clears it).
+  **Highlights** (`guide-<n>-highlight`): after a step of the attack that worked, and before its still is taken, the
+  stage marks the text the room should notice. In the Victim pane `client/victim-highlight.ts`'s `highlightVictim`
+  posts `nordvik:highlight` to the frame's exact origin, again every `HIGHLIGHT_RETRY_MS` (300 ms) for at most
+  `HIGHLIGHT_WAIT_MS` (4000 ms), since a result may still be drawing; frame.js wraps the first visible match in a
+  `<mark>` (below) and answers its rect, and a found mark under the pointer moves the pointer clear of it (`clearOf`).
+  In the terminal the stage reads the read-only screen once (`GET /api/terminal/screen`) and `client/term-highlight.ts`'s
+  `markRuns` marks the last single-line occurrence after the step's own command line; `stills.ts`'s `flashTerminal`
+  draws that marked copy over the live terminal (`[data-term-highlight]`, `aria-hidden`, no "As it was" tag) for
+  `TERM_HIGHLIGHT_MS` (6000 ms), then fades it (400 ms, at once under reduced motion); Back, Next, Reset and the
+  closing slides end it at once (`hideFlash`), and the step's still keeps the mark. The step's `li` gets
+  `data-highlight-state="found" | "missing"` (the walk and the tests read it); missing changes nothing visible and the
+  step stays done; found adds " Look at: <text>." to the live region's end message. **The pointer steps aside** after
+  every typing click (a Victim field, the address bar, the terminal): `restBeside` puts it `STEP_ASIDE_GAP_PX` (10 px)
+  below the typed box, above it when there is no room below, clamped inside the pane (the terminal: `restInCorner`,
+  the box's bottom-right corner), sized by the measured pointer; `PACE.stepAsideMs` (200 ms) is added to the lead-in with the
+  ripple unless reduced, so the move ends before the first key.
   `src/content/guide.ts` builds `Variant.guide` (one step per Demo fence, in figure order, with its section's
   mode and a caption) at load; `views/variant.ts` (`stageView`) renders the stage hidden (`li[data-guide-step]`
   data for the attack's steps, `data-fences` = every Demo fence, the narration, `[data-guide-fix]` and
-  `[data-stage-fix-code]`, the bar: the `1 Attack` and `2 Fix` pills, `Step n / N` counting the fix slide, at
-  480 px and below `Attack · n/N` or `Fix`, a More menu with Reset and replay and Exit, Back and Next); `client/guide.ts` moves the step's real `figure.cmd` into the narration (its buttons are hidden by
+  `[data-stage-fix-code]`, the recap layer, the bar: the `1 Attack`, `2 Fix` and `3 Recap` pills, `Step n / N`
+  counting both closing slides, at 480 px and below `Attack · n/N`, `Fix` or `Recap`, a More menu with Reset and replay and Exit, Back and Next); `client/guide.ts` moves the step's real `figure.cmd` into the narration (its buttons are hidden by
   CSS: nothing to press on the stage) and calls the controls' own functions (`sendFigure`, `openLinkFigure`,
   `openAttackerFigure`, `runFigure`, `setMode`). Modules: `guide-pace.ts` (every number of the pace, pure and
   unit-tested: pointer travel 700 to 1000 ms, rest 300 ms, about 9 keys/s +-30 %, +120 ms after a space or
@@ -293,7 +323,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   terminal stays connected from the stage's opening, so nothing redraws on a slide, and a lesson with no
   terminal step never shows it). A victim-bot step shows no pointer, only the `[data-stage-bot]` status
   ("<the fence's label>…" and a pulsing dot; unhidden before its text is set so a screen reader announces it).
-  Below 900 px the narration stacks above the view; at 480 px and below the pills give way to `Attack · n/N` or `Fix`.
+  Below 900 px the narration stacks above the view; at 480 px and below the pills give way to `Attack · n/N`, `Fix` or `Recap`.
   `G` (shortcuts.ts, `openGuideByKey` in main.ts) opens the stage at any width and does nothing while it is open; on
   another step it follows the Demo link marked `data-has-stage` after a per-tab `sessionStorage` handoff
   (`owasptop10.guide-open`, honoured for 10 s, read once), so no URL can open the stage. Projector mode that G turns on
@@ -309,14 +339,25 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   pane; a 409 busy is retried (`CLEAR_BACKOFF_MS`, about 3 s) and never stopped (it may be another tab's live run), a
   409 "still running" leaves the terminal as it is, and the clear is aborted with its session (`clearAbort`). A Reset
   under a running step marks nothing. Stops are `keepalive`, so a closing page's own run ends with it. `test/browser/guided.spec.ts`.
-  `nordvik:fill` is the one message that changes a target page: `frame.js` (byte-identical in
+  `nordvik:fill` and `nordvik:highlight` are the messages that change a target page: `frame.js` (byte-identical in
   `targets/shop/src/public/`, `targets/portal/src/public/`, `targets/intranet/www/static/`,
   `mail/src/public/` and `attacker/pages/`; `test/unit/attacker-pages.test.ts` checks the five copies) accepts it only from the
   parent at the page's `data-presenter-origin` and fills only the named text field (SECURITY.md); `nordvik:snapshot`
   (same sender rules) only reads the page, for the stage's stills (below, "Back shows the step as it was"). Its typing is
   bounded: `delays` (one wait per code point: the first at most 3000 ms, the others 1000 ms, 120 000 ms in all)
   and `submitDelay` (at most 3000 ms) are refused as `bad-message` outside those bounds, so no message keeps a
-  page typing for long.
+  page typing for long. A fill keeps the typed text in view: after each key the caret and the scroll go to the end
+  (`setSelectionRange`, `scrollLeft`/`scrollTop`), never a `focus()`, which would take the stage's keyboard focus.
+  `nordvik:highlight` (same sender rules) takes `text`, 1 to 120 characters with no control character (else
+  `nordvik:highlight-refused` `bad-message`; a bad `id` gets no answer), matched literally and case-sensitively within
+  one visible text node (never in `script`, `style`, `noscript`, `template`, `textarea`, `select`, `option` or `title`,
+  nor under an element with no client rects or `visibility: hidden`). The first match is split out into one `mark`
+  made with `createElement` and `textContent`, styled through the CSSOM (`#ffe58a`, a pulse by `mark.animate`, none
+  under reduced motion), and only the frame's own window scrolls to it (`scrollTo`, never `scrollIntoView`). It
+  answers `nordvik:highlighted` with the mark's rect or `nordvik:highlight-refused` `not-found`, changing nothing. The
+  mark stays through a snapshot (the still keeps it) and goes at the next fill, the next highlight or a navigation.
+  Pages without frame.js (raw text, JSON, Apache listings, the bucket's XML) never answer, so a highlight there is
+  "missing".
 - `packages/trace/`: the trace event types, validation and the fire-and-forget client targets use.
 - `targets/<system>/`: Nordvik. `shop` (Express + MySQL, `db/init.sql` seed, and MongoDB `mongo` for the club, `db/club-init.js`),
   `portal` (Express + Postgres; shared plumbing in `account.ts`, `session.ts`, `views.ts`, `trace.ts`),
@@ -379,9 +420,21 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `--fs-s` under the stage's status line, `backticks` as `<code>`; without it the first sentence or two of the paragraph
   right after the fence, stopping before a lead-in ending in `:`, never the next section's opening, a paragraph starting
   "Now", "Then", "The page" or "The trace", or under 40 characters (`WHY_MIN`), cut to the same bound, and only in a
-  lesson with no `guide-<n>-why` at all, else nothing; every A01, A03, A07 and A10 lesson writes one for every step, the A02 lessons none yet, see docs/backlog.md); and `copy: <n>` (optional: the Demo's payload fence, a `victim` one,
-  that C copies; default the first `victim` fence). A `field` or `submit` key on a step that isn't `victim`, a `why` over 300 characters, an *n* past the Demo, `guide-0`,
-  an empty value or a malformed `guide…` key is a ContentError; a `victim` fence is at most 4096
+  lesson with no `guide-<n>-why` at all, else nothing; every A01, A03, A07 and A10 lesson writes one for every step, the A02 lessons none yet, see docs/backlog.md); `guide-<n>-highlight: <text>` (optional: one line, at most 120 characters (`HIGHLIGHT_MAX`), no control character,
+  plain text matched literally and case-sensitively: the payoff the stage marks after step *n*, see the stage above;
+  it must be within one text node of the page the step leaves (`Welcome back, <strong>admin</strong>` can mark only
+  one node's part), and on an `attacker-terminal` step at most 60 characters (`TERMINAL_HIGHLIGHT_MAX`, one screen
+  line) and printed by that step's own command (text in the command itself or an earlier output is "missing"; a long
+  line wraps at the terminal's width); one or two per lesson, the most specific text; every lesson but A08's
+  `unsigned-update` has one (`NO_HIGHLIGHT_YET` in `test/unit/stage-content.test.ts`, which only shrinks)); the three
+  **required** keys `summary-vulnerability`, `summary-exploit` and `summary-fix` (the recap slide: the flaw in the
+  code, what the Vulnerable demo did and got, what Fixed does; each at most 200 characters (`SUMMARY_MAX`), one or two
+  sentences, `backticks` as `<code>`, and short enough that the recap fits at 1024×768); and `copy: <n>` (optional:
+  the Demo's payload fence, a `victim` one, that C copies; default the first `victim` fence). A `field` or `submit` key on a step that isn't `victim`, a `why` over 300 characters, an *n* past the Demo, `guide-0`,
+  an empty value or a malformed `guide…` key is a ContentError; so is a highlight over 120 characters, with a control
+  character, on a step past the stage's attack (`attackSteps`: "step <n> is not part of the stage's attack"), on a
+  `victim-bot` step, or over 60 characters on a terminal step; a missing, empty, over-200-character or unknown
+  `summary…` key; and a Recap with no link to the lesson's CWE page (`recapCwe`); a `victim` fence is at most 4096
   characters. Write a sign-in or a navigation as its own fences where a walk needs it (each mode has its
   own sessions, so a section in another mode that types into a signed-in page starts with a sign-in) and exactly
   five steps `## What`, `## Demo`, `## Why`, `## Fix`, `## Recap`. `modes` must include

@@ -22,10 +22,11 @@ jobs:
       - name: Start the stack
         # On Linux the Docker socket is root:docker 0660: the resetter needs the docker group's id.
         run: DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock) docker compose --profile a06 --profile a08 up -d --build --wait
+      - name: Install Chromium and Firefox
+        # Before the stack tests: the highlight walk and guide-fields launch Chromium.
+        run: npx playwright install --with-deps chromium firefox
       - name: Stack tests
         run: npm run test:stack
-      - name: Install Chromium and Firefox
-        run: npx playwright install --with-deps chromium firefox
       - name: Browser tests
         run: npm run test:browser
       - name: Container logs

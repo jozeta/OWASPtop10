@@ -4,6 +4,19 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Guided stage polish.** Typed text stays in view: a fill moves the caret and the field's scroll to the last
+  character after each key, without focusing the page. The pointer steps aside after clicking into a field, the
+  address bar or the terminal, so it never covers the text it types, and moves off a highlight. **Highlights**: a new
+  lesson key, `guide-<n>-highlight`, names the text the room should notice after a step of the attack; the stage marks
+  it in the Victim pane (a new `frame.js` message, `nordvik:highlight`: text only, one `mark`, the same sender rules as
+  the fill) or in a marked copy of the terminal's screen for about 6 seconds, and the step's still keeps it. **The
+  recap slide** closes every stage after the fix slide: Vulnerability, Exploit and Fix from three new required keys
+  (`summary-vulnerability`, `summary-exploit`, `summary-fix`, at most 200 characters each), with the severity and the
+  CWE, fitting a 1024×768 projector; the bar gains a **3 Recap** pill. **Every lesson's recap** is written, and every
+  lesson but `unsigned-update` marks its payoff. A new stack test, the **highlight walk**
+  (`test/stack/guide-highlights.test.ts`, `HIGHLIGHT_ONLY=<category or lesson id>`), plays every lesson's attack on the
+  real stage and checks each highlight is found (about 80 minutes; the nightly run's timeout is 150 minutes, and it
+  installs the Playwright browsers before the stack tests). No new service, port, network or profile.
 - **A04 Insecure Design: 7 lessons.** In each, a Nordvik feature works for honest customers and breaks when someone
   uses it in an order or an amount its designers never pictured, with Vulnerable, Naive fix (the half-measure that
   treats the symptom) and Fixed modes, stack tests for every mode and rows in the browser table:

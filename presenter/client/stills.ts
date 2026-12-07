@@ -12,18 +12,22 @@
 //
 // A still that is missing (an older step, a refused request, a page without frame.js) means the live
 // view, with no tag. Reset and closing the stage forget them all (the server forgets them on Reset).
-import { ANSI_CLASSES, parseAnsi } from "./ansi.ts";
+import { parseAnsi } from "./ansi.ts";
+import { markRuns, renderRuns } from "./term-highlight.ts";
 import type { StageView } from "./guide-plan.ts";
 import { frameOrigin } from "./victim-address.ts";
 import { PAGE_ID } from "./page-id.ts";
 
-type Still = { kind: "victim"; id: string; address: string } | { kind: "terminal"; text: string };
+type Still = { kind: "victim"; id: string; address: string } | { kind: "terminal"; text: string; highlight?: string | undefined };
 
 const SNAPSHOT_WAIT_MS = 3000;
 /** frame.js and the server cap a page at 512 KiB of UTF-8, so no more characters than that are passed on. */
 const MAX_SNAPSHOT_CHARS = 512 * 1024;
 const ID = /^[A-Za-z0-9_-]{32}$/;
 const TAG = "As it was";
+/** How long a terminal highlight shows over the live terminal, then its fade (instant under reduced motion). */
+export const TERM_HIGHLIGHT_MS = 6000;
+export const TERM_FADE_MS = 400;
 
 const stills = new Map<number, Still>();
 /** Changes on clearStills: a capture that started before it is not kept. */
@@ -36,6 +40,9 @@ interface Parts {
   terminal: HTMLElement;
   terminalText: HTMLElement;
   terminalTag: HTMLElement;
+  /** The terminal highlight's overlay: its own element, so hideStill never touches it (R12). */
+  flash: HTMLElement;
+  flashText: HTMLElement;
 }
 let parts: Parts | null = null;
 /** The address bar's live text while a Victim still shows its own; null when the bar shows the live one. */
@@ -74,8 +81,17 @@ export function initStills(): void {
   terminalText.setAttribute("aria-label", "The terminal as it was at the end of this step");
   terminal.append(terminalText);
   const terminalTag = tag();
-  terminalBox.append(terminal, terminalTag);
-  parts = { victimFrame, victimTag, terminal, terminalText, terminalTag };
+  // The highlight's overlay: a marked copy of the screen over the live terminal for a few seconds. Decoration
+  // (the live region says "Look at: …"), so hidden from assistive technology; no tag: it is the live view.
+  const flash = document.createElement("div");
+  flash.className = "still-terminal term-highlight";
+  flash.dataset["termHighlight"] = "";
+  flash.setAttribute("aria-hidden", "true");
+  flash.hidden = true;
+  const flashText = document.createElement("pre");
+  flash.append(flashText);
+  terminalBox.append(terminal, terminalTag, flash);
+  parts = { victimFrame, victimTag, terminal, terminalText, terminalTag, flash, flashText };
 }
 
 /** Forgets every still and shows the live views (Reset, opening and closing the stage). */
@@ -127,13 +143,13 @@ async function json(r: Response | null): Promise<Record<string, unknown> | null>
  * Keeps a still of `view` as step `index` ended (a newer one for the step replaces it). Resolves with
  * whether one was kept; never throws. Not kept when the stills were cleared meanwhile.
  */
-export async function captureStill(index: number, view: StageView): Promise<boolean> {
+export async function captureStill(index: number, view: StageView, highlight?: string): Promise<boolean> {
   const gen = generation;
   if (view === "attacker") {
     const body = await json(await fetch("/api/terminal/screen", { cache: "no-store" }).catch(() => null));
     const text = body?.["text"];
     if (typeof text !== "string" || gen !== generation) return false;
-    stills.set(index, { kind: "terminal", text });
+    stills.set(index, { kind: "terminal", text, highlight });
     return true;
   }
   const variant = document.querySelector<HTMLElement>("iframe[data-victim]")?.dataset["variant"];
@@ -178,16 +194,12 @@ export function showStill(index: number): boolean {
   const panel = document.querySelector<HTMLElement>(".victim-panel");
   if (still.kind === "terminal") {
     hideStill();
-    const runs = parseAnsi(still.text).map((r) => {
-      const span = document.createElement("span");
-      // Only the parser's own class names (ANSI_CLASSES), never text from the pane.
-      span.className = r.classes.filter((c) => ANSI_CLASSES.has(c)).join(" ");
-      span.textContent = r.text;
-      return span;
-    });
-    parts.terminalText.replaceChildren(...runs);
+    // The step's highlight stays marked in its still (S-O1); a text no longer on the screen is simply unmarked.
+    const runs = parseAnsi(still.text);
+    parts.terminalText.replaceChildren(...renderRuns(still.highlight === undefined ? runs : markRuns(runs, still.highlight).runs));
     parts.terminal.hidden = false;
     parts.terminalTag.hidden = false;
+    revealMark(parts.terminal);
     panel?.setAttribute("data-still", "attacker");
     return true;
   }
@@ -209,4 +221,57 @@ export function showStill(index: number): boolean {
     bar.textContent = still.address;
   }
   return true;
+}
+
+let flashTimer: number | undefined;
+
+/** Scrolls `box` (a terminal copy, its own scroller) so its mark is in view; the presenter's page never scrolls. */
+function revealMark(box: HTMLElement): void {
+  const m = box.querySelector<HTMLElement>("mark.stage-term-mark");
+  if (!m) return;
+  // The box is positioned, so it is the mark's offsetParent.
+  if (m.offsetTop < box.scrollTop || m.offsetTop + m.offsetHeight > box.scrollTop + box.clientHeight) {
+    box.scrollTop = m.offsetTop - (box.clientHeight - m.offsetHeight) / 2;
+  }
+  if (m.offsetLeft + m.offsetWidth > box.scrollLeft + box.clientWidth || m.offsetLeft < box.scrollLeft) {
+    box.scrollLeft = Math.max(0, m.offsetLeft - 16);
+  }
+}
+
+/**
+ * Shows the screen `text` (the pane's read-only capture) over the live terminal with `highlight` marked, for
+ * TERM_HIGHLIGHT_MS, then fades it out (at once under reduced motion). Returns whether the highlight was
+ * found; not found shows nothing. A later flash or hideFlash ends this one, so its timer never hides or
+ * re-shows anything else.
+ */
+export function flashTerminal(text: string, highlight: string): boolean {
+  hideFlash();
+  if (!parts) return false;
+  const marked = markRuns(parseAnsi(text), highlight);
+  if (!marked.found) return false;
+  const { flash, flashText } = parts;
+  flashText.replaceChildren(...renderRuns(marked.runs));
+  flash.hidden = false;
+  // The newest lines at the bottom, as in the terminal itself, and the mark in view.
+  flash.scrollTop = flash.scrollHeight;
+  revealMark(flash);
+  flashTimer = window.setTimeout(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      hideFlash();
+      return;
+    }
+    flash.dataset["fading"] = "";
+    flashTimer = window.setTimeout(hideFlash, TERM_FADE_MS);
+  }, TERM_HIGHLIGHT_MS);
+  return true;
+}
+
+/** Ends the terminal highlight's overlay at once (Back, another step, the closing slides, Reset, close). */
+export function hideFlash(): void {
+  if (flashTimer !== undefined) window.clearTimeout(flashTimer);
+  flashTimer = undefined;
+  if (!parts) return;
+  parts.flash.hidden = true;
+  delete parts.flash.dataset["fading"];
+  parts.flashText.replaceChildren();
 }

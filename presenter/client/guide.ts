@@ -44,7 +44,7 @@ import { stageLayout } from "./pane-layout.ts";
 import { requestReset, resetRunning } from "./reset.ts";
 import type { ResetOutcome } from "./reset.ts";
 import { singleKeysOn } from "./shortcut-setting.ts";
-import { captureStill, clearStills, hasStill, hideStill, initStills, showStill } from "./stills.ts";
+import { captureStill, clearStills, flashTerminal, hasStill, hideFlash, hideStill, initStills, showStill } from "./stills.ts";
 import { setMode } from "./switch.ts";
 import { frameOrigin } from "./victim-address.ts";
 import { fillReasonText, fillVictim, stopFill } from "./victim-fill.ts";
@@ -117,6 +117,17 @@ let turn = 0;
 let session = 0;
 /** The running step's own stop: closeGuide aborts it, so a pointer move or the address typing ends at once. */
 let stepAbort: AbortController | null = null;
+/** The step whose terminal highlight shows over the terminal now (stills.ts, flashTerminal); null when none. */
+let flashing: number | null = null;
+/** Changes on every endFlash: a screen read that started before a Reset, Back or close shows nothing. */
+let flashGen = 0;
+
+/** Ends the terminal highlight's overlay, if one shows. Once ended it never shows again for that run. */
+function endFlash(): void {
+  flashGen += 1;
+  flashing = null;
+  hideFlash();
+}
 /** The terminal still holds what ran before this presentation (or before its Reset): the next terminal step clears it. */
 let terminalStale = false;
 /** That clear: a terminal step types only once it has answered. */
@@ -315,6 +326,8 @@ function show(): void {
   } else if (summary && parts.summary && focused instanceof HTMLElement && focused.closest(".stage-narration, [data-stage-box]")) {
     parts.summary.focus({ preventScroll: true });
   }
+  // The terminal highlight shows only on its own step, live: any other step, a still or a closing slide ends it.
+  if (flashing !== null && (flashing !== i || onClosing(state) || showsStill(state))) endFlash();
   // An earlier ended step shows its still (if it has one); anything else shows the live view.
   if (showsStill(state)) showStill(i);
   else hideStill();
@@ -588,11 +601,25 @@ function clearStaleTerminal(i: number): void {
  * After a Victim-view step that worked: asks the page to mark the step's highlight (frame.js), and records
  * on the step's item whether it showed (`data-highlight-state`, found or missing; the walk and the tests read
  * it). Not found changes nothing visible. A found mark under the pointer moves the pointer clear of it.
- * True when the mark shows. Terminal highlights are not marked here.
+ * True when the mark shows. A terminal step's highlight is marked in a copy of the pane's screen (read once,
+ * read-only) shown over the live terminal for a few seconds (stills.ts, flashTerminal).
  */
 async function markResult(i: number, reduced: boolean): Promise<boolean> {
   const s = steps[i];
-  if (!s || s.highlight === undefined || viewFor(s.where) !== "victim") return false;
+  if (!s || s.highlight === undefined) return false;
+  if (viewFor(s.where) === "attacker") {
+    const signal = stepAbort?.signal;
+    const gen = flashGen;
+    const res = await fetch("/api/terminal/screen", { cache: "no-store", ...(signal ? { signal } : {}) }).catch(() => null);
+    const body: unknown = res?.ok ? await res.json().catch(() => null) : null;
+    const text = typeof body === "object" && body !== null ? (body as { text?: unknown }).text : undefined;
+    // A stop, Back or Reset meanwhile: nothing is shown or recorded for this run.
+    if (signal?.aborted || gen !== flashGen) return false;
+    const found = typeof text === "string" && flashTerminal(text, s.highlight);
+    if (found) flashing = i;
+    s.li.dataset["highlightState"] = found ? "found" : "missing";
+    return found;
+  }
   const r = await highlightVictim(s.highlight, stepAbort ? { signal: stepAbort.signal } : {});
   s.li.dataset["highlightState"] = r.found ? "found" : "missing";
   if (!r.found) return false;
@@ -605,6 +632,7 @@ async function markResult(i: number, reduced: boolean): Promise<boolean> {
 
 /** Forgets every step's highlight state (a new presentation, a Reset): a step marks again when it runs again. */
 function clearHighlightStates(): void {
+  endFlash();
   for (const s of steps) delete s.li.dataset["highlightState"];
 }
 
@@ -627,7 +655,7 @@ async function runStep(i: number, replay: boolean, token: number): Promise<boole
   // The view as this step ended, for Back later. In the background: the next step need not wait, and a
   // Back that comes before it is kept shows the live view, then the still once it is (refreshStill).
   const view = viewFor(steps[i]!.where);
-  void captureStill(i, view).then((kept) => {
+  void captureStill(i, view, view === "attacker" ? steps[i]!.highlight : undefined).then((kept) => {
     if (kept && token === session) refreshStill(i);
   });
   state = finished(state, i, ok);
@@ -743,6 +771,7 @@ function onReset(e: Event): void {
   // the targets may be half reset): the stage forgets them too. Only a cancelled one changed nothing.
   if (outcome !== "cancelled") {
     clearStills();
+    endFlash();
     show();
   }
   if (!asked) return;
@@ -817,6 +846,7 @@ export function closeGuide(): void {
   stopTerminalTyping();
   abortClear();
   clearStills();
+  endFlash();
   for (const fig of figures) returnHome(fig);
   for (const home of homes.values()) home.remove();
   homes.clear();

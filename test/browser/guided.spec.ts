@@ -1551,9 +1551,9 @@ test("Back shows each step as it was, with its tag: the terminal's text and the 
   await expect(terminalTag(page)).toBeVisible();
   await expect(terminalTag(page)).toHaveText("As it was");
   await expect(page.locator("[data-still-terminal] pre")).toContainText("root:x:0:0:root");
-  // Only spans of the parser's own classes, with text in them.
+  // Only spans of the parser's own classes, with text in them, and a highlight's one mark.
   const kinds = await page.locator("[data-still-terminal] pre *").evaluateAll((els) => [...new Set(els.map((e) => `${e.tagName}${e.className === "" ? "" : `.${e.className.split(" ").every((c: string) => /^ansi-[a-z0-9-]+$/.test(c)) ? "ansi" : e.className}`}`))]);
-  expect(kinds.every((k) => k === "SPAN" || k === "SPAN.ansi")).toBe(true);
+  expect(kinds.every((k) => k === "SPAN" || k === "SPAN.ansi" || k === "MARK.stage-term-mark")).toBe(true);
   await expect(page.locator("iframe[data-terminal]")).toHaveAttribute("src", /./);
   await settled(page);
   await page.screenshot({ path: `${SHOTS}task-8b-still-terminal-1280x800.png` });
@@ -2665,4 +2665,118 @@ test("a highlight that isn't on the page changes nothing: not-found, and no mark
   expect(answer).toBe("not-found");
   await expect(page.frameLocator("iframe[data-victim]").locator("mark")).toHaveCount(0);
   expect(await page.frameLocator("iframe[data-victim]").locator("body").innerHTML()).toBe(before);
+});
+
+// ---- terminal highlights (guide-<n>-highlight on an attacker-terminal step) --------------------------------
+
+const termFlash = (page: Page) => page.locator("[data-term-highlight]");
+const FORCED = "/v/forced-browsing?step=2";
+
+for (const reduced of [false, true]) {
+  test(`a terminal highlight shows over the terminal, then fades${reduced ? " (reduced motion: gone without a transition)" : ""}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
+    await resetTarget("forced-browsing");
+    await clearLine();
+    await projector(page);
+    await openGuide(page, FORCED);
+    const first = page.locator('li[data-guide-step][data-n="1"]');
+    await expect(first).toHaveAttribute("data-highlight", "reports");
+    await expect(termFlash(page)).toBeHidden();
+    await next(page).click();
+    // The overlay shows as soon as the command has run (before the step reports Done).
+    await expect(termFlash(page)).toBeVisible({ timeout: 60_000 });
+    const shownAt = Date.now();
+    await expect(termFlash(page)).toHaveAttribute("aria-hidden", "true");
+    const mark = termFlash(page).locator("mark.stage-term-mark");
+    await expect(mark).toHaveCount(1);
+    await expect(mark).toHaveText("reports");
+    // Only spans of the parser's own classes and the one mark, as in a still.
+    const kinds = await termFlash(page).locator("pre *").evaluateAll((els) => [...new Set(els.map((e) => `${e.tagName}${e.className === "" ? "" : `.${e.className.split(" ").every((c: string) => /^ansi-[a-z0-9-]+$/.test(c)) ? "ansi" : e.className}`}`))]);
+    expect(kinds.every((k) => k === "SPAN" || k === "SPAN.ansi" || k === "MARK.stage-term-mark"), kinds.join(",")).toBe(true);
+    await expect(stateOf(page)).toHaveText("Done");
+    await expect(first).toHaveAttribute("data-highlight-state", "found");
+    await expect(page.locator("[data-guide-live]")).toContainText("Look at: reports.");
+    // No "As it was" tag: this is the live step.
+    await expect(terminalTag(page)).toBeHidden();
+    const duration = await termFlash(page).evaluate((el) => getComputedStyle(el).transitionDuration);
+    // Under reduced motion the app's global rule leaves at most a token 1 ms.
+    if (reduced) expect(parseFloat(duration)).toBeLessThan(0.01);
+    else expect(duration).toBe("0.4s");
+    // About 6 s, then gone.
+    await page.waitForTimeout(Math.max(0, 4500 - (Date.now() - shownAt)));
+    await expect(termFlash(page)).toBeVisible();
+    await expect(termFlash(page)).toBeHidden({ timeout: 4000 });
+    const gone = Date.now() - shownAt;
+    expect(gone).toBeGreaterThan(5500);
+    expect(gone).toBeLessThan(8500);
+  });
+}
+
+test("Back during the overlay: the previous step without it, nothing re-shows later, and Next onto the newest is live", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await resetTarget("path-traversal");
+  await clearLine();
+  // path-traversal's step 3 (the curl that prints /etc/passwd) gets a highlight for this test only.
+  await page.route(/\/v\/path-traversal\?step=2$/, async (route) => {
+    const res = await route.fetch();
+    const body = (await res.text()).replace('data-n="3" data-where="attacker-terminal"', 'data-n="3" data-where="attacker-terminal" data-highlight="root:x:0:0:root"');
+    await route.fulfill({ response: res, body });
+  });
+  await projector(page);
+  await openGuide(page);
+  await expect(page.locator('li[data-guide-step][data-n="3"]')).toHaveAttribute("data-highlight", "root:x:0:0:root");
+  for (let i = 0; i < 2; i++) {
+    await step(page);
+    await expect(stateOf(page), `step ${i + 1}`).toHaveText("Done");
+  }
+  await next(page).click();
+  await expect(termFlash(page)).toBeVisible({ timeout: 60_000 });
+  await expect(termFlash(page).locator("mark.stage-term-mark")).toHaveText("root:x:0:0:root");
+  await expect(stateOf(page)).toHaveText("Done");
+  await page.waitForTimeout(1000);
+  // Back at about 2 s: step 2 as it was, no overlay.
+  await page.locator("button[data-guide-back]").click();
+  await expect(count(page)).toHaveText(/^Step 2 \//);
+  await expect(termFlash(page)).toBeHidden();
+  await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "victim");
+  // The overlay's timer never shows anything again, here or later.
+  await page.waitForTimeout(7000);
+  await expect(termFlash(page)).toBeHidden();
+  await expect(count(page)).toHaveText(/^Step 2 \//);
+  // Next onto the newest step: the live terminal, no overlay and no still.
+  await next(page).click();
+  await expect(count(page)).toHaveText(/^Step 3 \//);
+  await expect(page.locator(".victim-panel")).not.toHaveAttribute("data-still", /.*/);
+  await expect(page.locator("[data-still-terminal]")).toBeHidden();
+  await expect(termFlash(page)).toBeHidden();
+});
+
+test("the terminal's still keeps the mark: Back to the highlighted step later shows it marked, tagged", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await resetTarget("forced-browsing");
+  await clearLine();
+  await projector(page);
+  await openGuide(page, FORCED);
+  for (let i = 0; i < 2; i++) {
+    await step(page);
+    await expect(stateOf(page), `step ${i + 1}`).toHaveText("Done");
+  }
+  await expect(termFlash(page)).toBeHidden();
+  await page.locator("button[data-guide-back]").click();
+  await expect(count(page)).toHaveText(/^Step 1 \//);
+  await expect(page.locator("[data-still-terminal]")).toBeVisible();
+  await expect(terminalTag(page)).toHaveText("As it was");
+  const kept = page.locator("[data-still-terminal] pre mark.stage-term-mark");
+  await expect(kept).toHaveCount(1);
+  await expect(kept).toHaveText("reports");
+  const inView = await kept.evaluate((m) => {
+    const box = m.closest("[data-still-terminal]")!.getBoundingClientRect();
+    const r = m.getBoundingClientRect();
+    return r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right;
+  });
+  expect(inView, "the mark is inside the still's box").toBe(true);
+  await expect(termFlash(page)).toBeHidden();
 });

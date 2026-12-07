@@ -11,6 +11,7 @@ cwe: CWE-425
 severity: 4
 severity_reason: Unlinked monthly reports with every customer's data, found by guessing names
 guide-1-why: `ffuf` asks the portal for every word of a list of common paths and prints the ones that answer 200. No sign-in, no cookie: `reports` is new.
+guide-1-highlight: reports
 guide-2-why: The folder in the Victim pane: the server lists its files, a report per month.
 guide-3-why: November's report: every customer's email address and what they owe, served with no session at all.
 guide-4-why: The same wordlist against Naive: `reports` is gone from the hits. The naive fix turned the folder's listing off.

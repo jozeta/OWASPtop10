@@ -27,6 +27,9 @@ guide-8-why: Linnea herself tries to sign in, with her real password.
 guide-9-why: The right password is refused too: "This account is locked for 15 minutes". A lock checked after the password would leak which guess was right.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
 source: intranet/src/variants/brute-force-hydra
+summary-vulnerability: The staff sign-in checks the password and nothing else: nothing limits how many guesses anyone may make.
+summary-exploit: hydra tries a 40-word list against `linnea.forsberg` and finds `Kanelbulle1` in seconds; signed in with it, her intranet opens.
+summary-fix: Fixed counts failures per staff ID, reserved before the password is checked, and locks the account for 15 minutes after five.
 ---
 
 ## What

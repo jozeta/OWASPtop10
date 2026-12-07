@@ -131,7 +131,20 @@ export interface VariantMeta {
   needs?: string[];
   /** `copy: <n>`: the 1-based Demo fence (a victim one) that C copies, the lesson's payload (default: the first victim fence). */
   copy?: number;
+  /** `summary-vulnerability`, `summary-exploit`, `summary-fix`: the stage's recap slide (all three or none; required later). */
+  summary?: Summary;
 }
+
+/** The recap slide's three blocks: the flaw, what the Vulnerable demo did and got, what Fixed does. Backticks are code. */
+export interface Summary {
+  vulnerability: string;
+  exploit: string;
+  fix: string;
+}
+
+/** The longest summary-* value. */
+export const SUMMARY_MAX = 200;
+const SUMMARY_PARTS = ["vulnerability", "exploit", "fix"] as const;
 
 /** `guide-<n>: caption`, `guide-<n>-field: name`, `guide-<n>-submit: default | name`, `guide-<n>-why: text`. */
 export interface GuideMeta {
@@ -179,6 +192,25 @@ function guideMeta(data: Record<string, string>, file: string): Record<number, G
     }
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** The three summary keys, all or none; an empty, too long or unknown summary-… key is a ContentError. */
+function summaryMeta(data: Record<string, string>, file: string): Summary | undefined {
+  const known = SUMMARY_PARTS.map((p) => `summary-${p}`);
+  for (const key of Object.keys(data)) {
+    if (key.startsWith("summary") && !known.includes(key)) {
+      throw new ContentError(file, `unknown front matter key "${key}" (summary keys are ${known.join(", ")})`);
+    }
+  }
+  const present = known.filter((k) => data[k] !== undefined);
+  if (present.length === 0) return undefined;
+  for (const key of known) {
+    const value = data[key];
+    if (value === undefined) throw new ContentError(file, `missing front matter key "${key}" (the three summary keys go together)`);
+    if (value === "") throw new ContentError(file, `${key} is empty`);
+    if (value.length > SUMMARY_MAX) throw new ContentError(file, `${key} is longer than ${SUMMARY_MAX} characters`);
+  }
+  return { vulnerability: data["summary-vulnerability"]!, exploit: data["summary-exploit"]!, fix: data["summary-fix"]! };
 }
 
 export class ContentError extends Error {
@@ -242,12 +274,14 @@ function buildMeta(data: Record<string, string>, file: string, categories: reado
   if (data.order !== undefined && !/^\d+$/.test(data.order)) throw new ContentError(file, `order must be an integer, got "${data.order}"`);
   if (data.copy !== undefined && !/^[1-9]\d*$/.test(data.copy)) throw new ContentError(file, `copy must be a step number from 1, got "${data.copy}"`);
   const guide = guideMeta(data, file);
+  const summary = summaryMeta(data, file);
   const needs = data.needs !== undefined ? parseNeeds(data.needs, file, needsAllowed) : undefined;
   return {
     ...(needs !== undefined ? { needs } : {}),
     ...(data.order !== undefined ? { order: Number(data.order) } : {}),
     ...(data.copy !== undefined ? { copy: Number(data.copy) } : {}),
     ...(guide !== undefined ? { guide } : {}),
+    ...(summary !== undefined ? { summary } : {}),
     id: d.id,
     category: d.category,
     vulnerability: d.vulnerability,

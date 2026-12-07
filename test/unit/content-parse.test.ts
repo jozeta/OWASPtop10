@@ -324,3 +324,31 @@ test("victim-mail takes exactly a mailbox address, one line, Demo step only", ()
     assert.throws(() => parseDemo(md), contentError(/victim-mail fence must stand on its own/), md);
   }
 });
+
+// ---- the stage's recap slide: summary-vulnerability, summary-exploit, summary-fix (optional until every lesson has them) ----
+
+const withKeys = (keys: string) => readFileSync(good, "utf8").replace("severity_reason: A fixture lesson\n", `severity_reason: A fixture lesson\n${keys}`);
+const SUMMARY = "summary-vulnerability: The query glues `name` into the SQL.\nsummary-exploit: <b>admin' --</b> signs in as the admin.\nsummary-fix: A bound parameter.\n";
+
+test("the three summary keys are parsed into meta.summary; none present leaves it undefined", () => {
+  assert.deepEqual(parseVariant(withKeys(SUMMARY), "x.md").meta.summary, {
+    vulnerability: "The query glues `name` into the SQL.",
+    exploit: "<b>admin' --</b> signs in as the admin.",
+    fix: "A bound parameter.",
+  });
+  assert.equal(parseVariant(readFileSync(good, "utf8"), good).meta.summary, undefined);
+});
+
+test("summary keys: all three or none, none empty, at most 200 characters, no unknown summary-… key", async () => {
+  const { SUMMARY_MAX } = await import("../../presenter/src/content/parse.ts");
+  assert.equal(SUMMARY_MAX, 200);
+  const refused = (keys: string, reason: RegExp) =>
+    assert.throws(() => parseVariant(withKeys(keys), "x.md"), (e: unknown) => e instanceof ContentError && reason.test(e.reason), keys);
+  refused("summary-vulnerability: a\n", /summary-exploit/);
+  refused("summary-vulnerability: a\nsummary-exploit: b\n", /summary-fix/);
+  refused("summary-fix: c\n", /summary-vulnerability/);
+  refused(SUMMARY.replace("summary-fix: A bound parameter.", "summary-fix: "), /summary-fix is empty/);
+  refused(SUMMARY.replace("A bound parameter.", "x".repeat(201)), /summary-fix is longer than 200 characters/);
+  refused(SUMMARY + "summary-impact: d\n", /unknown front matter key "summary-impact"/);
+  assert.equal(parseVariant(withKeys(SUMMARY.replace("A bound parameter.", "x".repeat(200))), "x.md").meta.summary?.fix.length, 200);
+});

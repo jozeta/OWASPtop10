@@ -23,6 +23,9 @@ guide-10-why: The classic payload: the normal status. Bash 5 imports functions o
 guide-11-why: The CVE-2014-6278 form: the normal status too. No request header is ever parsed as code.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html
 source: intranet/src/variants/shellshock-cgi
+summary-vulnerability: The NAS's status script runs on Bash 4.3.0, which runs commands it finds after a function definition in its environment: every request header.
+summary-exploit: A `User-Agent` of `() { :; };` and a command runs it as `www-data`: `id`, then the listing of HR's payroll backups.
+summary-fix: Fixed's shebang names the system's maintained Bash 5.2. Patching only to 4.3.26 still left CVE-2014-6278 open.
 ---
 
 ## What

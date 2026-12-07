@@ -21,6 +21,9 @@ guide-12-field: secret
 guide-12-submit: default
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
 source: portal/src/variants/ecb-prefs-cookie
+summary-vulnerability: The preferences cookie carries the role in AES-ECB: every 16-byte block is encrypted on its own, so blocks can be cut and pasted.
+summary-exploit: Anna saves display names that line up `&role=` and `admin` on block edges, joins the blocks, and her pasted cookie opens the back office.
+summary-fix: Fixed seals the cookie with AES-256-GCM, whose tag refuses any changed byte, and takes the back office role from the session alone.
 ---
 
 ## What

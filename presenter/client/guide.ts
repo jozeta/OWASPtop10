@@ -1,7 +1,8 @@
 // The guided stage (projector mode, the Demo step, any width): a full-window walkthrough of the Demo's
 // attack, like a simple slide deck. One attack, then the fix (owner, 2026-11-30): the stage runs only the
 // Demo's Vulnerable part, every step in order, then shows one closing fix slide (the Fix step's text on
-// the left, the real vulnerable → fixed diff on the right; static, no pointer, no still). Naive and Fixed
+// the left, the real vulnerable → fixed diff on the right; static, no pointer, no still), and, when the
+// lesson has its summary, a recap slide (Vulnerability, Exploit, Fix over the whole card). Naive and Fixed
 // stay on the lesson page. Each attack slide is one Demo fence: the narration on the left (who acts, the
 // step's title, why, and the command as a read-only block) and one live view on the right, the Victim
 // pane or the attacker terminal, never both (pane-layout.ts's stageLayout: both stay laid out, the
@@ -37,7 +38,7 @@ import { perspectiveLabel, stagePlan, viewFor } from "./guide-plan.ts";
 import type { GuideWhere, StageView } from "./guide-plan.ts";
 import { distanceTo, hidePointer, pointerGeometry, pointTo, restAt, restBeside, restInCorner } from "./guide-pointer.ts";
 import type { Rect } from "./guide-pointer.ts";
-import { back, busy, cleared, finished, initialState, next, onClosing, replayNext, showsStill, startReplay } from "./guide-state.ts";
+import { back, busy, cleared, finished, initialState, next, onClosing, onSummary, replayNext, showsStill, startReplay } from "./guide-state.ts";
 import type { GuideState } from "./guide-state.ts";
 import { stageLayout } from "./pane-layout.ts";
 import { requestReset, resetRunning } from "./reset.ts";
@@ -86,10 +87,12 @@ interface Parts {
   /** The fix slide: its narration, and its diff in the right-hand box. */
   fixNarration: HTMLElement;
   fixCode: HTMLElement;
+  /** The recap slide's layer over the card (data-closing="2"), or null when the lesson has none. */
+  summary: HTMLElement | null;
 }
 
-/** What the right-hand side shows: a live view, or the fix slide's diff. */
-type Shown = StageView | "fix";
+/** What the right-hand side shows: a live view, the fix slide's diff, or the recap over the whole card. */
+type Shown = StageView | "fix" | "summary";
 
 const PAGE_WAIT_MS = 5000;
 const WHERES: readonly string[] = ["victim", "victim-link", "victim-mail", "victim-bot", "attacker-terminal", "attacker-web"];
@@ -189,8 +192,9 @@ function shownStep(): StepData | undefined {
   return steps[state.index] ?? steps[0];
 }
 
-/** The right-hand side of the shown slide: the fix slide's diff, or the step's live view. */
+/** The right-hand side of the shown slide: the recap, the fix slide's diff, or the step's live view. */
 function shownView(): Shown | null {
+  if (onSummary(state)) return "summary";
   if (onClosing(state)) return "fix";
   const s = shownStep();
   return s ? viewFor(s.where) : null;
@@ -242,8 +246,8 @@ async function present(reduced = reducedMotion()): Promise<void> {
   else show();
 }
 
-/** The count: the attack's steps plus the fix slide. */
-const total = () => steps.length + 1;
+/** The count: the attack's steps plus the closing slides (the fix, and the recap when there is one). */
+const total = () => steps.length + state.closing;
 
 /** The count and the bar's buttons, at once (the narration may wait for a transition's middle). */
 function showControls(): void {
@@ -286,25 +290,27 @@ function show(): void {
       line.dataset["status"] = state.status[j] ?? "todo";
     }
   });
-  // The fix slide: its narration and its diff (static: no figure, no pointer, no still).
-  const fix = onClosing(state);
+  // The fix slide: its narration and its diff (static: no figure, no pointer, no still). The recap: its layer.
+  const summary = onSummary(state);
+  const fix = onClosing(state) && !summary;
+  if (parts.summary) parts.summary.hidden = !summary;
   const wasFix = !parts.fixCode.hidden;
   parts.fixNarration.hidden = !fix;
   parts.fixCode.hidden = !fix;
   if (fix && !wasFix) scrollToChange(parts.fixCode);
-  if (i >= 0 && !fix) placeFigure(i);
+  if (i >= 0 && !onClosing(state)) placeFigure(i);
   else figures.forEach(returnHome);
   // An earlier ended step shows its still (if it has one); anything else shows the live view.
   if (showsStill(state)) showStill(i);
   else hideStill();
-  const part = fix ? "fix" : "attack";
+  const part = summary ? "summary" : fix ? "fix" : "attack";
   for (const pill of parts.pills) {
     if (pill.dataset["stagePill"] === part) pill.setAttribute("aria-current", "step");
     else pill.removeAttribute("aria-current");
   }
   // The compact part the bar shows where the pills are hidden (phones); the pills carry it elsewhere.
   const pos = parts.root.querySelector<HTMLElement>("[data-stage-modepos]");
-  if (pos) pos.textContent = fix ? "Fix" : `Attack · ${i + 1}/${total()}`;
+  if (pos) pos.textContent = summary ? "Recap" : fix ? "Fix" : `Attack · ${i + 1}/${total()}`;
   showControls();
 }
 
@@ -326,13 +332,17 @@ function scrollToChange(code: HTMLElement): void {
 
 function speak(): void {
   if (!parts || !isOpen) return;
+  if (onSummary(state)) {
+    parts.live.textContent = `Step ${total()} of ${total()}. The recap. ${parts.summary?.querySelector(".stage-summary-title")?.textContent ?? ""}`;
+    return;
+  }
   if (onClosing(state)) {
-    parts.live.textContent = `Step ${total()} of ${total()}. The fix. ${parts.fixNarration.querySelector(".guide-caption")?.textContent ?? ""}`;
+    parts.live.textContent = `Step ${steps.length + 1} of ${total()}. The fix. ${parts.fixNarration.querySelector(".guide-caption")?.textContent ?? ""}`;
     return;
   }
   const s = steps[state.index];
   const asItWas = showsStill(state) && hasStill(state.index) ? " Shown as it was at the end of that step." : "";
-  parts.live.textContent = s ? `Step ${state.index + 1} of ${total()}. ${s.section !== "" ? `${s.section}. ` : ""}${s.caption}${asItWas}` : `${steps.length} steps, then the fix. Press Next to start.`;
+  parts.live.textContent = s ? `Step ${state.index + 1} of ${total()}. ${s.section !== "" ? `${s.section}. ` : ""}${s.caption}${asItWas}` : `${steps.length} steps, then the fix${state.closing === 2 ? " and a recap" : ""}. Press Next to start.`;
 }
 
 // ---- performing one step --------------------------------------------------------------------------
@@ -727,7 +737,7 @@ function open(): void {
   if (parts.startStatus) parts.startStatus.textContent = "";
   session += 1;
   isOpen = true;
-  state = initialState(steps.length, true);
+  state = initialState(steps.length, parts.summary ? 2 : 1);
   failures.clear();
   notes.clear();
   clearStills();
@@ -907,7 +917,9 @@ export function initGuide(): void {
   const fixCode = q<HTMLElement>("[data-stage-fix-code]");
   if (!root || !start || !deck || !intro || !count || !live || !nextB || !backB || !replayB || !exit || !more || !menu || !fixNarration || !fixCode) return;
   const pills = [...root.querySelectorAll<HTMLElement>("[data-stage-pill]")];
-  parts = { root, start, startStatus, deck, intro, count, live, next: nextB, back: backB, replay: replayB, exit, more, menu, pills, fixNarration, fixCode };
+  // The recap is there exactly when the server said two closing slides.
+  const summary = root.dataset["closing"] === "2" ? q<HTMLElement>("[data-guide-summary]") : null;
+  parts = { root, start, startStatus, deck, intro, count, live, next: nextB, back: backB, replay: replayB, exit, more, menu, pills, fixNarration, fixCode, summary };
   steps = readSteps(root);
   // A step's text is its figure's code, as Copy and Send read it.
   const figs = [...deck.querySelectorAll<HTMLElement>("figure.cmd")];

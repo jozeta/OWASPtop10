@@ -44,6 +44,8 @@ async function openStage(page: Page, path = LESSON): Promise<void> {
 }
 
 const count = (page: Page) => page.locator("[data-guide-count]");
+/** The stage's closing slides (data-closing): 1, the fix, or 2, the fix and then the recap (a lesson with summary-* keys). */
+const closingOf = async (page: Page): Promise<number> => Number(await page.locator("#guide").getAttribute("data-closing"));
 
 /** Exit and Reset and replay live in the bar's More menu. */
 async function menuItem(page: Page, item: "exit" | "replay"): Promise<void> {
@@ -89,11 +91,11 @@ test("G opens the stage from the lesson page, projector mode or not, with focus 
   await page.keyboard.press("g");
   await expect(page.locator("#guide")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-projector", "");
-  await expect(count(page)).toHaveText("Step 0 / 4");
+  await expect(count(page)).toHaveText("Step 0 / 5");
   await expect(next(page)).toBeFocused();
   await page.keyboard.press("G");
   await expect(page.locator("#guide")).toBeVisible();
-  await expect(count(page)).toHaveText("Step 0 / 4");
+  await expect(count(page)).toHaveText("Step 0 / 5");
   await expect(next(page)).toBeFocused();
   // Projector mode was for the stage only: Esc puts the viewer's setting back, and it was never saved.
   expect(await page.evaluate(() => localStorage.getItem("owasptop10.projector"))).not.toBe("1");
@@ -111,7 +113,7 @@ test("G from another step of the lesson goes to the Demo and opens the stage at 
     await page.keyboard.press("g");
     await expect(page).toHaveURL(/[?&]step=2(&|$)/);
     await expect(page.locator("#guide")).toBeVisible();
-    await expect(count(page)).toHaveText("Step 0 / 4");
+    await expect(count(page)).toHaveText("Step 0 / 5");
     await expect(next(page)).toBeFocused();
     expect(await page.evaluate(() => localStorage.getItem("owasptop10.projector"))).not.toBe("1");
     await page.keyboard.press("Escape");
@@ -148,12 +150,12 @@ test("the stage covers the window: only the narration, one view and the bar", as
     bs.filter((b) => (b as HTMLElement).checkVisibility()).map((b) => Object.keys((b as HTMLElement).dataset).sort().join(",")),
   );
   expect(buttons.sort()).toEqual(["guideBack", "guideNext", "stageMenu"]);
-  await expect(count(page)).toHaveText("Step 0 / 4");
-  // One attack, then the fix: two parts, not the lesson's three modes.
-  await expect(page.locator("[data-stage-pill]")).toHaveText(["1 Attack", "2 Fix"]);
+  await expect(count(page)).toHaveText("Step 0 / 5");
+  // One attack, the fix, then the recap: three parts, not the lesson's three modes.
+  await expect(page.locator("[data-stage-pill]")).toHaveText(["1 Attack", "2 Fix", "3 Recap"]);
   await expect(page.locator('[data-stage-pill="attack"]')).toHaveAttribute("aria-current", "step");
   await expect(page.locator('[data-stage-pill="fix"]')).not.toHaveAttribute("aria-current", /.*/);
-  await expect(page.locator(".stage-lead")).toHaveText("3 steps, then the fix. Press → to start.");
+  await expect(page.locator(".stage-lead")).toHaveText("3 steps, then the fix and a recap. Press → to start.");
   // Only the Demo's Vulnerable part is on the stage; the deck keeps every fence.
   expect(await page.locator("li[data-guide-step]").evaluateAll((ls) => ls.map((l) => (l as HTMLElement).dataset["mode"]))).toEqual(["vulnerable", "vulnerable", "vulnerable"]);
   expect(await page.locator("[data-deck] figure.cmd").count()).toBeGreaterThan(3);
@@ -187,7 +189,7 @@ test("stage: the viewer's layout comes back and is never written", async ({ page
   await openStage(page);
   await expect(page.locator(".victim-panel")).toHaveAttribute("data-layout", "victim");
   for (let i = 0; i < 3; i++) await step(page);
-  await expect(count(page)).toHaveText("Step 3 / 4");
+  await expect(count(page)).toHaveText("Step 3 / 5");
   await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "attacker");
   await expect(page.locator(".victim-panel")).toHaveAttribute("data-layout", "attacker");
   await expect(page.locator(".pane-victim")).toBeHidden();
@@ -454,17 +456,17 @@ test("stage: Space and Shift+R follow the single-key switch; the arrows always s
   await page.keyboard.press(" ");
   await page.keyboard.press("Shift+R");
   await page.waitForTimeout(300);
-  await expect(count(page)).toHaveText("Step 0 / 4");
+  await expect(count(page)).toHaveText("Step 0 / 5");
   await expect(page.locator("[data-reset-confirm]")).toBeHidden();
   await page.keyboard.press("ArrowRight");
-  await expect(count(page)).toHaveText("Step 1 / 4");
+  await expect(count(page)).toHaveText("Step 1 / 5");
   await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 20_000 });
   // On: Space is Next, Shift+R asks for the reset of Reset and replay.
   await page.locator("[data-shortcuts-toggle]").evaluate((b) => (b as HTMLButtonElement).click());
   await expect(page.locator("[data-guide-replay]")).toHaveAttribute("aria-keyshortcuts", "Shift+R");
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press(" ");
-  await expect(count(page)).toHaveText("Step 2 / 4");
+  await expect(count(page)).toHaveText("Step 2 / 5");
   await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 20_000 });
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press("Shift+R");
@@ -482,16 +484,16 @@ test("stage: Space and Shift+R follow the single-key switch; the arrows always s
 test("stage: a click on the narration is Next; a click on a bar button is not a second Next", async ({ page }) => {
   await openStage(page);
   await next(page).click();
-  await expect(count(page)).toHaveText("Step 1 / 4");
+  await expect(count(page)).toHaveText("Step 1 / 5");
   await expect(next(page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 20_000 });
   await page.waitForTimeout(300);
-  await expect(count(page)).toHaveText("Step 1 / 4");
+  await expect(count(page)).toHaveText("Step 1 / 5");
   // The menu button opens the menu and doesn't step either.
   await page.locator("button[data-stage-menu]").click();
   await page.locator("button[data-stage-menu]").click();
-  await expect(count(page)).toHaveText("Step 1 / 4");
+  await expect(count(page)).toHaveText("Step 1 / 5");
   await page.locator("li[data-guide-step]:not([hidden]) .guide-caption").click();
-  await expect(count(page)).toHaveText("Step 2 / 4");
+  await expect(count(page)).toHaveText("Step 2 / 5");
 });
 
 test("stage: P closes it", async ({ page }) => {
@@ -510,11 +512,11 @@ test("a failed Send: the step says why, isn't done, and Next tries again", async
   await step(page);
   await page.route("**/api/terminal/send", (r) => r.fulfill({ status: 502, body: "{}" }));
   await step(page);
-  await expect(page.locator("[data-guide-count]")).toHaveText("Step 3 / 4");
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 3 / 5");
   await expect(stateOf(page)).toHaveText(/^Not sent/);
   await page.unrouteAll();
   await step(page);
-  await expect(page.locator("[data-guide-count]")).toHaveText("Step 3 / 4");
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 3 / 5");
   await expect(stateOf(page)).toHaveText("Done");
 });
 
@@ -994,10 +996,10 @@ test.describe("stage choreography", () => {
     }
     const said = await page.evaluate(() => (window as unknown as { liveSaid: string[] }).liveSaid);
     const at = (re: RegExp) => said.findIndex((t) => re.test(t));
-    expect(at(/^Step 1 of 4\. Vulnerable\. /), JSON.stringify(said)).toBeGreaterThanOrEqual(0);
-    expect(at(/^Step 1: Done$/), JSON.stringify(said)).toBeGreaterThan(at(/^Step 1 of 4\. /));
-    expect(at(/^Step 2 of 4\. /), JSON.stringify(said)).toBeGreaterThan(at(/^Step 1: Done$/));
-    expect(at(/^Step 2: Done$/), JSON.stringify(said)).toBeGreaterThan(at(/^Step 2 of 4\. /));
+    expect(at(/^Step 1 of 5\. Vulnerable\. /), JSON.stringify(said)).toBeGreaterThanOrEqual(0);
+    expect(at(/^Step 1: Done$/), JSON.stringify(said)).toBeGreaterThan(at(/^Step 1 of 5\. /));
+    expect(at(/^Step 2 of 5\. /), JSON.stringify(said)).toBeGreaterThan(at(/^Step 1: Done$/));
+    expect(at(/^Step 2: Done$/), JSON.stringify(said)).toBeGreaterThan(at(/^Step 2 of 5\. /));
   });
 
   test("the bot's status is unhidden before its text is set, so a screen reader announces it", async ({ page }) => {
@@ -1069,7 +1071,7 @@ test.describe("stage choreography", () => {
     await recordStage(page);
     await step(page);
     await step(page);
-    await expect(count(page)).toHaveText(`Step 2 / ${(await page.locator("li[data-guide-step]").count()) + 1}`);
+    await expect(count(page)).toHaveText(`Step 2 / ${(await page.locator("li[data-guide-step]").count()) + (await closingOf(page))}`);
     expect((await record(page)).transitions).toEqual([]);
     await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "victim");
   });
@@ -1245,8 +1247,8 @@ test("the live region announces each step, and arrows step while the guide is op
   await expect(page.locator("[data-guide-intro]")).toBeVisible();
   await expect(page).toHaveURL(/step=2/);
   await page.keyboard.press("ArrowRight");
-  await expect(page.locator("[data-guide-count]")).toHaveText("Step 1 / 4");
-  await expect(live).toHaveText("Step 1 of 4. Vulnerable. First the page as staff use it. Open the travel policy:");
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 1 / 5");
+  await expect(live).toHaveText("Step 1 of 5. Vulnerable. First the page as staff use it. Open the travel policy:");
   await expect(stateOf(page)).toHaveText("Done");
   await page.route("**/api/terminal/send", (r) => r.fulfill({ status: 502, body: "{}" }));
   await step(page);
@@ -1287,13 +1289,14 @@ async function expectClosedClean(page: Page, before: (string | null)[]): Promise
   await expect(page.locator("[data-guide-pointer]")).toBeHidden();
 }
 
-/** `steps` is the attack's step count; the count adds the fix slide. */
+/** `steps` is the attack's step count; the count adds the closing slides (the fix, and the recap when there is one). */
 async function expectReopensClean(page: Page, steps: number): Promise<void> {
   await page.getByRole("button", { name: "Guided presentation" }).click();
   await expect(page.locator("[data-guide-intro]")).toBeVisible();
-  await expect(page.locator("[data-guide-count]")).toHaveText(`Step 0 / ${steps + 1}`);
+  await expect(page.locator("[data-guide-count]")).toHaveText(`Step 0 / ${steps + (await closingOf(page))}`);
   await expect(next(page)).not.toHaveAttribute("aria-disabled", "true");
   await expect(page.locator("[data-guide-fix]")).toBeHidden();
+  await expect(page.locator("[data-guide-summary]")).toBeHidden();
   expect(await page.locator("[data-guide-state]").evaluateAll((ls) => ls.map((l) => l.textContent))).toEqual(Array.from({ length: steps }, () => ""));
 }
 
@@ -1355,7 +1358,7 @@ test("Exit in the middle of a replay: the replay stops there and no later step r
   for (let i = 0; i < 3; i++) await step(page);
   await page.unrouteAll();
   await next(page).click();
-  await expect(page.locator("[data-guide-count]")).toHaveText("Step 4 / 4");
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 4 / 5");
   // The replay from the fix slide runs the attack's steps 1 to 3; step 3 is the Send: exit while it is held.
   const send = await holdSend(page);
   await menuItem(page, "replay");
@@ -1452,7 +1455,7 @@ test("Reset and replay while a reset already runs says so and queues nothing", a
   await expect(page.locator("[data-reset-status]")).toHaveText(/Reset done/);
   // The reset's end started no replay: the view stays on step 1, now to do again.
   await page.waitForTimeout(1000);
-  await expect(page.locator("[data-guide-count]")).toHaveText("Step 1 / 4");
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 1 / 5");
   await expect(stateOf(page)).toHaveText("");
 });
 
@@ -1468,9 +1471,9 @@ test("Back undoes nothing: Next onto a done step shows it without running it aga
   await step(page); // the curl
   await expect(stateOf(page)).toHaveText("Done");
   await page.locator("button[data-guide-back]").click();
-  await expect(page.locator("[data-guide-count]")).toHaveText("Step 2 / 4");
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 2 / 5");
   await next(page).click();
-  await expect(page.locator("[data-guide-count]")).toHaveText("Step 3 / 4");
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 3 / 5");
   await expect(stateOf(page)).toHaveText("Done");
   await page.waitForTimeout(500);
   expect(sends).toEqual(["POST"]);
@@ -1536,14 +1539,14 @@ test("Back shows each step as it was, with its tag: the terminal's text and the 
   const liveSrc = await page.locator("iframe[data-victim]").getAttribute("src");
   // Then the fix slide: static, no still on it.
   await next(page).click();
-  await expect(count(page)).toHaveText("Step 4 / 4");
+  await expect(count(page)).toHaveText("Step 4 / 5");
   await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "fix");
   await expect(page.locator("[data-still-terminal]")).toBeHidden();
   await expect(stillFrame(page)).toBeHidden();
 
   // Back from the fix onto the last attack step, the terminal: its text as it was, in the terminal's look, tagged.
   await page.locator("button[data-guide-back]").click();
-  await expect(count(page)).toHaveText("Step 3 / 4");
+  await expect(count(page)).toHaveText("Step 3 / 5");
   await expect(page.locator("[data-still-terminal]")).toBeVisible();
   await expect(terminalTag(page)).toBeVisible();
   await expect(terminalTag(page)).toHaveText("As it was");
@@ -1557,7 +1560,7 @@ test("Back shows each step as it was, with its tag: the terminal's text and the 
 
   // Back onto step 2: the Victim page as it was (the /etc/passwd page), tagged, its address too.
   await page.locator("button[data-guide-back]").click();
-  await expect(count(page)).toHaveText("Step 2 / 4");
+  await expect(count(page)).toHaveText("Step 2 / 5");
   await expect(page.locator("[data-still-terminal]")).toBeHidden();
   await expect(stillFrame(page)).toBeVisible();
   await expect(stillFrame(page)).toHaveAttribute("src", /^\/api\/snapshot\/[A-Za-z0-9_-]{32}$/);
@@ -1572,17 +1575,17 @@ test("Back shows each step as it was, with its tag: the terminal's text and the 
 
   // Back onto step 1, then Next: each still in turn, the last step's too; Next onto the fix shows no still.
   await page.locator("button[data-guide-back]").click();
-  await expect(count(page)).toHaveText("Step 1 / 4");
+  await expect(count(page)).toHaveText("Step 1 / 5");
   await expect(page.frameLocator("iframe[data-still-frame]").locator("body")).toContainText(/travel/i);
   await expect(page.locator("[data-victim-address]")).toHaveText(addresses[0]!);
   await next(page).click();
-  await expect(count(page)).toHaveText("Step 2 / 4");
+  await expect(count(page)).toHaveText("Step 2 / 5");
   await expect(page.frameLocator("iframe[data-still-frame]").locator("body")).toContainText("root:x:0:0:root");
   await next(page).click();
-  await expect(count(page)).toHaveText("Step 3 / 4");
+  await expect(count(page)).toHaveText("Step 3 / 5");
   await expect(terminalTag(page)).toBeVisible();
   await next(page).click();
-  await expect(count(page)).toHaveText("Step 4 / 4");
+  await expect(count(page)).toHaveText("Step 4 / 5");
   await expect(stillFrame(page)).toBeHidden();
   await expect(victimTag(page)).toBeHidden();
   await expect(terminalTag(page)).toBeHidden();
@@ -1616,7 +1619,7 @@ test("a still never runs a script: frame.js leaves an XSS out, and the still's C
   await step(page);
   await step(page);
   await page.locator("button[data-guide-back]").click();
-  await expect(count(page)).toHaveText("Step 1 / 4");
+  await expect(count(page)).toHaveText("Step 1 / 5");
   await expect(victimTag(page)).toBeVisible();
   const still = page.frameLocator("iframe[data-still-frame]");
   await expect(still.locator("body")).toContainText(MARKER);
@@ -1643,9 +1646,9 @@ test("a still never runs a script: frame.js leaves an XSS out, and the still's C
     );
   });
   await next(page).click();
-  await expect(count(page)).toHaveText("Step 2 / 4");
+  await expect(count(page)).toHaveText("Step 2 / 5");
   await page.locator("button[data-guide-back]").click();
-  await expect(count(page)).toHaveText("Step 1 / 4");
+  await expect(count(page)).toHaveText("Step 1 / 5");
   await expect(still.locator("body")).toContainText(`${MARKER}-INJECTED`);
   expect(headers["content-security-policy"]).toBe("sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'");
   await page.waitForTimeout(1000);
@@ -1664,7 +1667,7 @@ test("a still shows what was typed into a field as it was, and a masked field on
   await step(page); // the password, and Sign in
   await expect(page.locator("[data-victim-address]")).toHaveText(/\/admin$/);
   await page.locator("button[data-guide-back]").click();
-  await expect(count(page)).toHaveText("Step 1 / 5");
+  await expect(count(page)).toHaveText("Step 1 / 6");
   await expect(victimTag(page)).toBeVisible();
   const still = page.frameLocator("iframe[data-still-frame]");
   await expect(still.getByLabel("Customer name")).toHaveValue("admin' -- -");
@@ -1683,7 +1686,7 @@ test("/api/snapshot refuses a cross-origin page; a still's id can't be guessed; 
   await openGuide(page);
   for (let i = 0; i < 3; i++) await step(page);
   await page.locator("button[data-guide-back]").click();
-  await expect(count(page)).toHaveText("Step 2 / 4");
+  await expect(count(page)).toHaveText("Step 2 / 5");
   await expect(victimTag(page)).toBeVisible();
   const src = (await stillFrame(page).getAttribute("src"))!;
   expect(await snapshotStatus(src)).toBe(200);
@@ -1702,7 +1705,7 @@ test("/api/snapshot refuses a cross-origin page; a still's id can't be guessed; 
   await menuItem(page, "replay");
   await page.locator("[data-reset-yes]").click();
   await expect(page.locator("[data-victim-address]")).toHaveText(/doc=travel-policy\.txt$/, { timeout: 90_000 });
-  await expect(count(page)).toHaveText("Step 2 / 4", { timeout: 30_000 });
+  await expect(count(page)).toHaveText("Step 2 / 5", { timeout: 30_000 });
   expect(await snapshotStatus(src)).toBe(404);
   await expect(victimTag(page)).toBeHidden();
   await expect(stillFrame(page)).toBeHidden();
@@ -1797,10 +1800,13 @@ for (const [w, h] of [[1280, 800], [1920, 950]] as const) {
       await page.goto(`/v/${walk.lesson}?step=2`);
       await expect(page.locator("html")).toHaveAttribute("data-lesson-bar", "split");
       await page.getByRole("button", { name: "Guided presentation" }).click();
-      // The stage holds the attack only (the Demo's Vulnerable part), and counts the fix slide after it.
+      // The stage holds the attack only (the Demo's Vulnerable part), and counts the closing slides after it:
+      // the fix, and the recap when the lesson has its summary.
       const attack = await page.locator("li[data-guide-step]").count();
       expect(attack, "the walk proves every attack step").toBe(walk.steps.length);
-      const total = attack + 1;
+      const closing = await closingOf(page);
+      const total = attack + closing;
+      const fixAt = attack + 1;
       // A second Send would be a second request to the presenter; a page of Naive or Fixed would be a part the stage doesn't run.
       const sends: string[] = [];
       const otherModes: string[] = [];
@@ -1857,7 +1863,7 @@ for (const [w, h] of [[1280, 800], [1920, 950]] as const) {
       expect(sends.length, "one Send per terminal step").toBe(terminalSteps);
       // The attack has ended: Next shows the fix slide, the Fix step's text and the real diff, and runs nothing.
       await next(page).click();
-      await expect(count(page)).toHaveText(`Step ${total} / ${total}`);
+      await expect(count(page)).toHaveText(`Step ${fixAt} / ${total}`);
       await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "fix");
       await expect(page.locator('[data-stage-pill="fix"]')).toHaveAttribute("aria-current", "step");
       await expect(page.locator("[data-guide-fix] .guide-perspective")).toHaveText("The fix");
@@ -1873,17 +1879,31 @@ for (const [w, h] of [[1280, 800], [1920, 950]] as const) {
       });
       expect(fit.page).toBeLessThanOrEqual(0);
       expect(fit.narration, "the fix text fits its column").toBeLessThanOrEqual(1);
-      // Next on the fix slide does nothing; Back is the last attack step as it was, Next the fix again.
+      // Next on the fix slide shows the recap when there is one, and Next on the last slide does nothing.
+      if (closing === 2) {
+        await next(page).click();
+        await expect(count(page)).toHaveText(`Step ${total} / ${total}`);
+        await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "summary");
+        await expect(page.locator('[data-stage-pill="summary"]')).toHaveAttribute("aria-current", "step");
+        await expect(page.locator("[data-guide-summary] .stage-summary-block")).toHaveCount(3);
+        await expect(page.locator(".victim-panel")).toBeHidden();
+      }
       await next(page).click();
       await page.waitForTimeout(400);
       await expect(count(page)).toHaveText(`Step ${total} / ${total}`);
+      if (closing === 2) {
+        await page.locator("button[data-guide-back]").click();
+        await expect(count(page)).toHaveText(`Step ${fixAt} / ${total}`);
+        await expect(page.locator("[data-guide-fix]")).toBeVisible();
+      }
+      // Back from the fix is the last attack step as it was, Next the fix again.
       const lastWhere = (await page.locator("li[data-guide-step]").last().getAttribute("data-where"))!;
       await page.locator("button[data-guide-back]").click();
       await expect(count(page)).toHaveText(`Step ${attack} / ${total}`);
       await expect(stateOf(page)).toHaveText("Done");
       await expect(page.locator(lastWhere === "attacker-terminal" ? ".pane-attacker [data-still-tag]" : ".pane-victim [data-still-tag]")).toBeVisible({ timeout: 10_000 });
       await next(page).click();
-      await expect(count(page)).toHaveText(`Step ${total} / ${total}`);
+      await expect(count(page)).toHaveText(`Step ${fixAt} / ${total}`);
       // Back twice: an earlier step, then Next onto the done one: no step ran twice.
       await page.locator("button[data-guide-back]").click();
       await page.locator("button[data-guide-back]").click();
@@ -1926,10 +1946,10 @@ test(`Reset and replay to here (${via}): path-traversal replays step 1 and lands
   await openGuide(page);
   for (let i = 0; i < 3; i++) await step(page);
   await page.locator("button[data-guide-back]").click();
-  await expect(page.locator("[data-guide-count]")).toHaveText("Step 2 / 4");
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 2 / 5");
   await askReplay(page, via);
   await expect(page.locator("[data-victim-address]")).toHaveText(/doc=travel-policy\.txt$/, { timeout: 90_000 });
-  await expect(page.locator("[data-guide-count]")).toHaveText("Step 2 / 4", { timeout: 30_000 });
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 2 / 5", { timeout: 30_000 });
   await expect(stateOf(page)).toHaveText("");
   await clearLine();
 });
@@ -1943,14 +1963,14 @@ test(`Reset and replay to here (${via}): sqli-auth-bypass types and submits the 
   await projector(page);
   await openGuide(page, "/v/sqli-auth-bypass?step=2");
   for (let i = 0; i < 3; i++) await step(page);
-  await expect(page.locator("[data-guide-count]")).toHaveText("Step 3 / 5");
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 3 / 6");
   // The reset clears the trace strip (off the stage) and the replayed sign-in puts its query back,
   // so the row from before the reset goes and a new one comes.
   const before = await page.locator("ol[data-trace] li").first().elementHandle();
   await askReplay(page, via);
   await expect.poll(() => before!.evaluate((li) => li.isConnected), { timeout: 90_000 }).toBe(false);
   // The replay ends on step 3, not run, after typing and submitting steps 1 and 2 again by itself.
-  await expect.poll(async () => `${await page.locator("[data-guide-count]").textContent()}|${await stateOf(page).textContent()}`, { timeout: 90_000 }).toBe("Step 3 / 5|");
+  await expect.poll(async () => `${await page.locator("[data-guide-count]").textContent()}|${await stateOf(page).textContent()}`, { timeout: 90_000 }).toBe("Step 3 / 6|");
   await expect(page.locator("ol[data-trace] li").first()).toBeAttached();
   await expect(page.frameLocator("iframe[data-victim]").locator("body")).toContainText("Welcome back, admin");
   await clearLine();
@@ -2171,7 +2191,7 @@ test("stage at 375 px: the bar says which mode the step is in, and fits", async 
   await expect(page.locator("#guide")).toBeVisible();
   await expect(page.locator("[data-stage-modepos]")).toBeHidden(); // wide: the pills say it
   await page.setViewportSize({ width: 375, height: 812 });
-  await expect(page.locator("[data-stage-modepos]")).toHaveText("Attack · 0/4");
+  await expect(page.locator("[data-stage-modepos]")).toHaveText("Attack · 0/5");
   const fits = await page.evaluate(() => {
     const bar = document.querySelector(".stage-bar")!;
     const inside = [...bar.querySelectorAll<HTMLElement>("button, p")].every((e) => {
@@ -2203,7 +2223,7 @@ test("the fix slide closes the attack: the Fix text on the left, the real diff o
   const termSrc = await term.getAttribute("src");
   const before = sends.length;
   await next(page).click();
-  await expect(count(page)).toHaveText("Step 4 / 4");
+  await expect(count(page)).toHaveText("Step 4 / 5");
   await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "fix");
   await expect(page.locator('[data-stage-pill="fix"]')).toHaveAttribute("aria-current", "step");
   await expect(page.locator('[data-stage-pill="attack"]')).not.toHaveAttribute("aria-current", /.*/);
@@ -2261,7 +2281,7 @@ test("the fix slide closes the attack: the Fix text on the left, the real diff o
   await expect(page.locator("[data-guide-pointer]")).toBeHidden();
   await expect(page.locator("[data-still-tag]:visible")).toHaveCount(0);
   expect(await term.getAttribute("src")).toBe(termSrc);
-  await expect(page.locator("[data-guide-live]")).toHaveText(`Step 4 of 4. The fix. ${fix.title.replace(/`/g, "")}`);
+  await expect(page.locator("[data-guide-live]")).toHaveText(`Step 4 of 5. The fix. ${fix.title.replace(/`/g, "")}`);
   await settled(page);
   await page.screenshot({ path: `${SHOTS}task-9-fix-1280x800.png` });
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -2271,23 +2291,174 @@ test("the fix slide closes the attack: the Fix text on the left, the real diff o
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(page.locator("[data-stage-modepos]")).toHaveText("Fix");
   await page.setViewportSize({ width: 1280, height: 800 });
-  // Next does nothing more; Back is the last attack step as it was (its still), Next the fix again.
+  // Next is the recap (this lesson has its summary), Back the fix again; Back is the last attack step as it
+  // was (its still), Next the fix again.
   await next(page).click();
-  await page.waitForTimeout(500);
-  await expect(count(page)).toHaveText("Step 4 / 4");
+  await expect(count(page)).toHaveText("Step 5 / 5");
+  await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "summary");
   await page.locator("button[data-guide-back]").click();
-  await expect(count(page)).toHaveText("Step 3 / 4");
+  await expect(count(page)).toHaveText("Step 4 / 5");
+  await expect(code).toBeVisible();
+  await page.locator("button[data-guide-back]").click();
+  await expect(count(page)).toHaveText("Step 3 / 5");
   await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "attacker");
   await expect(page.locator(".pane-attacker [data-still-tag]")).toBeVisible();
   await expect(page.locator("[data-still-terminal] pre")).toContainText("root:x:0:0:root");
-  await expect(page.locator("[data-stage-modepos]")).toHaveText("Attack · 3/4");
+  await expect(page.locator("[data-stage-modepos]")).toHaveText("Attack · 3/5");
   await next(page).click();
-  await expect(count(page)).toHaveText("Step 4 / 4");
+  await expect(count(page)).toHaveText("Step 4 / 5");
   await expect(code).toBeVisible();
   await page.waitForTimeout(500);
   expect(sends.slice(before), "the fix slide ran nothing").toEqual([]);
   await clearLine();
 });
+
+// ---- the recap: the second closing slide, for a lesson with summary-* keys ----------------------------
+
+const RECAP_SHOTS = new URL("../../.superpowers/sdd/2026-12-07-stage-polish/", import.meta.url).pathname;
+
+/** The terminal pane's size: the same on every slide (both panes stay laid out; the terminal is never resized). Its
+ * position is left out: a slide transition moves the panel by a few pixels for 150 ms. */
+const terminalBox = (page: Page) => page.locator(".pane-attacker").evaluate((el) => `${el.clientWidth}x${el.clientHeight}`);
+
+test("the recap slide: three blocks, the stars and the CWE, Back to the fix", async ({ page }) => {
+  test.setTimeout(240_000);
+  const v = GUIDED.find((x) => x.meta.id === "path-traversal")!;
+  await resetTarget("path-traversal");
+  await clearLine();
+  await openStage(page);
+  await oneClient();
+  await expect(page.locator("#guide")).toHaveAttribute("data-closing", "2");
+  const sends: string[] = [];
+  page.on("request", (r) => {
+    if ((r.url().endsWith("/api/terminal/send") && !isClear(r)) || r.url().endsWith("/api/victim/run")) sends.push(r.url());
+  });
+  for (let i = 0; i < 3; i++) await step(page);
+  await expect(stateOf(page)).toHaveText("Done");
+  const onAttack = await terminalBox(page);
+  const termSrc = await page.locator("iframe[data-terminal]").getAttribute("src");
+  const before = sends.length;
+  await next(page).click();
+  await expect(count(page)).toHaveText("Step 4 / 5");
+  const onFix = await terminalBox(page);
+  await next(page).click();
+  await expect(count(page)).toHaveText("Step 5 / 5");
+  await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "summary");
+  await expect(page.locator('[data-stage-pill="summary"]')).toHaveAttribute("aria-current", "step");
+  await expect(page.locator('[data-stage-pill="fix"]')).not.toHaveAttribute("aria-current", /.*/);
+  const recap = page.locator("[data-guide-summary]");
+  await expect(recap).toBeVisible();
+  expect(await recap.locator(".stage-kicker").evaluate((el) => (el as HTMLElement).innerText)).toBe("RECAP");
+  await expect(recap.locator(".stage-summary-title")).toHaveText(v.meta.title);
+  await expect(recap.locator(".stage-summary-block h3")).toHaveText(["Vulnerability", "Exploit", "Fix"]);
+  const strip = (t: string) => t.replace(/`/g, "");
+  await expect(recap.locator(".stage-summary-block p")).toHaveText([strip(v.meta.summary!.vulnerability), strip(v.meta.summary!.exploit), strip(v.meta.summary!.fix)]);
+  await expect(recap.locator(".stage-summary-block p code").first()).toBeVisible();
+  await expect(recap.locator(".severity")).toHaveAttribute("data-severity", String(v.meta.severity));
+  await expect(recap.locator(".severity-reason")).toHaveText(v.meta.severityReason);
+  await expect(recap.locator(".stage-summary-cwe")).toHaveText(/^CWE-22: /);
+  await expect(recap.locator("a")).toHaveCount(0);
+  // The fix's narration and diff are gone, the panes hidden and inert, no pointer, no still, nothing ran.
+  await expect(page.locator("[data-guide-fix]")).toBeHidden();
+  await expect(page.locator("[data-stage-fix-code]")).toBeHidden();
+  await expect(page.locator(".victim-panel")).toBeHidden();
+  await expect(page.locator(".pane-victim")).toHaveAttribute("inert", "");
+  await expect(page.locator(".pane-attacker")).toHaveAttribute("inert", "");
+  await expect(page.locator("[data-guide-pointer]")).toBeHidden();
+  await expect(page.locator("[data-still-tag]:visible")).toHaveCount(0);
+  await expect(page.locator("[data-guide-live]")).toHaveText(`Step 5 of 5. The recap. ${v.meta.title}`);
+  // The terminal has one size on the attack, the fix and the recap, and stays connected.
+  expect(onFix).toBe(onAttack);
+  expect(await terminalBox(page)).toBe(onAttack);
+  expect(await page.locator("iframe[data-terminal]").getAttribute("src")).toBe(termSrc);
+  // 1280×800 (and 1920×950): the three blocks side by side, inside the card; the layer covers the card, nothing scrolls.
+  const geometry = () =>
+    page.evaluate(() => {
+      const r = (el: Element) => el.getBoundingClientRect();
+      const card = r(document.querySelector(".stage-card")!);
+      const layer = document.querySelector<HTMLElement>("[data-guide-summary]")!;
+      const blocks = [...layer.querySelectorAll(".stage-summary-block")].map(r);
+      const se = document.scrollingElement!;
+      const inside = (b: DOMRect) => b.left >= card.left - 1 && b.right <= card.right + 1 && b.top >= card.top - 1 && b.bottom <= card.bottom + 1;
+      return {
+        row: blocks.every((b) => Math.abs(b.top - blocks[0]!.top) < 1) && blocks[0]!.right <= blocks[1]!.left && blocks[1]!.right <= blocks[2]!.left,
+        stacked: blocks[0]!.bottom <= blocks[1]!.top && blocks[1]!.bottom <= blocks[2]!.top,
+        layerCovers: Math.abs(r(layer).left - card.left) <= 2 && Math.abs(r(layer).right - card.right) <= 2,
+        inside: inside(r(layer)) && (layer.scrollHeight > layer.clientHeight + 1 || blocks.every(inside)),
+        fitsLayer: layer.scrollHeight <= layer.clientHeight + 1,
+        sideways: Math.max(se.scrollWidth - se.clientWidth, layer.scrollWidth - layer.clientWidth),
+        page: se.scrollHeight - se.clientHeight,
+        foot: r(layer.querySelector(".stage-summary-foot")!).bottom <= r(layer).bottom + 1,
+      };
+    });
+  for (const [w, h] of [[1280, 800], [1920, 950]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await settled(page);
+    const g = await geometry();
+    expect(g, `${w}×${h}`).toMatchObject({ row: true, layerCovers: true, inside: true, fitsLayer: true, sideways: 0, foot: true });
+    expect(g.page, `${w}×${h}: the page doesn't scroll`).toBeLessThanOrEqual(0);
+    await settled(page);
+    await page.screenshot({ path: `${RECAP_SHOTS}task-3-recap-${w}x${h}.png` });
+  }
+  // 900 and 480: still beside each other at 900; at 480 and below the blocks stack, and nothing scrolls sideways.
+  await page.setViewportSize({ width: 900, height: 800 });
+  await settled(page);
+  expect((await geometry()).row, "900: side by side").toBe(true);
+  await settled(page);
+  await page.screenshot({ path: `${RECAP_SHOTS}task-3-recap-900x800.png` });
+  for (const [w, h] of [[480, 800], [375, 800]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await settled(page);
+    const g = await geometry();
+    expect(g, `${w}×${h}`).toMatchObject({ stacked: true, layerCovers: true, sideways: 0 });
+    await expect(page.locator("[data-stage-modepos]")).toHaveText("Recap");
+    await settled(page);
+    await page.screenshot({ path: `${RECAP_SHOTS}task-3-recap-${w}x${h}.png` });
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // Next on the recap does nothing; Back is the fix, live (no still), its diff in view; Next the recap again.
+  await next(page).click();
+  await page.waitForTimeout(500);
+  await expect(count(page)).toHaveText("Step 5 / 5");
+  await page.locator("button[data-guide-back]").click();
+  await expect(count(page)).toHaveText("Step 4 / 5");
+  await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "fix");
+  await expect(page.locator('[data-stage-pill="fix"]')).toHaveAttribute("aria-current", "step");
+  await expect(recap).toBeHidden();
+  await expect(page.locator("[data-guide-fix]")).toBeVisible();
+  await expect(page.locator("[data-stage-fix-code]")).toBeVisible();
+  await expect(page.locator("[data-guide-live]")).toHaveText(/^Step 4 of 5\. The fix\. /);
+  await next(page).click();
+  await expect(count(page)).toHaveText("Step 5 / 5");
+  await expect(recap).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(sends.slice(before), "the closing slides ran nothing").toEqual([]);
+  await clearLine();
+});
+
+for (const via of ["menu", "Shift+R"] as const) {
+test(`Reset and replay from the recap (${via}) replays the attack and lands on the recap`, async ({ page }) => {
+  test.setTimeout(300_000);
+  await resetTarget("path-traversal");
+  await clearLine();
+  await openStage(page);
+  for (let i = 0; i < 3; i++) await step(page);
+  await next(page).click();
+  await next(page).click();
+  await expect(count(page)).toHaveText("Step 5 / 5");
+  await askReplay(page, via);
+  // After the reset the attack's three steps run again by themselves (the last is the terminal's), then the recap shows.
+  await expect(count(page)).not.toHaveText("Step 5 / 5", { timeout: 120_000 });
+  await expect(count(page)).toHaveText("Step 5 / 5", { timeout: 120_000 });
+  await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "summary");
+  await expect(page.locator("[data-guide-summary]")).toBeVisible();
+  await page.locator("button[data-guide-back]").click();
+  await page.locator("button[data-guide-back]").click();
+  await expect(count(page)).toHaveText("Step 3 / 5");
+  await expect(stateOf(page)).toHaveText("Done");
+  await clearLine();
+});
+}
 
 // The stage's cursors: the real one is hidden over the slide and the live view (a transparent shield covers
 // the cross-origin frames, which ignore the parent's cursor style), the bar keeps it, the pointer is black.
@@ -2354,7 +2525,10 @@ test.describe("stage cursor", () => {
     await resetTarget("sqli-auth-bypass");
     await projector(page);
     await openGuide(page, "/v/sqli-auth-bypass?step=2");
-    for (let i = 0; i < 20 && (await page.locator("#guide").getAttribute("data-stage-view")) !== "fix"; i += 1) await step(page);
+    // The attack, then one Next onto the fix (another would be the recap: this lesson has one).
+    const attack = await page.locator("li[data-guide-step]").count();
+    for (let i = 0; i < attack; i += 1) await step(page);
+    await next(page).click();
     await expect(page.locator("#guide")).toHaveAttribute("data-stage-view", "fix");
     await expect(page.locator("[data-stage-shield]")).toBeHidden();
     const scroll = page.locator(".stage-fix-scroll");

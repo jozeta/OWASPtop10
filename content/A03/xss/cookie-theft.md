@@ -31,6 +31,9 @@ guide-10-why: Fixed encodes every message and sends `script-src 'self'`, so the 
 guide-11-why: The admin reads the inbox: the message is plain text, and nothing new reaches the collector.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
 source: shop/src/variants/xss-cookie-theft
+summary-vulnerability: The Support inbox writes each message into the page as typed, and the admin's session cookie is readable by script.
+summary-exploit: A message's `<img onerror>` sends the admin's `nordvik_session` to the collector; the attacker's page sets it and opens the back office as the admin.
+summary-fix: Encode at output: the inbox escapes the message, so `<img …>` is text and no handler runs. `HttpOnly` and a strict CSP only limit the damage.
 ---
 
 ## What

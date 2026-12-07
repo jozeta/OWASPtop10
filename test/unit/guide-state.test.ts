@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { back, busy, cleared, finished, initialState, next, replayNext, showsStill, startReplay } from "../../presenter/client/guide-state.ts";
+import { back, busy, cleared, closingIndex, finished, initialState, next, onClosing, onSummary, replayNext, showsStill, startReplay } from "../../presenter/client/guide-state.ts";
 
 test("the intro is index -1 and every step starts todo", () => {
-  assert.deepEqual(initialState(3), { index: -1, status: ["todo", "todo", "todo"], replayTo: null, closing: false, closingSeen: false });
-  assert.equal(initialState(2, true).closing, true);
+  assert.deepEqual(initialState(3), { index: -1, status: ["todo", "todo", "todo"], replayTo: null, closing: 0, closingSeen: false });
+  assert.equal(initialState(2, 1).closing, 1);
+  assert.equal(initialState(2, 2).closing, 2);
 });
 
 test("Next from the intro runs step 0; Next on a running step does nothing", () => {
@@ -145,8 +146,8 @@ test("Back shows a still only on an ended step that a later step followed; the n
 
 // ---- the closing slide (the guided stage's fix): index status.length, never run ---------------------
 
-const runAll = (n: number) => {
-  let s = initialState(n, true);
+const runAll = (n: number, closing = 1) => {
+  let s = initialState(n, closing);
   for (let i = 0; i < n; i++) {
     const r = next(s);
     s = finished(r.state, r.run!, true);
@@ -168,7 +169,7 @@ test("Next after the last done step shows the closing slide and runs nothing; Ne
 });
 
 test("the closing slide waits for the last step: a failed last step runs again first", () => {
-  let s = initialState(1, true);
+  let s = initialState(1, 1);
   s = finished(next(s).state, 0, false);
   const r = next(s);
   assert.equal(r.run, 0, "Next tries the failed step again");
@@ -208,4 +209,65 @@ test("a Reset forgets that the closing slide was seen; a replay from it replays 
   assert.equal(r.replayTo, null);
   assert.equal(r.closingSeen, true);
   assert.equal(showsStill(back(r)), true);
+});
+
+// ---- two closing slides: the fix (status.length), then the recap (status.length + 1) ----------------
+
+test("with two closing slides Next goes from the last step to the fix, then to the recap, then nothing", () => {
+  const s = runAll(2, 2);
+  const fix = next(s);
+  assert.equal(fix.run, null);
+  assert.equal(fix.state.index, 2);
+  assert.equal(fix.state.closingSeen, true);
+  assert.equal(onClosing(fix.state), true);
+  assert.equal(onSummary(fix.state), false);
+  assert.equal(closingIndex(fix.state), 2);
+  const recap = next(fix.state);
+  assert.equal(recap.run, null);
+  assert.equal(recap.state.index, 3);
+  assert.equal(onClosing(recap.state), true);
+  assert.equal(onSummary(recap.state), true);
+  assert.deepEqual(recap.state.status, ["done", "done"]);
+  assert.deepEqual(next(recap.state), { state: recap.state, run: null });
+  // One closing slide: the fix is the end, and there is no recap.
+  const one = next(runAll(2, 1)).state;
+  assert.equal(onSummary(one), false);
+  assert.deepEqual(next(one), { state: one, run: null });
+  assert.equal(closingIndex(initialState(2)), null);
+});
+
+test("Back from the recap shows the fix (live), and Back again the last step's still", () => {
+  const recap = next(next(runAll(3, 2)).state).state;
+  const fix = back(recap);
+  assert.equal(fix.index, 3);
+  assert.equal(onClosing(fix) && !onSummary(fix), true);
+  assert.equal(showsStill(fix), false);
+  assert.equal(showsStill(recap), false);
+  const last = back(fix);
+  assert.equal(showsStill(last), true);
+  assert.equal(showsStill(back(last)), true, "every earlier ended step is a still once a closing slide was seen");
+});
+
+test("a replay from the recap replays every step and lands on the recap", () => {
+  const recap = next(next(runAll(3, 2)).state).state;
+  let r = startReplay(recap);
+  assert.equal(r.replayTo, 4);
+  const ran: number[] = [];
+  for (let step = replayNext(r); step.run !== null; step = replayNext(r)) {
+    ran.push(step.run);
+    r = finished(step.state, step.run, true);
+  }
+  r = replayNext(r).state;
+  assert.deepEqual(ran, [0, 1, 2]);
+  assert.equal(r.index, 4);
+  assert.equal(onSummary(r), true);
+  assert.equal(r.closingSeen, true);
+  assert.equal(r.replayTo, null);
+  // From the fix of a two-slide stage, the replay lands on the fix.
+  let f = startReplay(back(recap));
+  for (let step = replayNext(f); step.run !== null; step = replayNext(f)) f = finished(step.state, step.run, true);
+  f = replayNext(f).state;
+  assert.equal(f.index, 3);
+  assert.equal(onSummary(f), false);
+  assert.equal(cleared(f).closingSeen, false);
 });

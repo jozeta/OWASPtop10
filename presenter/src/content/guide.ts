@@ -331,6 +331,30 @@ export function fixSlide(variant: Variant): FixSlide {
   return { title: shortCaption(own[0] ?? "", TITLE_MAX), lead: lead === "" ? "" : shortCaption(lead, CAPTION_MAX), points };
 }
 
+/** The recap slide's weakness line: the Recap step's link to the lesson's own CWE entry, its text as plain text. */
+export interface RecapCwe {
+  text: string;
+  href: string;
+}
+
+/**
+ * The Recap step's first link to `https://cwe.mitre.org/data/definitions/<n>.html`, where `CWE-<n>` is the
+ * lesson's `cwe` (its text may wrap over lines). None is a ContentError: every lesson's Recap names its weakness.
+ */
+export function recapCwe(variant: Variant): RecapCwe {
+  const n = /^CWE-(\d+)$/.exec(variant.meta.cwe)?.[1];
+  const href = n === undefined ? null : `https://cwe.mitre.org/data/definitions/${n}.html`;
+  const recap = variant.steps.find((s) => s.name === "Recap");
+  let found: RecapCwe | null = null;
+  lexer.walkTokens(lexer.lexer(recap?.markdown ?? ""), (t) => {
+    if (found !== null || href === null || t.type !== "link") return;
+    const link = t as Tokens.Link;
+    if (link.href === href) found = { text: collapse(plain(link.tokens)), href };
+  });
+  if (found === null) throw new ContentError(variant.meta.id, `the Recap has no link to ${variant.meta.cwe}'s entry (${href ?? "a CWE-<n> id"})`);
+  return found;
+}
+
 /** The guide of a parsed lesson (its front matter's guide keys already collected in meta.guide). */
 export function guideSteps(variant: Variant, file: string): GuideStep[] {
   const demo = demoStep(variant);

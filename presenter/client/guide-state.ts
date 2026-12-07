@@ -4,33 +4,37 @@
 //   a done step is shown again, never run twice;
 // - Back only moves the view back: it undoes nothing and changes no status;
 // - "Reset and replay to here" (after a Reset) runs every step before the shown one, then shows it, not run.
-// A stage with a closing slide (the fix, after the attack) has one more index, status.length: Next
-// reaches it once the last step is done, nothing runs there, and Back from it shows the last step's still.
+// A stage with closing slides (the fix after the attack, then the recap) has one more index for each,
+// from status.length: Next reaches the first once the last step is done, the next one from there, nothing
+// runs on them, and Back from the first shows the last step's still.
 
 export type StepStatus = "todo" | "running" | "done" | "failed";
 
 export interface GuideState {
   readonly index: number;
   readonly status: readonly StepStatus[];
-  /** While replaying: the step to land on (0-based; status.length is the closing slide). */
+  /** While replaying: the step to land on (0-based; status.length and on are the closing slides). */
   readonly replayTo: number | null;
-  /** The stage ends with a closing slide (index status.length) that runs nothing. */
-  readonly closing: boolean;
-  /** The closing slide has been shown since the last Reset: every step before it is a still. */
+  /** How many closing slides end the stage (0, 1 the fix, 2 the fix and the recap), from index status.length; they run nothing. */
+  readonly closing: number;
+  /** A closing slide has been shown since the last Reset: every step before it is a still. */
   readonly closingSeen: boolean;
 }
 
-export function initialState(total: number, closing = false): GuideState {
+export function initialState(total: number, closing = 0): GuideState {
   return { index: -1, status: Array.from({ length: total }, () => "todo"), replayTo: null, closing, closingSeen: false };
 }
 
 export const busy = (s: GuideState): boolean => s.status.includes("running");
 
-/** The index of the closing slide, or null without one. */
-export const closingIndex = (s: GuideState): number | null => (s.closing ? s.status.length : null);
+/** The index of the first closing slide (the fix), or null without one. */
+export const closingIndex = (s: GuideState): number | null => (s.closing > 0 ? s.status.length : null);
 
-/** The closing slide is the one shown. */
-export const onClosing = (s: GuideState): boolean => s.closing && s.index === s.status.length;
+/** A closing slide (the fix or the recap) is the one shown. */
+export const onClosing = (s: GuideState): boolean => s.index >= s.status.length && s.index < s.status.length + s.closing;
+
+/** The recap, the second closing slide, is the one shown. */
+export const onSummary = (s: GuideState): boolean => s.closing >= 2 && s.index === s.status.length + 1;
 
 function withStatus(s: GuideState, index: number, status: StepStatus): readonly StepStatus[] {
   return s.status.map((x, i) => (i === index ? status : x));
@@ -45,7 +49,7 @@ export function next(s: GuideState): { state: GuideState; run: number | null } {
     return { state: { ...s, status: withStatus(s, s.index, "running") }, run: s.index };
   }
   const to = s.index + 1;
-  if (to === closingIndex(s)) return { state: { ...s, index: to, closingSeen: true }, run: null };
+  if (to >= s.status.length && to < s.status.length + s.closing) return { state: { ...s, index: to, closingSeen: true }, run: null };
   if (to >= s.status.length) return { state: s, run: null };
   if (s.status[to] === "done") return { state: { ...s, index: to }, run: null };
   return { state: { ...s, index: to, status: withStatus(s, to, "running") }, run: to };
@@ -72,7 +76,7 @@ export function cleared(s: GuideState): GuideState {
   return { ...s, status: s.status.map((x) => (x === "running" ? x : "todo")), closingSeen: false };
 }
 
-/** Starts a replay to the shown step (or the closing slide): back to the intro, every status cleared. */
+/** Starts a replay to the shown step (or closing slide): back to the intro, every status cleared. */
 export function startReplay(s: GuideState): GuideState {
   return { ...s, index: -1, status: s.status.map(() => "todo"), replayTo: Math.max(0, s.index), closingSeen: false };
 }
@@ -93,8 +97,9 @@ export function showsStill(s: GuideState): boolean {
 export function replayNext(s: GuideState): { state: GuideState; run: number | null } {
   if (s.replayTo === null || busy(s)) return { state: s, run: null };
   const to = s.index + 1;
-  if (to >= s.replayTo) {
-    return { state: { ...s, index: s.replayTo, replayTo: null, closingSeen: s.closingSeen || s.replayTo === closingIndex(s) }, run: null };
+  // A replay to a closing slide runs every step, then lands on that slide.
+  if (to >= Math.min(s.replayTo, s.status.length)) {
+    return { state: { ...s, index: s.replayTo, replayTo: null, closingSeen: s.closingSeen || s.replayTo >= s.status.length }, run: null };
   }
   return { state: { ...s, index: to, status: withStatus(s, to, "running") }, run: to };
 }

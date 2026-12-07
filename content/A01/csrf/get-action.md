@@ -38,6 +38,9 @@ guide-16-why: His Account page: still erik.lund@nordvik.example.
 guide-17-why: The link itself, opened by hand: "Send your e-invoices to billing@nordvik-outlet.example?" and a Confirm button, which posts a form with this session's token. An image can't press it.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
 source: portal/src/variants/csrf-get
+summary-vulnerability: Account's e-invoice address changes on a plain GET, `account/einvoice?email=…`, which any page Erik opens can send with his cookie.
+summary-exploit: The attacker's sale page holds a 1 × 1 `<img>` with that link: Erik's invoices now go to `billing@nordvik-outlet.example`.
+summary-fix: Fixed's GET only asks; the change is a POST that needs the portal's exact `Origin` and the session's synchronizer token (`sameToken`).
 ---
 
 ## What

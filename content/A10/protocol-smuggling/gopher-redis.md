@@ -51,6 +51,9 @@ guide-16-why: The write in capitals: "Webhooks can only go to a registered integ
 guide-17-why: This mode's sign-in page has no service notice.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-gopher-redis
+summary-vulnerability: The webhook test lets `curl` use every protocol and shows the answer, so a `gopher://` endpoint sends raw lines to the internal Redis.
+summary-exploit: Anna's gopher endpoints read Ops's deploy token from the cache and write a service notice: every customer is told to pay a new bank account.
+summary-fix: Fixed allows only `hooks.ledgerly.example` over `http:` or `https:` through `safeFetch`, which also refuses private addresses.
 ---
 
 ## What

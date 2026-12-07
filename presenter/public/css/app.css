@@ -790,7 +790,7 @@ html[data-stage], html[data-stage] :not(:is(.stage-bar, .reset-confirm, .stage-b
   bottom: calc(var(--stage-bar-h) + var(--stage-pad) + var(--stage-inner));
   left: calc(var(--stage-pad) + (100% - 2 * var(--stage-pad)) * var(--stage-narr) + var(--stage-inner));
 }
-.stage[data-stage-view="fix"] .stage-shield { display: none; }
+.stage:is([data-stage-view="fix"], [data-stage-view="summary"]) .stage-shield { display: none; }
 /* The Reset confirmation lives in the panel, under the shield's layer: while it is open the shield steps aside. */
 html[data-stage]:has(.reset-confirm:not([hidden])) .stage-shield { display: none; }
 .stage::before {
@@ -888,14 +888,64 @@ li[data-where^="attacker"] .guide-perspective { color: var(--lingon); }
 }
 /* Låda Glass gives every code element its own mono size: here the lines take the slide's. */
 .stage-fix-scroll .diff code { font-size: inherit; }
-html:has(#guide[data-stage-view="fix"]) .lesson-body > .victim-panel { visibility: hidden; }
-/* ...but the Reset confirmation (Reset and replay from the fix slide) lives in the panel: it stays visible. */
-html:has(#guide[data-stage-view="fix"]) .victim-panel .reset-confirm:not([hidden]) { visibility: visible; }
+html:has(#guide:is([data-stage-view="fix"], [data-stage-view="summary"])) .lesson-body > .victim-panel { visibility: hidden; }
+/* ...but the Reset confirmation (Reset and replay from the fix or the recap) lives in the panel: it stays visible. */
+html:has(#guide:is([data-stage-view="fix"], [data-stage-view="summary"])) .victim-panel .reset-confirm:not([hidden]) { visibility: visible; }
 /* The fix slide's text gets a wider column than a step's. The card only: the hidden panel keeps its place
    and size (the terminal is never resized). */
 @media (min-width: 900px) {
   #guide[data-stage-view="fix"] > .stage-card { grid-template-columns: 44% minmax(0, 1fr); }
 }
+/* The recap (the second closing slide, when the lesson has its summary-* keys): a layer over the whole card,
+   so the card keeps its columns and the hidden panel its size (the terminal is never resized). The title,
+   three blocks side by side (the flaw, the attack, the fix; each block's rule in its part's colour: a
+   warning, the attacker's, the fix slide's), and a footer with the stars and the CWE. Centred when it fits,
+   scrolling inside the card when it doesn't (a phone); no --fit. */
+.stage-summary[hidden] { display: none; }
+.stage-summary {
+  --star: #f2c14e;
+  position: absolute; inset: 0; z-index: 2; display: flex; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
+  padding: clamp(1.25rem, 0.75rem + 1.5vw + 1.5vh, 4rem);
+  background: radial-gradient(80% 60% at 0% 0%, color-mix(in srgb, var(--fjord) 9%, transparent), transparent 70%), var(--sheet);
+}
+.stage-summary-inner { margin: auto; width: min(100%, 76rem); display: grid; gap: clamp(1rem, 0.5rem + 2vh, 2.25rem); min-width: 0; }
+.stage-summary .stage-kicker { margin-bottom: calc(-1 * clamp(0.25rem, 1vh, 1rem)); }
+.stage-summary-title {
+  margin: 0; font-family: var(--serif); font-weight: 300; font-size: max(var(--fs-l), clamp(1.75rem, 0.5rem + 1.3vw + 1.8vh, 3.25rem));
+  line-height: 1.12; letter-spacing: -0.015em; font-variation-settings: "opsz" 60; overflow-wrap: anywhere;
+}
+.stage-summary-blocks {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(0.75rem, 0.4rem + 1vw, 1.5rem);
+  margin: 0; padding: 0; list-style: none;
+}
+.stage-summary-block {
+  --part: var(--warn);
+  display: grid; align-content: start; gap: 0.75rem; min-width: 0;
+  padding: clamp(1rem, 0.6rem + 0.8vw + 0.4vh, 1.75rem);
+  border: 1px solid var(--rule); border-top: 3px solid var(--part); border-radius: 0.875rem;
+  background: var(--lg-sidebar-d);
+}
+.stage-summary-block[data-summary="exploit"] { --part: var(--lingon); }
+.stage-summary-block[data-summary="fix"] { --part: var(--ok); }
+.stage-summary-block h3 {
+  margin: 0; font-size: var(--fs-s); font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--part);
+}
+.stage-summary-block p {
+  margin: 0; font-family: var(--serif); font-size: max(var(--fs-m), clamp(1.125rem, 0.55rem + 0.55vw + 0.95vh, 1.75rem));
+  line-height: 1.42; color: var(--ink); overflow-wrap: anywhere;
+}
+.stage-summary-block code { font-family: var(--mono); font-size: 0.82em; padding: 0.0625rem 0.3125rem; border-radius: var(--r-s); background: var(--code-bg); color: var(--ink); }
+.stage-summary-foot {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.875rem; margin: 0; padding-top: clamp(0.75rem, 1.5vh, 1.25rem);
+  border-top: 1px solid var(--rule); font-size: var(--fs-s); color: var(--muted);
+}
+.stage-summary-foot .star { width: 1.125rem; height: 1.125rem; }
+.stage-summary-cwe { flex: 1 1 18rem; min-width: 0; text-align: right; font-family: var(--mono); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .stage-summary-blocks { grid-template-columns: minmax(0, 1fr); }
+  .stage-summary-cwe { text-align: left; }
+}
+
 /* The victim bot's status (client/guide.ts): a calm line over the Victim view while the bot's run lasts.
    It lies where the live view does (the same insets as the panel below), at the bar's layer: the card's
    stacking context is under the panel, so it sits outside the card. Text only (textContent). */
@@ -1041,7 +1091,7 @@ html[data-stage] .pane-attacker {
   .stage-pill { padding-right: 0.25rem; }
   .stage-pill-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-/* On a phone the pills don't fit beside the count and the arrows: the bar says "Attack · n/N" or "Fix" instead. */
+/* On a phone the pills don't fit beside the count and the arrows: the bar says "Attack · n/N", "Fix" or "Recap" instead. */
 @media (max-width: 480px) {
   .stage-pills { display: none; }
   .stage-bar { gap: 0.5rem; }
@@ -1059,6 +1109,9 @@ html[data-stage] .pane-attacker {
 @media (prefers-reduced-motion: no-preference) {
   .stage:not([hidden]) > .stage-card { animation: stage-in 300ms var(--lg-ease-out) both; }
   .stage-intro:not([hidden]), .guide-steps > li:not([hidden]) { animation: stage-rise 260ms var(--lg-ease-out) both; }
+  .stage-summary:not([hidden]) .stage-summary-block { animation: stage-rise 260ms var(--lg-ease-out) both; }
+  .stage-summary:not([hidden]) .stage-summary-block:nth-child(2) { animation-delay: 60ms; }
+  .stage-summary:not([hidden]) .stage-summary-block:nth-child(3) { animation-delay: 120ms; }
   html[data-stage-transition="out"] .stage-card, html[data-stage-transition="out"] .lesson-body > .victim-panel {
     opacity: 0; transform: translateX(-24px); transition: opacity 150ms var(--lg-ease), transform 150ms var(--lg-ease);
   }

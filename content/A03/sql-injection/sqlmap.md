@@ -18,6 +18,9 @@ guide-5-why: `--random-agent` sends a browser's `User-Agent`. The query is still
 guide-6-why: Fixed accepts only one to three digits and sends the number as a bound parameter, so no payload changes the query: nothing is injectable.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-sqlmap
+summary-vulnerability: The Products page pastes `category` from the URL into its SQL as a bare number: no quote to break out of, but built from input all the same.
+summary-exploit: sqlmap finds the injection in `products?category=2` by itself, names MySQL and its version, lists the tables and dumps every user's password hash.
+summary-fix: Fixed accepts only a number of at most three digits and binds it as a `?` parameter. Blocking the tool's `User-Agent` was never a fix.
 ---
 
 ## What

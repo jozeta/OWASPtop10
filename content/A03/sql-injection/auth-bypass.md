@@ -34,6 +34,9 @@ guide-9-why: Fixed sends the query text and the values apart, as bound parameter
 guide-10-why: The query still asks for a user named `admin' -- -` with the password `x`. There is none, so the sign-in is refused.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-auth-bypass
+summary-vulnerability: The login pastes the `customer` and `secret` fields straight into the SQL string, so a quote in the name changes what the query says.
+summary-exploit: `admin' -- -` as the name comments out the password check: the shop signs you in to its back office, "Welcome back, admin".
+summary-fix: Bound parameters: `db.execute` sends the name and the password as values for `?` slots, so no input can change the query's shape.
 ---
 
 ## What

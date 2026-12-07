@@ -154,7 +154,7 @@ test("the Demo step carries the stage: one hidden item per fence, in order, with
     ["2", "attacker-terminal", "1", "vulnerable"],
   ]);
   assert.match(body, /<button type="button" class="btn guide-start" data-guide-start aria-controls="guide" aria-expanded="false" aria-keyshortcuts="G" data-keyshortcuts="G" title="Guided presentation \(G\)">Guided presentation<\/button>/);
-  assert.match(body, /<div class="stage" id="guide" data-guide data-fences="2" data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>/);
+  assert.match(body, /<div class="stage" id="guide" data-guide data-fences="2" data-closing="1" data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>/);
   assert.match(body, /<div class="stage-intro" data-guide-intro><p class="stage-kicker">Guided presentation<\/p><h2 class="stage-title" id="stage-title">Logging in without a password<\/h2><p class="stage-lead">2 steps, then the fix\. Press → to start\.<\/p><\/div>/);
   // The fix slide: the Fix step's text on the left, the real diff (escaped) and its file names on the right, both hidden until the end.
   assert.match(body, /<\/ol>\n<div class="guide-fix" data-guide-fix hidden><p class="stage-kicker guide-perspective">The fix<\/p><h3 class="guide-caption">Use parameterised queries\.<\/h3><\/div>\n<\/section>/);
@@ -164,6 +164,8 @@ test("the Demo step carries the stage: one hidden item per fence, in order, with
   assert.match(body, /<p class="stage-count" data-guide-count>Step 0 \/ 3<\/p>/);
   const pills = [...body.matchAll(/<li class="stage-pill" data-stage-pill="([a-z]+)"( aria-current="step")?><span class="stage-pill-n">(\d)<\/span> <span class="stage-pill-name">([^<]+)<\/span><\/li>/g)].map((m) => [m[1], m[2] !== undefined, m[3], m[4]]);
   assert.deepEqual(pills, [["attack", true, "1", "Attack"], ["fix", false, "2", "Fix"]]);
+  // No summary-* keys: no recap slide.
+  assert.doesNotMatch(body, /data-guide-summary/);
   assert.match(body, /<button type="button" class="stage-menu-button" data-stage-menu aria-expanded="false" aria-controls="stage-menu">More<\/button>\s*<div class="stage-menu" id="stage-menu" hidden>/);
   assert.match(body, /<button type="button" class="stage-menu-item" data-guide-replay aria-keyshortcuts="Shift\+R" data-keyshortcuts="Shift\+R">Reset and replay to here<\/button><button type="button" class="stage-menu-item" data-guide-exit>Exit<\/button>/);
   assert.match(body, /<button type="button" class="stage-round stage-back" data-guide-back aria-label="Back"><svg class="lg-icon stage-arrow"[^>]*aria-hidden="true"/);
@@ -210,6 +212,47 @@ test("the stage runs only the Demo's Vulnerable part; the fix slide holds the Fi
         /<div class="guide-fix" data-guide-fix hidden><p class="stage-kicker guide-perspective">The fix<\/p><h3 class="guide-caption">Bind the <code>&lt;value&gt;<\/code>\.<\/h3><p class="guide-lead">Then it is data\.<\/p><ul class="guide-fix-points"><li>One\. <code>a &amp; b<\/code><\/li><li>two &lt;i&gt;<\/li><\/ul><\/div>/,
       );
       assert.doesNotMatch(body, /naive point/);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    await rm(content, { recursive: true, force: true });
+  }
+});
+
+test("a lesson with summary keys ends the stage with a recap slide: three pills, the count, the blocks, the stars and the CWE, escaped", async () => {
+  const content = await mkdtemp(join(tmpdir(), "content-"));
+  try {
+    await mkdir(join(content, "A03/sql-injection"), { recursive: true });
+    const summary = "summary-vulnerability: The query glues `name` into the <b>SQL</b>.\nsummary-exploit: `admin' --` signs in & lands on the back office.\nsummary-fix: A bound parameter.\n";
+    const demo = "**1. Vulnerable.** Open it.\n\n```victim-link\na\n```\n\n```attacker-terminal\nid\n```";
+    const recap = "- Never glue input.\n- Weakness: [CWE-89: Improper Neutralization of Special Elements\n  used in an SQL Command](https://cwe.mitre.org/data/definitions/89.html).";
+    await writeFile(
+      join(content, "A03/sql-injection/recap.md"),
+      `---\nid: sqli-auth-bypass\ncategory: A03\nvulnerability: SQL injection\ntitle: Recap <i>title</i>\ntarget: shop\nentry: /login\nmodes: vulnerable, fixed\ncwe: CWE-89\nseverity: 4\nseverity_reason: Every <account>\ncheatsheet: https://example.org\nsource: shop/src/variants/sqli-auth-bypass\n${summary}---\n## What\n\nw\n\n## Demo\n\n${demo}\n\n## Why\n\ny\n\n## Fix\n\nBind it.\n\n## Recap\n\n${recap}\n`,
+    );
+    const app = await listen(createPublicApp({ ...deps, catalog: await loadCatalog(content, VARS) }));
+    try {
+      const { body } = await get(app.base, "/v/sqli-auth-bypass?step=2");
+      assert.match(body, /<div class="stage" id="guide" data-guide data-fences="2" data-closing="2" data-stage-view="victim"/);
+      assert.match(body, /<p class="stage-count" data-guide-count>Step 0 \/ 4<\/p>/);
+      assert.match(body, /<p class="stage-lead">2 steps, then the fix and a recap\. Press → to start\.<\/p>/);
+      const pills = [...body.matchAll(/<li class="stage-pill" data-stage-pill="([a-z]+)"( aria-current="step")?><span class="stage-pill-n">(\d)<\/span> <span class="stage-pill-name">([^<]+)<\/span><\/li>/g)].map((m) => [m[1], m[2] !== undefined, m[3], m[4]]);
+      assert.deepEqual(pills, [["attack", true, "1", "Attack"], ["fix", false, "2", "Fix"], ["summary", false, "3", "Recap"]]);
+      const layer = /<div class="stage-summary" data-guide-summary hidden>([\s\S]*?)<\/div>\n<\/div>\n<div class="stage-shield"/.exec(body)?.[1];
+      assert.ok(layer, "the recap layer is the card's last child, hidden");
+      assert.match(layer, /<p class="stage-kicker">Recap<\/p><h2 class="stage-summary-title">Recap &lt;i&gt;title&lt;\/i&gt;<\/h2>/);
+      const blocks = [...layer.matchAll(/<li class="stage-summary-block" data-summary="([a-z]+)"><h3>([^<]+)<\/h3><p>(.*?)<\/p><\/li>/g)].map((m) => m.slice(1));
+      assert.deepEqual(blocks, [
+        ["vulnerability", "Vulnerability", "The query glues <code>name</code> into the &lt;b&gt;SQL&lt;/b&gt;."],
+        ["exploit", "Exploit", "<code>admin&#39; --</code> signs in &amp; lands on the back office."],
+        ["fix", "Fix", "A bound parameter."],
+      ]);
+      assert.match(layer, /<span class="severity" role="img" aria-label="Severity 4 of 5" title="Severity 4 of 5: Every &lt;account&gt;" data-severity="4">/);
+      assert.match(layer, /<span class="severity-reason">Every &lt;account&gt;<\/span>/);
+      // The CWE is the Recap's own link text, as text on the slide (no link).
+      assert.match(layer, /<span class="stage-summary-cwe">CWE-89: Improper Neutralization of Special Elements used in an SQL Command<\/span>/);
+      assert.doesNotMatch(layer, /<a /);
     } finally {
       await app.close();
     }

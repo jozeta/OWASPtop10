@@ -29,6 +29,9 @@ guide-11-why: A handful of candidates (the script prints how many), and one open
 guide-12-why: Fixed draws the token from the operating system's random generator and keeps only its hash. 64 hex characters, no clock in them: `0 candidates`.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
 source: portal/src/variants/predictable-reset-token
+summary-vulnerability: The reset token is MD5 of the customer's name and the current second, so anyone who knows the recipe and the time can work it out.
+summary-exploit: Anna learns the recipe from her own reset mail, asks for Erik's, tries the seconds around the `Date` header and sets his new password.
+summary-fix: Fixed's token is 32 random bytes from `randomBytes`, and the database keeps only its SHA-256.
 ---
 
 ## What

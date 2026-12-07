@@ -4,7 +4,7 @@ import { victimUrl } from "../../shared/urls.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
 import type { Config, OptionalService } from "../config.ts";
 import type { CatalogEntry } from "../content/load.ts";
-import { attackSteps, copyFigure, fixSlide } from "../content/guide.ts";
+import { attackSteps, copyFigure, fixSlide, recapCwe } from "../content/guide.ts";
 import { renderMarkdown } from "../content/render.ts";
 import { DEMO_STEP } from "../content/parse.ts";
 import type { Variant } from "../content/parse.ts";
@@ -46,8 +46,10 @@ const VICTIM_SANDBOX = "allow-scripts allow-forms allow-same-origin allow-popups
 
 const MODE_LABELS: Record<Mode, string> = { vulnerable: "Vulnerable", naive: "Naive fix", fixed: "Fixed" };
 const MODE_KEYS: Record<Mode, string> = { vulnerable: "1", naive: "2", fixed: "3" };
-/** The guided stage's two parts (its pills): the attack, then the fix. */
-const STAGE_PARTS = [["attack", "Attack"], ["fix", "Fix"]] as const;
+/** The guided stage's parts (its pills): the attack, the fix, and the recap when the lesson has its summary. */
+const STAGE_PARTS = [["attack", "Attack"], ["fix", "Fix"], ["summary", "Recap"]] as const;
+/** The recap slide's three blocks, in order. */
+const SUMMARY_BLOCKS = [["vulnerability", "Vulnerability"], ["exploit", "Exploit"], ["fix", "Fix"]] as const;
 
 /** The page title of one step: "<n>. <step> · <variant title>" (the layout adds the site name). */
 export function stepTitle(step: number, stepName: string, variantTitle: string): string {
@@ -104,7 +106,9 @@ const CHEVRON = raw('<svg class="lg-icon stage-arrow" viewBox="0 0 24 24" aria-h
  * fix (owner, 2026-11-30): the card holds the narration (the intro, one item per fence of the Demo's
  * Vulnerable part, in order, and the closing fix slide) and the right-hand box, which the Victim panel
  * is laid over (CSS), so one live view shows at a time, and which holds the fix slide's diff; the bar
- * holds the Attack and Fix pills, the count, a small menu and the round Back and Next. Plain escaped
+ * holds the Attack and Fix pills, the count, a small menu and the round Back and Next. A lesson with its
+ * summary-* keys gets a second closing slide, the recap (a layer over the whole card, so neither pane
+ * is resized), a third pill, and data-closing="2" (else "1"), which the client counts. Plain escaped
  * text and data-* attributes only; the client moves the deck's own figure into a step's slot, so its
  * real buttons are what acts. data-fences counts every Demo fence, so the client can check the deck.
  */
@@ -114,28 +118,35 @@ function stageView(variant: Variant, diff: DiffLine[] | null, files: DiffFiles |
     (s) =>
       html`<li data-guide-step data-n="${s.n}" data-where="${s.where}" data-figure="${s.figure}" data-mode="${s.mode}" data-caption="${s.caption}"${s.botIndex !== undefined ? html` data-bot-index="${s.botIndex}"` : ""}${s.field !== undefined ? html` data-field="${s.field}"` : ""}${s.submit !== undefined ? html` data-submit="${s.submit}"` : ""} hidden><p class="stage-kicker guide-perspective"></p>${s.section !== "" ? html`<p class="guide-section">${s.section}</p>` : ""}<h3 class="guide-caption">${s.title}</h3>${s.lead !== "" ? html`<p class="guide-lead">${s.lead}</p>` : ""}<div class="guide-slot" data-guide-slot></div><p class="guide-state" data-guide-state></p>${s.why !== "" ? html`<p class="guide-why">${withInlineCode(s.why)}</p>` : ""}</li>`,
   );
-  const pills = STAGE_PARTS.map(
+  const summary = variant.meta.summary;
+  const closing = summary !== undefined ? 2 : 1;
+  const pills = STAGE_PARTS.slice(0, closing + 1).map(
     ([part, name], i) => html`<li class="stage-pill" data-stage-pill="${part}"${i === 0 ? raw(' aria-current="step"') : ""}><span class="stage-pill-n">${i + 1}</span> <span class="stage-pill-name">${name}</span></li>`,
   );
   // The closing slide: the Fix step's text on the left, the real diff (the Fix step's renderer) on the right.
   const fix = fixSlide(variant);
   const fixNarration = html`<div class="guide-fix" data-guide-fix hidden><p class="stage-kicker guide-perspective">The fix</p><h3 class="guide-caption">${withInlineCode(fix.title)}</h3>${fix.lead !== "" ? html`<p class="guide-lead">${withInlineCode(fix.lead)}</p>` : ""}${fix.points.length > 0 ? html`<ul class="guide-fix-points">${fix.points.map((p) => html`<li>${withInlineCode(p)}</li>`)}</ul>` : ""}</div>`;
   const fixCode = html`<div class="stage-fix-code" data-stage-fix-code hidden>${files !== null ? html`<p class="stage-fix-file"><span class="stage-fix-dir">${files.dir}</span>${files.from} → ${files.to}</p>` : ""}<div class="stage-fix-scroll" tabindex="0" role="region" aria-label="The fix in code">${diffView(diff, true)}</div></div>`;
-  return html`<div class="stage" id="guide" data-guide data-fences="${variant.guide.length}" data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>
+  // The recap: the lesson's title, its three summaries, and its severity and CWE (the Recap's own link text, as text).
+  const recap =
+    summary !== undefined
+      ? html`\n<div class="stage-summary" data-guide-summary hidden><div class="stage-summary-inner"><p class="stage-kicker">Recap</p><h2 class="stage-summary-title">${variant.meta.title}</h2><ol class="stage-summary-blocks">${SUMMARY_BLOCKS.map(([key, name]) => html`<li class="stage-summary-block" data-summary="${key}"><h3>${name}</h3><p>${withInlineCode(summary[key])}</p></li>`)}</ol><p class="stage-summary-foot">${severityStars(variant.meta.severity, variant.meta.severityReason, true)}<span class="severity-reason">${variant.meta.severityReason}</span><span class="stage-summary-cwe">${recapCwe(variant).text}</span></p></div></div>`
+      : "";
+  return html`<div class="stage" id="guide" data-guide data-fences="${variant.guide.length}" data-closing="${closing}" data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>
 <div class="stage-card">
 <section class="stage-narration" aria-label="Narration" aria-live="off" tabindex="0">
-<div class="stage-intro" data-guide-intro><p class="stage-kicker">Guided presentation</p><h2 class="stage-title" id="stage-title">${variant.meta.title}</h2><p class="stage-lead">${steps.length} ${steps.length === 1 ? "step" : "steps"}, then the fix. Press → to start.</p></div>
+<div class="stage-intro" data-guide-intro><p class="stage-kicker">Guided presentation</p><h2 class="stage-title" id="stage-title">${variant.meta.title}</h2><p class="stage-lead">${steps.length} ${steps.length === 1 ? "step" : "steps"}, then the fix${closing === 2 ? " and a recap" : ""}. Press → to start.</p></div>
 <ol class="guide-steps">${items}</ol>
 ${fixNarration}
 </section>
-<div class="stage-view" data-stage-box>${fixCode}</div>
+<div class="stage-view" data-stage-box>${fixCode}</div>${recap}
 </div>
 <div class="stage-shield" data-stage-shield aria-hidden="true"></div>
 <p class="stage-bot" data-stage-bot role="status" hidden></p>
 <nav class="stage-bar" aria-label="Guided presentation">
 <ol class="stage-pills">${pills}</ol>
 <p class="stage-modepos" data-stage-modepos aria-hidden="true"></p>
-<p class="stage-count" data-guide-count>Step 0 / ${steps.length + 1}</p>
+<p class="stage-count" data-guide-count>Step 0 / ${steps.length + closing}</p>
 <div class="stage-more"><button type="button" class="stage-menu-button" data-stage-menu aria-expanded="false" aria-controls="stage-menu">More</button>
 <div class="stage-menu" id="stage-menu" hidden><button type="button" class="stage-menu-item" data-guide-replay${keyShortcut("Shift+R")}>Reset and replay to here</button><button type="button" class="stage-menu-item" data-guide-exit>Exit</button></div></div>
 <button type="button" class="stage-round stage-back" data-guide-back aria-label="Back">${CHEVRON}</button><button type="button" class="stage-round stage-next" data-guide-next aria-label="Next">${CHEVRON}</button>

@@ -30,6 +30,10 @@ guide-14-why: The text/plain decoy on Fixed: 415 too. Fixed also needs the exact
 guide-15-why: His Account page: still his own IBAN.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
 source: portal/src/variants/csrf-auto-post
+guide-5-highlight: SE00 9999 8888 7777 6666 5555
+summary-vulnerability: Account's refund account changes on any POST Erik's browser sends, with no token and no `Origin` check, from a form on any page.
+summary-exploit: The attacker's sale page auto-submits a hidden form into a hidden frame: Erik's refunds now go to `SE00 9999 8888 7777 6666 5555`.
+summary-fix: Fixed parses only `application/json`, requires the exact `Origin` and the `X-CSRF-Token` from the page, which a form on another site can't send.
 ---
 
 ## What

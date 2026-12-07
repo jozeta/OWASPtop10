@@ -34,6 +34,10 @@ guide-12-why: The parameter is ignored: Fixed binds the listing to the session's
 guide-13-why: Erik's real UUID: "We couldn't find that invoice.", the same page as for a UUID that doesn't exist. The page checks the owner.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html
 source: portal/src/variants/idor-uuid-leak
+guide-4-highlight: Billed to Erik Lund, Uppsala
+summary-vulnerability: `api/invoices?status=open` returns every customer's open invoices with their `public_id`; only the Overview's script filters them, in the browser.
+summary-exploit: Anna opens the API's address, reads Erik's `public_id` off it, and `invoice/<uuid>` shows his invoice: "Billed to Erik Lund, Uppsala".
+summary-fix: Both routes take the customer from the session: the listing binds `u.id`, and `ownInvoice` adds `AND customer_id = $2`, so another's invoice is not found.
 ---
 
 ## What

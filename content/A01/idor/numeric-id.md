@@ -22,6 +22,8 @@ guide-6-why: The ids are consecutive: invoices 1 to 13, one request each, and th
 guide-7-why: The naive fix checks the owner on the invoice page only. The Print view is a route of its own, without the check: Erik's invoice again.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html
 source: portal/src/variants/idor-invoice-id
+guide-4-highlight: Billed to Erik Lund, Uppsala
+guide-6-highlight: Billed to Nordvik Administration, Gothenburg
 summary-vulnerability: `invoices/<id>` loads the invoice by its row id alone: the portal knows who is signed in but never compares that with the invoice's owner.
 summary-exploit: Signed in as Anna, `invoices/1` instead of `invoices/4` shows Erik Lund's invoice: his name, his city, what he bought and owes.
 summary-fix: One loader for every route puts the owner into the query, `WHERE invoices.id = $1 AND customer_id = $2`, so another's invoice is not found.

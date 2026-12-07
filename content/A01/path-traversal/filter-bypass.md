@@ -21,6 +21,10 @@ guide-8-why: Fixed decodes first, keeps only the file name and accepts only a ru
 guide-9-why: The double encoding is refused too: the check sees the name in its final form.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html
 source: intranet/src/variants/path-traversal-filter
+guide-3-highlight: root:x:0:0:root:/root:/bin/bash
+summary-vulnerability: IT → Runbooks removes `../` from `?page=` with one `str_replace` pass, so the pieces around a removed `../` close up into a new one.
+summary-exploit: `....//....//....//....//etc/passwd` survives the filter as `../../../../etc/passwd`: the runbook viewer shows the server's system accounts.
+summary-fix: Fixed decodes first, keeps only `basename`, accepts a name only if the runbooks folder lists it, and checks with `realpath` that it stays inside.
 ---
 
 ## What

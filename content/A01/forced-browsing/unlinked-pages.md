@@ -23,6 +23,10 @@ guide-9-why: The months against Fixed: nothing. Every report needs an admin's se
 guide-10-why: The report's address in the Victim pane: Page not found, the same answer as for a file that doesn't exist.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
 source: portal/src/variants/forced-browsing
+guide-2-highlight: 2021-11-customers.txt
+summary-vulnerability: The portal serves `reports/` and its files to anyone: nothing links them, and nothing checks who asks.
+summary-exploit: `ffuf` with a common-paths wordlist finds `reports`, its listing names three reports, and the November one holds every customer's email and balance.
+summary-fix: Every report checks the session's role, `allow: (user) => user?.role === "admin"`; anyone else gets the portal's ordinary 404.
 ---
 
 ## What

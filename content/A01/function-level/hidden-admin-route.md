@@ -35,6 +35,10 @@ guide-13-why: With Naive's key: refused too. Fixed ignores the key; only the rol
 guide-14-why: The CSV download goes through the same check: refused as well.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
 source: portal/src/variants/missing-function-check
+guide-4-highlight: erik.lund@nordvik.example
+summary-vulnerability: The Customer export checks only the sign-in; `menu.js` hides its link from customers in the browser, and the script names the route anyway.
+summary-exploit: Anna reads `admin/customers/export` in `menu.js` and opens it: every customer's email address, with Download CSV for the whole list.
+summary-fix: The export checks the role on the server, `allow: (_req, user) => user?.role === "admin"`, for the page and the CSV alike.
 ---
 
 ## What

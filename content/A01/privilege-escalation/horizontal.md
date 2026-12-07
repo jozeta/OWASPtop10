@@ -42,6 +42,11 @@ guide-17-why: Try the password on Erik's account.
 guide-18-why: "Invalid username or password.": Erik's password is still his own. Fixed never reads the hidden field.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html
 source: portal/src/variants/horizontal-password
+guide-6-highlight: Your password has been changed
+guide-9-highlight: Welcome back, erik.lund
+summary-vulnerability: Account → Change password sets the password of whoever the hidden `customer` field names, and never compares it with the signed-in customer.
+summary-exploit: Anna posts the form with `customer=erik.lund` and a password she chose, then signs in as Erik: "Welcome back, erik.lund".
+summary-fix: Fixed never reads `customer`: the update is keyed on the session's customer id, `WHERE id = $1`, after the current-password check.
 ---
 
 ## What

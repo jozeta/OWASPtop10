@@ -19,6 +19,7 @@ guide-6-why: The salaries path is refused the same way: the same answer as a nam
 guide-7-why: Both payloads from the attacker box: `404` each.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html
 source: intranet/src/variants/path-traversal
+guide-2-highlight: root:x:0:0:root:/root:/bin/bash
 summary-vulnerability: HR → Policies joins `?doc=` onto the policies folder as it is, so `../` climbs out and the viewer opens any file the web server can read.
 summary-exploit: `doc=../../../../etc/passwd` shows the server's system accounts, starting with `root:x:0:0`, in the intranet's own document viewer.
 summary-fix: Fixed keeps only `basename($doc)`, opens it only if the policies folder lists that file, and checks with `realpath` that it stays inside.

@@ -42,6 +42,11 @@ guide-17-why: The backslash on Fixed: his invoices again. Fixed allows only a sh
 guide-18-why: The collector has nothing for this mode: no output.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
 source: portal/src/variants/open-redirect
+guide-3-highlight: Your session timed out for security reasons.
+guide-8-highlight: erik.lund: 303 -> /v/open-redirect/vulnerable/invoices
+summary-vulnerability: The sign-in sends the customer on to whatever URL `next` names, another site's included.
+summary-exploit: Erik signs in on the real portal and lands on the attacker's look-alike, which asks him again: the collector logs his name and password.
+summary-fix: Fixed accepts only a short portal path (lowercase letters, digits, `/` and `-`) that still resolves under the mode's base; anything else lands on his invoices.
 ---
 
 ## What

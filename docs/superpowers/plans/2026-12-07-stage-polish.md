@@ -358,7 +358,11 @@ test's assertions on the Vulnerable landing are the real text to highlight.
   line itself doesn't contain. Prefer the most specific text (`8.4.`… a version, "Welcome back, admin", a sum) over a
   word that may appear elsewhere first.
 - A terminal highlight must be text this step's command prints: the stage searches only the screen after the step's
-  own command line, so text in the command itself or in an earlier command's output is "missing".
+  own command line, so text in the command itself or in an earlier command's output is "missing". The screen is read
+  as the pane shows it, so a long output line wraps at the terminal's width and a match across the wrap is "missing"
+  too: prefer text at the start of a line, or a short line (Task 6: open-redirect's collector log line wrapped).
+- A Victim highlight needs a page that loads `frame.js` (F9): raw text, JSON, a script, Apache's `Index of` and plain
+  files can't show one. Mark another step's page (the next app page, or the terminal), or leave that step without one.
 
 Each content task, step by step:
 

@@ -139,6 +139,7 @@ test("the page shows the lines oldest first in one pre.ops-lines, and the alerts
   log.info("http", "second");
   const html = opsLogPage({ source: "portal", presenterOrigin: ORIGIN, view: ops.view("a/naive") });
   assert.equal(html.match(/<pre class="ops-lines">/g)?.length, 1);
+  assert.match(html, /<div class="ops-scroll"><pre class="ops-lines">[^<]*<\/pre><\/div>/, "the pre sits alone in its scroller");
   const pre = /<pre class="ops-lines">([^<]*)<\/pre>/.exec(html)?.[1];
   assert.ok(pre, "the pre holds text only");
   assert.match(pre!, /^\S+ INFO portal: http: first\n\S+ INFO portal: http: second$/);

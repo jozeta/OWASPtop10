@@ -163,6 +163,6 @@ test("the intranet's and the shop's viewers of an empty scope have the same elem
   const shop = await getPage(`${a09Base("attack-leaves-no-trace", "naive")}ops/logs`);
   for (const page of [intranet, shop]) assert.equal(page.status, 200);
   const php = structure(intranet.text);
-  for (const part of ["span.ops-source", "a.ops-refresh", "p.ops-empty", "pre.ops-lines.ops-empty"]) assert.ok(php.includes(part), `${part} in ${php.join(" ")}`);
+  for (const part of ["span.ops-source", "a.ops-refresh", "p.ops-empty", "div.ops-scroll", "pre.ops-lines.ops-empty"]) assert.ok(php.includes(part), `${part} in ${php.join(" ")}`);
   assert.deepEqual(php, structure(shop.text));
 });

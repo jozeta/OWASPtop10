@@ -16,7 +16,8 @@ export function opsLogPage(o: { source: string; presenterOrigin: string; view: O
     alerts.length === 0
       ? '<p class="ops-empty">No alerts.</p>'
       : `<ul class="ops-alerts">${alerts.map((a) => `<li class="ops-alert"><time>${escapeHtml(a.time)}</time> <strong>${escapeHtml(a.title)}</strong> <span>${escapeHtml(a.detail)}</span></li>`).join("")}</ul>`;
-  const logHtml = lines.length === 0 ? '<pre class="ops-lines ops-empty">No log entries.</pre>' : `<pre class="ops-lines">${escapeHtml(lines.join("\n"))}</pre>`;
+  // The pre sits in a scroller of its own: a highlight's <mark> splits the pre's text, and the pre must stay one block.
+  const logHtml = lines.length === 0 ? '<div class="ops-scroll"><pre class="ops-lines ops-empty">No log entries.</pre></div>' : `<div class="ops-scroll"><pre class="ops-lines">${escapeHtml(lines.join("\n"))}</pre></div>`;
   const noticeHtml = notice === undefined ? "" : `<p class="ops-notice" role="status">${escapeHtml(notice)}</p>\n`;
   return `<!doctype html>
 <html lang="en" data-presenter-origin="${escapeHtml(o.presenterOrigin)}">

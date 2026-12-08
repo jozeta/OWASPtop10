@@ -38,7 +38,8 @@ const opsLogsShowing = (openLink: number, text: string): Step => ({
       range.setStart(node, at);
       range.setEnd(node, at + t.length);
       const r = range.getBoundingClientRect();
-      const box = el.getBoundingClientRect();
+      // The Log panel's visible box is its scroller's (the pre inside it is as tall as all its lines).
+      const box = (el.closest(".ops-scroll") ?? el).getBoundingClientRect();
       return r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.bottom <= window.innerHeight + 1 ? "inside" : `outside: ${r.top}-${r.bottom} vs ${box.top}-${box.bottom}`;
     }, text);
     expect(inside).toBe("inside");
@@ -73,7 +74,8 @@ const forgedLineShowing = (openLink: number, occurrence: "first" | "last"): Step
       range.setStart(node, at);
       range.setEnd(node, at + t.length);
       const r = range.getBoundingClientRect();
-      const box = el.getBoundingClientRect();
+      // The Log panel's visible box is its scroller's (the pre inside it is as tall as all its lines).
+      const box = (el.closest(".ops-scroll") ?? el).getBoundingClientRect();
       return r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.bottom <= window.innerHeight + 1 ? "inside" : `outside: ${r.top}-${r.bottom} vs ${box.top}-${box.bottom}`;
     }, [LOG_INJECTION.forged, occurrence === "last"] as const);
     expect(inside).toBe("inside");
@@ -298,6 +300,47 @@ test("every Fixed Nordvik Ops · Logs viewer fits 1280×800 without the page scr
     expect(over.x, `${id}: sideways`).toBeLessThanOrEqual(0);
     expect(over.y, `${id}: down`).toBeLessThanOrEqual(1);
   }
+});
+
+// The stage's highlight (frame.js's nordvik:highlight) splits the log's one text node into the text before, one <mark>
+// and the text after. The lines must keep their order on screen: a highlighted line between two others stays between
+// them (the Log panel opens at its end without reordering what it shows).
+test("a highlight in the Log panel keeps the lines in their order", async ({ page }) => {
+  await resetA09Shop();
+  for (const q of ["first-line", "middle-line", "last-line"]) {
+    const res = await fetch(`${ORIGINS.shop}/v/attack-leaves-no-trace/fixed/search?q=${q}`);
+    expect(res.status).toBe(200);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${ORIGINS.shop}/v/attack-leaves-no-trace/fixed/ops/logs`);
+  const order = await page.locator("pre.ops-lines").evaluate((pre) => {
+    const node = pre.firstChild as Text;
+    const text = 'q="middle-line"';
+    const at = node.data.indexOf(text);
+    // As frame.js marks it: the text before, a <mark> with the text, the text after.
+    const mark = document.createElement("mark");
+    mark.textContent = text;
+    pre.insertBefore(document.createTextNode(node.data.slice(0, at)), node);
+    pre.insertBefore(mark, node);
+    pre.insertBefore(document.createTextNode(node.data.slice(at + text.length)), node);
+    pre.removeChild(node);
+    const top = (t: string): number => {
+      for (const n of pre.childNodes) {
+        if (n.nodeType !== Node.TEXT_NODE) continue;
+        const i = (n as Text).data.indexOf(t);
+        if (i < 0) continue;
+        const range = document.createRange();
+        range.setStart(n, i);
+        range.setEnd(n, i + t.length);
+        return range.getBoundingClientRect().top;
+      }
+      return Number.NaN;
+    };
+    return { first: top('q="first-line"'), middle: mark.getBoundingClientRect().top, last: top('q="last-line"') };
+  });
+  expect(order.first, JSON.stringify(order)).toBeLessThan(order.middle);
+  expect(order.middle, JSON.stringify(order)).toBeLessThan(order.last);
+  await resetA09Shop();
 });
 
 test("the A09 case table is valid", () => {

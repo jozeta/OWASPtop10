@@ -205,8 +205,8 @@ function nordvik_ops_page(Request $req, array $view, string $source): Response
         $alertsHtml = '<ul class="ops-alerts">' . $items . '</ul>';
     }
     $logHtml = $lines === []
-        ? '<pre class="ops-lines ops-empty">No log entries.</pre>'
-        : '<pre class="ops-lines">' . nordvik_e(implode("\n", $lines)) . '</pre>';
+        ? '<div class="ops-scroll"><pre class="ops-lines ops-empty">No log entries.</pre></div>'
+        : '<div class="ops-scroll"><pre class="ops-lines">' . nordvik_e(implode("\n", $lines)) . '</pre></div>';
     $noticeHtml = is_string($notice) ? '<p class="ops-notice" role="status">' . nordvik_e($notice) . "</p>\n" : '';
     $body = '<!doctype html>
 <html lang="en" data-presenter-origin="' . nordvik_e(nordvik_presenter_origin()) . '">

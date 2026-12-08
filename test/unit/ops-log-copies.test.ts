@@ -22,3 +22,10 @@ test("ops.css is light only and wraps long lines (P-F13)", () => {
   assert.match(css, /\.ops-refresh\s*\{[^}]*min-height:\s*max\([^)]*,\s*44px\);/);
 });
 
+test("ops.css scrolls the log in .ops-scroll and keeps the pre one block, so a highlight's <mark> can't reorder it", () => {
+  const css = read("packages/ops-log/static/ops.css").toString("utf8");
+  assert.match(css, /\.ops-scroll\s*\{[^}]*flex-direction:\s*column-reverse;[^}]*overflow-y:\s*auto;/);
+  const lines = /\.ops-lines\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+  assert.doesNotMatch(lines, /display:\s*(flex|grid)|flex-direction/, "the pre is no flex or grid box");
+});
+

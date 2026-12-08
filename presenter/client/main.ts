@@ -1,6 +1,7 @@
 // Presenter client entry: wires the deck, the mode switch, copy/send, Open in Victim (links and attacker pages) and Run, the trace strip, the terminal frame, Reset,
 // projector mode (with its top-bar lesson layout) and the keyboard shortcuts. Loaded as a module (deferred), so the DOM is ready.
 import { announce } from "./announce.ts";
+import { initAgendaPage } from "./agenda-page.ts";
 import { initAttackerPage } from "./attacker-page.ts";
 import { copyCurrent, initCopy, toggleHint } from "./copy.ts";
 import { goStep } from "./deck.ts";
@@ -188,6 +189,7 @@ initVictimRun();
 initTrace();
 initTerminalFrame();
 initReset();
+initAgendaPage();
 // After initReset: Reset's Escape handler runs first, so Escape on its confirmation doesn't also close the guide.
 // Before onKey: while the stage is open its own keys (Space, Shift+R, Escape) are taken there first,
 // and onKey skips a key the stage took (defaultPrevented), so Shift+R is never also R's Reset.

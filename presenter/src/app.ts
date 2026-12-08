@@ -22,6 +22,7 @@ import { traceIngest, traceStream } from "./trace/routes.ts";
 import type { TraceStore } from "./trace/store.ts";
 import { LABS } from "./catalog/labs.ts";
 import { aboutView } from "./views/about.ts";
+import { agendaView } from "./views/agenda.ts";
 import { categoryView } from "./views/category.ts";
 import { homeView } from "./views/home.ts";
 import { layout, notFoundView } from "./views/layout.ts";
@@ -186,6 +187,9 @@ export function createPublicApp(deps: Deps): express.Express {
     page(res, 200, stepTitle(step, STEP_NAMES[step - 1]!, variant.meta.title), variantView({ config, category, variant, step, mode, running, attackerRunning, neededDown, diff, diffFiles }), config.version);
   });
 
+  // Rendered once: the catalog and the config don't change while the presenter runs (F4).
+  const agendaPage = agendaView(catalog, config);
+  app.get("/agenda", (_req, res) => page(res, 200, "Agenda", agendaPage, config.version));
   app.get("/about", (_req, res) => page(res, 200, "About", aboutView(config.version), config.version));
   app.get("/healthz", (_req, res) => {
     res.json({ ok: true });

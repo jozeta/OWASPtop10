@@ -1169,6 +1169,105 @@ html[data-stage] .pane-attacker {
   @keyframes address-caret { 50% { opacity: 0; } }
 }
 
+/* ---- agenda: plan a talk (/agenda) ----------------------------------------------------------
+   A working tool. One column below 1024 px, the talk first; from 1024 the talk (5/12) stays in view
+   beside the picker and its list scrolls inside. The one bold thing is the running order: each row's
+   number in the serif, in fjord blue. */
+.agenda-head { margin-bottom: 1.75rem; }
+.agenda-head h1 { margin-bottom: 0.75rem; }
+.agenda-head .lead { margin: 0; }
+.agenda-note {
+  margin: 1rem 0 0; padding: 0.625rem 0.875rem; max-width: var(--measure); font-size: var(--fs-s);
+  border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--lg-warn) 10%, transparent); border-radius: var(--r-s);
+}
+.agenda-note[hidden] { display: none; }
+.agenda-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; align-items: start; }
+.agenda-talk, .agenda-lessons { min-width: 0; }
+.agenda-talk h2, .agenda-lessons h2 { font-family: var(--serif); font-weight: 400; font-size: var(--fs-xl); line-height: 1.2; margin-bottom: 1rem; }
+.agenda-talk h2:focus { outline: none; }
+.agenda-talk h2:focus-visible { outline: 2px solid var(--fjord); }
+.agenda-field { display: grid; gap: 0.25rem; margin-bottom: 1rem; }
+.agenda-field label { font-size: var(--fs-s); font-weight: 600; }
+.agenda-field input {
+  min-height: var(--touch); box-sizing: border-box; width: 100%; padding: 0 0.75rem;
+  font: inherit; color: var(--ink); background: var(--sheet); border: 1px solid var(--control-border); border-radius: var(--r-m);
+}
+.agenda-empty { margin: 0 0 1rem; padding: 1.25rem 1rem; color: var(--muted); font-size: var(--fs-s); border: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent); border-radius: var(--r-m); }
+.agenda-empty[hidden], .agenda-list[hidden] { display: none; }
+.agenda-list { list-style: none; margin: 0 0 1rem; padding: 0; border-top: 1px solid var(--rule); }
+.agenda-item {
+  display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); column-gap: 0.75rem; row-gap: 0.5rem;
+  padding: 0.75rem 0; border-bottom: 1px solid var(--rule);
+}
+.agenda-num {
+  grid-row: 1 / span 2; font-family: var(--serif); font-weight: 300; font-size: var(--fs-xl); line-height: 1.1;
+  color: var(--fjord); font-variant-numeric: tabular-nums lining-nums; text-align: right; font-variation-settings: "opsz" 36;
+}
+.agenda-item-text { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
+.lg .agenda-item-title { color: var(--ink); font-weight: 600; line-height: 1.35; text-decoration: none; overflow-wrap: anywhere; }
+.lg .agenda-item-title:hover { color: var(--fjord); text-decoration: underline; }
+.agenda-item-meta { font-size: var(--fs-xs); color: var(--muted); font-variant-caps: all-small-caps; letter-spacing: 0.03em; }
+.agenda-controls { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.agenda-modes, .agenda-moves { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.agenda-moves { margin-left: auto; }
+.agenda-modes { gap: 0; width: fit-content; max-width: 100%; border: 1px solid var(--control-border); border-radius: var(--r-m); overflow: hidden; }
+.agenda-mode {
+  display: inline-flex; align-items: center; gap: 0.3125rem; min-height: var(--touch); padding: 0 0.625rem;
+  font: inherit; font-size: var(--fs-xs); color: var(--muted); background: var(--paper); border: 0; cursor: pointer;
+}
+.agenda-mode + .agenda-mode { border-left: 1px solid var(--control-border); }
+.agenda-mode:hover { color: var(--ink); background: var(--rule-soft); }
+.lg .agenda-mode:focus-visible { outline-offset: -3px; }
+/* Pressed: a check mark and the mode's own colour, never colour alone (WCAG 1.4.1). */
+.agenda-mode[aria-pressed="true"] { font-weight: 650; color: var(--ink); }
+.agenda-mode[aria-pressed="true"]::before {
+  content: ""; width: 0.75rem; height: 0.75rem; flex: none; background: currentColor;
+  -webkit-mask: url("/vendor/lada-glass/2.5.0/icons/check.svg") center / contain no-repeat;
+  mask: url("/vendor/lada-glass/2.5.0/icons/check.svg") center / contain no-repeat;
+}
+.agenda-mode[data-agenda-mode="vulnerable"][aria-pressed="true"] { color: var(--bad); background: color-mix(in srgb, var(--lg-bad) 12%, transparent); }
+.agenda-mode[data-agenda-mode="naive"][aria-pressed="true"] { color: var(--warn); background: color-mix(in srgb, var(--lg-warn) 13%, transparent); }
+.agenda-mode[data-agenda-mode="fixed"][aria-pressed="true"] { color: var(--ok); background: color-mix(in srgb, var(--lg-ok) 12%, transparent); }
+.btn.agenda-move { font-size: var(--fs-xs); font-weight: 500; padding: 0 0.625rem; }
+.agenda .btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; filter: none; }
+.agenda-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+.agenda-actions [hidden] { display: none; }
+/* Import…: the label is the visible button; the file input stays focusable under it. */
+.agenda-import { position: relative; display: inline-flex; }
+.agenda-file { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.agenda-import label { cursor: pointer; }
+.agenda-import:has(.agenda-file:focus-visible) label { outline: 2px solid var(--fjord); outline-offset: 2px; }
+.agenda-confirm { margin-bottom: 0.75rem; }
+.agenda-status { margin: 0; font-size: var(--fs-s); min-height: 1.5em; }
+.agenda-status[data-state="error"] { color: var(--bad); }
+
+.agenda-category { margin: 0 0 1.5rem; padding: 0; border: 0; min-width: 0; }
+.agenda-category legend {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.125rem 0.625rem; padding: 0 0 0.5rem;
+  width: 100%; border-bottom: 1px solid var(--rule);
+}
+.agenda-cat-id { font-family: var(--mono); font-size: var(--fs-xs); color: var(--lingon); }
+.agenda-cat-name { font-weight: 600; }
+.agenda-cat-count { font-size: var(--fs-xs); color: var(--muted); }
+.agenda-picks { list-style: none; margin: 0; padding: 0; }
+.agenda-pick { position: relative; display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.375rem 0; border-bottom: 1px solid var(--rule-soft); }
+.agenda-pick input { flex: none; position: relative; z-index: 1; width: 1.125rem; height: 1.125rem; margin: 0.8125rem 0 0 0.25rem; accent-color: var(--fjord); }
+.agenda-pick label { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; min-height: var(--touch); cursor: pointer; }
+/* The whole row is the label's target, so the 18 px box gets a 44 px touch area. */
+.agenda-pick label::before { content: ""; position: absolute; inset: 0; }
+.agenda-pick-title { line-height: 1.35; overflow-wrap: anywhere; }
+.agenda-pick-vuln { font-size: var(--fs-xs); color: var(--muted); }
+.agenda-pick:has(input:checked) .agenda-pick-title { font-weight: 600; }
+
+@media (min-width: 1024px) {
+  .agenda-cols { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; }
+  .agenda-talk {
+    position: sticky; top: 1rem; display: flex; flex-direction: column;
+    max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem);
+  }
+  .agenda-list { flex: 0 1 auto; min-height: 6rem; overflow-y: auto; overscroll-behavior: contain; }
+}
+
 /* ---- small screens ------------------------------------------------------------------------- */
 @media (max-width: 720px) {
   .hero { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
@@ -1177,6 +1276,8 @@ html[data-stage] .pane-attacker {
 }
 @media (max-width: 520px) {
   .nav-button { display: none; } /* projector mode is for laptops on a projector */
+  .site-nav a { padding-inline: 0.375rem; } /* brand and the three links stay on one line at 375 px */
+  .site-header { column-gap: 0.5rem; }
   main { padding-block: 1.5rem 2.5rem; }
   .switch { margin-left: 0; width: 100%; }
   .switch a { flex: 1; justify-content: center; padding-inline: 0.5rem; }

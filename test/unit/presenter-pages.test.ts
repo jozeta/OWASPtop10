@@ -10,6 +10,7 @@ import { victimUrl } from "../../presenter/shared/urls.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { APP_NAME, LABS } from "../../presenter/src/catalog/labs.ts";
 import { homeView } from "../../presenter/src/views/home.ts";
+import { agendaView, lessonIndex } from "../../presenter/src/views/agenda.ts";
 import { listen, makeDeps, VARS } from "../helpers/presenter.ts";
 import type { Running } from "../helpers/presenter.ts";
 
@@ -336,4 +337,55 @@ test("about, healthz and status", async () => {
   assert.ok(about.body.includes(`v${deps.config.version}`));
   assert.deepEqual(JSON.parse((await get(srv.base, "/healthz")).body), { ok: true });
   assert.deepEqual(JSON.parse((await get(srv.base, "/api/status")).body), { shop: true, portal: true, intranet: true });
+});
+
+test("the Agenda page: a picker with one labelled checkbox per lesson, the hidden lesson index, the talk's controls", async () => {
+  const { status, body } = await get(srv.base, "/agenda");
+  assert.equal(status, 200);
+  assert.match(body, /<title>Agenda · The Broken Lab<\/title>/);
+  const lessons = deps.catalog.flatMap((c) => c.variants);
+  const boxes = [...body.matchAll(/<input type="checkbox"[^>]*data-agenda-pick[^>]*>/g)].map((m) => m[0]);
+  assert.equal(boxes.length, lessons.length);
+  for (const box of boxes) {
+    const id = /\bid="([^"]+)"/.exec(box)?.[1];
+    assert.ok(id, box);
+    assert.match(body, new RegExp(`<label for="${id}"`), `label for ${id}`);
+  }
+  for (const v of lessons) assert.match(body, new RegExp(`data-agenda-pick value="${v.meta.id}"`));
+  // One fieldset per live category, its id and name as the legend.
+  assert.match(body, /<fieldset class="agenda-category" data-agenda-category="A03">\s*<legend/);
+  const index = /<ol hidden data-lesson-index>([\s\S]*?)<\/ol>/.exec(body);
+  assert.ok(index, "the hidden lesson index");
+  assert.equal(index[1]!.match(/<li /g)?.length, lessons.length);
+  assert.match(index[1]!, /<li data-id="sqli-auth-bypass" data-title="Logging in without a password" data-category="A03" data-category-name="Injection" data-target="shop" data-target-label="shop" data-modes="vulnerable,naive,fixed" data-stage="true"><\/li>/);
+  for (const sel of ["data-agenda-name", "data-agenda-list", "data-agenda-empty", "data-agenda-start", "data-agenda-end", "data-agenda-export", "data-agenda-import", "data-agenda-clear", "data-agenda-clear-confirm", "data-agenda-status"]) {
+    assert.ok(body.includes(sel), sel);
+  }
+  assert.match(body, /<input [^>]*id="agenda-name"[^>]*maxlength="80"[^>]*data-agenda-name/);
+  assert.match(body, /<label for="agenda-name">Talk name<\/label>/);
+  assert.match(body, /<input type="file" [^>]*accept="application\/json,\.json"[^>]*data-agenda-import/);
+  assert.match(body, /<label [^>]*for="agenda-import"[^>]*>Import…<\/label>/);
+  assert.match(body, /<div [^>]*role="alertdialog"[^>]*data-agenda-clear-confirm[^>]*hidden>/);
+  assert.match(body, /<p [^>]*data-agenda-status[^>]*role="status"/);
+  assert.ok(!/<script(?![^>]*\bsrc=)/.test(body), "no inline scripts");
+  assert.equal(body.match(/<script/g)?.length, 1, "only the module");
+  assert.doesNotMatch(body, /\son[a-z]+=/i, "no inline handlers");
+  assert.ok(!/ style=/.test(body), "no inline styles");
+});
+
+test("the nav on every page links the Agenda between Labs and About", async () => {
+  for (const p of ["/", "/about", "/agenda", "/c/A03", "/v/sqli-auth-bypass", "/nope"]) {
+    const { body } = await get(srv.base, p);
+    assert.match(body, /<a href="\/">Labs<\/a><a href="\/agenda">Agenda<\/a><a href="\/about">About<\/a>/, p);
+  }
+});
+
+test("a lesson title holding markup renders escaped in the picker and the index", () => {
+  const title = 'Bold <b>move</b> & "quote"';
+  const catalog = deps.catalog.map((c) => ({ ...c, variants: c.variants.map((v) => ({ ...v, meta: { ...v.meta, title } })) }));
+  const page = agendaView(catalog, deps.config).__html;
+  assert.doesNotMatch(page, /<b>/);
+  assert.match(page, /data-title="Bold &lt;b&gt;move&lt;\/b&gt; &amp; &quot;quote&quot;"/);
+  assert.match(page, />Bold &lt;b&gt;move&lt;\/b&gt; &amp; &quot;quote&quot;</);
+  assert.doesNotMatch(lessonIndex(catalog, deps.config).__html, /<b>/);
 });

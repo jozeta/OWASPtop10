@@ -74,4 +74,10 @@ return [
         'naive' => __DIR__ . '/variants/log-injection/naive.php',
         'fixed' => __DIR__ . '/variants/log-injection/fixed.php',
     ],
+    // A09: the staff sign-in with its log; the mode files are the alert rules that read it.
+    'brute-force-no-alert' => [
+        'vulnerable' => __DIR__ . '/variants/brute-force-no-alert/vulnerable.php',
+        'naive' => __DIR__ . '/variants/brute-force-no-alert/naive.php',
+        'fixed' => __DIR__ . '/variants/brute-force-no-alert/fixed.php',
+    ],
 ];

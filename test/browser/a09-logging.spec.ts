@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { inAttacker, parseOpsPage, resetA09Intranet, resetA09Portal, resetA09Shop } from "../stack/helpers.ts";
-import { LOG_INJECTION } from "../stack/a09-payloads.ts";
+import { BRUTE_FORCE_NO_ALERT, LOG_INJECTION } from "../stack/a09-payloads.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Step, TerminalCase } from "./victim-cases.ts";
 
@@ -89,7 +89,23 @@ const fixedRecordsShowing = (openLink: number): Step => ({
   },
 });
 
-const CASES: Array<TerminalCase & { before?: () => Promise<void> }> = [
+/** brute-force-no-alert's Alerts panel: the empty state, drawn inside the frame's viewport (the stage's highlight). */
+const noAlertsShowing = (openLink: number): Step => ({
+  openLink,
+  shows: OPS_LOGS,
+  then: async (page) => {
+    const empty = page.frameLocator("iframe[data-victim]").locator("p.ops-empty");
+    await expect(empty).toHaveText("No alerts.");
+    const inside = await empty.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= window.innerHeight + 1 ? "inside" : `outside: ${r.top}-${r.bottom} vs ${window.innerHeight}`;
+    });
+    expect(inside).toBe("inside");
+  },
+});
+
+/** `attackerMs`: a case may give its attacker commands more time (hydra: 60 s). */
+const CASES: Array<TerminalCase & { before?: () => Promise<void>; attackerMs?: number }> = [
   {
     variant: "attack-leaves-no-trace",
     target: "shop",
@@ -180,6 +196,40 @@ const CASES: Array<TerminalCase & { before?: () => Promise<void> }> = [
     landing: { selector: "pre.ops-lines", text: /"event":"sso\.failed","ip":"10\.68\.0\.20","staff":"henrik\.dahl from 10\.20\.4\.17\\r/ },
     absent: ["li.ops-alert"],
   },
+  {
+    variant: "brute-force-no-alert",
+    target: "intranet",
+    mode: "vulnerable",
+    before: resetA09Intranet,
+    attackerMs: 60_000,
+    attacker: { run: [BRUTE_FORCE_NO_ALERT.hydra("vulnerable")], prints: /1 valid password found/ },
+    steps: [noAlertsShowing(0)],
+    landing: { selector: "pre.ops-lines", text: /WARN intranet: sso: sign-in failed for linnea\.forsberg from 10\.68\.0\.20[\s\S]*INFO intranet: sso: signed in: linnea\.forsberg from 10\.68\.0\.20/ },
+    absent: ["li.ops-alert"],
+  },
+  {
+    variant: "brute-force-no-alert",
+    target: "intranet",
+    mode: "naive",
+    name: "the spray after a reset",
+    before: resetA09Intranet,
+    attackerMs: 60_000,
+    attacker: { run: [BRUTE_FORCE_NO_ALERT.spray("naive")], prints: BRUTE_FORCE_NO_ALERT.found.spray },
+    steps: [noAlertsShowing(2)],
+    landing: { selector: "pre.ops-lines", text: /INFO intranet: sso: signed in: mattias\.holmgren from 10\.68\.0\.20/ },
+    absent: ["li.ops-alert"],
+  },
+  {
+    variant: "brute-force-no-alert",
+    target: "intranet",
+    mode: "fixed",
+    before: resetA09Intranet,
+    attackerMs: 60_000,
+    attacker: { run: [BRUTE_FORCE_NO_ALERT.hydra("fixed")], prints: /1 valid password found/ },
+    steps: [{ openLink: 3, shows: OPS_LOGS }],
+    landing: { selector: "ul.ops-alerts", text: /Brute force against linnea\.forsberg[\s\S]*Unusual sign-in failures/ },
+    absent: ["li.ops-alert + li.ops-alert + li.ops-alert"],
+  },
 ];
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
@@ -189,7 +239,7 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const la
       await useLayout(page, layout.projector);
       if (c.before) await c.before();
       if (c.attacker) {
-        const r = await inAttacker(c.attacker.run, 10_000);
+        const r = await inAttacker(c.attacker.run, c.attackerMs ?? 10_000);
         expect(r.code, r.stderr).toBe(0);
         expect(r.stdout).toMatch(c.attacker.prints);
       }

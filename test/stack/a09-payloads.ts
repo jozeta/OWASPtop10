@@ -73,3 +73,34 @@ export const LOG_INJECTION = {
   fence: (mode: string, br: "n" | "r" = "n"): string =>
     `curl -s -o /dev/null -w '%{http_code}\\n' --data-urlencode $'staff=henrik.dahl from 10.20.4.17\\${br}'"$(date -u +%FT%TZ) INFO sso: signed in: henrik.dahl from 10.20.4.17"$'\\${br}'"$(date -u +%FT%TZ) WARN sso: sign-in failed for nobody" -d secret=x http://10.68.0.13:8080/v/log-injection/${mode}/sso/login`,
 } as const;
+
+/**
+ * brute-force-no-alert: A07's two hydra runs against the intranet's staff sign-in (R10, spike 1.3), the lines every mode
+ * writes on Nordvik Ops · Logs (after the time) and the alerts Naive and Fixed raise. hydra makes 23 to 26 failures
+ * before it stops (four guesses in flight), the spray 13 and one hit.
+ */
+export const BRUTE_FORCE_NO_ALERT = {
+  /** A07's brute force: Linnea's staff ID against the 40-word list; `Kanelbulle1` is guess 23. */
+  hydra: (mode: string): string =>
+    `hydra -I -t 4 -l linnea.forsberg -P /opt/wordlists/a07-passwords.txt intranet -s 8080 http-post-form '/v/brute-force-no-alert/${mode}/sso/login:staff=^USER^&secret=^PASS^:S=Location'`,
+  /** A07's spray: one password against the 14 staff IDs; `mattias.holmgren` is the hit. */
+  spray: (mode: string): string =>
+    `hydra -I -t 4 -L /opt/wordlists/a07-staff.txt -p 'Vinter2021!' intranet -s 8080 http-post-form '/v/brute-force-no-alert/${mode}/sso/login:staff=^USER^&secret=^PASS^:S=Location'`,
+  /** What hydra prints for each run's hit. */
+  found: {
+    hydra: /login: linnea\.forsberg\s+password: Kanelbulle1/,
+    spray: /login: mattias\.holmgren\s+password: Vinter2021!/,
+  },
+  /** At least this many failures before hydra's hit (measured 23 to 26, T1-H1); the spray's exact count. */
+  minHydraFailures: 20,
+  sprayFailures: 13,
+  /** A failure line, and a sign-in line, from the attacker's box (as the viewer shows them, after the time). */
+  failed: (staff: string, from: string = ATTACKER_IP): string => `WARN intranet: sso: sign-in failed for ${staff} from ${from}`,
+  signedIn: (staff: string, from: string = ATTACKER_IP): string => `INFO intranet: sso: signed in: ${staff} from ${from}`,
+  /** The alerts (title, detail): Naive's per address, Fixed's per account and across all accounts. */
+  alerts: {
+    address: (ip: string = ATTACKER_IP) => ({ title: `Brute force from ${ip}`, detail: "20 failed sign-ins from one address in 10 minutes" }),
+    account: (staff: string) => ({ title: `Brute force against ${staff}`, detail: "5 failed sign-ins for one account in 15 minutes" }),
+    all: { title: "Unusual sign-in failures", detail: "10 failed sign-ins across all accounts in 5 minutes" },
+  },
+} as const;

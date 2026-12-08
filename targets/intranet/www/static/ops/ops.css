@@ -3,7 +3,7 @@
    (test/unit/ops-log-copies.test.ts).
    It fits the presenter's Victim pane without scrolling the page, down to the 700 × 215 px pane of projector mode at
    1280 × 800: as on the targets' own pages the base size follows the frame (vh/vw are the frame's) and every size is
-   in rem; the page is exactly the frame's height, and the Log panel takes what is left and scrolls inside itself,
+   in rem (with floors: log text 12 px, the Refresh target 44 px); the page is exactly the frame's height, and the Log panel takes what is left and scrolls inside itself,
    starting at its end (column-reverse), so the newest lines are the ones in view. */
 :root {
   color-scheme: light;
@@ -70,7 +70,7 @@ body.ops {
 .ops-refresh {
   display: inline-flex;
   align-items: center;
-  min-height: 2.4rem;
+  min-height: max(2.4rem, 44px);
   margin-left: auto;
   padding: 0 0.25rem;
   color: var(--ops-bar-ink);
@@ -175,7 +175,7 @@ body.ops {
   scrollbar-width: thin;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 0.8rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: max(12px, 0.8rem)/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .ops-lines.ops-empty {

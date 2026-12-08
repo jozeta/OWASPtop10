@@ -23,8 +23,55 @@ export interface SearchEvent {
   rows: Row[] | "error";
   /** The database's error message, when there was one. */
   error?: string;
-  /** The shop's product names, read once at start: a row whose name is not one of them is not a product. */
+  /** The shop's products as `productKey`s (name, price and description), read once: a row not among them is not a product. */
   products: ReadonlySet<string>;
+}
+
+/** A row's identity as a product: its name, price and description together, so a UNION can't pass by borrowing a name. */
+export function productKey(r: Row): string {
+  return JSON.stringify([String(r.name), String(r.price_sek), String(r.description)]);
+}
+
+/** One character as a regular expression that matches only itself. */
+const escapeRegExp = (c: string): string => c.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
+/** Lower case without accents, as MySQL's default collation (utf8mb4_0900_ai_ci) compares. */
+const fold = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/**
+ * True when `name LIKE '%<q>%'` holds for this text as plain text (`%` any run, `_` one character, a backslash escapes
+ * the next one): the rows an honest product search can return. An injected `q` matches none of what it returns.
+ */
+export function likeMatches(name: string, q: string): boolean {
+  let pattern = "";
+  const chars = [...fold(q)];
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i]!;
+    if (c === "\\" && i + 1 < chars.length) pattern += escapeRegExp(chars[++i]!);
+    else if (c === "%") pattern += "[\\s\\S]*";
+    else if (c === "_") pattern += "[\\s\\S]";
+    else pattern += escapeRegExp(c);
+  }
+  return new RegExp(pattern, "u").test(fold(name));
+}
+
+/**
+ * Hands one search to the mode's `watch`. Logging must never break the page: when the products can't be read the
+ * watch gets none (so Fixed treats every row as unknown rather than staying quiet), and a failure is reported and
+ * swallowed, so the search still answers in every mode.
+ */
+export async function runWatch(watch: SearchWatch, log: OpsLogger, event: Omit<SearchEvent, "products">, products: () => Promise<ReadonlySet<string>>, report: (problem: string) => void): Promise<void> {
+  let known: ReadonlySet<string> = new Set();
+  try {
+    known = await products();
+  } catch (err) {
+    report(`products not read: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  try {
+    watch({ ...event, products: known }, log);
+  } catch (err) {
+    report(`watch failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 /** A mode's logging and alerting for one search; it writes only to the log it is given. */
@@ -54,12 +101,12 @@ export function recordErrors(db: Pool): { db: Pool; error(): string | undefined 
   return { db: wrapped, error: () => error };
 }
 
-/** The product names, read once (again after a failure, so a database that answers late is read when it does). */
-function productNames(db: Pool): () => Promise<ReadonlySet<string>> {
+/** The products' keys, read once (again after a failure, so a database that answers late is read when it does). */
+function productKeys(db: Pool): () => Promise<ReadonlySet<string>> {
   let names: Promise<ReadonlySet<string>> | undefined;
   return () => {
-    names ??= db.query("SELECT name FROM products").then(
-      ([rows]) => new Set((rows as Array<{ name: string }>).map((r) => r.name)),
+    names ??= db.query("SELECT name, price_sek, description FROM products").then(
+      ([rows]) => new Set((rows as Row[]).map(productKey)),
       (err: unknown) => {
         names = undefined;
         throw err;
@@ -73,12 +120,16 @@ function productNames(db: Pool): () => Promise<ReadonlySet<string>> {
 export function watchedSearch(watch: SearchWatch): ModeFactory {
   return (deps) => {
     const log = ops.logger(`${deps.variant}/${deps.mode}`, "shop");
-    const products = productNames(deps.db);
+    const products = productKeys(deps.db);
+    const report = (problem: string): void => {
+      console.error(`${deps.variant}/${deps.mode}: ${problem}`);
+      deps.trace({ variant: deps.variant, mode: deps.mode, kind: "note", detail: `ops log: ${problem}` });
+    };
     const search: Search = async (db, q, d, req) => {
       const recorded = recordErrors(db);
       const rows = await unionSearch(recorded.db, q, d);
       const error = recorded.error();
-      watch({ q, from: sourceOf(req?.socket.remoteAddress), rows, products: await products(), ...(error === undefined ? {} : { error }) }, log);
+      await runWatch(watch, log, { q, from: sourceOf(req?.socket.remoteAddress), rows, ...(error === undefined ? {} : { error }) }, products, report);
       return rows;
     };
     const router = Router();

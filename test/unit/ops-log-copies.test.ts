@@ -17,5 +17,8 @@ test("ops.css is light only and wraps long lines (P-F13)", () => {
   assert.doesNotMatch(css, /prefers-color-scheme/);
   assert.match(css, /\.ops-lines\s*\{[^}]*white-space:\s*pre-wrap;[^}]*overflow-wrap:\s*anywhere;/);
   assert.doesNotMatch(css, /@import|url\(/, "no external reference");
+  // However small the frame: the log text is at least 12 px and Refresh a 44 px target (DES-RESP-1).
+  assert.match(css, /\.ops-lines\s*\{[^}]*font:\s*max\(12px,/);
+  assert.match(css, /\.ops-refresh\s*\{[^}]*min-height:\s*max\([^)]*,\s*44px\);/);
 });
 

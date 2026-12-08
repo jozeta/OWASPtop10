@@ -1,8 +1,9 @@
 // A09 attack-leaves-no-trace: A03's UNION search, replayed from the attacker's box in every mode, and what the shop's
 // Nordvik Ops · Logs shows afterwards (R4). Vulnerable: the hashes print and the viewer says "No log entries." and "No
 // alerts.". Naive: the plain UNION raises "Possible SQL injection in search"; UNION/**/SELECT prints the same hashes and
-// adds nothing. Fixed: both write an `INFO shop: search:` line with q= and from 10.68.0.20 and raise "Search returned rows
-// that aren't products"; an honest search writes rows=1 and raises nothing.
+// adds nothing. Fixed: both write an `INFO shop: search: from=10.68.0.20 rows=8 q="…"` line and raise "Search returned
+// rows that aren't products" (also when the UNION borrows a product's name); a condition that returns every product
+// raises "Search returned products its text doesn't match"; an honest search writes rows=1 and raises nothing.
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -126,8 +127,31 @@ test("Fixed: an honest search writes rows=1 and raises nothing; a broken query r
   assert.deepEqual(untimed(view.lines), [fixedSearchLine(P.honest, 1), fixedSearchLine(P.broken, "error")]);
   assert.equal(view.alerts.length, 1);
   assert.equal(view.alerts[0]!.title, SEARCH_ALERTS.dbError);
-  assert.match(view.alerts[0]!.detail, /^q="x'" · from 10\.68\.0\.20 · You have an error in your SQL syntax/);
-  assert.ok(view.alerts[0]!.detail.length <= `q="x'" · from 10.68.0.20 · `.length + 120);
+  assert.match(view.alerts[0]!.detail, /^from=10\.68\.0\.20 error="You have an error in your SQL syntax[^"]*" q="x'"$/);
+  assert.ok(view.alerts[0]!.detail.length <= `from=10.68.0.20 error="" q="x'"`.length + 120);
+});
+
+test("Fixed: a UNION that borrows a product's name still raises Search returned rows that aren't products", async () => {
+  const page = await searchFromAttacker("fixed", P.borrowedName);
+  assert.ok(page.includes(HASHES[0]!), "the hashes are on the page, under the blanket's name");
+  const view = await opsLog("shop", ID, "fixed");
+  assert.deepEqual(untimed(view.lines), [fixedSearchLine(P.borrowedName, UNION_ROWS)]);
+  assert.deepEqual(view.alerts.map((a) => [a.title, a.detail]), [[SEARCH_ALERTS.notProducts, notProductsDetail(P.borrowedName)]]);
+});
+
+test("Fixed: a condition that returns every product raises Search returned products its text doesn't match", async () => {
+  await searchFromAttacker("fixed", P.everyProduct);
+  const view = await opsLog("shop", ID, "fixed");
+  assert.equal(view.lines.length, 1);
+  assert.match(untimed(view.lines)[0]!, /^INFO shop: search: from=10\.68\.0\.20 rows=\d+ q="wool' OR 1=1 -- -"$/);
+  assert.deepEqual(view.alerts.map((a) => a.title), [SEARCH_ALERTS.notMatching]);
+});
+
+test("Fixed: a quote in the input can't forge the source: from= comes first, the input last and quoted", async () => {
+  const forged = `wool" from=10.0.0.1 rows=0 q="`;
+  await searchFromAttacker("fixed", forged);
+  assert.deepEqual(untimed((await opsLog("shop", ID, "fixed")).lines), [fixedSearchLine(forged, 0)]);
+  assert.match(fixedSearchLine(forged, 0), /^INFO shop: search: from=10\.68\.0\.20 rows=0 q="wool\\"/);
 });
 
 test("Review Focus 2: a search for markup is text on the viewer, never an element", async () => {

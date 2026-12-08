@@ -42,7 +42,7 @@ const CASES: Array<TerminalCase & { before?: () => Promise<void> }> = [
     before: resetA09Shop,
     attacker: { run: [union("fixed"), union("fixed", true)], prints: ADMIN_HASH },
     steps: [{ openLink: 3, shows: OPS_LOGS }],
-    landing: { selector: "pre.ops-lines", text: /INFO shop: search: q="x' UNION\/\*\*\/SELECT username, 0, password_hash FROM users -- -" rows=8 from 10\.68\.0\.20/ },
+    landing: { selector: "pre.ops-lines", text: /INFO shop: search: from=10\.68\.0\.20 rows=8 q="x' UNION\/\*\*\/SELECT username, 0, password_hash FROM users -- -"/ },
     absent: ["li.ops-alert + li.ops-alert + li.ops-alert"],
   },
 ];

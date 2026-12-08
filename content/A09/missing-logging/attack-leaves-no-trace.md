@@ -16,14 +16,14 @@ guide-3-why: The naive fix logs database errors and raises an alert when the sea
 guide-4-why: This time there is a trace: the alert "Possible SQL injection in search" with the payload and the attacker's address.
 guide-5-why: MySQL reads the comment `/**/` as whitespace, so `UNION/**/SELECT` is the same query. The pattern wants whitespace between the words and doesn't match.
 guide-6-why: The same hashes left again, and the page is unchanged: still one alert, no new line. A pattern on the input only sees the spellings someone thought of.
-guide-7-why: Fixed logs every search with its text, its row count and its source address, and checks what came back rather than what went in.
-guide-8-why: The bypass spelling. It returns the same rows, and the rows are what Fixed looks at.
-guide-9-why: Two `INFO shop: search:` lines with the payloads and `from 10.68.0.20`, and two alerts "Search returned rows that aren't products": usernames are not products, however the payload was spelled.
+guide-7-why: Fixed logs every search: its source address and row count first, the search text last and quoted. Its alerts look at what came back rather than at what went in.
+guide-8-why: The bypass spelling. It returns the same rows, and the rows are what Fixed checks.
+guide-9-why: Two `INFO shop: search: from=10.68.0.20` lines with the payloads, and two alerts "Search returned rows that aren't products": a username and its hash are no product of the shop, whichever spelling asked for them.
 guide-1-highlight: fa19d0b2cf866d5eb316667e61745a6e
 guide-2-highlight: No log entries.
 summary-vulnerability: The search logs nothing: not the input, not the database error, not who asked. An attack looks exactly like a customer.
 summary-exploit: One `UNION SELECT` from the attacker's box lists every user's password hash, and Nordvik Ops · Logs still says "No log entries."
-summary-fix: Fixed logs every search with its input and source, and alerts when a search returns rows that aren't products, however the payload is spelled.
+summary-fix: Fixed logs every search, source first and the input quoted, and alerts when a search returns rows a product search can't return.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
 source: shop/src/variants/attack-leaves-no-trace
 ---
@@ -40,7 +40,8 @@ internal tool on the office network. Each mode of this lesson runs the same inje
 the attack works everywhere; blocking it is A03's lesson. What changes is what the shop writes down.
 
 The attacker works from the attacker's box (`10.68.0.20`) with `curl`; the Victim pane is the operators' view of the
-logs. Lines and alerts stay until a Reset: reset before presenting this again.
+logs. A search typed in the Victim pane reaches the shop through the lab's gateway, so its `from` is the gateway's
+address, not the browser's. Lines and alerts stay until a Reset: reset before presenting this again.
 
 ## Demo
 
@@ -106,15 +107,15 @@ The hashes print both times (Fixed watches, it doesn't block). The logs:
 ops/logs
 ```
 
-Two lines, `INFO shop: search: q="x' UNION SELECT …" rows=8 from 10.68.0.20` and the same with `UNION/**/SELECT`, and
-two alerts **Search returned rows that aren't products**, `8 rows · q="…" · from 10.68.0.20`. An honest search for
+Two lines, `INFO shop: search: from=10.68.0.20 rows=8 q="x' UNION SELECT …"` and the same with `UNION/**/SELECT`, and
+two alerts **Search returned rows that aren't products**, `from=10.68.0.20 rows=8 unknown=8 q="…"`. An honest search for
 `wool` writes `rows=1` and raises nothing; a broken query (`x'`) raises "Search failed with a database error" with the
 database's message.
 
 ## Why
 
 The variant's plumbing runs the search and hands what happened to the mode's `watch`: the text, the address the request
-came from, the rows (or the error) and the names of the shop's real products. `vulnerable.ts` does nothing with it:
+came from, the rows (or the error) and the shop's real products. `vulnerable.ts` does nothing with it:
 
 ```ts
 export const watch: SearchWatch = () => {};
@@ -141,19 +142,31 @@ if (/union\s+select/i.test(q)) log.alert("Possible SQL injection in search", `q=
 `fixed.ts` writes every search down, and alerts on what came back rather than on what went in:
 
 ```ts
-log.info("search", `q="${q}" rows=${rows === "error" ? "error" : rows.length} from ${from}`);
-log.alert("Search failed with a database error", [`q="${q}"`, `from ${from}`, ...(error ? [error.slice(0, 120)] : [])].join(" · "));
-} else if (rows.some((r) => !products.has(String(r.name)))) {
-log.alert("Search returned rows that aren't products", `${rows.length} rows · q="${q}" · from ${from}`);
+export const watch: SearchWatch = ({ q, from, rows, error, products }, log) => {
+  const input = `q=${JSON.stringify(q.slice(0, Q_MAX))}`;
+  log.info("search", `from=${from} rows=${rows === "error" ? "error" : rows.length} ${input}`);
+  if (rows === "error") {
+    log.alert("Search failed with a database error", `from=${from} error=${JSON.stringify((error ?? "").slice(0, 120))} ${input}`);
+    return;
+  }
+  const strangers = rows.filter((r) => !products.has(productKey(r))).length;
+  if (strangers > 0) log.alert("Search returned rows that aren't products", `from=${from} rows=${rows.length} unknown=${strangers} ${input}`);
+  else if (rows.some((r) => !likeMatches(String(r.name), q))) log.alert("Search returned products its text doesn't match", `from=${from} rows=${rows.length} ${input}`);
+};
 ```
 
-- **Log the security-relevant event with what an investigator needs:** what was asked (`q`), the outcome (`rows=8`)
-  and who asked (`from`, the socket's address, never a header the client writes).
-- **Alert on the outcome, not the spelling.** A search returns products; a row that isn't one means the query did
-  something the page never meant it to do, whatever the payload looked like. A database error from a search box is
-  worth an alert too: injections start with one.
-- The values go through the log's own escaping (a line break in `q` can't start a new line); lesson 3 shows why that
-  matters.
+- **Log the security-relevant event with what an investigator needs:** who asked (`from`, the socket's address, never
+  a header the client writes), the outcome (`rows=8`) and what was asked (`q`).
+- **Trusted fields first, the input last, quoted and cut.** `from` and `rows` come from the server and have a fixed
+  shape; `q` is the attacker's. JSON quoting escapes a `"` in it, so a search for `wool" from=10.0.0.1` can't pass for
+  another source, and the 200-character cut keeps a long payload from pushing the rest of the line out.
+- **Alert on the outcome, not the spelling.** A product search returns product rows whose name its text matches. A row
+  that isn't one of the shop's products (name, price and description compared together, so a UNION can't borrow a
+  product's name) or a product the text can't match (`wool' OR 1=1 -- -`) means the query did something the page
+  never meant it to do. A database error from a search box is worth an alert too: injections start with one.
+- **What it doesn't catch:** an injection that returns no rows at all (a blind one, asking yes-or-no questions with
+  `AND`) raises no alert. Its searches are still each a line with its source, so an investigator can find them, and a
+  burst of odd searches from one address is the next rule to write (the brute-force lesson's kind of alert).
 - Logging doesn't stop the attack. The fix for the injection is A03's bound parameter; the fix here is that the next
   one is seen.
 

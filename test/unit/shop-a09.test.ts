@@ -4,6 +4,7 @@
 // (test/stack/a09-attack-leaves-no-trace.test.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import type { Pool } from "mysql2/promise";
 import type { OpsLogger } from "../../packages/ops-log/src/index.ts";
 import { likeMatches, productKey, recordErrors, runWatch, sourceOf } from "../../targets/shop/src/variants/attack-leaves-no-trace/search.ts";
@@ -67,7 +68,12 @@ test("Fixed: a quote or a long input can't hide or cut the source (the input is 
   assert.deepEqual(run(fixed, event(forged, [])), [["info", "search", `from=10.68.0.20 rows=0 q=${quoted(forged)}`]]);
   assert.match(run(fixed, event(forged, []))[0]![2], /^from=10\.68\.0\.20 rows=0 q="wool\\" from=10\.0\.0\.1/);
   const long = "a".repeat(3000);
-  assert.equal(run(fixed, event(long, []))[0]![2], `from=10.68.0.20 rows=0 q="${"a".repeat(200)}"`);
+  const mark = `(+2800 chars, sha256:${createHash("sha256").update(long).digest("hex").slice(0, 8)})`;
+  assert.equal(run(fixed, event(long, []))[0]![2], `from=10.68.0.20 rows=0 q="${"a".repeat(200)}" ${mark}`, "a cut input says so: how much more, and a hash of all of it");
+  const union = `x' UNION SELECT username, 0, password_hash FROM users -- ${"-".repeat(400)}`;
+  const alert = run(fixed, event(union, users(8)))[1]!;
+  assert.match(alert[2], /^from=10\.68\.0\.20 rows=8 unknown=8 q="x' UNION SELECT [^"]*" \(\+\d+ chars, sha256:[0-9a-f]{8}\)$/, "the alert detail carries the same marker");
+  assert.equal(run(fixed, event("a".repeat(200), []))[0]![2], `from=10.68.0.20 rows=0 q="${"a".repeat(200)}"`, "exactly 200 characters: no marker");
 });
 
 test("Fixed alerts when a search returns rows that aren't products, however the UNION is spelled", () => {
@@ -111,6 +117,17 @@ test("likeMatches is name LIKE '%q%' under a case- and accent-insensitive collat
   assert.ok(!likeMatches("Wool blanket, fjord blue", "w\\_ol"), "an escaped _ is a literal underscore");
   assert.ok(likeMatches("100% wool", "100\\%"));
   for (const odd of ["(", "[", "a-b", "x.y", "\\"]) assert.doesNotThrow(() => likeMatches("anything", odd), odd);
+  assert.ok(likeMatches("a.b", "a.b") && !likeMatches("axb", "a.b"), "a dot is a dot");
+  assert.ok(likeMatches("abc", "%%%") && likeMatches("abc", "a%c") && !likeMatches("ab", "a_c"));
+});
+
+test("likeMatches is linear: a pathological pattern on a long name finishes at once (no backtracking)", () => {
+  const name = "a".repeat(5000);
+  for (const q of ["%a".repeat(2000) + "b", "_%".repeat(3000) + "b", "%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%ab"]) {
+    const start = performance.now();
+    assert.equal(likeMatches(name, q), false);
+    assert.ok(performance.now() - start < 200, `${q.slice(0, 12)}…: ${Math.round(performance.now() - start)} ms`);
+  }
 });
 
 test("productKey: name, price and description together, whatever their types", () => {

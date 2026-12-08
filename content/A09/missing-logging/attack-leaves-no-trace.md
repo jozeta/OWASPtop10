@@ -143,7 +143,7 @@ if (/union\s+select/i.test(q)) log.alert("Possible SQL injection in search", `q=
 
 ```ts
 export const watch: SearchWatch = ({ q, from, rows, error, products }, log) => {
-  const input = `q=${JSON.stringify(q.slice(0, Q_MAX))}`;
+  const input = quotedInput(q);
   log.info("search", `from=${from} rows=${rows === "error" ? "error" : rows.length} ${input}`);
   if (rows === "error") {
     log.alert("Search failed with a database error", `from=${from} error=${JSON.stringify((error ?? "").slice(0, 120))} ${input}`);
@@ -159,7 +159,8 @@ export const watch: SearchWatch = ({ q, from, rows, error, products }, log) => {
   a header the client writes), the outcome (`rows=8`) and what was asked (`q`).
 - **Trusted fields first, the input last, quoted and cut.** `from` and `rows` come from the server and have a fixed
   shape; `q` is the attacker's. JSON quoting escapes a `"` in it, so a search for `wool" from=10.0.0.1` can't pass for
-  another source, and the 200-character cut keeps a long payload from pushing the rest of the line out.
+  another source, and the cut at 200 characters keeps a long payload from pushing the rest of the line out. A cut input
+  ends in `(+2800 chars, sha256:…)`: the line says it is incomplete, and the hash still identifies the whole payload.
 - **Alert on the outcome, not the spelling.** A product search returns product rows whose name its text matches. A row
   that isn't one of the shop's products (name, price and description compared together, so a UNION can't borrow a
   product's name) or a product the text can't match (`wool' OR 1=1 -- -`) means the query did something the page

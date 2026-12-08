@@ -32,27 +32,52 @@ export function productKey(r: Row): string {
   return JSON.stringify([String(r.name), String(r.price_sek), String(r.description)]);
 }
 
-/** One character as a regular expression that matches only itself. */
-const escapeRegExp = (c: string): string => c.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-
 /** Lower case without accents, as MySQL's default collation (utf8mb4_0900_ai_ci) compares. */
 const fold = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /**
  * True when `name LIKE '%<q>%'` holds for this text as plain text (`%` any run, `_` one character, a backslash escapes
  * the next one): the rows an honest product search can return. An injected `q` matches none of what it returns.
+ * A two-pointer wildcard match, no regular expression: `q` is the attacker's, so it must not be able to make matching
+ * backtrack. At most name × pattern steps, and no step repeats past the last `%`.
  */
 export function likeMatches(name: string, q: string): boolean {
-  let pattern = "";
+  // The pattern as tokens: a character to match exactly, ANY (`_`) or STAR (`%`); the search adds a `%` on each side.
+  const STAR = 0;
+  const ANY = 1;
+  const pattern: Array<string | typeof STAR | typeof ANY> = [STAR];
   const chars = [...fold(q)];
   for (let i = 0; i < chars.length; i++) {
     const c = chars[i]!;
-    if (c === "\\" && i + 1 < chars.length) pattern += escapeRegExp(chars[++i]!);
-    else if (c === "%") pattern += "[\\s\\S]*";
-    else if (c === "_") pattern += "[\\s\\S]";
-    else pattern += escapeRegExp(c);
+    if (c === "\\" && i + 1 < chars.length) pattern.push(chars[++i]!);
+    else if (c === "%") {
+      if (pattern.at(-1) !== STAR) pattern.push(STAR);
+    } else if (c === "_") pattern.push(ANY);
+    else pattern.push(c);
   }
-  return new RegExp(pattern, "u").test(fold(name));
+  if (pattern.at(-1) !== STAR) pattern.push(STAR);
+  const text = [...fold(name)];
+  let t = 0;
+  let p = 0;
+  let star = -1; // the pattern index just after the last STAR seen
+  let resume = 0; // where in the text that STAR's match ends so far
+  while (t < text.length) {
+    const token = pattern[p];
+    if (token === STAR) {
+      star = ++p;
+      resume = t;
+    } else if (token === ANY || (token !== undefined && token === text[t])) {
+      p++;
+      t++;
+    } else if (star !== -1) {
+      p = star;
+      t = ++resume;
+    } else {
+      return false;
+    }
+  }
+  while (pattern[p] === STAR) p++;
+  return p === pattern.length;
 }
 
 /**

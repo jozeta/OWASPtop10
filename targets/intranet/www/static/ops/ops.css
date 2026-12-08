@@ -1,6 +1,10 @@
 /* Nordvik Ops · Logs: the operations log viewer on every Nordvik system (A09). Light only, like every target page.
    packages/ops-log/static/ops.css is the source; targets/intranet/www/static/ops/ops.css is a byte-identical copy
-   (test/unit/ops-log-copies.test.ts). */
+   (test/unit/ops-log-copies.test.ts).
+   It fits the presenter's Victim pane without scrolling the page, down to the 700 × 215 px pane of projector mode at
+   1280 × 800: as on the targets' own pages the base size follows the frame (vh/vw are the frame's) and every size is
+   in rem; the page is exactly the frame's height, and the Log panel takes what is left and scrolls inside itself,
+   starting at its end (column-reverse), so the newest lines are the ones in view. */
 :root {
   color-scheme: light;
   --ops-ink: #1d2330;
@@ -20,19 +24,33 @@
   box-sizing: border-box;
 }
 
+html {
+  scrollbar-width: none;
+  font-size: clamp(11px, min(5vh, 2.2vw), 16px);
+}
+
+html::-webkit-scrollbar {
+  display: none;
+}
+
 body.ops {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
   margin: 0;
   background: var(--ops-wash);
   color: var(--ops-ink);
-  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 1rem/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 .ops-top {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 12px;
-  padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
-  min-height: 48px;
+  gap: 0.75rem;
+  padding: 0 max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
+  min-height: 2.6rem;
   background: var(--ops-bar);
   color: var(--ops-bar-ink);
 }
@@ -43,18 +61,18 @@ body.ops {
 }
 
 .ops-source {
-  padding: 2px 8px;
+  padding: 0.1rem 0.5rem;
   border: 1px solid rgb(255 255 255 / 40%);
   border-radius: 4px;
-  font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 0.85rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .ops-refresh {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 2.4rem;
   margin-left: auto;
-  padding: 0 4px;
+  padding: 0 0.25rem;
   color: var(--ops-bar-ink);
 }
 
@@ -64,22 +82,41 @@ body.ops {
 }
 
 .ops-main {
-  display: grid;
-  gap: 12px;
-  padding: 12px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+  padding: 0.5rem max(1rem, env(safe-area-inset-right)) max(0.6rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
 }
 
 .ops-panel {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  padding: 10px 14px 12px;
+  min-height: 0;
+  padding: 0.4rem 0.8rem 0.5rem;
   background: var(--ops-paper);
   border: 1px solid var(--ops-line);
   border-radius: 6px;
 }
 
+/* Alerts: as tall as they are, and scrolled inside when there are many; the Log panel takes the rest. */
+.ops-panel:has(> .ops-alerts),
+.ops-panel:has(> p.ops-empty) {
+  flex: 0 1 auto;
+  min-height: 3.6rem;
+}
+
+.ops-panel:has(> .ops-lines) {
+  flex: 1 1 0;
+  min-height: 4.5rem;
+}
+
 .ops-panel h2 {
-  margin: 0 0 6px;
-  font-size: 13px;
+  flex: none;
+  margin: 0 0 0.25rem;
+  font-size: 0.8rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -92,21 +129,24 @@ body.ops {
 }
 
 .ops-alerts {
+  min-height: 0;
   margin: 0;
   padding: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
   list-style: none;
 }
 
 .ops-alert {
-  margin: 0 0 4px;
-  padding: 4px 8px;
+  margin: 0 0 0.25rem;
+  padding: 0.2rem 0.5rem;
   border-left: 3px solid var(--ops-alert);
   background: var(--ops-alert-wash);
   overflow-wrap: anywhere;
 }
 
 .ops-alert time {
-  font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 0.85rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color: var(--ops-muted);
 }
 
@@ -115,22 +155,30 @@ body.ops {
 }
 
 .ops-notice {
+  flex: none;
   margin: 0;
-  padding: 8px 12px;
+  padding: 0.4rem 0.75rem;
   background: var(--ops-notice-wash);
   border: 1px solid var(--ops-notice-line);
   border-radius: 6px;
 }
 
-/* One text node, wrapped rather than scrolled sideways, so a long line (and its highlight) stays in the pane. */
+/* One text node, wrapped rather than scrolled sideways, so a long line (and its highlight) stays in the pane. The
+   column-reverse box starts scrolled to its end, so the newest lines show first when the log is longer than the panel. */
 .ops-lines {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column-reverse;
+  min-height: 0;
   margin: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 0.8rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .ops-lines.ops-empty {
   font-family: inherit;
-  font-size: 15px;
+  font-size: 1rem;
 }

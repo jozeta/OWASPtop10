@@ -1,3 +1,4 @@
+import type { Request } from "express";
 import type { Pool } from "mysql2/promise";
 import { createStorefront } from "../../storefront.ts";
 import type { StorefrontOptions } from "../../storefront.ts";
@@ -10,7 +11,8 @@ export interface Row {
   price_sek: unknown;
   description: unknown;
 }
-export type Search = (db: Pool, q: string, deps: ShopDeps) => Promise<Row[] | "error">;
+/** `req` is the search's request, for a lesson that mounts this search and needs to know who asked (A09). */
+export type Search = (db: Pool, q: string, deps: ShopDeps, req?: Request) => Promise<Row[] | "error">;
 
 /**
  * This variant's modes differ only in `search`; the search page is the same in all three. `extra` lets
@@ -26,7 +28,7 @@ export function searchRouter(deps: ShopDeps, search: Search, extra: StorefrontOp
     const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
     let content: ReturnType<typeof resultsList> | string = "";
     if (q !== "") {
-      const rows = await search(deps.db, q, deps);
+      const rows = await search(deps.db, q, deps, req);
       if (rows === "error") content = "Search is unavailable right now.";
       else if (rows.length === 0) content = "No products match.";
       else {

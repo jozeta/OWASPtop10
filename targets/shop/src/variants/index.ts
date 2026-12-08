@@ -92,6 +92,10 @@ import { payWithGiftCard as giftFixed } from "./gift-card-race/fixed.ts";
 import { payWithGiftCard as giftNaive } from "./gift-card-race/naive.ts";
 import { withGiftCard } from "./gift-card-race/giftcard.ts";
 import { payWithGiftCard as giftVulnerable } from "./gift-card-race/vulnerable.ts";
+import { watchedSearch } from "./attack-leaves-no-trace/search.ts";
+import { watch as traceVulnerable } from "./attack-leaves-no-trace/vulnerable.ts";
+import { watch as traceNaive } from "./attack-leaves-no-trace/naive.ts";
+import { watch as traceFixed } from "./attack-leaves-no-trace/fixed.ts";
 import { fixed as sqliFixed } from "./sqli-auth-bypass/fixed.ts";
 import { naive as sqliNaive } from "./sqli-auth-bypass/naive.ts";
 import { vulnerable as sqliVulnerable } from "./sqli-auth-bypass/vulnerable.ts";
@@ -146,6 +150,8 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "points-after-refund": { vulnerable: withRefund(refundVulnerable), naive: withRefund(refundNaive), fixed: withRefund(refundFixed) },
   // A04: the gift card page is the same in every mode; each mode file's payWithGiftCard decides how a payment checks and takes the balance.
   "gift-card-race": { vulnerable: withGiftCard(giftVulnerable), naive: withGiftCard(giftNaive), fixed: withGiftCard(giftFixed) },
+  // A09: A03's UNION search in every mode; each mode file's watch decides what a search logs and what raises an alert.
+  "attack-leaves-no-trace": { vulnerable: watchedSearch(traceVulnerable), naive: watchedSearch(traceNaive), fixed: watchedSearch(traceFixed) },
 };
 
 /**

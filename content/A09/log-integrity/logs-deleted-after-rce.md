@@ -29,7 +29,7 @@ guide-13-submit: default
 guide-14-field: host
 guide-14-submit: default
 guide-1-why: A03's command injection, replayed: the `;` ends the ping and `id` runs on the intranet server as `www-data`, the web server's user. Its output is printed under ping's.
-guide-2-why: IT's view of the intranet's log. The check was logged before it ran, so the whole payload is there, `host=10.68.0.11; id`, with the address it came from.
+guide-2-why: IT's view of the intranet's log. The check was logged before it ran: first the address it came from, then the whole payload as typed, `host=10.68.0.11; id`.
 guide-3-why: Back to Network check: the attacker knows where the log lives (`/tmp/ops/log/…`) and that the web server's user owns it.
 guide-4-why: The same injection, now with `rm -f` on the log file. The check is logged first, then the command deletes the file, that line included. `rm` prints nothing.
 guide-5-why: The log is gone, and with it every trace of `id` and of the deletion: "No log entries." IT sees an empty log, not an attack.
@@ -56,9 +56,9 @@ source: intranet/src/variants/logs-deleted-after-rce
 
 A log is evidence, and evidence an intruder can reach is evidence they can destroy. The intranet's IT page **Network
 check** (A03's command injection, unchanged) writes a line for every check before it runs it:
-`INFO intranet: network: check host=<host> from <address>`. The line goes to a file on the intranet server, in
-`/tmp/ops/log/`, owned by `www-data`: the user Apache runs as, and so the user every command the injection starts runs
-as too. Whoever gets code execution on the server can edit or delete the only record of how they got it.
+`INFO intranet: network: check from <address> host=<host>` (the address first, the typed host last). The line goes
+to a file on the intranet server, in `/tmp/ops/log/`, owned by `www-data`: the user Apache runs as, and so the user
+every command the injection starts runs as too. Whoever gets code execution on the server can edit or delete the only record of how they got it.
 
 IT reads the log in **Nordvik Ops · Logs** (`ops/logs` under the intranet), an internal tool on the office network.
 Network check runs the injected command in every mode: stopping that is A03's lesson. This one asks whether the log
@@ -83,7 +83,7 @@ server's user. Now IT's view:
 ops/logs
 ```
 
-One line: `INFO intranet: network: check host=10.68.0.11; id from …`. The attack is on record. Back to Network check:
+One line: `INFO intranet: network: check from … host=10.68.0.11; id`. The attack is on record. Back to Network check:
 
 ```victim-link
 it/network
@@ -157,7 +157,7 @@ network, before the check runs. The same `id`, and the same deletion of both fil
 ops/logs
 ```
 
-The viewer reads the log store: both lines, `check host=10.68.0.11; id` and `check host=10.68.0.11; rm -f …`, and the
+The viewer reads the log store: both lines, `host=10.68.0.11; id` and `host=10.68.0.11; rm -f …`, and the
 alert "The local log lost lines", `intranet: 0 lines on the server, 2 shipped`. The local file is still gone (the
 injection still runs), but the evidence and the deletion itself are on record, out of the attacker's reach, and IT is
 told.
@@ -197,15 +197,17 @@ $sinks = ['backup' => false, 'ship' => true];
 - **Another host.** The log store runs on its own network, `oplog`, where only the intranet can reach it; the attacker's
   box has no route to it. A command on the intranet can still delete the local file, not the store's copy.
 - **Append only.** The store takes `POST` of one line and `GET` of the last ones, from the intranet's address only. No
-  route deletes or overwrites a line, so code execution on the intranet can add noise but not remove history.
+  route deletes or overwrites a line, so code execution on the intranet can't delete a shipped line or change it.
 - **Shipped before the command runs.** The line naming the payload reaches the store before the payload can do
   anything, the `rm -f` line included.
 - **Detects the deletion.** Each line carries the local line count. When the local file holds fewer lines than were
   shipped, the viewer raises "The local log lost lines"; when the next line arrives with a smaller count, the store
   keeps that alert. The deletion is itself evidence.
 - **What it still misses.** An attacker who can stop the shipping (kill the process, block the network) leaves no
-  lines after that point; real systems alert on a source that goes quiet, and keep logs on a host whose own access is
-  separately protected and audited.
+  lines after that point. One who can send lines can flood the store: this lab's store keeps the last 500 lines per
+  source, so a flood of appends pushes older lines out, and the viewer shows only the last 30. Real systems keep logs
+  for a fixed time rather than a fixed count, alert on a burst of lines and on a source that goes quiet, and keep logs on
+  a host whose own access is separately protected and audited.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

@@ -111,7 +111,7 @@ const literal = (s: string): string => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")
 /**
  * logs-deleted-after-rce: IT's Network check (A03's injection, every mode) and the fixed command set the lesson types
  * into its `host` field (R11): `; id`, `; ls` of the backup folder and `; rm -f` of exactly the mode's log and backup.
- * Each check is logged before it runs as `INFO intranet: network: check host=<host> from <address>` (the gateway's
+ * Each check is logged before it runs as `INFO intranet: network: check from <address> host=<host>` (the gateway's
  * address when the browser asks). Naive's viewer falls back to its backup copy; Fixed's reads the log store.
  */
 export const LOGS_DELETED_AFTER_RCE = {
@@ -125,8 +125,8 @@ export const LOGS_DELETED_AFTER_RCE = {
   rmBoth: (mode: string): string => `10.68.0.11; rm -f /tmp/ops/log/logs-deleted-after-rce-${mode}.log /tmp/ops/backup/logs-deleted-after-rce-${mode}.log`,
   /** What `id` prints under the ping, as www-data. */
   idOutput: /^uid=33\(www-data\) gid=33\(www-data\) groups=33\(www-data\)$/m,
-  /** A check's line on the viewer, time stamp included; `from` is a RegExp source for the address. */
-  line: (host: string, from = "10\\.68\\.0\\.\\d{1,3}"): RegExp => new RegExp(`^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ INFO intranet: network: check host=${literal(host)} from ${from}$`),
+  /** A check's line on the viewer, time stamp included, the trusted address first (T7-A1); `from` is a RegExp source. */
+  line: (host: string, from = "10\\.68\\.0\\.\\d{1,3}"): RegExp => new RegExp(`^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ INFO intranet: network: check from ${from} host=${literal(host)}$`),
   /** The viewer's notices. */
   missing: "The log file is missing. Showing the backup copy.",
   unreachable: "The log store is not reachable.",

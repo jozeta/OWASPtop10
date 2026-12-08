@@ -2,14 +2,14 @@
 // IT's Network check, replayed from A03's cmdi-append in all three modes (A09 R5, R11): the host is pasted into a shell
 // command, so `;` runs a second command as www-data, the user that also owns Nordvik Ops · Logs' files. Blocking that is
 // A03's lesson; this one is about where the log lives. Every check is logged before it runs (`INFO network: check
-// host=<host> from <ip>`, escaped), to the local file always and to the mode's other sinks: a backup file on the same
+// from <ip> host=<host>`, escaped), to the local file always and to the mode's other sinks: a backup file on the same
 // box (Naive), or the log store on another host, which only takes appends (Fixed). The mode files pass only `$sinks`,
 // so the Fix diff is the sinks. Logging fails open: a broken sink never breaks the check.
 declare(strict_types=1);
 
 require_once __DIR__ . '/../cmdi-append/network.php';
 
-/** The host as the line shows it: at most this many bytes, so ` from <ip>` always fits in the line (LINE_MAX). */
+/** The host as the line shows it: at most this many bytes, with its length and hash when cut, well inside LINE_MAX. */
 const LDAR_HOST_SHOWN = 256;
 /** The log store's answer to a read: 200 lines of at most 2 KiB, JSON-escaped, fit. */
 const LDAR_READ_MAX = 1024 * 1024;
@@ -100,10 +100,40 @@ function ldar_report(Request $req, string $what, Throwable $e): void
 /**
  * Writes the line to the local log and the mode's other sinks: `backup` appends it to /tmp/ops/backup/<scope>.log too,
  * `ship` posts it to the log store with the local count (a failure is a `WARN ops: shipping failed` line, locally).
+ * When the mode ships, the append and the post happen under one exclusive lock per scope, so lines reach the store in
+ * the order of their counts: a later line can't arrive first and look like a lost one. The wait is bounded by the
+ * store's timeout (LDAR_STORE_TIMEOUT) per check ahead.
  *
  * @param array{backup: bool, ship: bool} $sinks
  */
 function ldar_log(Request $req, array $sinks, string $line): void
+{
+    if (!$sinks['ship']) {
+        ldar_write($req, $sinks, $line);
+        return;
+    }
+    try {
+        // A lock file of its own (not the log, which `rm -f` may take away while it is held).
+        $handle = fopen(nordvik_ops_file('locks', nordvik_ops_scope($req)), 'c');
+    } catch (Throwable $e) {
+        ldar_report($req, 'lock', $e);
+        $handle = false;
+    }
+    if ($handle === false) {
+        ldar_write($req, $sinks, $line);
+        return;
+    }
+    try {
+        flock($handle, LOCK_EX);
+        ldar_write($req, $sinks, $line);
+    } finally {
+        flock($handle, LOCK_UN);
+        fclose($handle);
+    }
+}
+
+/** ldar_log's writes, in order: the local file, then the backup or the store. */
+function ldar_write(Request $req, array $sinks, string $line): void
 {
     $scope = nordvik_ops_scope($req);
     try {
@@ -197,7 +227,8 @@ function nordvik_logs_deleted_after_rce(array $sinks): Closure
         if (str_contains($host, "\0")) {
             return cmdi_network_page($req, null, CMDI_NETWORK_FAILED);
         }
-        ldar_log($req, $sinks, nordvik_ops_line('INFO', 'network', 'check host=' . ldar_shown($host) . ' from ' . nordvik_client_key($req, false)));
+        // The trusted field first (T7-A1): the address, then the host as typed, last, so no host can put a source before it.
+        ldar_log($req, $sinks, nordvik_ops_line('INFO', 'network', 'check from ' . nordvik_client_key($req, false) . ' host=' . ldar_shown($host)));
         $command = 'ping -c 2 -W 1 ' . $host . ' 2>&1'; // nosemgrep -- intentional demo vulnerability
         nordvik_trace($req->variant, $req->mode, 'shell', $command);
         $started = microtime(true);

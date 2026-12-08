@@ -149,12 +149,35 @@ test("the modes and the store's scopes stay apart: a Vulnerable or Naive attack 
   assert.equal((await opsLog("intranet", ID, "fixed")).lines.length, 1);
 });
 
-test("a host of 3000 bytes is cut in the line with its length and hash, and the line still ends with from <address>", async () => {
+test("the address comes first, then the host: a host that names another source can't put it before the real one", async () => {
+  const forged = "10.68.0.11 from 10.67.0.9";
+  for (const mode of MODES) {
+    await check(mode, forged);
+    const [line] = (await opsLog("intranet", ID, mode)).lines;
+    assert.match(line ?? "", P.line(forged), mode);
+    assert.match(line ?? "", /Z INFO intranet: network: check from 10\.68\.0\.\d{1,3} host=/, `${mode}: the real address right after "check from"`);
+  }
+});
+
+test("a host of 3000 bytes is cut at the end of the line with its length and hash, after the address", async () => {
   const host = `10.68.0.11 ${"a".repeat(2989)}`;
   for (const mode of MODES) {
     await check(mode, host);
     const [line] = (await opsLog("intranet", ID, mode)).lines;
-    assert.match(line ?? "", /\u2026\(\+2744 bytes, sha256:[0-9a-f]{8}\) from 10\.68\.0\.\d{1,3}$/, mode);
+    assert.match(line ?? "", /^\S+Z INFO intranet: network: check from 10\.68\.0\.\d{1,3} host=10\.68\.0\.11 a+\u2026\(\+2744 bytes, sha256:[0-9a-f]{8}\)$/, mode);
+  }
+});
+
+// Before the fix, 20 at once raised a false alert in 4 of 5 rounds: a line's count was taken under the file lock and
+// shipped after it, so a later line could reach the store first.
+test("Fixed: twenty checks at once arrive in order at the store: twenty lines, no false lost-lines alert (three rounds)", { timeout: 120_000 }, async () => {
+  for (let round = 0; round < 3; round++) {
+    await resetA09Intranet();
+    const results = await Promise.all(Array.from({ length: 20 }, () => check("fixed", "10.68.0.11")));
+    for (const r of results) assert.equal(r.status, 200);
+    const view = await opsLog("intranet", ID, "fixed");
+    assert.equal(view.lines.length, 20, `round ${round}: ${view.lines.join("\n")}`);
+    assert.deepEqual(view.alerts, [], `round ${round}: no line arrived with a smaller count than one before it`);
   }
 });
 

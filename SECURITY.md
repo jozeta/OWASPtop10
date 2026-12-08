@@ -150,7 +150,7 @@ Only the latest version on the `main` branch receives security fixes.
 
 ### Trust boundaries
 
-Eight Docker networks, all but `edge` `internal: true` (no internet, no route to the host):
+Nine Docker networks, all but `edge` `internal: true` (no internet, no route to the host):
 
 | Network | Subnet | Members |
 | --- | --- | --- |
@@ -162,8 +162,9 @@ Eight Docker networks, all but `edge` `internal: true` (no internet, no route to
 | `imds` (A10) | `169.254.169.0/24` | `fetcher` (`169.254.169.10`) and `metadata` (`169.254.169.254:80`, alias `instance-data`) |
 | `internet` (A10) | `198.51.100.0/24` (TEST-NET-2) | `fetcher` (`.10`), `attacker` (`.20`, the "public server": a second collector listener `:8000`) and `partner` (`.80`, the stand-in internet) |
 | `build` (A08) | `10.70.0.0/24` | `builder` (`10.70.0.10:4200`), `intranet` (`10.70.0.13`, joined for IT's Deploy page) and `registry` (`10.70.0.20:4873`) only |
+| `oplog` (A09) | `10.72.0.0/24` | `logstore` (`10.72.0.10:4500`, only with the `a09` profile) and `intranet` (`10.72.0.13`, joined so Fixed can ship its log lines) only |
 
-The seven internal networks are created with `com.docker.network.bridge.inhibit_ipv4`: the Docker
+The eight internal networks are created with `com.docker.network.bridge.inhibit_ipv4`: the Docker
 host gets no address on their bridges. `internal: true` alone removes the route beyond the subnet,
 but not the bridge's own gateway address, so without it a container could still connect to any
 service listening on the host (on Linux, or the Docker Desktop VM). The runtime containment test
@@ -266,12 +267,14 @@ checks both a listener on the test machine and one in the Docker host's network 
   session cookie for a target path in the victim's browser (ports don't isolate cookies) and a page can
   fetch a session id from a target for the attacker. Both serve the lessons only: the pages are the
   collector's own files, framed only by the presenter, and the victim bot opens only a page a lesson names, or (A04
-  `erik-opens-reset-mail`) the link in Erik's newest reset mail. The URL is parsed (the userinfo before an `@` is never
-  taken for the host, and `..` or `%2e%2e` are resolved before the path is read) and allowed only on the portal's
-  `127.0.0.1` origin under the lesson's own `/v/reset-host-poisoning/<mode>/` for the run's mode (so never another
-  lesson's portal page, such as `token-in-localstorage`'s help page, a DOM XSS on purpose), or on the collector's with a
-  path under `/oob/` (never its loot pages `/`, `/log.txt`, `/loot/…`, nor its redirecting `/phish/` and `/csrf/`
-  pages); anything else ends the run with "the link leaves the lab" before the click. While the link opens, every
+  `erik-opens-reset-mail`, A09 `erik-opens-reset-link`) the link in Erik's newest reset mail. The URL is parsed (the
+  userinfo before an `@` is never taken for the host, and `..` or `%2e%2e` are resolved before the path is read) and
+  allowed only on the portal's `127.0.0.1` origin under the action's own lesson's `/v/<lesson>/<mode>/` for the run's
+  mode (`RESET_LESSONS` in `victim/src/actions.ts`: `reset-host-poisoning` for A04's action, `secrets-in-logs` for
+  A09's; so never another lesson's portal page, such as `token-in-localstorage`'s help page, a DOM XSS on purpose), or,
+  for A04's action only, on the collector's with a path under `/oob/` (never its loot pages `/`, `/log.txt`, `/loot/…`,
+  nor its redirecting `/phish/` and `/csrf/` pages); a run that names a reset action for another lesson is refused
+  before it starts; anything else ends the run with "the link leaves the lab" before the click. While the link opens, every
   request of the run's browser context (the mail page, and any popup or other page, which is closed as it opens) goes
   through a route that applies the same rule before sending it, with one addition for a page's subresources only (not a
   page load): the portal's `/static/` stylesheet, script and font. The route fetches each request without following
@@ -546,6 +549,32 @@ checks both a listener on the test machine and one in the Docker host's network 
   - **The sweep covers the builder and the agent, not `prefs`.** `prefs` runs two reads at once, so a sweep after one
     would kill the other; its new-session residual (above) stays, bounded by its 32 processes, the read-only root and
     Reset, and it holds no state a later Fixed read uses.
+- **Nordvik Ops · Logs (A09) is an unauthenticated target page that shows log text.** Each A09 lesson's target serves
+  its viewer at `ops/logs` under the mode, with no sign-in (IT's tools on the office network, as the intranet's other
+  pages; the lessons say who can read it). What it shows is untrusted: lines and alerts hold attacker-chosen text (a
+  search, a staff ID, a host), so the TypeScript page escapes every value with `@nordvik/ops-log`'s own escaper and the
+  PHP page with `nordvik_e`; the log text sits in one `<pre>` as text, so a logged `<img src=x onerror=…>` is shown, not
+  run (unit and stack tests). The page's only script is `frame.js`; it is light only, `Cache-Control: no-store`, and
+  framed only in the sandboxed Victim frame. The presenter never renders log text itself (stills go through the
+  snapshot grammar unchanged, the trace strip is `textContent`). The store is bounded: only the fifteen A09 scopes,
+  500 lines and 50 alerts each, a line of at most 2048 bytes; the plumbing escapes control characters, and only
+  `log-injection`'s Vulnerable and Naive mode files write a line unescaped, which is that lesson's flaw. The
+  intranet's files live in `/tmp/ops/` as `www-data`, the user every intranet command injection runs as: that is the
+  `logs-deleted-after-rce` lesson. The shop's and the portal's `POST /__test/a09/ops-log/reset` (empties the
+  process's ops log) and the log store's `POST /__reset` answer on loopback only, like A04's hooks.
+- **The log store (A09) is append-only and out of the attacker's reach.** `logstore` runs only with the `a09` profile
+  on its own internal network `oplog` (`inhibit_ipv4`), whose only other member is the intranet; it is not on
+  `nordvik`, so the attacker box can't connect to it (a runtime test tries, and checks the attacker's route table).
+  It answers `POST` and `GET /lines/<variant>/<mode>` from `LOGSTORE_CLIENTS` (`10.72.0.13`, the intranet's `oplog`
+  address) only, for `logs-deleted-after-rce`'s three scopes only, with no delete and no overwrite (any other method
+  405), an 8 KiB body, a line of at most 2048 bytes without control or line-separator characters, and 500 lines and 50
+  alerts per scope in memory; hardened like a target (read-only root, `cap_drop: [ALL]`, `no-new-privileges`, user
+  `node`, 64m, 32 pids, no published port). IPv4 forwarding stays off on the intranet, which is on `nordvik`,
+  `build` and `oplog`. **Residual (accepted):** the store can't tell modes apart, because its one client is the
+  intranet. Code execution in any intranet lesson (A03's command injection, this lesson's Vulnerable or Naive) can
+  therefore append lines to any of the three scopes, Fixed's included, with any `seq`, and raise a false "The local
+  log lost lines" alert there, until the intranet's Reset restarts the store. It can never delete or change a stored
+  line, and the lesson's fixed command set never does this.
 - **Old packages (A08).** node-serialize 0.0.4 (CVE-2017-5941, never fixed) is installed with `npm ci
   --ignore-scripts` from `targets/prefs/vendor/` (lockfile integrity) in a discarded stage, read-only at
   `/opt/prefs-vendor`, and loaded only by the Vulnerable and Naive read children; Fixed never loads it.

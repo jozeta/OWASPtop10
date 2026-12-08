@@ -17,7 +17,7 @@ for explaining attacks in front of an audience, not for working through alone.
 > only. Never change that, and never run the stack on a shared or exposed machine. See
 > [SECURITY.md](SECURITY.md) for the threat model.
 
-**Version:** 0.2.0 (released) · **Status:** the foundation is built and nine categories are live, 82 lessons
+**Version:** 0.2.0 (released) · **Status:** the foundation is built and all ten categories are live, 87 lessons
 in all (listed under [The lessons](#the-lessons) and in "Unreleased" in the changelog): A01 Broken Access Control
 has thirteen (customer portal and staff intranet), A02 Cryptographic Failures nine (the portal's Wi-Fi sign-in,
 cookies, tokens and share links, and the shop's password table and Club key), A03 Injection sixteen (six SQL
@@ -29,11 +29,12 @@ import, a public bucket, a CORS policy and a missing framing header), A06 Vulner
 (an old lodash, an old jQuery, a NAS's old Bash and an old ImageMagick), A07 Identification and Authentication
 Failures eleven (portal and intranet sign-ins, sessions, reset and sign-in codes), A08 Software and Data Integrity
 Failures six (an unsigned role cookie, an unauthenticated payment webhook, a payment script loaded without a hash, a
-preferences cookie that node-serialize runs, dependency confusion in the build and an unsigned desktop update) and A10
-Server-Side Request Forgery eight (the portal's previews, logo and invoice imports and webhook test, all fetched by a
+preferences cookie that node-serialize runs, dependency confusion in the build and an unsigned desktop update), A09
+Security Logging and Monitoring Failures five (a UNION search nobody logged, a password in the request log, a forged
+log line, a brute force nobody is told about and a deleted log) and A10 Server-Side Request Forgery eight (the portal's previews, logo and invoice imports and webhook test, all fetched by a
 separate worker).
-Four more A03 lessons and A06's `log4shell` wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The other categories
-follow, one minor version each; 1.0 is all ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
+Four more A03 lessons and A06's `log4shell` wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The
+categories are released one minor version each, as the owner numbers them; 1.0 is all ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
 
 ## Screenshots
 
@@ -147,6 +148,21 @@ follow, one minor version each; 1.0 is all ten. The full design is in [docs/supe
   <tr>
     <td width="50%"><img src="docs/screenshots/a06-nas-status.png" alt="Shellshock lesson: the Fjordstore NAS-2400's administration page in the Victim pane, its Status panel showing GNU bash 4.3.0 and the volumes; the terminal shows uid=33(www-data) from a User-Agent header"><br>A06, Shellshock: the NAS's status panel says GNU bash 4.3.0, and a <code>User-Agent</code> header runs <code>id</code> on it.</td>
     <td width="50%"><img src="docs/screenshots/a06-avatar.png" alt="ImageMagick lesson: Anna's Account page in the Victim pane with her new 96 by 96 profile picture; the terminal prints the image service's /etc/passwd read out of the same picture"><br>A06, an old ImageMagick: Anna's new profile picture is a plain square in the browser, and its profile chunk holds the image service's <code>/etc/passwd</code>.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a09-union-no-trace.png" alt="Attack-leaves-no-trace lesson: the terminal shows A03's UNION search printing three password hashes, admin's fa19d0b2cf866d5eb316667e61745a6e first; Nordvik Ops · Logs for the shop in the Victim pane says No alerts. and No log entries."><br>A09, an attack that leaves no trace: the UNION search hands out the password hashes, and the shop's log viewer is empty.</td>
+    <td width="50%"><img src="docs/screenshots/a09-password-in-log.png" alt="Secrets-in-logs lesson: Nordvik Ops · Logs for the portal in the Victim pane shows POST /login 303 next=invoices&amp;customer=erik.lund&amp;secret=lingonberry-2021; the terminal shows portal-login.py signing in as erik.lund with that password, 303 to his invoices"><br>A09, a password in the request log: the logger kept Erik's sign-in form, and the attacker signs in with it.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a09-forged-sign-in.png" alt="Log-injection lesson: Nordvik Ops · Logs for the intranet shows three well-formed lines, a failure for henrik.dahl from 10.20.4.17, INFO sso: signed in: henrik.dahl from 10.20.4.17, and a failure for nobody from 10.68.0.20; the terminal shows the one curl that wrote all three, answered 200"><br>A09, a forged sign-in: one failed sign-in with line breaks in the staff ID, and the log says Henrik signed in.</td>
+    <td width="50%"><img src="docs/screenshots/a09-hydra-no-alerts.png" alt="Brute-force-no-alert lesson: the terminal shows hydra finding linnea.forsberg's password Kanelbulle1, 1 valid password found; Nordvik Ops · Logs for the intranet shows No alerts. above a log of failed sign-ins for linnea.forsberg from 10.68.0.20 and her sign-in"><br>A09, a brute force nobody is told about: every guess is logged, Linnea's password is found, and the Alerts list says No alerts.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a09-fixed-alerts.png" alt="Brute-force-no-alert lesson in Fixed: Nordvik Ops · Logs for the intranet lists two alerts, Brute force against linnea.forsberg, 5 failed sign-ins for one account in 15 minutes, and Unusual sign-in failures, 10 failed sign-ins across all accounts in 5 minutes, after the same hydra run"><br>A09, the same hydra run on Fixed: two alerts, one for the account and one for the failures across all accounts.</td>
+    <td width="50%"><img src="docs/screenshots/a09-shipped-log.png" alt="Logs-deleted-after-rce lesson in Fixed: after id and rm -f of the local log and its backup, Nordvik Ops · Logs reads the log store, shows the check line with the rm -f command and the alert The local log lost lines, intranet: 0 lines on the server, 2 shipped"><br>A09, a deleted log on Fixed: the lines were shipped to the log store before the command ran, so the deletion is on record and the viewer alerts that the local log lost lines.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/a09-log-deleted.png" alt="Logs-deleted-after-rce lesson in Vulnerable: after the Network check ran id and then rm -f of the log file, Nordvik Ops · Logs for the intranet says No alerts. and No log entries."><br>A09, an intruder who deletes the only log: the command injection runs <code>id</code>, then <code>rm -f</code> of the log, and the viewer has nothing left to show.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/a08-cookie-backoffice.png" alt="Unsigned-cookie lesson: the shop's Back office, Orders, in the Victim pane, Signed in as anna.berg with the role admin, every customer's orders below; the terminal shows the decoded cookie and the edited one stashed with the collector"><br>A08, a role cookie nobody signed: Anna, a customer, edits <code>"role"</code> in her base64 cookie and opens the shop's back office.</td>
@@ -469,6 +485,36 @@ What is new for these lessons:
 - **Old or vulnerable packages, pinned.** node-serialize 0.0.4 comes from a lockfile with its integrity, installed in
   a throwaway build stage; Verdaccio and every other dependency are current.
 
+### A09 Security Logging and Monitoring Failures
+
+On the shop, the customer portal and the staff intranet, in teaching order. Each lesson replays an attack the room has
+already seen (A03's UNION search, a portal sign-in, A07's hydra, A03's command injection) and then opens Nordvik's own
+log viewer, **Nordvik Ops · Logs**, in the Victim pane: would anyone at Nordvik know? The viewer is a page of the
+lesson's own target at `ops/logs` (IT's tool on the office network, so it has no sign-in): an Alerts list, then the
+last 30 log lines. The attack works in every mode, because blocking it is another category's lesson; each Naive fix
+logs something and misses the attack that matters, and each Fixed records the line and raises the alert a defender
+needs, so the Fix diff is only the logging.
+
+| # | Lesson | Where | What it shows |
+| --- | --- | --- | --- |
+| 1 | An attack that leaves no trace (`attack-leaves-no-trace`) | shop, search | A03's UNION search prints three password hashes, and the viewer says "No log entries." and "No alerts.". Naive alerts on `union select` with whitespace between the words, so `UNION/**/SELECT` passes unseen; Fixed logs every search with its text and address and alerts on what the answer holds: "Search returned rows that aren't products". |
+| 2 | Passwords and reset tokens in the request log (`secrets-in-logs`) | portal, sign-in and password reset | The request log writes the whole form body, so Erik's sign-in leaves `secret=lingonberry-2021` in it and the attacker signs in with it. Naive masks `password` and `secret`, and the reset link Erik opens leaves its 64-digit token in the logged URL; Fixed logs an allowlist: method, path, status and customer. |
+| 3 | A forged sign-in in the log (`log-injection`) | intranet, staff sign-in | The failed sign-in line is built from the staff ID as typed, so one line break in it forges `INFO sso: signed in: henrik.dahl from 10.20.4.17`. Naive removes `\n`, and a lone `\r` still starts a new line on the viewer; Fixed writes one JSON record per event, every control character escaped. |
+| 4 | A brute force nobody is told about (`brute-force-no-alert`) | intranet, staff sign-in | A07's hydra finds Linnea's password after about 25 failures, each logged, and the viewer says "No alerts.". Naive alerts at 20 failures from one address in 10 minutes, and a password spray (13 failures, one per account) stays under it; Fixed alerts at 5 failures for one account in 15 minutes and at 10 across all accounts in 5 minutes. |
+| 5 | An intruder who deletes the only log (`logs-deleted-after-rce`) | intranet, IT, Network check | A03's command injection runs `id`, then `rm -f` of the log file, and the viewer says "No log entries.". Naive keeps a backup copy on the same server, which the same `rm -f` deletes too; Fixed sends every line to a log store on another network before the command runs, so the viewer still shows both commands and alerts "The local log lost lines". Needs the `a09` profile. |
+
+What is new for these lessons:
+
+- **Nordvik Ops · Logs**, one viewer with one look on the shop, the portal and the intranet. Its lines are escaped
+  text (a logged `<img onerror=…>` is shown, not run), bounded (2048 bytes a line, 500 lines and 50 alerts a lesson
+  mode) and kept per lesson and mode; a Reset of the target empties them.
+- **The `a09` profile and the log store.** `logstore` is an append-only service (no delete, no overwrite) on a
+  network of its own, `oplog` (`10.72.0.0/24`), whose only other member is the intranet, so the attacker box can't
+  reach it. It runs only when the stack is started with `--profile a09` (see [Installation](#installation)); without
+  it the fifth lesson's Victim pane names it, with the command to start it, and the other four work.
+- **The victim bot's `erik-opens-reset-link`**: Erik asks the portal for a reset link, opens the mail and stops on
+  "Choose a new password", so the token stays valid. The bot follows the link only under that lesson's own pages.
+
 ### A10 Server-Side Request Forgery
 
 On the customer portal, in teaching order. The portal's four features hand a link to **Nordvik's fetch worker**
@@ -517,9 +563,22 @@ finds `10.69.0.10:4000`, `10.69.0.20:80` and `10.69.0.21:6379`, not the portal.
 
 ## What's new
 
-### Unreleased (A04 insecure design, A08 software and data integrity failures, A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
+### Unreleased (A09 security logging and monitoring failures, A04 insecure design, A08 software and data integrity failures, A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
 
-**A04 Insecure Design: 7 lessons** (the newest changes):
+**A09 Security Logging and Monitoring Failures: 5 lessons** (the newest changes; with them all ten categories are
+live):
+
+- **Five attacks the room has seen, and Nordvik's own log**, listed under
+  [The lessons](#a09-security-logging-and-monitoring-failures): a UNION search nobody logged, a request log that keeps
+  passwords and reset tokens, a forged sign-in line, a brute force nobody is told about and an intruder who deletes
+  the only log. Each ends on **Nordvik Ops · Logs**, the target's own log viewer, in the Victim pane; every Fixed
+  records each payload of its lesson and raises the alert a defender needs.
+- **The `a09` Compose profile** with the off-box log store, `logstore`, on its own network (`oplog`), out of the
+  attacker's reach. Start the stack with `docker compose --profile a06 --profile a08 --profile a09 up -d --build
+  --wait`; without the profile only the deleted-log lesson is unavailable, and its Victim pane shows the command.
+- **The victim bot can ask for a reset link** and open it (`erik-opens-reset-link`), leaving the token unused.
+
+**A04 Insecure Design: 7 lessons:**
 
 - **Seven features that break when used in an order, an amount or a timing nobody pictured**, listed under
   [The lessons](#a04-insecure-design): a checkout that charges the posted price, a basket that takes a negative
@@ -731,8 +790,8 @@ Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
 - **The Fix step shows the real diff**, generated from the vulnerable and fixed source files.
 
 Planned (see the design): all ten categories at full depth (about 90 variants). Heavy services sit behind
-Compose profiles: `a06` (A06's image converter) and `a08` (A08's vendors, npm registry, build server, preferences
-service and desktop agent). Automated victims (a headless browser) and a local mail service
+Compose profiles: `a06` (A06's image converter), `a08` (A08's vendors, npm registry, build server, preferences
+service and desktop agent) and `a09` (A09's log store). Automated victims (a headless browser) and a local mail service
 exist already.
 
 ## Requirements
@@ -748,19 +807,21 @@ exist already.
 ```sh
 git clone <this repository> OWASPtop10
 cd OWASPtop10
-docker compose --profile a06 --profile a08 up --build   # every lesson, the A06 and A08 services included
-docker compose up --build                               # or: npm start: the core stack, without them
+docker compose --profile a06 --profile a08 --profile a09 up --build   # every lesson, every profiled service included
+docker compose up --build                                             # or: npm start: the core stack, without them
 ```
 
 The first build takes a few minutes (the Kali image is the largest, and the intranet builds two old Bash
 releases; with `--profile a06` add a few more for the converter's two ImageMagick builds, and with `--profile a08`
-a minute or two for its five small Node images). Docker caches them.
+a minute or two for its five small Node images; `--profile a09` reuses the stand-ins' image). Docker caches them.
 **The `a06` profile** starts `converter`, the image service of A06's ImageMagick lesson. Without it every other
 lesson works, and that lesson's Victim pane says "The image converter isn't running." with the command that starts
 it (`docker compose --profile a06 up -d converter`). **The `a08` profile** starts A08's five services: `vendors`,
 `registry`, `builder`, `prefs` and `agent`. Without them the A08 lessons that need one say which isn't running and
 show the one command that starts them, for example `docker compose --profile a08 up -d vendors registry builder`.
-Instead of the `--profile` options on every command you can set `COMPOSE_PROFILES=a06,a08` in your shell or in
+**The `a09` profile** starts `logstore`, the off-box log store of A09's last lesson. Without it every other lesson
+works, and that lesson's Victim pane names the log store with `docker compose --profile a09 up -d logstore`.
+Instead of the `--profile` options on every command you can set `COMPOSE_PROFILES=a06,a08,a09` in your shell or in
 `.env`. When every service is
 healthy, open **<http://127.0.0.1:8080>** in Edge or Chrome. Use exactly `127.0.0.1`: the gateway
 refuses other host names (including `localhost`) to stop DNS rebinding. A link from another site
@@ -788,12 +849,12 @@ existing network in place).
 To run it in the background and wait until it is ready:
 
 ```sh
-docker compose --profile a06 --profile a08 up -d --build --wait
-docker compose --profile a06 --profile a08 down   # stop it again (the targets keep no data between runs)
+docker compose --profile a06 --profile a08 --profile a09 up -d --build --wait
+docker compose --profile a06 --profile a08 --profile a09 down   # stop it again (the targets keep no data between runs)
 ```
 
 Stop it with the same profiles: a plain `docker compose down` stops the core stack but leaves the profiled services
-(the converter and A08's five) running, because Compose only touches the profiles it is given.
+(the converter, A08's five and the log store) running, because Compose only touches the profiles it is given.
 
 ## Configuration
 
@@ -810,7 +871,7 @@ Settings are environment variables, read by `docker compose`. Set them in your s
 | `TERMINAL_PORT` | `8090` | Host port of the attacker's web terminal (shown in the Attacker pane). |
 | `COLLECTOR_PORT` | `8091` | Host port of the attacker's collector (its Loot page: `http://127.0.0.1:8091`), where the XSS lessons' payloads send what they steal, and its Callbacks page (`/loot/oob/<mode>`) and attacker pages, which only the presenter may frame. |
 | `MAIL_PORT` | `8092` | Host port of Fjordpost Mail, the customers' mailboxes (`http://127.0.0.1:8092`), which a lesson's `victim-mail` fence opens in the Victim pane. Only the presenter may frame it; the attacker box reads it directly at `http://10.68.0.15:8025`. |
-| `COMPOSE_PROFILES` | none | Compose's own setting: `a06` starts A06's image converter and `a08` A08's five services with every `docker compose` command, as `--profile a06 --profile a08` does (`COMPOSE_PROFILES=a06,a08` for both). |
+| `COMPOSE_PROFILES` | none | Compose's own setting: `a06` starts A06's image converter, `a08` A08's five services and `a09` A09's log store with every `docker compose` command, as `--profile a06 --profile a08 --profile a09` does (`COMPOSE_PROFILES=a06,a08,a09` for all three). |
 | `COMPOSE_PROJECT_NAME` | `owasptop10` | The Compose project name (also set by `docker compose -p`). The resetter only restarts resettable containers of this project. |
 | `DOCKER_SOCKET_GID` | `0` | The Docker socket's group id, added to the resetter's non-root user so it can restart demo containers. Docker Desktop's socket is `root:root`, hence `0`. On a Linux host, set it to the socket's group (see below). |
 
@@ -851,6 +912,8 @@ export them before running the tests against a stack with changed ports.
 | `PREFS_URL` | portal | none: no preferences service (Compose: `http://10.68.0.21:4300`) | Where the portal sends the text of a customer's `nordvik_prefs` cookie to be read (A08 `insecure-deserialization`). When it is unset or the service doesn't answer, that lesson's pages say "The preferences service is not running." |
 | `PREFS_LISTEN` | prefs | none: required (Compose: `10.68.0.21:4300`) | The preferences service's address on `nordvik` (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). |
 | `PREFS_CLIENTS` | prefs | none: required (Compose: `10.68.0.12`) | Comma-separated addresses that may ask for a read (the portal). Everything else gets a 403; `/healthz` answers anyone on `nordvik`. |
+| `LOGSTORE_URL` | intranet | none: no log store (Compose: `http://10.72.0.10:4500`) | Where Fixed `logs-deleted-after-rce` ships every log line and where its viewer reads them, on the `oplog` network (`http://<IPv4 address>:<port>` only, else treated as unset). When it is unset or the store doesn't answer within 1 s, the line stays in the local log with `WARN intranet: ops: shipping failed`, and the viewer says "The log store is not reachable." |
+| `LOGSTORE_CLIENTS` | logstore | none: required (Compose: `10.72.0.13`) | Comma-separated addresses that may ship and read lines (the intranet's `oplog` address). Everything else gets a 403; without it the store refuses to start. |
 | `BUILDER_URL` | intranet | none: no build server (Compose: `http://10.70.0.10:4200`) | Where IT's Deploy page asks for a build (A08 `dependency-confusion`), on the `build` network. When it is unset or the builder doesn't answer, the page says "The build server is not running." |
 | `BUILDER_LISTEN` | builder | none: required (Compose: `10.70.0.10:4200`) | The build server's address on `build` (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). Its `/healthz` and test hook also answer on `127.0.0.1:4200`, inside the container. |
 | `BUILDER_CLIENTS` | builder | none: required (Compose: `10.70.0.13`) | Comma-separated addresses that may ask for a build (the intranet's `build` address). Everything else gets a 403; `/healthz` answers anyone on `build`. |
@@ -861,7 +924,7 @@ export them before running the tests against a stack with changed ports.
 | `CONVERTER_URL` | portal | none: no image service (Compose: `http://10.68.0.17:4100`) | Where the portal sends profile pictures to be converted (A06 `imagemagick-file-read`). When it is unset or the converter doesn't answer, an upload gets "The image service is not running." |
 | `CONVERTER_LISTEN` | converter | none: required (Compose: `10.68.0.17:4100`) | The converter's address on `nordvik` (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). Its test-only `/__jobs` answers on loopback, same port. |
 | `CONVERTER_CLIENTS` | converter | none: required (Compose: `10.68.0.12`) | Comma-separated addresses that may convert (the portal). Everything else gets a 403; `/healthz` and `/version/<mode>` answer anyone on `nordvik`. |
-| `LISTEN` | storage, vendors (and the A10 stand-ins) | none: required (Compose: `10.68.0.16:9000`, `10.68.0.18:80` for vendors) | The stand-in's address on its network (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). Its `/healthz` answers on loopback only (vendors also answers it on its network address, for the presenter's probe; its `POST /__reset` is loopback only). |
+| `LISTEN` | storage, vendors, logstore (and the A10 stand-ins) | none: required (Compose: `10.68.0.16:9000`, `10.68.0.18:80` for vendors, `10.72.0.10:4500` for logstore) | The stand-in's address on its network (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). Its `/healthz` answers on loopback only (vendors and logstore also answer it on their network address, for the presenter's probe; their `POST /__reset` is loopback only). |
 | `MAIL_LISTEN` | mail | `10.68.0.15:8025` | The mail service's address on `nordvik` (a specific IPv4 address and port; `0.0.0.0` is refused). |
 | `MAIL_SENDERS` | mail | `10.68.0.12` | Comma-separated addresses that may post mail (the portal). Everything else gets a 403. |
 | `FETCHER_LISTEN` | fetcher | none: required (Compose: `10.69.0.10:4000`) | The worker's API address on `backend` (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). Its status page is always `127.0.0.1:4001`, inside the container. |
@@ -1120,6 +1183,28 @@ The lessons are listed under [The lessons](#a08-software-and-data-integrity-fail
 - **Watch** the code-running services with `docker stats builder prefs agent` if you like: each payload runs once and
   ends.
 
+### A09 Security Logging and Monitoring Failures
+
+The lessons are listed under [The lessons](#a09-security-logging-and-monitoring-failures). Start the stack with
+`--profile a09` for the last one; if you forgot, its Victim pane names the log store and the command.
+
+- **Every Demo ends on the viewer.** Each part runs its attack, then an `ops/logs` link opens Nordvik Ops · Logs for
+  that lesson and mode in the Victim pane: the Alerts list on top, the last 30 lines below (the panel scrolls inside
+  and opens at its newest line). Its "Refresh" link reloads it.
+- **Reset before you present a lesson again.** The logs, the alert counters and the log store keep what the last run
+  wrote until the lesson's Reset (or Reset everything) empties them. The brute-force lesson's Naive and Fixed sprays
+  say when to reset between parts, because the counters remember the hydra run before them.
+- **The UNION lesson** prints the hashes in the terminal (`curl … | grep -oE '[0-9a-f]{32}' | head -3`); the Victim
+  pane only shows the viewer.
+- **The request-log lesson** has the victim bot sign Erik in (`erik-follows-portal-link login?next=invoices`) and ask
+  for a reset link (`erik-opens-reset-link`); the attacker signs in with the logged password through
+  `portal-login.py`.
+- **The log-injection lesson** sends one `curl` with a `$'…'` staff ID to the intranet's `nordvik` address; the
+  forged line carries the current time, so it reads like the real lines around it.
+- **The brute-force lesson** runs A07's `hydra` (about a minute) and the spray; the viewer counts the failures.
+- **The deleted-log lesson** types into IT's Network check in the Victim pane (`10.68.0.11; id`, then `; rm -f` of the
+  log); its Fixed reads the log store, so start the `a09` profile for it.
+
 ### A10 Server-Side Request Forgery
 
 Each lesson signs in as a portal customer (Anna Berg, `anna.berg` / `midsommar-pole-7`, in the first fence) and
@@ -1158,11 +1243,12 @@ From the host, `docker compose restart` restarts every container in place: the t
 databases come back with their seed data (their data lives in `tmpfs`), but it also restarts the
 presenter, the gateway and the attacker box, so the trace history and the shell's history are
 lost. To start completely fresh, with new containers and networks, run `docker compose --profile a06 --profile a08
-down` and then `docker compose --profile a06 --profile a08 up -d --wait`. The converter holds no state, so Reset (and
+--profile a09 down` and then `docker compose --profile a06 --profile a08 --profile a09 up -d --wait`. The converter holds no state, so Reset (and
 Reset everything) leaves it running; `docker compose --profile a06 restart converter` restarts it. A08's services
 restart with the target they serve when they are running (and are skipped, with a note, when they are not): Reset of
 the shop restarts `vendors`, Reset of the intranet `vendors`, `registry` and `builder`, and Reset of the portal
-`prefs` and `agent`.
+`prefs` and `agent`. A09's log store restarts with the intranet in the same way, which empties it. The shop's and
+the portal's own restarts empty their Nordvik Ops · Logs, and the intranet's Reset clears its `/tmp/ops/` files.
 
 ### Play the victim yourself
 
@@ -1189,7 +1275,8 @@ docker compose --profile a06 up -d converter
 ```
 
 An A08 lesson names every missing service in one sentence and one command, for example "The internal npm registry
-and the build server aren't running." and `docker compose --profile a08 up -d registry builder`.
+and the build server aren't running." and `docker compose --profile a08 up -d registry builder`. A09's deleted-log
+lesson says "The log store isn't running." and `docker compose --profile a09 up -d logstore`.
 
 The Attacker pane does the same for the attacker box (`docker compose up -d attacker`), and says
 "Connecting to the attacker terminal…" until the terminal has loaded. After a Reset on a page
@@ -1370,7 +1457,7 @@ One Docker Compose stack:
 | `presenter` | Node 24, TypeScript run natively, Express 5, server-rendered pages and a small TypeScript client | `front` (public app), `nordvik` (trace intake only), `control` |
 | `shop` + `mysql` + `mongo` | Nordvik web shop, Express and MySQL 8.4, with the Nordvik Club's members in MongoDB 8.0 | `nordvik` |
 | `portal` + `postgres` | Nordvik customer portal, Express and PostgreSQL 17 | `nordvik`, `backend` (A10; it does not listen there) |
-| `intranet` | Nordvik staff intranet, PHP 8.3 on Apache; the command injection lessons, the staff sign-on of the A07 lessons and IT's Deploy page (A08) | `nordvik`, `build` (A08; the Deploy page calls the builder there) |
+| `intranet` | Nordvik staff intranet, PHP 8.3 on Apache; the command injection lessons, the staff sign-on of the A07 lessons, IT's Deploy page (A08) and Nordvik Ops · Logs for its A09 lessons | `nordvik`, `build` (A08; the Deploy page calls the builder there), `oplog` (A09; Fixed ships its log lines to the log store there) |
 | `mail` | Fjordpost Mail: the customers' mail provider (a mail catcher, one mailbox per customer, in memory); published on `127.0.0.1:8092` through the gateway for the Victim pane, resets with the portal | `nordvik` |
 | `victim` | The victim bot: headless Chromium (Playwright) driven only by the presenter's Run button; no published port | `nordvik` |
 | `attacker` | Kali with ttyd, tmux, sqlmap, ffuf, hydra, john, curl, netcat, git, git-dumper, psql, the AWS CLI, xmllint and Node with npm, `vulncheck.py` with its advisory snapshot, and the collector (`collector.py`: the Loot and Callbacks pages and the CSRF and phishing pages on `127.0.0.1:8091`; a second listener on `internet` answers `/oob/` only) | `nordvik`, `front`, `internet` |
@@ -1385,6 +1472,7 @@ One Docker Compose stack:
 | `builder` | Nordvik's build server (A08, `--profile a08`): builds `invoice-export` with npm for the intranet's Deploy page, one build at a time, at most 60 s; `10.70.0.10:4200` | `build` |
 | `prefs` | Nordvik's preferences service (A08, `--profile a08`): reads the portal's `nordvik_prefs` cookie, each read in a child process of its own, node-serialize 0.0.4 in Vulnerable and Naive; `10.68.0.21:4300`, for the portal only | `nordvik` |
 | `agent` | Nordvik Desktop on Erik's laptop (A08, `--profile a08`): one update agent per mode, reporting to the portal through the hotel Wi-Fi and installing the updates it fetches; `10.68.0.22` | `nordvik` |
+| `logstore` | The off-box log store (A09, `--profile a09`): append-only, in memory, 500 lines per lesson mode, taking lines only from the intranet; `10.72.0.10:4500`; the A10 stand-ins' image | `oplog` |
 
 - **Networks.** `edge` is the gateway's only connection to the host. `front` (`10.67.0.0/24`)
   carries the presenter's public app (`10.67.0.10`) and the attacker's terminal and keys service
@@ -1394,7 +1482,8 @@ One Docker Compose stack:
   (`.21:4300`) and `agent` (`.22`) (with the `a08` profile), the attacker, the gateway and the presenter's
   trace intake (`10.68.0.10:8079`). `build` (`10.70.0.0/24`, A08) holds only the builder (`.10`), the intranet
   (`.13`) and the registry (`.20`), so the install scripts a build runs reach only those directly (and `nordvik`
-  through the intranet's command injection lessons, SECURITY.md).
+  through the intranet's command injection lessons, SECURITY.md). `oplog` (`10.72.0.0/24`, A09) holds only the log
+  store (`.10`) and the intranet (`.13`), so the attacker box can't reach the store.
   `control` (`10.66.0.0/24`) holds only the presenter and the resetter (`10.66.0.20:7000`).
   The A10 networks are `backend` (`10.69.0.0/24`: fetcher `.10`, portal `.12`, Ops `.20`, Redis `.21`), `imds`
   (`169.254.169.0/24`: fetcher, metadata `169.254.169.254`) and `internet` (`198.51.100.0/24`, TEST-NET-2:
@@ -1468,13 +1557,13 @@ Run the stack and browser tiers like this (on Linux, prefix the first command wi
 `DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock)`):
 
 ```sh
-docker compose --profile a06 --profile a08 up -d --build --wait
+docker compose --profile a06 --profile a08 --profile a09 up -d --build --wait
 npm run test:stack
 npm run test:browser
-docker compose --profile a06 --profile a08 down
+docker compose --profile a06 --profile a08 --profile a09 down
 ```
 
-The A06 converter tests and the A08 tests need their profiles: without them they fail with the command that starts
+The A06 converter tests, the A08 tests and A09's deleted-log tests need their profiles: without them they fail with the command that starts
 the missing service.
 
 CI runs `npm run check` on every push and pull request, Semgrep, gitleaks and `npm audit` in the

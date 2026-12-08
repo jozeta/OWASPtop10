@@ -1081,3 +1081,52 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 # Naive's first curl finds what Vulnerable published, and a version is published once until Reset of the intranet
 # restarts vendors. Every other A08 state is per mode (the CDN paths, a08_orders/a08_events and a08_devices with scope,
 # build logs, agent folders, cookies on the mode's path), like key-in-bundle's recorded exception for A02.
+# A09 (Security Logging and Monitoring Failures): each lesson replays an attack the room has seen (A03's UNION search, a
+# portal sign-in, A07's hydra, A03's command injection) and asks whether Nordvik's own log viewer, Nordvik Ops · Logs,
+# shows it. The replayed flaw stays exploitable in every mode on purpose (R5, owner decision O2: Fixed detects, it
+# doesn't block), so the Fix diff is only the logging. The deciding code is the mode file; each vulnerable and naive
+# mode file starts with "VULNERABLE ON PURPOSE: A09 <variant>" and its flawed line carries a bare "nosemgrep --
+# intentional demo vulnerability": Semgrep 1.185.0 p/default at ERROR with --disable-nosem (2026-12-08, the five
+# variant folders, packages/ops-log, targets/{shop,portal}/src/a09, targets/intranet/src/ops-log.php,
+# targets/intranet/www/logstore-health.php, targets/services/src/logstore{.ts,/}) reports exactly one line, the exec in
+# network-check.php below, which names its rule. Every fixed file has no marker and stays scanned, and so does the
+# shared plumbing (packages/ops-log, ops-log.php, the log store).
+# - targets/shop/src/variants/attack-leaves-no-trace/{vulnerable,naive}.ts (A09 attack-leaves-no-trace, CWE-223):
+#   Vulnerable's watch logs nothing; Naive alerts only on /union\s+select/i (UNION/**/SELECT passes) and warns on a
+#   database error. fixed.ts logs every search (q JSON-quoted and capped with a length and sha256 marker, after the
+#   server's fields) and alerts on the answer (rows that aren't products, a database error).
+#   Shared module marked in every mode (R5): attack-leaves-no-trace/search.ts imports A03's vulnerable search
+#   (sqli-union-enumeration/vulnerable.ts) and runs it in all three modes; its import line carries the bare nosemgrep
+#   with the reason. Its wildcard matcher is linear (no RegExp built from q) and q is capped.
+# - targets/portal/src/variants/secrets-in-logs/{vulnerable,naive}.ts (A09 secrets-in-logs, CWE-532): Vulnerable logs the
+#   URL and the whole form body (Erik's password); Naive masks password and secret in the body and keeps the URL, so the
+#   reset link's token is logged. fixed.ts logs an allowlist: method, path without the query, status, customer (quoted
+#   and capped when it isn't a plain word). The request logger (logger.ts) is safe plumbing in every mode.
+# - targets/intranet/src/variants/log-injection/{vulnerable,naive}.php (A09 log-injection, CWE-117): Vulnerable builds the
+#   sign-in line with the staff ID as typed and writes it with nordvik_ops_append_raw (the only unescaped writer, on
+#   purpose); Naive removes "\n" only, so a lone "\r" still starts a new line on the viewer (owner decision O3).
+#   fixed.php writes one json_encode record per event (control characters, U+2028 and U+2029 escaped; the staff ID cut
+#   to 256 bytes with a staff_cut marker). sign-in-log.php is safe plumbing. test/unit/raw-separators.test.ts keeps raw
+#   U+2028/U+2029 out of the content and the variants (escapes are meant there).
+# - targets/intranet/src/variants/brute-force-no-alert/{vulnerable,naive}.php (A09 brute-force-no-alert, CWE-778):
+#   Vulnerable raises no alert; Naive alerts at 20 failures from one address in 10 minutes, so a spray (one guess per
+#   account) stays under it. fixed.php alerts at 5 per account in 15 minutes and 10 overall in 5 minutes (owner decision
+#   O5). No mode throttles: guessing is A07's lesson. alerts.php is safe plumbing (bounded counters, fails open).
+# - targets/intranet/src/variants/logs-deleted-after-rce/{vulnerable,naive}.php (A09 logs-deleted-after-rce, CWE-778):
+#   Vulnerable keeps only the local log, which the www-data user every command runs as can delete; Naive adds a backup
+#   copy on the same box, deleted the same way. fixed.php ships every line to the log store before the check runs.
+#   Shared module marked in every mode (R5): logs-deleted-after-rce/network-check.php is A03's Network check (the host
+#   pasted into `ping -c 2 -W 1 <host> 2>&1`, CWE-78) in all three modes; the command line has the bare nosemgrep, the
+#   exec line names Semgrep's php.lang.security.exec-use.exec-use (the one report with --disable-nosem). The lesson's
+#   command set is fixed (R11): `; id`, `; ls /tmp/ops/backup` and `; rm -f` of exactly the scope's log and backup files.
+# A09 log store residual (Task 7 review M3, accepted): logstore can't tell modes apart. Its only client is the
+# intranet's oplog address (LOGSTORE_CLIENTS 10.72.0.13), so code execution in any intranet lesson or mode (A03's
+# command injection lessons, this lesson's Vulnerable or Naive) can append lines to any of logs-deleted-after-rce's three
+# scopes, Fixed's included, with any seq, and raise a false "The local log lost lines" alert there, until a Reset of
+# the intranet restarts the store. It is accepted: the intranet is the store's legitimate client, nothing can delete or
+# overwrite a stored line (no delete, no overwrite, any other method 405), and the lessons' fixed command set never
+# does it. The store is not on nordvik, so the attacker box can't reach it directly (owner decision O6).
+# A09 per-mode state: the ops scopes are <variant>/<mode> (in memory on the shop and the portal, /tmp/ops/<kind>/
+# <variant>-<mode>.log on the intranet), the counters brute-force-no-alert-<mode>-<rule>, the store's scopes per mode,
+# reset links per mode. The viewer (ops/logs) has no sign-in on purpose (R2, owner decision O1): it is IT's tool on the
+# office network, every value on it is escaped text, and its only script is frame.js (SECURITY.md).

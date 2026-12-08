@@ -4,6 +4,38 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **A09 Security Logging and Monitoring Failures: 5 lessons.** With A09 the OWASP Top 10 lab's ten categories are all
+  live. Each lesson replays an attack the room has already seen, then opens Nordvik's own log viewer in the Victim pane
+  to ask whether anyone would know, with Vulnerable, Naive fix and Fixed modes, stack tests for every mode and rows in
+  the browser table. The attack itself works in every mode (blocking it is A03's or A07's lesson), so the Fix diff is
+  only the logging: `attack-leaves-no-trace` (A03's UNION search prints three password hashes and the shop logs
+  nothing: "No log entries."; Naive alerts on `union select` with whitespace, and `UNION/**/SELECT` passes unseen;
+  Fixed logs every search with its address and alerts on what the answer holds, "Search returned rows that aren't
+  products"), `secrets-in-logs` (the portal's request log writes the form body, so Erik's password is in it and the
+  attacker signs in with it; Naive masks `password` and `secret`, and the reset link's token arrives in the URL;
+  Fixed logs an allowlist: method, path, status and customer), `log-injection` (the staff sign-in writes the typed
+  staff ID into the line, so one line break forges "signed in: henrik.dahl from 10.20.4.17"; Naive removes `\n` and a
+  lone `\r` still breaks the line; Fixed writes one JSON record per event), `brute-force-no-alert` (A07's hydra finds
+  Linnea's password after about 25 logged failures and the viewer says "No alerts."; Naive alerts at 20 failures from
+  one address, and a password spray stays under it; Fixed alerts at 5 failures for one account and 10 across all
+  accounts) and `logs-deleted-after-rce` (A03's command injection runs `id`, then deletes the log; Naive's backup copy
+  on the same server is deleted too; Fixed ships every line to a log store on another network before the command
+  runs, and the viewer alerts "The local log lost lines"). Every Fixed mode records every lesson's payload
+  (`test/stack/a09-fixed-matrix.test.ts`).
+- **Nordvik Ops · Logs**, the A09 lessons' log viewer: a page of each lesson's own target at `ops/logs` under the mode,
+  with an Alerts list and the last 30 log lines as escaped text, one look on the shop, the portal and the intranet
+  (`packages/ops-log/` and `targets/intranet/src/ops-log.php`, one shared stylesheet). Lines are bounded (2048 bytes,
+  500 per scope, 50 alerts) and their control characters escaped, except where writing them raw is the lesson.
+- **The log store** (`logstore`, only with the new `a09` profile): an append-only stand-in on its own internal
+  network, `oplog` (`10.72.0.0/24`), whose only other member is the intranet (`LOGSTORE_URL`, default
+  `http://10.72.0.10:4500`), so the attacker box can't reach it. No delete, no overwrite, 500 lines per scope. The
+  presenter probes it as an optional service; without it `logs-deleted-after-rce` shows the start command. Start the
+  whole stack with `docker compose --profile a06 --profile a08 --profile a09 up -d --build --wait`.
+- **The victim bot's `erik-opens-reset-link`**: Erik asks the portal for a reset link, opens the mail and stops on
+  "Choose a new password", so the token in the link is still valid. The reset-link URL rule now takes each reset action's
+  own lesson, and only A04's action may open the collector's `/oob/`.
+- **Housekeeping:** `.gitignore` ignores local scratch tests (`*.local.spec.ts`, `*.local.test.ts`); the guide-fields walk
+  resets the intranet and the log store after it runs A09's Network check.
 - **Guided stage polish.** Typed text stays in view: a fill moves the caret and the field's scroll to the last
   character after each key, without focusing the page. The pointer steps aside after clicking into a field, the
   address bar or the terminal, so it never covers the text it types, and moves off a highlight. **Highlights**: a new

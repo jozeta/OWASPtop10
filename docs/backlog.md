@@ -194,6 +194,57 @@ Nothing here widens containment, and nothing built depends on these.
   and the missing `badge-awaiting` CSS; the vendors `/healthz` placement against `/__count`, the CDN fetch's overall
   timeout and a PUT source allowlist.
 
+## A09 lessons paused for the owner's decision (R15)
+
+None: all five A09 lessons were built (`attack-leaves-no-trace`, `secrets-in-logs`, `log-injection`,
+`brute-force-no-alert`, `logs-deleted-after-rce`). No safety check refused A09 content, and every spike passed.
+
+## Owner decisions (A09)
+
+Nothing here widens containment, and nothing built depends on these.
+
+- **O1. The viewer lives in each lesson's own target** (R2), at `ops/logs` under the mode, with one look everywhere.
+  The design called the intranet the natural home; one central intranet viewer would need a new fence kind (like
+  `victim-mail`) or a published Nordvik Ops port, and the trace intake would have to accept the shop's and portal's
+  events for intranet-target lessons.
+- **O2. Fixed detects, it doesn't block** (R5): the UNION, the hydra guesses and the command injection still work on
+  Fixed; the Fix diff is only the logging. The alternative (Fixed also blocks) makes the diff mix two lessons.
+- **O3. Naive's log-injection bypass is a carriage return** (R9), which the viewer's HTML (and a terminal) shows as a
+  new line. U+2028 is the fallback; spike 1.1 showed it isn't needed.
+- **O4. Erik leaves his reset link unused** (R8), so the leaked token is still live; a new bot action,
+  `erik-opens-reset-link`, does it.
+- **O5. The alert thresholds** (R10): 20 failures per address in 10 minutes (Naive), 5 per account in 15 minutes and
+  10 overall in 5 minutes (Fixed). Hydra makes about 25 failures before its hit, the spray 13.
+- **O6. The log store is on its own network** (R12, `oplog`), unreachable from the attacker box, rather than on
+  `nordvik`.
+- **Carried over, unchanged:** the four paused A03 lessons, `log4shell`, A04's O1 to O3 and A08's O1 to O3.
+
+## A09 leftovers (accepted, not fixed)
+
+- **The log store can't tell modes apart** (Task 7 review M3): its one client is the intranet, so code execution in
+  any intranet lesson can append to `logs-deleted-after-rce`'s Fixed scope, or raise a false "The local log lost
+  lines" alert there, until the intranet's Reset restarts the store. It never deletes or changes a line
+  (`.claude-standards`, SECURITY.md).
+- **A flood can push lines out.** The store keeps the last 500 lines per scope and the viewer shows the last 30; the
+  local file's 256 KiB trim can shrink `seq` under deliberate flooding and raise a true "lost lines" alert. The lesson
+  says what a real system adds (retention, burst and silence alerts, a protected log host).
+- **Per-account counting is bounded** by sso.php's 500 tracked non-staff keys (A07); the overall rule counts every
+  failure.
+- **A Network check aborted mid-request still logs and ships its line** (the PHP request runs on); the stage waits for
+  each page, so only a test that clicks away notices.
+
+## A09 open items (scheduled for the plan's final fix wave)
+
+- **Fixed `secrets-in-logs` logs the raw path** (Task 4 review): a route template (`req.route.path`) would keep a
+  secret in a path segment out of the log; at least one line in Fix or Recap. Its payoff is the second-newest line
+  (the bot's `GET /invoices` follows), and a comment in `fixed.ts` on why the path comes before the status.
+- **Shared escaping and locking** (Task 2 review): a typed backslash isn't escaped by the plumbing (it can't start a
+  new line; Fixed's JSON escapes it), and `ops-log.php` ignores `flock()`'s result.
+- **`a09-fixed-matrix.test.ts`** (Task 8 review): lessons 3 and 5 take their payloads from tables rather than
+  `demoFence`; a Naive no-trace control for lesson 1; a comment or assertion on lesson 5's shipped count.
+- **`portal.admitted(req)` leaves the session untouched** in the request logger (Task 4 review): the final review is to
+  confirm it.
+
 ## Flake candidates
 
 - **`a03-xss.spec.ts`' `xss-stored (naive) case 8` in projector mode failed twice** (1280×800 and 1920×950, under a

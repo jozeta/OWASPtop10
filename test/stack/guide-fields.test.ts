@@ -18,7 +18,7 @@ import type { Browser, Page } from "playwright";
 import { splitAddress } from "../../presenter/client/address-typing.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import type { Variant } from "../../presenter/src/content/parse.ts";
-import { ORIGINS, clearIntranetTmp, inAttacker, requireServices, resetA01Portal, resetA02Portal, resetA02Shop, resetA04Portal, resetA04Shop, resetA07Portal, resetA10, restoreShopUsers } from "./helpers.ts";
+import { ORIGINS, clearIntranetTmp, inAttacker, requireServices, resetA01Portal, resetA02Portal, resetA02Shop, resetA04Portal, resetA04Shop, resetA07Portal, resetA09Intranet, resetA10, restoreShopUsers } from "./helpers.ts";
 
 const CONTENT = new URL("../../content", import.meta.url).pathname;
 const VARS = { collector: new URL(ORIGINS.collector).host };
@@ -42,7 +42,9 @@ after(async () => {
   // A04: the walk places orders, applies coupons, buys and refunds on the Club, and tries sign-ins on the reset lesson.
   await resetA04Shop();
   await resetA04Portal();
-  await clearIntranetTmp();
+  // A09: logs-deleted-after-rce's walk runs IT's Network check, `rm -f` of the scope's log included: clearIntranetTmp
+  // and the log store emptied.
+  await resetA09Intranet();
   // sqli-second-order's walk signs up hostile names and changes the admin's password (the lesson's
   // Change password step): put the shop's users back as seeded.
   await restoreShopUsers();
@@ -140,6 +142,8 @@ async function walk(v: Variant): Promise<string[]> {
 test("every victim step of every lesson types into a field its page has at that moment", { timeout: 1_800_000 }, async () => {
   const variants = (await loadCatalog(CONTENT, VARS)).flatMap((c) => c.variants).filter((v) => v.guide.some((s) => s.where === "victim"));
   assert.ok(variants.length >= 40);
+  // A09's only lesson with victim steps (the Network check's host field) is walked too.
+  assert.ok(variants.some((v) => v.meta.id === "logs-deleted-after-rce"));
   // A lesson that needs a profiled service (A08's) shows the not-running pane instead of the Victim frame: fail at once
   // with the start command, as the lesson's own stack test does, not with a frame that never appears.
   await requireServices([...new Set(variants.flatMap((v) => v.meta.needs ?? []))]);

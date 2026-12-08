@@ -55,3 +55,7 @@ pnpm-debug.log*
 
 # Presenter client build output
 presenter/public/js/
+
+# Local scratch tests run by hand, never committed
+*.local.spec.ts
+*.local.test.ts

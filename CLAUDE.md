@@ -20,8 +20,42 @@ Reference only: the old ASP.NET site at
 reuse its structure: ten category cards, a table of contents, an About page). The sibling
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
-Status: 0.2.0 released, with the A01, A02, A03, A04, A05, A06, A07, A08 and A10 work under "Unreleased" (no version bump
-until the owner numbers the release: four A03 lessons and A06's `log4shell` are paused, see below). **A04 is live: 7
+Status: 0.2.0 released, with the A01 to A10 work under "Unreleased" (no version bump until the owner numbers the
+release: four A03 lessons and A06's `log4shell` are paused, see below). With A09 the OWASP Top 10 lab's ten categories
+are all live. **A09 is live: 5 lessons** (`content/A09/…`, orders 10 to 50; plan
+docs/superpowers/plans/2026-12-07-a09-logging.md, design docs/superpowers/specs/2026-12-07-a09-logging-design.md). Each
+replays an attack the room has already seen, then opens Nordvik's own log viewer, **Nordvik Ops · Logs** (`ops/logs`
+under the lesson's mode, a page of the lesson's own target), in the Victim pane; the replayed flaw stays exploitable in
+every mode and the Fix diff is only the logging (Fixed detects, it doesn't block: owner decision O2):
+- `attack-leaves-no-trace` (shop `search`: A03's UNION search prints three password hashes, and the viewer says "No log
+  entries." and "No alerts."; naive alerts on `/union\s+select/i` and warns on a database error, `UNION/**/SELECT`
+  passes unseen; fixed logs every search (`q="…"` JSON-quoted and capped, `rows=`, `from <ip>`) and alerts on what the
+  answer holds: "Search returned rows that aren't products" or "Search failed with a database error"; mode export
+  `watch(event, log)`);
+- `secrets-in-logs` (portal `login`: the request logger writes the form body, so `POST /login 303
+  next=invoices&customer=erik.lund&secret=lingonberry-2021` and `portal-login.py` signs in as Erik; naive masks
+  `password`/`secret`, and the victim bot's `erik-opens-reset-link` leaves `GET /reset/choose?token=<64 hex> 200` in
+  the log; fixed is an allowlist, `POST /login 303 customer=erik.lund`, `GET /reset/choose 200 customer=-`; mode
+  export `requestLine(r)`; A04's strong reset tokens);
+- `log-injection` (intranet staff sign-in `sso/login`: the failure line is built from the typed staff ID, so one
+  `curl` with `$'staff=nobody\n'"$(date …) INFO sso: signed in: henrik.dahl from 10.20.4.17"` forges a sign-in line;
+  naive removes `\n`, a lone `\r` is a new line on the viewer (owner decision O3); fixed writes one JSON record per
+  event (`json_encode`, the staff ID capped at 256 bytes with a `staff_cut` marker); the mode files hold only `$format`);
+- `brute-force-no-alert` (intranet `sso/login`: A07's hydra finds Linnea's `Kanelbulle1` after about 25 logged
+  failures and the viewer says "No alerts."; naive alerts at 20 failures from one address in 10 minutes, a spray
+  (13 failures, one per account) stays under it; fixed alerts at 5 per account in 15 minutes and 10 overall in 5
+  minutes (owner decision O5); the mode files hold only `$alerting($staff, $ip, $reached)`);
+- `logs-deleted-after-rce` (intranet IT → Network check, A03's command injection: `; id`, then `; rm -f` of the
+  scope's log, and the viewer says "No log entries."; naive keeps a backup copy in `/tmp/ops/backup/` and the viewer
+  falls back to it ("The log file is missing. Showing the backup copy."), but `ls` finds it on the same box and one
+  `rm -f` takes both; fixed ships every line to the `logstore` service on its own network before the check runs, so the
+  viewer reads the store and alerts "The local log lost lines"; the mode files hold only `$sinks`; `needs: logstore`).
+
+Stack tests reset with `resetA09Shop` (`restoreShopUsers`, then the shop's ops log), `resetA09Portal` (`resetA07Portal`,
+then the portal's ops log) and `resetA09Intranet` (`clearIntranetTmp`, then the log store when it runs)
+(`test/stack/helpers.ts`; payloads in `test/stack/a09-payloads.ts`); `opsLog(target, id, mode)` reads the viewer as the
+room sees it, `a09-fixed-matrix.test.ts` runs every lesson's payloads against its Fixed, and
+`test/browser/a09-logging.spec.ts` is one case table. **A04 is live: 7
 lessons** (`content/A04/…`, orders 10 to 70; plan docs/superpowers/plans/2026-12-06-a04-insecure-design.md, design
 docs/superpowers/specs/2026-12-06-a04-insecure-design-design.md), each a feature that breaks when used in an order, an
 amount or a timing its designers never pictured (no new service, port, network or profile):
@@ -210,8 +244,8 @@ reverse shell (`cmdi-reverse-shell`): A03 has four lessons paused for the owner 
 The demo-polish pass (docs/superpowers/plans/2026-11-29-demo-polish.md) rewrote the A01, A03, A07 and A10 Demos to
 land in the Victim pane (Fjordpost Mail, the Callbacks page, use-cookie pages), with a `guide-<n>-why` for every step
 and every lesson within R1's budget (below); the guided stage (docs/superpowers/specs/2026-11-29-guided-stage-design.md)
-plays the attack, then the fix. Next: the owner's decisions in docs/backlog.md (the four paused A03 lessons first),
-then one plan per category in the spec's order (A09 next).
+plays the attack, then the fix. Next: the owner's decisions in docs/backlog.md (the four paused A03 lessons and A06's
+`log4shell` first, then the open owner decisions of A02, A04, A05, A08 and A09).
 
 ## Commands
 
@@ -224,18 +258,18 @@ npm run test:containment      # docker compose config checked against the contai
 npm run lint                  # ESLint, including no-unsanitized
 npm run typecheck             # tsc for the server and the client
 
-docker compose --profile a06 --profile a08 up -d --build --wait   # the whole stack (or COMPOSE_PROFILES=a06,a08)
+docker compose --profile a06 --profile a08 --profile a09 up -d --build --wait   # the whole stack (or COMPOSE_PROFILES=a06,a08,a09)
 docker compose up -d --build --wait   # the core stack only (npm start = docker compose up --build): no profiled service
 npm run test:stack            # stack tests against the running stack (one at a time: the victim bot does one run at a time)
 HIGHLIGHT_ONLY=A05 node --test test/stack/guide-highlights.test.ts   # the highlight walk for one category or one lesson id
 npm run test:browser          # Playwright against the running stack: Chromium, plus Firefox for Reset and Send
-docker compose --profile a06 --profile a08 down   # a plain `down` leaves every profiled container running
+docker compose --profile a06 --profile a08 --profile a09 down   # a plain `down` leaves every profiled container running
 ```
 
-The stack and browser tiers expect both profiles (the tests' `compose()` names every profile of `OPTIONAL_SERVICES`;
+The stack and browser tiers expect all three profiles (the tests' `compose()` names every profile of `OPTIONAL_SERVICES`;
 `requireService`/`requireServices` fail a test with the start command when its service isn't running). Without it the imagemagick lesson's
-Victim pane shows "The image converter isn't running." with `docker compose --profile a06 up -d converter`, and every
-other lesson works.
+Victim pane shows "The image converter isn't running." with `docker compose --profile a06 up -d converter` (and
+`logs-deleted-after-rce` its log store's start command, `--profile a09`), and every other lesson works.
 
 `npm run test:stack` includes the **highlight walk** (`test/stack/guide-highlights.test.ts`, about 80 minutes for every
 lesson): for each lesson with a `guide-<n>-highlight` it opens a fresh Chromium at 1280×900 with reduced motion, presses
@@ -405,8 +439,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   data or account, 2 limited data, needs a victim action or noisy, 1 information disclosure only) with a one-line
   `severity_reason` (the stars' label on the category page and the lesson header; every new lesson needs both),
   `cheatsheet`, `source`, an optional `needs: <name>[, …]` (services behind a Compose profile that the lesson
-  needs, checked against `OPTIONAL_SERVICES` in `presenter/src/config.ts`: `converter` (`a06`) and `vendors`,
-  `registry`, `builder`, `prefs`, `agent` (`a08`); the lesson page probes them, and when any is down the Victim pane
+  needs, checked against `OPTIONAL_SERVICES` in `presenter/src/config.ts`: `converter` (`a06`), `vendors`,
+  `registry`, `builder`, `prefs`, `agent` (`a08`) and `logstore` (`a09`); the lesson page probes them, and when any is down the Victim pane
   names every missing one and one start command, `docker compose --profile <p> up -d <names…>`; an unknown, empty or
   repeated name is a ContentError), and an
   optional integer `order:` that sorts the variants of a category: A03 uses 10, 20, 30 … in teaching
@@ -505,7 +539,42 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   own source in `js` fences was checked by hand, not by the test; A08's: `cookie-integrity`, `webhooks`,
   `third-party-scripts`, `deserialization`, `supply-chain`, `update-integrity`, where node-serialize's own
   `eval` line, Fjordpay's `js` line and the Verdaccio `yaml` rule are not checked by the test; A04's: `price-integrity`,
-  `promotions`, `workflow`, `loyalty`, `race-conditions`, `reset-links`), so a lesson can't quote code that no longer exists.
+  `promotions`, `workflow`, `loyalty`, `race-conditions`, `reset-links`; A09's: `missing-logging`, `sensitive-data`,
+  `log-injection`, `alerting`, `log-integrity`, and every directory under `content/A09` must be one of them), so a lesson
+  can't quote code that no longer exists.
+- **A09 (Security Logging and Monitoring Failures) code.** The deciding code is always the mode file; a variant folder's
+  shared module is the same in every mode and outside the Fix diff. **Nordvik Ops · Logs** (R2, R3): `packages/ops-log/`
+  (`@nordvik/ops-log`, no dependencies; `store.ts` `OpsLog(scopes)` with `logger(scope, source)` → `{ info, warn, alert
+  }`, `view`, `all`, `clear`, an in-memory ring per scope, `MAX_LINES` 500, `MAX_ALERTS` 50, `VIEW_LINES` 30,
+  `LINE_MAX` 2048 bytes cut on a UTF-8 boundary with `…`, the line format `<YYYY-MM-DDTHH:MM:SSZ> <INFO|WARN> <source>:
+  <component>: <message>`, `escapeControls` (`\n`, `\r` as two characters, other C0, DEL, C1, U+2028 and U+2029 as
+  `\uXXXX`); `page.ts` `opsLogPage` the viewer's markup, every value escaped; `static/ops.css`, light only, a copy in
+  `targets/intranet/www/static/ops/`, `test/unit/ops-log-copies.test.ts`), used by `targets/{shop,portal}/src/a09/ops.ts`
+  (the process's one store over that target's A09 scopes, `opsLogRoute`, and the loopback-only hook `POST
+  /__test/a09/ops-log/reset`); `targets/intranet/src/ops-log.php` (the same page and bounds over files:
+  `/tmp/ops/log/<variant>-<mode>.log`, `/tmp/ops/alerts/…` as JSON lines, appended under `flock`, trimmed to 500 lines
+  and 256 KiB, `0644` `www-data`; `nordvik_ops_line`, `nordvik_ops_append` (escapes), `nordvik_ops_append_raw` (only
+  `log-injection`'s mode files' line, unescaped on purpose), `nordvik_ops_alert`, `nordvik_ops_routes`). Only the A09
+  variants' fifteen scopes exist; the viewer's own `ops/…` requests are never logged. Shop:
+  `variants/attack-leaves-no-trace/search.ts` (marked `VULNERABLE ON PURPOSE`: it runs A03's vulnerable `search` in
+  every mode over a pool that records a thrown error, reads the product names once, `sourceOf` the socket's address,
+  never a header; the modes export `watch: SearchWatch`). Portal: `variants/secrets-in-logs/logger.ts` (`LoggedRequest`,
+  the request logger on `res`'s `finish`, the session's customer read through `portal.admitted(req)`, then A07's
+  `resetLinkRouter(deps, strongTokens, undefined, portal)` with A04's tokens; the modes export `requestLine`).
+  Intranet: `variants/log-injection/sign-in-log.php` (`nordvik_log_injection($format)`: A07's `nordvik_sso_handler`
+  with a throttle that never refuses, the server's fields first, the staff ID as typed), `variants/brute-force-no-alert/
+  alerts.php` (`nordvik_brute_force_no_alert($alerting)`: no throttle, escaped failure and sign-in lines, the mode's
+  `$alerting($staff, $ip, $reached)`, where `$reached(rule, key, window, threshold)` counts on sso.php's bounded counters
+  (scope `brute-force-no-alert-<mode>-<rule>`) and is true once per key and window, when the count reaches the
+  threshold, under the counter's lock; a counter or append failure fails open),
+  `variants/logs-deleted-after-rce/network-check.php` (marked `VULNERABLE ON PURPOSE`: A03's Network check page in every
+  mode, logs `INFO network: check from <ip> host=<host>` (host capped with a `…(+N bytes, sha256:…)` marker) before
+  the `exec`; the mode's `$sinks = ['backup' => bool, 'ship' => bool]`: the backup copy in `/tmp/ops/backup/`, the
+  shipping `POST` to `LOGSTORE_URL` under one per-scope lock (`/tmp/ops/locks/`) so lines ship in order, a 1 s timeout,
+  a failure logged locally as `WARN intranet: ops: shipping failed`; the viewer reads the store when the mode ships) and
+  `www/logstore-health.php` (the presenter's probe of the store: one literal URL, 0.25 s). Log store
+  (`targets/services/src/logstore.ts`, `logstore/store.ts`, below under the network layout). Victim:
+  `erik-opens-reset-link` in `victim/src/actions.ts` (`RESET_LESSONS` maps each reset action to its own lesson).
 - **A06 (Vulnerable and Outdated Components) code.** The deciding file is always the mode file; a variant folder's
   shared code is safe. Portal (`targets/portal/src/variants/`): `lodash-pollution/` holds the mode manifests
   `{vulnerable,naive,fixed}.package.json` (npm's `"//"` key carries the marker, which `diff.ts` treats as a comment)
@@ -800,7 +869,28 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `/v/reset-host-poisoning/<mode>/` (plus `/static/` for a page's subresources) or on the collector's with a path under
   `/oob/`; a route on the run's browser context (so popups too, each closed as it opens; WebSockets refused) fetches
   every request under the same rule with no redirects followed (a 3xx aborts the run), and the final URL is checked
-  again. No such mail: `ok: false`, "no reset mail for this mode".
+  again. No such mail: `ok: false`, "no reset mail for this mode". A09 adds `erik-opens-reset-link` (`target: portal`,
+  no path, label "Erik asks for a reset link and opens it"): Erik signs in to his mailbox, notes the reset links
+  already there, asks `/v/secrets-in-logs/<mode>/reset` for a link, waits up to 5 s for a new mail naming
+  `/v/secrets-in-logs/<mode>/reset/choose`, clicks it and stops on "Choose a new password" (the token stays valid:
+  owner decision O4). The URL rule is the same, taken per action from `RESET_LESSONS` (each reset action allowed only
+  under its own lesson's `/v/<lesson>/<mode>/`), and the collector's `/oob/` is allowed only for A04's action; `parseRun`
+  refuses a reset action for another lesson.
+- `oplog` (A09, R12, internal, `inhibit_ipv4`, `10.72.0.0/24`, no `ip_range`): exactly the log store `10.72.0.10:4500`
+  and the intranet `10.72.0.13` (joined unconditionally, as its `build` join is; `LOGSTORE_URL`
+  `http://10.72.0.10:4500`; it already has `ip_forward 0`). Not `nordvik`, so the attacker box can't reach the store
+  (owner decision O6; a runtime test connects and checks the route table). `10.71.0.0/24` stays reserved for `log4shell`.
+- `logstore` (A09, `targets/services`, `src/logstore.ts` and `logstore/store.ts`, **only with the `a09` profile**, in
+  `PROFILED`; hardened like a target: `*locked`, user `node`, 64m, 32 pids, resettable, a loopback healthcheck, no
+  `ports`): the off-box log store for `logs-deleted-after-rce`'s Fixed. `LISTEN` `10.72.0.10:4500`, `LOGSTORE_CLIENTS`
+  `10.72.0.13` (anyone else 403). `POST /lines/<variant>/<mode>` (JSON `{line, seq}`, 8 KiB, a line of at most 2048
+  bytes with no control or line-separator character, `seq` the intranet's local line count) and `GET` (the last 200
+  lines, `last`, the stored alerts); only that lesson's three scopes (else 404); **no delete, no overwrite** (any other
+  method 405); 500 lines and 50 alerts per scope, in memory. When a scope's `seq` goes back (the local file lost lines)
+  it keeps the alert "The local log lost lines". `/healthz` on its address, `POST /__reset` on loopback. In
+  `OPTIONAL_SERVICES` as `{ name: "logstore", profile: "a09", healthUrl: "http://intranet:8080/logstore-health.php",
+  resetsWith: ["intranet"] }` (the presenter can't reach `oplog`, as with A08's registry); in no `resetWith` or
+  `resetAllAlso`.
 - **The hotel Wi-Fi (A02): `attacker/wifi.py` on the attacker's `nordvik` address, `:3128`.** It is a logging
   proxy, not `tcpdump` (a Docker bridge only delivers frames addressed to a container, ARP spoofing needs IP
   forwarding which is off, and the attacker's shell has `CapEff` 0 under `no-new-privileges`, so a sniffer cannot
@@ -1058,6 +1148,32 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   only in the portal's discarded build stage. **The CDN is a path on the shop** (`cdn/`, no new published port) and
   `?check=now` is a GET that only asks (owner decisions in docs/backlog.md). A lesson a safety check refuses pauses
   (R18), never reworded. No version bump for A08 (the owner numbers releases).
+- **A09 rules.** **One viewer, one look (R2)**: Nordvik Ops · Logs is a page of each lesson's own target, `ops/logs`
+  under the mode, with no sign-in (IT's tools on the office network; each What says who can read it), escaped text in
+  one `<pre class="ops-lines">` (so a highlight can mark any part of a line), the Alerts list above it, "No log
+  entries." and "No alerts." when empty, `frame.js` its only script, light only, `no-store`, fitting the Victim pane at
+  1280×800 and 1920×950; keep payoffs on the newest lines (the Log panel scrolls inside and opens at its end: its
+  `div.ops-scroll` is the column-reverse box and the pre stays one block, since a highlight's `<mark>` splits the pre's
+  text, and a column-reverse pre drew the pieces in reverse order). **The
+  store and its bounds (R3)**: only the fifteen A09 scopes `<variant>/<mode>`, 500 lines and 50 alerts each, a line at
+  most 2048 bytes, and the plumbing escapes every control character; only `log-injection`'s mode files write a line
+  unescaped (`nordvik_ops_append_raw`), because that is their flaw. Client-chosen values in a Fixed line come after
+  the server's fields, quoted or capped with a visible marker, so no field can be faked or pushed out of the line.
+  **The A09 testing rule (R4)**: every stack test reads the viewer through `opsLog(target, id, mode)` (HTML-decoded,
+  `\r\n?` as `\n`, as the room sees it); Vulnerable: the attack succeeds and nothing identifies it (or the leaked
+  secret or forged line is there); Naive: the plain attack shows, the bypass succeeds with nothing new; Fixed: the
+  exact line and alert text are there for both, and no line holds the secret, the token or a line starting with the
+  forged text; never a status code alone. **The replayed flaw stays exploitable in every mode (R5)**: the attacked code
+  is imported, not copied, and the shared module that runs it in all three modes is marked `VULNERABLE ON PURPOSE`
+  (`attack-leaves-no-trace/search.ts`, `logs-deleted-after-rce/network-check.php`); Fixed detects, it doesn't block, and
+  the Fix diff is only the logging (owner decision O2). **The Network check's command set (R11)** is `; id`, `; ls
+  /tmp/ops/backup` and `; rm -f` of exactly the scope's log and backup files; nothing interactive. **The log store
+  (R12)** can't tell modes apart: its only client is the intranet's `oplog` address, so code execution in any
+  intranet lesson can append to `logs-deleted-after-rce`'s Fixed scope (or raise a false "lost lines" alert) until the
+  intranet's Reset restarts the store (`.claude-standards`); it never deletes or overwrites a line. Per-mode state:
+  ops scopes and files carry the mode, counters `brute-force-no-alert-<mode>-<rule>`, reset links per mode. Reset before
+  presenting a lesson again (the logs, the counters, the store). A lesson a safety check refuses pauses (R15), never
+  reworded. No version bump for A09 (the owner numbers releases).
 - **A05 rules.** Per-mode state (R15): `a05_share_requests` and `a05_delegates` carry `scope = 'clickjacking/<mode>'`,
   bucket names end in the mode, Fjordprint and handbook sessions sit on the mode's path, and storage holds no state.
   The payment run's `.ini` (R14) is written at image build by a `RUN printf` with `# secret-scan:allow` on the Dockerfile

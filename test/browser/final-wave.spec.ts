@@ -136,6 +136,9 @@ test("at 375 px, long code wraps or can be scrolled with the keyboard", async ({
 for (const width of [375, 768]) {
   test(`at ${width} px, text links are at least 44 px tall`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
+    // `.cat-meta a` is a "Coming soon" category's info link: with all ten categories live (A09) the home page has
+    // none, so it is checked only where it exists.
+    const optional = new Set([".cat-meta a"]);
     const pages: [string, string][] = [
       ["/", ".cat-name a"],
       ["/", ".cat-meta a"],
@@ -147,7 +150,7 @@ for (const width of [375, 768]) {
     for (const [path, selector] of pages) {
       await page.goto(path);
       const heights = await page.locator(selector).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
-      expect(heights.length, `${path} ${selector} exists`).toBeGreaterThan(0);
+      if (!optional.has(selector)) expect(heights.length, `${path} ${selector} exists`).toBeGreaterThan(0);
       for (const h of heights) expect(h, `${path} ${selector}`).toBeGreaterThanOrEqual(44);
     }
   });

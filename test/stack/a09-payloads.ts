@@ -34,3 +34,24 @@ export const fixedSearchLine = (q: string, rows: number | "error", from = ATTACK
 
 /** Fixed's alert detail for a search whose rows aren't products (`unknown` of them). */
 export const notProductsDetail = (q: string, rows = UNION_ROWS, unknown = rows, from = ATTACKER_IP): string => `from=${from} rows=${rows} unknown=${unknown} q=${JSON.stringify(q)}`;
+
+/**
+ * secrets-in-logs: Erik's sign-in as his browser posts it (the form's hidden `next` first, P-F4), and each mode's line for
+ * it and for his reset link on the portal's Nordvik Ops · Logs (after the time). The secret is the lab's demo password.
+ */
+export const SECRETS_IN_LOGS = {
+  customer: "erik.lund",
+  secret: "lingonberry-2021", // secret-scan:allow
+  signInLine: {
+    vulnerable: "INFO portal: http: POST /login 303 next=invoices&customer=erik.lund&secret=lingonberry-2021", // secret-scan:allow
+    naive: "INFO portal: http: POST /login 303 next=invoices&customer=erik.lund&secret=***",
+    fixed: "INFO portal: http: POST /login 303 customer=erik.lund",
+  },
+  /** The reset link's line: Naive keeps the URL's query (the token), Fixed writes the route only. */
+  linkLine: {
+    naive: /^INFO portal: http: GET \/reset\/choose\?token=([0-9a-f]{64}) 200$/,
+    fixed: "INFO portal: http: GET /reset/choose 200 customer=-",
+  },
+  /** What no Fixed line may hold. */
+  fixedNever: [/lingonberry-2021/, /secret=/, /token=/, /[0-9a-f]{64}/],
+} as const;

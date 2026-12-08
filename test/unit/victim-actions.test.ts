@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { IDENTITIES, LANDING, MAIL_IDENTITY, SIGN_IN_FIELDS, attackerPageUrl, landedOn, linkUrl, mailLoginUrl, modeBase, offPortal, onPortalLogin, onSignInPage, parseRun, resetLinkRoute, resetMailLink, RunError, wifiBase } from "../../victim/src/actions.ts";
+import { IDENTITIES, LANDING, MAIL_IDENTITY, RESET_LESSONS, RESET_MAIL_WAIT_MS, SIGN_IN_FIELDS, attackerPageUrl, landedOn, linkUrl, mailLoginUrl, modeBase, offPortal, onPortalLogin, onSignInPage, parseRun, resetLinkRoute, resetMailLink, RunError, waitForResetMail, wifiBase } from "../../victim/src/actions.ts";
 import { launchWifiBrowser } from "../../victim/src/browser.ts";
 import { VICTIM_ACTIONS, VictimCommandError, parseVictimCommand } from "../../packages/trace/src/victim.ts";
 
@@ -496,4 +496,102 @@ test("A05: erik-plays-attacker-game opens Erik's prize pages only, never the bui
   ]) {
     assert.throws(() => parseRun(body), RunError, JSON.stringify(body));
   }
+});
+
+// A09 secrets-in-logs (R8, T1 spike 4): erik-opens-reset-link asks for his own reset link, finds the new mail for the
+// lesson's mode in his mailbox and clicks it, then stops (the token stays live). The link rule is the A04 one, keyed by
+// the action's own lesson (RESET_LESSONS): only that lesson's pages for the run's mode and the portal's /static/ for a
+// page's subresources. The collector is never in it for this action, not even /oob/.
+test("A09: erik-opens-reset-link takes no path, is the portal's, and belongs to secrets-in-logs", () => {
+  const spec = VICTIM_ACTIONS["erik-opens-reset-link"];
+  assert.equal(spec.who, "erik.lund");
+  assert.equal(spec.target, "portal");
+  assert.equal(spec.path, null);
+  assert.equal(spec.label, "Erik asks for a reset link and opens it");
+  assert.deepEqual(parseVictimCommand("erik-opens-reset-link"), { action: "erik-opens-reset-link" });
+  for (const text of ["erik-opens-reset-link reset", "erik-opens-reset-link loot/oob", "erik-opens-reset-link reset/choose?token=ab"]) {
+    assert.throws(() => parseVictimCommand(text), VictimCommandError, text);
+  }
+  assert.deepEqual(RESET_LESSONS, { "erik-opens-reset-mail": "reset-host-poisoning", "erik-opens-reset-link": "secrets-in-logs" });
+  assert.deepEqual(parseRun({ action: "erik-opens-reset-link", variant: "secrets-in-logs", mode: "naive" }), { action: "erik-opens-reset-link", variant: "secrets-in-logs", mode: "naive" });
+  // Each reset action runs only for its own lesson.
+  for (const body of [
+    { action: "erik-opens-reset-link", variant: "reset-host-poisoning", mode: "naive" },
+    { action: "erik-opens-reset-link", variant: "predictable-reset-token", mode: "naive" },
+    { action: "erik-opens-reset-mail", variant: "secrets-in-logs", mode: "naive" },
+    { action: "erik-opens-reset-link", path: "reset", variant: "secrets-in-logs", mode: "naive" },
+  ]) {
+    assert.throws(() => parseRun(body), RunError, JSON.stringify(body));
+  }
+});
+
+test("A09: the reset link is followed only to secrets-in-logs' own pages for the run's mode, never the collector", () => {
+  const A = "erik-opens-reset-link";
+  const ok = "http://127.0.0.1:8082/v/secrets-in-logs/naive/reset/choose?token=" + "ab".repeat(32);
+  assert.equal(resetMailLink(ok, PORTS, "naive", A), ok);
+  for (const no of [
+    // Another lesson's pages, A04's included, and another mode's.
+    "http://127.0.0.1:8082/v/reset-host-poisoning/naive/reset/choose?token=ab",
+    "http://127.0.0.1:8082/v/predictable-reset-token/naive/reset/choose?token=ab",
+    "http://127.0.0.1:8082/v/secrets-in-logs/fixed/reset/choose?token=ab",
+    "http://127.0.0.1:8082/v/secrets-in-logs/naive/../../token-in-localstorage/naive/help",
+    "http://127.0.0.1:8082/v/secrets-in-logs/naive/%2e%2e/%2e%2e/token-in-localstorage/naive/help",
+    "http://127.0.0.1:8082/v/token-in-localstorage/naive/help#q=/v/secrets-in-logs/naive/reset/choose",
+    "http://127.0.0.1:8082/v/secrets-in-logs/naivex/reset/choose",
+    "http://127.0.0.1:8082/static/nordvik.css",
+    // The collector: not even its /oob/ log (A04's exception), and never its loot.
+    "http://127.0.0.1:8091/oob/naive/v/secrets-in-logs/naive/reset/choose?token=ab",
+    "http://127.0.0.1:8082@127.0.0.1:8091/oob/naive/v/secrets-in-logs/naive/reset/choose",
+    "http://127.0.0.1:8091/loot/oob/naive",
+    "http://127.0.0.1:8082@127.0.0.1:8091/loot/oob/naive",
+    "http://10.68.0.12:3000/v/secrets-in-logs/naive/reset/choose?token=ab",
+    "http://localhost:8082/v/secrets-in-logs/naive/reset/choose?token=ab",
+    "javascript:alert(1)",
+    "",
+  ]) {
+    assert.throws(() => resetMailLink(no, PORTS, "naive", A), (err: unknown) => err instanceof RunError && err.message === "the link leaves the lab", no);
+  }
+  // A04's rule is unchanged by default: its own pages and the collector's /oob/, never secrets-in-logs'.
+  assert.equal(resetMailLink("http://127.0.0.1:8091/oob/naive/x", PORTS, "naive"), "http://127.0.0.1:8091/oob/naive/x");
+  assert.throws(() => resetMailLink(ok, PORTS, "naive"), RunError);
+  assert.throws(() => resetMailLink(ok, PORTS, "naive", "erik-opens-reset-mail"), RunError);
+});
+
+test("A09: while the reset link opens, only the lesson's pages and the portal's /static/ subresources are fetched", async () => {
+  const did: string[] = [];
+  const fake = (url: string, navigation = true) => ({
+    request: () => ({ url: () => url, isNavigationRequest: () => navigation }),
+    abort: async (code?: string) => void did.push(`abort ${url} ${code}`),
+    fetch: async () => ({ status: () => 200 }),
+    fulfill: async () => void did.push(`fulfill ${url}`),
+  });
+  const handle = resetLinkRoute(PORTS, "fixed", () => {}, "erik-opens-reset-link");
+  const page = "http://127.0.0.1:8082/v/secrets-in-logs/fixed/reset/choose?token=ab";
+  await handle(fake(page));
+  await handle(fake("http://127.0.0.1:8082/static/nordvik.css", false));
+  await handle(fake("http://127.0.0.1:8091/oob/fixed/x"));
+  await handle(fake("http://127.0.0.1:8082/v/reset-host-poisoning/fixed/reset/choose?token=ab"));
+  assert.deepEqual(did, [
+    `fulfill ${page}`,
+    "fulfill http://127.0.0.1:8082/static/nordvik.css",
+    "abort http://127.0.0.1:8091/oob/fixed/x blockedbyclient",
+    "abort http://127.0.0.1:8082/v/reset-host-poisoning/fixed/reset/choose?token=ab blockedbyclient",
+  ]);
+});
+
+test("A09: the bot looks for the new reset mail for about 5 s, and with none answers 'no reset mail for this mode'", async () => {
+  // A clock and a sleep of its own, so the test takes no time: the probe never finds a mail.
+  let now = 0;
+  let probes = 0;
+  const clock = { now: () => now, sleep: async (ms: number) => void (now += ms) };
+  const none = waitForResetMail(async () => (probes++, undefined), { budgetMs: RESET_MAIL_WAIT_MS, everyMs: 250, ...clock });
+  await assert.rejects(none, (err: unknown) => err instanceof RunError && err.message === "no reset mail for this mode");
+  assert.equal(RESET_MAIL_WAIT_MS, 5000);
+  assert.ok(probes >= 20 && probes <= 22, String(probes));
+  // A mail that arrives on the third look is taken then.
+  now = 0;
+  let looks = 0;
+  const found = await waitForResetMail(async () => (++looks === 3 ? "the link" : undefined), { budgetMs: 5000, everyMs: 250, ...clock });
+  assert.equal(found, "the link");
+  assert.equal(looks, 3);
 });

@@ -13,6 +13,7 @@ import { PORTAL_ORIGIN } from "../../settings.ts";
 import { traceDbError, traceSql } from "../../trace.ts";
 import { FIELD_SECRET, FIELD_USER, QUIET, html, portal as layout } from "../../views.ts";
 import type { PortalNav } from "../../views.ts";
+import type { Portal } from "../../account.ts";
 import type { PortalDeps } from "../index.ts";
 
 /** How a mode makes its reset tokens and what it stores of them. */
@@ -127,12 +128,15 @@ const donePage = (nav: PortalNav): string =>
 <p><a class="button" href="${nav.base}/login">Sign in</a></p>`,
   );
 
-/** One mode's portal with emailed reset links made by `t`, starting with `linkOrigin` (default: the portal's own). */
-export function resetLinkRouter(deps: PortalDeps, t: ResetTokens, linkOrigin: LinkOrigin = () => PORTAL_ORIGIN): Router {
+/**
+ * One mode's portal with emailed reset links made by `t`, starting with `linkOrigin` (default: the portal's own).
+ * `portal`, when given, is the mode's portal to mount the pages on (A09 secrets-in-logs keeps it to read who is signed
+ * in for its request log); it must be made with `builtin: { reset: false }`, as the default is.
+ */
+export function resetLinkRouter(deps: PortalDeps, t: ResetTokens, linkOrigin: LinkOrigin = () => PORTAL_ORIGIN, portal: Portal = createPortal(deps, { builtin: { reset: false } })): Router {
   const { db } = deps;
   const scope = `${deps.variant}/${deps.mode}`;
   const note = (detail: string) => deps.trace({ variant: deps.variant, mode: deps.mode, kind: "note", detail });
-  const portal = createPortal(deps, { builtin: { reset: false } });
   const { router, base, sessions, nav, send } = portal;
   /** The link page names a token in its address: send no Referer from it. */
   const sendLinkPage = (res: Response, body: string) => {

@@ -26,6 +26,10 @@ export const VICTIM_ACTIONS = {
   // A04 reset-host-poisoning: Erik signs in to his Fjordpost mailbox and clicks the link in the newest reset mail for the
   // lesson's mode, wherever it points; the bot follows it only to the portal's or the collector's origin, never /loot/.
   "erik-opens-reset-mail": { who: "erik.lund", target: "portal", label: "Erik opens Nordvik's reset mail and clicks its link", path: null },
+  // A09 secrets-in-logs: Erik asks the lesson's portal for his own reset link, opens the new mail in his Fjordpost
+  // mailbox and clicks its link, then stops there (he will choose a password later, so the token stays live). The bot
+  // follows it only to the lesson's own pages for the mode.
+  "erik-opens-reset-link": { who: "erik.lund", target: "portal", label: "Erik asks for a reset link and opens it", path: null },
 } as const;
 
 export type VictimTarget = (typeof VICTIM_ACTIONS)[keyof typeof VICTIM_ACTIONS]["target"];

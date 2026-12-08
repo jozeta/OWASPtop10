@@ -24,7 +24,7 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): Safe 
 }
 
 /** The presenter's origin: Nordvik pages tell it their address (frame.js) so its address bar shows the real URL. */
-const presenterOrigin = process.env["PRESENTER_ORIGIN"] ?? "http://127.0.0.1:8080";
+export const presenterOrigin = process.env["PRESENTER_ORIGIN"] ?? "http://127.0.0.1:8080";
 
 export const sek = (n: number) => `${new Intl.NumberFormat("en-GB").format(Math.round(n)).replace(/,/g, " ")} SEK`;
 /** `sek(v)` for numbers, plain text for anything else (a UNION result puts any value in an amount cell). */

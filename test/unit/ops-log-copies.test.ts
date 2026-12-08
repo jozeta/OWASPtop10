@@ -1,0 +1,21 @@
+// Nordvik Ops · Logs has one look everywhere (A09 R2): the intranet serves its own copy of the package's ops.css
+// (Apache serves www/static), and the two must stay byte-identical. The shop and the portal serve the package's file.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url));
+
+test("the intranet's ops.css is byte-identical to the package's", () => {
+  const pkg = read("packages/ops-log/static/ops.css");
+  assert.ok(pkg.length > 0);
+  assert.ok(pkg.equals(read("targets/intranet/www/static/ops/ops.css")), "targets/intranet/www/static/ops/ops.css differs from packages/ops-log/static/ops.css");
+});
+
+test("ops.css is light only and wraps long lines (P-F13)", () => {
+  const css = read("packages/ops-log/static/ops.css").toString("utf8");
+  assert.doesNotMatch(css, /prefers-color-scheme/);
+  assert.match(css, /\.ops-lines\s*\{[^}]*white-space:\s*pre-wrap;[^}]*overflow-wrap:\s*anywhere;/);
+  assert.doesNotMatch(css, /@import|url\(/, "no external reference");
+});
+

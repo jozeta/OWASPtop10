@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { MAILBOXES } from "../../mail/src/mailboxes.ts";
+import type { OpsView } from "../../packages/ops-log/src/store.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
 import { OPTIONAL_SERVICES } from "../../presenter/src/config.ts";
 import { parseVariant } from "../../presenter/src/content/parse.ts";
@@ -166,9 +167,12 @@ export async function intranetExec(code: string): Promise<{ code: number; stdout
   return compose("exec", "-T", "intranet", "php", "-r", code);
 }
 
-/** Removes what the intranet lessons leave under /tmp: archives, the sign-in failure counters, the staff sessions and Fjordprint's sessions. */
+/**
+ * Removes what the intranet lessons leave under /tmp: archives, the sign-in failure counters, the staff sessions,
+ * Fjordprint's sessions and A09's Nordvik Ops · Logs files (`/tmp/ops`: the logs, the alerts and the backups).
+ */
 export async function clearIntranetTmp(): Promise<void> {
-  await compose("exec", "-T", "intranet", "sh", "-c", "rm -rf /tmp/archives /tmp/nordvik-sso /tmp/nordvik-sso-sessions /tmp/fjordprint-sessions /tmp/handbook-sessions");
+  await compose("exec", "-T", "intranet", "sh", "-c", "rm -rf /tmp/archives /tmp/nordvik-sso /tmp/nordvik-sso-sessions /tmp/fjordprint-sessions /tmp/handbook-sessions /tmp/ops");
 }
 
 /**
@@ -1054,4 +1058,87 @@ export async function shopJarSignIn(id: string, mode: string, jar = `~/${mode}.j
     10_000,
   );
   if (r.code !== 0 || r.stdout.trim() !== "303") throw new Error(`shopJarSignIn(${id}, ${mode}) answered ${r.stdout.trim() || "nothing"}: ${r.stderr}`);
+}
+
+// --- A09 (harness, Task 2) ---
+
+/** Each A09 lesson's target, as the plan's lesson table and the lesson's front matter say. */
+export const A09_TARGETS: Readonly<Record<string, "shop" | "portal" | "intranet">> = {
+  "attack-leaves-no-trace": "shop",
+  "secrets-in-logs": "portal",
+  "log-injection": "intranet",
+  "brute-force-no-alert": "intranet",
+  "logs-deleted-after-rce": "intranet",
+};
+
+/** An A09 lesson mode's base URL on its target's published port, **with** the trailing slash: `<origin>/v/<id>/<mode>/`. */
+export function a09Base(id: string, mode: string): string {
+  const target = A09_TARGETS[id];
+  if (target === undefined) throw new Error(`a09Base: ${id} is not an A09 lesson`);
+  if (!(MODES as readonly string[]).includes(mode)) throw new Error(`a09Base: ${mode} is not a mode`);
+  return `${ORIGINS[target]}/v/${id}/${mode}/`;
+}
+
+const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+/** The text of escaped HTML: the named entities both viewers write, and numeric references (PHP's `&#039;`). */
+function htmlText(s: string): string {
+  return s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/gi, (_m, dec: string | undefined, hex: string | undefined, name: string | undefined) => {
+    if (dec !== undefined) return String.fromCodePoint(Number(dec));
+    if (hex !== undefined) return String.fromCodePoint(parseInt(hex, 16));
+    return ENTITIES[name!.toLowerCase()]!;
+  });
+}
+
+/**
+ * Reads a Nordvik Ops · Logs page as the room sees it (R4): the lines of its one `pre.ops-lines`, HTML-decoded, with
+ * `\r\n?` turned into `\n` as the browser's parser does (and a line break right after `<pre>` dropped, as there); the
+ * alerts' time, title and detail; the notice when there is one. An empty log ("No log entries.") has no lines.
+ */
+export function parseOpsPage(html: string): OpsView {
+  const pres = [...html.matchAll(/<pre class="ops-lines( ops-empty)?">([^<]*)<\/pre>/g)];
+  if (pres.length !== 1) throw new Error(`parseOpsPage: ${pres.length} pre.ops-lines on the page`);
+  const [, empty, raw] = pres[0]!;
+  let text = htmlText(raw!).replace(/\r\n?/g, "\n");
+  if (text.startsWith("\n")) text = text.slice(1);
+  const lines = empty ? [] : text.split("\n");
+  const alerts = [...html.matchAll(/<li class="ops-alert"><time>([^<]*)<\/time> <strong>([^<]*)<\/strong> <span>([^<]*)<\/span><\/li>/g)].map(([, time, title, detail]) => ({
+    time: htmlText(time!),
+    title: htmlText(title!),
+    detail: htmlText(detail!),
+  }));
+  const notice = /<p class="ops-notice" role="status">([^<]*)<\/p>/.exec(html)?.[1];
+  return notice === undefined ? { lines, alerts } : { lines, alerts, notice: htmlText(notice) };
+}
+
+/** A lesson mode's Nordvik Ops · Logs (`ops/logs`), read as the room sees it (parseOpsPage). Fails unless it answers 200. */
+export async function opsLog(target: "shop" | "portal" | "intranet", id: string, mode: Mode): Promise<OpsView> {
+  if (A09_TARGETS[id] !== target) throw new Error(`opsLog: ${id} is not an A09 lesson on the ${target}`);
+  const page = await getPage(`${a09Base(id, mode)}ops/logs`);
+  if (page.status !== 200) throw new Error(`opsLog(${target}, ${id}, ${mode}) answered ${page.status}`);
+  return parseOpsPage(page.text);
+}
+
+/** The shop's and the portal's loopback-only A09 hook: empties the process's Nordvik Ops · Logs (every A09 scope). */
+const A09_OPS_RESET = "http://127.0.0.1:3000/__test/a09/ops-log/reset";
+
+/** The shop's users as seeded (the UNION lesson prints their hashes), then every A09 scope's lines and alerts emptied. */
+export async function resetA09Shop(): Promise<void> {
+  await restoreShopUsers();
+  await loopbackHook("shop", A09_OPS_RESET);
+}
+
+/** resetA07Portal (customers, passwords and reset links back), then every A09 scope's lines and alerts emptied. */
+export async function resetA09Portal(): Promise<void> {
+  await resetA07Portal();
+  await loopbackHook("portal", A09_OPS_RESET);
+}
+
+/** The log store's reset (R12, Task 7), answered on its loopback only. */
+export const LOGSTORE_RESET = "http://127.0.0.1:4500/__reset";
+
+/** clearIntranetTmp (the counters, the sessions and /tmp/ops), then the log store emptied while it runs (Task 7). */
+export async function resetA09Intranet(): Promise<void> {
+  await clearIntranetTmp();
+  if ((await optionalResets(["intranet"])).includes("logstore")) await loopbackHook("logstore", LOGSTORE_RESET);
 }

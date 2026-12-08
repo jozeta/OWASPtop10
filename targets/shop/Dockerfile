@@ -26,6 +26,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY presenter/package.json presenter/
 COPY packages/trace/package.json packages/trace/
+COPY packages/ops-log/package.json packages/ops-log/
 COPY targets/shop/package.json targets/shop/
 COPY targets/portal/package.json targets/portal/
 COPY targets/services/package.json targets/services/
@@ -34,7 +35,7 @@ COPY resetter/package.json resetter/
 COPY victim/package.json victim/
 COPY mail/package.json mail/
 # Only the shop's own dependencies (the other workspaces' package.json files keep the lockfile valid).
-RUN npm ci -w shop -w packages/trace --omit=dev --ignore-scripts
+RUN npm ci -w shop -w packages/trace -w packages/ops-log --omit=dev --ignore-scripts
 
 FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
 ENV NODE_ENV=production
@@ -42,6 +43,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules node_modules
 COPY package.json ./
 COPY packages/trace packages/trace
+COPY packages/ops-log packages/ops-log
 COPY targets/shop targets/shop
 COPY --from=vendor /out /app/vendor/static
 USER node

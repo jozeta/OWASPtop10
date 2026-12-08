@@ -7,6 +7,8 @@ import { connectWithRetry } from "./db.ts";
 import { errorAnswer } from "./error-answer.ts";
 import { seedPasswordStore } from "./a02/password-store.ts";
 import { screeningHook } from "./a04/screening.ts";
+import { opsResetHook } from "./a09/ops.ts";
+import { OPS_STATIC } from "../../../packages/ops-log/src/index.ts";
 import { connectMongo } from "./mongo.ts";
 import { homePage } from "./views.ts";
 import { pepperDigest } from "./variants/md5-unsalted/fixed.ts";
@@ -39,6 +41,8 @@ app.use(express.urlencoded({ extended: false, limit: "16kb" }));
 // and copied to /app/vendor/static: A06 jquery-xss's three pinned jQuery builds, and A08 script-without-sri's
 // Fjordpay 2.4.1 (fjordpay/2.4.1/), which that lesson's Fixed mode serves itself.
 app.use("/static/vendor", express.static(fileURLToPath(new URL("../../../vendor/static/", import.meta.url)), { fallthrough: false, index: false }));
+// A09: Nordvik Ops · Logs' stylesheet, the package's own file (the intranet serves a byte-identical copy).
+app.use("/static/ops", express.static(OPS_STATIC, { fallthrough: false, index: false }));
 app.use("/static", express.static(fileURLToPath(new URL("./public", import.meta.url))));
 
 app.get("/healthz", (_req, res) => {
@@ -89,6 +93,9 @@ app.post("/__test/a08/webhook-sign", (req, res, next) => {
 // the card back and releases Naive's lock.
 app.post("/__test/a04/screening-fails", screeningHook);
 app.delete("/__test/a04/screening-fails", screeningHook);
+// Test hook: `POST /__test/a09/ops-log/reset` empties every A09 scope of the shop's Nordvik Ops · Logs, answered to
+// loopback only (opsResetHook), so each test starts from an empty log.
+app.post("/__test/a09/ops-log/reset", opsResetHook);
 
 app.get("/", async (_req: Request, res: Response) => {
   const [rows] = await db.query("SELECT name, price_sek, description FROM products ORDER BY id");

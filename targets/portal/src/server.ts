@@ -17,6 +17,8 @@ import { connectWithRetry } from "./db.ts";
 import { errorAnswer } from "./error-answer.ts";
 import { parseBind } from "./bind.ts";
 import { a10ResetHook } from "./ssrf/index.ts";
+import { opsResetHook } from "./a09/ops.ts";
+import { OPS_STATIC } from "../../../packages/ops-log/src/index.ts";
 import { LODASH_PREFIX, lodashPrototypeHook, lodashRespawnHook } from "./variants/lodash-pollution/host.ts";
 import { homePage, notFoundPage } from "./views.ts";
 import { VARIANTS } from "./variants/index.ts";
@@ -65,6 +67,8 @@ for (const { path, guard } of A02_BEFORE_BODY) app.use(path, guard);
 const parseForm = express.urlencoded({ extended: false, limit: "16kb" });
 // A06 lodash-pollution: its modes' requests go to their own processes with the body unread (host.ts proxies them).
 app.use((req, res, next) => (LODASH_PREFIX.test(req.path) ? next() : parseForm(req, res, next)));
+// A09: Nordvik Ops · Logs' stylesheet, the package's own file (the intranet serves a byte-identical copy).
+app.use("/static/ops", express.static(OPS_STATIC, { fallthrough: false, index: false }));
 app.use("/static", express.static(fileURLToPath(new URL("./public", import.meta.url))));
 
 app.get("/healthz", (_req, res) => {
@@ -92,6 +96,8 @@ app.post("/__test/a10/reset", a10ResetHook);
 // The tests' respawn of the A06 lodash children (R10), and a look at this process's own Object.prototype: loopback only.
 app.post("/__test/a06/lodash/respawn", lodashRespawnHook);
 app.get("/__test/a06/lodash/prototype", lodashPrototypeHook);
+// The tests' reset of the portal's A09 Nordvik Ops · Logs (every A09 scope): loopback only (a09/ops.ts).
+app.post("/__test/a09/ops-log/reset", opsResetHook);
 
 app.get("/", async (_req: Request, res: Response) => {
   const { rows } = await db.query<{ n: string }>("SELECT count(*) AS n FROM customers WHERE role = 'customer'");

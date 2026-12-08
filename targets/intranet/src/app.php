@@ -7,6 +7,7 @@ require_once __DIR__ . '/layout.php';
 require_once __DIR__ . '/quiet.php';
 require_once __DIR__ . '/trace.php';
 require_once __DIR__ . '/sso.php';
+require_once __DIR__ . '/ops-log.php';
 
 const NORDVIK_MODES = ['vulnerable', 'naive', 'fixed'];
 

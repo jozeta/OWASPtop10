@@ -1,0 +1,136 @@
+/* Nordvik Ops · Logs: the operations log viewer on every Nordvik system (A09). Light only, like every target page.
+   packages/ops-log/static/ops.css is the source; targets/intranet/www/static/ops/ops.css is a byte-identical copy
+   (test/unit/ops-log-copies.test.ts). */
+:root {
+  color-scheme: light;
+  --ops-ink: #1d2330;
+  --ops-muted: #5a6273;
+  --ops-line: #d9dde5;
+  --ops-paper: #ffffff;
+  --ops-wash: #f4f6f9;
+  --ops-bar: #22324a;
+  --ops-bar-ink: #ffffff;
+  --ops-alert: #a3261b;
+  --ops-alert-wash: #fdf1ef;
+  --ops-notice-wash: #fff7e0;
+  --ops-notice-line: #e6c65c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body.ops {
+  margin: 0;
+  background: var(--ops-wash);
+  color: var(--ops-ink);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.ops-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+  min-height: 48px;
+  background: var(--ops-bar);
+  color: var(--ops-bar-ink);
+}
+
+.ops-brand {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.ops-source {
+  padding: 2px 8px;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 4px;
+  font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.ops-refresh {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 4px;
+  color: var(--ops-bar-ink);
+}
+
+.ops-refresh:focus-visible {
+  outline: 2px solid var(--ops-bar-ink);
+  outline-offset: 2px;
+}
+
+.ops-main {
+  display: grid;
+  gap: 12px;
+  padding: 12px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+.ops-panel {
+  min-width: 0;
+  padding: 10px 14px 12px;
+  background: var(--ops-paper);
+  border: 1px solid var(--ops-line);
+  border-radius: 6px;
+}
+
+.ops-panel h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ops-muted);
+}
+
+.ops-empty {
+  margin: 0;
+  color: var(--ops-muted);
+}
+
+.ops-alerts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ops-alert {
+  margin: 0 0 4px;
+  padding: 4px 8px;
+  border-left: 3px solid var(--ops-alert);
+  background: var(--ops-alert-wash);
+  overflow-wrap: anywhere;
+}
+
+.ops-alert time {
+  font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--ops-muted);
+}
+
+.ops-alert strong {
+  color: var(--ops-alert);
+}
+
+.ops-notice {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--ops-notice-wash);
+  border: 1px solid var(--ops-notice-line);
+  border-radius: 6px;
+}
+
+/* One text node, wrapped rather than scrolled sideways, so a long line (and its highlight) stays in the pane. */
+.ops-lines {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.ops-lines.ops-empty {
+  font-family: inherit;
+  font-size: 15px;
+}

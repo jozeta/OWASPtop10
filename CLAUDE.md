@@ -29,7 +29,7 @@ under the lesson's mode, a page of the lesson's own target), in the Victim pane;
 every mode and the Fix diff is only the logging (Fixed detects, it doesn't block: owner decision O2):
 - `attack-leaves-no-trace` (shop `search`: A03's UNION search prints three password hashes, and the viewer says "No log
   entries." and "No alerts."; naive alerts on `/union\s+select/i` and warns on a database error, `UNION/**/SELECT`
-  passes unseen; fixed logs every search (`q="…"` JSON-quoted and capped, `rows=`, `from <ip>`) and alerts on what the
+  passes unseen; fixed logs every search (`from=<ip> rows=<n> q="…"`, trusted fields first, `q` JSON-quoted and capped) and alerts on what the
   answer holds: "Search returned rows that aren't products" or "Search failed with a database error"; mode export
   `watch(event, log)`);
 - `secrets-in-logs` (portal `login`: the request logger writes the form body, so `POST /login 303
@@ -38,7 +38,7 @@ every mode and the Fix diff is only the logging (Fixed detects, it doesn't block
   the log; fixed is an allowlist, `POST /login 303 customer=erik.lund`, `GET /reset/choose 200 customer=-`; mode
   export `requestLine(r)`; A04's strong reset tokens);
 - `log-injection` (intranet staff sign-in `sso/login`: the failure line is built from the typed staff ID, so one
-  `curl` with `$'staff=nobody\n'"$(date …) INFO sso: signed in: henrik.dahl from 10.20.4.17"` forges a sign-in line;
+  `curl` whose staff ID is three parts, `$'staff=henrik.dahl from 10.20.4.17\n'"$(date …) INFO sso: signed in: henrik.dahl from 10.20.4.17"$'\n'"$(date …) WARN sso: sign-in failed for nobody"`, forges a sign-in line;
   naive removes `\n`, a lone `\r` is a new line on the viewer (owner decision O3); fixed writes one JSON record per
   event (`json_encode`, the staff ID capped at 256 bytes with a `staff_cut` marker); the mode files hold only `$format`);
 - `brute-force-no-alert` (intranet `sso/login`: A07's hydra finds Linnea's `Kanelbulle1` after about 25 logged
@@ -1157,8 +1157,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   text, and a column-reverse pre drew the pieces in reverse order). **The
   store and its bounds (R3)**: only the fifteen A09 scopes `<variant>/<mode>`, 500 lines and 50 alerts each, a line at
   most 2048 bytes, and the plumbing escapes every control character; only `log-injection`'s mode files write a line
-  unescaped (`nordvik_ops_append_raw`), because that is their flaw. Client-chosen values in a Fixed line come after
+  unescaped (`nordvik_ops_append_raw`), because that is their flaw. In lessons 1, 2, 3 and 5 client-chosen values in a Fixed line come after
   the server's fields, quoted or capped with a visible marker, so no field can be faked or pushed out of the line.
+  Known limitation: `brute-force-no-alert`'s shared line (`alerts.php:55`, plan R10) puts the capped staff ID before
+  `from <ip>`, so a decoy staff ID like `x from 10.20.4.17` shows a second source on Fixed's viewer (its alerts don't depend on the line).
   **The A09 testing rule (R4)**: every stack test reads the viewer through `opsLog(target, id, mode)` (HTML-decoded,
   `\r\n?` as `\n`, as the room sees it); Vulnerable: the attack succeeds and nothing identifies it (or the leaked
   secret or forged line is there); Naive: the plain attack shows, the bypass succeeds with nothing new; Fixed: the

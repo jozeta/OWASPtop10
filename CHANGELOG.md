@@ -21,6 +21,7 @@ All notable changes to OWASPtop10 are listed here, newest first.
   accounts) and `logs-deleted-after-rce` (A03's command injection runs `id`, then deletes the log; Naive's backup copy
   on the same server is deleted too; Fixed ships every line to a log store on another network before the command
   runs, and the viewer alerts "The local log lost lines"). Every Fixed mode records every lesson's payload
+  (and raises an alert where the lesson is about alerting; `secrets-in-logs` keeps secrets out of the log instead)
   (`test/stack/a09-fixed-matrix.test.ts`).
 - **Nordvik Ops · Logs**, the A09 lessons' log viewer: a page of each lesson's own target at `ops/logs` under the mode,
   with an Alerts list and the last 30 log lines as escaped text, one look on the shop, the portal and the intranet

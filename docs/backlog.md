@@ -233,17 +233,24 @@ Nothing here widens containment, and nothing built depends on these.
 - **A Network check aborted mid-request still logs and ships its line** (the PHP request runs on); the stage waits for
   each page, so only a test that clicks away notices.
 
-## A09 open items (scheduled for the plan's final fix wave)
+## A09 leftovers (accepted, not fixed)
 
-- **Fixed `secrets-in-logs` logs the raw path** (Task 4 review): a route template (`req.route.path`) would keep a
-  secret in a path segment out of the log; at least one line in Fix or Recap. Its payoff is the second-newest line
-  (the bot's `GET /invoices` follows), and a comment in `fixed.ts` on why the path comes before the status.
+- **`logs-deleted-after-rce` lost-lines alert is evadable** (final review): with code execution the attacker can refill
+  the local file (`seq 1 600 > /tmp/ops/log/...`), so the viewer's and the store's "lost lines" alert don't fire. The
+  shipped `rm -f` line stays in the store. One clause in "What it still misses" would say so.
+- **`log-injection` sign-in log write isn't wrapped** (`sign-in-log.php`): a failed `nordvik_ops_append_raw` turns the
+  sign-in into a 500 (only under a broken `/tmp`); lessons 4 and 5 report and continue.
 - **Shared escaping and locking** (Task 2 review): a typed backslash isn't escaped by the plumbing (it can't start a
-  new line; Fixed's JSON escapes it), and `ops-log.php` ignores `flock()`'s result.
-- **`a09-fixed-matrix.test.ts`** (Task 8 review): lessons 3 and 5 take their payloads from tables rather than
-  `demoFence`; a Naive no-trace control for lesson 1; a comment or assertion on lesson 5's shipped count.
-- **`portal.admitted(req)` leaves the session untouched** in the request logger (Task 4 review): the final review is to
-  confirm it.
+  new line; Fixed's JSON escapes it), and `ops-log.php` ignores `flock()`'s result and doesn't check `fwrite` after
+  `ftruncate` (a full tmpfs truncates a scope's log).
+- **Fixed `secrets-in-logs` logs the raw path** (Task 4 review), not a route template, and a path over 200 characters
+  is cut with no length marker. No route in the lesson carries a secret in a path segment.
+- **`brute-force-no-alert`'s shared line** puts the capped staff ID before `from <ip>` (see CLAUDE.md); reordering it
+  to `from <ip> for <staff>` would need the tests and prose changed.
+- **`a09-fixed-matrix.test.ts`** (Task 8 review): lessons 3 and 5 take payloads from tables rather than `demoFence`;
+  no Naive no-trace control for lesson 1; no assertion on lesson 5's shipped count.
+- **Task 9's suite: the `fetcher` image vanished from the Docker engine mid-run** (cause unknown; recreating it with
+  `docker compose up -d --build --force-recreate fetcher` fixed it).
 
 ## Flake candidates
 

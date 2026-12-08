@@ -492,8 +492,8 @@ already seen (A03's UNION search, a portal sign-in, A07's hydra, A03's command i
 log viewer, **Nordvik Ops · Logs**, in the Victim pane: would anyone at Nordvik know? The viewer is a page of the
 lesson's own target at `ops/logs` (IT's tool on the office network, so it has no sign-in): an Alerts list, then the
 last 30 log lines. The attack works in every mode, because blocking it is another category's lesson; each Naive fix
-logs something and misses the attack that matters, and each Fixed records the line and raises the alert a defender
-needs, so the Fix diff is only the logging.
+logs something and misses the attack that matters, and each Fixed shows the evidence a defender needs (a line, and
+where the lesson is about alerting, an alert), so the Fix diff is only the logging.
 
 | # | Lesson | Where | What it shows |
 | --- | --- | --- | --- |
@@ -572,7 +572,8 @@ live):
   [The lessons](#a09-security-logging-and-monitoring-failures): a UNION search nobody logged, a request log that keeps
   passwords and reset tokens, a forged sign-in line, a brute force nobody is told about and an intruder who deletes
   the only log. Each ends on **Nordvik Ops · Logs**, the target's own log viewer, in the Victim pane; every Fixed
-  records each payload of its lesson and raises the alert a defender needs.
+  records each payload of its lesson, and raises an alert where the lesson is about alerting (`secrets-in-logs`' Fixed
+  raises none: it keeps the secrets out of the log).
 - **The `a09` Compose profile** with the off-box log store, `logstore`, on its own network (`oplog`), out of the
   attacker's reach. Start the stack with `docker compose --profile a06 --profile a08 --profile a09 up -d --build
   --wait`; without the profile only the deleted-log lesson is unavailable, and its Victim pane shows the command.

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { inAttacker, parseOpsPage, resetA09Intranet, resetA09Portal, resetA09Shop } from "../stack/helpers.ts";
+import { ORIGINS, inAttacker, parseOpsPage, resetA09Intranet, resetA09Portal, resetA09Shop } from "../stack/helpers.ts";
 import { BRUTE_FORCE_NO_ALERT, LOG_INJECTION, LOGS_DELETED_AFTER_RCE } from "../stack/a09-payloads.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Step, TerminalCase } from "./victim-cases.ts";
@@ -286,6 +286,19 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const la
     });
   }
 }
+
+// Task 8's row: after a09-fixed-matrix.test.ts has filled them, every Fixed viewer fits 1280×800 (the page itself never
+// scrolls; the Log panel scrolls inside itself).
+test("every Fixed Nordvik Ops · Logs viewer fits 1280×800 without the page scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const [origin, id] of [[ORIGINS.shop, "attack-leaves-no-trace"], [ORIGINS.portal, "secrets-in-logs"], [ORIGINS.intranet, "log-injection"], [ORIGINS.intranet, "brute-force-no-alert"], [ORIGINS.intranet, "logs-deleted-after-rce"]] as const) {
+    await page.goto(`${origin}/v/${id}/fixed/ops/logs`);
+    await expect(page.locator("pre.ops-lines")).toBeVisible();
+    const over = await page.evaluate(() => ({ x: document.documentElement.scrollWidth - document.documentElement.clientWidth, y: document.documentElement.scrollHeight - window.innerHeight }));
+    expect(over.x, `${id}: sideways`).toBeLessThanOrEqual(0);
+    expect(over.y, `${id}: down`).toBeLessThanOrEqual(1);
+  }
+});
 
 test("the A09 case table is valid", () => {
   expect(new Set(CASES.map((c) => `${c.variant}/${c.mode}/${c.name ?? ""}`)).size).toBe(CASES.length);

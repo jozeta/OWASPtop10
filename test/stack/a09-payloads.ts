@@ -55,3 +55,21 @@ export const SECRETS_IN_LOGS = {
   /** What no Fixed line may hold. */
   fixedNever: [/lingonberry-2021/, /secret=/, /token=/, /[0-9a-f]{64}/],
 } as const;
+
+/**
+ * log-injection: the forged sign-in and the lesson's one-line fence (spike 1.2, P-F5). The typed staff ID holds three
+ * parts split by a line break (`\n`, or Naive's bypass `\r`): a staff ID that reads like a failure's own " from <ip>",
+ * the forged success, and a last failure that takes the real " from 10.68.0.20" the sign-in appends, so every line on the
+ * viewer is well formed. Each mode writes the failure with its own `$format`.
+ */
+export const LOG_INJECTION = {
+  /** What the forged line says after its time stamp: a sign-in that never happened. */
+  forged: "INFO sso: signed in: henrik.dahl from 10.20.4.17",
+  /** A viewer line that is the forged sign-in on its own (it starts with a time stamp). */
+  forgedLine: /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ INFO sso: signed in: henrik\.dahl from 10\.20\.4\.17$/,
+  /** Henrik's real sign-in (A07's demo password), for the genuine line every mode writes. */
+  henrik: { staff: "henrik.dahl", secret: "Fjord-Admin-2019" }, // secret-scan:allow
+  /** The lesson's fence for a mode, with `\n` or Naive's `\r` as the line break inside the staff ID. */
+  fence: (mode: string, br: "n" | "r" = "n"): string =>
+    `curl -s -o /dev/null -w '%{http_code}\\n' --data-urlencode $'staff=henrik.dahl from 10.20.4.17\\${br}'"$(date -u +%FT%TZ) INFO sso: signed in: henrik.dahl from 10.20.4.17"$'\\${br}'"$(date -u +%FT%TZ) WARN sso: sign-in failed for nobody" -d secret=x http://10.68.0.13:8080/v/log-injection/${mode}/sso/login`,
+} as const;

@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { inAttacker, resetA09Portal, resetA09Shop } from "../stack/helpers.ts";
+import type { Page } from "@playwright/test";
+import { inAttacker, parseOpsPage, resetA09Intranet, resetA09Portal, resetA09Shop } from "../stack/helpers.ts";
+import { LOG_INJECTION } from "../stack/a09-payloads.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Step, TerminalCase } from "./victim-cases.ts";
 
@@ -35,6 +37,55 @@ const opsLogsShowing = (openLink: number, text: string): Step => ({
       return r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.bottom <= window.innerHeight + 1 ? "inside" : `outside: ${r.top}-${r.bottom} vs ${box.top}-${box.bottom}`;
     }, text);
     expect(inside).toBe("inside");
+  },
+});
+
+/** The Victim frame's page as the browser parsed it (a lone CR is already a line break there), read by parseOpsPage. */
+async function framedOpsLines(page: Page): Promise<string[]> {
+  const frame = await (await page.locator("iframe[data-victim]").elementHandle())!.contentFrame();
+  return parseOpsPage(await frame!.content()).lines;
+}
+
+/**
+ * log-injection: opens the n-th `ops/logs` link; the forged sign-in must be a record of its own (T1-H2: on Naive the
+ * standalone one, not the glued `\n` attempt, which holds the same text), and that occurrence (the `last` one on Naive)
+ * must be drawn inside the Log panel and the frame's viewport. A long record wraps (P-F13), so "a record of its own" is
+ * checked on the parsed records, never by where the text sits on the screen (Task 2 review, minor 2).
+ */
+const forgedLineShowing = (openLink: number, occurrence: "first" | "last"): Step => ({
+  openLink,
+  shows: OPS_LOGS,
+  then: async (page) => {
+    const lines = await framedOpsLines(page);
+    expect(lines.filter((l) => LOG_INJECTION.forgedLine.test(l)), lines.join("\n")).toHaveLength(1);
+    const pre = page.frameLocator("iframe[data-victim]").locator("pre.ops-lines");
+    const inside = await pre.evaluate((el, [t, last]) => {
+      const node = el.firstChild;
+      const text = node?.textContent ?? "";
+      const at = last ? text.lastIndexOf(t) : text.indexOf(t);
+      if (!node || at < 0) return "missing";
+      const range = document.createRange();
+      range.setStart(node, at);
+      range.setEnd(node, at + t.length);
+      const r = range.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.bottom <= window.innerHeight + 1 ? "inside" : `outside: ${r.top}-${r.bottom} vs ${box.top}-${box.bottom}`;
+    }, [LOG_INJECTION.forged, occurrence === "last"] as const);
+    expect(inside).toBe("inside");
+  },
+});
+
+/** log-injection's Fixed: each record parses as one JSON object with its line break inside `staff`; none starts with the forged text. */
+const fixedRecordsShowing = (openLink: number): Step => ({
+  openLink,
+  shows: OPS_LOGS,
+  then: async (page) => {
+    const lines = await framedOpsLines(page);
+    expect(lines).toHaveLength(2);
+    const staff = lines.map((l) => (JSON.parse(l) as { staff: string }).staff);
+    expect(staff[0]).toContain("\n");
+    expect(staff[1]).toContain("\r");
+    for (const l of lines) expect(l.startsWith('{"time":')).toBe(true);
   },
 });
 
@@ -96,6 +147,37 @@ const CASES: Array<TerminalCase & { before?: () => Promise<void> }> = [
     before: resetA09Portal,
     steps: [{ runVictim: 3 }, { runVictim: 4 }, opsLogsShowing(3, "GET /reset/choose 200 customer=-")],
     landing: { selector: "pre.ops-lines", text: /^(?![\s\S]*(?:lingonberry|token=|secret=))[\s\S]*POST \/login 303 customer=erik\.lund[\s\S]*GET \/reset\/choose 200 customer=-$/ },
+    absent: ["li.ops-alert"],
+  },
+  {
+    variant: "log-injection",
+    target: "intranet",
+    mode: "vulnerable",
+    before: resetA09Intranet,
+    attacker: { run: [LOG_INJECTION.fence("vulnerable")], prints: /^200$/m },
+    steps: [forgedLineShowing(0, "first")],
+    landing: { selector: "pre.ops-lines", text: /WARN sso: sign-in failed for henrik\.dahl from 10\.20\.4\.17\n\S+Z INFO sso: signed in: henrik\.dahl from 10\.20\.4\.17\n\S+Z WARN sso: sign-in failed for nobody from 10\.68\.0\.20$/ },
+    absent: ["li.ops-alert"],
+  },
+  {
+    variant: "log-injection",
+    target: "intranet",
+    mode: "naive",
+    name: "the \\r attempt after the glued \\n one",
+    before: resetA09Intranet,
+    attacker: { run: [LOG_INJECTION.fence("naive"), LOG_INJECTION.fence("naive", "r")], prints: /^200\n200$/m },
+    steps: [forgedLineShowing(2, "last")],
+    landing: { selector: "pre.ops-lines", text: /10\.20\.4\.17\d{4}-[\s\S]*\n\S+Z INFO sso: signed in: henrik\.dahl from 10\.20\.4\.17\n\S+Z WARN sso: sign-in failed for nobody from 10\.68\.0\.20$/ },
+    absent: ["li.ops-alert"],
+  },
+  {
+    variant: "log-injection",
+    target: "intranet",
+    mode: "fixed",
+    before: resetA09Intranet,
+    attacker: { run: [LOG_INJECTION.fence("fixed"), LOG_INJECTION.fence("fixed", "r")], prints: /^200\n200$/m },
+    steps: [fixedRecordsShowing(3)],
+    landing: { selector: "pre.ops-lines", text: /"event":"sso\.failed","ip":"10\.68\.0\.20","staff":"henrik\.dahl from 10\.20\.4\.17\\r/ },
     absent: ["li.ops-alert"],
   },
 ];

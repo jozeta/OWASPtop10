@@ -68,4 +68,10 @@ return [
         'naive' => __DIR__ . '/variants/dependency-confusion/deploy.php',
         'fixed' => __DIR__ . '/variants/dependency-confusion/deploy.php',
     ],
+    // A09: the staff sign-in with its log; the mode files are how each mode writes a sign-in event.
+    'log-injection' => [
+        'vulnerable' => __DIR__ . '/variants/log-injection/vulnerable.php',
+        'naive' => __DIR__ . '/variants/log-injection/naive.php',
+        'fixed' => __DIR__ . '/variants/log-injection/fixed.php',
+    ],
 ];

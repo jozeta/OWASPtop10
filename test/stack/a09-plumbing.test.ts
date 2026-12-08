@@ -2,12 +2,12 @@
 // directly. The intranet's PHP store (`ops-log.php`, through `intranetExec`): R3's format, its escaping and bounds, scopes
 // kept apart, the page of an empty scope, and clearIntranetTmp emptying /tmp/ops. The shop's and the portal's images
 // carry the package (the same store and page, run inside each container), all three serve the one ops.css, and the
-// shop's and the portal's reset hooks answer loopback only. Task 5 adds "the PHP page and the TS page have the same
-// element structure and class names" once both systems have a viewer.
+// shop's and the portal's reset hooks answer loopback only. The last test (Task 5) compares the PHP page and the TS page:
+// the same element structure and class names.
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ORIGINS, clearIntranetTmp, compose, intranetExec, parseOpsPage, resetA09Intranet, resetA09Portal, resetA09Shop } from "./helpers.ts";
+import { ORIGINS, a09Base, clearIntranetTmp, compose, getPage, intranetExec, parseOpsPage, resetA09Intranet, resetA09Portal, resetA09Shop } from "./helpers.ts";
 
 const APP = "require '/var/www/src/app.php';";
 const SCOPE = "log-injection/vulnerable";
@@ -147,4 +147,22 @@ test("the shop's and the portal's A09 reset hooks answer loopback only; resetA09
   }
   await resetA09Shop();
   await resetA09Portal();
+});
+
+/** A page's elements in order: each tag (a closing one with `/`) and its classes, nothing of the text. */
+function structure(html: string): string[] {
+  return [...html.matchAll(/<(\/?)([a-z][a-z0-9]*)\b([^>]*)>/gi)].map(([, close, tag, attrs]) => {
+    const classes = /\bclass="([^"]*)"/.exec(attrs!)?.[1];
+    return `${close}${tag!.toLowerCase()}${classes ? `.${classes.trim().split(/\s+/).join(".")}` : ""}`;
+  });
+}
+
+test("the intranet's and the shop's viewers of an empty scope have the same element structure and class names", async () => {
+  await resetA09Shop();
+  const intranet = await getPage(`${a09Base("log-injection", "naive")}ops/logs`);
+  const shop = await getPage(`${a09Base("attack-leaves-no-trace", "naive")}ops/logs`);
+  for (const page of [intranet, shop]) assert.equal(page.status, 200);
+  const php = structure(intranet.text);
+  for (const part of ["span.ops-source", "a.ops-refresh", "p.ops-empty", "pre.ops-lines.ops-empty"]) assert.ok(php.includes(part), `${part} in ${php.join(" ")}`);
+  assert.deepEqual(php, structure(shop.text));
 });

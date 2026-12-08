@@ -1,6 +1,6 @@
 <?php
 // Fixed: each event is one JSON object, the server's own fields first and the typed staff ID last. json_encode escapes
-// every control character ("\n", "\r", and U+2028, U+2029 as  ,  ), a quote and a backslash, so no value can
+// every control character ("\n", "\r", and U+2028, U+2029 as \u2028, \u2029), a quote and a backslash, so no value can
 // end its record or pass for another field. The staff ID is cut to 256 bytes, and a cut one says so: how much was left
 // out and a hash of the whole value. Then a record always fits the log's line limit and stays valid JSON.
 declare(strict_types=1);

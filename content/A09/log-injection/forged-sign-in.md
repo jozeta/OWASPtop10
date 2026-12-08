@@ -149,13 +149,13 @@ $format = static function (array $e): string {
 ```
 
 - **One JSON object per event.** `json_encode` escapes every control character (`\n`, `\r`, U+2028 and U+2029 as
-  ` `, ` `), a quote and a backslash, so no value can end its record or pass for another field, whatever
+  `\u2028`, `\u2029`), a quote and a backslash, so no value can end its record or pass for another field, whatever
   separator the attacker tries. Log tools parse the record instead of guessing where a field ends.
 - **The server's fields first, the client's last.** `time`, `level`, `event` and `ip` come from the server and have a
   fixed shape; `staff` is the attacker's text, and it is a string inside the record, never the record's start.
 - **Capped, and it says so.** A staff ID over 256 bytes is cut on a character boundary and the record gets
-  `staff_cut`: how much was left out and a hash of the whole value. The record always fits the log's line limit, so a
-  long value can't break the JSON or push fields out of it.
+  `staff_cut`: how many bytes were left out and a hash of the whole value. The record always fits the log's line limit,
+  so a long value can't break the JSON or push fields out of it.
 - Encode at the point of writing, for the log's format: the same staff ID is escaped differently for HTML (the viewer
   does that) and for a database (A03's bound parameters).
 

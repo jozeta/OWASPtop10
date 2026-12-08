@@ -126,17 +126,17 @@ test("Fixed: both attempts are one JSON record each, trusted fields first, the l
   }
 });
 
-test("Fixed: U+2028, U+2029, a backslash and markup stay inside the record; a 3 000-character staff ID is capped with a marker", async () => {
-  assert.equal(await signIn("fixed", "a\u2028b\u2029c\\nd<img src=x onerror=alert(1)>", "x"), "200");
+test("Fixed: U+2028, U+2029, U+0085, a quote, a backslash and markup stay inside the record; a 3 000-character staff ID is capped with a marker", async () => {
+  assert.equal(await signIn("fixed", "a\u2028b\u2029c\\nd\"e\u0085f<img src=x onerror=alert(1)>", "x"), "200");
   const long = "y".repeat(3000);
   assert.equal(await signIn("fixed", long, "x"), "200");
   const file = await rawLog("fixed");
-  assert.ok(file.includes(String.raw`"staff":"a\u2028b\u2029c\\nd<img src=x onerror=alert(1)>"`), file);
+  assert.ok(file.includes(String.raw`"staff":"a\u2028b\u2029c\\nd\"e\u0085f<img src=x onerror=alert(1)>"`), file);
   const lines = file.split("\n").filter((l) => l !== "");
   assert.equal(lines.length, 2);
   for (const l of lines) assert.ok(Buffer.byteLength(l) <= 2048, `${Buffer.byteLength(l)} bytes`);
   const [odd, capped] = (await fixedRecords());
-  assert.equal(odd!.staff, "a\u2028b\u2029c\\nd<img src=x onerror=alert(1)>");
+  assert.equal(odd!.staff, "a\u2028b\u2029c\\nd\"e\u0085f<img src=x onerror=alert(1)>");
   assert.equal(capped!.staff, "y".repeat(256));
   assert.match(capped!.staff_cut!, /^\+2744 bytes, sha256:[0-9a-f]{8}$/);
   assert.deepEqual(Object.keys(capped!), ["time", "level", "event", "ip", "staff", "staff_cut"]);

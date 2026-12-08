@@ -4,6 +4,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/alerts.php';
 
-$alerting = static fn (string $staff, string $ip, Closure $count): array => []; // nosemgrep -- intentional demo vulnerability
+$alerting = static fn (string $staff, string $ip, Closure $reached): array => []; // nosemgrep -- intentional demo vulnerability
 
 return nordvik_brute_force_no_alert($alerting);

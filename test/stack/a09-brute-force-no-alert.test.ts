@@ -187,6 +187,43 @@ test("lands, Reset, lands again", async () => {
   assert.deepEqual(await alerts("naive"), [P.alerts.address()]);
 });
 
+test("a 3000-byte staff ID is cut to 256 bytes with a marker, so the line keeps its source; Fixed's alert title too", async () => {
+  const long = "y".repeat(3000);
+  for (const mode of MODES) {
+    assert.equal(await signIn(mode, long, "nope"), "200", mode);
+    const [line] = await lines(mode);
+    assert.match(line!, new RegExp(`^WARN intranet: sso: sign-in failed for y{256}…\\(\\+2744 bytes, sha256:[0-9a-f]{8}\\) from ${ATTACKER_IP.replaceAll(".", "\\.")}$`), mode);
+  }
+  for (let i = 0; i < 4; i++) assert.equal(await signIn("fixed", long, `nope-${i}`), "200");
+  const [alert] = await alerts("fixed");
+  assert.match(alert!.title, /^Brute force against y{236}…\(\+2764 bytes, sha256:[0-9a-f]{8}\)$/);
+});
+
+test("a log or counter that can't be written doesn't break the sign-in: the page still answers (fail open)", async () => {
+  // A folder where the file should be: opening it fails, as a full or broken /tmp would.
+  await compose("exec", "-T", "intranet", "sh", "-c", `mkdir -p /tmp/ops/log/${ID}-vulnerable.log && mkdir -p -m 700 /tmp/nordvik-sso/${ID}-naive-ip.json /tmp/nordvik-sso/${ID}-fixed-all.json`);
+  for (const mode of MODES) {
+    const wrong = await getPage(`${a09Base(ID, mode)}sso/login`);
+    assert.equal(wrong.status, 200, mode);
+    assert.equal(await signIn(mode, "linnea.forsberg", "nope"), "200", `${mode}: the wrong password's page`);
+    assert.equal(await signIn(mode, LINNEA.username, LINNEA.secret), "303", `${mode}: the right one signs in`);
+  }
+  // Fixed's other rule still counts: one broken rule doesn't silence the next.
+  for (let i = 0; i < 4; i++) assert.equal(await signIn("fixed", "linnea.forsberg", `nope-${i}`), "200");
+  assert.deepEqual(await alerts("fixed"), [P.alerts.account("linnea.forsberg")]);
+});
+
+test("a count that drops below the threshold and reaches it again doesn't alert twice in the window", async () => {
+  for (let i = 1; i <= 5; i++) assert.equal(await signIn("fixed", "linnea.forsberg", `nope-${i}`), "200");
+  assert.deepEqual(await alerts("fixed"), [P.alerts.account("linnea.forsberg")]);
+  // The oldest failure leaves the window (as it would after 15 minutes of a slow, steady attack): the count is 4 ...
+  const dropped = await compose("exec", "-T", "intranet", "php", "-r", `$f = '/tmp/nordvik-sso/${ID}-fixed-account.json'; $d = json_decode(file_get_contents($f), true); foreach ($d as $k => $t) { sort($t); array_shift($t); $d[$k] = $t; } file_put_contents($f, json_encode($d));`);
+  assert.equal(dropped.code, 0, dropped.stderr);
+  // ... and the next failure makes it 5 again: still the one alert.
+  assert.equal(await signIn("fixed", "linnea.forsberg", "nope-6"), "200");
+  assert.deepEqual(await alerts("fixed"), [P.alerts.account("linnea.forsberg")]);
+});
+
 test("the attacker's address is the socket's, never X-Forwarded-For", async () => {
   const out = await attack(`curl -s -o /dev/null -w '%{http_code}' -H 'X-Forwarded-For: 10.20.4.17' --data 'staff=linnea.forsberg&secret=nope' http://10.68.0.13:8080/v/${ID}/naive/sso/login`);
   assert.equal(out.trim(), "200");

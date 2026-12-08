@@ -122,7 +122,7 @@ The plumbing writes a line for every failure, then hands it to the mode's `$aler
 raise. `vulnerable.php` returns none, ever:
 
 ```php
-$alerting = static fn (string $staff, string $ip, Closure $count): array => [];
+$alerting = static fn (string $staff, string $ip, Closure $reached): array => [];
 ```
 
 - The log is complete and correct, and still useless during the attack: a line is only evidence when somebody reads
@@ -133,7 +133,7 @@ $alerting = static fn (string $staff, string $ip, Closure $count): array => [];
 The naive fix counts failures per address:
 
 ```php
-$alerting = static fn (string $staff, string $ip, Closure $count): array => $count('ip', $ip, 600) === 20
+$alerting = static fn (string $staff, string $ip, Closure $reached): array => $reached('ip', $ip, 600, 20)
     ? [['Brute force from ' . $ip, '20 failed sign-ins from one address in 10 minutes']]
     : [];
 ```
@@ -148,13 +148,13 @@ $alerting = static fn (string $staff, string $ip, Closure $count): array => $cou
 `fixed.php` counts the same failures by the account they target and across all accounts:
 
 ```php
-$alerting = static function (string $staff, string $ip, Closure $count): array {
+$alerting = static function (string $staff, string $ip, Closure $reached): array {
     $alerts = [];
     $account = strtolower($staff);
-    if ($count('account', $account, 900) === 5) {
+    if ($reached('account', $account, 900, 5)) {
         $alerts[] = ['Brute force against ' . $account, '5 failed sign-ins for one account in 15 minutes'];
     }
-    if ($count('all', 'all', 300) === 10) {
+    if ($reached('all', 'all', 300, 10)) {
         $alerts[] = ['Unusual sign-in failures', '10 failed sign-ins across all accounts in 5 minutes'];
     }
     return $alerts;
@@ -165,11 +165,15 @@ $alerting = static function (string $staff, string $ip, Closure $count): array {
   force. The ID is lower-cased first, so `Linnea.Forsberg` counts as Linnea.
 - **Across all accounts.** A spray stays under every per-account and per-address threshold; the total number of
   failures doesn't. Ten in five minutes is far above an ordinary morning at Nordvik, and far below a spray.
-- **Once per window.** A rule alerts when its count reaches the threshold (`=== 5`), and the count is taken under the
-  counter's lock, so four guesses at once can't raise it twice or skip it. One alert per attack, not one per guess:
-  an alert nobody reads because there are hundreds is no better than none.
+- **Once per window.** `$reached` (the plumbing's) is true when a key's count reaches the threshold and the rule hasn't
+  alerted for that key in the last window. Both are taken under the counter's lock, so four guesses at once can't raise
+  it twice or skip it, and a slow, steady attack that brings the count back to five doesn't either. One alert per
+  attack, not one per guess: an alert nobody reads because there are hundreds is no better than none.
 - An alert is for people: it names what happened and to whom, so IT can lock the account or ask Linnea. Tune the
   numbers to your own traffic; the point is that some rule reads every failure.
+- **What it still misses.** A slow, low spray (under ten failures in any five minutes, under five per account in
+  fifteen) stays below both rules, and in this lab a successful sign-in after many failures raises no alert of its own.
+  Real monitoring adds rules over longer windows and treats "failures, then a success" as the strongest signal of all.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

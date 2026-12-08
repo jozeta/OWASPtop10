@@ -5,7 +5,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/alerts.php';
 
-$alerting = static fn (string $staff, string $ip, Closure $count): array => $count('ip', $ip, 600) === 20 // nosemgrep -- intentional demo vulnerability
+$alerting = static fn (string $staff, string $ip, Closure $reached): array => $reached('ip', $ip, 600, 20) // nosemgrep -- intentional demo vulnerability
     ? [['Brute force from ' . $ip, '20 failed sign-ins from one address in 10 minutes']]
     : [];
 

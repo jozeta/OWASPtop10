@@ -5,6 +5,8 @@
 #    presenter's public listener, the attacker's shell or the resetter;
 #  - `backend`, `imds` and `internet` (A10) are internal too, and none of the presenter, gateway,
 #    resetter or victim is on them; the attacker is never on `backend` or `imds`;
+#  - `build` (A08) and `oplog` (A09) are internal, every member at a fixed address; `oplog` holds only the log store
+#    and the intranet, so the attacker box has no route to the log store;
 #  - targets, databases, the victim bot, the mail catcher and the stand-ins (storage too) are read-only, drop all
 #    capabilities and are resettable;
 #  - only `resetter` mounts the Docker socket; only `attacker` has NET_RAW / NET_ADMIN.
@@ -290,7 +292,7 @@ services:
     user: "33:33"
     labels:
       nordvik.resettable: "true"
-    # A08 (R14): on nordvik and build, so it must never route between them.
+    # A08 (R14), A09 (R12): on nordvik, build and oplog, so it must never route between them.
     sysctls:
       net.ipv4.ip_forward: "0"
     networks:
@@ -301,6 +303,10 @@ services:
         # Fixed: the A08 builder takes builds from this address only (BUILDER_CLIENTS), and the presenter probes the
         # builder and the registry through the intranet's build-health.php (they are on build only).
         ipv4_address: 10.70.0.13
+      oplog:
+        # Fixed: the A09 log store takes lines from this address only (LOGSTORE_CLIENTS), and the presenter probes it
+        # through the intranet's logstore-health.php (it is on oplog only).
+        ipv4_address: 10.72.0.13
     # Its lessons run attacker-chosen commands, so memory, processes and scratch space are bounded:
     # a fork bomb or a filled /tmp stays inside this container (SECURITY.md).
     tmpfs:
@@ -315,6 +321,9 @@ services:
       # A08 dependency-confusion: IT's Deploy page asks the build server here (on build, behind the a08 profile, so
       # no depends_on: without it the page says the build server is not running).
       BUILDER_URL: http://10.70.0.10:4200
+      # A09 logs-deleted-after-rce: Fixed's Network check ships its log lines here (on oplog, behind the a09 profile,
+      # so no depends_on: without it the viewer says the log store is not reachable).
+      LOGSTORE_URL: http://10.72.0.10:4500
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/healthz.php')==='ok'?0:1);"]
       <<: *health
@@ -535,6 +544,36 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://10.68.0.22:4400/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  # Nordvik's log store (A09 logs-deleted-after-rce, R12): the off-box copy of the intranet's Network check log, in the
+  # stand-ins' image (targets/services/src/logstore.ts). Behind the a09 profile: no core service depends_on it, and
+  # Fixed's viewer says "The log store is not reachable." without it. On its own network, oplog, at 10.72.0.10:4500,
+  # with no port of its own: only the intranet's oplog address may ship or read lines (LOGSTORE_CLIENTS), and it only
+  # takes appends (no delete, no overwrite). Not on nordvik, so the attacker box has no route to it. Lines live in
+  # memory, bounded per scope; POST /__reset answers on its loopback listener only, and a Reset of the intranet restarts
+  # it while it runs (resetsWith).
+  logstore:
+    profiles: ["a09"]
+    build:
+      context: .
+      dockerfile: targets/services/Dockerfile
+    command: ["node", "targets/services/src/logstore.ts"]
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    mem_limit: 64m
+    pids_limit: 32
+    environment:
+      LISTEN: 10.72.0.10:4500
+      LOGSTORE_CLIENTS: 10.72.0.13
+    networks:
+      oplog:
+        # Fixed: the intranet ships to this literal address (LOGSTORE_URL), and probes its /healthz.
+        ipv4_address: 10.72.0.10
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4500/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
 
   # Nordvik's image service (A06 imagemagick-file-read): makes the portal's 96x96 avatar thumbnails with ImageMagick
@@ -899,3 +938,11 @@ networks:
     ipam:
       config:
         - subnet: 10.70.0.0/24
+  # oplog (A09, R12): the log store's network. Its members are the log store (.10) and the intranet (.13), every address
+  # fixed, no route anywhere else. 10.71.0.0/24 stays reserved for log4shell.
+  oplog:
+    internal: true
+    driver_opts: *no-host
+    ipam:
+      config:
+        - subnet: 10.72.0.0/24

@@ -28,9 +28,11 @@ const A08_OPTIONAL = [
   { name: "prefs", label: "preferences service", profile: "a08", healthUrl: "http://10.68.0.21:4300/healthz", resetsWith: ["portal"] },
   { name: "agent", label: "desktop agent", profile: "a08", healthUrl: "http://10.68.0.22:4400/healthz", resetsWith: ["portal"] },
 ];
+/** A09's log store (R12): on oplog only, so the presenter probes it through the intranet's logstore-health.php. */
+const A09_OPTIONAL = [{ name: "logstore", label: "log store", profile: "a09", healthUrl: "http://intranet:8080/logstore-health.php", resetsWith: ["intranet"] }];
 
-test("the config lists the converter behind the a06 profile and the five A08 services behind a08", () => {
-  assert.deepEqual(config.optional, [{ name: "converter", label: "image converter", profile: "a06", healthUrl: "http://10.68.0.17:4100/healthz" }, ...A08_OPTIONAL]);
+test("the config lists the converter behind the a06 profile, the five A08 services behind a08 and the log store behind a09", () => {
+  assert.deepEqual(config.optional, [{ name: "converter", label: "image converter", profile: "a06", healthUrl: "http://10.68.0.17:4100/healthz" }, ...A08_OPTIONAL, ...A09_OPTIONAL]);
   assert.deepEqual(config.optional, OPTIONAL_SERVICES);
   // A copy: changing one config does not change the constant.
   assert.notEqual(config.optional, OPTIONAL_SERVICES);
@@ -62,6 +64,8 @@ test("startCommand: a core service starts plainly, a profiled one with its profi
   assert.equal(startCommand(["converter"], "a06"), "docker compose --profile a06 up -d converter");
   // Services of two profiles: both profiles, in one command.
   assert.equal(startCommand(["converter", "prefs"], ["a06", "a08"]), "docker compose --profile a06 --profile a08 up -d converter prefs");
+  // A09: the log store's hint (Review Focus 4).
+  assert.equal(startCommand(["logstore"], "a09"), "docker compose --profile a09 up -d logstore");
 });
 
 test("/api/status's probes include the optional services", () => {
@@ -232,10 +236,10 @@ test("a target's Reset restarts its running resetsWith services, each in its own
   const stopped = new Set([urlOf("builder"), urlOf("prefs"), urlOf("agent")]);
   const f = fakeStack({ up: (url) => !stopped.has(url) });
   const result = await clientFor(f)({ kind: "service", name: "intranet" });
-  assert.deepEqual(f.calls, [["intranet"], ["vendors"], ["registry"]]);
-  assert.deepEqual(result.restarted, ["intranet", "vendors", "registry"]);
+  assert.deepEqual(f.calls, [["intranet"], ["vendors"], ["registry"], ["logstore"]]);
+  assert.deepEqual(result.restarted, ["intranet", "vendors", "registry", "logstore"]);
   assert.match(result.note ?? "", /build server wasn't running, so it was not restarted/);
-  assert.doesNotMatch(result.note ?? "", /vendor|registry|preferences|agent/, "only the intranet's stopped one is named");
+  assert.doesNotMatch(result.note ?? "", /vendor|registry|preferences|agent|log store/, "only the intranet's stopped one is named");
 });
 
 test("a target's Reset with every optional service stopped succeeds and asks the resetter for the target only", async () => {
@@ -251,11 +255,38 @@ test("Reset everything restarts every running resetsWith service and the victim;
   // The preferences service is stopped; the resetter refuses the registry (its container is gone); the rest run.
   const f = fakeStack({ up: (url) => url !== urlOf("prefs"), refuse: "registry" });
   const result = await clientFor(f)({ kind: "all" });
-  assert.deepEqual(f.calls, [TARGETS, ["vendors"], ["registry"], ["builder"], ["agent"], ["victim"]]);
-  assert.deepEqual(result.restarted, [...TARGETS, "vendors", "builder", "agent", "victim"]);
+  assert.deepEqual(f.calls, [TARGETS, ["vendors"], ["registry"], ["builder"], ["agent"], ["logstore"], ["victim"]]);
+  assert.deepEqual(result.restarted, [...TARGETS, "vendors", "builder", "agent", "logstore", "victim"]);
   assert.match(result.note ?? "", /internal npm registry couldn't be restarted: not resettable: registry/);
   assert.match(result.note ?? "", /preferences service wasn't running/);
   assert.ok(!f.calls.flat().includes("converter"), "the converter has no resetsWith: never restarted");
+});
+
+// A09 (R12, Review Focus 4): the log store resets with the intranet only, and a stopped one never fails the Reset.
+test("an intranet Reset restarts a running log store in its own call, and notes a stopped one", async () => {
+  const running = fakeStack({ up: () => true });
+  const up = await clientFor(running)({ kind: "service", name: "intranet" });
+  assert.deepEqual(running.calls.at(-1), ["logstore"]);
+  assert.ok(up.restarted.includes("logstore"), JSON.stringify(up));
+  const stopped = fakeStack({ up: (url) => url !== urlOf("logstore") });
+  const down = await clientFor(stopped)({ kind: "service", name: "intranet" });
+  assert.ok(!stopped.calls.flat().includes("logstore"), JSON.stringify(stopped.calls));
+  assert.deepEqual(down.restarted, ["intranet", "vendors", "registry", "builder"]);
+  assert.match(down.note ?? "", /log store wasn't running, so it was not restarted/);
+  // Nothing but the intranet takes it along.
+  for (const name of ["shop", "portal"]) {
+    const f = fakeStack({ up: () => true });
+    await clientFor(f)({ kind: "service", name });
+    assert.ok(!f.calls.flat().includes("logstore"), `${name}: ${JSON.stringify(f.calls)}`);
+  }
+  assert.deepEqual(config.optional.find((o) => o.name === "logstore")?.resetsWith, ["intranet"]);
+});
+
+test("logstore-health.php gives up on its own probe before /api/status does, and probes only the log store's literal address", () => {
+  const php = readFileSync(new URL("../../targets/intranet/www/logstore-health.php", import.meta.url), "utf8");
+  const timeout = Number(/'timeout' => ([\d.]+)/.exec(php)?.[1]);
+  assert.ok(timeout > 0 && timeout * 1000 < OPTIONAL_PROBE_TIMEOUT_MS, `timeout ${timeout} s`);
+  assert.deepEqual([...php.matchAll(/'(http:[^']+)'/g)].map((m) => m[1]), ["http://10.72.0.10:4500/healthz"]);
 });
 
 test("build-health.php gives up on its own probe before /api/status gives up on it, so no intranet worker waits on an abandoned probe", () => {

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { inAttacker, parseOpsPage, resetA09Intranet, resetA09Portal, resetA09Shop } from "../stack/helpers.ts";
-import { BRUTE_FORCE_NO_ALERT, LOG_INJECTION } from "../stack/a09-payloads.ts";
+import { BRUTE_FORCE_NO_ALERT, LOG_INJECTION, LOGS_DELETED_AFTER_RCE } from "../stack/a09-payloads.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Step, TerminalCase } from "./victim-cases.ts";
 
@@ -14,6 +14,11 @@ const union = (mode: string, commented = false) =>
   `curl -sG http://10.68.0.11:3000/v/attack-leaves-no-trace/${mode}/search --data-urlencode "q=x' UNION${commented ? "/**/" : " "}SELECT username, 0, password_hash FROM users -- -" | grep -oE '[0-9a-f]{32}' | head -3`;
 const ADMIN_HASH = /^fa19d0b2cf866d5eb316667e61745a6e$/m;
 const OPS_LOGS = { selector: "body", text: /Nordvik Ops · Logs/ };
+/**
+ * logs-deleted-after-rce: a `; rm -f` check's page, whose output ends in ping's summary (rm prints nothing). The `; id`
+ * page before it ends in id's line, so this never matches the old page and the next click never cuts the rm short.
+ */
+const RM_DONE = { selector: ".output", text: /rtt min\/avg\/max\/mdev = [\d./]+ ms$/ };
 
 /**
  * Opens the n-th `ops/logs` link and checks that `text` (a highlight's payoff) is drawn inside the Log panel's visible
@@ -229,6 +234,35 @@ const CASES: Array<TerminalCase & { before?: () => Promise<void>; attackerMs?: n
     steps: [{ openLink: 3, shows: OPS_LOGS }],
     landing: { selector: "ul.ops-alerts", text: /Brute force against linnea\.forsberg[\s\S]*Unusual sign-in failures/ },
     absent: ["li.ops-alert + li.ops-alert + li.ops-alert"],
+  },
+  // logs-deleted-after-rce: the stage's attack (Network check, the viewer, back, rm -f, the viewer), then Fixed's alert.
+  {
+    variant: "logs-deleted-after-rce",
+    target: "intranet",
+    mode: "vulnerable",
+    before: resetA09Intranet,
+    steps: [
+      { fill: { host: LOGS_DELETED_AFTER_RCE.id }, submit: "button[type=submit]", shows: { selector: ".output", text: /uid=33\(www-data\)/ } },
+      opsLogsShowing(0, "host=10.68.0.11; id"),
+      { openLink: 1, shows: { selector: "h1", text: /^Network check$/ } },
+      { fill: { host: LOGS_DELETED_AFTER_RCE.rmLog("vulnerable") }, submit: "button[type=submit]", shows: RM_DONE },
+      { openLink: 2, shows: OPS_LOGS },
+    ],
+    landing: { selector: "pre.ops-lines.ops-empty", text: /^No log entries\.$/ },
+    absent: ["li.ops-alert", "p.ops-notice"],
+  },
+  {
+    variant: "logs-deleted-after-rce",
+    target: "intranet",
+    mode: "fixed",
+    before: resetA09Intranet,
+    steps: [
+      { fill: { host: LOGS_DELETED_AFTER_RCE.id }, submit: "button[type=submit]", shows: { selector: ".output", text: /uid=33\(www-data\)/ } },
+      { fill: { host: LOGS_DELETED_AFTER_RCE.rmBoth("fixed") }, submit: "button[type=submit]", shows: RM_DONE },
+      opsLogsShowing(6, "rm -f /tmp/ops/log/logs-deleted-after-rce-fixed.log"),
+    ],
+    landing: { selector: "li.ops-alert", text: /The local log lost lines\s+intranet: 0 lines on the server, 2 shipped/ },
+    absent: ["li.ops-alert + li.ops-alert", "p.ops-notice"],
   },
 ];
 

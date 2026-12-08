@@ -13,6 +13,7 @@ const run = promisify(execFile);
 const project = process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10";
 const nordvik = `${project}_nordvik`;
 const build = `${project}_build`;
+const oplog = `${project}_oplog`;
 
 /** A08's five services, each with what it must be at runtime: [networks, address(es), mem MiB, pids]. */
 const A08: Record<string, { networks: string[]; ips: Record<string, string>; mib: number; pids: number }> = {
@@ -53,22 +54,23 @@ test("build is internal, with no IPv4 gateway on its bridge and the host given n
   assert.ok(n.IPAM.Config.every((c) => !c.Gateway && !c.IPRange), JSON.stringify(n.IPAM.Config));
 });
 
-test("the intranet is on nordvik at 10.68.0.13 and build at 10.70.0.13, has no default route and forwards nothing", async () => {
+test("the intranet is on nordvik at 10.68.0.13, build at 10.70.0.13 and oplog at 10.72.0.13, has no default route and forwards nothing", async () => {
   const c = await inspect("intranet");
-  assert.deepEqual(Object.keys(c.NetworkSettings.Networks).sort(), [build, nordvik].sort());
+  assert.deepEqual(Object.keys(c.NetworkSettings.Networks).sort(), [build, nordvik, oplog].sort());
   assert.equal(c.NetworkSettings.Networks[nordvik]?.IPAddress, "10.68.0.13");
   assert.equal(c.NetworkSettings.Networks[build]?.IPAddress, "10.70.0.13");
+  assert.equal(c.NetworkSettings.Networks[oplog]?.IPAddress, "10.72.0.13");
   const routes = (await compose("exec", "-T", "intranet", "cat", "/proc/net/route")).stdout.trim().split("\n").slice(1).map((l) => l.trim().split(/\s+/)[1]);
-  // Only its two /24s (little-endian hex): 10.68.0.0 and 10.70.0.0.
-  assert.deepEqual([...routes].sort(), ["0000440A", "0000460A"].sort());
+  // Only its three /24s (little-endian hex): 10.68.0.0, 10.70.0.0 and A09's oplog, 10.72.0.0.
+  assert.deepEqual([...routes].sort(), ["0000440A", "0000460A", "0000480A"].sort());
   assert.equal((await compose("exec", "-T", "intranet", "cat", "/proc/sys/net/ipv4/ip_forward")).stdout.trim(), "0");
 });
 
-test("the intranet reaches nothing on build's bridge address, and no lab network beyond its own two", async () => {
+test("the intranet reaches nothing on build's or oplog's bridge address, and no lab network beyond its own three", async () => {
   // php's own HTTP client, as www-data: 10.70.0.1 would be the host's address on build (inhibit_ipv4 gives it none).
   const probe = (url: string) =>
     compose("exec", "-T", "intranet", "php", "-r", `$c=stream_context_create(["http"=>["timeout"=>3,"ignore_errors"=>true]]); $r=@file_get_contents(${JSON.stringify(url)},false,$c); echo $r===false?"FAILED":"OPEN";`);
-  for (const url of ["http://10.70.0.1/", "http://10.69.0.10:4000/healthz", "http://10.67.0.10:8080/", "http://10.66.0.20:7000/"]) {
+  for (const url of ["http://10.70.0.1/", "http://10.72.0.1/", "http://10.69.0.10:4000/healthz", "http://10.67.0.10:8080/", "http://10.66.0.20:7000/"]) {
     assert.equal((await probe(url)).stdout.trim(), "FAILED", url);
   }
 });
@@ -85,6 +87,9 @@ test("build-health.php answers 404 for any other name, and for the registry and 
 });
 
 test("the intranet's Reset succeeds whatever runs: each running A08 service of the intranet's is restarted, each stopped one noted (F2)", { timeout: 600_000 }, async () => {
+  // Every optional service the intranet's Reset takes along (A09's log store too), running or not before the Reset.
+  const along = OPTIONAL_SERVICES.filter((s) => s.resetsWith?.includes("intranet"));
+  const wasRunning = Object.fromEntries(await Promise.all(along.map(async (o) => [o.name, running[o.name] ?? (await serviceRunning(o.name))] as const)));
   // presenterApi's 30 s bound is too short for a Reset that restarts the registry too: the presenter's own budget here.
   const res = await fetch(`${ORIGINS.presenter}/api/reset`, {
     method: "POST",
@@ -96,8 +101,8 @@ test("the intranet's Reset succeeds whatever runs: each running A08 service of t
   assert.equal(r.status, 200, r.text);
   const result = JSON.parse(r.text) as { restarted: string[]; note?: string };
   assert.ok(result.restarted.includes("intranet"), r.text);
-  for (const o of OPTIONAL_SERVICES.filter((s) => s.resetsWith?.includes("intranet"))) {
-    if (running[o.name]) assert.ok(result.restarted.includes(o.name), `${o.name} runs, so it is restarted: ${r.text}`);
+  for (const o of along) {
+    if (wasRunning[o.name]) assert.ok(result.restarted.includes(o.name), `${o.name} runs, so it is restarted: ${r.text}`);
     else assert.match(result.note ?? "", new RegExp(`the ${o.label} wasn't running`), r.text);
   }
   await waitHealthy("intranet", 90_000);

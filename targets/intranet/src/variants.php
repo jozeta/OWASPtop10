@@ -80,4 +80,10 @@ return [
         'naive' => __DIR__ . '/variants/brute-force-no-alert/naive.php',
         'fixed' => __DIR__ . '/variants/brute-force-no-alert/fixed.php',
     ],
+    // A09: IT's Network check (A03's injection, in every mode) with its log; the mode files are where the log goes.
+    'logs-deleted-after-rce' => [
+        'vulnerable' => __DIR__ . '/variants/logs-deleted-after-rce/vulnerable.php',
+        'naive' => __DIR__ . '/variants/logs-deleted-after-rce/naive.php',
+        'fixed' => __DIR__ . '/variants/logs-deleted-after-rce/fixed.php',
+    ],
 ];

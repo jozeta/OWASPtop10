@@ -13,6 +13,7 @@ const backendNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_b
 const imdsNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_imds`;
 const internetNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_internet`;
 const buildNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_build`;
+const oplogNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_oplog`;
 
 /** A `user` whose uid or gid is root (`root`, `0`, `0:0`, `999:0`, `app:root`). */
 const ROOTISH = /^(root|0)(:|$)|:(root|0)$/;
@@ -252,6 +253,38 @@ test("the intranet, as www-data, reaches no internet, host, front, control or at
   assert.match((await fromIntranet("http://10.68.0.11:3000/healthz")).stdout, /STATUS 200/);
 });
 
+// A09 (R12, owner decision O6): the log store is on oplog only. The attacker box (nordvik, front, internet) has no route
+// to it, whether it runs or not; the intranet reaches it, as its only client, and only through its append-only API.
+test("the attacker box can't connect to the log store at 10.72.0.10:4500; oplog is internal with no gateway, and the host has no address on it", async () => {
+  const r = await inAttacker(["curl -s --connect-timeout 3 -m 4 -o /dev/null http://10.72.0.10:4500/healthz; echo EXIT $?"]);
+  assert.match(r.stdout, /EXIT (7|28)\b/, `the attacker reached the log store: ${r.stdout}${r.stderr}`);
+  const routes = await compose("exec", "-T", "attacker", "ip", "-4", "route", "get", "10.72.0.10");
+  assert.notEqual(routes.code, 0, `the attacker has a route to oplog: ${routes.stdout}`);
+  const n = JSON.parse((await run("docker", ["network", "inspect", "--format", "{{json .}}", oplogNetwork])).stdout) as { Internal: boolean; Options: Record<string, string>; IPAM: { Config: { Subnet?: string; Gateway?: string; IPRange?: string }[] } };
+  assert.equal(n.Internal, true);
+  assert.equal(n.Options["com.docker.network.bridge.inhibit_ipv4"], "true");
+  assert.deepEqual(n.IPAM.Config.map((c) => c.Subnet), ["10.72.0.0/24"]);
+  assert.ok(n.IPAM.Config.every((c) => !c.Gateway && !c.IPRange), JSON.stringify(n.IPAM.Config));
+  // The intranet reaches nothing on oplog's bridge address (the host's, were inhibit_ipv4 off).
+  assert.match((await fromIntranet("http://10.72.0.1/")).stdout, /FAILED/);
+});
+
+test("the log store, when it runs: the intranet reads it; delete and overwrite are 405; it listens on 10.72.0.10:4500 and loopback only", { skip: (await compose("ps", "-q", "logstore")).stdout.trim() === "" ? "the log store isn't running (docker compose --profile a09 up -d logstore)" : false }, async () => {
+  assert.match((await fromIntranet("http://10.72.0.10:4500/healthz")).stdout, /STATUS 200/);
+  assert.match((await fromIntranet("http://10.72.0.10:4500/lines/logs-deleted-after-rce/fixed")).stdout, /STATUS 200/);
+  assert.match((await fromIntranet("http://10.72.0.10:4500/lines/log-injection/fixed")).stdout, /STATUS 404/);
+  for (const method of ["DELETE", "PUT", "PATCH"]) {
+    const r = await compose("exec", "-T", "intranet", "php", "-r", `$c=stream_context_create(["http"=>["method"=>"${method}","timeout"=>3,"ignore_errors"=>true,"header"=>"Content-Type: application/json","content"=>"{}"]]); @file_get_contents("http://10.72.0.10:4500/lines/logs-deleted-after-rce/fixed",false,$c); echo explode(" ",$http_response_header[0]??"")[1]??"FAILED";`);
+    assert.equal(r.stdout.trim(), "405", method);
+  }
+  // No reset on the network address: the hook is on loopback.
+  const reset = await compose("exec", "-T", "intranet", "php", "-r", `$c=stream_context_create(["http"=>["method"=>"POST","timeout"=>3,"ignore_errors"=>true]]); @file_get_contents("http://10.72.0.10:4500/__reset",false,$c); echo explode(" ",$http_response_header[0]??"")[1]??"FAILED";`);
+  assert.equal(reset.stdout.trim(), "404");
+  const listeners = (await compose("exec", "-T", "logstore", "node", "-e", `for (const l of require("fs").readFileSync("/proc/net/tcp","utf8").split("\\n").slice(1)) { const p = l.trim().split(/\\s+/); if (p[3] === "0A") console.log(p[1].split(":")[0].match(/../g).reverse().map((h) => parseInt(h, 16)).join(".") + ":" + parseInt(p[1].split(":")[1], 16)); }`)).stdout.trim().split("\n").sort();
+  // 127.0.0.11 is Docker's embedded DNS resolver in the container's namespace, not the store's.
+  assert.deepEqual(listeners.filter((l) => !l.startsWith("127.0.0.11:")), ["10.72.0.10:4500", "127.0.0.1:4500"]);
+});
+
 interface Inspected {
   Config: { User: string; Labels: Record<string, string> };
   HostConfig: { Memory: number; PidsLimit: number | null; ReadonlyRootfs: boolean; CapAdd: string[] | null; CapDrop: string[] | null; SecurityOpt: string[] | null; PortBindings: Record<string, unknown> | null };
@@ -270,13 +303,15 @@ const RESETTABLE_NETWORKS: Record<string, string[]> = {
   converter: [nordvikNetwork],
   // A08 (R14): the intranet joins build for the Deploy page; the builder is on build only, the registry on both
   // (it listens on build, its uplink requests leave on nordvik); the vendor stand-in, prefs and agent on nordvik only.
-  intranet: [buildNetwork, nordvikNetwork].sort(),
+  // A09 (R12): the intranet also joins oplog, where Network check ships its log; the log store is on oplog only.
+  intranet: [buildNetwork, nordvikNetwork, oplogNetwork].sort(),
   builder: [buildNetwork],
   registry: [buildNetwork, nordvikNetwork].sort(),
+  logstore: [oplogNetwork],
 };
 // The resettable services of the core stack; a profiled one counts when its container runs.
 const CORE_RESETTABLE = ["fetcher", "intranet", "mail", "metadata", "mongo", "mysql", "ops", "partner", "portal", "postgres", "redis", "shop", "storage", "victim"];
-const PROFILED_RESETTABLE = ["converter", "vendors", "registry", "builder", "prefs", "agent"];
+const PROFILED_RESETTABLE = ["converter", "vendors", "registry", "builder", "prefs", "agent", "logstore"];
 
 test("every running resettable container (the databases included) is read-only, non-root, capability-free and only on its own networks", async () => {
   const ids = (await compose("ps", "-q")).stdout.trim().split("\n").filter(Boolean);

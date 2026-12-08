@@ -31,7 +31,8 @@ export interface OptionalService {
  * build server (on `build` only, so the presenter probes them through the intranet's build-health.php, F3), the
  * preferences service (nordvik .21) and the desktop agent (nordvik .22). Each A08 service restarts with the
  * targets whose lessons leave state in it. The order is the restart order: the vendor stand-in before the
- * registry that proxies it, the registry before the builder that installs from it.
+ * registry that proxies it, the registry before the builder that installs from it. A09's log store (R12) is on
+ * `oplog` only, so it is probed through the intranet's logstore-health.php too, and restarts with the intranet.
  */
 export const OPTIONAL_SERVICES: readonly OptionalService[] = [
   { name: "converter", label: "image converter", profile: "a06", healthUrl: "http://10.68.0.17:4100/healthz" },
@@ -40,6 +41,7 @@ export const OPTIONAL_SERVICES: readonly OptionalService[] = [
   { name: "builder", label: "build server", profile: "a08", healthUrl: "http://intranet:8080/build-health.php?service=builder", resetsWith: ["intranet"] },
   { name: "prefs", label: "preferences service", profile: "a08", healthUrl: "http://10.68.0.21:4300/healthz", resetsWith: ["portal"] },
   { name: "agent", label: "desktop agent", profile: "a08", healthUrl: "http://10.68.0.22:4400/healthz", resetsWith: ["portal"] },
+  { name: "logstore", label: "log store", profile: "a09", healthUrl: "http://intranet:8080/logstore-health.php", resetsWith: ["intranet"] },
 ];
 
 export interface Config {

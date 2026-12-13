@@ -5,6 +5,7 @@ import type { NextFunction, Request, Response } from "express";
 import { MODES } from "../../packages/trace/src/types.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
 import type { Config } from "./config.ts";
+import { listingIn } from "./content/load.ts";
 import type { CatalogEntry } from "./content/load.ts";
 import { DEMO_STEP, STEP_NAMES, demoStep } from "./content/parse.ts";
 import { VictimCommandError, parseVictimCommand } from "../../packages/trace/src/victim.ts";
@@ -21,6 +22,7 @@ import type { createKeysClient } from "./terminal.ts";
 import { traceIngest, traceStream } from "./trace/routes.ts";
 import type { TraceStore } from "./trace/store.ts";
 import { LABS } from "./catalog/labs.ts";
+import type { Lab } from "./catalog/labs.ts";
 import { aboutView } from "./views/about.ts";
 import { agendaView, lessonIndex } from "./views/agenda.ts";
 import { categoryView } from "./views/category.ts";
@@ -153,7 +155,7 @@ export function createPublicApp(deps: Deps): express.Express {
     const c = catalog.find((x) => x.id === req.params["category"]);
     const lab = c && LABS.find((l) => l.id === c.labId);
     if (!c || !lab) return page(res, 404, "Not found", notFoundView(), config.version);
-    page(res, 200, `${c.label} ${c.name}`, categoryView(c, lab), config.version);
+    page(res, 200, `${c.label} ${c.name}`, categoryView(c, lab, (id) => findVariant(catalog, id)?.category), config.version);
   });
 
   // The hidden lesson index the agenda bar reads on every lesson page: rendered once, as the Agenda page (F4).
@@ -192,7 +194,17 @@ export function createPublicApp(deps: Deps): express.Express {
         diffFiles = null;
       }
     }
-    page(res, 200, stepTitle(step, STEP_NAMES[step - 1]!, variant.meta.title), variantView({ config, category, variant, step, mode, running, attackerRunning, neededDown, diff, diffFiles, lessonIndex: index }), config.version);
+    // The other edition's listing of this lesson (the 2021 home's lessons are also in the 2025 lab), when it isn't the home.
+    let alsoIn: { entry: CatalogEntry; lab: Lab } | undefined;
+    for (const other of LABS) {
+      if (other.id === category.labId) continue;
+      const entry = listingIn(catalog, other.id, variant.meta.id);
+      if (entry && entry !== category) {
+        alsoIn = { entry, lab: other };
+        break;
+      }
+    }
+    page(res, 200, stepTitle(step, STEP_NAMES[step - 1]!, variant.meta.title), variantView({ config, category, variant, step, mode, running, attackerRunning, neededDown, diff, diffFiles, lessonIndex: index, alsoIn }), config.version);
   });
 
   // Rendered once: the catalog and the config don't change while the presenter runs (F4).

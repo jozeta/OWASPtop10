@@ -139,6 +139,38 @@ test("over the real content: the 2025 lab's section, its category pages, and a l
   }
 });
 
+test("over the real content: origin notes on cross-listed rows and the lesson's 2025 listing line", async () => {
+  const real = await loadCatalog(new URL("../../content", import.meta.url).pathname, VARS);
+  const app = await listen(createPublicApp({ ...deps, catalog: real }));
+  try {
+    const cat = await get(app.base, "/c/A01-2025");
+    const row = (id: string) => new RegExp(`<li class="variant-row">(?:(?!</li>)[\\s\\S])*?href="/v/${id}"[\\s\\S]*?</li>`).exec(cat.body)![0];
+    assert.match(row("ssrf-link-preview"), /<p class="variant-origin">From A10:2021 Server-Side Request Forgery<\/p>/);
+    assert.match(row("idor-invoice-id"), /<p class="variant-origin">From A01:2021 Broken Access Control<\/p>/);
+    const rows = cat.body.match(/<li class="variant-row">[\s\S]*?<\/li>/g)!;
+    assert.equal(rows.length, 21);
+    assert.equal(cat.body.match(/class="variant-origin"/g)?.length, 21, "every row of A01:2025 is cross-listed");
+    const own = await get(app.base, "/c/A01");
+    assert.doesNotMatch(own.body, /variant-origin/);
+
+    const lesson = await get(app.base, "/v/ssrf-link-preview");
+    assert.match(lesson.body, /<p class="lesson-also">In the 2025 edition: <a href="\/c\/A01-2025">A01:2025 Broken Access Control<\/a><\/p>/);
+    const title = /<div class="lesson-title" data-lesson-title>[\s\S]*?<\/div>\s*<\/div>/.exec(lesson.body)![0];
+    assert.doesNotMatch(title, /lesson-also/);
+    const ve = await get(app.base, "/v/verbose-errors");
+    assert.match(ve.body, /In the 2025 edition: <a href="\/c\/A10-2025">A10:2025 Mishandling of Exceptional Conditions<\/a>/);
+  } finally {
+    await app.close();
+  }
+});
+
+test("a fixture lab without the 2025 lab has no origin notes and no lesson-also line", async () => {
+  const cat = await get(srv.base, "/c/A03");
+  assert.doesNotMatch(cat.body, /variant-origin/);
+  const lesson = await get(srv.base, "/v/sqli-auth-bypass");
+  assert.doesNotMatch(lesson.body, /lesson-also/);
+});
+
 test("category page lists its variants; coming-soon categories still render", async () => {
   const a = await get(srv.base, "/c/A03");
   assert.equal(a.status, 200);

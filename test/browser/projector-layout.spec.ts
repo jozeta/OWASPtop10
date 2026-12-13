@@ -156,7 +156,7 @@ test("P toggles the bar layout live, and the header goes back into the page", as
   await expect(page.locator("html")).not.toHaveAttribute("data-lesson-bar");
   await expect(page.locator("main h1")).toHaveCount(1);
   // Back in the page: the header is above the steps again, as before.
-  expect(await page.evaluate(() => document.querySelector(".lesson-title")!.nextElementSibling?.matches(".steps-nav"))).toBe(true);
+  expect(await page.evaluate(() => document.querySelector(".steps-nav")!.previousElementSibling?.matches(".lesson-title, .lesson-also"))).toBe(true);
   // ...and the page scrolls as it always did.
   expect(await page.evaluate(() => document.scrollingElement!.scrollHeight > window.innerHeight)).toBe(true);
 });
@@ -327,3 +327,17 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
     expect(h).toBeGreaterThanOrEqual(44);
   });
 }
+
+test("projector mode: the lesson's 2025 listing line is hidden and the page still fits", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await projector(page, false);
+  await page.goto("/v/ssrf-link-preview?step=2");
+  await expect(page.locator("p.lesson-also")).toBeVisible();
+  await projector(page, true);
+  await page.goto("/v/ssrf-link-preview?step=2");
+  await expect(page.locator("html")).toHaveAttribute("data-lesson-bar", "split");
+  await expect(page.locator("p.lesson-also")).toBeHidden();
+  const g = await geometry(page);
+  expect(g.pageScroll, "the page doesn't scroll").toBeLessThanOrEqual(0);
+  expect(g.panelOverflow).toBeLessThanOrEqual(0);
+});

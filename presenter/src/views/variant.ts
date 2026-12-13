@@ -3,6 +3,7 @@ import type { SafeHtml } from "../html.ts";
 import { victimUrl } from "../../shared/urls.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
 import type { Config, OptionalService } from "../config.ts";
+import type { Lab } from "../catalog/labs.ts";
 import type { CatalogEntry } from "../content/load.ts";
 import { attackSteps, copyFigure, fixSlide } from "../content/guide.ts";
 import { renderMarkdown } from "../content/render.ts";
@@ -30,6 +31,8 @@ export interface VariantViewData {
   diffFiles?: DiffFiles | null;
   /** The hidden lesson index (views/agenda.ts's lessonIndex), rendered once at startup (F4); the agenda bar reads it. */
   lessonIndex?: SafeHtml;
+  /** The other edition's listing of this lesson, set only when it differs from the home entry (`category`). */
+  alsoIn?: { entry: CatalogEntry; lab: Lab };
 }
 
 /** The two files the diff compares: the variant's source folder (ending in "/") and each file's name. */
@@ -251,13 +254,14 @@ export function variantView(d: VariantViewData): SafeHtml {
   // bar it sits inside the site's banner.
   return html`<section class="page lesson" data-lesson="${meta.id}" data-step="${step}" data-mode="${mode}">
 <div class="lesson-title" data-lesson-title>
-<nav class="crumbs" aria-label="Breadcrumb"><a href="/c/${meta.category}">${d.category.id} ${d.category.name}</a><span class="crumb-here">${meta.vulnerability}</span></nav>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/c/${meta.category}">${d.category.label} ${d.category.name}</a><span class="crumb-here">${meta.vulnerability}</span></nav>
 <div class="lesson-head">
 <h1 title="${meta.title}">${meta.title}</h1>
 <p class="lesson-meta"><span class="lesson-vuln">${meta.vulnerability}</span>${cweLink(meta.cwe)}${/^https:\/\//.test(meta.cheatsheet) ? html`<a href="${meta.cheatsheet}" rel="noopener noreferrer">OWASP cheat sheet</a>` : ""}</p>
 <p class="lesson-severity">${severityStars(meta.severity, meta.severityReason, true)}<span class="severity-reason">${meta.severityReason}</span></p>
 </div>
 </div>
+${d.alsoIn ? html`<p class="lesson-also">In the ${d.alsoIn.lab.edition}: <a href="/c/${d.alsoIn.entry.id}">${d.alsoIn.entry.label} ${d.alsoIn.entry.name}</a></p>` : ""}
 <nav class="steps-nav" aria-label="Lesson steps"><ol class="steps">${stepLinks}</ol></nav>
 ${agendaBar()}
 <div class="lesson-body${showVictim ? " with-victim" : ""}">

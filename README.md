@@ -1462,7 +1462,7 @@ the lab no longer has keeps the rest and says which lesson it dropped. **Clear**
 
 **Start talk.** **Start talk** opens the first lesson's What step in its first planned mode and starts the talk clock.
 Each lesson of the talk then has a slim bar under its steps: "Lesson 3 of 8 · <talk name>", its planned modes, and
-**Previous lesson** and **Next lesson: <title>**.
+**Previous lesson** and **Next lesson** (the next title is its accessible description).
 
 - **`N`** opens the next lesson and **`Shift+N`** the previous one (single-key shortcuts; the buttons always work).
   From a lesson page the move lands on the next lesson's What step. From the guided stage it lands on the next

@@ -124,8 +124,13 @@ function render(): void {
   const p = parts;
   const now = Date.now();
   const live = connected(now);
-  p.connection.textContent = !live ? "Not connected" : latest?.visible === false ? "Connected: the lesson page is in the background" : "Connected to the lesson page";
-  p.connection.dataset["state"] = live ? "on" : "off";
+  // Until the first state has had STALE_MS to arrive the window is still connecting. The status text is written only
+  // when it changes, so the once-a-second tick doesn't replace the node a screen reader is watching.
+  const connecting = !live && latest === null && now - openedAt <= STALE_MS;
+  const connText = connecting ? "Connecting…" : !live ? "Not connected" : latest?.visible === false ? "Connected: the lesson page is in the background" : "Connected to the lesson page";
+  if (p.connection.textContent !== connText) p.connection.textContent = connText;
+  const connState = live ? "on" : "off";
+  if (p.connection.dataset["state"] !== connState) p.connection.dataset["state"] = connState;
   const stage = live ? (latest?.stage ?? null) : null;
   const off = !live || stage === null || stage.busy;
   // As the stage's own bar: Back and Reset and replay do nothing on its intro.

@@ -394,7 +394,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   and "Lessons" (a checkbox per lesson by category); Start talk (refused while storage forgets), End talk, Export,
   Import…, Clear (an alertdialog) and Presenter window. **The agenda bar** (`client/agenda-bar.ts`, `div[data-agenda-bar]`
   under the steps nav, shown only with an active agenda that holds the lesson): "Lesson n of N · <name>", "Modes: …",
-  Previous lesson (`Shift+N`) and "Next: <title>" (`N`), and `p[data-agenda-status]`; projector mode keeps it one line,
+  Previous lesson (`Shift+N`) and "Next lesson" (`N`; the next title is its hidden `aria-describedby` description, "Next: <title>"), and `p[data-agenda-status]`; projector mode keeps it one line,
   at 640 px and below the position stacks over two buttons; the switch marks unplanned modes `data-unplanned` (muted,
   usable). On the stage the page bar is hidden; the stage bar has `p.stage-agenda[data-stage-agenda]` ("Lesson n of N",
   hidden at 480 px and below unless a failure link is in it) and the recap layer `button[data-guide-next-lesson]`

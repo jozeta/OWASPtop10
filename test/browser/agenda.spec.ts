@@ -286,7 +286,8 @@ test("Start talk opens path-traversal's What with Lesson 1 of 3; N opens lesson 
   await expect(bar(page)).toBeVisible();
   await expect(page.locator("[data-agenda-position]")).toHaveText(`Lesson 1 of 3 · ${NAME}`);
   await expect(page.locator("[data-agenda-modes]")).toHaveText("Modes: Vulnerable · Naive fix · Fixed");
-  await expect(barNext(page)).toHaveText(`Next: ${LESSONS["sqli-auth-bypass"]}`);
+  await expect(barNext(page)).toHaveText("Next lesson");
+  await expect(barNext(page)).toHaveAccessibleDescription(`Next: ${LESSONS["sqli-auth-bypass"]}`);
   await expect(barNext(page)).toHaveAttribute("aria-keyshortcuts", "N");
   await expect(barPrev(page)).toHaveAttribute("aria-disabled", "true");
   await expect(barPrev(page)).toHaveAttribute("aria-keyshortcuts", "Shift+N");
@@ -501,7 +502,8 @@ async function holdReset(page: Page): Promise<{ bodies: unknown[]; answer: (stat
 test("N to a reset-before lesson resets its system first: the variant scope, the running text, and the lesson opens only after the reset", async ({ page }) => {
   await storeTalk(page, RESET_TALK);
   await page.goto("/v/path-traversal?step=1&mode=vulnerable");
-  await expect(barNext(page)).toHaveText(`Next: ${LOG_INJECTION}`);
+  await expect(barNext(page)).toHaveText("Next lesson");
+  await expect(barNext(page)).toHaveAccessibleDescription(`Next: ${LOG_INJECTION}`);
   const reset = await holdReset(page);
   await page.locator("main").focus();
   await page.keyboard.press("n");

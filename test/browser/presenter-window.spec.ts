@@ -459,3 +459,26 @@ test("after its reload onto a lesson the window keeps to the page it followed, t
   await w.waitForTimeout(7000);
   expect(new URL(w.url()).search).toBe("?lesson=path-traversal");
 });
+
+test("the window says Connecting… until STALE_MS, and the status node is not rewritten on an unchanged tick", async ({ context }) => {
+  const w = await context.newPage();
+  await w.goto("/presenter-window?lesson=path-traversal");
+  await expect(connection(w)).toHaveText("Connecting…");
+  // The clock ticks every second; two ticks later it still says so ("Not connected" only after STALE_MS, 6 s).
+  await w.waitForTimeout(2000);
+  await expect(connection(w)).toHaveText("Connecting…");
+  const rewrites = await w.evaluate(async () => {
+    const el = document.querySelector("[data-pw-connection]");
+    if (!el) return -1;
+    let n = 0;
+    const mo = new MutationObserver((list) => {
+      n += list.length;
+    });
+    mo.observe(el, { childList: true, characterData: true, subtree: true, attributes: true });
+    await new Promise((r) => setTimeout(r, 2000));
+    mo.disconnect();
+    return n;
+  });
+  expect(rewrites).toBe(0);
+  await expect(connection(w)).toHaveText("Not connected", { timeout: 8000 });
+});

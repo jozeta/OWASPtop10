@@ -644,3 +644,7 @@ Nothing built depends on these, and nothing in A05 widens containment.
   a fixed far distance before a button rather than the real one; a field could look focused while typed into
   (`frame.js` marking it) for realism; a client `stop` that arrives late could in theory hit the next run (the
   15 s deadline is under the 20 s timeout); the hidden-tab terminal test was written after its fix, not red first.
+- **A02 `ecb-prefs-cookie` misreads a cookie that starts with "-" as an option.** The stack test and the lesson's own
+  fence (`content/A02/encryption-mode/ecb-cookie.md:85`, `ecb-blocks.py join $C1:0-2 …`) pass the cookie as a bare
+  argument, so about 1 portal start in 64 (the cookie is fixed per start) fails every run until a Reset. The fix is to
+  pass it after `--` in the test and in `ecb-blocks.py`'s calls. Found in the agenda branch's final review; not fixed there.

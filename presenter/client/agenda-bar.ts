@@ -186,7 +186,18 @@ export function initAgendaBar(): void {
   const next = bar.querySelector<HTMLButtonElement>("button[data-agenda-next]");
   const ahead = agendaMove(agenda, index, id, 1, false);
   if (next) {
-    next.textContent = ahead?.kind === "open" ? `Next: ${ahead.title}` : "End of the talk";
+    next.textContent = ahead?.kind === "open" ? "Next lesson" : "End of the talk";
+    // The title is the button's description, not its label: the narrow column keeps "Next lesson" whole.
+    next.removeAttribute("aria-describedby");
+    document.getElementById("agenda-next-title")?.remove();
+    if (ahead?.kind === "open") {
+      const title = document.createElement("span");
+      title.id = "agenda-next-title";
+      title.hidden = true;
+      title.textContent = `Next: ${ahead.title}`;
+      next.after(title);
+      next.setAttribute("aria-describedby", title.id);
+    }
     next.addEventListener("click", () => moveLesson(1, false));
   }
   if (prev) {

@@ -52,7 +52,7 @@ guide-16-why: The write in capitals: "Webhooks can only go to a registered integ
 guide-17-why: This mode's sign-in page has no service notice.
 notes-what: Ask who knew a webhook test could speak anything but HTTP. Say that the page shows the answer, and that is what makes it a window into Redis.
 notes-1: Anna is an ordinary customer. Say that out loud before you sign her in.
-notes-4: Point at the deploy token in the answer. If the box shows nothing, rebuild the URL with `gopher-url.py` and send it again.
+notes-4: Point at the deploy token in the answer. If the box shows nothing, use Reset and replay to here: the stage rebuilds the URL with `gopher-url.py` and sends it again.
 notes-fix: Say the one idea: name the single endpoint you allow, instead of listing the schemes you refuse.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-gopher-redis

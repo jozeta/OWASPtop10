@@ -244,7 +244,9 @@ reverse shell (`cmdi-reverse-shell`): A03 has four lessons paused for the owner 
 The demo-polish pass (docs/superpowers/plans/2026-11-29-demo-polish.md) rewrote the A01, A03, A07 and A10 Demos to
 land in the Victim pane (Fjordpost Mail, the Callbacks page, use-cookie pages), with a `guide-<n>-why` for every step
 and every lesson within R1's budget (below); the guided stage (docs/superpowers/specs/2026-11-29-guided-stage-design.md)
-plays the attack, then the fix. Next: the owner's decisions in docs/backlog.md (the four paused A03 lessons and A06's
+plays the attack, then the fix. The talk agenda and the presenter window (an Agenda page, `N` / `Shift+N`, automatic
+resets before `reset-before` lessons, speaker notes and a second window that drives the stage) are built, under
+"Unreleased"; see Layout → presenter. Next: the owner's decisions in docs/backlog.md (the four paused A03 lessons and A06's
 `log4shell` first, then the open owner decisions of A02, A04, A05, A08 and A09).
 
 ## Commands
@@ -373,6 +375,69 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   pane; a 409 busy is retried (`CLEAR_BACKOFF_MS`, about 3 s) and never stopped (it may be another tab's live run), a
   409 "still running" leaves the terminal as it is, and the clear is aborted with its session (`clearAbort`). A Reset
   under a running step marks nothing. Stops are `keepalive`, so a closing page's own run ends with it. `test/browser/guided.spec.ts`.
+  **The talk agenda** (plan docs/superpowers/plans/2026-12-08-agenda-presenter-window.md, design
+  docs/superpowers/specs/2026-12-08-agenda-presenter-window-design.md): no server API (R4). The server renders a hidden
+  **lesson index** once at start (`lessonIndex` in `views/agenda.ts`: `<ol hidden data-lesson-index>`, one `li` per lesson
+  with `data-id`, `data-title`, `data-category`, `data-category-name`, `data-target`, `data-target-label`, `data-modes`,
+  `data-stage` and `data-reset-before="true"` only when set, a missing one is false) on `/agenda`, every lesson page and
+  `/presenter-window`; `client/lesson-index.ts` reads it. `client/agenda-model.ts` (pure): the agenda in
+  `localStorage["owasptop10.agenda"]` = `{"v":1,"name","items":[{"id","modes"}],"active"}` (one per browser; `active` set
+  by Start talk, cleared by End talk), `readAgenda` (an unknown id is dropped and named, anything else invalid reads as
+  empty; every storage access in a `try`, `remembered: false` when storage forgets), `parseAgendaFile` / `agendaFile` /
+  `agendaFileName` (the file `{"format":"the-broken-lab/agenda","version":1,"name","lessons":[{"id","modes"}]}`,
+  `agenda-<slug>.json`; import refuses the whole file on any error: `AGENDA_FILE_MAX` 16 384 bytes, `AGENDA_NAME_MAX`
+  80, `AGENDA_MAX_ITEMS` 40, unknown keys, ids, modes or duplicates). `client/agenda-nav.ts` (pure): `agendaMove` (R6:
+  from a page to the next lesson's What in its first planned mode; from the stage to its Demo, `step=2`, with the stage
+  through the G handoff; past the last `/agenda`, "End of the talk"; Shift+N on the first nothing). The **Agenda page**
+  (`/agenda`, `views/agenda.ts` + `client/agenda-page.ts`, "Agenda" in the nav between Labs and About): "Your talk"
+  (the name, the rows with mode toggles, Up / Down / Remove, a "Resets first" badge described by `#agenda-resets-desc`)
+  and "Lessons" (a checkbox per lesson by category); Start talk (refused while storage forgets), End talk, Export,
+  Import…, Clear (an alertdialog) and Presenter window. **The agenda bar** (`client/agenda-bar.ts`, `div[data-agenda-bar]`
+  under the steps nav, shown only with an active agenda that holds the lesson): "Lesson n of N · <name>", "Modes: …",
+  Previous lesson (`Shift+N`) and "Next: <title>" (`N`), and `p[data-agenda-status]`; projector mode keeps it one line,
+  at 640 px and below the position stacks over two buttons; the switch marks unplanned modes `data-unplanned` (muted,
+  usable). On the stage the page bar is hidden; the stage bar has `p.stage-agenda[data-stage-agenda]` ("Lesson n of N",
+  hidden at 480 px and below unless a failure link is in it) and the recap layer `button[data-guide-next-lesson]`
+  ("Next lesson: <title>" or "End of the talk"); → and Space on the recap still do nothing. `section.lesson` carries
+  `data-lesson`, `data-step` and `data-mode` (Ruling F1: lesson hooks select `section.lesson[data-lesson]`). The G
+  handoff key lives in `client/guide-handoff.ts` (`GUIDE_HANDOFF`, `handOffStage`, `takeHandOff`). **`resetVariant(id)`**
+  (`client/reset.ts`) is Reset's POST split out (the same body, `Origin` and texts, no status, event or reload); a move
+  to a `reset-before` lesson awaits it with "Resetting the <target label> before “<title>”… the containers are
+  restarting." in every `[data-agenda-status]` and `[data-stage-agenda]` plus `announce()`; done → navigate; a failure
+  stays with Reset's text, " The lesson didn't open." and a link "Open it without a reset"; a second move meanwhile only
+  says "Already resetting. It finishes in a moment." (R8, owner decision O1: it asks nothing).
+  **The presenter window** (`/presenter-window?lesson=<id>`, `views/presenter-window.ts` + `client/presenter-window.ts`):
+  `layout(…, { bare: true })` (R17: no nav, no footer; the brand, skip link, `main`, the announce region and the module
+  stay; `body.lg-bare`); every text is server-rendered from the lesson (one `article[data-pw-panel]` per state:
+  `page-1..5`, `intro`, `attack-<i>`, `fix`, `summary`, each with kicker, caption, why, notes and a `p.pw-next-line`),
+  and the client only unhides one panel and fills the counts, the position, the clock and the next lesson's title with
+  `textContent`. Without `lesson` it waits ("Waiting for a lesson page…"); an unknown or malformed `lesson` is the plain
+  404. Opened by `W` (any lesson page), the stage's More → Presenter window and the Agenda page's link, always
+  `window.open(url, "owasptop10-presenter", "popup,width=960,height=720")` (`openPresenterWindow`), then
+  `w.opener = null` and the window's own `window.opener = null` (not `noopener`: it puts the popup in its own browsing
+  context group, where the name is never found again, so each `W` opened another window). **The
+  channel** (`client/presenter-channel.ts`, pure; `client/presenter-sync.ts` on the lesson page):
+  `BroadcastChannel("owasptop10.presenter")`, `v: 1`, three messages: `hello` (window → pages), `state` (page → windows:
+  `page` (`PAGE_ID`, `PAGE_FORM` in `presenter/shared/page-id.ts`), `visible`, `lesson`, `step`, `mode`, `stage` null or
+  `{index, total (3 to 64), part, status, busy}`, `at`; posted on load, on `presenter:stage-changed`, on
+  `visibilitychange`, on a mode change, every 2 s while visible (`STATE_EVERY_MS`), and a last `visible: false` on
+  `pagehide`; never lesson text) and `command` (window → one page: `to`, `command` `next` | `back` | `replay`).
+  `parseChannelMessage` refuses anything but a plain object with exactly the type's keys and bounded values. A page
+  acts only on a command `to` its own id with its stage open, through `guideCommand` (the Next and Back buttons' own
+  handlers and Shift+R's, so a running step ignores it and replay opens Reset's confirmation on the lesson page, owner
+  decision O2). The window follows the newest visible page (then that page's states), says "Not connected" after
+  `STALE_MS` (6 s) with its controls `aria-disabled`, and on a state for another lesson in its index reloads itself
+  (`location.replace`, the followed page id kept in `sessionStorage["owasptop10.pw-follow"]`). Its keys: ← → always,
+  Space and Shift+R behind the single-key switch (`data-keyshortcuts` on Next and Reset and replay). Back and Reset and
+  replay are off on the stage's intro, as on the stage; a sent replay announces "Confirm the reset on the lesson
+  page."; projector mode never applies to the window (`initProjector` and P skip it). After a reload with a followed
+  page id the window takes no other page for `STALE_MS`, so two visible lesson pages can't swap it back and forth.
+  **The clock** (`client/talk-clock.ts`):
+  `localStorage["owasptop10.talk-clock"]` = `{talk, lesson, lessonId}`; Start talk sets both, a lesson page with another
+  id restarts `lesson` (agenda or not), the window shows "Talk" ("—" before a Start talk) and "This lesson" as `m:ss` /
+  `h:mm:ss` (`role="timer"`), "Restart the clock" sets both; when storage forgets, the window's clock runs from its
+  opening. Tests: `test/unit/{agenda-model,agenda-nav,agenda-content,presenter-channel,talk-clock}.test.ts`,
+  `test/browser/agenda.spec.ts`, `test/browser/presenter-window.spec.ts` (Chromium and Firefox).
   `nordvik:fill` and `nordvik:highlight` are the messages that change a target page: `frame.js` (byte-identical in
   `targets/shop/src/public/`, `targets/portal/src/public/`, `targets/intranet/www/static/`,
   `mail/src/public/` and `attacker/pages/`; `test/unit/attacker-pages.test.ts` checks the five copies) accepts it only from the
@@ -466,7 +531,15 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   **required** keys `summary-vulnerability`, `summary-exploit` and `summary-fix` (the recap slide: the flaw in the
   code, what the Vulnerable demo did and got, what Fixed does; each at most 200 characters (`SUMMARY_MAX`), one or two
   sentences, `backticks` as `<code>`, and short enough that the recap fits at 1024×768); and `copy: <n>` (optional:
-  the Demo's payload fence, a `victim` one, that C copies; default the first `victim` fence). A `field` or `submit` key on a step that isn't `victim`, a `why` over 300 characters, an *n* past the Demo, `guide-0`,
+  the Demo's payload fence, a `victim` one, that C copies; default the first `victim` fence); `reset-before: true`
+  (optional: a talk resets the lesson's target before it opens it, for a lesson whose state stays between runs; `true`
+  is the only value, anything else is the ContentError `reset-before must be "true" (leave it out otherwise)`; on twelve
+  lessons, `test/unit/agenda-content.test.ts`); the speaker's notes, shown only in the presenter window, never on a
+  lesson page or the channel (R11): `notes-<n>` (step *n* of the stage's attack, numbered as `guide-<n>`, at most 300
+  characters, `WHY_MAX`) and `notes-what`, `notes-why`, `notes-fix`, `notes-recap` (at most 600, `NOTES_PAGE_MAX`),
+  plain text with `backticks` as code, in the speaker's own words; an empty or too long note, a control character,
+  `notes-0`, `notes-01`, *n* past the Demo or outside the attack (`checkNotes` in `content/guide.ts`), or any other
+  `notes…` key (`notes`, `notes-demo`) is a ContentError. A `field` or `submit` key on a step that isn't `victim`, a `why` over 300 characters, an *n* past the Demo, `guide-0`,
   an empty value or a malformed `guide…` key is a ContentError; so is a highlight over 120 characters, with a control
   character, on a step past the stage's attack (`attackSteps`: "step <n> is not part of the stage's attack"), on a
   `victim-bot` step, or over 60 characters on a terminal step; a missing, empty, over-200-character or unknown
@@ -964,7 +1037,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   gopher lesson's impact is arbitrary Redis commands (read `ops:deploy-token`, write the portal's service
   notice). The web shell, cron and module routes are not built and not fenced: the lesson names them in
   prose, and a stack test proves `CONFIG SET` answers `-NOPERM`. Vulnerable and Naive can still `SET` any
-  key, so reset before presenting another A10 lesson after the gopher one.
+  key, so reset before presenting another A10 lesson after the gopher one. In a talk "reset before presenting again"
+  is now `reset-before: true` on `ssrf-gopher-redis` (the agenda resets the portal first); another A10 lesson after it
+  still needs the presenter's `R` (README, Planning a talk).
 - The internal networks have `com.docker.network.bridge.inhibit_ipv4: "true"`: no host address on
   their bridges, so no container can connect to the host. Keep it (containment test checks it).
 - Every gateway port requires `Host: 127.0.0.1:<port>` and refuses `Sec-Fetch-Site: cross-site`;
@@ -1044,7 +1119,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   any focus it grabs by itself (terminal-frame.ts), back to the element that had it (else `main`); "Go to the terminal" reconnects the frame,
   because `iframe.focus()` from the page only reaches the frame's `<body>`. Single-key shortcuts
   respect the viewer's switch (`owasptop10.shortcuts` in localStorage); keep new single-key
-  shortcuts behind it and add `data-keyshortcuts`.
+  shortcuts behind it and add `data-keyshortcuts`. The talk's keys: `N` next lesson, `Shift+N` previous
+  (`actionFor(key, shiftKey)`: only `n` reads Shift), `W` the presenter window; `run()` handles them only on a lesson
+  page (F2), and the presenter window takes its own ← → Space Shift+R with `preventDefault` so main.ts's keys skip them.
 - **Containment is a hard invariant. Never weaken it without asking.** `test/containment` and
   `test/stack/containment-runtime.test.ts` enforce it.
   - Only `gateway` publishes ports, and only on `127.0.0.1`.
@@ -1098,7 +1175,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   lesson runs on a vulnerable shell. **lodash runs one child process per mode (R9)** under Node's permission model with
   a narrowed environment, so a polluted `Object.prototype` never reaches the portal, another mode or another lesson; a
   polluted child stays polluted until Reset (it restarts the portal and every child) or the respawn hook, so Reset
-  before presenting the lesson again (R10). **The converter (R12)** is the a06-profiled service above; a lesson that
+  before presenting the lesson again (R10; in a talk `lodash-pollution`'s `reset-before: true` does it). **The converter (R12)** is the a06-profiled service above; a lesson that
   needs a profiled service says `needs:`, and no optional service is ever in a `resetWith` or `resetAllAlso` (a unit
   test). **Every old artefact is pinned (R3)**: fetched with `curl` in a discarded build stage and checked by
   `sha256sum -c --strict` against a `SHA256SUMS` next to the Dockerfile (each with a `# url:` and a `# mirror:` serving
@@ -1124,7 +1201,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   a link (R12)**, and only the victim bot follows a poisoned one, under its URL rule (above, SECURITY.md). Per-mode
   state: rows by `scope`, Club grants by `points-after-refund/<mode>`, cookies on the mode's path, jars `~/<mode>.jar`
   (`~/<mode>-2.jar` for the second session), Naive's lock in the shop's memory per session; reset links per mode.
-  Reset before presenting a lesson again where state stays (coupons, points, the gift card, Erik's password). A lesson
+  Reset before presenting a lesson again where state stays (coupons, points, the gift card, Erik's password); in a talk
+  that is `reset-before: true` on `points-after-refund`, `gift-card-race`, `coupon-stacking` and
+  `reset-host-poisoning`. A lesson
   a safety check refuses pauses (R17), never reworded. No version bump for A04 (the owner numbers releases).
 - **A08 rules.** **The code-running lessons run a fixed command set (R9)**: deserialization `id` or `hostname` and one
   `http.get` to `10.68.0.20:8000/oob/<mode>/`; dependency confusion `report.js` (`id`, `os.hostname()`,
@@ -1140,7 +1219,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   **Per-mode state (R15)**: the CDN paths, `a08_orders`/`a08_events` and `a08_devices` (`scope`), build logs, agent
   folders and cookies on the mode's path; **one exception**: the public npm stand-in is shared by the three modes (one
   public registry; Naive pins the direct name and Fixed is scoped and locked, so it cannot change an outcome), so a
-  version published in Vulnerable is what Naive's first `curl` finds, and a second publish of a version fails until the
+  version published in Vulnerable is what Naive's first `curl` finds (in a talk `dependency-confusion` carries
+  `reset-before: true`, owner decision O3), and a second publish of a version fails until the
   intranet's Reset restarts `vendors` (`.claude-standards`). **Old packages (R13)**: node-serialize 0.0.4 from
   `targets/prefs/vendor/` (lockfile integrity; not a Dependabot npm directory) and nothing old in the root lockfile
   (`a08-pins.test.ts`); audit waivers in `.claude-standards`. **Trust anchors**: the agent pins the lab CA and the
@@ -1174,7 +1254,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   intranet lesson can append to `logs-deleted-after-rce`'s Fixed scope (or raise a false "lost lines" alert) until the
   intranet's Reset restarts the store (`.claude-standards`); it never deletes or overwrites a line. Per-mode state:
   ops scopes and files carry the mode, counters `brute-force-no-alert-<mode>-<rule>`, reset links per mode. Reset before
-  presenting a lesson again (the logs, the counters, the store). A lesson a safety check refuses pauses (R15), never
+  presenting a lesson again (the logs, the counters, the store); in a talk that is `reset-before: true`, on all five A09
+  lessons. A lesson a safety check refuses pauses (R15), never
   reworded. No version bump for A09 (the owner numbers releases).
 - **A05 rules.** Per-mode state (R15): `a05_share_requests` and `a05_delegates` carry `scope = 'clickjacking/<mode>'`,
   bucket names end in the mode, Fjordprint and handbook sessions sit on the mode's path, and storage holds no state.

@@ -198,6 +198,11 @@ categories are released one minor version each, as the owner numbers them; 1.0 i
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/guided-highlight.png" alt="The UNION lesson on the stage, step 6 of 8: the shop's search results in the Victim pane list every username with its password hash, and the admin's hash fa19d0b2cf866d5eb316667e61745a6e is marked in yellow; the narration on the left shows the payload and Done"><br>A highlighted result: when the step is done, the stage marks the text the room should notice in the Victim pane.</td>
+    <td width="50%"><img src="docs/screenshots/agenda.png" alt="The Agenda page: on the left Your talk, named Secure coding 101, with its first lesson, A policy viewer that opens any file on the server, its Vulnerable, Naive fix and Fixed toggles and Up, Down and Remove buttons; on the right Lessons, the A01 Broken Access Control lessons with a checkbox each"><br>The Agenda page: tick lessons under Lessons, order them under Your talk and choose each lesson's modes; Start talk opens the first.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/agenda-stage.png" alt="The guided stage on the SQL injection login lesson during a talk, step 2 of 6: the back office's Welcome back, admin marked in yellow in the Victim pane, and in the bottom bar Step 2 / 6 followed by Lesson 2 of 3"><br>Lesson n of N on the stage: during a talk the stage's bar shows where the talk is, and <code>N</code> moves on to the next lesson's Demo with the stage open.</td>
+    <td width="50%"><img src="docs/screenshots/presenter-window.png" alt="The presenter window for Logging in without a password, Lesson 2 of 3 of Secure coding 101, connected to the lesson page: the kicker Attack, step 2 of 4, the step's caption and why, a Notes block asking to pause on Welcome back, admin, the next step; on the right the Talk and This lesson clocks, Restart the clock, Step 2 / 6, and the Next, Back and Reset and replay to here buttons"><br>The presenter window on the laptop screen: the shown step, its why, the speaker's notes and the next step, the talk's clock, and buttons that drive the stage.</td>
   </tr>
 </table>
 
@@ -563,10 +568,20 @@ finds `10.69.0.10:4000`, `10.69.0.20:80` and `10.69.0.21:6379`, not the portal.
 
 ## What's new
 
-### Unreleased (A09 security logging and monitoring failures, A04 insecure design, A08 software and data integrity failures, A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
+### Unreleased (the talk agenda and presenter window, A09 security logging and monitoring failures, A04 insecure design, A08 software and data integrity failures, A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
 
-**A09 Security Logging and Monitoring Failures: 5 lessons** (the newest changes; with them all ten categories are
-live):
+**Talk agenda and presenter window** (the newest changes; see [Planning a talk](#planning-a-talk)):
+
+- **The Agenda page** (`/agenda`) plans a talk: pick lessons by category, order them, name the talk and choose each
+  lesson's modes. Export and Import save it as a JSON file; Import is strict and refuses a file with any error.
+- **Start talk**, then `N` / `Shift+N` (or the lesson's Previous and Next lesson buttons) move through it: "Lesson n
+  of N" on the lesson and on the stage, Demo to Demo with the stage open, and a **Next lesson** button on the recap.
+- **Automatic resets**: twelve lessons that keep state between runs say `reset-before: true`, and a move to one resets
+  its system first (with a way to open it anyway if the reset fails).
+- **The presenter window** (`W`) for the laptop screen: the shown step, its why, the speaker's notes (new `notes-*`
+  lesson keys), what comes next, the talk's clock, and Next, Back and Reset and replay buttons that drive the stage.
+
+**A09 Security Logging and Monitoring Failures: 5 lessons** (with them all ten categories are live):
 
 - **Five attacks the room has seen, and Nordvik's own log**, listed under
   [The lessons](#a09-security-logging-and-monitoring-failures): a UNION search nobody logged, a request log that keeps
@@ -1421,6 +1436,91 @@ operating system's setting) the pointer jumps instead of travelling, text appear
 an instant swap and the pauses are shorter; every action still happens. The pace (travel time, typing
 speed, pauses) is one table in `presenter/client/guide-pace.ts`, for developers.
 
+### Planning a talk
+
+A talk is a planned run of lessons. Plan it once on the **Agenda** page, then move through it with one key.
+
+**Build an agenda.** Click **Agenda** in the header (`/agenda`).
+
+1. Under **Lessons** (by category), tick the lessons to show. Each ticked lesson joins **Your talk** at the end;
+   unticking removes it. A talk holds up to 40 lessons, each once.
+2. In **Your talk**, give it a name (**Talk name**, up to 80 characters), and put the lessons in order with **Up** and
+   **Down** (**Remove** takes one out).
+3. Each row has its modes, **Vulnerable**, **Naive fix** and **Fixed**: turn off the ones you won't show (at least one
+   stays on). The modes are a plan, not a lock: the lesson opens in its first planned mode, the mode switch above the
+   Victim pane mutes the others but keeps them usable, and the guided stage still runs Vulnerable only.
+4. A lesson marked **Resets first** (in the picker and in your talk) keeps state between runs, so the talk resets its
+   system before it opens (below).
+
+The agenda is saved in this browser as you edit it. One browser holds one agenda; a second talk is a second file.
+
+**Export and import.** **Export** downloads the talk as `agenda-<talk name>.json` (the name lower-cased, other
+characters as `-`; `agenda-talk.json` without a name). **Import…** reads such a file and replaces the agenda. Import
+is strict: a file over 16 KB, any field it doesn't know, a lesson this lab doesn't have, a lesson twice or a mode the
+lesson lacks refuses the whole file ("Not imported: … The agenda is unchanged."). A saved agenda that names a lesson
+the lab no longer has keeps the rest and says which lesson it dropped. **Clear** asks first, then empties the agenda.
+
+**Start talk.** **Start talk** opens the first lesson's What step in its first planned mode and starts the talk clock.
+Each lesson of the talk then has a slim bar under its steps: "Lesson 3 of 8 · <talk name>", its planned modes, and
+**Previous lesson** and **Next lesson: <title>**.
+
+- **`N`** opens the next lesson and **`Shift+N`** the previous one (single-key shortcuts; the buttons always work).
+  From a lesson page the move lands on the next lesson's What step. From the guided stage it lands on the next
+  lesson's Demo with the stage open, so a stage talk moves Demo to Demo; a lesson without a stage opens at What.
+- The stage's bar shows "Lesson n of N", and its recap slide has a **Next lesson: <title>** button (`→` and `Space`
+  on the recap still do nothing, so no stray key leaves the lesson).
+- `Shift+N` on the first lesson does nothing. `N` on the last ("End of the talk") opens the Agenda page; **End talk**
+  there ends the talk. A lesson outside the agenda shows no bar, and `N` there does nothing.
+
+**Automatic resets.** A move to a lesson marked **Resets first** (its lesson file says `reset-before: true`) runs the
+lab's own Reset for that lesson's system first, without asking: the bar says "Resetting the <system> before
+“<title>”… the containers are restarting.", and the lesson opens when the reset is done. If the reset fails, the
+lesson stays closed, the bar says why ("… The lesson didn't open.") and **Open it without a reset** opens it anyway.
+`N` pressed again while it resets only says "Already resetting. It finishes in a moment."
+
+**The presenter window.** Press **`W`** on a lesson, pick **More → Presenter window** on the stage, or click
+**Presenter window** on the Agenda page. A separate window opens (960×720) for the laptop screen, while the
+projector shows the lesson:
+
+- **Now**: which part of the lesson is shown (a lesson page's step, or the stage's intro, attack step, fix or recap),
+  its caption, its why, and **Notes**, the speaker's own notes for that step ("No notes for this step." without).
+- **Next**: the next step's caption, and on the last one the next lesson of the talk.
+- **The clock**: **Talk** (since Start talk; "—" before one) and **This lesson** (since the lesson's page first
+  opened), ticking each second; **Restart the clock** sets both to zero.
+- **Next**, **Back** and **Reset and replay to here** drive the stage exactly as its own buttons and keys do (`←`, `→`,
+  `Space` and `Shift+R` work in the window too). They are disabled while the stage is closed or a step runs, and Back
+  and Reset and replay also on the stage's intro, as on the stage. Reset and replay opens the usual Reset confirmation
+  on the projector's window, to be confirmed there; the window says so ("Confirm the reset on the lesson page.").
+- The window keeps its normal type size: projector mode (`P`) never applies to it.
+- The window follows the lesson page you are looking at; when you move to another lesson it reloads itself onto that
+  lesson. If the lesson page closes or reloads, it says **Not connected** after about 6 seconds and reconnects to
+  the next one by itself.
+
+The window and the lesson talk only through the browser (a same-origin `BroadcastChannel`), never through the server
+or the network, and nothing but positions and the three commands crosses it.
+
+**Speaker notes** are lesson keys, shown only in the presenter window, never on the projector:
+`notes-<n>` for step *n* of the stage's attack (at most 300 characters) and `notes-what`, `notes-why`, `notes-fix`,
+`notes-recap` for the lesson's steps (at most 600). Plain text, with `backticks` as code. `path-traversal`,
+`sqli-auth-bypass` and `ssrf-gopher-redis` have them so far.
+
+**Settings.** Nothing to configure on the server. The browser keeps:
+
+| Key | Where | Default | What it holds |
+| --- | --- | --- | --- |
+| `owasptop10.agenda` | `localStorage` | none (an empty agenda) | The agenda: its name, its lessons and their modes, and whether a talk is running (Start talk / End talk). |
+| `owasptop10.talk-clock` | `localStorage` | none (the window shows "—" for the talk) | The talk's and the current lesson's start times. |
+| `owasptop10.guide-open` | `sessionStorage` | none | Set for a moment by a move from the stage, so the next lesson opens its stage (read once, honoured for 10 s). |
+| `owasptop10.pw-follow` | `sessionStorage` (the window's) | none | Which lesson page the window follows across its reload onto the next lesson. |
+
+Where the browser won't keep data (a private window, blocked site data), the Agenda page still edits the agenda in
+memory and says "This browser won't remember the agenda. Export it to keep it."; **Start talk** then refuses (each
+lesson page reads the agenda from storage), lesson pages show no bar, and the window's clock starts when it opens.
+
+A note on the gopher lesson: `ssrf-gopher-redis` resets first in a talk, but the service notice its Redis commands
+write stays in the cache until the next Reset, so another A10 lesson after it still shows it. Put the gopher lesson
+last among the A10 lessons of a talk, or press `R` before the next one.
+
 ## Keyboard shortcuts
 
 Shortcuts work anywhere on the presenter page except inside a text field. Keys typed into the
@@ -1428,7 +1528,7 @@ Victim or Attacker pane stay there: click the lesson text first to use the short
 terminal never takes the keys by itself, see
 [Run a command in the attacker terminal](#run-a-command-in-the-attacker-terminal)).
 
-The single-key shortcuts (`R`, `P`, `H`, `C`, `G`, `1`, `2`, `3`) can be turned off, for example for
+The single-key shortcuts (`R`, `P`, `H`, `C`, `G`, `N`, `W`, `1`, `2`, `3`) can be turned off, for example for
 speech input or to avoid stray key presses: click **Single-key shortcuts** next to the shortcut
 legend under a lesson, or on the About page. It is on by default and remembered per browser
 (`localStorage`); the arrow keys always work. Reset, Projector and the mode switch announce their
@@ -1443,10 +1543,14 @@ keys to screen readers (`aria-keyshortcuts`) while the shortcuts are on.
 | `H` | Highlight the payload hint for this step |
 | `C` | Copy the current command |
 | `G` | Open the guided presentation (from another step: the Demo first; projector mode for the stage only); nothing while it is open |
+| `N` | Next lesson of the talk (with a talk started on the Agenda page; from the stage, the next lesson's Demo with the stage open) |
+| `Shift` `N` | Previous lesson of the talk |
+| `W` | Open the presenter window (notes, the next step and the clock, for a second screen) |
 | `←` `→` (stage open) | Previous or next step of the guided presentation |
 | `Space` (stage open, single-key shortcuts on) | Next step |
 | `Shift` `R` (stage open, single-key shortcuts on) | Reset and replay to here (asks first) |
 | `Esc` (stage open) | Close the menu or the Reset confirmation, else close the stage |
+| `←` `→` `Space` `Shift` `R` (presenter window) | Back, Next and Reset and replay on the stage the window follows (`Space` and `Shift+R` with single-key shortcuts on) |
 
 ## Architecture and containment
 

@@ -147,6 +147,38 @@ Only the latest version on the `main` branch receives security fixes.
   picture, up to 512 KiB of inert markup in a script-less, opaque-origin frame. A still is the room's own
   demo; it carries nothing the live pane didn't show, and a typed text field's value now reaches the
   presenter's memory (never a masked field's).
+- **The presenter window's channel** (`BroadcastChannel("owasptop10.presenter")`, `client/presenter-channel.ts`) links
+  a lesson page and the presenter window (`/presenter-window`). A `BroadcastChannel` reaches only same-origin
+  documents in the same browser, so only the presenter's own pages (`http://127.0.0.1:<PRESENTER_PORT>`) can join it:
+  the targets, the attacker's pages and Fjordpost Mail are other origins, and the stage's stills are served into
+  `<iframe sandbox="">` with a `sandbox` CSP, so they are opaque origins and can't join it either. There is no
+  network, server state or API behind it, and neither side keeps a reference to the other: the opener sets the new
+  window's `opener` to null at once, and the window sets its own to null as it starts (not the `noopener` feature,
+  which would make every `W` open another window). Three message types, each validated by `parseChannelMessage` before anything reads it: a
+  plain object with exactly the type's own keys (an own `__proto__` key or any extra key refuses it), `v: 1`, page
+  ids in `PAGE_FORM`, a lesson id `^[a-z0-9-]{1,64}$`, bounded integers and known names. `hello` (the window asks
+  pages for their state), `state` (a page's position: its page id, lesson id, step, mode, the stage's index, part,
+  status and busy flag; **never lesson text**) and `command` (`next`, `back` or `replay`, addressed `to` one page id).
+  A page acts on a command only when it is addressed to its own id and its stage is open, and hands it to the
+  stage's own handlers (the Next button's, the Back button's and `Shift+R`'s), so a command can do nothing a
+  presenter's key press couldn't: a step that is running ignores it, and `replay` only opens Reset's confirmation on
+  the lesson page, which must be confirmed there. Every text the window shows comes from the server's view of a
+  lesson id it already has in its index (the window reloads itself onto that lesson, the id built with
+  `URLSearchParams`); from the channel it writes only counts, times and an index title, with `textContent`. The
+  speaker's notes (`notes-*`) are rendered only on `/presenter-window` and never cross the channel or reach a lesson
+  page.
+- **An imported agenda file** (the Agenda page's Import, `parseAgendaFile` in `client/agenda-model.ts`) is
+  untrusted text from the presenter's disk. It is refused whole on any error: over 16 384 bytes (checked before it is
+  read), not JSON, a wrong `format` or `version`, any key but the known ones (top level or per lesson, `__proto__`
+  included), a name over 80 characters or with a control character, 1 to 40 lessons only, a lesson id the lesson
+  index doesn't have, a lesson twice, or a mode that is unknown, repeated or not the lesson's. What it keeps is only
+  known lesson ids, their modes and the name, and the page writes them with `textContent`. The agenda in
+  `localStorage` is read the same strict way (an unknown lesson id is dropped and named; anything else invalid reads
+  as an empty agenda). The lesson facts it needs come from a hidden lesson index the server renders from the trusted
+  catalog (`<ol hidden data-lesson-index>`), so the agenda adds no API.
+- **The automatic Reset before a `reset-before` lesson** uses the existing `POST /api/reset` with the lesson's
+  variant scope and the presenter's exact `Origin`, as the Reset button does; the agenda adds no endpoint, and a
+  second move while one runs sends nothing.
 
 ### Trust boundaries
 

@@ -252,6 +252,23 @@ Nothing here widens containment, and nothing built depends on these.
 - **Task 9's suite: the `fetcher` image vanished from the Docker engine mid-run** (cause unknown; recreating it with
   `docker compose up -d --build --force-recreate fetcher` fixed it).
 
+## Owner decisions (talk agenda and presenter window)
+
+Built as ruled in docs/superpowers/plans/2026-12-08-agenda-presenter-window.md; each is easy to change.
+
+- **O1. The automatic Reset doesn't ask** (R8): a move to a `reset-before` lesson resets its target at once, with the
+  status and a way out ("Open it without a reset") on failure. A stray `N` resets the next lesson's target.
+- **O2. "Reset and replay" from the presenter window** opens Reset's confirmation on the projector's window, to be
+  confirmed there (the window's command is exactly `Shift+R`).
+- **O3. `dependency-confusion` has `reset-before`** though its prose only says to present Vulnerable before Naive
+  (A08's R15 shares the public registry between modes, and the intranet's Reset puts the stand-in back).
+- **O4. An agenda's modes are a plan** (R5): the lesson opens in the first, unplanned modes are muted, not hidden; the
+  stage still shows Vulnerable only.
+- **O5. A stage talk moves Demo to Demo** (R6): `N` from the stage skips the next lesson's What page and opens its stage.
+- **O6. No duplicate lessons in one agenda** (R2), and one agenda per browser (R1).
+- **The gopher lesson in a talk** (F12): `reset-before` covers presenting `ssrf-gopher-redis` again, not "another A10
+  lesson after it"; the README says to put it last among the A10 lessons or press `R` before the next one.
+
 ## Flake candidates
 
 - **`a03-xss.spec.ts`' `xss-stored (naive) case 8` in projector mode failed twice** (1280×800 and 1920×950, under a

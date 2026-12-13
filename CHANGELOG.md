@@ -4,6 +4,31 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Talk agenda and presenter window.** A talk is now a planned run of lessons:
+  - **The Agenda page** (`/agenda`, "Agenda" in the header) builds a talk: tick lessons by category, put them in
+    order, name the talk and choose each lesson's modes (a plan: the lesson opens in the first, and the mode switch
+    mutes the others). Export saves it as `agenda-<name>.json`, and Import reads such a file back, refusing the whole
+    file on any error. The agenda is kept in this browser only (`localStorage`); where the browser won't keep it, the
+    page edits it in memory and says so.
+  - **Start talk** opens the first lesson. Each lesson of the talk shows "Lesson n of N", its planned modes and
+    Previous / Next lesson buttons; `N` and `Shift+N` move too, and on the guided stage they go from Demo to Demo
+    with the stage open. The stage's bar shows "Lesson n of N" and its recap slide has a **Next lesson** button.
+    After the last lesson the talk ends on the Agenda page.
+  - **Automatic resets.** A lesson that keeps state between runs declares `reset-before: true` (twelve lessons:
+    `points-after-refund`, `gift-card-race`, `coupon-stacking`, `reset-host-poisoning`, `lodash-pollution`,
+    `ssrf-gopher-redis`, `brute-force-no-alert`, `secrets-in-logs`, `attack-leaves-no-trace`, `log-injection`,
+    `logs-deleted-after-rce` and `dependency-confusion`). The picker marks them "Resets first", and a move to one
+    resets its system first with the existing Reset; if that fails, the lesson stays closed and a link opens it
+    without a reset.
+  - **The presenter window** (`W`, the stage's More menu, or the Agenda page's link) is a second window for the
+    laptop screen: the shown step, its why, the speaker's notes, what comes next, the agenda position, a clock for
+    the talk and the lesson, and Next, Back and Reset and replay buttons that drive the stage. It follows the visible
+    lesson page over a same-origin `BroadcastChannel`, reloads itself onto the next lesson, and says "Not connected"
+    when the page goes away.
+  - **Speaker notes**: new lesson keys `notes-<n>` (an attack step, up to 300 characters) and `notes-what`,
+    `notes-why`, `notes-fix`, `notes-recap` (up to 600), shown only in the presenter window. Seeded in
+    `path-traversal`, `sqli-auth-bypass` and `ssrf-gopher-redis`.
+
 - **A09 Security Logging and Monitoring Failures: 5 lessons.** With A09 the OWASP Top 10 lab's ten categories are all
   live. Each lesson replays an attack the room has already seen, then opens Nordvik's own log viewer in the Victim pane
   to ask whether anyone would know, with Vulnerable, Naive fix and Fixed modes, stack tests for every mode and rows in

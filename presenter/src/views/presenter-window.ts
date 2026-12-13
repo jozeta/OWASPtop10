@@ -31,7 +31,7 @@ function panelView(p: Panel): SafeHtml {
 <p class="pw-kicker">${p.kicker}</p>
 <h2 class="pw-caption" id="pw-cap-${p.id}">${p.caption}</h2>
 ${why}${notes}
-<p class="pw-next"><span class="pw-next-label">${p.next === NEXT_LESSON ? "Next lesson:" : "Next:"}</span> ${p.next}</p>
+<p class="pw-next-line"><span class="pw-next-label">${p.next === NEXT_LESSON ? "Next lesson:" : "Next:"}</span> ${p.next}</p>
 </article>`;
 }
 

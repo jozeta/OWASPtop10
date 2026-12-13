@@ -540,6 +540,9 @@ test("the presenter window renders one panel per state, with the notes, the why 
     assert.match(panel(body, "attack-0"), /<code>\?doc=<\/code>/);
     assert.ok(text(panel(body, "intro")).includes(`Next: ${steps[0]!.title}`));
     assert.match(text(panel(body, "fix")), /Next: The recap/);
+    // The panel's Next line has its own class; .pw-next would also style the Next button (review I1).
+    assert.match(panel(body, "fix"), /<p class="pw-next-line"><span class="pw-next-label">Next:<\/span> The recap<\/p>/);
+    assert.doesNotMatch(body, /<p class="pw-next"/);
     assert.match(panel(body, "summary"), /<span data-pw-next-lesson>—<\/span>/);
   } finally {
     await app.close();

@@ -209,7 +209,7 @@ test("the window opens from More, follows the stage step by step, and its Next a
   await expect(a0.locator(".pw-caption")).toHaveText(first);
   await expect(a0.locator(".pw-why code").first()).toHaveText("?doc=");
   await expect(a0.locator(".pw-notes")).toContainText(NOTE_1);
-  await expect(a0.locator(".pw-next")).toHaveText(`Next: ${second}`);
+  await expect(a0.locator(".pw-next-line")).toHaveText(`Next: ${second}`);
   await expect(w.locator("[data-pw-live]")).toHaveText(`Step 1 of 5. ${first}`);
   // While the step runs the window's controls are off; then on.
   await expect(stepState(page, 0)).toHaveAttribute("data-status", "done", { timeout: 60_000 });
@@ -358,6 +358,28 @@ test("the window fits 375 and 1280 without sideways scroll, with 44 px controls;
   expect(await fade()).toBe("pw-in");
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await fade()).toBe("none");
+});
+
+test("the window's Next button is drawn as a plain .btn: no rule of the panel's Next line reaches it", async ({ page }) => {
+  await page.goto("/presenter-window?lesson=path-traversal");
+  const looks = await page.evaluate(() => {
+    const keys = ["color", "backgroundColor", "borderTopColor", "borderTopStyle", "maxWidth", "paddingTop", "fontWeight"] as const;
+    const style = (el: Element) => {
+      const s = getComputedStyle(el);
+      return Object.fromEntries(keys.map((k) => [k, s[k]]));
+    };
+    const plain = document.createElement("button");
+    plain.type = "button";
+    plain.className = "btn";
+    plain.textContent = "Next";
+    // In the same column, so the same inherited values apply.
+    document.querySelector(".pw-controls")!.append(plain);
+    const next = document.querySelector("button[data-pw-next]")!;
+    const out = { next: style(next), plain: style(plain) };
+    plain.remove();
+    return out;
+  });
+  expect(looks.next).toEqual(looks.plain);
 });
 
 test("the Agenda page's Presenter window opens the waiting window, which follows the first lesson page", async ({ page, context }) => {

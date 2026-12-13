@@ -56,6 +56,7 @@ export function agendaView(catalog: CatalogEntry[], config: Config): SafeHtml {
 <button type="button" class="btn btn-quiet" data-agenda-export aria-disabled="true">Export</button>
 <span class="agenda-import"><input type="file" class="agenda-file" id="agenda-import" accept="application/json,.json" data-agenda-import><label class="btn btn-quiet" for="agenda-import">Import…</label></span>
 <button type="button" class="btn btn-quiet" data-agenda-clear aria-expanded="false" aria-controls="agenda-clear-confirm">Clear</button>
+<a class="btn btn-quiet" href="/presenter-window" data-agenda-presenter-window>Presenter window</a>
 </div>
 <div class="reset-confirm agenda-confirm" id="agenda-clear-confirm" role="alertdialog" aria-labelledby="agenda-clear-title" aria-describedby="agenda-clear-text" data-agenda-clear-confirm hidden>
 <p class="reset-title" id="agenda-clear-title">Clear the agenda?</p>

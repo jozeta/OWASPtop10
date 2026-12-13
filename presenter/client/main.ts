@@ -11,6 +11,7 @@ import { guideOpen, guideStep, initGuide, openGuide } from "./guide.ts";
 import { handOffStage, takeHandOff } from "./guide-handoff.ts";
 import { initLessonBar, syncLessonBar } from "./lesson-bar.ts";
 import { initPresenterSync } from "./presenter-sync.ts";
+import { initPresenterWindow, openPresenterWindowFromLesson } from "./presenter-window.ts";
 import { initReset, requestReset } from "./reset.ts";
 import { readShortcutsOn, setSingleKeysOn, singleKeysOn, viewerStorage, writeShortcutsOn } from "./shortcut-setting.ts";
 import { actionFor, shouldHandleShortcut } from "./shortcuts.ts";
@@ -151,6 +152,8 @@ function run(action: ShortcutAction): boolean {
       return moveLesson(1);
     case "prev-lesson":
       return moveLesson(-1);
+    case "presenter-window":
+      return openPresenterWindowFromLesson();
   }
 }
 
@@ -188,6 +191,8 @@ initAgendaBar();
 initGuide();
 // After initGuide: the stage's pagehide (closeGuide) posts its closed state before this page's last, invisible one.
 initPresenterSync();
+// Before onKey: the presenter window takes its own ← →, Space and Shift+R first (F2).
+initPresenterWindow();
 document.addEventListener("presenter:guide-closed", stageClosed);
 document.addEventListener("keydown", onKey);
 openHandedOffStage();

@@ -21,6 +21,8 @@ import {
 import type { Agenda, LessonIndex } from "./agenda-model.ts";
 import { FORGETFUL_START, startTalk } from "./agenda-bar.ts";
 import { readLessonIndex } from "./lesson-index.ts";
+import { openPresenterWindow } from "./presenter-window.ts";
+import { startTalkClock } from "./talk-clock.ts";
 import { viewerStorage } from "./shortcut-setting.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
 
@@ -298,6 +300,7 @@ function start(): void {
     say(FORGETFUL_START, "error");
     return;
   }
+  startTalkClock(storage, Date.now());
   startTalk();
 }
 
@@ -365,6 +368,11 @@ export function initAgendaPage(): void {
     ui.start.focus();
   });
   ui.exportButton.addEventListener("click", exportAgenda);
+  // A popup without an opener (R15); the link itself still works without the module.
+  find<HTMLAnchorElement>("a[data-agenda-presenter-window]")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    openPresenterWindow(null);
+  });
   ui.importInput.addEventListener("change", () => void importAgenda(ui.importInput));
   ui.clear.addEventListener("click", () => (ui.confirm.hidden ? openConfirm() : closeConfirm(true)));
   ui.confirmCancel.addEventListener("click", () => closeConfirm(true));

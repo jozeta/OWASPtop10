@@ -76,3 +76,11 @@ test("N follows the single-key switch", () => {
   assert.equal(shouldHandleShortcut(key({ key: "N" }), { singleKeys: false }), false);
   assert.equal(shouldHandleShortcut(key({ key: "n", target: { tagName: "INPUT" } })), false);
 });
+
+test("W opens the presenter window, either case, and follows the single-key switch", () => {
+  assert.equal(actionFor("w"), "presenter-window");
+  assert.equal(actionFor("W"), "presenter-window");
+  assert.equal(actionFor("W", true), "presenter-window");
+  assert.equal(shouldHandleShortcut(key({ key: "w" }), { singleKeys: false }), false);
+  assert.equal(shouldHandleShortcut(key({ key: "w", target: { tagName: "INPUT" } })), false);
+});

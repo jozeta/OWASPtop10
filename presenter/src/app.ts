@@ -26,6 +26,8 @@ import { agendaView, lessonIndex } from "./views/agenda.ts";
 import { categoryView } from "./views/category.ts";
 import { homeView } from "./views/home.ts";
 import { layout, notFoundView } from "./views/layout.ts";
+import type { LayoutOptions } from "./views/layout.ts";
+import { presenterWindowView } from "./views/presenter-window.ts";
 import { stepTitle, variantView } from "./views/variant.ts";
 import type { DiffFiles } from "./views/variant.ts";
 import { attackSteps } from "./content/guide.ts";
@@ -94,9 +96,12 @@ function snapshotKey(input: unknown, catalog: CatalogEntry[]): { key: string; ht
   return { key: `${pageId}#${found.variant.meta.id}#${step}`, html: o["html"] };
 }
 
-function page(res: Response, status: number, title: string, body: SafeHtml, version: string): void {
-  res.status(status).type("html").send(layout(title, body, version).__html);
+function page(res: Response, status: number, title: string, body: SafeHtml, version: string, options?: LayoutOptions): void {
+  res.status(status).type("html").send(layout(title, body, version, options).__html);
 }
+
+/** A lesson id as the window's address names it (R13); anything else, an array included, is no lesson. */
+const LESSON_ID = /^[a-z0-9-]{1,64}$/;
 
 function parseScope(input: unknown, deps: Deps): ResetScope | null {
   if (typeof input !== "object" || input === null) return null;
@@ -193,6 +198,15 @@ export function createPublicApp(deps: Deps): express.Express {
   // Rendered once: the catalog and the config don't change while the presenter runs (F4).
   const agendaPage = agendaView(catalog, config);
   app.get("/agenda", (_req, res) => page(res, 200, "Agenda", agendaPage, config.version));
+  // The presenter window (R13, R17): a bare page; all its lesson text, the speaker's notes included, is rendered here.
+  const waitingWindow = presenterWindowView(catalog, config, null);
+  app.get("/presenter-window", (req, res) => {
+    const raw = req.query["lesson"];
+    if (raw === undefined) return page(res, 200, "Presenter window", waitingWindow, config.version, { bare: true });
+    const found = typeof raw === "string" && LESSON_ID.test(raw) ? findVariant(catalog, raw) : undefined;
+    if (!found) return page(res, 404, "Not found", notFoundView(), config.version);
+    page(res, 200, `Presenter window · ${found.variant.meta.title}`, presenterWindowView(catalog, config, found), config.version, { bare: true });
+  });
   app.get("/about", (_req, res) => page(res, 200, "About", aboutView(config.version), config.version));
   app.get("/healthz", (_req, res) => {
     res.json({ ok: true });

@@ -49,6 +49,7 @@ import { captureStill, clearStills, flashTerminal, hasStill, hideFlash, hideStil
 import { setMode } from "./switch.ts";
 import { frameOrigin } from "./victim-address.ts";
 import { partAt } from "./presenter-channel.ts";
+import { openPresenterWindowFromLesson } from "./presenter-window.ts";
 import type { ChannelCommand, StageInfo } from "./presenter-channel.ts";
 import { fillReasonText, fillVictim, stopFill } from "./victim-fill.ts";
 import { highlightVictim } from "./victim-highlight.ts";
@@ -1075,6 +1076,11 @@ export function initGuide(): void {
   root.addEventListener("click", onStageClick);
   // The recap's Next lesson: the talk's next lesson, its Demo with the stage open (R6).
   q<HTMLButtonElement>("button[data-guide-next-lesson]")?.addEventListener("click", () => moveLesson(1, true));
+  // The presenter window on this lesson (R15): notes, the next step and the clock on the laptop.
+  q<HTMLButtonElement>("button[data-guide-presenter-window]")?.addEventListener("click", () => {
+    setMenu(false);
+    openPresenterWindowFromLesson();
+  });
   // Focus leaving the menu (Tab past it, a click elsewhere) closes it.
   more.parentElement?.addEventListener("focusout", (e) => {
     const to = e.relatedTarget;

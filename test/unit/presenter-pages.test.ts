@@ -168,7 +168,7 @@ test("the Demo step carries the stage: one hidden item per fence, in order, with
   // Every lesson ends with the recap slide (its summary-* keys are required).
   assert.match(body, /<div class="stage-summary" data-guide-summary role="region" aria-label="Recap" tabindex="0" hidden>/);
   assert.match(body, /<button type="button" class="stage-menu-button" data-stage-menu aria-expanded="false" aria-controls="stage-menu">More<\/button>\s*<div class="stage-menu" id="stage-menu" hidden>/);
-  assert.match(body, /<button type="button" class="stage-menu-item" data-guide-replay aria-keyshortcuts="Shift\+R" data-keyshortcuts="Shift\+R">Reset and replay to here<\/button><button type="button" class="stage-menu-item" data-guide-exit>Exit<\/button>/);
+  assert.match(body, /<button type="button" class="stage-menu-item" data-guide-replay aria-keyshortcuts="Shift\+R" data-keyshortcuts="Shift\+R">Reset and replay to here<\/button><button type="button" class="stage-menu-item" data-guide-presenter-window aria-keyshortcuts="W" data-keyshortcuts="W">Presenter window<\/button><button type="button" class="stage-menu-item" data-guide-exit>Exit<\/button>/);
   assert.match(body, /<button type="button" class="stage-round stage-back" data-guide-back aria-label="Back"><svg class="lg-icon stage-arrow"[^>]*aria-hidden="true"/);
   assert.match(body, /<button type="button" class="stage-round stage-next" data-guide-next aria-label="Next"><svg class="lg-icon stage-arrow"[^>]*aria-hidden="true"/);
   assert.match(body, /<p class="lg-sr-only" data-guide-live aria-live="polite"><\/p>/);
@@ -319,7 +319,8 @@ test("About lists N and Shift+N, and the switch sentence names N", async () => {
   const { body } = await get(srv.base, "/about");
   assert.match(body, /<dt><kbd class="lg-kbd">N<\/kbd><\/dt><dd>Next lesson of the talk \(with a talk started on the Agenda page\)<\/dd>/);
   assert.match(body, /<dt><kbd class="lg-kbd">Shift<\/kbd> <kbd class="lg-kbd">N<\/kbd><\/dt><dd>Previous lesson of the talk<\/dd>/);
-  assert.match(body, /The single-key shortcuts \(R, P, H, C, G, N, 1, 2 and 3\) can be turned off/);
+  assert.match(body, /The single-key shortcuts \(R, P, H, C, G, N, W, 1, 2 and 3\) can be turned off/);
+  assert.match(body, /<dt><kbd class="lg-kbd">W<\/kbd><\/dt><dd>Open the presenter window: notes, the next step and the clock on a second screen<\/dd>/);
 });
 
 test("step 2 shows the Attacker pane: a titled terminal iframe on the terminal origin", async () => {
@@ -461,4 +462,113 @@ test("a lesson's notes never reach any of its pages", async () => {
   } finally {
     await app.close();
   }
+});
+
+// ---- the presenter window (R13 to R17) ----------------------------------------------------------------------------
+
+/** The body of one `article[data-pw-panel="<id>"]`. */
+function panel(body: string, id: string): string {
+  const m = new RegExp(`<article class="pw-panel" data-pw-panel="${id}"[^>]*hidden>([\\s\\S]*?)</article>`).exec(body);
+  assert.ok(m, `panel ${id}`);
+  return m[1]!;
+}
+
+const text = (s: string) => s.replace(/<[^>]+>/g, "").replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+
+test("the presenter window renders one panel per state, with the notes, the why and the next step, on the bare layout", async () => {
+  const real = await loadCatalog(new URL("../../content", import.meta.url).pathname, VARS);
+  const app = await listen(createPublicApp({ ...deps, catalog: real }));
+  try {
+    const variant = real.flatMap((c) => c.variants).find((v) => v.meta.id === "path-traversal")!;
+    const notes = variant.meta.notes!;
+    const { status, body } = await get(app.base, "/presenter-window?lesson=path-traversal");
+    assert.equal(status, 200);
+    // F1: the window is no lesson page; its own section names the lesson as data-pw-lesson.
+    assert.doesNotMatch(body, /class="page lesson"|section class="lesson|data-lesson="/);
+    assert.match(body, /<section class="pw" data-presenter-window data-pw-lesson="path-traversal"/);
+    assert.match(body, /<h1[^>]*>A policy viewer that opens any file on the server<\/h1>/);
+    assert.match(body, /<p class="pw-connection" data-pw-connection role="status">/);
+    assert.match(body, /<p class="pw-position" data-pw-position hidden><\/p>/);
+    assert.match(body, /<p class="pw-time" role="timer" aria-labelledby="pw-talk-label" data-pw-talk>—<\/p>/);
+    assert.match(body, /<p class="pw-time" role="timer" aria-labelledby="pw-lesson-label" data-pw-lesson-time>0:00<\/p>/);
+    assert.match(body, /<p class="pw-time-label" id="pw-talk-label">Talk<\/p>/);
+    assert.match(body, /<p class="pw-time-label" id="pw-lesson-label">This lesson<\/p>/);
+    assert.match(body, /<button type="button" class="btn btn-quiet pw-restart" data-pw-restart>Restart the clock<\/button>/);
+    assert.match(body, /<button type="button" class="btn btn-quiet pw-back" data-pw-back aria-disabled="true">Back<\/button>/);
+    assert.match(body, /<button type="button" class="btn pw-next" data-pw-next aria-disabled="true">Next<\/button>/);
+    assert.match(body, /<button type="button" class="btn btn-quiet pw-replay" data-pw-replay aria-disabled="true">Reset and replay to here<\/button>/);
+    assert.match(body, /<p class="lg-sr-only" data-pw-live aria-live="polite"><\/p>/);
+    assert.equal(body.match(/<ol hidden data-lesson-index>/g)?.length, 1, "the lesson index");
+
+    // R17: bare, no nav and no footer; the module, the skip link, main and the announce region stay.
+    assert.doesNotMatch(body, /site-nav|site-footer|data-projector-toggle/);
+    assert.match(body, /<a class="skip-link" href="#main">/);
+    assert.match(body, /<main id="main" tabindex="-1">/);
+    assert.match(body, /<p class="lg-sr-only" role="status" data-announce><\/p>/);
+    assert.match(body, /<script type="module" src="\/js\/presenter\/client\/main.js">/);
+    assert.equal(body.match(/<script/g)?.length, 1, "only the module");
+    assert.ok(!/ style=/.test(body), "no inline styles");
+
+    const ids = [...body.matchAll(/data-pw-panel="([a-z0-9-]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(ids, ["page-1", "page-2", "page-3", "page-4", "page-5", "intro", "attack-0", "attack-1", "attack-2", "fix", "summary"]);
+    // Every panel starts hidden; the waiting panel shows until the first state arrives.
+    assert.equal(body.match(/<article class="pw-panel"[^>]* hidden>/g)?.length, ids.length);
+    assert.match(body, /<article class="pw-panel pw-waiting" data-pw-waiting>/);
+
+    // The notes, escaped, backticks as <code>; a step without notes says so.
+    assert.match(panel(body, "page-1"), /<h3>Notes<\/h3>/);
+    assert.ok(text(panel(body, "page-1")).includes(notes.what!));
+    assert.match(panel(body, "page-3"), /No notes for this step\./);
+    assert.ok(text(panel(body, "page-4")).includes(notes.fix!));
+    assert.ok(text(panel(body, "page-5")).includes(notes.recap!));
+    assert.ok(text(panel(body, "intro")).includes(notes.what!));
+    assert.ok(text(panel(body, "fix")).includes(notes.fix!));
+    assert.ok(text(panel(body, "summary")).includes(notes.recap!));
+    assert.match(panel(body, "page-2"), /The stage is closed\. Press G on the lesson to open it\./);
+
+    const steps = variant.guide.slice(0, 3);
+    steps.forEach((s, i) => {
+      const p = text(panel(body, `attack-${i}`));
+      assert.ok(p.includes(s.title), `attack-${i} caption`);
+      assert.ok(p.includes(s.why.replaceAll("`", "")), `attack-${i} why`);
+      assert.ok(p.includes(notes.steps![i + 1]!), `attack-${i} notes`);
+      const next = i + 1 < steps.length ? steps[i + 1]!.title : null;
+      if (next !== null) assert.ok(p.includes(`Next: ${next}`), `attack-${i} next`);
+      else assert.match(p, /Next: The fix: /);
+    });
+    // `?doc=` in the first step's why is code.
+    assert.match(panel(body, "attack-0"), /<code>\?doc=<\/code>/);
+    assert.ok(text(panel(body, "intro")).includes(`Next: ${steps[0]!.title}`));
+    assert.match(text(panel(body, "fix")), /Next: The recap/);
+    assert.match(panel(body, "summary"), /<span data-pw-next-lesson>—<\/span>/);
+  } finally {
+    await app.close();
+  }
+});
+
+test("the presenter window escapes a note's markup and renders its backticks as code", async () => {
+  const { presenterWindowView } = await import("../../presenter/src/views/presenter-window.ts");
+  const real = await loadCatalog(new URL("../../content", import.meta.url).pathname, VARS);
+  const v = real.flatMap((c) => c.variants).find((x) => x.meta.id === "path-traversal")!;
+  const marked = { ...v, meta: { ...v.meta, notes: { ...v.meta.notes, steps: { 1: "Say <b>this</b> & run `id`" } } } };
+  const out = presenterWindowView(real, deps.config, { variant: marked }).__html;
+  assert.match(out, /Say &lt;b&gt;this&lt;\/b&gt; &amp; run <code>id<\/code>/);
+});
+
+test("the presenter window: an unknown or malformed lesson is the plain 404; no lesson waits for one", async () => {
+  for (const q of ["?lesson=nope", "?lesson=", "?lesson=PATH-TRAVERSAL", "?lesson=sqli-auth-bypass&lesson=x"]) {
+    const { status, body } = await get(srv.base, `/presenter-window${q}`);
+    assert.equal(status, 404, q);
+    assert.match(body, /<h1>Not found<\/h1>/, q);
+  }
+  const { status, body } = await get(srv.base, "/presenter-window");
+  assert.equal(status, 200);
+  assert.match(body, /<section class="pw" data-presenter-window aria-labelledby="pw-title">/);
+  assert.match(body, /<article class="pw-panel pw-waiting" data-pw-waiting>[\s\S]*Waiting for a lesson page…[\s\S]*Open a lesson in the other window\./);
+  assert.doesNotMatch(body, /data-pw-panel=|site-nav|site-footer/);
+});
+
+test("the Agenda page offers the presenter window", async () => {
+  const { body } = await get(srv.base, "/agenda");
+  assert.match(body, /<a class="btn btn-quiet" href="\/presenter-window" data-agenda-presenter-window>Presenter window<\/a>/);
 });

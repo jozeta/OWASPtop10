@@ -12,6 +12,7 @@ import { handOffStage } from "./guide-handoff.ts";
 import { readLessonIndex } from "./lesson-index.ts";
 import { ALREADY_RESETTING, resetVariant } from "./reset.ts";
 import { viewerStorage } from "./shortcut-setting.ts";
+import { noteLesson } from "./talk-clock.ts";
 
 const MODE_LABELS: Record<Mode, string> = { vulnerable: "Vulnerable", naive: "Naive fix", fixed: "Fixed" };
 
@@ -152,7 +153,10 @@ export function initAgendaBar(): void {
   const section = lessonSection();
   const bar = document.querySelector<HTMLElement>("[data-agenda-bar]");
   const id = section?.dataset["lesson"];
-  if (!section || !bar || id === undefined) return;
+  if (!section || id === undefined) return;
+  // R14: the lesson's clock starts at its page's first load, agenda or not.
+  noteLesson(viewerStorage(), id, Date.now());
+  if (!bar) return;
   const { agenda, index } = load();
   const at = agendaPosition(agenda, id);
   if (at === null) return;

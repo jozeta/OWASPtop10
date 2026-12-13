@@ -148,7 +148,7 @@ ${fixNarration}
 <p class="stage-count" data-guide-count>Step 0 / ${steps.length + closing}</p>
 <p class="stage-agenda" data-stage-agenda role="status" hidden></p>
 <div class="stage-more"><button type="button" class="stage-menu-button" data-stage-menu aria-expanded="false" aria-controls="stage-menu">More</button>
-<div class="stage-menu" id="stage-menu" hidden><button type="button" class="stage-menu-item" data-guide-replay${keyShortcut("Shift+R")}>Reset and replay to here</button><button type="button" class="stage-menu-item" data-guide-exit>Exit</button></div></div>
+<div class="stage-menu" id="stage-menu" hidden><button type="button" class="stage-menu-item" data-guide-replay${keyShortcut("Shift+R")}>Reset and replay to here</button><button type="button" class="stage-menu-item" data-guide-presenter-window${keyShortcut("W")}>Presenter window</button><button type="button" class="stage-menu-item" data-guide-exit>Exit</button></div></div>
 <button type="button" class="stage-round stage-back" data-guide-back aria-label="Back">${CHEVRON}</button><button type="button" class="stage-round stage-next" data-guide-next aria-label="Next">${CHEVRON}</button>
 </nav>
 </div>
@@ -199,7 +199,7 @@ function agendaBar(): SafeHtml {
 </div>`;
 }
 
-/** The switch for the single-key shortcuts (R P H C G N 1 2 3); the client keeps it in step with localStorage. */
+/** The switch for the single-key shortcuts (R P H C G N W 1 2 3); the client keeps it in step with localStorage. */
 export function shortcutsToggle(): SafeHtml {
   return html`<button type="button" class="toggle-button" data-shortcuts-toggle aria-pressed="true">Single-key shortcuts</button>`;
 }

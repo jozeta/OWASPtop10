@@ -1,8 +1,8 @@
 // Presenter keyboard shortcuts: ← → steps, 1/2/3 modes, R reset, P projector, H hint, C copy, G guided presentation,
-// N and Shift+N the talk's next and previous lesson.
+// N and Shift+N the talk's next and previous lesson, W the presenter window.
 // Pure functions, so they are unit-tested in Node without a DOM.
 
-export type ShortcutAction = "prev" | "next" | "mode-vulnerable" | "mode-naive" | "mode-fixed" | "reset" | "projector" | "hint" | "copy" | "guide" | "next-lesson" | "prev-lesson";
+export type ShortcutAction = "prev" | "next" | "mode-vulnerable" | "mode-naive" | "mode-fixed" | "reset" | "projector" | "hint" | "copy" | "guide" | "next-lesson" | "prev-lesson" | "presenter-window";
 
 export interface KeyLike {
   key: string;
@@ -26,10 +26,11 @@ const ACTIONS = new Map<string, ShortcutAction>([
   ["c", "copy"],
   ["g", "guide"],
   ["n", "next-lesson"],
+  ["w", "presenter-window"],
 ]);
 
 export interface ShortcutOptions {
-  /** The single-character shortcuts (R P H C G N 1 2 3), which the viewer can turn off; the arrows always work. */
+  /** The single-character shortcuts (R P H C G N W 1 2 3), which the viewer can turn off; the arrows always work. */
   singleKeys: boolean;
 }
 

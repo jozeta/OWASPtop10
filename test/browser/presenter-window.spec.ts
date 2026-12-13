@@ -61,6 +61,12 @@ const command = (to: string, name: "next" | "back" | "replay") => ({ v: 1, type:
 /** Long enough for a command that was going to act to have shown it. */
 const settle = (page: Page) => page.waitForTimeout(1000);
 
+// Every extra page (the window, a second tab) closes before the context does: a popup left to the context's teardown
+// can trip Playwright's Firefox driver ("Assertion error") in the next test.
+test.afterEach(async ({ page, context }) => {
+  for (const p of context.pages()) if (p !== page) await p.close();
+});
+
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.addInitScript(() => localStorage.setItem("owasptop10.projector", "1"));
@@ -159,4 +165,210 @@ test("two tabs: only the followed page acts", async ({ page, context }) => {
   // A page that closes says so at once (F15): its last state is not visible.
   await other.close({ runBeforeUnload: true });
   await expect.poll(async () => (await states(l)).filter((m) => m.page === second).at(-1)?.visible).toBe(false);
+});
+
+// ---- the presenter window itself (Task 7): it follows the stage, sends its commands, keeps the clock -------------
+
+const NOTE_WHAT = "Ask the room who has written";
+const NOTE_1 = "Keep it boring on purpose.";
+const NOTE_2 = "Count the four climbs out loud";
+const pwPanel = (w: Page, id: string) => w.locator(`[data-pw-panel="${id}"]`);
+const pwButton = (w: Page, name: "next" | "back" | "replay") => w.locator(`button[data-pw-${name}]`);
+const connection = (w: Page) => w.locator("[data-pw-connection]");
+
+/** More → Presenter window on the open stage: the popup, caught as it opens. */
+async function openWindowFromStage(page: Page, context: BrowserContext): Promise<Page> {
+  await page.locator("button[data-stage-menu]").click();
+  const popup = context.waitForEvent("page");
+  await page.locator("button[data-guide-presenter-window]").click();
+  const w = await popup;
+  await w.waitForLoadState();
+  return w;
+}
+
+/** The stage's step `n` (0-based) caption, as the lesson page renders it. */
+const stageCaption = async (page: Page, n: number) => (await page.locator("li[data-guide-step] .guide-caption").nth(n).textContent()) ?? "";
+
+test("the window opens from More, follows the stage step by step, and its Next and Back drive the stage", async ({ page, context }) => {
+  test.setTimeout(180_000);
+  await openStage(page);
+  const w = await openWindowFromStage(page, context);
+  expect(new URL(w.url()).pathname + new URL(w.url()).search).toBe("/presenter-window?lesson=path-traversal");
+  await expect(connection(w)).toHaveText("Connected to the lesson page");
+  await expect(pwPanel(w, "intro")).toBeVisible();
+  await expect(pwPanel(w, "intro")).toContainText(NOTE_WHAT);
+  await expect(w.locator("[data-pw-panel]:visible")).toHaveCount(1);
+  await expect(w.locator("[data-pw-count]")).toHaveText("Step 0 / 5");
+
+  // Next on the stage: the window shows step 1 with its caption, why, notes and the next step's caption.
+  const first = await stageCaption(page, 0);
+  const second = await stageCaption(page, 1);
+  await next(page).click();
+  const a0 = pwPanel(w, "attack-0");
+  await expect(a0).toBeVisible();
+  await expect(a0.locator(".pw-caption")).toHaveText(first);
+  await expect(a0.locator(".pw-why code").first()).toHaveText("?doc=");
+  await expect(a0.locator(".pw-notes")).toContainText(NOTE_1);
+  await expect(a0.locator(".pw-next")).toHaveText(`Next: ${second}`);
+  await expect(w.locator("[data-pw-live]")).toHaveText(`Step 1 of 5. ${first}`);
+  // While the step runs the window's controls are off; then on.
+  await expect(stepState(page, 0)).toHaveAttribute("data-status", "done", { timeout: 60_000 });
+  await expect(pwButton(w, "next")).not.toHaveAttribute("aria-disabled", "true");
+
+  // The window's Next runs step 2 on the stage.
+  await pwButton(w, "next").click();
+  await expect(count(page)).toHaveText("Step 2 / 5");
+  await expect(pwPanel(w, "attack-1")).toContainText(NOTE_2);
+  await expect(stepState(page, 1)).toHaveAttribute("data-status", "done", { timeout: 60_000 });
+  await expect(pwButton(w, "back")).not.toHaveAttribute("aria-disabled", "true");
+  // Its Back shows step 1 there; ← in the window is Back too.
+  await pwButton(w, "back").click();
+  await expect(count(page)).toHaveText("Step 1 / 5");
+  await expect(pwPanel(w, "attack-0")).toBeVisible();
+  await w.keyboard.press("ArrowLeft");
+  await expect(count(page)).toHaveText("Step 0 / 5");
+  await expect(pwPanel(w, "intro")).toBeVisible();
+
+  // N in the window moves nothing (F2): the window stays on its page.
+  await w.keyboard.press("n");
+  await settle(page);
+  expect(new URL(w.url()).search).toBe("?lesson=path-traversal");
+
+  // Esc on the stage: closed, so the window shows the Demo page and its controls are off.
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#guide")).toBeHidden();
+  await expect(pwPanel(w, "page-2")).toBeVisible();
+  await expect(pwPanel(w, "page-2")).toContainText("The stage is closed. Press G on the lesson to open it.");
+  for (const b of ["next", "back", "replay"] as const) await expect(pwButton(w, b)).toHaveAttribute("aria-disabled", "true");
+  // Playwright won't click an aria-disabled button; a dispatched click shows it sends nothing.
+  await pwButton(w, "next").dispatchEvent("click");
+  await settle(page);
+  await expect(page.locator("#guide")).toBeHidden();
+});
+
+test("N on the stage moves the talk to the next lesson, and the window reloads onto it", async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.evaluate(() =>
+    localStorage.setItem("owasptop10.agenda", JSON.stringify({ v: 1, name: "Monday talk", items: [{ id: "path-traversal", modes: ["vulnerable", "fixed"] }, { id: "csrf-get", modes: ["vulnerable", "naive", "fixed"] }], active: true })),
+  );
+  await openStage(page);
+  const w = await openWindowFromStage(page, context);
+  await expect(w.locator("[data-pw-position]")).toHaveText("Lesson 1 of 2 · Monday talk");
+  await expect(pwPanel(w, "summary").locator("[data-pw-next-lesson]")).toHaveText("A GET link that changes where your invoices go");
+  await page.keyboard.press("n");
+  await page.waitForURL(/\/v\/csrf-get\?step=2/);
+  await w.waitForURL(/\/presenter-window\?lesson=csrf-get$/, { timeout: 10_000 });
+  await expect(w.locator("h1")).toHaveText("A GET link that changes where your invoices go");
+  await expect(connection(w)).toHaveText("Connected to the lesson page");
+  await expect(pwPanel(w, "intro")).toBeVisible();
+  await expect(w.locator("[data-pw-position]")).toHaveText("Lesson 2 of 2 · Monday talk");
+  await expect(pwPanel(w, "summary").locator("[data-pw-next-lesson]")).toHaveText("End of the talk");
+  await page.evaluate(() => localStorage.removeItem("owasptop10.agenda"));
+});
+
+// Both cases use the What step, which has no frames: on the Demo the terminal frame can take a key while it loads,
+// and Playwright's Firefox driver fails an internal assertion ("Assertion error") when a page with cross-origin frames
+// navigates away (the existing mailbox case in firefox.spec.ts meets it too). The window has no opener either way.
+const WHAT = "/v/path-traversal?step=1";
+
+test("W on a lesson page opens the window on that lesson", async ({ page, context }) => {
+  await page.goto(WHAT);
+  const popup = context.waitForEvent("page");
+  await page.keyboard.press("w");
+  const w = await popup;
+  await w.waitForURL(/\/presenter-window\?lesson=path-traversal$/);
+  await expect(connection(w)).toHaveText("Connected to the lesson page");
+  await expect(pwPanel(w, "page-1")).toBeVisible();
+});
+
+test("reload reconnects: a page that leaves is Not connected, the reloaded page connects again on the same panel", async ({ page, context }) => {
+  test.setTimeout(90_000);
+  await page.goto(WHAT);
+  const w = await context.newPage();
+  await w.goto("/presenter-window?lesson=path-traversal");
+  await expect(connection(w)).toHaveText("Connected to the lesson page");
+  await expect(pwPanel(w, "page-1")).toBeVisible();
+  await page.goto("/about");
+  await expect(connection(w)).toHaveText("Not connected", { timeout: 7_000 });
+  for (const b of ["next", "back", "replay"] as const) await expect(pwButton(w, b)).toHaveAttribute("aria-disabled", "true");
+  await page.goto(WHAT);
+  await expect(connection(w)).toHaveText("Connected to the lesson page");
+  await expect(pwPanel(w, "page-1")).toBeVisible();
+  await page.reload();
+  await expect(connection(w)).toHaveText("Connected to the lesson page");
+  await expect(pwPanel(w, "page-1")).toBeVisible();
+  // Another step of the lesson: the window follows the page.
+  await page.goto("/v/path-traversal?step=5");
+  await expect(pwPanel(w, "page-5")).toBeVisible();
+  await expect(w.locator("[data-pw-count]")).toHaveText("Lesson page: Recap");
+});
+
+test("the clock ticks, and Restart the clock starts both again", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("owasptop10.talk-clock", JSON.stringify({ talk: Date.now() - 3_725_000, lesson: Date.now() - 125_000, lessonId: "path-traversal" })));
+  await page.goto("/presenter-window?lesson=path-traversal");
+  await expect(page.locator("[data-pw-talk]")).toHaveText(/^1:02:0\d$/);
+  await expect(page.locator("[data-pw-lesson-time]")).toHaveText(/^2:0\d$/);
+  const before = (await page.locator("[data-pw-lesson-time]").textContent()) ?? "";
+  await expect(page.locator("[data-pw-lesson-time]")).not.toHaveText(before, { timeout: 3_000 });
+  await page.locator("button[data-pw-restart]").click();
+  await expect(page.locator("[data-pw-lesson-time]")).toHaveText(/^0:0\d$/);
+  await expect(page.locator("[data-pw-talk]")).toHaveText(/^0:0\d$/);
+});
+
+test("no notes reach the lesson page or its frames; the window has them", async ({ page }) => {
+  test.setTimeout(90_000);
+  await openStage(page);
+  const texts = [NOTE_WHAT, NOTE_1, NOTE_2, "Land one idea", "Close on the extension check"];
+  const html = await page.content();
+  for (const t of texts) expect(html).not.toContain(t);
+  for (const f of page.frames()) {
+    const body = await f.content().catch(() => "");
+    for (const t of texts) expect(body).not.toContain(t);
+  }
+  const w = await page.context().newPage();
+  await w.goto("/presenter-window?lesson=path-traversal");
+  const windowHtml = await w.content();
+  for (const t of texts) expect(windowHtml).toContain(t);
+});
+
+test("the window fits 375 and 1280 without sideways scroll, with 44 px controls; reduced motion has no fade", async ({ page, context }) => {
+  const lesson = await context.newPage();
+  await lesson.goto(LESSON);
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/presenter-window?lesson=path-traversal");
+    await expect(pwPanel(page, "page-2")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    for (const sel of ["button[data-pw-next]", "button[data-pw-back]", "button[data-pw-replay]", "button[data-pw-restart]"]) {
+      const box = await page.locator(sel).boundingBox();
+      expect(box?.height ?? 0, `${sel} at ${width}`).toBeGreaterThanOrEqual(44);
+      expect(box?.width ?? 0, `${sel} at ${width}`).toBeGreaterThanOrEqual(44);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+    }
+  }
+  // At 375 the clock comes first, then Now, then the controls.
+  await page.setViewportSize({ width: 375, height: 800 });
+  const y = async (sel: string) => (await page.locator(sel).boundingBox())?.y ?? 0;
+  expect(await y(".pw-clock")).toBeLessThan(await y('[data-pw-panel="page-2"]'));
+  expect(await y('[data-pw-panel="page-2"]')).toBeLessThan(await y(".pw-controls"));
+  const fade = () => pwPanel(page, "page-2").evaluate((el) => getComputedStyle(el).animationName);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  expect(await fade()).toBe("pw-in");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await fade()).toBe("none");
+});
+
+test("the Agenda page's Presenter window opens the waiting window, which follows the first lesson page", async ({ page, context }) => {
+  await page.goto("/agenda");
+  const popup = context.waitForEvent("page");
+  await page.getByRole("link", { name: "Presenter window" }).click();
+  const w = await popup;
+  await expect(w.locator("[data-pw-waiting]")).toContainText("Waiting for a lesson page…");
+  expect(new URL(w.url()).pathname).toBe("/presenter-window");
+  const lesson = await context.newPage();
+  await lesson.goto(LESSON);
+  await w.waitForURL(/\/presenter-window\?lesson=path-traversal$/, { timeout: 10_000 });
+  await expect(pwPanel(w, "page-2")).toBeVisible();
 });

@@ -2,7 +2,13 @@ import { html } from "../html.ts";
 import type { SafeHtml } from "../html.ts";
 import { APP_NAME } from "../catalog/labs.ts";
 
-export function layout(title: string, body: SafeHtml, version: string): SafeHtml {
+export interface LayoutOptions {
+  /** R17: no nav and no footer (the presenter window needs the space); the skip link, main, the announce region and the module stay. */
+  bare?: boolean;
+}
+
+export function layout(title: string, body: SafeHtml, version: string, options: LayoutOptions = {}): SafeHtml {
+  const bare = options.bare === true;
   return html`<!doctype html>
 <html lang="en" data-accent="fjord" data-accent-2="lingonberry">
 <head>
@@ -15,14 +21,14 @@ export function layout(title: string, body: SafeHtml, version: string): SafeHtml
 <link rel="stylesheet" href="/css/app.css">
 <script type="module" src="/js/presenter/client/main.js"></script>
 </head>
-<body class="lg">
+<body class="lg${bare ? " lg-bare" : ""}">
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
 <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">${APP_NAME}</span></a>
-<nav class="site-nav" aria-label="Main"><a href="/">Labs</a><a href="/agenda">Agenda</a><a href="/about">About</a><button type="button" class="nav-button toggle-button" data-projector-toggle aria-pressed="false" aria-keyshortcuts="P" data-keyshortcuts="P" title="Projector mode (P)">Projector</button></nav>
+${bare ? "" : html`<nav class="site-nav" aria-label="Main"><a href="/">Labs</a><a href="/agenda">Agenda</a><a href="/about">About</a><button type="button" class="nav-button toggle-button" data-projector-toggle aria-pressed="false" aria-keyshortcuts="P" data-keyshortcuts="P" title="Projector mode (P)">Projector</button></nav>`}
 </header>
 <main id="main" tabindex="-1">${body}</main>
-<footer class="site-footer"><span>${APP_NAME} · v${version}</span><span>Nordvik is a made-up company. Its systems run only on this computer.</span></footer>
+${bare ? "" : html`<footer class="site-footer"><span>${APP_NAME} · v${version}</span><span>Nordvik is a made-up company. Its systems run only on this computer.</span></footer>`}
 <p class="lg-sr-only" role="status" data-announce></p>
 </body>
 </html>

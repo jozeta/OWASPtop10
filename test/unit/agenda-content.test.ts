@@ -7,11 +7,12 @@ import { VARS } from "../helpers/presenter.ts";
 
 const CONTENT = new URL("../../content", import.meta.url).pathname;
 
-// R16: the twelve lessons that say, or must say, "reset before you present".
+// R16: the thirteen lessons that say, or must say, "reset before you present" (A10:2025 adds transfer-without-rollback).
 const RESET_FIRST = [
   "attack-leaves-no-trace", "brute-force-no-alert", "coupon-stacking", "dependency-confusion",
   "gift-card-race", "lodash-pollution", "log-injection", "logs-deleted-after-rce",
   "points-after-refund", "reset-host-poisoning", "secrets-in-logs", "ssrf-gopher-redis",
+  "transfer-without-rollback",
 ];
 
 const real = await loadCatalog(CONTENT, VARS);
@@ -27,7 +28,7 @@ async function markdownFiles(dir: string): Promise<string[]> {
   return out;
 }
 
-test("resetBefore is on exactly the twelve lessons of R16", () => {
+test("resetBefore is on exactly the thirteen lessons of R16", () => {
   const ids = variants.filter((v) => v.meta.resetBefore).map((v) => v.meta.id).sort();
   assert.deepEqual(ids, [...RESET_FIRST].sort());
 });

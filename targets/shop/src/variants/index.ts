@@ -96,6 +96,10 @@ import { watchedSearch } from "./attack-leaves-no-trace/search.ts";
 import { watch as traceVulnerable } from "./attack-leaves-no-trace/vulnerable.ts";
 import { watch as traceNaive } from "./attack-leaves-no-trace/naive.ts";
 import { watch as traceFixed } from "./attack-leaves-no-trace/fixed.ts";
+import { creditRouter } from "./transfer-without-rollback/credit.ts";
+import { moveToGiftCard as transferVulnerable } from "./transfer-without-rollback/vulnerable.ts";
+import { moveToGiftCard as transferNaive } from "./transfer-without-rollback/naive.ts";
+import { moveToGiftCard as transferFixed } from "./transfer-without-rollback/fixed.ts";
 import { fixed as sqliFixed } from "./sqli-auth-bypass/fixed.ts";
 import { naive as sqliNaive } from "./sqli-auth-bypass/naive.ts";
 import { vulnerable as sqliVulnerable } from "./sqli-auth-bypass/vulnerable.ts";
@@ -152,6 +156,13 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   "gift-card-race": { vulnerable: withGiftCard(giftVulnerable), naive: withGiftCard(giftNaive), fixed: withGiftCard(giftFixed) },
   // A09: A03's UNION search in every mode; each mode file's watch decides what a search logs and what raises an alert.
   "attack-leaves-no-trace": { vulnerable: watchedSearch(traceVulnerable), naive: watchedSearch(traceNaive), fixed: watchedSearch(traceFixed) },
+  // A10:2025: the Store credit page is the same in every mode; each mode file's moveToGiftCard decides how the two writes
+  // of a move are made and what an error between them leaves behind.
+  "transfer-without-rollback": {
+    vulnerable: (deps) => creditRouter(deps, transferVulnerable),
+    naive: (deps) => creditRouter(deps, transferNaive),
+    fixed: (deps) => creditRouter(deps, transferFixed),
+  },
 };
 
 /**

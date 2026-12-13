@@ -262,3 +262,33 @@ CREATE TABLE IF NOT EXISTS nordvik_a04.a04_store_credit (
   PRIMARY KEY (scope, customer)
 );
 GRANT SELECT, INSERT, UPDATE, DELETE ON nordvik_a04.* TO 'shop'@'%';
+
+-- A10:2025 transfer-without-rollback: Anna's store credit and her gift card, one pair per mode (scope
+-- '<variant>/<mode>'). Its own schema, like nordvik_a04, so the A03 lessons' table listings stay as they are. The
+-- CHECK refuses store credit below zero; the memo's column holds 40 characters. The shop only reads and updates these
+-- rows; the tests' reset (resetTransferShop, TRANSFER_SHOP_SEED) writes the seed below back.
+CREATE DATABASE IF NOT EXISTS nordvik_2025;
+CREATE TABLE IF NOT EXISTS nordvik_2025.store_credit (
+  scope VARCHAR(64) NOT NULL,
+  customer VARCHAR(64) NOT NULL,
+  balance INT NOT NULL,
+  memo VARCHAR(40) NOT NULL DEFAULT '',
+  PRIMARY KEY (scope, customer),
+  CONSTRAINT store_credit_not_negative CHECK (balance >= 0)
+);
+CREATE TABLE IF NOT EXISTS nordvik_2025.giftcards (
+  scope VARCHAR(64) NOT NULL,
+  code VARCHAR(32) NOT NULL,
+  customer VARCHAR(64) NOT NULL,
+  balance INT NOT NULL,
+  PRIMARY KEY (scope, code)
+);
+INSERT INTO nordvik_2025.store_credit (scope, customer, balance) VALUES
+  ('transfer-without-rollback/vulnerable', 'anna.berg', 500),
+  ('transfer-without-rollback/naive',      'anna.berg', 500),
+  ('transfer-without-rollback/fixed',      'anna.berg', 500);
+INSERT INTO nordvik_2025.giftcards (scope, code, customer, balance) VALUES
+  ('transfer-without-rollback/vulnerable', 'GC-3012-4471', 'anna.berg', 0),
+  ('transfer-without-rollback/naive',      'GC-3012-4471', 'anna.berg', 0),
+  ('transfer-without-rollback/fixed',      'GC-3012-4471', 'anna.berg', 0);
+GRANT SELECT, UPDATE ON nordvik_2025.* TO 'shop'@'%';

@@ -1142,3 +1142,29 @@ export async function resetA09Intranet(): Promise<void> {
   await clearIntranetTmp();
   if ((await optionalResets(["intranet"])).includes("logstore")) await loopbackHook("logstore", LOGSTORE_RESET);
 }
+
+/**
+ * A10:2025 transfer-without-rollback's seed as targets/shop/db/init.sql writes it: in each mode, Anna's store credit
+ * (500 SEK, no last move) and her gift card at 0. resetTransferShop writes it back.
+ */
+export const TRANSFER_SHOP_SEED = {
+  customer: "anna.berg",
+  credit: 500,
+  card: { code: "GC-3012-4471", balance: 0 },
+  scopes: ["transfer-without-rollback/vulnerable", "transfer-without-rollback/naive", "transfer-without-rollback/fixed"],
+} as const;
+
+/** transfer-without-rollback's balances back to the seed, in every mode. */
+export async function resetTransferShop(): Promise<void> {
+  const { customer, credit, card, scopes } = TRANSFER_SHOP_SEED;
+  const credits = scopes.map((s) => `(${lit(s)}, ${lit(customer)}, ${credit}, '')`).join(", ");
+  const cards = scopes.map((s) => `(${lit(s)}, ${lit(card.code)}, ${lit(customer)}, ${card.balance})`).join(", ");
+  await shopSql(
+    [
+      "DELETE FROM nordvik_2025.store_credit",
+      `INSERT INTO nordvik_2025.store_credit (scope, customer, balance, memo) VALUES ${credits}`,
+      "DELETE FROM nordvik_2025.giftcards",
+      `INSERT INTO nordvik_2025.giftcards (scope, code, customer, balance) VALUES ${cards}`,
+    ].join("; "),
+  );
+}

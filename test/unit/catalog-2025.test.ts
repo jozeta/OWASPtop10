@@ -55,7 +55,7 @@ const of2025 = catalog.filter((c) => c.labId === LAB_2025);
 const of2021 = catalog.filter((c) => c.labId === "owasp-top10-2021");
 
 test("over the real content, the 2025 categories list every 2021 lesson exactly once", () => {
-  assert.deepEqual(of2025.map((c) => c.shown.length), [21, 7, 5, 9, 16, 7, 11, 5, 5, 2]);
+  assert.deepEqual(of2025.map((c) => c.shown.length), [21, 7, 5, 9, 16, 7, 11, 5, 5, 3]);
   const homes2021 = of2021.flatMap((c) => c.variants.map((v) => v.meta.id));
   const listed = of2025.flatMap((c) => c.shown.map((v) => v.meta.id));
   for (const id of homes2021) assert.equal(listed.filter((x) => x === id).length, 1, id);
@@ -65,7 +65,7 @@ test("over the real content, the 2025 categories list every 2021 lesson exactly 
     assert.deepEqual(entry.shown.map((v) => v.meta.id), [...c.lessons!], `${c.id}: every listed id resolves, in order`);
   }
   assert.equal(of2025[0]!.shown[13]!.meta.id, "ssrf-link-preview");
-  assert.deepEqual(of2025.find((c) => c.id === "A10-2025")!.shown.map((v) => v.meta.id), ["verbose-errors", "fail-open-authorization"]);
+  assert.deepEqual(of2025.find((c) => c.id === "A10-2025")!.shown.map((v) => v.meta.id), ["verbose-errors", "fail-open-authorization", "transfer-without-rollback"]);
 });
 
 test("a cross-listed lesson is its home's own Variant object, and is counted once", () => {
@@ -73,8 +73,8 @@ test("a cross-listed lesson is its home's own Variant object, and is counted onc
   const byId = new Map(catalog.flatMap((c) => c.variants.map((v) => [v.meta.id, v] as const)));
   for (const c of of2025) for (const v of c.shown) assert.ok(byId.get(v.meta.id) === v, `${c.id}: ${v.meta.id}`);
   const ids = catalog.flatMap((c) => c.variants).map((v) => v.meta.id);
-  assert.equal(ids.length, 88);
-  assert.equal(new Set(ids).size, 88);
+  assert.equal(ids.length, 89);
+  assert.equal(new Set(ids).size, 89);
 });
 
 test("catalog entries carry the label, the code and live from shown", () => {

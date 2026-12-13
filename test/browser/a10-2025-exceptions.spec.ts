@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { resetA01Portal } from "../stack/helpers.ts";
+import { ORIGINS, resetA01Portal, resetTransferShop } from "../stack/helpers.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Case, Step } from "./victim-cases.ts";
 
@@ -12,6 +12,16 @@ const MY_INVOICES: Step = { goto: "invoices", shows: { selector: "h1", text: /We
 /** fail-open-authorization: the refusal page, and the all-regions report with every customer's address. */
 const NO_ACCESS: Step["shows"] & object = { selector: "h1", text: /^No access to Regional reports$/ };
 const ALL_REGIONS: Step["shows"] & object = { selector: "main", text: /Regional reports[\s\S]*All regions[\s\S]*2 897 SEK[\s\S]*sofia\.nyman@nordvik\.example/ };
+
+/** transfer-without-rollback: Anna signs in to the shop and lands on Store credit (500 SEK, the card at 0 SEK). */
+const SHOP_ANNA: Step = { fill: { customer: "anna.berg", secret: "midsommar-pole-7" }, submit: "button[type=submit]", shows: { selector: "main", text: /Store credit[\s\S]*500 SEK[\s\S]*Gift card GC-3012-4471\s*0 SEK/ } }; // secret-scan:allow
+const MEMO = "Happy birthday Maja, from all of us at the office!";
+const MOVE = ".credit-move button[type=submit]";
+const credit = (mode: string, query: string) => `${ORIGINS.shop}/v/transfer-without-rollback/${mode}/credit?${query}`;
+const MINTED: Step["shows"] & object = { selector: "main", text: /Something went wrong\. Please try again\.[\s\S]*Store credit\s*500 SEK[\s\S]*Gift card GC-3012-4471\s*5\u202f000 SEK/ };
+const NOT_ENOUGH: Step["shows"] & object = { selector: "main", text: /You don't have enough store credit\.[\s\S]*Gift card GC-3012-4471\s*0 SEK/ };
+const HALF_MOVED: Step["shows"] & object = { selector: "main", text: /Something went wrong\. Please try again\.[\s\S]*Store credit\s*500 SEK[\s\S]*Gift card GC-3012-4471\s*500 SEK/ };
+const NOTHING_MOVED: Step["shows"] & object = { selector: "main", text: /The transfer didn't go through\. Nothing was moved\.[\s\S]*Store credit\s*500 SEK[\s\S]*Gift card GC-3012-4471\s*0 SEK/ };
 
 /**
  * fail-open-authorization's Victim links, in page order: [0] Anna's own region and [1] an unknown one (Vulnerable),
@@ -44,10 +54,48 @@ const CASES: Case[] = [
     absent: ["text=sofia.nyman@nordvik.example"],
     trace: [/policy check: region=\["south","north"\] → denied \(threw TypeError/],
   },
+  {
+    variant: "transfer-without-rollback",
+    target: "shop",
+    mode: "vulnerable",
+    steps: [SHOP_ANNA, { fill: { amount: "5000" }, submit: MOVE, address: credit("vulnerable", "failed=1"), shows: MINTED }],
+    landing: MINTED,
+    trace: [/UPDATE nordvik_2025\.giftcards SET balance = balance \+ \?[\s\S]*→ ok/, /UPDATE nordvik_2025\.store_credit[\s\S]*→ ER_CHECK_CONSTRAINT_VIOLATED/],
+  },
+  {
+    variant: "transfer-without-rollback",
+    target: "shop",
+    mode: "naive",
+    steps: [
+      SHOP_ANNA,
+      { fill: { amount: "5000" }, submit: MOVE, address: credit("naive", "refused=not-enough"), shows: NOT_ENOUGH },
+      { fill: { amount: "500", memo: MEMO }, submit: MOVE, address: credit("naive", "failed=1"), shows: HALF_MOVED },
+    ],
+    landing: HALF_MOVED,
+    trace: [/UPDATE nordvik_2025\.store_credit[\s\S]*→ ER_DATA_TOO_LONG/],
+  },
+  {
+    variant: "transfer-without-rollback",
+    target: "shop",
+    mode: "fixed",
+    // Store credit between the two moves, so the second refusal is a new page.
+    steps: [
+      SHOP_ANNA,
+      { fill: { amount: "5000" }, submit: MOVE, address: credit("fixed", "refused=nothing-moved"), shows: NOTHING_MOVED },
+      { goto: "credit", shows: { selector: "h1", text: /^Store credit$/ } },
+      { fill: { amount: "500", memo: MEMO }, submit: MOVE, address: credit("fixed", "refused=nothing-moved"), shows: NOTHING_MOVED },
+    ],
+    landing: NOTHING_MOVED,
+    trace: [/^ROLLBACK → ok$/],
+  },
 ];
 
 // P-F7: the open amounts are the seed's (another lesson may have marked an invoice paid).
-test.beforeEach(resetA01Portal);
+// transfer-without-rollback's balances are the seed's in every mode.
+test.beforeEach(async () => {
+  await resetA01Portal();
+  await resetTransferShop();
+});
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
   for (const c of CASES) {

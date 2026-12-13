@@ -5,13 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPublicApp } from "../../presenter/src/app.ts";
 import type { Deps } from "../../presenter/src/app.ts";
-import { ALL_CATEGORIES as CATEGORIES } from "../../presenter/src/catalog/labs.ts";
+import { OWASP_TOP10_2021_CATEGORIES as CATEGORIES } from "../../presenter/src/catalog/owasp-top10-2021.ts";
 import { victimUrl } from "../../presenter/shared/urls.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
-import { APP_NAME, LABS } from "../../presenter/src/catalog/labs.ts";
+import { APP_NAME, LABS, LAB_2025 } from "../../presenter/src/catalog/labs.ts";
 import { homeView } from "../../presenter/src/views/home.ts";
 import { agendaView, lessonIndex } from "../../presenter/src/views/agenda.ts";
-import { listen, makeDeps, VARS } from "../helpers/presenter.ts";
+import { FIXTURE_LABS, listen, makeDeps, VARS } from "../helpers/presenter.ts";
 import type { Running } from "../helpers/presenter.ts";
 
 let targets: string;
@@ -73,27 +73,70 @@ test("the app is The Broken Lab: brand, page titles and footer; the OWASP Top 10
   assert.equal(section[1]!.match(/<li class="cat /g)?.length, 10);
   // Cards are now under the lab's h2.
   assert.match(section[1]!, /<h3 class="cat-name">/);
-  // The more-labs slot comes after the grid, as an empty state, not a card.
-  assert.match(body, /<\/section>\s*<div class="lg-state lg-state-empty more-labs"[^>]*><p class="lg-state-text">More labs are on the way\.<\/p><\/div>/);
+  // A fixture catalog has no 2025 entries, so only the labs with entries render; the more-labs note is gone.
+  assert.equal(body.match(/<section class="lab"/g)?.length, 1);
+  assert.doesNotMatch(body, /more-labs|More labs are on the way/);
   const about = await get(srv.base, "/about");
   assert.match(about.body, /The Broken Lab/);
   assert.match(about.body, /OWASP Top 10 \(2021\)/);
 });
 
-test("the labs registry: one lab now, its categories are the ten of the OWASP Top 10 (2021), and the home page renders a section per lab", async () => {
+test("the labs registry: the 2021 lab, then the 2025 lab, and the home page renders a section per lab", async () => {
   assert.equal(APP_NAME, "The Broken Lab");
-  assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021"]);
+  assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021", LAB_2025]);
   assert.deepEqual(LABS[0]!.categories, CATEGORIES);
-  const next = { id: "next-lab", title: "Next lab", edition: "2027 edition", summary: "Later.", infoLinkLabel: "Read more", categories: [{ id: "N01", name: "Next one", summary: "S.", infoUrl: "https://example.org/n01", icon: "a01" }] };
-  const catalog = await loadCatalog(deps.config.contentDir, VARS, [...LABS, next]);
-  const two = homeView(catalog, [...LABS, next]).__html;
+  const next = { id: "next-lab", title: "Next lab", edition: "2027 edition", year: "2027", summary: "Later.", infoLinkLabel: "Read more", categories: [{ id: "N01", name: "Next one", summary: "S.", infoUrl: "https://example.org/n01", icon: "a01" }] };
+  const catalog = await loadCatalog(deps.config.contentDir, VARS, [...FIXTURE_LABS, next]);
+  const two = homeView(catalog, [...FIXTURE_LABS, next]).__html;
   assert.equal(two.match(/<section class="lab"/g)?.length, 2);
   // Each lab shows its own categories, with its own link label.
   const nextSection = /<section class="lab" id="lab-next-lab"[\s\S]*?<\/section>/.exec(two)![0];
   assert.match(nextSection, /Next one/);
   assert.match(nextSection, /aria-label="Read more: N01 Next one">Read more<\/a>/);
   assert.doesNotMatch(nextSection, /Broken Access Control/);
-  assert.doesNotMatch(two, /more-labs/, "no slot once a second lab exists");
+  assert.doesNotMatch(two, /more-labs/, "no slot");
+  // A lab with no entries in the catalog renders no section.
+  assert.equal(homeView(catalog, LABS).__html.match(/<section class="lab"/g)?.length, 1);
+});
+
+test("over the real content: the 2025 lab's section, its category pages, and a lesson keeping its 2021 home", async () => {
+  const real = await loadCatalog(new URL("../../content", import.meta.url).pathname, VARS);
+  const app = await listen(createPublicApp({ ...deps, catalog: real }));
+  try {
+    const home = await get(app.base, "/");
+    assert.equal(home.status, 200);
+    assert.equal(home.body.match(/<section class="lab"/g)?.length, 2);
+    const sections = [...home.body.matchAll(/<section class="lab" id="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(sections, ["lab-owasp-top10-2021", "lab-owasp-top10-2025"]);
+    const s2025 = /<section class="lab" id="lab-owasp-top10-2025"[\s\S]*?<\/section>/.exec(home.body)![0];
+    assert.match(s2025, /<h2 class="lab-title" id="lab-owasp-top10-2025-title">OWASP Top 10:2025 lab<\/h2>/);
+    assert.match(s2025, /<p class="lab-edition">2025 edition<\/p>/);
+    assert.equal(s2025.match(/<li class="cat /g)?.length, 10);
+    const a01 = /<li class="cat cat-live">\s*<span[^>]*><\/span><span class="cat-id">A01:2025<\/span>[\s\S]*?<\/li>/.exec(s2025);
+    assert.ok(a01, "the A01:2025 card");
+    assert.match(a01[0], /<a class="cat-link" href="\/c\/A01-2025">Broken Access Control<\/a>/);
+    assert.match(a01[0], /21 variants/);
+    assert.match(s2025, /Security Logging &amp; Alerting Failures/);
+    assert.doesNotMatch(home.body, /More labs are on the way/);
+
+    const cat = await get(app.base, "/c/A01-2025");
+    assert.equal(cat.status, 200);
+    assert.equal(cat.body.match(/<li class="variant-row">/g)?.length, 21);
+    assert.match(cat.body, /<nav class="crumbs" aria-label="Breadcrumb"><a href="\/#lab-owasp-top10-2025">OWASP Top 10:2025 lab<\/a><\/nav>/);
+    assert.match(cat.body, /<p class="category-id">A01:2025<\/p>/);
+    assert.match(cat.body, /<title>A01:2025 Broken Access Control · The Broken Lab<\/title>/);
+    assert.match(cat.body, /aria-label="Read about it on owasp.org: A01:2025 Broken Access Control"/);
+    assert.ok(cat.body.includes('href="/v/ssrf-link-preview"'));
+
+    const lesson = await get(app.base, "/v/ssrf-link-preview");
+    assert.equal(lesson.status, 200);
+    assert.match(lesson.body, /<nav class="crumbs" aria-label="Breadcrumb"><a href="\/c\/A10">A10 Server-Side Request Forgery<\/a>/);
+    // The 2021 lab's page for the same category still lists only its home lessons.
+    const a10 = await get(app.base, "/c/A10");
+    assert.equal(a10.body.match(/<li class="variant-row">/g)?.length, 8);
+  } finally {
+    await app.close();
+  }
 });
 
 test("category page lists its variants; coming-soon categories still render", async () => {
@@ -128,7 +171,7 @@ test("variant page shows the victim iframe, the mode switch and command figures"
 });
 
 test("a Demo step with victim fences renders Open in Victim and Run, with no inline script", async () => {
-  const victimDeps = await makeDeps({ catalog: await loadCatalog(new URL("../fixtures/content-victim", import.meta.url).pathname, VARS) });
+  const victimDeps = await makeDeps({ catalog: await loadCatalog(new URL("../fixtures/content-victim", import.meta.url).pathname, VARS, FIXTURE_LABS) });
   const app = await listen(createPublicApp(victimDeps));
   try {
     const { status, body } = await get(app.base, "/v/xss-bot?step=2&mode=naive");
@@ -199,7 +242,7 @@ test("the stage runs only the Demo's Vulnerable part; the fix slide holds the Fi
       join(content, "A03/sql-injection/two-parts.md"),
       `---\nid: sqli-auth-bypass\ncategory: A03\nvulnerability: SQL injection\ntitle: Two parts\ntarget: shop\nentry: /login\nmodes: vulnerable, naive, fixed\ncwe: CWE-89\nseverity: 3\nseverity_reason: r\nsummary-vulnerability: v\nsummary-exploit: e\nsummary-fix: f\ncheatsheet: https://example.org\nsource: shop/src/variants/sqli-auth-bypass\n---\n## What\n\nw\n\n## Demo\n\n${demo}\n\n## Why\n\ny\n\n## Fix\n\n${fix}\n\n## Recap\n\n[CWE-89](https://cwe.mitre.org/data/definitions/89.html)\n`,
     );
-    const app = await listen(createPublicApp({ ...deps, catalog: await loadCatalog(content, VARS) }));
+    const app = await listen(createPublicApp({ ...deps, catalog: await loadCatalog(content, VARS, FIXTURE_LABS) }));
     try {
       const { body } = await get(app.base, "/v/sqli-auth-bypass?step=2");
       const items = [...body.matchAll(/<li data-guide-step data-n="(\d+)" data-where="([^"]+)" data-figure="(\d+)" data-mode="([a-z]+)"/g)].map((m) => m.slice(1));
@@ -232,7 +275,7 @@ test("the stage ends with a recap slide: three pills, the count, the blocks, the
       join(content, "A03/sql-injection/recap.md"),
       `---\nid: sqli-auth-bypass\ncategory: A03\nvulnerability: SQL injection\ntitle: Recap <i>title</i>\ntarget: shop\nentry: /login\nmodes: vulnerable, fixed\ncwe: CWE-89\nseverity: 4\nseverity_reason: Every <account>\ncheatsheet: https://example.org\nsource: shop/src/variants/sqli-auth-bypass\n${summary}---\n## What\n\nw\n\n## Demo\n\n${demo}\n\n## Why\n\ny\n\n## Fix\n\nBind it.\n\n## Recap\n\n${recap}\n`,
     );
-    const app = await listen(createPublicApp({ ...deps, catalog: await loadCatalog(content, VARS) }));
+    const app = await listen(createPublicApp({ ...deps, catalog: await loadCatalog(content, VARS, FIXTURE_LABS) }));
     try {
       const { body } = await get(app.base, "/v/sqli-auth-bypass?step=2");
       assert.match(body, /<div class="stage" id="guide" data-guide data-fences="2" data-closing="2" data-stage-view="victim"/);

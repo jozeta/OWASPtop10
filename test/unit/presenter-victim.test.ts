@@ -9,7 +9,7 @@ import type { VictimResult, VictimRun } from "../../packages/trace/src/victim.ts
 import type { TraceEvent } from "../../packages/trace/src/types.ts";
 import { victimLinkUrl } from "../../presenter/client/victim-link.ts";
 import { runResult, runResultText } from "../../presenter/client/victim-run.ts";
-import { listen, makeDeps, VARS } from "../helpers/presenter.ts";
+import { FIXTURE_LABS, listen, makeDeps, VARS } from "../helpers/presenter.ts";
 import type { Running } from "../helpers/presenter.ts";
 
 const VICTIM_CONTENT = new URL("../fixtures/content-victim", import.meta.url).pathname;
@@ -22,7 +22,7 @@ let behaviour: (run: VictimRun) => Promise<VictimResult> = async () => ({ ok: tr
 
 before(async () => {
   deps = await makeDeps({
-    catalog: await loadCatalog(VICTIM_CONTENT, VARS),
+    catalog: await loadCatalog(VICTIM_CONTENT, VARS, FIXTURE_LABS),
     runVictim: (run) => {
       runs.push(run);
       return behaviour(run);
@@ -109,7 +109,7 @@ test("a busy victim is a 409; any other failure is a 502 with only the generic t
 
 /** An internal app whose victim bot is on loopback, so this test's requests come from the bot's address. */
 async function withLoopbackVictim(fn: (post: (e: TraceEvent) => Promise<Response>, d: Deps) => Promise<void>): Promise<void> {
-  const d = await makeDeps({ catalog: await loadCatalog(VICTIM_CONTENT, VARS), env: { VICTIM_URL: "http://127.0.0.1:7002" } });
+  const d = await makeDeps({ catalog: await loadCatalog(VICTIM_CONTENT, VARS, FIXTURE_LABS), env: { VICTIM_URL: "http://127.0.0.1:7002" } });
   const app = await listen(createInternalApp(d));
   try {
     await fn((e) => fetch(`${app.base}/api/trace`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(e) }), d);

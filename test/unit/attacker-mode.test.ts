@@ -5,7 +5,7 @@ import { loadCatalog } from "../../presenter/src/content/load.ts";
 import type { VictimRun } from "../../packages/trace/src/victim.ts";
 import { followMode } from "../../presenter/shared/attacker-web.ts";
 import { hostOf, victimLinkUrl } from "../../presenter/client/victim-link.ts";
-import { listen, makeDeps, VARS } from "../helpers/presenter.ts";
+import { FIXTURE_LABS, listen, makeDeps, VARS } from "../helpers/presenter.ts";
 
 // CR6: a victim-link or victim-bot fence that names an attacker page (the open-redirect lesson's
 // `next`) opens the page of the mode the presenter is in, whichever mode's part of the lesson it is in.
@@ -51,7 +51,7 @@ test("Open in Victim's link names the current mode's look-alike", () => {
 test("Run sends the bot to the current mode's look-alike", async () => {
   const runs: VictimRun[] = [];
   const deps = await makeDeps({
-    catalog: await loadCatalog(new URL("../fixtures/content-victim-portal", import.meta.url).pathname, VARS),
+    catalog: await loadCatalog(new URL("../fixtures/content-victim-portal", import.meta.url).pathname, VARS, FIXTURE_LABS),
     runVictim: async (run) => {
       runs.push(run);
       return { ok: true, log: [] };

@@ -5,10 +5,10 @@ import { createPublicApp } from "../../presenter/src/app.ts";
 import { loadConfig } from "../../presenter/src/config.ts";
 import { presenterProbes } from "../../presenter/src/health.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
-import { FIXTURE_CONTENT, ROOT_PACKAGE_JSON, VARS, listen, makeDeps } from "../helpers/presenter.ts";
+import { FIXTURE_CONTENT, FIXTURE_LABS, ROOT_PACKAGE_JSON, VARS, listen, makeDeps } from "../helpers/presenter.ts";
 
 const services = loadConfig({}, ROOT_PACKAGE_JSON).services;
-const catalog = await loadCatalog(FIXTURE_CONTENT, VARS);
+const catalog = await loadCatalog(FIXTURE_CONTENT, VARS, FIXTURE_LABS);
 const RESETTER = "http://10.66.0.20:7000";
 const FAST = { pollMs: 1, healthTimeoutMs: 50 };
 

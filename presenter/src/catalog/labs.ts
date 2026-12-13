@@ -4,6 +4,7 @@
 // don't change. Category ids are unique across all labs (checkLabs), and a content folder that no
 // lab lists is an error when the catalog loads (content/load.ts).
 import { OWASP_TOP10_2021_CATEGORIES } from "./owasp-top10-2021.ts";
+import { OWASP_TOP10_2025_CATEGORIES } from "./owasp-top10-2025.ts";
 
 export const APP_NAME = "The Broken Lab";
 
@@ -16,6 +17,11 @@ export interface Category {
   infoUrl: string;
   /** The icon's name in presenter/public/icons/. */
   icon: string;
+  /**
+   * When set, the category's page lists exactly these lesson ids, in this order: lessons whose home is another
+   * category are cross-listed, never copied. Its own folder's lessons must be among them (content/load.ts).
+   */
+  lessons?: readonly string[];
 }
 
 export interface Lab {
@@ -23,6 +29,8 @@ export interface Lab {
   id: string;
   title: string;
   edition: string;
+  /** The edition's year, e.g. "2021": a bare category id reads `<id>:<year>` (categoryCode). */
+  year: string;
   /** One sentence under the lab's heading. */
   summary: string;
   /** The text of a category's infoUrl link, e.g. "Read about it on owasp.org". */
@@ -47,14 +55,27 @@ export function checkLabs(labs: readonly Lab[]): void {
   }
 }
 
+/** The OWASP Top 10:2025 lab's id. */
+export const LAB_2025 = "owasp-top10-2025";
+
 export const LABS: readonly Lab[] = [
   {
     id: "owasp-top10-2021",
     title: "OWASP Top 10 lab",
     edition: "2021 edition",
+    year: "2021",
     summary: "The ten categories of the OWASP Top 10 (2021), each with lessons that attack Nordvik's shop, customer portal and intranet.",
     infoLinkLabel: "Read about it on owasp.org",
     categories: OWASP_TOP10_2021_CATEGORIES,
+  },
+  {
+    id: LAB_2025,
+    title: "OWASP Top 10:2025 lab",
+    edition: "2025 edition",
+    year: "2025",
+    summary: "The ten categories of the OWASP Top 10:2025. Most lessons are the 2021 lab's, listed under their new number; A10:2025 adds new ones.",
+    infoLinkLabel: "Read about it on owasp.org",
+    categories: OWASP_TOP10_2025_CATEGORIES,
   },
 ];
 checkLabs(LABS);

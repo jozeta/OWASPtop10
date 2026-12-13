@@ -176,9 +176,6 @@ main { flex: 1; padding-block: 2rem 3rem; }
 .lab-title { font-family: var(--serif); font-weight: 400; font-size: var(--fs-xl); line-height: 1.2; font-variation-settings: "opsz" 36; }
 .lab-edition { margin: 0; font-size: var(--fs-s); color: var(--lingon); font-family: var(--mono); }
 .lab-summary { grid-column: 1 / -1; margin: 0.375rem 0 0; max-width: var(--measure); color: var(--muted); font-size: var(--fs-s); }
-/* Where the next labs will appear: a quiet empty state under the grid, not a card. */
-.more-labs { margin-top: 2rem; padding-block: 1.5rem; border: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent); border-radius: var(--r-m); }
-.more-labs .lg-state-text { font-size: var(--fs-s); }
 
 .cats {
   list-style: none; margin: 0; padding: 0;
@@ -230,6 +227,7 @@ main { flex: 1; padding-block: 2rem 3rem; }
 .icon-a08 { --icon: url("/icons/a08.svg"); }
 .icon-a09 { --icon: url("/icons/a09.svg"); }
 .icon-a10 { --icon: url("/icons/a10.svg"); }
+.icon-a10-2025 { --icon: url("/icons/a10-2025.svg"); }
 
 /* ---- category page ------------------------------------------------------------------------- */
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1.25rem; font-size: var(--fs-s); color: var(--muted); }

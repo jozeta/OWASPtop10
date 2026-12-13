@@ -21,10 +21,10 @@ import { STILL_RUNNING_NOTE, sendOutcome, sendResultText } from "../../presenter
 import { parseTraceData } from "../../presenter/client/trace-panel.ts";
 import { createDockerApi } from "../../resetter/src/docker.ts";
 import type { TraceEvent } from "../../packages/trace/src/types.ts";
-import { FIXTURE_CONTENT, ROOT_PACKAGE_JSON, VARS, listen, makeDeps, noKeys } from "../helpers/presenter.ts";
+import { FIXTURE_CONTENT, FIXTURE_LABS, ROOT_PACKAGE_JSON, VARS, listen, makeDeps, noKeys } from "../helpers/presenter.ts";
 
 const config = loadConfig({}, ROOT_PACKAGE_JSON);
-const catalog = await loadCatalog(FIXTURE_CONTENT, VARS);
+const catalog = await loadCatalog(FIXTURE_CONTENT, VARS, FIXTURE_LABS);
 const ev = (variant: string, n = 1): TraceEvent => ({ service: "shop", variant, mode: "vulnerable", kind: "sql", detail: `q${n}`, at: n });
 const json = (base: string, path: string, body: unknown) =>
   fetch(base + path, { method: "POST", headers: { origin: config.presenterOrigin, "content-type": "application/json" }, body: JSON.stringify(body) });

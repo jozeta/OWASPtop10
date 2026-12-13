@@ -8,18 +8,18 @@ import { ALL_CATEGORIES, LABS, checkLabs } from "../../presenter/src/catalog/lab
 import type { Lab } from "../../presenter/src/catalog/labs.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { ContentError } from "../../presenter/src/content/parse.ts";
-import { VARS } from "../helpers/presenter.ts";
+import { FIXTURE_LABS, VARS } from "../helpers/presenter.ts";
 
 const fx = (p: string) => fileURLToPath(new URL(`../fixtures/${p}`, import.meta.url));
 
 test("loadCatalog sorts a category's lessons by order, not by file path", async () => {
-  const a03 = (await loadCatalog(fx("content-ordered"), VARS)).find((c) => c.id === "A03")!;
+  const a03 = (await loadCatalog(fx("content-ordered"), VARS, FIXTURE_LABS)).find((c) => c.id === "A03")!;
   assert.deepEqual(a03.variants.map((v) => v.meta.id), ["two", "one"]);
   assert.deepEqual(a03.variants.map((v) => v.meta.order), [1, 2]);
 });
 
 test("a lesson without order sorts after the ordered ones", async () => {
-  const a03 = (await loadCatalog(fx("content-ordered-mixed"), VARS)).find((c) => c.id === "A03")!;
+  const a03 = (await loadCatalog(fx("content-ordered-mixed"), VARS, FIXTURE_LABS)).find((c) => c.id === "A03")!;
   assert.deepEqual(a03.variants.map((v) => v.meta.id), ["ordered", "plain-a", "plain-b"]);
 });
 
@@ -31,6 +31,7 @@ const otherLab: Lab = {
   id: "other-lab",
   title: "Other lab",
   edition: "2027 edition",
+  year: "2027",
   summary: "A second lab.",
   infoLinkLabel: "Read about it",
   categories: [{ id: "X01", name: "Example category", summary: "One.", infoUrl: "https://example.org/x01", icon: "a01" }],
@@ -48,7 +49,7 @@ async function contentWith(folders: string[]): Promise<string> {
 test("a second lab's own category loads, with its lab", async () => {
   const root = await contentWith(["A03", "X01"]);
   try {
-    const cat = await loadCatalog(root, VARS, [...LABS, otherLab]);
+    const cat = await loadCatalog(root, VARS, [...FIXTURE_LABS, otherLab]);
     const x = cat.find((c) => c.id === "X01")!;
     assert.equal(x.labId, "other-lab");
     assert.equal(x.live, true);
@@ -62,7 +63,7 @@ test("a second lab's own category loads, with its lab", async () => {
 test("a category folder that no lab lists is an error, not hidden", async () => {
   const root = await contentWith(["A03", "X01"]);
   try {
-    await assert.rejects(loadCatalog(root, VARS), (e: unknown) => e instanceof ContentError && /category folder "X01" is in no lab/.test(e.message));
+    await assert.rejects(loadCatalog(root, VARS, FIXTURE_LABS), (e: unknown) => e instanceof ContentError && /category folder "X01" is in no lab/.test(e.message));
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -75,11 +76,58 @@ test("labs are checked: unique lab ids and category ids across labs, and no empt
   assert.throws(() => checkLabs([{ ...otherLab, categories: [] }]), /has no categories/);
 });
 
-test("the OWASP lab owns the ten categories and its link label", () => {
+test("the OWASP lab owns the ten categories and its link label; the 2025 lab's ten follow", () => {
   const owasp = LABS[0]!;
   assert.equal(owasp.infoLinkLabel, "Read about it on owasp.org");
   assert.deepEqual(owasp.categories.map((c) => c.id), ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10"]);
-  assert.deepEqual(ALL_CATEGORIES.map((c) => c.id), owasp.categories.map((c) => c.id));
+  assert.deepEqual(ALL_CATEGORIES.map((c) => c.id), LABS.flatMap((l) => l.categories.map((c) => c.id)));
+  assert.deepEqual(ALL_CATEGORIES.slice(10).map((c) => c.id), owasp.categories.map((c) => `${c.id}-2025`));
+});
+
+// A category's lessons list cross-lists lessons by id: every id exists, each once per lab, and the category's own
+// folder's lessons are all in it.
+const listLab = (categories: Lab["categories"]): Lab => ({ ...otherLab, id: "list-lab", categories });
+const listCat = (id: string, lessons?: string[]) => ({ id, name: `Category ${id}`, summary: "S.", infoUrl: `https://example.org/${id}`, icon: "a01", ...(lessons ? { lessons } : {}) });
+
+test("a lessons id that doesn't exist is a ContentError", async () => {
+  const root = await contentWith(["A03"]);
+  try {
+    await assert.rejects(loadCatalog(root, VARS, [...FIXTURE_LABS, listLab([listCat("Y01", ["x"])])]), (e: unknown) => e instanceof ContentError && e.reason === `unknown lesson "x" in Y01's lessons`);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a lesson listed twice in one lab is a ContentError", async () => {
+  const root = await contentWith(["A03"]);
+  try {
+    await assert.rejects(
+      loadCatalog(root, VARS, [...FIXTURE_LABS, listLab([listCat("Y01", ["x-a03"]), listCat("Y02", ["x-a03"])])]),
+      (e: unknown) => e instanceof ContentError && e.reason === `lesson "x-a03" is listed twice in lab list-lab: Y01 and Y02`,
+    );
+    const ok = await loadCatalog(root, VARS, [...FIXTURE_LABS, listLab([listCat("Y01", ["x-a03"])])]);
+    const y = ok.find((c) => c.id === "Y01")!;
+    assert.deepEqual(y.shown.map((v) => v.meta.id), ["x-a03"]);
+    assert.equal(y.shown[0], ok.find((c) => c.id === "A03")!.variants[0]);
+    assert.equal(y.live, true);
+    assert.equal(y.variants.length, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a lesson in a category's folder but not in its lessons is a ContentError", async () => {
+  const root = await contentWith(["A03", "X01"]);
+  try {
+    await assert.rejects(
+      loadCatalog(root, VARS, [...FIXTURE_LABS, listLab([listCat("X01", [])])]),
+      (e: unknown) => e instanceof ContentError && e.reason === `lesson "x-x01" is in content/X01 but not in its category's lessons`,
+    );
+    const ok = await loadCatalog(root, VARS, [...FIXTURE_LABS, listLab([listCat("X01", ["x-a03", "x-x01"])])]);
+    assert.deepEqual(ok.find((c) => c.id === "X01")!.shown.map((v) => v.meta.id), ["x-a03", "x-x01"]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 // docs/backlog.md lists the paused lessons; a live lesson must not send the reader to one.
@@ -98,7 +146,7 @@ test("no live lesson points to a paused lesson", async () => {
 test("a missing content directory is a ContentError naming it, not a raw ENOENT and not ten empty categories", async () => {
   const missing = join(tmpdir(), "no-such-content-dir-for-the-broken-lab");
   await assert.rejects(
-    () => loadCatalog(missing, VARS),
+    () => loadCatalog(missing, VARS, FIXTURE_LABS),
     (err: unknown) => err instanceof ContentError && err.file === missing && /does not exist/.test(err.reason),
   );
 });

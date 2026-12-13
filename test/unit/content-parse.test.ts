@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseVariant, ContentError, NOTES_PAGE_MAX } from "../../presenter/src/content/parse.ts";
-import { ALL_CATEGORIES as CATEGORIES } from "../../presenter/src/catalog/labs.ts";
+import { OWASP_TOP10_2021_CATEGORIES as CATEGORIES } from "../../presenter/src/catalog/owasp-top10-2021.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
-import { VARS } from "../helpers/presenter.ts";
+import { FIXTURE_LABS, VARS } from "../helpers/presenter.ts";
 import { ATTACKER_PAGES } from "../../packages/trace/src/attacker-pages.ts";
 import { MAILBOX_ADDRESSES } from "../../packages/trace/src/mailboxes.ts";
 
@@ -65,7 +65,7 @@ test("each bad fixture throws ContentError naming the file, for its own reason",
 });
 
 test("loadCatalog returns all ten categories; only A03 is live", async () => {
-  const cat = await loadCatalog(fx("content"), VARS);
+  const cat = await loadCatalog(fx("content"), VARS, FIXTURE_LABS);
   assert.equal(cat.length, 10);
   const a03 = cat.find((c) => c.id === "A03")!;
   assert.equal(a03.live, true);
@@ -368,7 +368,7 @@ test("a lesson with summaries and no Recap CWE link stops the catalog from loadi
   try {
     await mkdir(join(dir, "A03/sql-injection"), { recursive: true });
     await copyFile(fx("bad/summary-no-cwe.md"), join(dir, "A03/sql-injection/summary-no-cwe.md"));
-    await assert.rejects(loadCatalog(dir, VARS), (e: unknown) => e instanceof ContentError && /summary-no-cwe\.md/.test(e.message) && /Recap has no link to CWE-89/.test(e.reason));
+    await assert.rejects(loadCatalog(dir, VARS, FIXTURE_LABS), (e: unknown) => e instanceof ContentError && /summary-no-cwe\.md/.test(e.message) && /Recap has no link to CWE-89/.test(e.reason));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

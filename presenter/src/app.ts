@@ -153,7 +153,7 @@ export function createPublicApp(deps: Deps): express.Express {
     const c = catalog.find((x) => x.id === req.params["category"]);
     const lab = c && LABS.find((l) => l.id === c.labId);
     if (!c || !lab) return page(res, 404, "Not found", notFoundView(), config.version);
-    page(res, 200, `${c.id} ${c.name}`, categoryView(c, lab), config.version);
+    page(res, 200, `${c.label} ${c.name}`, categoryView(c, lab), config.version);
   });
 
   // The hidden lesson index the agenda bar reads on every lesson page: rendered once, as the Agenda page (F4).

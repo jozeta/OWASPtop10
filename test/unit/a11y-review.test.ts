@@ -11,11 +11,10 @@ import { join } from "node:path";
 import { createPublicApp } from "../../presenter/src/app.ts";
 import type { Deps } from "../../presenter/src/app.ts";
 import { renderMarkdown } from "../../presenter/src/content/render.ts";
-import { ALL_CATEGORIES as CATEGORIES } from "../../presenter/src/catalog/labs.ts";
 import { shouldHandleShortcut } from "../../presenter/client/shortcuts.ts";
 import type { KeyLike } from "../../presenter/client/shortcuts.ts";
 import { SHORTCUTS_KEY, readShortcutsOn, writeShortcutsOn } from "../../presenter/client/shortcut-setting.ts";
-import { listen, makeDeps } from "../helpers/presenter.ts";
+import { FIXTURE_LABS, listen, makeDeps } from "../helpers/presenter.ts";
 import type { Running } from "../helpers/presenter.ts";
 
 let targets: string;
@@ -229,6 +228,8 @@ test("A12: the Reset trigger is a disclosure for its confirmation", async () => 
 test("A13: each owasp.org link names its category", async () => {
   const home = await page("/");
   const labels = [...home.matchAll(/<a href="https:\/\/owasp\.org[^"]*"[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
+  // The fixture server renders the labs it has entries for (the 2021 lab); a 2025 card's name is its label (A01:2025).
+  const CATEGORIES = FIXTURE_LABS.flatMap((l) => l.categories);
   assert.deepEqual(labels, CATEGORIES.filter((c) => c.id !== "A03").map((c) => `Read about it on owasp.org: ${c.id} ${c.name}`));
   assert.match(await page("/c/A03"), /<a class="owasp-link" href="[^"]+" rel="noopener noreferrer" aria-label="Read about it on owasp.org: A03 Injection">Read about it on owasp.org<\/a>/);
 });

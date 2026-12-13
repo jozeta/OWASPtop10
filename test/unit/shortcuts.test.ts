@@ -59,3 +59,20 @@ test("G follows the single-key switch and is never taken from a text field", () 
   assert.equal(shouldHandleShortcut(key({ key: "g", target: { tagName: "DIV", isContentEditable: true } })), false);
   assert.equal(shouldHandleShortcut(key({ key: "g", metaKey: true })), false);
 });
+
+test("N is the next lesson, Shift+N the previous; Caps Lock's N without Shift is still next; Shift changes no other key", () => {
+  assert.equal(actionFor("n"), "next-lesson");
+  assert.equal(actionFor("n", false), "next-lesson");
+  assert.equal(actionFor("N", true), "prev-lesson");
+  assert.equal(actionFor("N", false), "next-lesson");
+  assert.equal(actionFor("R", true), "reset");
+  assert.equal(actionFor("G", true), "guide");
+  assert.equal(actionFor("ArrowRight", true), "next");
+});
+
+test("N follows the single-key switch", () => {
+  assert.equal(shouldHandleShortcut(key({ key: "n" })), true);
+  assert.equal(shouldHandleShortcut(key({ key: "n" }), { singleKeys: false }), false);
+  assert.equal(shouldHandleShortcut(key({ key: "N" }), { singleKeys: false }), false);
+  assert.equal(shouldHandleShortcut(key({ key: "n", target: { tagName: "INPUT" } })), false);
+});

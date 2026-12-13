@@ -1,12 +1,14 @@
 // Presenter client entry: wires the deck, the mode switch, copy/send, Open in Victim (links and attacker pages) and Run, the trace strip, the terminal frame, Reset,
 // projector mode (with its top-bar lesson layout) and the keyboard shortcuts. Loaded as a module (deferred), so the DOM is ready.
 import { announce } from "./announce.ts";
+import { initAgendaBar, moveLesson } from "./agenda-bar.ts";
 import { initAgendaPage } from "./agenda-page.ts";
 import { initAttackerPage } from "./attacker-page.ts";
 import { copyCurrent, initCopy, toggleHint } from "./copy.ts";
 import { goStep } from "./deck.ts";
 import { initFrameProgress } from "./frame-progress.ts";
 import { guideOpen, guideStep, initGuide, openGuide } from "./guide.ts";
+import { handOffStage, takeHandOff } from "./guide-handoff.ts";
 import { initLessonBar, syncLessonBar } from "./lesson-bar.ts";
 import { initReset, requestReset } from "./reset.ts";
 import { readShortcutsOn, setSingleKeysOn, singleKeysOn, viewerStorage, writeShortcutsOn } from "./shortcut-setting.ts";
@@ -61,10 +63,6 @@ function toggleProjector(): boolean {
   return true;
 }
 
-/** Set before G leaves another step for the Demo: the Demo page opens the stage if it was set in the last few seconds. */
-const GUIDE_HANDOFF = "owasptop10.guide-open";
-const HANDOFF_MS = 10_000;
-
 /**
  * G: the guided presentation. On the Demo step it opens as its button does; on another step of the
  * lesson it goes to the Demo (in the same mode) and opens there. Nothing while the stage is open.
@@ -74,12 +72,7 @@ function openGuideByKey(): boolean {
   if (document.querySelector("[data-guide-start]")) return openStage();
   const demo = document.querySelector<HTMLAnchorElement>(".steps a[data-has-stage]");
   if (!demo || demo.getAttribute("aria-current") === "step") return false;
-  try {
-    // Per tab and same-origin only: no other page can ask for the stage.
-    sessionStorage.setItem(GUIDE_HANDOFF, String(Date.now()));
-  } catch {
-    // storage blocked: the Demo opens without the stage
-  }
+  handOffStage();
   location.assign(demo.href);
   return true;
 }
@@ -103,17 +96,9 @@ function stageClosed(): void {
   document.querySelector<HTMLElement>("main")?.focus({ preventScroll: true });
 }
 
-/** On the Demo page after G on another step: open the stage once. */
+/** On the Demo page after G on another step, or a talk's move from the stage: open the stage once. */
 function openHandedOffStage(): void {
-  let at: string | null = null;
-  try {
-    at = sessionStorage.getItem(GUIDE_HANDOFF);
-    sessionStorage.removeItem(GUIDE_HANDOFF);
-  } catch {
-    return;
-  }
-  const age = Date.now() - Number(at);
-  if (at !== null && /^\d+$/.test(at) && age >= 0 && age < HANDOFF_MS && document.querySelector("[data-guide-start]")) openStage();
+  if (takeHandOff() && document.querySelector("[data-guide-start]")) openStage();
 }
 
 /** Turns the single-key shortcuts on or off: every switch follows, and aria-keyshortcuts only names live keys. */
@@ -160,6 +145,11 @@ function run(action: ShortcutAction): boolean {
       return copyCurrent();
     case "guide":
       return openGuideByKey();
+    // Only on a lesson page (F2): moveLesson finds no lesson elsewhere and does nothing.
+    case "next-lesson":
+      return moveLesson(1);
+    case "prev-lesson":
+      return moveLesson(-1);
   }
 }
 
@@ -170,7 +160,7 @@ function onKey(e: KeyboardEvent): void {
   // Arrow keys on a focused control (a link in the switch, a button) still move the deck; but
   // Shift+arrow belongs to text selection.
   if (e.shiftKey && e.key.startsWith("Arrow")) return;
-  const action = actionFor(e.key);
+  const action = actionFor(e.key, e.shiftKey);
   if (action && run(action)) e.preventDefault();
 }
 
@@ -190,6 +180,7 @@ initTrace();
 initTerminalFrame();
 initReset();
 initAgendaPage();
+initAgendaBar();
 // After initReset: Reset's Escape handler runs first, so Escape on its confirmation doesn't also close the guide.
 // Before onKey: while the stage is open its own keys (Space, Shift+R, Escape) are taken there first,
 // and onKey skips a key the stage took (defaultPrevented), so Shift+R is never also R's Reset.

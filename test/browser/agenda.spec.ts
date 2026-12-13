@@ -245,3 +245,221 @@ for (const width of [375, 768, 1024, 1280]) {
     else expect(lessons.y).toBeGreaterThanOrEqual(talk.y + talk.height - 1);
   });
 }
+
+// ---- moving through the talk: Lesson n of N, N and Shift+N, the recap's Next lesson (Task 3) ----------------------
+
+const TALK: Agenda = {
+  name: NAME,
+  items: [
+    { id: "path-traversal", modes: ["vulnerable", "naive", "fixed"] },
+    { id: "sqli-auth-bypass", modes: ["naive", "fixed"] },
+    { id: "idor-invoice-id", modes: ["vulnerable", "fixed"] },
+  ],
+  active: true,
+};
+
+/** Stores an agenda as the Agenda page would (its storage shape, R1), then leaves the page. */
+async function storeTalk(page: Page, a: Agenda = TALK): Promise<void> {
+  await page.goto("/agenda");
+  await page.evaluate((x) => localStorage.setItem("owasptop10.agenda", JSON.stringify({ v: 1, name: x.name, items: x.items, active: x.active })), a);
+}
+
+const bar = (page: Page) => page.locator("[data-agenda-bar]");
+const barNext = (page: Page) => page.locator("button[data-agenda-next]");
+const barPrev = (page: Page) => page.locator("button[data-agenda-prev]");
+
+test("Start talk opens path-traversal's What with Lesson 1 of 3; N opens lesson 2 in its first mode; Shift+N comes back", async ({ page }) => {
+  await fresh(page);
+  for (const id of Object.keys(LESSONS) as (keyof typeof LESSONS)[]) await pick(page, id).check();
+  const sqli = page.getByRole("group", { name: `Modes to show for ${LESSONS["sqli-auth-bypass"]}` });
+  await sqli.getByRole("button", { name: "Vulnerable" }).click();
+  await page.getByLabel("Talk name").fill(NAME);
+  await page.locator("button[data-agenda-start]").click();
+  await expect(page).toHaveURL(/\/v\/path-traversal\?step=1&mode=vulnerable$/);
+  await expect(bar(page)).toBeVisible();
+  await expect(page.locator("[data-agenda-position]")).toHaveText(`Lesson 1 of 3 · ${NAME}`);
+  await expect(page.locator("[data-agenda-modes]")).toHaveText("Modes: Vulnerable · Naive fix · Fixed");
+  await expect(barNext(page)).toHaveText(`Next: ${LESSONS["sqli-auth-bypass"]}`);
+  await expect(barNext(page)).toHaveAttribute("aria-keyshortcuts", "N");
+  await expect(barPrev(page)).toHaveAttribute("aria-disabled", "true");
+  await expect(barPrev(page)).toHaveAttribute("aria-keyshortcuts", "Shift+N");
+  await expect(page.locator("[data-agenda-key]")).toBeVisible();
+  // Shift+N on the first lesson does nothing.
+  await page.locator("main").focus();
+  await page.keyboard.press("Shift+N");
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/\/v\/path-traversal\?step=1&mode=vulnerable$/);
+  await page.keyboard.press("n");
+  await expect(page).toHaveURL(/\/v\/sqli-auth-bypass\?step=1&mode=naive$/);
+  await expect(page.locator("[data-agenda-position]")).toHaveText(`Lesson 2 of 3 · ${NAME}`);
+  await expect(page.locator("[data-agenda-modes]")).toHaveText("Modes: Naive fix · Fixed");
+  await expect(barPrev(page)).not.toHaveAttribute("aria-disabled", /.*/);
+  await page.locator("main").focus();
+  await page.keyboard.press("Shift+N");
+  await expect(page).toHaveURL(/\/v\/path-traversal\?step=1&mode=vulnerable$/);
+});
+
+test("with the single-key switch off N does nothing, and the bar's buttons still move", async ({ page }) => {
+  await storeTalk(page);
+  await page.addInitScript(() => localStorage.setItem("owasptop10.shortcuts", "0"));
+  await page.goto("/v/sqli-auth-bypass?step=1&mode=naive");
+  await expect(barNext(page)).toBeVisible();
+  await expect(barNext(page)).not.toHaveAttribute("aria-keyshortcuts", /.*/);
+  await page.locator("main").focus();
+  await page.keyboard.press("n");
+  await page.keyboard.press("Shift+N");
+  await page.waitForTimeout(400);
+  await expect(page).toHaveURL(/\/v\/sqli-auth-bypass\?step=1&mode=naive$/);
+  await barNext(page).click();
+  await expect(page).toHaveURL(/\/v\/idor-invoice-id\?step=1&mode=vulnerable$/);
+  await expect(page.locator("[data-agenda-position]")).toHaveText(`Lesson 3 of 3 · ${NAME}`);
+  await expect(barNext(page)).toHaveText("End of the talk");
+  await barPrev(page).click();
+  await expect(page).toHaveURL(/\/v\/sqli-auth-bypass\?step=1&mode=naive$/);
+});
+
+test("the last lesson's Next is the end of the talk: the Agenda page", async ({ page }) => {
+  await storeTalk(page);
+  await page.goto("/v/idor-invoice-id?step=3&mode=fixed");
+  await page.locator("main").focus();
+  await page.keyboard.press("n");
+  await expect(page).toHaveURL(/\/agenda$/);
+});
+
+test("a lesson not in the agenda, or a talk not started, has no bar, and N there does nothing", async ({ page }) => {
+  await storeTalk(page);
+  for (const path of ["/v/sqli-error-based?step=1", "/c/A03", "/about"]) {
+    await page.goto(path);
+    await expect(bar(page)).toHaveCount(path.startsWith("/v/") ? 1 : 0);
+    if (path.startsWith("/v/")) await expect(bar(page)).toBeHidden();
+    await page.locator("main").focus();
+    await page.keyboard.press("n");
+    await page.waitForTimeout(300);
+    expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(path);
+  }
+  await storeTalk(page, { ...TALK, active: false });
+  await page.goto("/v/path-traversal?step=1");
+  await expect(bar(page)).toBeHidden();
+  await expect(page.locator("[data-agenda-key]")).toBeHidden();
+});
+
+test("with storage forgetful, Start talk refuses and says why", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    });
+  });
+  await page.goto("/agenda");
+  await pick(page, "path-traversal").check();
+  await page.locator("button[data-agenda-start]").click();
+  await expect(status(page)).toHaveText(/^The talk can't start: this browser won't remember the agenda/);
+  await expect(status(page)).toHaveAttribute("data-state", "error");
+  await expect(page).toHaveURL(/\/agenda$/);
+});
+
+test("at 1280 in projector mode the bar is one line; at 375 it has no sideways scroll and 44 px buttons", async ({ page }) => {
+  await storeTalk(page);
+  await page.addInitScript(() => localStorage.setItem("owasptop10.projector", "1"));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/v/sqli-auth-bypass?step=2&mode=naive");
+  await expect(bar(page)).toBeVisible();
+  const oneLine = await page.evaluate(() => {
+    const b = document.querySelector<HTMLElement>("[data-agenda-bar]")!;
+    const kids = [...b.querySelectorAll<HTMLElement>(".agenda-bar-pos, button")].map((e) => e.getBoundingClientRect());
+    const tops = kids.map((r) => Math.round(r.top + r.height / 2));
+    return Math.max(...tops) - Math.min(...tops) <= 4 && b.getBoundingClientRect().height <= 52;
+  });
+  expect(oneLine).toBe(true);
+  // Projector mode's column keeps the count; the name and the modes give way.
+  await expect(page.locator(".agenda-bar-count")).toHaveText("Lesson 2 of 3");
+  await expect(page.locator("[data-agenda-modes]")).toBeHidden();
+  // R5: the unplanned mode stays usable, marked.
+  await expect(page.locator('[data-switch] a[data-mode="vulnerable"]')).toHaveAttribute("data-unplanned", "");
+  await expect(page.locator('[data-switch] a[data-mode="naive"]')).not.toHaveAttribute("data-unplanned", /.*/);
+  await page.locator('[data-switch] a[data-mode="vulnerable"]').click();
+  await expect(page.locator(".victim-panel")).toHaveAttribute("data-current-mode", "vulnerable");
+  await expect(page.locator("section.lesson")).toHaveAttribute("data-mode", "vulnerable");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/v/sqli-auth-bypass?step=1&mode=naive");
+  await expect(bar(page)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  for (const b of [barPrev(page), barNext(page)]) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  // The position line above two full-width buttons.
+  const pos = (await page.locator(".agenda-bar-where").boundingBox())!;
+  const prev = (await barPrev(page).boundingBox())!;
+  const nxt = (await barNext(page).boundingBox())!;
+  expect(prev.y).toBeGreaterThanOrEqual(pos.y + pos.height - 1);
+  expect(Math.abs(prev.y - nxt.y)).toBeLessThanOrEqual(1);
+});
+
+/** Next on the stage, then wait until the step has finished. */
+async function stageStep(page: Page): Promise<void> {
+  await page.locator("button[data-guide-next]").click();
+  await expect(page.locator("button[data-guide-next]")).not.toHaveAttribute("aria-disabled", "true", { timeout: 130_000 });
+}
+
+test("on the stage: Lesson 1 of 3 in the bar, the page bar hidden, N opens lesson 2's Demo with the stage, Shift+N comes back", async ({ page }) => {
+  await storeTalk(page, { ...TALK, items: [TALK.items[0]!, { id: "sqli-auth-bypass", modes: ["vulnerable", "fixed"] }, TALK.items[2]!] });
+  await page.addInitScript(() => localStorage.setItem("owasptop10.projector", "1"));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/v/path-traversal?step=2&mode=vulnerable");
+  await page.getByRole("button", { name: "Guided presentation" }).click();
+  await expect(page.locator("#guide")).toBeVisible();
+  await expect(page.locator("[data-stage-agenda]")).toHaveText("Lesson 1 of 3");
+  await expect(page.locator("[data-stage-agenda]")).toBeVisible();
+  // F5: the page's bar is not on the stage; only Back, Next and More are buttons there.
+  await expect(bar(page)).toBeHidden();
+  const visible = await page.locator("button:visible").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim()));
+  expect(visible.sort()).toEqual(["Back", "More", "Next"]);
+  await page.keyboard.press("n");
+  await expect(page).toHaveURL(/\/v\/sqli-auth-bypass\?step=2&mode=vulnerable$/);
+  await expect(page.locator("#guide")).toBeVisible();
+  await expect(page.locator("[data-stage-agenda]")).toHaveText("Lesson 2 of 3");
+  await page.keyboard.press("Shift+N");
+  await expect(page).toHaveURL(/\/v\/path-traversal\?step=2&mode=vulnerable$/);
+  await expect(page.locator("#guide")).toBeVisible();
+  // At 480 px and below the bar has no room for the position.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(page.locator("[data-stage-agenda]")).toBeHidden();
+});
+
+test("the recap's Next lesson opens lesson 2's Demo with the stage; the last lesson's says End of the talk and opens the Agenda", async ({ page }) => {
+  test.setTimeout(300_000);
+  await storeTalk(page, { ...TALK, items: [TALK.items[0]!, { id: "sqli-auth-bypass", modes: ["vulnerable", "fixed"] }, TALK.items[2]!] });
+  await page.addInitScript(() => localStorage.setItem("owasptop10.projector", "1"));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/v/path-traversal?step=2&mode=vulnerable");
+  await page.getByRole("button", { name: "Guided presentation" }).click();
+  await expect(page.locator("#guide")).toBeVisible();
+  const row = page.locator("[data-guide-next-lesson-row]");
+  await expect(row).toBeHidden();
+  for (let i = 0; i < 3; i++) await stageStep(page);
+  await page.locator("button[data-guide-next]").click();
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 4 / 5");
+  await expect(row).toBeHidden();
+  await page.locator("button[data-guide-next]").click();
+  await expect(page.locator("[data-guide-count]")).toHaveText("Step 5 / 5");
+  const button = page.locator("button[data-guide-next-lesson]");
+  await expect(button).toBeVisible();
+  await expect(button).toHaveText(`Next lesson: ${LESSONS["sqli-auth-bypass"]}`);
+  // F6: the presenter's real cursor shows over it.
+  expect(await button.evaluate((el) => getComputedStyle(el).cursor)).toBe("pointer");
+  // → on the recap still does nothing (no accidental move).
+  await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/\/v\/path-traversal\?step=2/);
+  await button.click();
+  await expect(page).toHaveURL(/\/v\/sqli-auth-bypass\?step=2&mode=vulnerable$/);
+  await expect(page.locator("#guide")).toBeVisible();
+  // The last lesson: its recap's button ends the talk (checked without walking its six steps).
+  await page.goto("/v/idor-invoice-id?step=2&mode=vulnerable");
+  await page.getByRole("button", { name: "Guided presentation" }).click();
+  await expect(page.locator("#guide")).toBeVisible();
+  await expect(page.locator("[data-stage-agenda]")).toHaveText("Lesson 3 of 3");
+  await expect(button).toHaveText("End of the talk");
+  await button.dispatchEvent("click");
+  await expect(page).toHaveURL(/\/agenda$/);
+});

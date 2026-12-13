@@ -1,7 +1,8 @@
-// Presenter keyboard shortcuts: ← → steps, 1/2/3 modes, R reset, P projector, H hint, C copy, G guided presentation.
+// Presenter keyboard shortcuts: ← → steps, 1/2/3 modes, R reset, P projector, H hint, C copy, G guided presentation,
+// N and Shift+N the talk's next and previous lesson.
 // Pure functions, so they are unit-tested in Node without a DOM.
 
-export type ShortcutAction = "prev" | "next" | "mode-vulnerable" | "mode-naive" | "mode-fixed" | "reset" | "projector" | "hint" | "copy" | "guide";
+export type ShortcutAction = "prev" | "next" | "mode-vulnerable" | "mode-naive" | "mode-fixed" | "reset" | "projector" | "hint" | "copy" | "guide" | "next-lesson" | "prev-lesson";
 
 export interface KeyLike {
   key: string;
@@ -24,10 +25,11 @@ const ACTIONS = new Map<string, ShortcutAction>([
   ["h", "hint"],
   ["c", "copy"],
   ["g", "guide"],
+  ["n", "next-lesson"],
 ]);
 
 export interface ShortcutOptions {
-  /** The single-character shortcuts (R P H C G 1 2 3), which the viewer can turn off; the arrows always work. */
+  /** The single-character shortcuts (R P H C G N 1 2 3), which the viewer can turn off; the arrows always work. */
   singleKeys: boolean;
 }
 
@@ -44,6 +46,12 @@ export function shouldHandleShortcut(e: KeyLike, options: ShortcutOptions = { si
   return !FIELDS.has((t.tagName ?? "").toUpperCase());
 }
 
-export function actionFor(key: string): ShortcutAction | undefined {
-  return ACTIONS.get(key.length === 1 ? key.toLowerCase() : key);
+/**
+ * Only N reads Shift (Shift+N is the previous lesson); every other key means what it means without it. N without
+ * Shift is the next lesson in either case, so Caps Lock doesn't turn it around.
+ */
+export function actionFor(key: string, shiftKey = false): ShortcutAction | undefined {
+  const k = key.length === 1 ? key.toLowerCase() : key;
+  if (k === "n" && shiftKey) return "prev-lesson";
+  return ACTIONS.get(k);
 }

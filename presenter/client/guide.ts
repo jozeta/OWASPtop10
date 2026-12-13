@@ -30,6 +30,7 @@
 // pagehide) or opening it again changes the token, so a run still in flight stops at its next await:
 // it acts on no target, moves no figure, and its end is not recorded.
 import { splitAddress, typeAddress } from "./address-typing.ts";
+import { agendaInfo, moveLesson } from "./agenda-bar.ts";
 import { announce } from "./announce.ts";
 import { figureAttackerUrl, openAttackerFigure } from "./attacker-page.ts";
 import { sendFigure, stopTerminalTyping } from "./copy.ts";
@@ -829,11 +830,32 @@ function open(): void {
   parts.deck.hidden = true;
   parts.root.hidden = false;
   parts.start.setAttribute("aria-expanded", "true");
+  showTalk();
   const first = shownView();
   if (first) applyView(first);
   show();
   speak();
   parts.next.focus({ preventScroll: true });
+}
+
+/**
+ * The talk, read once at open: "Lesson n of N" in the bar (hidden at 480 px and below), and the recap's Next lesson
+ * (or End of the talk). Both stay hidden without a started agenda that lists this lesson.
+ */
+function showTalk(): void {
+  if (!parts) return;
+  const info = agendaInfo();
+  const where = parts.root.querySelector<HTMLElement>("[data-stage-agenda]");
+  const row = parts.root.querySelector<HTMLElement>("[data-guide-next-lesson-row]");
+  const button = row?.querySelector<HTMLButtonElement>("button[data-guide-next-lesson]");
+  if (where) {
+    where.textContent = info ? `Lesson ${info.position} of ${info.total}` : "";
+    where.hidden = info === null;
+  }
+  if (row && button) {
+    button.textContent = info?.next?.kind === "open" ? `Next lesson: ${info.next.title}` : "End of the talk";
+    row.hidden = info === null;
+  }
 }
 
 export function closeGuide(): void {
@@ -1017,6 +1039,8 @@ export function initGuide(): void {
     pressReplay();
   });
   root.addEventListener("click", onStageClick);
+  // The recap's Next lesson: the talk's next lesson, its Demo with the stage open (R6).
+  q<HTMLButtonElement>("button[data-guide-next-lesson]")?.addEventListener("click", () => moveLesson(1, true));
   // Focus leaving the menu (Tab past it, a click elsewhere) closes it.
   more.parentElement?.addEventListener("focusout", (e) => {
     const to = e.relatedTarget;

@@ -28,6 +28,7 @@ export function setMode(mode: Mode): boolean {
     else a.removeAttribute("aria-current");
   }
   sw.closest<HTMLElement>("[data-current-mode]")?.setAttribute("data-current-mode", mode);
+  document.querySelector<HTMLElement>("section.lesson[data-lesson]")?.setAttribute("data-mode", mode);
   history.replaceState(history.state, "", withMode(location.href, mode));
   for (const a of document.querySelectorAll<HTMLAnchorElement>("a[data-step]")) a.href = withMode(a.href, mode);
 

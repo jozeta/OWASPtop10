@@ -19,6 +19,7 @@ import {
   writeAgenda,
 } from "./agenda-model.ts";
 import type { Agenda, LessonIndex } from "./agenda-model.ts";
+import { FORGETFUL_START, startTalk } from "./agenda-bar.ts";
 import { readLessonIndex } from "./lesson-index.ts";
 import { viewerStorage } from "./shortcut-setting.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
@@ -277,15 +278,17 @@ function openConfirm(): void {
   parts.confirmCancel.focus();
 }
 
-function startTalk(): void {
-  const first = agenda.items[0];
-  if (!first) {
+/** Start talk: refused while this browser won't remember the agenda, since every lesson page reads it for N. */
+function start(): void {
+  if (agenda.items.length === 0) {
     say("Add a lesson first: tick one under Lessons.", "error");
     return;
   }
-  agenda = setActive(agenda, true);
-  save();
-  location.assign(`/v/${encodeURIComponent(first.id)}?step=1&mode=${first.modes[0] ?? "vulnerable"}`);
+  if (forgetful) {
+    say(FORGETFUL_START, "error");
+    return;
+  }
+  startTalk();
 }
 
 function find<T extends Element>(sel: string): T | null {
@@ -346,7 +349,7 @@ export function initAgendaPage(): void {
   ui.name.addEventListener("change", () => {
     ui.name.value = agenda.name;
   });
-  ui.start.addEventListener("click", startTalk);
+  ui.start.addEventListener("click", start);
   ui.end.addEventListener("click", () => {
     change(setActive(agenda, false), "The talk has ended. The agenda is kept.");
     ui.start.focus();

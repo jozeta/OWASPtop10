@@ -118,7 +118,7 @@ test("variant page shows the victim iframe, the mode switch and command figures"
   assert.ok(body.includes(`data-entry="${v.meta.entry}"`));
   assert.ok(body.includes(`data-origin="${deps.config.origins.shop}"`));
   assert.ok(body.includes("data-deck"));
-  assert.equal(body.match(/data-step=/g)?.length, 5);
+  assert.equal(body.match(/<a data-step=/g)?.length, 5);
   assert.match(body, /data-switch/);
   for (const m of ["vulnerable", "naive", "fixed"]) assert.ok(body.includes(`data-mode="${m}"`), m);
   assert.match(body, /<figure class="cmd" data-where="victim"[ >]/);
@@ -281,6 +281,45 @@ test("About lists the guide's keys", async () => {
   const { body } = await get(srv.base, "/about");
   assert.match(body, /Guided presentation: previous or next step/);
   assert.match(body, /Esc<\/kbd><\/dt><dd>Close the guided presentation/);
+});
+
+test("a lesson page carries its id, step and mode, the hidden agenda bar with N and Shift+N, and the lesson index once", async () => {
+  const lessons = deps.catalog.flatMap((c) => c.variants);
+  for (const [step, mode] of [[1, "vulnerable"], [2, "fixed"], [5, "naive"]] as const) {
+    const { body } = await get(srv.base, `/v/sqli-auth-bypass?step=${step}&mode=${mode}`);
+    assert.match(body, new RegExp(`<section class="page lesson" data-lesson="sqli-auth-bypass" data-step="${step}" data-mode="${mode}">`), `step ${step}`);
+    assert.ok(body.includes('<div class="agenda-bar" data-agenda-bar hidden>'), `the hidden agenda bar, step ${step}`);
+    assert.match(body, /<button type="button" class="btn btn-quiet agenda-bar-prev" data-agenda-prev aria-keyshortcuts="Shift\+N" data-keyshortcuts="Shift\+N">Previous lesson<\/button>/);
+    assert.match(body, /<button type="button" class="btn agenda-bar-next" data-agenda-next aria-keyshortcuts="N" data-keyshortcuts="N">Next lesson<\/button>/);
+    assert.match(body, /<p class="agenda-bar-status" data-agenda-status role="status" aria-live="polite"><\/p>/);
+    // The bar sits right under the steps nav.
+    assert.ok(body.indexOf('class="steps-nav"') < body.indexOf("data-agenda-bar"));
+    assert.ok(body.indexOf("data-agenda-bar") < body.indexOf('class="lesson-body'));
+    assert.match(body, /<span data-agenda-key hidden><kbd class="lg-kbd">N<\/kbd> next lesson<\/span>/);
+    const index = body.match(/<ol hidden data-lesson-index>([\s\S]*?)<\/ol>/g);
+    assert.equal(index?.length, 1, "one lesson index");
+    assert.equal(index[0]!.match(/<li /g)?.length, lessons.length);
+  }
+});
+
+test("the Demo's stage has the agenda position in its bar and the recap's hidden Next lesson button; other steps have neither", async () => {
+  const { body } = await get(srv.base, "/v/sqli-auth-bypass?step=2");
+  assert.match(body, /<p class="stage-count" data-guide-count>Step 0 \/ 4<\/p>\n<p class="stage-agenda" data-stage-agenda role="status" hidden><\/p>/);
+  assert.match(body, /<p class="stage-next-lesson" data-guide-next-lesson-row hidden><button type="button" class="btn stage-next-lesson-button" data-guide-next-lesson aria-keyshortcuts="N" data-keyshortcuts="N">Next lesson<\/button><\/p>/);
+  // Inside the recap's layer.
+  const layer = body.slice(body.indexOf("data-guide-summary"), body.indexOf('<div class="stage-shield"'));
+  assert.ok(layer.includes("data-guide-next-lesson-row"));
+  for (const step of [1, 3]) {
+    const other = (await get(srv.base, `/v/sqli-auth-bypass?step=${step}`)).body;
+    assert.doesNotMatch(other, /data-stage-agenda|data-guide-next-lesson/, `step ${step}`);
+  }
+});
+
+test("About lists N and Shift+N, and the switch sentence names N", async () => {
+  const { body } = await get(srv.base, "/about");
+  assert.match(body, /<dt><kbd class="lg-kbd">N<\/kbd><\/dt><dd>Next lesson of the talk \(with a talk started on the Agenda page\)<\/dd>/);
+  assert.match(body, /<dt><kbd class="lg-kbd">Shift<\/kbd> <kbd class="lg-kbd">N<\/kbd><\/dt><dd>Previous lesson of the talk<\/dd>/);
+  assert.match(body, /The single-key shortcuts \(R, P, H, C, G, N, 1, 2 and 3\) can be turned off/);
 });
 
 test("step 2 shows the Attacker pane: a titled terminal iframe on the terminal origin", async () => {

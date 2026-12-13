@@ -22,7 +22,7 @@ import { traceIngest, traceStream } from "./trace/routes.ts";
 import type { TraceStore } from "./trace/store.ts";
 import { LABS } from "./catalog/labs.ts";
 import { aboutView } from "./views/about.ts";
-import { agendaView } from "./views/agenda.ts";
+import { agendaView, lessonIndex } from "./views/agenda.ts";
 import { categoryView } from "./views/category.ts";
 import { homeView } from "./views/home.ts";
 import { layout, notFoundView } from "./views/layout.ts";
@@ -151,6 +151,9 @@ export function createPublicApp(deps: Deps): express.Express {
     page(res, 200, `${c.id} ${c.name}`, categoryView(c, lab), config.version);
   });
 
+  // The hidden lesson index the agenda bar reads on every lesson page: rendered once, as the Agenda page (F4).
+  const index = lessonIndex(catalog, config);
+
   app.get("/v/:variant", async (req, res) => {
     const found = findVariant(catalog, String(req.params["variant"]));
     const notFound = () => page(res, 404, "Not found", notFoundView(), config.version);
@@ -184,7 +187,7 @@ export function createPublicApp(deps: Deps): express.Express {
         diffFiles = null;
       }
     }
-    page(res, 200, stepTitle(step, STEP_NAMES[step - 1]!, variant.meta.title), variantView({ config, category, variant, step, mode, running, attackerRunning, neededDown, diff, diffFiles }), config.version);
+    page(res, 200, stepTitle(step, STEP_NAMES[step - 1]!, variant.meta.title), variantView({ config, category, variant, step, mode, running, attackerRunning, neededDown, diff, diffFiles, lessonIndex: index }), config.version);
   });
 
   // Rendered once: the catalog and the config don't change while the presenter runs (F4).

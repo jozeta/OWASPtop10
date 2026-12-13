@@ -28,6 +28,8 @@ export interface VariantViewData {
   diff: DiffLine[] | null;
   /** The diff's files, for the fix slide's label; null when they could not be read. */
   diffFiles?: DiffFiles | null;
+  /** The hidden lesson index (views/agenda.ts's lessonIndex), rendered once at startup (F4); the agenda bar reads it. */
+  lessonIndex?: SafeHtml;
 }
 
 /** The two files the diff compares: the variant's source folder (ending in "/") and each file's name. */
@@ -128,7 +130,7 @@ function stageView(variant: Variant, diff: DiffLine[] | null, files: DiffFiles |
   const fixNarration = html`<div class="guide-fix" data-guide-fix hidden><p class="stage-kicker guide-perspective">The fix</p><h3 class="guide-caption">${withInlineCode(fix.title)}</h3>${fix.lead !== "" ? html`<p class="guide-lead">${withInlineCode(fix.lead)}</p>` : ""}${fix.points.length > 0 ? html`<ul class="guide-fix-points">${fix.points.map((p) => html`<li>${withInlineCode(p)}</li>`)}</ul>` : ""}</div>`;
   const fixCode = html`<div class="stage-fix-code" data-stage-fix-code hidden>${files !== null ? html`<p class="stage-fix-file"><span class="stage-fix-dir">${files.dir}</span>${files.from} → ${files.to}</p>` : ""}<div class="stage-fix-scroll" tabindex="0" role="region" aria-label="The fix in code">${diffView(diff, true)}</div></div>`;
   // The recap: the lesson's title, its three summaries, and its severity and CWE (the Recap's own link text, as text).
-  const recap = html`\n<div class="stage-summary" data-guide-summary role="region" aria-label="Recap" tabindex="0" hidden><div class="stage-summary-inner"><p class="stage-kicker">Recap</p><h2 class="stage-summary-title">${variant.meta.title}</h2><ol class="stage-summary-blocks">${SUMMARY_BLOCKS.map(([key, name]) => html`<li class="stage-summary-block" data-summary="${key}"><h3>${name}</h3><p>${withInlineCode(summary[key])}</p></li>`)}</ol><p class="stage-summary-foot">${severityStars(variant.meta.severity, variant.meta.severityReason, true)}<span class="severity-reason">${variant.meta.severityReason}</span><span class="stage-summary-cwe">${variant.recapCwe.text}</span></p></div></div>`;
+  const recap = html`\n<div class="stage-summary" data-guide-summary role="region" aria-label="Recap" tabindex="0" hidden><div class="stage-summary-inner"><p class="stage-kicker">Recap</p><h2 class="stage-summary-title">${variant.meta.title}</h2><ol class="stage-summary-blocks">${SUMMARY_BLOCKS.map(([key, name]) => html`<li class="stage-summary-block" data-summary="${key}"><h3>${name}</h3><p>${withInlineCode(summary[key])}</p></li>`)}</ol><p class="stage-summary-foot">${severityStars(variant.meta.severity, variant.meta.severityReason, true)}<span class="severity-reason">${variant.meta.severityReason}</span><span class="stage-summary-cwe">${variant.recapCwe.text}</span></p><p class="stage-next-lesson" data-guide-next-lesson-row hidden><button type="button" class="btn stage-next-lesson-button" data-guide-next-lesson${keyShortcut("N")}>Next lesson</button></p></div></div>`;
   return html`<div class="stage" id="guide" data-guide data-fences="${variant.guide.length}" data-closing="${closing}" data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>
 <div class="stage-card">
 <section class="stage-narration" aria-label="Narration" aria-live="off" tabindex="0">
@@ -144,6 +146,7 @@ ${fixNarration}
 <ol class="stage-pills">${pills}</ol>
 <p class="stage-modepos" data-stage-modepos aria-hidden="true"></p>
 <p class="stage-count" data-guide-count>Step 0 / ${steps.length + closing}</p>
+<p class="stage-agenda" data-stage-agenda role="status" hidden></p>
 <div class="stage-more"><button type="button" class="stage-menu-button" data-stage-menu aria-expanded="false" aria-controls="stage-menu">More</button>
 <div class="stage-menu" id="stage-menu" hidden><button type="button" class="stage-menu-item" data-guide-replay${keyShortcut("Shift+R")}>Reset and replay to here</button><button type="button" class="stage-menu-item" data-guide-exit>Exit</button></div></div>
 <button type="button" class="stage-round stage-back" data-guide-back aria-label="Back">${CHEVRON}</button><button type="button" class="stage-round stage-next" data-guide-next aria-label="Next">${CHEVRON}</button>
@@ -184,7 +187,19 @@ function resetControl(variantId: string, label: string): SafeHtml {
 </div>`;
 }
 
-/** The switch for the single-key shortcuts (R P H C G 1 2 3); the client keeps it in step with localStorage. */
+/**
+ * The talk's bar (client/agenda-bar.ts): hidden unless a started agenda lists this lesson; then "Lesson n of N · <talk>",
+ * the planned modes, and the previous and next lesson. The client writes the texts.
+ */
+function agendaBar(): SafeHtml {
+  return html`<div class="agenda-bar" data-agenda-bar hidden>
+<p class="agenda-bar-where"><span class="agenda-bar-pos" data-agenda-position></span><span class="agenda-bar-modes" data-agenda-modes></span></p>
+<div class="agenda-bar-moves"><button type="button" class="btn btn-quiet agenda-bar-prev" data-agenda-prev${keyShortcut("Shift+N")}>Previous lesson</button><button type="button" class="btn agenda-bar-next" data-agenda-next${keyShortcut("N")}>Next lesson</button></div>
+<p class="agenda-bar-status" data-agenda-status role="status" aria-live="polite"></p>
+</div>`;
+}
+
+/** The switch for the single-key shortcuts (R P H C G N 1 2 3); the client keeps it in step with localStorage. */
 export function shortcutsToggle(): SafeHtml {
   return html`<button type="button" class="toggle-button" data-shortcuts-toggle aria-pressed="true">Single-key shortcuts</button>`;
 }
@@ -234,7 +249,7 @@ export function variantView(d: VariantViewData): SafeHtml {
   // top bar (client/lesson-bar.ts), where the title is cut with an ellipsis and its title attribute
   // gives the whole of it on hover; focusing it there shows it in full. A div, not a <header>: in the
   // bar it sits inside the site's banner.
-  return html`<section class="page lesson">
+  return html`<section class="page lesson" data-lesson="${meta.id}" data-step="${step}" data-mode="${mode}">
 <div class="lesson-title" data-lesson-title>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/c/${meta.category}">${d.category.id} ${d.category.name}</a><span class="crumb-here">${meta.vulnerability}</span></nav>
 <div class="lesson-head">
@@ -244,6 +259,7 @@ export function variantView(d: VariantViewData): SafeHtml {
 </div>
 </div>
 <nav class="steps-nav" aria-label="Lesson steps"><ol class="steps">${stepLinks}</ol></nav>
+${agendaBar()}
 <div class="lesson-body${showVictim ? " with-victim" : ""}">
 <article class="deck" data-deck${copy !== undefined ? html` data-copy-figure="${copy}"` : ""}>
 <div class="deck-head"><h2 class="deck-title"><span class="deck-n">${step}</span>${current.name}</h2>${withGuide ? html`<button type="button" class="btn guide-start" data-guide-start aria-controls="guide" aria-expanded="false"${keyShortcut("G")} title="Guided presentation (G)">Guided presentation</button><p class="guide-start-status" data-guide-start-status role="status"></p>` : ""}</div>
@@ -273,8 +289,9 @@ ${terminalHint}
 ${withGuide ? html`<div class="guide-pointer" data-guide-pointer aria-hidden="true" hidden></div>` : ""}
 </div>
 <div class="keys-bar">
-<p class="keys" aria-hidden="true"><span><kbd class="lg-kbd">←</kbd><kbd class="lg-kbd">→</kbd> step</span>${showVictim ? html`<span><kbd class="lg-kbd">1</kbd><kbd class="lg-kbd">2</kbd><kbd class="lg-kbd">3</kbd> mode</span><span><kbd class="lg-kbd">R</kbd> reset</span>` : ""}<span><kbd class="lg-kbd">P</kbd> projector</span><span><kbd class="lg-kbd">H</kbd> hint</span><span><kbd class="lg-kbd">C</kbd> copy</span></p>
+<p class="keys" aria-hidden="true"><span><kbd class="lg-kbd">←</kbd><kbd class="lg-kbd">→</kbd> step</span>${showVictim ? html`<span><kbd class="lg-kbd">1</kbd><kbd class="lg-kbd">2</kbd><kbd class="lg-kbd">3</kbd> mode</span><span><kbd class="lg-kbd">R</kbd> reset</span>` : ""}<span><kbd class="lg-kbd">P</kbd> projector</span><span><kbd class="lg-kbd">H</kbd> hint</span><span><kbd class="lg-kbd">C</kbd> copy</span><span data-agenda-key hidden><kbd class="lg-kbd">N</kbd> next lesson</span></p>
 ${shortcutsToggle()}<a href="/about#shortcuts">All shortcuts</a>
 </div>
+${d.lessonIndex ?? ""}
 </section>`;
 }

@@ -57,13 +57,16 @@ export function setAgendaStatus(text: string): void {
 
 /** A failed automatic Reset: Reset's own text, that the lesson stayed closed, and a link to open it anyway (R8). */
 function setResetFailed(text: string, href: string): void {
+  const said = `${text} The lesson didn't open.`;
   for (const el of document.querySelectorAll<HTMLElement>("[data-agenda-status], [data-stage-agenda]")) {
     const link = document.createElement("a");
     link.href = href;
     link.textContent = "Open it without a reset";
-    el.replaceChildren(`${text} The lesson didn't open. `, link);
+    el.replaceChildren(`${said} `, link);
     if (el.hasAttribute("data-stage-agenda")) el.hidden = false;
   }
+  // Spoken too: on a phone's stage the bar's status may be the only place it shows.
+  announce(said);
 }
 
 /** A move is waiting for its automatic Reset: another N or click only says so. */

@@ -571,6 +571,36 @@ test("from the stage the reset's status shows in the stage bar and the next Demo
   expect(reset.bodies).toEqual([{ scope: { kind: "variant", id: "log-injection" }, page: expect.any(String) }]);
 });
 
+test("on the stage at 480 px a failed automatic Reset is announced, and its text and link show in the stage bar", async ({ page }) => {
+  await storeTalk(page, RESET_TALK);
+  await page.addInitScript(() => localStorage.setItem("owasptop10.projector", "1"));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/v/path-traversal?step=2&mode=vulnerable");
+  await page.getByRole("button", { name: "Guided presentation" }).click();
+  await expect(page.locator("#guide")).toBeVisible();
+  await page.setViewportSize({ width: 480, height: 800 });
+  // The phone's bar has no room for "Lesson n of N".
+  await expect(page.locator("[data-stage-agenda]")).toBeHidden();
+  const reset = await holdReset(page);
+  await page.keyboard.press("n");
+  await expect(page.locator("[data-announce]")).toHaveText(RUNNING);
+  await reset.answer(502, { error: "the resetter didn't answer" });
+  const failed = "Reset failed: the resetter didn't answer. The lesson didn't open.";
+  await expect(page.locator("[data-announce]")).toHaveText(failed);
+  const st = page.locator("[data-stage-agenda]");
+  await expect(st).toBeVisible();
+  await expect(st).toHaveText(`${failed} Open it without a reset`);
+  const link = st.getByRole("link", { name: "Open it without a reset" });
+  await expect(link).toBeVisible();
+  // Whole on screen (the fixed bar grows upwards), with the bar's buttons, and nothing scrolls sideways.
+  await expect(st).toBeInViewport({ ratio: 1 });
+  for (const name of ["Back", "More", "Next"]) await expect(page.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await expect(page).toHaveURL(/\/v\/path-traversal\?step=2&mode=vulnerable$/);
+  await link.click();
+  await expect(page).toHaveURL(/\/v\/log-injection\?step=2&mode=vulnerable$/);
+});
+
 test("against the real stack: N resets the intranet and lands on log-injection", async ({ page }) => {
   test.setTimeout(240_000);
   await storeTalk(page, RESET_TALK);

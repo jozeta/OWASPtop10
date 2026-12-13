@@ -1154,6 +1154,9 @@ html[data-stage] .pane-attacker {
   .stage-bar { gap: 0.5rem; }
   .stage-modepos { display: block; flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
   .stage-agenda { display: none; }
+  /* A failed automatic Reset still shows, on its own row above the bar's controls: the bar grows upwards. */
+  .stage-bar:has(.stage-agenda a) { flex-wrap: wrap; height: auto; min-height: var(--stage-bar-h); padding-top: 0.5rem; row-gap: 0.25rem; }
+  .stage-agenda:has(a) { display: block; order: -1; flex: 1 1 100%; margin: 0; }
   .stage-count { margin: 0; }
   .stage-menu-button { padding: 0 0.5rem; }
 }

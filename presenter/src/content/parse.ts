@@ -149,7 +149,7 @@ export interface LessonNotes {
 }
 
 /** The longest notes-what, notes-why, notes-fix and notes-recap (a step's note is bound by WHY_MAX). */
-export const NOTES_STEP_MAX = 600;
+export const NOTES_PAGE_MAX = 600;
 
 /** The recap slide's three blocks: the flaw, what the Vulnerable demo did and got, what Fixed does. Backticks are code. */
 export interface Summary {
@@ -231,7 +231,7 @@ function notesMeta(data: Record<string, string>, file: string): LessonNotes | un
     if (!key.startsWith("notes")) continue;
     const m = NOTES_KEY.exec(key);
     if (!m) throw new ContentError(file, `unknown front matter key "${key}" (notes keys are notes-<n>, notes-what, notes-why, notes-fix and notes-recap)`);
-    let max = NOTES_STEP_MAX;
+    let max = NOTES_PAGE_MAX;
     let n = 0;
     if (m[1] !== undefined) {
       n = Number(m[1]);

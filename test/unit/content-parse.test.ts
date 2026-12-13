@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parseVariant, ContentError, NOTES_STEP_MAX } from "../../presenter/src/content/parse.ts";
+import { parseVariant, ContentError, NOTES_PAGE_MAX } from "../../presenter/src/content/parse.ts";
 import { ALL_CATEGORIES as CATEGORIES } from "../../presenter/src/catalog/labs.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { VARS } from "../helpers/presenter.ts";
@@ -422,7 +422,7 @@ test("notes keys are parsed into meta.notes; none leaves it out", () => {
 });
 
 test("notes keys: only the five forms, from 1, not empty, bounded, no control character, within the stage's attack", () => {
-  assert.equal(NOTES_STEP_MAX, 600);
+  assert.equal(NOTES_PAGE_MAX, 600);
   const unknown = (k: string) => `unknown front matter key "${k}" (notes keys are notes-<n>, notes-what, notes-why, notes-fix and notes-recap)`;
   for (const k of ["notes-demo", "notes", "notes-", "notes-What", "notes-1x", "notesx"]) notesRefused(`${k}: a\n`, unknown(k));
   for (const k of ["notes-0", "notes-01"]) notesRefused(`${k}: a\n`, `${k}: notes steps count from 1`);

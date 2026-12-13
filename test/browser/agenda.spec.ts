@@ -232,12 +232,19 @@ for (const width of [375, 768, 1024, 1280]) {
     await buildTalk(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     const small = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>(".agenda button, .agenda .agenda-import label, .agenda-pick label, .agenda-field input")]
+      [...document.querySelectorAll<HTMLElement>(".agenda button, .agenda .agenda-import label, .agenda-pick label, .agenda-field input, .agenda-item-title")]
         .filter((el) => el.offsetParent !== null)
         .map((el) => ({ what: el.getAttribute("aria-label") ?? el.textContent?.trim() ?? el.tagName, h: el.getBoundingClientRect().height }))
         .filter((x) => x.h < 43.5),
     );
     expect(small).toEqual([]);
+    // The header's links (Labs, Agenda, About) are 44 px both ways, also at 375 where their padding tightens.
+    const narrow = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".site-nav a")]
+        .map((el) => ({ what: el.textContent?.trim(), w: el.getBoundingClientRect().width, h: el.getBoundingClientRect().height }))
+        .filter((x) => x.w < 43.5 || x.h < 43.5),
+    );
+    expect(narrow).toEqual([]);
     // Two columns from 1024, the talk first below it.
     const talk = (await page.locator(".agenda-talk").boundingBox())!;
     const lessons = (await page.locator(".agenda-lessons").boundingBox())!;
@@ -626,4 +633,52 @@ test("a reset-before lesson carries the Resets first badge, described, in the pi
   await expect(row).toHaveAttribute("data-id", "log-injection");
   await expect(row.locator(".agenda-badge")).toHaveText("Resets first");
   await expect(row.locator(".agenda-item-title")).toHaveAccessibleDescription("Resets its system before it opens.");
+});
+
+test("Start talk whose first lesson's Reset fails keeps the talk started: End talk shows, and an edit keeps it active", async ({ page }) => {
+  await storeTalk(page, { name: NAME, items: [{ id: "log-injection", modes: ["vulnerable", "fixed"] }, TALK.items[0]!], active: false });
+  await page.goto("/agenda");
+  const reset = await holdReset(page);
+  await page.locator("[data-agenda-start]").click();
+  await reset.answer(502, { error: "the resetter didn't answer" });
+  await expect(page.locator("p[data-agenda-status]")).toContainText("The lesson didn't open.");
+  await expect(page).toHaveURL(/\/agenda$/);
+  await expect(page.locator("[data-agenda-end]")).toBeVisible();
+  await page.locator("#agenda-name").fill(`${NAME} (rehearsal)`);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("owasptop10.agenda") ?? "null"));
+  expect(stored.active).toBe(true);
+  expect(stored.name).toBe(`${NAME} (rehearsal)`);
+});
+
+test("the Resets first badge's text meets 4.5:1 on its tint, light and dark", async ({ page }) => {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/agenda");
+    const ratio = await page.locator('label[for="pick-log-injection"] .agenda-badge').evaluate((el) => {
+      // rgb()/rgba() in 0 to 255, or color-mix's color(srgb r g b / a) in 0 to 1.
+      const rgba = (c: string) => {
+        const n = (c.match(/[\d.]+/g) ?? []).map(Number);
+        return c.startsWith("color(srgb") ? [n[0]! * 255, n[1]! * 255, n[2]! * 255, n[3] ?? 1] : n;
+      };
+      const over = (top: number[], under: number[]) => [0, 1, 2].map((i) => top[i]! * (top[3] ?? 1) + under[i]! * (1 - (top[3] ?? 1)));
+      const layers: number[][] = [];
+      for (let e: Element | null = el; e; e = e.parentElement) {
+        const c = rgba(getComputedStyle(e).backgroundColor);
+        if ((c[3] ?? 1) > 0) {
+          layers.push(c);
+          if ((c[3] ?? 1) >= 1) break;
+        }
+      }
+      let bg = [255, 255, 255];
+      for (const l of layers.reverse()) bg = over(l, bg);
+      const fg = over(rgba(getComputedStyle(el).color), bg);
+      const lum = (c: number[]) => {
+        const f = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * f(c[0]!) + 0.7152 * f(c[1]!) + 0.0722 * f(c[2]!);
+      };
+      const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+      return (a! + 0.05) / (b! + 0.05);
+    });
+    expect(ratio, colorScheme).toBeGreaterThanOrEqual(4.5);
+  }
 });

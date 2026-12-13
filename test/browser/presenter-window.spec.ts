@@ -280,6 +280,13 @@ test("W on a lesson page opens the window on that lesson", async ({ page, contex
   await w.waitForURL(/\/presenter-window\?lesson=path-traversal$/);
   await expect(connection(w)).toHaveText("Connected to the lesson page");
   await expect(pwPanel(w, "page-1")).toBeVisible();
+  // The window has no opener reference.
+  expect(await w.evaluate(() => window.opener)).toBeNull();
+  // W again brings back the same window: never a second one.
+  await page.bringToFront();
+  await page.keyboard.press("w");
+  await page.waitForTimeout(1500);
+  expect(context.pages().filter((p) => p.url().includes("/presenter-window")).length).toBe(1);
 });
 
 test("reload reconnects: a page that leaves is Not connected, the reloaded page connects again on the same panel", async ({ page, context }) => {
@@ -331,6 +338,18 @@ test("no notes reach the lesson page or its frames; the window has them", async 
   await w.goto("/presenter-window?lesson=path-traversal");
   const windowHtml = await w.content();
   for (const t of texts) expect(windowHtml).toContain(t);
+});
+
+test("inline code in the window reads at the size of its text, in the why and in the notes", async ({ page }) => {
+  await page.goto("/presenter-window?lesson=sqli-auth-bypass");
+  const sizes = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".pw-why code, .pw-notes code")].map((c) => ({
+      text: c.textContent,
+      ratio: parseFloat(getComputedStyle(c).fontSize) / parseFloat(getComputedStyle(c.parentElement!).fontSize),
+    })),
+  );
+  expect(sizes.length).toBeGreaterThan(0);
+  for (const s of sizes) expect(s.ratio, s.text ?? "").toBeGreaterThanOrEqual(0.85);
 });
 
 test("the window fits 375 and 1280 without sideways scroll, with 44 px controls; reduced motion has no fade", async ({ page, context }) => {
@@ -393,4 +412,50 @@ test("the Agenda page's Presenter window opens the waiting window, which follows
   await lesson.goto(LESSON);
   await w.waitForURL(/\/presenter-window\?lesson=path-traversal$/, { timeout: 10_000 });
   await expect(pwPanel(w, "page-2")).toBeVisible();
+});
+
+test("the window is never in projector mode, and P there changes nothing", async ({ context }) => {
+  const w = await context.newPage();
+  await w.addInitScript(() => localStorage.setItem("owasptop10.projector", "1"));
+  await w.goto("/presenter-window?lesson=path-traversal");
+  await expect(w.locator("html")).not.toHaveAttribute("data-projector");
+  await w.locator("main").focus();
+  await w.keyboard.press("p");
+  await w.waitForTimeout(300);
+  await expect(w.locator("html")).not.toHaveAttribute("data-projector");
+  expect(await w.evaluate(() => localStorage.getItem("owasptop10.projector"))).toBe("1");
+});
+
+test("on the stage's intro the window's Back and Reset and replay are off; after a step, replay says to confirm on the lesson page", async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await openStage(page);
+  const w = await openWindowFromStage(page, context);
+  await expect(pwPanel(w, "intro")).toBeVisible();
+  await expect(pwButton(w, "next")).not.toHaveAttribute("aria-disabled", "true");
+  await expect(pwButton(w, "back")).toHaveAttribute("aria-disabled", "true");
+  await expect(pwButton(w, "replay")).toHaveAttribute("aria-disabled", "true");
+  await pwButton(w, "next").click();
+  await expect(stepState(page, 0)).toHaveAttribute("data-status", "done", { timeout: 60_000 });
+  await expect(pwButton(w, "replay")).not.toHaveAttribute("aria-disabled", "true");
+  await pwButton(w, "replay").click();
+  await expect(w.locator("[data-announce]")).toHaveText("Confirm the reset on the lesson page.");
+  await expect(page.locator(".reset-confirm").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+});
+
+test("after its reload onto a lesson the window keeps to the page it followed, though another page is visible", async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const l = await listener(context);
+  await page.goto(LESSON);
+  const followed = await pageIdOf(l, (m) => m.lesson === "path-traversal");
+  const other = await context.newPage();
+  await other.goto("/v/csrf-get?step=1");
+  await pageIdOf(l, (m) => m.lesson === "csrf-get");
+  // The window as it is right after the reload that followed `page` onto path-traversal.
+  const w = await context.newPage();
+  await w.addInitScript((id) => sessionStorage.setItem("owasptop10.pw-follow", id), followed);
+  await w.goto("/presenter-window?lesson=path-traversal");
+  await expect(pwPanel(w, "page-2")).toBeVisible();
+  await w.waitForTimeout(7000);
+  expect(new URL(w.url()).search).toBe("?lesson=path-traversal");
 });

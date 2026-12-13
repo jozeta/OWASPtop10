@@ -12,7 +12,7 @@ import { handOffStage } from "./guide-handoff.ts";
 import { readLessonIndex } from "./lesson-index.ts";
 import { ALREADY_RESETTING, resetVariant } from "./reset.ts";
 import { viewerStorage } from "./shortcut-setting.ts";
-import { noteLesson } from "./talk-clock.ts";
+import { noteLesson, startTalkClock } from "./talk-clock.ts";
 
 const MODE_LABELS: Record<Mode, string> = { vulnerable: "Vulnerable", naive: "Naive fix", fixed: "Fixed" };
 
@@ -137,6 +137,8 @@ export function startTalk(): void {
   const move = firstMove(agenda, index);
   if (move === null) return setAgendaStatus("Add a lesson first: tick one under Lessons.");
   if (!writeAgenda(storage, setActive(agenda, true))) return setAgendaStatus(FORGETFUL_START);
+  // The talk's clock starts only with a talk that did start (R14).
+  startTalkClock(storage, Date.now());
   void performMove(move, false);
 }
 

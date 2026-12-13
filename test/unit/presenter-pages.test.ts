@@ -495,8 +495,9 @@ test("the presenter window renders one panel per state, with the notes, the why 
     assert.match(body, /<p class="pw-time-label" id="pw-lesson-label">This lesson<\/p>/);
     assert.match(body, /<button type="button" class="btn btn-quiet pw-restart" data-pw-restart>Restart the clock<\/button>/);
     assert.match(body, /<button type="button" class="btn btn-quiet pw-back" data-pw-back aria-disabled="true">Back<\/button>/);
-    assert.match(body, /<button type="button" class="btn pw-next" data-pw-next aria-disabled="true">Next<\/button>/);
-    assert.match(body, /<button type="button" class="btn btn-quiet pw-replay" data-pw-replay aria-disabled="true">Reset and replay to here<\/button>/);
+    // The window's single keys are named on their buttons, as the stage's are (← → always work, so Back names none).
+    assert.match(body, /<button type="button" class="btn pw-next" data-pw-next aria-disabled="true" aria-keyshortcuts="Space" data-keyshortcuts="Space">Next<\/button>/);
+    assert.match(body, /<button type="button" class="btn btn-quiet pw-replay" data-pw-replay aria-disabled="true" aria-keyshortcuts="Shift\+R" data-keyshortcuts="Shift\+R">Reset and replay to here<\/button>/);
     assert.match(body, /<p class="lg-sr-only" data-pw-live aria-live="polite"><\/p>/);
     assert.equal(body.match(/<ol hidden data-lesson-index>/g)?.length, 1, "the lesson index");
 
@@ -547,6 +548,16 @@ test("the presenter window renders one panel per state, with the notes, the why 
   } finally {
     await app.close();
   }
+});
+
+test("the presenter window leaves out an empty why: no empty paragraph for a step without one", async () => {
+  const { presenterWindowView } = await import("../../presenter/src/views/presenter-window.ts");
+  const real = await loadCatalog(new URL("../../content", import.meta.url).pathname, VARS);
+  const v = real.flatMap((c) => c.variants).find((x) => x.meta.id === "path-traversal")!;
+  const bare = { ...v, guide: v.guide.map((g) => ({ ...g, why: "" })) };
+  const out = presenterWindowView(real, deps.config, { variant: bare }).__html;
+  assert.doesNotMatch(out, /<p class="pw-why"><\/p>/);
+  assert.doesNotMatch(panel(out, "attack-0"), /pw-why/);
 });
 
 test("the presenter window escapes a note's markup and renders its backticks as code", async () => {

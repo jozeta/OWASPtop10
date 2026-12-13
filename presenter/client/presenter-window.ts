@@ -17,13 +17,18 @@ import type { TalkClock } from "./talk-clock.ts";
 /** The page the window follows, kept across its own reload onto another lesson (R13). */
 export const FOLLOW_KEY = "owasptop10.pw-follow";
 const WINDOW_NAME = "owasptop10-presenter";
-const WINDOW_FEATURES = "popup,width=960,height=720,noopener";
+// No `noopener` here: it puts the popup in a browsing context group of its own, where its name is never found again,
+// so each W opened another window. The opener reference is cut by hand instead, on both sides (R15).
+const WINDOW_FEATURES = "popup,width=960,height=720";
 const STEP_NAMES = ["What", "Demo", "Why", "Fix", "Recap"];
 
-/** Opens (or brings back) the presenter window on a lesson, or waiting for one; no opener reference either way (R15). */
+/** Opens, or brings back, the presenter window on a lesson, or waiting for one; no opener reference either way (R15). */
 export function openPresenterWindow(lesson: string | null): void {
   const url = lesson === null ? "/presenter-window" : `/presenter-window?${new URLSearchParams({ lesson }).toString()}`;
-  window.open(url, WINDOW_NAME, WINDOW_FEATURES);
+  const w = window.open(url, WINDOW_NAME, WINDOW_FEATURES);
+  if (!w) return;
+  w.opener = null;
+  w.focus();
 }
 
 /** W on a lesson page (F2: only there): the window on this lesson. */
@@ -123,9 +128,11 @@ function render(): void {
   p.connection.dataset["state"] = live ? "on" : "off";
   const stage = live ? (latest?.stage ?? null) : null;
   const off = !live || stage === null || stage.busy;
+  // As the stage's own bar: Back and Reset and replay do nothing on its intro.
   setDisabled(p.next, off);
-  setDisabled(p.back, off);
-  setDisabled(p.replay, off);
+  const intro = (stage?.index ?? 0) < 0;
+  setDisabled(p.back, off || intro);
+  setDisabled(p.replay, off || intro);
 
   let id = panelFor(latest);
   if (!p.panels.has(id)) id = "";
@@ -185,6 +192,9 @@ function onState(state: StateMessage): void {
     // Another page: taken only when it is in view and the followed one is gone, hidden or stale (F15).
     if (!state.visible) return;
     if (followed !== null && latest !== null && latest.visible && now - seenAt <= STALE_MS) return;
+    // Just opened with a page to follow (the reload onto its lesson): wait for that page, so two visible pages can't
+    // swap the window back and forth; another page only once it has been quiet for STALE_MS.
+    if (followed !== null && latest === null && now - openedAt <= STALE_MS) return;
   }
   // A lesson this window doesn't know is ignored (R13).
   if (state.lesson !== lessonId && !readLessonIndex(document).has(state.lesson)) return;
@@ -215,6 +225,11 @@ function send(command: ChannelCommand, button: HTMLButtonElement | null): boolea
   return true;
 }
 
+/** Reset and replay asks first, on the lesson page (owner decision O2): the window says where. */
+function replay(button: HTMLButtonElement | null): void {
+  if (send("replay", button)) announce("Confirm the reset on the lesson page.");
+}
+
 function inField(t: EventTarget | null): boolean {
   return t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 }
@@ -233,7 +248,8 @@ function onKey(e: KeyboardEvent): void {
   }
   if (command === null) return;
   e.preventDefault();
-  send(command, command === "next" ? parts.next : command === "back" ? parts.back : parts.replay);
+  if (command === "replay") replay(parts.replay);
+  else send(command, command === "next" ? parts.next : parts.back);
 }
 
 function connect(): void {
@@ -247,6 +263,8 @@ export function initPresenterWindow(): void {
   const root = document.querySelector<HTMLElement>("section[data-presenter-window]");
   const connection = root?.querySelector<HTMLElement>("[data-pw-connection]");
   if (!root || !connection) return;
+  // The channel is the only link to the lesson page (R15): no reference back to whoever opened this window.
+  window.opener = null;
   const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel);
   const panels = new Map<string, HTMLElement>();
   for (const el of root.querySelectorAll<HTMLElement>("article[data-pw-panel]")) panels.set(el.dataset["pwPanel"] ?? "", el);
@@ -277,7 +295,7 @@ export function initPresenterWindow(): void {
   }
   p.next?.addEventListener("click", () => send("next", p.next));
   p.back?.addEventListener("click", () => send("back", p.back));
-  p.replay?.addEventListener("click", () => send("replay", p.replay));
+  p.replay?.addEventListener("click", () => replay(p.replay));
   p.restart?.addEventListener("click", () => {
     const now = Date.now();
     if (memoryClock) memoryClock = { talk: now, lesson: now, lessonId };

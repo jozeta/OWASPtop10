@@ -3,6 +3,7 @@
 // blocked: the page then edits in memory and says once that this browser won't remember the agenda.
 import {
   AGENDA_FILE_MAX,
+  AGENDA_KEY,
   AGENDA_MAX_ITEMS,
   addLesson,
   agendaFile,
@@ -22,7 +23,6 @@ import type { Agenda, LessonIndex } from "./agenda-model.ts";
 import { FORGETFUL_START, startTalk } from "./agenda-bar.ts";
 import { readLessonIndex } from "./lesson-index.ts";
 import { openPresenterWindow } from "./presenter-window.ts";
-import { startTalkClock } from "./talk-clock.ts";
 import { viewerStorage } from "./shortcut-setting.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
 
@@ -300,8 +300,19 @@ function start(): void {
     say(FORGETFUL_START, "error");
     return;
   }
-  startTalkClock(storage, Date.now());
   startTalk();
+  // startTalk writes `active` to storage; this page shows what is stored (End talk), so a move that doesn't leave
+  // (a failed Reset) can't save a stale `active: false` with the next edit.
+  reread();
+}
+
+/** The stored agenda again: after Start talk, Back from a lesson (the page cache) and an edit in another tab. */
+function reread(): void {
+  if (!parts || forgetful) return;
+  const read = readAgenda(storage, index);
+  if (!read.remembered) return;
+  agenda = read.agenda;
+  render();
 }
 
 function find<T extends Element>(sel: string): T | null {
@@ -342,6 +353,12 @@ export function initAgendaPage(): void {
     save();
   }
 
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) reread();
+  });
+  window.addEventListener("storage", (e) => {
+    if (e.key === null || e.key === AGENDA_KEY) reread();
+  });
   ui.list.addEventListener("click", onListClick);
   for (const box of ui.picks) {
     box.addEventListener("change", () => onPick(box));

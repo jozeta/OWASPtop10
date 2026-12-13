@@ -45,7 +45,11 @@ function setProjector(on: boolean, remember = true): void {
   }
 }
 
+/** The presenter window is the laptop's screen, never the projector's: no projector mode there, and P changes nothing. */
+const onPresenterWindow = (): boolean => document.querySelector("section[data-presenter-window]") !== null;
+
 function initProjector(): void {
+  if (onPresenterWindow()) return;
   let on = false;
   try {
     on = localStorage.getItem(PROJECTOR_KEY) === "1";
@@ -59,6 +63,7 @@ function initProjector(): void {
 }
 
 function toggleProjector(): boolean {
+  if (onPresenterWindow()) return false;
   const on = !document.documentElement.hasAttribute("data-projector");
   setProjector(on);
   announce(on ? "Projector mode on" : "Projector mode off");

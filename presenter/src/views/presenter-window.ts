@@ -6,7 +6,7 @@ import { attackSteps, fixSlide } from "../content/guide.ts";
 import { STEP_NAMES } from "../content/parse.ts";
 import type { Variant } from "../content/parse.ts";
 import { lessonIndex } from "./agenda.ts";
-import { withInlineCode } from "./variant.ts";
+import { keyShortcut, withInlineCode } from "./variant.ts";
 
 /** One state the window can show: its kicker, caption, why, notes and what comes next. */
 interface Panel {
@@ -66,11 +66,11 @@ function panels(variant: Variant): Panel[] {
       id: `attack-${i}`,
       kicker: `Attack, step ${i + 1} of ${steps.length}`,
       caption: s.title,
-      why: code(s.why),
+      why: s.why === "" ? undefined : code(s.why),
       notes: notes.steps?.[i + 1],
       next: steps[i + 1]?.title ?? html`The fix: ${code(fix.title)}`,
     })),
-    { id: "fix", kicker: "The fix", caption: code(fix.title), why: code(fix.lead), notes: notes.fix, next: "The recap" },
+    { id: "fix", kicker: "The fix", caption: code(fix.title), why: fix.lead === "" ? undefined : code(fix.lead), notes: notes.fix, next: "The recap" },
     { id: "summary", kicker: "Recap", caption: "The recap", why: code(variant.meta.summary.fix), notes: notes.recap, next: NEXT_LESSON },
   ];
 }
@@ -91,9 +91,9 @@ function side(): SafeHtml {
 </div>
 <p class="pw-count" data-pw-count></p>
 <div class="pw-controls" role="group" aria-label="The stage">
-<button type="button" class="btn pw-next" data-pw-next aria-disabled="true">Next</button>
+<button type="button" class="btn pw-next" data-pw-next aria-disabled="true"${keyShortcut("Space")}>Next</button>
 <button type="button" class="btn btn-quiet pw-back" data-pw-back aria-disabled="true">Back</button>
-<button type="button" class="btn btn-quiet pw-replay" data-pw-replay aria-disabled="true">Reset and replay to here</button>
+<button type="button" class="btn btn-quiet pw-replay" data-pw-replay aria-disabled="true"${keyShortcut("Shift+R")}>Reset and replay to here</button>
 </div>
 </aside>`;
 }

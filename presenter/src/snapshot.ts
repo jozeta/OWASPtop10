@@ -229,7 +229,7 @@ export class SnapshotStore {
 
 export const SNAPSHOT_ID = /^[A-Za-z0-9_-]{32}$/;
 /** A page's own id for its stills (one per presenter page load), so two tabs keep their own. */
-export const SNAPSHOT_PAGE = /^[A-Za-z0-9-]{16,64}$/;
+export { PAGE_FORM as SNAPSHOT_PAGE } from "../shared/page-id.ts";
 
 /** What a still's frame shows for an id the presenter no longer has (served like a still, sandboxed). */
 export const MISSING_SNAPSHOT =

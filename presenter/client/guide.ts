@@ -48,6 +48,8 @@ import { singleKeysOn } from "./shortcut-setting.ts";
 import { captureStill, clearStills, flashTerminal, hasStill, hideFlash, hideStill, initStills, showStill } from "./stills.ts";
 import { setMode } from "./switch.ts";
 import { frameOrigin } from "./victim-address.ts";
+import { partAt } from "./presenter-channel.ts";
+import type { ChannelCommand, StageInfo } from "./presenter-channel.ts";
 import { fillReasonText, fillVictim, stopFill } from "./victim-fill.ts";
 import { highlightVictim } from "./victim-highlight.ts";
 import { figureLinkUrl, openLinkFigure } from "./victim-link.ts";
@@ -341,6 +343,34 @@ function show(): void {
   const pos = parts.root.querySelector<HTMLElement>("[data-stage-modepos]");
   if (pos) pos.textContent = summary ? "Recap" : fix ? "Fix" : `Attack · ${i + 1}/${total()}`;
   showControls();
+  stageChanged();
+}
+
+/** The stage moved, a step's status changed, or it opened or closed: presenter-sync.ts posts the new state. */
+function stageChanged(): void {
+  document.dispatchEvent(new Event("presenter:stage-changed"));
+}
+
+/** Where the stage is, for the presenter window (never any lesson text); null while it is closed. */
+export function stageInfo(): StageInfo | null {
+  if (!isOpen) return null;
+  const index = state.index;
+  const all = total();
+  const part = partAt(index, all);
+  const status = part === "attack" ? (state.status[index] ?? "todo") : "none";
+  return { index, total: all, part, status, busy: busy(state) };
+}
+
+/** A command from the presenter window, run exactly as the stage's own button or key: false while the stage is closed. */
+export function guideCommand(command: ChannelCommand): boolean {
+  if (!isOpen) return false;
+  if (command === "next") pressNext();
+  else if (command === "back") pressBack();
+  else {
+    setMenu(false);
+    pressReplay();
+  }
+  return true;
 }
 
 /**
@@ -709,6 +739,11 @@ function onBack(): void {
   speak();
 }
 
+/** Back as its button does: nothing while it is disabled (a step is running, or the intro). */
+function pressBack(): void {
+  if (parts && parts.back.getAttribute("aria-disabled") !== "true") onBack();
+}
+
 /** Next as its button does: nothing while it is disabled (a step is running). */
 function pressNext(): void {
   if (parts && parts.next.getAttribute("aria-disabled") !== "true") void onNext();
@@ -888,6 +923,7 @@ export function closeGuide(): void {
   parts.start.focus({ preventScroll: true });
   // main.ts: a projector mode that G turned on for the stage only goes off again.
   document.dispatchEvent(new Event("presenter:guide-closed"));
+  stageChanged();
 }
 
 function readSteps(root: HTMLElement): StepData[] {
@@ -1030,9 +1066,7 @@ export function initGuide(): void {
   start.addEventListener("click", open);
   exit.addEventListener("click", closeGuide);
   nextB.addEventListener("click", pressNext);
-  backB.addEventListener("click", () => {
-    if (backB.getAttribute("aria-disabled") !== "true") onBack();
-  });
+  backB.addEventListener("click", pressBack);
   more.addEventListener("click", () => setMenu(!menuOpen()));
   replayB.addEventListener("click", () => {
     setMenu(false);

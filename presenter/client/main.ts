@@ -10,6 +10,7 @@ import { initFrameProgress } from "./frame-progress.ts";
 import { guideOpen, guideStep, initGuide, openGuide } from "./guide.ts";
 import { handOffStage, takeHandOff } from "./guide-handoff.ts";
 import { initLessonBar, syncLessonBar } from "./lesson-bar.ts";
+import { initPresenterSync } from "./presenter-sync.ts";
 import { initReset, requestReset } from "./reset.ts";
 import { readShortcutsOn, setSingleKeysOn, singleKeysOn, viewerStorage, writeShortcutsOn } from "./shortcut-setting.ts";
 import { actionFor, shouldHandleShortcut } from "./shortcuts.ts";
@@ -185,6 +186,8 @@ initAgendaBar();
 // Before onKey: while the stage is open its own keys (Space, Shift+R, Escape) are taken there first,
 // and onKey skips a key the stage took (defaultPrevented), so Shift+R is never also R's Reset.
 initGuide();
+// After initGuide: the stage's pagehide (closeGuide) posts its closed state before this page's last, invisible one.
+initPresenterSync();
 document.addEventListener("presenter:guide-closed", stageClosed);
 document.addEventListener("keydown", onKey);
 openHandedOffStage();

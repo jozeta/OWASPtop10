@@ -7,6 +7,7 @@ target: intranet
 entry: sso/login
 modes: vulnerable, naive, fixed
 order: 30
+reset-before: true
 cwe: CWE-117
 severity: 2
 severity_reason: Forged log lines put a colleague at the keyboard

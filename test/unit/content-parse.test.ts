@@ -387,3 +387,14 @@ test("summary keys: all three, none empty, at most 200 characters, no unknown su
   refused(SUMMARY + "summary-impact: d\n", /unknown front matter key "summary-impact"/);
   assert.equal(parseVariant(withKeys(SUMMARY.replace("A bound parameter.", "x".repeat(200))), "x.md").meta.summary?.fix.length, 200);
 });
+
+// R9: reset-before's only value is true; leave it out otherwise.
+test("reset-before: true is the only accepted value; absent leaves it undefined", () => {
+  const withReset = (v: string) => lesson("vulnerable, fixed", FIVE, `reset-before: ${v}\n`);
+  assert.equal(parseVariant(withReset("true"), "r.md").meta.resetBefore, true);
+  assert.equal(parseVariant(lesson("vulnerable, fixed", FIVE), "r.md").meta.resetBefore, undefined);
+  assert.ok(!("resetBefore" in parseVariant(lesson("vulnerable, fixed", FIVE), "r.md").meta));
+  for (const bad of ["false", "yes", "", "True", "1"]) {
+    assert.throws(() => parseVariant(withReset(bad), "r.md"), (e: unknown) => e instanceof ContentError && e.file === "r.md" && e.reason === 'reset-before must be "true" (leave it out otherwise)', bad);
+  }
+});

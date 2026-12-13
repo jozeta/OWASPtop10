@@ -25,6 +25,8 @@ import { viewerStorage } from "./shortcut-setting.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
 
 const MODE_LABELS: Record<Mode, string> = { vulnerable: "Vulnerable", naive: "Naive fix", fixed: "Fixed" };
+/** The hidden badge description views/agenda.ts renders (RESETS_DESC_ID there). */
+const RESETS_DESC_ID = "agenda-resets-desc";
 
 interface Parts {
   name: HTMLInputElement;
@@ -111,6 +113,14 @@ function row(i: number): HTMLLIElement | null {
   meta.className = "agenda-item-meta";
   meta.textContent = `${entry.category} ${entry.categoryName}`;
   text.append(title, meta);
+  if (entry.resetBefore) {
+    // The same badge as the picker's, described by the page's hidden "Resets its system before it opens."
+    const badge = document.createElement("span");
+    badge.className = "agenda-badge";
+    badge.textContent = "Resets first";
+    title.setAttribute("aria-describedby", RESETS_DESC_ID);
+    text.append(badge);
+  }
 
   const modes = document.createElement("div");
   modes.className = "agenda-modes";

@@ -428,3 +428,18 @@ test("a lesson title holding markup renders escaped in the picker and the index"
   assert.match(page, />Bold &lt;b&gt;move&lt;\/b&gt; &amp; &quot;quote&quot;</);
   assert.doesNotMatch(lessonIndex(catalog, deps.config).__html, /<b>/);
 });
+
+test("a reset-before lesson: data-reset-before in the index, and a Resets first badge described in the picker", () => {
+  const catalog = deps.catalog.map((c) => ({
+    ...c,
+    variants: c.variants.map((v) => (v.meta.id === "sqli-auth-bypass" ? { ...v, meta: { ...v.meta, resetBefore: true as const } } : v)),
+  }));
+  const index = lessonIndex(catalog, deps.config).__html;
+  assert.match(index, /<li data-id="sqli-auth-bypass" [^>]*data-stage="true" data-reset-before="true"><\/li>/);
+  assert.equal(index.match(/data-reset-before=/g)?.length, 1, "only the lesson with the key");
+  const page = agendaView(catalog, deps.config).__html;
+  assert.match(page, /<span id="agenda-resets-desc" hidden>Resets its system before it opens\.<\/span>/);
+  assert.match(page, /<input type="checkbox" id="pick-sqli-auth-bypass" data-agenda-pick value="sqli-auth-bypass" aria-describedby="agenda-resets-desc"><label for="pick-sqli-auth-bypass"><span class="agenda-pick-title">[^<]*<\/span> <span class="agenda-pick-vuln">[^<]*<\/span> <span class="agenda-badge">Resets first<\/span><\/label>/);
+  assert.equal(page.match(/class="agenda-badge"/g)?.length, 1, "one badge");
+  assert.equal(page.match(/aria-describedby="agenda-resets-desc"/g)?.length, 1);
+});

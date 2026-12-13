@@ -133,6 +133,8 @@ export interface VariantMeta {
   copy?: number;
   /** `summary-vulnerability`, `summary-exploit`, `summary-fix`: the stage's recap slide (all three, required). */
   summary: Summary;
+  /** `reset-before: true`: an agenda move to this lesson resets its system first (the only accepted value). */
+  resetBefore?: true;
 }
 
 /** The recap slide's three blocks: the flaw, what the Vulnerable demo did and got, what Fixed does. Backticks are code. */
@@ -286,7 +288,10 @@ function buildMeta(data: Record<string, string>, file: string, categories: reado
   const guide = guideMeta(data, file);
   const summary = summaryMeta(data, file);
   const needs = data.needs !== undefined ? parseNeeds(data.needs, file, needsAllowed) : undefined;
+  const resetBefore = data["reset-before"];
+  if (resetBefore !== undefined && resetBefore !== "true") throw new ContentError(file, 'reset-before must be "true" (leave it out otherwise)');
   return {
+    ...(resetBefore !== undefined ? { resetBefore: true as const } : {}),
     ...(needs !== undefined ? { needs } : {}),
     ...(data.order !== undefined ? { order: Number(data.order) } : {}),
     ...(data.copy !== undefined ? { copy: Number(data.copy) } : {}),

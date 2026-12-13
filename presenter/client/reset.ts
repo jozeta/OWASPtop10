@@ -56,6 +56,36 @@ async function errorText(r: Response): Promise<string> {
   return `the presenter answered ${r.status}`;
 }
 
+/** Reset's text for a reset already under way (the server's 409, or a second press here). */
+export const ALREADY_RESETTING = "Already resetting. It finishes in a moment.";
+
+/** What one reset request ended in, with Reset's own text for it. */
+export interface ResetReport {
+  outcome: "done" | "busy" | "error";
+  text: string;
+}
+
+/**
+ * POST /api/reset for one lesson's system (its target and its resetWith), as the Reset button does. It only asks and
+ * reports: no status, no event, no reload (its caller does those). The agenda's automatic Reset uses it too.
+ */
+export async function resetVariant(id: string): Promise<ResetReport> {
+  try {
+    const r = await fetch("/api/reset", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      // The page id: the server clears this tab's stills only.
+      body: JSON.stringify({ scope: { kind: "variant", id }, page: PAGE_ID }),
+    });
+    if (r.status === 409) return { outcome: "busy", text: ALREADY_RESETTING };
+    if (r.status === 504) return { outcome: "busy", text: "The reset is taking longer than expected; it may still finish." };
+    if (!r.ok) return { outcome: "error", text: `Reset failed: ${await errorText(r)}.` };
+    return { outcome: "done", text: "Reset done. The lab is back to its starting state." };
+  } catch {
+    return { outcome: "error", text: "Reset failed: the presenter didn't answer." };
+  }
+}
+
 async function post(): Promise<void> {
   if (!parts || running) return;
   running = true;
@@ -63,35 +93,15 @@ async function post(): Promise<void> {
   parts.button.setAttribute("aria-busy", "true");
   setStatus("running", "Resetting… the containers are restarting.");
   try {
-    const r = await fetch("/api/reset", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      // The page id: the server clears this tab's stills only.
-      body: JSON.stringify({ scope: { kind: "variant", id: parts.variant }, page: PAGE_ID }),
-    });
-    if (r.status === 409) {
-      setStatus("busy", "Already resetting. It finishes in a moment.");
-      announce("Already resetting");
-      ended = "busy";
-      return;
-    }
-    if (r.status === 504) {
-      setStatus("busy", "The reset is taking longer than expected; it may still finish.");
-      ended = "busy";
-      return;
-    }
-    if (!r.ok) {
-      setStatus("error", `Reset failed: ${await errorText(r)}.`);
-      return;
-    }
-    setStatus("done", "Reset done. The lab is back to its starting state.");
-    ended = "done";
+    const report = await resetVariant(parts.variant);
+    setStatus(report.outcome, report.text);
+    ended = report.outcome;
+    if (report.text === ALREADY_RESETTING) announce("Already resetting");
+    if (report.outcome !== "done") return;
     clearTrace();
     const frame = document.querySelector<HTMLIFrameElement>("iframe[data-victim]");
     if (frame) frame.setAttribute("src", frame.src); // setting src again reloads the frame
     else location.reload(); // the target was down when the page loaded: show it running now
-  } catch {
-    setStatus("error", "Reset failed: the presenter didn't answer.");
   } finally {
     running = false;
     parts.button.removeAttribute("aria-busy");
@@ -101,7 +111,7 @@ async function post(): Promise<void> {
 
 /** A press while a reset runs: said here, never sent (it would be a second reset nobody confirmed). */
 function alreadyResetting(): void {
-  setStatus("busy", "Already resetting. It finishes in a moment.");
+  setStatus("busy", ALREADY_RESETTING);
   announce("Already resetting");
 }
 

@@ -1022,6 +1022,9 @@ html:has(#guide:is([data-stage-view="fix"], [data-stage-view="summary"])) .victi
 /* "Lesson n of N" in a started talk (guide.ts); the phone's bar has no room for it. */
 .stage-agenda[hidden] { display: none; }
 .stage-agenda { flex: none; margin: 0 0.25rem 0 0; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+/* A failed automatic Reset says why and links the lesson: it may take two lines and shrinks before the buttons. */
+.stage-agenda:has(a) { flex: 0 1 auto; min-width: 0; white-space: normal; color: var(--ink); }
+.lg .stage-agenda a, .lg .agenda-bar-status a { color: var(--fjord); text-decoration: underline; }
 .stage-more { flex: none; }
 .stage-menu-button, .stage-menu-item {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; box-sizing: border-box;
@@ -1300,6 +1303,12 @@ html[data-stage] .pane-attacker {
 .agenda-pick-title { line-height: 1.35; overflow-wrap: anywhere; }
 .agenda-pick-vuln { font-size: var(--fs-xs); color: var(--muted); }
 .agenda-pick:has(input:checked) .agenda-pick-title { font-weight: 600; }
+/* "Resets first" (reset-before): text, never colour alone; the picker's and the talk's rows. */
+.agenda-badge {
+  align-self: flex-start; width: fit-content; margin-top: 0.125rem; padding: 0 0.4375rem; border-radius: 999px;
+  font-size: var(--fs-xs); font-weight: 600; line-height: 1.5; color: var(--warn);
+  background: color-mix(in srgb, var(--lg-warn) 13%, transparent);
+}
 
 @media (min-width: 1024px) {
   .agenda-cols { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; }

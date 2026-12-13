@@ -1,13 +1,16 @@
 // The talk on a lesson page: "Lesson n of N", the planned modes, Previous and Next lesson (N, Shift+N), and the moves
-// the stage and the Agenda page's Start talk make. The agenda and the lesson index are read afresh for every move, so
-// an edit in another tab counts. Texts only through textContent.
+// the stage and the Agenda page's Start talk make, with the automatic Reset before a `reset-before` lesson (R8). The
+// agenda and the lesson index are read afresh for every move, so an edit in another tab counts. Texts only through
+// textContent.
 import type { Mode } from "../../packages/trace/src/types.ts";
 import { positionOf, readAgenda, setActive, writeAgenda } from "./agenda-model.ts";
 import type { Agenda, LessonIndex } from "./agenda-model.ts";
 import { agendaMove, agendaPosition, firstMove } from "./agenda-nav.ts";
 import type { Move } from "./agenda-nav.ts";
+import { announce } from "./announce.ts";
 import { handOffStage } from "./guide-handoff.ts";
 import { readLessonIndex } from "./lesson-index.ts";
+import { ALREADY_RESETTING, resetVariant } from "./reset.ts";
 import { viewerStorage } from "./shortcut-setting.ts";
 
 const MODE_LABELS: Record<Mode, string> = { vulnerable: "Vulnerable", naive: "Naive fix", fixed: "Fixed" };
@@ -52,11 +55,55 @@ export function setAgendaStatus(text: string): void {
   }
 }
 
-/** Leaves for the move's page; from the stage into a lesson with one, the stage opens there (the G handoff, R6). */
+/** A failed automatic Reset: Reset's own text, that the lesson stayed closed, and a link to open it anyway (R8). */
+function setResetFailed(text: string, href: string): void {
+  for (const el of document.querySelectorAll<HTMLElement>("[data-agenda-status], [data-stage-agenda]")) {
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = "Open it without a reset";
+    el.replaceChildren(`${text} The lesson didn't open. `, link);
+    if (el.hasAttribute("data-stage-agenda")) el.hidden = false;
+  }
+}
+
+/** A move is waiting for its automatic Reset: another N or click only says so. */
+let resetting = false;
+
+/**
+ * Leaves for the move's page; from the stage into a lesson with one, the stage opens there (the G handoff, R6). A
+ * lesson with `reset-before` has its system reset first, without asking (R8); it opens only when the Reset is done.
+ */
 export async function performMove(move: Move, fromStage: boolean): Promise<void> {
   moving = true;
-  if (move.kind === "open" && fromStage && move.stage) handOffStage();
-  location.assign(move.href);
+  let left = false;
+  try {
+    if (move.kind === "open" && move.resetFirst) {
+      resetting = true;
+      const label = readLessonIndex(document).get(move.id)?.targetLabel ?? "lab";
+      const running = `Resetting the ${label} before “${move.title}”… the containers are restarting.`;
+      setAgendaStatus(running);
+      announce(running);
+      const report = await resetVariant(move.id);
+      if (report.outcome !== "done") {
+        setResetFailed(report.text, move.href);
+        return;
+      }
+    }
+    if (move.kind === "open" && fromStage && move.stage) handOffStage();
+    location.assign(move.href);
+    left = true;
+  } finally {
+    resetting = false;
+    // Stays set once the page is leaving (cleared on pageshow), so a press meanwhile sends nothing.
+    if (!left) moving = false;
+  }
+}
+
+/** A press while a move waits: during its Reset it says so; while the page leaves it does nothing. */
+function alreadyMoving(): void {
+  if (!resetting) return;
+  setAgendaStatus(ALREADY_RESETTING);
+  announce("Already resetting");
 }
 
 /**
@@ -66,7 +113,10 @@ export async function performMove(move: Move, fromStage: boolean): Promise<void>
 export function moveLesson(delta: 1 | -1, fromStage = stageOpen()): boolean {
   const id = lessonSection()?.dataset["lesson"];
   if (id === undefined) return false;
-  if (moving) return true;
+  if (moving) {
+    alreadyMoving();
+    return true;
+  }
   const { agenda, index } = load();
   const move = agendaMove(agenda, index, id, delta, fromStage);
   if (move === null) return false;
@@ -76,7 +126,7 @@ export function moveLesson(delta: 1 | -1, fromStage = stageOpen()): boolean {
 
 /** The Agenda page's Start talk: marks the stored agenda started and opens its first lesson. */
 export function startTalk(): void {
-  if (moving) return;
+  if (moving) return alreadyMoving();
   const storage = viewerStorage();
   const { agenda, index, remembered } = load();
   if (!remembered) return setAgendaStatus(FORGETFUL_START);

@@ -6,18 +6,22 @@ import { attackSteps } from "../content/guide.ts";
 
 /**
  * The hidden lesson index (R4): one `li` per lesson with the facts the agenda needs, all from the trusted
- * catalog, so the client needs no API. client/lesson-index.ts reads it; a missing `data-reset-before` is false.
+ * catalog, so the client needs no API. client/lesson-index.ts reads it; `data-reset-before="true"` only on a lesson with
+ * the key, a missing one is false.
  */
 export function lessonIndex(catalog: CatalogEntry[], config: Config): SafeHtml {
   const items = catalog.flatMap((c) =>
     c.variants.map((v) => {
       const m = v.meta;
       const label = config.services.find((s) => s.name === m.target)?.label ?? m.target;
-      return html`<li data-id="${m.id}" data-title="${m.title}" data-category="${c.id}" data-category-name="${c.name}" data-target="${m.target}" data-target-label="${label}" data-modes="${m.modes.join(",")}" data-stage="${attackSteps(v).length > 0 ? "true" : "false"}"></li>`;
+      return html`<li data-id="${m.id}" data-title="${m.title}" data-category="${c.id}" data-category-name="${c.name}" data-target="${m.target}" data-target-label="${label}" data-modes="${m.modes.join(",")}" data-stage="${attackSteps(v).length > 0 ? "true" : "false"}"${m.resetBefore ? html` data-reset-before="true"` : ""}></li>`;
     }),
   );
   return html`<ol hidden data-lesson-index>${items}</ol>`;
 }
+
+/** The hidden description of the "Resets first" badge (the picker's and the talk's rows, client/agenda-page.ts). */
+export const RESETS_DESC_ID = "agenda-resets-desc";
 
 function picker(catalog: CatalogEntry[]): SafeHtml {
   const live = catalog.filter((c) => c.variants.length > 0);
@@ -25,7 +29,7 @@ function picker(catalog: CatalogEntry[]): SafeHtml {
     (c) => html`<fieldset class="agenda-category" data-agenda-category="${c.id}">
 <legend><span class="agenda-cat-id">${c.id}</span> <span class="agenda-cat-name">${c.name}</span> <span class="agenda-cat-count">${c.variants.length} ${c.variants.length === 1 ? "lesson" : "lessons"}</span></legend>
 <ul class="agenda-picks">${c.variants.map(
-      (v) => html`<li class="agenda-pick"><input type="checkbox" id="pick-${v.meta.id}" data-agenda-pick value="${v.meta.id}"><label for="pick-${v.meta.id}"><span class="agenda-pick-title">${v.meta.title}</span> <span class="agenda-pick-vuln">${v.meta.vulnerability}</span></label></li>`,
+      (v) => html`<li class="agenda-pick"><input type="checkbox" id="pick-${v.meta.id}" data-agenda-pick value="${v.meta.id}"${v.meta.resetBefore ? html` aria-describedby="${RESETS_DESC_ID}"` : ""}><label for="pick-${v.meta.id}"><span class="agenda-pick-title">${v.meta.title}</span> <span class="agenda-pick-vuln">${v.meta.vulnerability}</span>${v.meta.resetBefore ? html` <span class="agenda-badge">Resets first</span>` : ""}</label></li>`,
     )}</ul>
 </fieldset>`,
   )}`;
@@ -37,6 +41,7 @@ export function agendaView(catalog: CatalogEntry[], config: Config): SafeHtml {
 <header class="agenda-head">
 <h1 id="agenda-title">Agenda</h1>
 <p class="lead">Plan a talk: tick the lessons to show, put them in order and choose each one's modes. Start talk opens the first lesson, and N moves to the next.</p>
+<span id="${RESETS_DESC_ID}" hidden>Resets its system before it opens.</span>
 <p class="agenda-note" data-agenda-storage-note hidden>This browser won't remember the agenda. Export it to keep it.</p>
 </header>
 <div class="agenda-cols">

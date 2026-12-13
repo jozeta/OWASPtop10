@@ -2,7 +2,7 @@
 // reload; Export and Import round-trip it; a bad file changes nothing; blocked storage still edits; keyboard
 // only works; and the page fits at 375, 768, 1024 and 1280 px with 44 px buttons.
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { readFile, writeFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -462,4 +462,138 @@ test("the recap's Next lesson opens lesson 2's Demo with the stage; the last les
   await expect(button).toHaveText("End of the talk");
   await button.dispatchEvent("click");
   await expect(page).toHaveURL(/\/agenda$/);
+});
+
+// ---- the automatic Reset before a reset-before lesson (Task 4, R8) -------------------------------------------------
+
+const LOG_INJECTION = "A forged sign-in in the log";
+const RESET_TALK: Agenda = {
+  name: NAME,
+  items: [TALK.items[0]!, { id: "log-injection", modes: ["vulnerable", "fixed"] }, TALK.items[2]!],
+  active: true,
+};
+const RUNNING = `Resetting the intranet before “${LOG_INJECTION}”… the containers are restarting.`;
+
+/** Holds every POST /api/reset until `answer`; keeps each request's body. */
+async function holdReset(page: Page): Promise<{ bodies: unknown[]; answer: (status: number, body?: unknown) => Promise<void> }> {
+  const held: Route[] = [];
+  const bodies: unknown[] = [];
+  await page.route("**/api/reset", (route) => {
+    bodies.push(route.request().postDataJSON());
+    held.push(route);
+  });
+  return {
+    bodies,
+    answer: async (status, body = {}) => {
+      await expect.poll(() => held.length).toBeGreaterThan(0);
+      for (const r of held.splice(0)) await r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    },
+  };
+}
+
+test("N to a reset-before lesson resets its system first: the variant scope, the running text, and the lesson opens only after the reset", async ({ page }) => {
+  await storeTalk(page, RESET_TALK);
+  await page.goto("/v/path-traversal?step=1&mode=vulnerable");
+  await expect(barNext(page)).toHaveText(`Next: ${LOG_INJECTION}`);
+  const reset = await holdReset(page);
+  await page.locator("main").focus();
+  await page.keyboard.press("n");
+  await expect(page.locator("p[data-agenda-status]")).toHaveText(RUNNING);
+  await expect.poll(() => reset.bodies.length).toBe(1);
+  const body = reset.bodies[0] as { scope: unknown; page: unknown };
+  expect(Object.keys(body).sort()).toEqual(["page", "scope"]);
+  expect(body.scope).toEqual({ kind: "variant", id: "log-injection" });
+  expect(typeof body.page).toBe("string");
+  // Held: the page stays.
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/v\/path-traversal\?step=1&mode=vulnerable$/);
+  await reset.answer(200, { ok: true });
+  await expect(page).toHaveURL(/\/v\/log-injection\?step=1&mode=vulnerable$/);
+  await expect(page.locator("[data-agenda-position]")).toHaveText(`Lesson 2 of 3 · ${NAME}`);
+});
+
+test("a second N while resetting sends nothing: one request, one navigation", async ({ page }) => {
+  await storeTalk(page, RESET_TALK);
+  await page.goto("/v/path-traversal?step=1&mode=vulnerable");
+  const reset = await holdReset(page);
+  const arrivals: string[] = [];
+  page.on("framenavigated", (f) => {
+    if (f === page.mainFrame() && f.url().includes("/v/log-injection")) arrivals.push(f.url());
+  });
+  await page.locator("main").focus();
+  await page.keyboard.press("n");
+  await expect(page.locator("p[data-agenda-status]")).toHaveText(RUNNING);
+  await page.keyboard.press("n");
+  await expect(page.locator("p[data-agenda-status]")).toHaveText("Already resetting. It finishes in a moment.");
+  await barNext(page).click();
+  await page.waitForTimeout(500);
+  expect(reset.bodies.length).toBe(1);
+  await reset.answer(200, { ok: true });
+  await expect(page).toHaveURL(/\/v\/log-injection\?step=1&mode=vulnerable$/);
+  await page.waitForTimeout(800);
+  expect(reset.bodies.length).toBe(1);
+  expect(arrivals.length).toBe(1);
+});
+
+test("a failed automatic Reset stays on the page, says why, and links the lesson to open it without a reset", async ({ page }) => {
+  await storeTalk(page, RESET_TALK);
+  await page.goto("/v/path-traversal?step=1&mode=vulnerable");
+  const reset = await holdReset(page);
+  await page.locator("main").focus();
+  await page.keyboard.press("n");
+  await expect(page.locator("p[data-agenda-status]")).toHaveText(RUNNING);
+  await reset.answer(502, { error: "the resetter didn't answer" });
+  const st = page.locator("p[data-agenda-status]");
+  await expect(st).toHaveText("Reset failed: the resetter didn't answer. The lesson didn't open. Open it without a reset");
+  await expect(page).toHaveURL(/\/v\/path-traversal\?step=1&mode=vulnerable$/);
+  const link = st.getByRole("link", { name: "Open it without a reset" });
+  await expect(link).toHaveAttribute("href", "/v/log-injection?step=1&mode=vulnerable");
+  await link.click();
+  await expect(page).toHaveURL(/\/v\/log-injection\?step=1&mode=vulnerable$/);
+  expect(reset.bodies.length).toBe(1);
+});
+
+test("from the stage the reset's status shows in the stage bar and the next Demo opens with the stage", async ({ page }) => {
+  await storeTalk(page, RESET_TALK);
+  await page.addInitScript(() => localStorage.setItem("owasptop10.projector", "1"));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/v/path-traversal?step=2&mode=vulnerable");
+  await page.getByRole("button", { name: "Guided presentation" }).click();
+  await expect(page.locator("#guide")).toBeVisible();
+  const reset = await holdReset(page);
+  await page.keyboard.press("n");
+  await expect(page.locator("[data-stage-agenda]")).toHaveText(RUNNING);
+  await expect(page.locator("[data-stage-agenda]")).toBeVisible();
+  await reset.answer(200, { ok: true });
+  await expect(page).toHaveURL(/\/v\/log-injection\?step=2&mode=vulnerable$/);
+  await expect(page.locator("#guide")).toBeVisible();
+  await expect(page.locator("[data-stage-agenda]")).toHaveText("Lesson 2 of 3");
+  expect(reset.bodies).toEqual([{ scope: { kind: "variant", id: "log-injection" }, page: expect.any(String) }]);
+});
+
+test("against the real stack: N resets the intranet and lands on log-injection", async ({ page }) => {
+  test.setTimeout(240_000);
+  await storeTalk(page, RESET_TALK);
+  await page.goto("/v/path-traversal?step=1&mode=vulnerable");
+  const answered = page.waitForResponse((r) => r.url().endsWith("/api/reset"), { timeout: 200_000 });
+  await page.locator("main").focus();
+  await page.keyboard.press("n");
+  await expect(page.locator("p[data-agenda-status]")).toHaveText(RUNNING);
+  expect((await answered).status()).toBe(200);
+  await expect(page).toHaveURL(/\/v\/log-injection\?step=1&mode=vulnerable$/, { timeout: 30_000 });
+  await expect(page.locator("[data-agenda-position]")).toHaveText(`Lesson 2 of 3 · ${NAME}`);
+});
+
+test("a reset-before lesson carries the Resets first badge, described, in the picker and in the talk's rows", async ({ page }) => {
+  await fresh(page);
+  await expect(page.locator("#pick-log-injection")).toHaveAttribute("aria-describedby", "agenda-resets-desc");
+  await expect(page.locator("#pick-log-injection")).toHaveAccessibleDescription("Resets its system before it opens.");
+  await expect(page.locator('label[for="pick-log-injection"] .agenda-badge')).toHaveText("Resets first");
+  await page.locator("#pick-log-injection").check();
+  await pick(page, "path-traversal").check();
+  await expect(rows(page).locator(".agenda-badge")).toHaveCount(1);
+  const row = rows(page).first();
+  await expect(row).toHaveAttribute("data-id", "log-injection");
+  await expect(row.locator(".agenda-badge")).toHaveText("Resets first");
+  await expect(row.locator(".agenda-item-title")).toHaveAccessibleDescription("Resets its system before it opens.");
 });

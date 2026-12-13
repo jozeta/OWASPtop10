@@ -10,6 +10,7 @@ order: 20
 cwe: CWE-532
 severity: 4
 severity_reason: Anyone who reads the logs signs in as any customer who signed in
+reset-before: true
 guide-1-why: The victim bot plays Erik. He opens the portal's sign-in page, types his customer name and password, and lands on his invoices: an ordinary sign-in, nothing an attacker did.
 guide-2-why: The portal's operators read Nordvik Ops · Logs. The request logger wrote the sign-in's whole form body, so Erik's password sits in the log in plain text.
 guide-3-why: The attacker never touched Erik's browser: anyone who can read the log copies the password and signs in as Erik. `portal-login.py` posts the sign-in form and prints where the portal sent it.

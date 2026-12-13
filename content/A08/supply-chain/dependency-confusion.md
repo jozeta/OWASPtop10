@@ -11,6 +11,7 @@ needs: vendors, registry, builder
 cwe: CWE-427
 severity: 5
 severity_reason: A package anyone can publish runs inside Nordvik's build and reads its deploy token
+reset-before: true
 guide-1-why: Anna asks the public npm registry for the name of Nordvik's internal package. `{"error":"Not found"}`: nobody has published `nordvik-pdf-utils` there, so the name is free for anyone to take.
 guide-2-why: Her own package under that name: version `1.99.0`, higher than any internal one, and a `postinstall` script, `node report.js`, that npm runs on every machine that installs it. It prints `id`, the host name and the build's deploy token.
 guide-3-why: `npm publish` with her own account on the public registry. `+ nordvik-pdf-utils@1.99.0`: the name is hers now, as far as the public registry knows.

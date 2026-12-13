@@ -10,6 +10,7 @@ order: 10
 cwe: CWE-223
 severity: 4
 severity_reason: Every password hash is stolen and nothing records it
+reset-before: true
 guide-1-why: A03's UNION injection, replayed from the attacker's box with `curl`. `grep` keeps only the 32-character MD5 hashes the shop's own results table printed, and `head -3` the first three: admin's comes first.
 guide-2-why: Nordvik Ops · Logs is where the shop's operators look when something is wrong. Every password hash just left the database, and the shop wrote nothing about it.
 guide-3-why: The naive fix logs database errors and raises an alert when the search text matches `union\s+select`. The same UNION: the hashes still print, because A09 only watches; blocking the injection is A03's lesson.

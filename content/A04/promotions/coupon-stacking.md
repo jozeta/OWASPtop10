@@ -10,6 +10,7 @@ order: 30
 cwe: CWE-837
 severity: 4
 severity_reason: Any customer cuts an order to almost nothing with one single-use coupon
+reset-before: true
 copy: 3
 guide-1-field: customer
 guide-2-field: secret

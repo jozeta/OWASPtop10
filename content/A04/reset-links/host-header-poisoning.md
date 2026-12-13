@@ -10,6 +10,7 @@ order: 70
 cwe: CWE-640
 severity: 4
 severity_reason: One click on a genuine Nordvik email hands the customer's account to the attacker
+reset-before: true
 guide-3-field: secret
 guide-3-submit: default
 guide-8-field: customer

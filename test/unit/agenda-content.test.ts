@@ -1,0 +1,51 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { loadCatalog } from "../../presenter/src/content/load.ts";
+import { VARS } from "../helpers/presenter.ts";
+
+const CONTENT = new URL("../../content", import.meta.url).pathname;
+
+// R16: the twelve lessons that say, or must say, "reset before you present".
+const RESET_FIRST = [
+  "attack-leaves-no-trace", "brute-force-no-alert", "coupon-stacking", "dependency-confusion",
+  "gift-card-race", "lodash-pollution", "log-injection", "logs-deleted-after-rce",
+  "points-after-refund", "reset-host-poisoning", "secrets-in-logs", "ssrf-gopher-redis",
+];
+
+const real = await loadCatalog(CONTENT, VARS);
+const variants = real.flatMap((c) => c.variants);
+
+async function markdownFiles(dir: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) out.push(...(await markdownFiles(p)));
+    else if (e.name.endsWith(".md")) out.push(p);
+  }
+  return out;
+}
+
+test("resetBefore is on exactly the twelve lessons of R16", () => {
+  const ids = variants.filter((v) => v.meta.resetBefore).map((v) => v.meta.id).sort();
+  assert.deepEqual(ids, [...RESET_FIRST].sort());
+});
+
+test("a lesson whose prose says to reset before presenting has resetBefore", async () => {
+  const says = /reset (?:it |the [a-z ]+ )?before (?:you )?present|before presenting this again|only a restart clears/i;
+  const flagged = new Set(variants.filter((v) => v.meta.resetBefore).map((v) => v.meta.id));
+  for (const file of await markdownFiles(CONTENT)) {
+    const raw = await readFile(file, "utf8");
+    const id = /^id: (\S+)$/m.exec(raw)?.[1];
+    if (id && says.test(raw.replace(/\s+/g, " "))) assert.ok(flagged.has(id), `${id} says to reset first but has no reset-before`);
+  }
+});
+
+test("the seeded lessons have notes for the what and at least one step", () => {
+  for (const id of ["path-traversal", "sqli-auth-bypass", "ssrf-gopher-redis"]) {
+    const notes = variants.find((v) => v.meta.id === id)?.meta.notes;
+    assert.ok(notes?.what, `${id} has notes.what`);
+    assert.ok(Object.keys(notes?.steps ?? {}).length >= 1, `${id} has a step note`);
+  }
+});

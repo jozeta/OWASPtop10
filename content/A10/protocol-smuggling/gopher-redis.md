@@ -10,6 +10,7 @@ order: 80
 cwe: CWE-918
 severity: 4
 severity_reason: Writes into the internal Redis: a fake notice for every customer
+reset-before: true
 copy: 4
 guide-1-field: customer
 guide-2-field: secret
@@ -49,6 +50,10 @@ guide-14-why: Fixed allows only the registered integration, hooks.ledgerly.examp
 guide-15-why: Her password.
 guide-16-why: The write in capitals: "Webhooks can only go to a registered integration (hooks.ledgerly.example)." Refused before any connection: Redis sees nothing.
 guide-17-why: This mode's sign-in page has no service notice.
+notes-what: Ask who knew a webhook test could speak anything but HTTP. Say that the page shows the answer, and that is what makes it a window into Redis.
+notes-1: Anna is an ordinary customer. Say that out loud before you sign her in.
+notes-4: Point at the deploy token in the answer. If the box shows nothing, rebuild the URL with `gopher-url.py` and send it again.
+notes-fix: Say the one idea: name the single endpoint you allow, instead of listing the schemes you refuse.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 source: fetcher/src/variants/ssrf-gopher-redis
 summary-vulnerability: The webhook test lets `curl` use every protocol and shows the answer, so a `gopher://` endpoint sends raw lines to the internal Redis.

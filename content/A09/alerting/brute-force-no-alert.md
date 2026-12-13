@@ -10,6 +10,7 @@ order: 40
 cwe: CWE-778
 severity: 3
 severity_reason: A staff password is guessed and nobody is told
+reset-before: true
 guide-1-why: A07's hydra run, replayed: Linnea's staff ID against a 40-word list, four guesses at a time. Only a redirect counts as a hit (`S=Location`), and the sign-in has no limit.
 guide-2-why: IT's view of the sign-in log. Every failure is there, then Linnea's sign-in from the attacker's address. Nothing read those lines while they were written, so Alerts is empty.
 guide-3-why: The naive fix adds one rule: 20 failed sign-ins from one address in 10 minutes. The same hydra run.

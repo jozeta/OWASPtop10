@@ -10,6 +10,7 @@ order: 10
 cwe: CWE-1321
 severity: 5
 severity_reason: One settings import makes every customer of the portal an administrator
+reset-before: true
 copy: 4
 guide-2-field: customer
 guide-3-field: secret

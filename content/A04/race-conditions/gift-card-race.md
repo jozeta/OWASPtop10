@@ -10,6 +10,7 @@ order: 60
 cwe: CWE-362
 severity: 3
 severity_reason: Any customer spends one gift card's balance twice
+reset-before: true
 guide-1-field: customer
 guide-2-field: secret
 guide-2-submit: default

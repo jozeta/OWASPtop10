@@ -10,6 +10,7 @@ order: 50
 cwe: CWE-840
 severity: 3
 severity_reason: Any customer collects loyalty points for purchases they return
+reset-before: true
 copy: 3
 guide-1-field: customer
 guide-2-field: secret

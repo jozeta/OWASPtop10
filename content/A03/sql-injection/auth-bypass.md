@@ -33,6 +33,11 @@ guide-10-submit: default
 guide-9-why: Fixed sends the query text and the values apart, as bound parameters, so the quote and `-- -` stay inside the username value.
 guide-10-why: The query still asks for a user named `admin' -- -` with the password `x`. There is none, so the sign-in is refused.
 guide-2-highlight: Welcome back, admin
+notes-what: Ask the room who has ever built a login form with a string query. Keep your hands off the keyboard until they have said it out loud.
+notes-1: Type the quote slowly. Let the room guess what `-- -` does before you press sign in.
+notes-2: Pause on "Welcome back, admin" and ask who knows the admin password. Nobody does, and it did not matter.
+notes-3: Say that no browser was needed: the same payload works from a script. Skip this step if time is short.
+notes-4: Point at the back office opening with only the cookie. If a step fails, switch back to Vulnerable and run step 1 again.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-auth-bypass
 summary-vulnerability: The login pastes the `customer` and `secret` fields straight into the SQL string, so a quote in the name changes what the query says.

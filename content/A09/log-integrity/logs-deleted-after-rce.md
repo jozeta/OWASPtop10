@@ -10,6 +10,7 @@ order: 50
 cwe: CWE-778
 severity: 4
 severity_reason: An intruder with code execution erases the only evidence
+reset-before: true
 needs: logstore
 copy: 1
 guide-1-field: host

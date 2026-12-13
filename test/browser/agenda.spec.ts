@@ -110,6 +110,21 @@ test("Export downloads agenda-<slug>.json, the agenda as shown; Import of it aft
   expect(await shown(page)).toEqual(expected);
 });
 
+test("Import during a started talk keeps the talk started", async ({ page }) => {
+  await fresh(page);
+  await buildTalk(page);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.locator("button[data-agenda-export]").click()]);
+  const file = await download.path();
+  await page.locator("button[data-agenda-start]").click();
+  await page.waitForURL(/\/v\//);
+  await page.goto("/agenda");
+  const active = () => page.evaluate(() => JSON.parse(localStorage.getItem("owasptop10.agenda") ?? "{}").active);
+  await expect.poll(active).toBe(true);
+  await page.locator("input[data-agenda-import]").setInputFiles(file);
+  await expect(status(page)).toHaveText(`Imported “${NAME}”: 3 lessons.`);
+  expect(await active()).toBe(true);
+});
+
 test("Import of a file with an unknown lesson shows its error and keeps the agenda", async ({ page }) => {
   await fresh(page);
   await buildTalk(page);
@@ -387,6 +402,30 @@ test("at 1280 in projector mode the bar is one line; at 375 it has no sideways s
   // R5: the unplanned mode stays usable, marked.
   await expect(page.locator('[data-switch] a[data-mode="vulnerable"]')).toHaveAttribute("data-unplanned", "");
   await expect(page.locator('[data-switch] a[data-mode="naive"]')).not.toHaveAttribute("data-unplanned", /.*/);
+  // The mark is a dashed underline, not paler text: 4.5:1 against the page in both themes.
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const r = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('[data-switch] a[data-unplanned]:not([aria-current])')!;
+      const rgb = (c: string): number[] => {
+        const c2 = document.createElement("canvas").getContext("2d")!;
+        c2.fillStyle = "#000";
+        c2.fillStyle = c;
+        c2.fillRect(0, 0, 1, 1);
+        return [...c2.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      };
+      const lum = (v: number[]) => v.map((x) => ((x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((s, x, i) => s + x * [0.2126, 0.7152, 0.0722][i]!, 0);
+      let bg: HTMLElement | null = el;
+      while (bg && /^rgba\(.*, 0\)$|^transparent$/.test(getComputedStyle(bg).backgroundColor)) bg = bg.parentElement;
+      const cs = getComputedStyle(el);
+      const [hi, lo] = [lum(rgb(cs.color)), lum(rgb(getComputedStyle(bg ?? document.body).backgroundColor))].sort((x, y) => y - x);
+      return { ratio: (hi! + 0.05) / (lo! + 0.05), line: cs.textDecorationLine, style: cs.textDecorationStyle };
+    });
+    expect(r.ratio, colorScheme).toBeGreaterThanOrEqual(4.5);
+    expect(r.line).toBe("underline");
+    expect(r.style).toBe("dashed");
+  }
+  await page.emulateMedia({ colorScheme: null });
   await page.locator('[data-switch] a[data-mode="vulnerable"]').click();
   await expect(page.locator(".victim-panel")).toHaveAttribute("data-current-mode", "vulnerable");
   await expect(page.locator("section.lesson")).toHaveAttribute("data-mode", "vulnerable");

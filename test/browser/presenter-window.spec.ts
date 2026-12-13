@@ -258,7 +258,7 @@ test("N on the stage moves the talk to the next lesson, and the window reloads o
   await expect(pwPanel(w, "summary").locator("[data-pw-next-lesson]")).toHaveText("A GET link that changes where your invoices go");
   await page.keyboard.press("n");
   await page.waitForURL(/\/v\/csrf-get\?step=2/);
-  await w.waitForURL(/\/presenter-window\?lesson=csrf-get$/, { timeout: 10_000 });
+  await w.waitForURL(/\/presenter-window\?lesson=csrf-get&follow=[A-Za-z0-9-]{16,64}$/, { timeout: 10_000 });
   await expect(w.locator("h1")).toHaveText("A GET link that changes where your invoices go");
   await expect(connection(w)).toHaveText("Connected to the lesson page");
   await expect(pwPanel(w, "intro")).toBeVisible();
@@ -410,7 +410,7 @@ test("the Agenda page's Presenter window opens the waiting window, which follows
   expect(new URL(w.url()).pathname).toBe("/presenter-window");
   const lesson = await context.newPage();
   await lesson.goto(LESSON);
-  await w.waitForURL(/\/presenter-window\?lesson=path-traversal$/, { timeout: 10_000 });
+  await w.waitForURL(/\/presenter-window\?lesson=path-traversal&follow=[A-Za-z0-9-]{16,64}$/, { timeout: 10_000 });
   await expect(pwPanel(w, "page-2")).toBeVisible();
 });
 
@@ -458,6 +458,46 @@ test("after its reload onto a lesson the window keeps to the page it followed, t
   await expect(pwPanel(w, "page-2")).toBeVisible();
   await w.waitForTimeout(7000);
   expect(new URL(w.url()).search).toBe("?lesson=path-traversal");
+});
+
+test("with no sessionStorage the reload's follow id in the URL holds the window to its page; a malformed one is ignored", async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const l = await listener(context);
+  await page.goto(LESSON);
+  const followed = await pageIdOf(l, (m) => m.lesson === "path-traversal");
+  const other = await context.newPage();
+  await other.goto("/v/csrf-get?step=1");
+  await pageIdOf(l, (m) => m.lesson === "csrf-get");
+  const w = await context.newPage();
+  await w.addInitScript(() => {
+    Object.defineProperty(window, "sessionStorage", { get() { throw new Error("blocked"); } });
+  });
+  await w.goto(`/presenter-window?lesson=path-traversal&follow=${followed}`);
+  await expect(pwPanel(w, "page-2")).toBeVisible();
+  await w.waitForTimeout(7000);
+  expect(new URL(w.url()).searchParams.get("lesson")).toBe("path-traversal");
+  // A malformed follow is no hold: the window takes a visible page of another lesson at once.
+  const v = await context.newPage();
+  await v.addInitScript(() => {
+    Object.defineProperty(window, "sessionStorage", { get() { throw new Error("blocked"); } });
+  });
+  await v.goto("/presenter-window?lesson=path-traversal&follow=%3Cb%3E");
+  await v.waitForURL(/lesson=(path-traversal|csrf-get)&follow=[A-Za-z0-9-]{16,64}$|lesson=path-traversal&follow=%3Cb%3E$/);
+  await expect(connection(v)).toHaveText("Connected to the lesson page", { timeout: 10_000 });
+});
+
+test("a hidden lesson page keeps posting states (hidden), so the window doesn't say Not connected", async ({ page, context }) => {
+  test.setTimeout(30_000);
+  const l = await listener(context);
+  await page.goto(LESSON);
+  const id = await pageIdOf(l, (m) => m.lesson === "path-traversal");
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(async () => (await states(l)).filter((m) => m.page === id && m.visible === false).length).toBeGreaterThan(0);
+  const first = (await states(l)).filter((m) => m.page === id && m.visible === false).length;
+  await expect.poll(async () => (await states(l)).filter((m) => m.page === id && m.visible === false).length, { timeout: 8000 }).toBeGreaterThan(first + 1);
 });
 
 test("the window says Connecting… until STALE_MS, and the status node is not rewritten on an unchanged tick", async ({ context }) => {

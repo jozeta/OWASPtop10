@@ -53,23 +53,29 @@ const shown = (s: string): string => (s.length > ID_MAX ? `${s.slice(0, ID_MAX)}
 const ownKeys = (o: Record<string, unknown>): string[] => Object.keys(o);
 
 /** Modes of one item, in the lesson's own order; a string is the reason it was refused. */
-function checkModes(raw: unknown, entry: IndexEntry): Mode[] | string {
+function checkModes(raw: unknown, entry: IndexEntry, lenient = false): Mode[] | string {
   if (raw === undefined) return [...entry.modes];
   if (!Array.isArray(raw) || raw.length === 0) return "modes can't be empty.";
   const seen = new Set<Mode>();
   for (const m of raw) {
+    // Storage (lenient) keeps what is still valid; a file refuses at the first problem.
+    if (lenient && (!isMode(m) || !entry.modes.includes(m))) continue;
     if (typeof m !== "string") return "a mode isn't text.";
     if (!isMode(m)) return `"${shown(m)}" isn't a mode.`;
     if (!entry.modes.includes(m)) return `"${m}" isn't a mode of "${entry.id}".`;
-    if (seen.has(m)) return `"${m}" is listed twice.`;
+    if (seen.has(m)) {
+      if (lenient) continue;
+      return `"${m}" is listed twice.`;
+    }
     seen.add(m);
   }
+  if (lenient && seen.size === 0) return "no mode is left.";
   return entry.modes.filter((m) => seen.has(m));
 }
 
 type ItemsResult = { items: AgendaItem[]; dropped: string[] } | { error: string };
 
-/** Strict (a file): the first problem refuses everything. Lenient (storage): unknown ids are dropped and named. */
+/** Strict (a file): the first problem refuses everything. Lenient (storage): unknown ids, repeated ids and lessons with no valid mode are dropped and named, bad modes of the rest are dropped. */
 function checkItems(list: unknown[], index: LessonIndex, lenient: boolean): ItemsResult {
   const items: AgendaItem[] = [];
   const dropped: string[] = [];
@@ -88,10 +94,22 @@ function checkItems(list: unknown[], index: LessonIndex, lenient: boolean): Item
       }
       return { error: `${at}"${shown(id)}" isn't a lesson in this lab.` };
     }
-    if (seen.has(id)) return { error: `${at}"${id}" is listed twice.` };
+    if (seen.has(id)) {
+      if (lenient) {
+        dropped.push(id);
+        continue;
+      }
+      return { error: `${at}"${id}" is listed twice.` };
+    }
+    const modes = checkModes(raw["modes"], entry, lenient);
+    if (typeof modes === "string") {
+      if (lenient) {
+        dropped.push(id);
+        continue;
+      }
+      return { error: at + modes };
+    }
     seen.add(id);
-    const modes = checkModes(raw["modes"], entry);
-    if (typeof modes === "string") return { error: at + modes };
     items.push({ id, modes });
   }
   return { items, dropped };

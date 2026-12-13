@@ -48,7 +48,8 @@ function connect(): void {
   channel = new BroadcastChannel(CHANNEL);
   channel.addEventListener("message", onMessage);
   heartbeat = window.setInterval(() => {
-    if (document.visibilityState === "visible") postState(true);
+    // Hidden too (commands still reach a hidden page): the window says "Not connected" only when the page is gone.
+    postState();
   }, STATE_EVERY_MS);
   postState();
 }

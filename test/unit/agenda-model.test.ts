@@ -108,10 +108,26 @@ test("readAgenda drops ids this lab no longer has and keeps the rest", () => {
   assert.deepEqual(r.agenda, { name: "Old", active: true, items: [{ id: "csrf-get", modes: ["fixed"] }, { id: "path-traversal", modes: ["vulnerable"] }] });
 });
 
+test("readAgenda drops bad modes and repeated ids item by item, and names them", () => {
+  const items = [
+    { id: "sqli-auth-bypass", modes: ["naive", "fixed"] }, // naive isn't a mode of it: keep fixed
+    { id: "csrf-get", modes: ["naive", "naive"] }, // repeated mode: keep one
+    { id: "path-traversal", modes: ["bogus"] }, // nothing valid: the item goes
+    { id: "csrf-get", modes: ["fixed"] }, // repeated id: dropped
+    { id: "path-traversal", modes: ["fixed"] },
+  ];
+  const r = readAgenda(fakeStorage({ [AGENDA_KEY]: JSON.stringify({ v: 1, name: "Keep", active: true, items }) }), INDEX);
+  assert.deepEqual(r.agenda, { name: "Keep", active: true, items: [
+    { id: "sqli-auth-bypass", modes: ["fixed"] }, { id: "csrf-get", modes: ["naive"] }, { id: "path-traversal", modes: ["fixed"] },
+  ] });
+  assert.deepEqual(r.dropped, ["path-traversal", "csrf-get"]);
+  // Whole-or-nothing stays for a file.
+  assert.equal(parseAgendaFile(file({ lessons: [{ id: "csrf-get" }, { id: "csrf-get" }] }), INDEX).ok, false);
+});
+
 test("readAgenda reads anything else invalid as empty, and never throws", () => {
   for (const bad of ["{oops", JSON.stringify({ v: 2, name: "", items: [], active: false }), JSON.stringify({ v: 1, name: 3, items: [], active: false }),
-    JSON.stringify({ v: 1, name: "", items: [{ id: "csrf-get", modes: ["naive", "naive"] }], active: false }),
-    JSON.stringify({ v: 1, name: "", items: [{ id: "csrf-get" }, { id: "csrf-get" }], active: false })]) {
+    JSON.stringify({ v: 1, name: "", items: "x", active: false })]) {
     const r = readAgenda(fakeStorage({ [AGENDA_KEY]: bad }), INDEX);
     assert.deepEqual(r, { agenda: emptyAgenda(), dropped: [], remembered: true });
   }

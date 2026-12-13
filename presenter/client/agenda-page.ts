@@ -272,7 +272,8 @@ async function importAgenda(input: HTMLInputElement): Promise<void> {
     return;
   }
   const n = r.agenda.items.length;
-  change(r.agenda, `Imported “${r.agenda.name || "Untitled talk"}”: ${n} ${n === 1 ? "lesson" : "lessons"}.`);
+  // A started talk stays started: only the lessons, the modes and the name come from the file.
+  change({ ...r.agenda, active: agenda.active }, `Imported “${r.agenda.name || "Untitled talk"}”: ${n} ${n === 1 ? "lesson" : "lessons"}.`);
 }
 
 function closeConfirm(returnFocus: boolean): void {

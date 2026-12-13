@@ -78,14 +78,17 @@ function session(): Storage | null {
   }
 }
 
+/** The followed page's id after a reload: sessionStorage, else the URL's `follow` (so it works with no storage). */
 function readFollow(): string | null {
+  let id: string | null = null;
   try {
-    const id = session()?.getItem(FOLLOW_KEY) ?? null;
+    id = session()?.getItem(FOLLOW_KEY) ?? null;
     session()?.removeItem(FOLLOW_KEY);
-    return id !== null && PAGE_FORM.test(id) ? id : null;
   } catch {
-    return null;
+    id = null;
   }
+  if (id === null || !PAGE_FORM.test(id)) id = new URLSearchParams(location.search).get("follow");
+  return id !== null && PAGE_FORM.test(id) ? id : null;
 }
 
 function writeFollow(id: string): void {
@@ -213,7 +216,7 @@ function onState(state: StateMessage): void {
     if (leaving) return;
     leaving = true;
     writeFollow(state.page);
-    location.replace(`/presenter-window?${new URLSearchParams({ lesson: state.lesson }).toString()}`);
+    location.replace(`/presenter-window?${new URLSearchParams({ lesson: state.lesson, follow: state.page }).toString()}`);
     return;
   }
   render();

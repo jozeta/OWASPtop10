@@ -382,7 +382,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `data-stage` and `data-reset-before="true"` only when set, a missing one is false) on `/agenda`, every lesson page and
   `/presenter-window`; `client/lesson-index.ts` reads it. `client/agenda-model.ts` (pure): the agenda in
   `localStorage["owasptop10.agenda"]` = `{"v":1,"name","items":[{"id","modes"}],"active"}` (one per browser; `active` set
-  by Start talk, cleared by End talk), `readAgenda` (an unknown id is dropped and named, anything else invalid reads as
+  by Start talk, cleared by End talk), `readAgenda` (an unknown or repeated id, or a lesson with no valid mode left, is dropped and named, bad modes of the rest are dropped, anything else invalid reads as
   empty; every storage access in a `try`, `remembered: false` when storage forgets), `parseAgendaFile` / `agendaFile` /
   `agendaFileName` (the file `{"format":"the-broken-lab/agenda","version":1,"name","lessons":[{"id","modes"}]}`,
   `agenda-<slug>.json`; import refuses the whole file on any error: `AGENDA_FILE_MAX` 16 384 bytes, `AGENDA_NAME_MAX`
@@ -420,14 +420,14 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `BroadcastChannel("owasptop10.presenter")`, `v: 1`, three messages: `hello` (window → pages), `state` (page → windows:
   `page` (`PAGE_ID`, `PAGE_FORM` in `presenter/shared/page-id.ts`), `visible`, `lesson`, `step`, `mode`, `stage` null or
   `{index, total (3 to 64), part, status, busy}`, `at`; posted on load, on `presenter:stage-changed`, on
-  `visibilitychange`, on a mode change, every 2 s while visible (`STATE_EVERY_MS`), and a last `visible: false` on
+  `visibilitychange`, on a mode change, every 2 s, hidden too with `visible: false` (`STATE_EVERY_MS`), and a last `visible: false` on
   `pagehide`; never lesson text) and `command` (window → one page: `to`, `command` `next` | `back` | `replay`).
   `parseChannelMessage` refuses anything but a plain object with exactly the type's keys and bounded values. A page
   acts only on a command `to` its own id with its stage open, through `guideCommand` (the Next and Back buttons' own
   handlers and Shift+R's, so a running step ignores it and replay opens Reset's confirmation on the lesson page, owner
   decision O2). The window follows the newest visible page (then that page's states), says "Not connected" after
   `STALE_MS` (6 s) with its controls `aria-disabled`, and on a state for another lesson in its index reloads itself
-  (`location.replace`, the followed page id kept in `sessionStorage["owasptop10.pw-follow"]`). Its keys: ← → always,
+  (`location.replace`, the followed page id kept in `sessionStorage["owasptop10.pw-follow"]` and in the URL's `follow=`, checked against `PAGE_FORM`, for a browser with no storage). Its keys: ← → always,
   Space and Shift+R behind the single-key switch (`data-keyshortcuts` on Next and Reset and replay). Back and Reset and
   replay are off on the stage's intro, as on the stage; a sent replay announces "Confirm the reset on the lesson
   page."; projector mode never applies to the window (`initProjector` and P skip it). After a reload with a followed

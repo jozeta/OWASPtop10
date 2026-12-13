@@ -306,8 +306,8 @@ html[data-lesson-bar] :is(.agenda-bar-name, .agenda-bar-modes) { display: none; 
   .btn.agenda-bar-next { max-width: none; text-align: center; white-space: normal; line-height: 1.3; padding-block: 0.5rem; }
 }
 [data-agenda-key][hidden] { display: none; }
-/* R5: a mode the talk doesn't plan stays usable, muted. */
-.lg .switch a[data-unplanned]:not([aria-current]) { color: color-mix(in srgb, var(--muted) 60%, transparent); }
+/* R5: a mode the talk doesn't plan stays usable, marked by a dashed underline (the colour keeps its contrast). */
+.lg .switch a[data-unplanned]:not([aria-current]) { text-decoration: underline dashed; text-underline-offset: 0.25em; }
 
 /* ---- lesson: the deck and the victim side by side ---------------------------------------- */
 .lesson-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; }

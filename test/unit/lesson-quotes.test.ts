@@ -146,6 +146,15 @@ test("every directory under content/A09 is one of A09's, so its lessons' quotes 
   for (const d of dirs) assert.ok(A09.includes(d), `content/A09/${d} is not in A09`);
 });
 
+// A10:2025's own lesson directories (the two new lessons of the 2025 lab; verbose-errors keeps its A05 home).
+const A10_2025 = ["fail-open", "error-cleanup"];
+
+test("every directory under content/A10-2025 is one of A10:2025's, so its lessons' quotes are checked (P-F5)", () => {
+  const root = join(ROOT, "content", "A10-2025");
+  const dirs = existsSync(root) ? readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : [];
+  for (const d of dirs) assert.ok(A10_2025.includes(d), `content/A10-2025/${d} is not in A10_2025`);
+});
+
 test("the A04 lesson directories are the six the plan names", () => {
   assert.deepEqual(A04, ["price-integrity", "promotions", "workflow", "loyalty", "race-conditions", "reset-links"]);
 });
@@ -191,7 +200,7 @@ test("the A05 lesson directories are the eight the plan names", () => {
   assert.deepEqual(A05, ["default-credentials", "error-handling", "debug-features", "exposed-files", "xxe", "cloud-storage", "cors", "clickjacking"]);
 });
 
-for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d)), ...A02.map((d) => lessons("A02", d)), ...A05.map((d) => lessons("A05", d)), ...A06.map((d) => lessons("A06", d)), ...A08.map((d) => lessons("A08", d)), ...A04.map((d) => lessons("A04", d)), ...A09.map((d) => lessons("A09", d)), ...A07.map((d) => lessons("A07", d)), ...A10.map((d) => lessons("A10", d))].flat()) {
+for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d)), ...A02.map((d) => lessons("A02", d)), ...A05.map((d) => lessons("A05", d)), ...A06.map((d) => lessons("A06", d)), ...A08.map((d) => lessons("A08", d)), ...A04.map((d) => lessons("A04", d)), ...A09.map((d) => lessons("A09", d)), ...A07.map((d) => lessons("A07", d)), ...A10.map((d) => lessons("A10", d)), ...A10_2025.map((d) => lessons("A10-2025", d))].flat()) {
   test(`${file.split("/content/")[1]}: Why quotes vulnerable.* and Fix quotes fixed.*, line for line`, () => {
     const text = readFileSync(file, "utf8");
     const source = /^source:\s*(\S+)/m.exec(text)?.[1];

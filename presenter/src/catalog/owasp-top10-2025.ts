@@ -114,5 +114,6 @@ export const OWASP_TOP10_2025_CATEGORIES: readonly Category[] = [
   ]),
   category("A10-2025", "Mishandling of Exceptional Conditions", "Mishandling_of_Exceptional_Conditions", "a10-2025", "Errors and unexpected states are handled in ways that leak details, skip a check or leave work half done.", [
     "verbose-errors",
+    "fail-open-authorization",
   ]),
 ];

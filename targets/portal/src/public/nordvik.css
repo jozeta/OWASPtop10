@@ -94,6 +94,16 @@ button.small { min-height: 1.5rem; padding: .05rem .6rem; font-size: .78rem; }
 .export th:nth-child(4) { width: 6.5rem; }
 .export th:nth-child(5) { width: 6.5rem; }
 .head-row > a.button[download] { min-height: 1.9rem; padding: .2rem .9rem; }
+/* Regional reports: the total in the heading row, then the regions, then the customers, one line each. */
+.report-scope { margin: 0; color: var(--muted); }
+.report-scope strong { color: var(--ink); }
+:is(.regions, .report-people) :is(th, td) { padding-top: .1rem; padding-bottom: .1rem; }
+main:has(> table.regions) { padding-top: .4rem; padding-bottom: .3rem; }
+main:has(> table.regions) .head-row { margin-bottom: .25rem; }
+.report-people { table-layout: fixed; margin-top: .3rem; }
+.report-people th:nth-child(1) { width: 9rem; }
+.report-people th:nth-child(3) { width: 7rem; }
+.report-people th:nth-child(4) { width: 7.5rem; }
 
 /* ---- one invoice, its print view, the account page ----------------------------------------- */
 .head-row .actions { margin: 0; }
@@ -192,6 +202,8 @@ th { font-size: .7rem; font-weight: 600; letter-spacing: .05em; text-transform: 
   .office :is(th, td):nth-child(3) { display: none; }
   /* The customer export drops the full name on a phone. */
   .export :is(th, td):nth-child(2) { display: none; }
+  /* Regional reports drop the city on a phone. */
+  .report-people :is(th, td):nth-child(3) { display: none; }
 }
 
 /* ---- A02: the Try it console, the Share button, the share link ------------------------------------ */

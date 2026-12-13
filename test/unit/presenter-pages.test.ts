@@ -159,6 +159,15 @@ test("over the real content: origin notes on cross-listed rows and the lesson's 
     assert.doesNotMatch(title, /lesson-also/);
     const ve = await get(app.base, "/v/verbose-errors");
     assert.match(ve.body, /In the 2025 edition: <a href="\/c\/A10-2025">A10:2025 Mishandling of Exceptional Conditions<\/a>/);
+
+    // A lesson whose home is a 2025 category has no 2025 line (no other lab lists it), and its home page has no origin note.
+    const home2025 = await get(app.base, "/v/fail-open-authorization");
+    assert.equal(home2025.status, 200);
+    assert.doesNotMatch(home2025.body, /lesson-also/);
+    const a10 = await get(app.base, "/c/A10-2025");
+    const failOpen = new RegExp(`<li class="variant-row">(?:(?!</li>)[\\s\\S])*?href="/v/fail-open-authorization"[\\s\\S]*?</li>`).exec(a10.body)![0];
+    assert.doesNotMatch(failOpen, /variant-origin/);
+    assert.match(new RegExp(`<li class="variant-row">(?:(?!</li>)[\\s\\S])*?href="/v/verbose-errors"[\\s\\S]*?</li>`).exec(a10.body)![0], /From A05:2021 Security Misconfiguration/);
   } finally {
     await app.close();
   }

@@ -81,6 +81,10 @@ import { loggedPortal } from "./secrets-in-logs/logger.ts";
 import { requestLine as logVulnerable } from "./secrets-in-logs/vulnerable.ts";
 import { requestLine as logNaive } from "./secrets-in-logs/naive.ts";
 import { requestLine as logFixed } from "./secrets-in-logs/fixed.ts";
+import { reportsRouter } from "./fail-open-authorization/reports.ts";
+import { mayOpenReports as failOpenVulnerable } from "./fail-open-authorization/vulnerable.ts";
+import { mayOpenReports as failOpenNaive } from "./fail-open-authorization/naive.ts";
+import { mayOpenReports as failOpenFixed } from "./fail-open-authorization/fixed.ts";
 
 export interface PortalDeps {
   /** The portal's own role: reads its tables, changes password hashes, keeps reset codes. */
@@ -97,7 +101,8 @@ export type ModeFactory = (deps: PortalDeps) => Router;
  * thumbnails come from the converter; then A08's: insecure-deserialization's preferences are read by the prefs service,
  * and unsigned-update's devices are what the desktop agent reports; then A04's reset-host-poisoning, A07's reset pages
  * with a strong token and the mode's link origin; then A09's secrets-in-logs, the same reset pages behind the mode's
- * request log).
+ * request log; then A10:2025's fail-open-authorization, the back office's Regional reports behind the mode's answer to
+ * a policy check that throws).
  * sqli-time-blind and sqli-stacked-rce are paused (docs/backlog.md) and come back here with their lessons. The plain
  * portal is mounted at /app.
  */
@@ -132,4 +137,9 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
   ...UPDATE_VARIANTS,
   "reset-host-poisoning": { vulnerable: resetHostVulnerable, naive: resetHostNaive, fixed: resetHostFixed },
   "secrets-in-logs": { vulnerable: loggedPortal(logVulnerable), naive: loggedPortal(logNaive), fixed: loggedPortal(logFixed) },
+  "fail-open-authorization": {
+    vulnerable: (deps) => reportsRouter(deps, failOpenVulnerable),
+    naive: (deps) => reportsRouter(deps, failOpenNaive),
+    fixed: (deps) => reportsRouter(deps, failOpenFixed),
+  },
 };

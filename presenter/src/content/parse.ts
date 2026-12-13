@@ -12,7 +12,7 @@ import { VICTIM_ACTIONS, VictimCommandError, parseVictimCommand } from "../../..
 import { ATTACKER_PAGES } from "../../../packages/trace/src/attacker-pages.ts";
 import { MAILBOX_ADDRESSES, isMailboxAddress } from "../../../packages/trace/src/mailboxes.ts";
 import { isAttackerWeb } from "../../shared/attacker-web.ts";
-import { FIELD_NAME, guideSteps, recapCwe } from "./guide.ts";
+import { FIELD_NAME, checkNotes, guideSteps, recapCwe } from "./guide.ts";
 import type { GuideStep, RecapCwe } from "./guide.ts";
 
 /** Values lessons may use as `{{name}}`. Any other placeholder is a ContentError. */
@@ -135,7 +135,21 @@ export interface VariantMeta {
   summary: Summary;
   /** `reset-before: true`: an agenda move to this lesson resets its system first (the only accepted value). */
   resetBefore?: true;
+  /** `notes-<n>`, `notes-what|why|fix|recap`: the speaker's notes, shown only in the presenter window (never on a lesson page). */
+  notes?: LessonNotes;
 }
+
+/** The speaker's notes: per attack step (1-based), and for the lesson's What, Why, Fix and Recap pages. Backticks are code. */
+export interface LessonNotes {
+  steps?: Record<number, string>;
+  what?: string;
+  why?: string;
+  fix?: string;
+  recap?: string;
+}
+
+/** The longest notes-what, notes-why, notes-fix and notes-recap (a step's note is bound by WHY_MAX). */
+export const NOTES_STEP_MAX = 600;
 
 /** The recap slide's three blocks: the flaw, what the Vulnerable demo did and got, what Fixed does. Backticks are code. */
 export interface Summary {
@@ -204,6 +218,31 @@ function guideMeta(data: Record<string, string>, file: string): Record<number, G
     } else {
       entry.caption = value;
     }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+const NOTES_KEY = /^notes-(?:(\d+)|(what|why|fix|recap))$/;
+
+/** Collects the notes keys (R10); the step numbers are checked against the Demo by checkNotes. */
+function notesMeta(data: Record<string, string>, file: string): LessonNotes | undefined {
+  const out: LessonNotes = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (!key.startsWith("notes")) continue;
+    const m = NOTES_KEY.exec(key);
+    if (!m) throw new ContentError(file, `unknown front matter key "${key}" (notes keys are notes-<n>, notes-what, notes-why, notes-fix and notes-recap)`);
+    let max = NOTES_STEP_MAX;
+    let n = 0;
+    if (m[1] !== undefined) {
+      n = Number(m[1]);
+      if (!Number.isSafeInteger(n) || n < 1 || m[1].startsWith("0")) throw new ContentError(file, `${key}: notes steps count from 1`);
+      max = WHY_MAX;
+    }
+    if (value === "") throw new ContentError(file, `${key} is empty`);
+    if (value.length > max) throw new ContentError(file, `${key} is longer than ${max} characters`);
+    if (CONTROL.test(value)) throw new ContentError(file, `${key} has a control character`);
+    if (m[1] !== undefined) (out.steps ??= {})[n] = value;
+    else out[m[2] as "what" | "why" | "fix" | "recap"] = value;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -287,11 +326,13 @@ function buildMeta(data: Record<string, string>, file: string, categories: reado
   if (data.copy !== undefined && !/^[1-9]\d*$/.test(data.copy)) throw new ContentError(file, `copy must be a step number from 1, got "${data.copy}"`);
   const guide = guideMeta(data, file);
   const summary = summaryMeta(data, file);
+  const notes = notesMeta(data, file);
   const needs = data.needs !== undefined ? parseNeeds(data.needs, file, needsAllowed) : undefined;
   const resetBefore = data["reset-before"];
   if (resetBefore !== undefined && resetBefore !== "true") throw new ContentError(file, 'reset-before must be "true" (leave it out otherwise)');
   return {
     ...(resetBefore !== undefined ? { resetBefore: true as const } : {}),
+    ...(notes !== undefined ? { notes } : {}),
     ...(needs !== undefined ? { needs } : {}),
     ...(data.order !== undefined ? { order: Number(data.order) } : {}),
     ...(data.copy !== undefined ? { copy: Number(data.copy) } : {}),
@@ -469,5 +510,7 @@ export function parseVariant(source: string, file: string, vars: Partial<LessonV
     }
     return { name: STEP_NAMES[i]!, markdown, commands };
   });
-  return { meta, steps, guide: guideSteps({ meta, steps }, file), recapCwe: recapCwe({ meta, steps }, file) };
+  const guide = guideSteps({ meta, steps }, file);
+  checkNotes({ meta, guide }, file);
+  return { meta, steps, guide, recapCwe: recapCwe({ meta, steps }, file) };
 }

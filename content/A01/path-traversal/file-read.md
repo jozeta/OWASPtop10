@@ -17,6 +17,12 @@ guide-4-why: The naive fix allows only names that end in `.txt`. `../` still cli
 guide-5-why: Fixed keeps only the file name and accepts only a policy the folder has: "We couldn't find that document."
 guide-6-why: The salaries path is refused the same way: the same answer as a name that doesn't exist.
 guide-7-why: Both payloads from the attacker box: `404` each.
+notes-what: Ask the room who has written a "download a file by name" feature. Everyone has. Then point at the address bar of the HR page and say the word "doc" out loud.
+notes-1: Keep it boring on purpose. Click the travel policy so the room sees a normal page before anything goes wrong.
+notes-2: Count the four climbs out loud, then pause when root appears. This file is harmless, which is why every pentester starts with it.
+notes-3: Same request, no browser, no sign-in. Say that a link with a parameter is already an API.
+notes-fix: Land one idea: look the name up among the files you serve. Cleaning the path is the second choice.
+notes-recap: Close on the extension check. Ask what else ends in .txt on a server, then hand over to the next lesson.
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html
 source: intranet/src/variants/path-traversal
 guide-2-highlight: root:x:0:0:root:/root:/bin/bash

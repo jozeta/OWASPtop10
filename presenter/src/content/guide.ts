@@ -365,6 +365,22 @@ export function recapCwe(variant: Pick<Variant, "meta" | "steps">, file: string 
   return found;
 }
 
+/**
+ * `notes-<n>` must name a Demo step that is part of the stage's attack (R10): a note past it would never show.
+ * The step's mode decides, as for a highlight.
+ */
+export function checkNotes(variant: { meta: Pick<Variant["meta"], "notes">; guide: GuideStep[] }, file: string): void {
+  const steps = variant.meta.notes?.steps;
+  if (steps === undefined) return;
+  const found = variant.guide;
+  const firstOther = found.findIndex((f) => f.mode !== "vulnerable");
+  const attackLength = firstOther < 0 ? found.length : firstOther;
+  for (const n of Object.keys(steps).map(Number).sort((a, b) => a - b)) {
+    if (n > found.length) throw new ContentError(file, `notes-${n} names a step the Demo doesn't have (it has ${found.length})`);
+    if (n > attackLength) throw new ContentError(file, `notes-${n}: step ${n} is not part of the stage's attack`);
+  }
+}
+
 /** The guide of a parsed lesson (its front matter's guide keys already collected in meta.guide). */
 export function guideSteps(variant: Pick<Variant, "meta" | "steps">, file: string): GuideStep[] {
   const demo = demoStep(variant);

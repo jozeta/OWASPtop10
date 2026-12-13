@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parseVariant, ContentError } from "../../presenter/src/content/parse.ts";
+import { parseVariant, ContentError, NOTES_STEP_MAX } from "../../presenter/src/content/parse.ts";
 import { ALL_CATEGORIES as CATEGORIES } from "../../presenter/src/catalog/labs.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import { VARS } from "../helpers/presenter.ts";
@@ -397,4 +397,40 @@ test("reset-before: true is the only accepted value; absent leaves it undefined"
   for (const bad of ["false", "yes", "", "True", "1"]) {
     assert.throws(() => parseVariant(withReset(bad), "r.md"), (e: unknown) => e instanceof ContentError && e.file === "r.md" && e.reason === 'reset-before must be "true" (leave it out otherwise)', bad);
   }
+});
+
+// ---- R10: speaker notes (notes-<n>, notes-what, notes-why, notes-fix, notes-recap) ----
+
+/** A Demo with two Vulnerable steps and one Naive step: notes-1 and notes-2 are the stage's attack. */
+const NOTES_DEMO = [
+  "## What", "## Demo",
+  "**1. Vulnerable.** Look.", "```attacker-terminal\nls\n```", "```attacker-terminal\nid\n```",
+  "**2. Naive fix.** Again.", "```attacker-terminal\npwd\n```",
+  "## Why", "## Fix", "## Recap",
+].join("\n\n");
+const withNotes = (keys: string) => parseVariant(lesson("vulnerable, naive, fixed", NOTES_DEMO, keys), "n.md");
+const notesRefused = (keys: string, reason: string) =>
+  assert.throws(() => withNotes(keys), (e: unknown) => e instanceof ContentError && e.file === "n.md" && e.reason === reason, keys);
+
+test("notes keys are parsed into meta.notes; none leaves it out", () => {
+  assert.ok(!("notes" in withNotes("")));
+  assert.deepEqual(withNotes("notes-1: Say hello.\nnotes-2: Then `id`.\nnotes-what: W\nnotes-why: Y\nnotes-fix: F\nnotes-recap: R\n").meta.notes, {
+    steps: { 1: "Say hello.", 2: "Then `id`." }, what: "W", why: "Y", fix: "F", recap: "R",
+  });
+  assert.deepEqual(withNotes("notes-recap: R\n").meta.notes, { recap: "R" });
+  assert.deepEqual(withNotes(`notes-2: ${"x".repeat(300)}\nnotes-what: ${"y".repeat(600)}\n`).meta.notes?.steps?.[2]?.length, 300);
+});
+
+test("notes keys: only the five forms, from 1, not empty, bounded, no control character, within the stage's attack", () => {
+  assert.equal(NOTES_STEP_MAX, 600);
+  const unknown = (k: string) => `unknown front matter key "${k}" (notes keys are notes-<n>, notes-what, notes-why, notes-fix and notes-recap)`;
+  for (const k of ["notes-demo", "notes", "notes-", "notes-What", "notes-1x", "notesx"]) notesRefused(`${k}: a\n`, unknown(k));
+  for (const k of ["notes-0", "notes-01"]) notesRefused(`${k}: a\n`, `${k}: notes steps count from 1`);
+  notesRefused("notes-1: \n", "notes-1 is empty");
+  notesRefused("notes-fix: \n", "notes-fix is empty");
+  notesRefused(`notes-1: ${"x".repeat(301)}\n`, "notes-1 is longer than 300 characters");
+  notesRefused(`notes-what: ${"x".repeat(601)}\n`, "notes-what is longer than 600 characters");
+  notesRefused("notes-2: a\tb\n", "notes-2 has a control character");
+  notesRefused("notes-4: a\n", "notes-4 names a step the Demo doesn't have (it has 3)");
+  notesRefused("notes-3: a\n", "notes-3: step 3 is not part of the stage's attack");
 });

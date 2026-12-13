@@ -443,3 +443,22 @@ test("a reset-before lesson: data-reset-before in the index, and a Resets first 
   assert.equal(page.match(/class="agenda-badge"/g)?.length, 1, "one badge");
   assert.equal(page.match(/aria-describedby="agenda-resets-desc"/g)?.length, 1);
 });
+
+// R11: speaker notes are for the presenter window only; no lesson page carries them.
+test("a lesson's notes never reach any of its pages", async () => {
+  const real = await loadCatalog(new URL("../../content", import.meta.url).pathname, VARS);
+  const app = await listen(createPublicApp({ ...deps, catalog: real }));
+  try {
+    const notes = real.flatMap((c) => c.variants).find((v) => v.meta.id === "path-traversal")!.meta.notes;
+    assert.ok(notes, "path-traversal has notes");
+    const texts = [...Object.values(notes.steps ?? {}), notes.what, notes.why, notes.fix, notes.recap].filter((t): t is string => t !== undefined);
+    assert.ok(texts.length >= 6, "what, three steps, fix and recap");
+    for (let step = 1; step <= 5; step++) {
+      const { status, body } = await get(app.base, `/v/path-traversal?step=${step}`);
+      assert.equal(status, 200);
+      for (const t of texts) assert.ok(!body.includes(t) && !body.includes(t.replaceAll("`", "")), `step ${step} holds a note: ${t.slice(0, 40)}`);
+    }
+  } finally {
+    await app.close();
+  }
+});

@@ -2,7 +2,10 @@ import { html } from "../html.ts";
 import type { SafeHtml } from "../html.ts";
 import type { Config } from "../config.ts";
 import type { CatalogEntry } from "../content/load.ts";
+import { listingIn } from "../content/load.ts";
 import { attackSteps } from "../content/guide.ts";
+import type { Variant } from "../content/parse.ts";
+import { LAB_2025 } from "../catalog/labs.ts";
 
 /**
  * The hidden lesson index (R4): one `li` per lesson with the facts the agenda needs, all from the trusted
@@ -14,7 +17,9 @@ export function lessonIndex(catalog: CatalogEntry[], config: Config): SafeHtml {
     c.variants.map((v) => {
       const m = v.meta;
       const label = config.services.find((s) => s.name === m.target)?.label ?? m.target;
-      return html`<li data-id="${m.id}" data-title="${m.title}" data-category="${c.id}" data-category-name="${c.name}" data-target="${m.target}" data-target-label="${label}" data-modes="${m.modes.join(",")}" data-stage="${attackSteps(v).length > 0 ? "true" : "false"}"${m.resetBefore ? html` data-reset-before="true"` : ""}></li>`;
+      const in2025 = listingIn(catalog, LAB_2025, m.id);
+      const place2025 = in2025 ? html` data-category-2025="${in2025.id}" data-category-2025-name="${in2025.name}"` : "";
+      return html`<li data-id="${m.id}" data-title="${m.title}" data-category="${c.id}" data-category-name="${c.name}"${place2025} data-target="${m.target}" data-target-label="${label}" data-modes="${m.modes.join(",")}" data-stage="${attackSteps(v).length > 0 ? "true" : "false"}"${m.resetBefore ? html` data-reset-before="true"` : ""}></li>`;
     }),
   );
   return html`<ol hidden data-lesson-index>${items}</ol>`;
@@ -23,16 +28,40 @@ export function lessonIndex(catalog: CatalogEntry[], config: Config): SafeHtml {
 /** The hidden description of the "Resets first" badge (the picker's and the talk's rows, client/agenda-page.ts). */
 export const RESETS_DESC_ID = "agenda-resets-desc";
 
+/** A grouping's category: its label (never the raw id, P-F11) and name as the legend, and the lesson count. */
+function categoryFieldset(c: CatalogEntry, lessons: Variant[], item: (v: Variant) => SafeHtml): SafeHtml {
+  return html`<fieldset class="agenda-category" data-agenda-category="${c.id}">
+<legend><span class="agenda-cat-id">${c.label}</span> <span class="agenda-cat-name">${c.name}</span> <span class="agenda-cat-count">${lessons.length} ${lessons.length === 1 ? "lesson" : "lessons"}</span></legend>
+<ul class="agenda-picks">${lessons.map(item)}</ul>
+</fieldset>`;
+}
+
+/** A lesson's one checkbox; client/agenda-page.ts's applyGrouping moves it between the groupings' slots. */
+function pick(v: Variant): SafeHtml {
+  return html`<div class="agenda-pick"><input type="checkbox" id="pick-${v.meta.id}" data-agenda-pick value="${v.meta.id}"${v.meta.resetBefore ? html` aria-describedby="${RESETS_DESC_ID}"` : ""}><label for="pick-${v.meta.id}"><span class="agenda-pick-title">${v.meta.title}</span> <span class="agenda-pick-vuln">${v.meta.vulnerability}</span>${v.meta.resetBefore ? html` <span class="agenda-badge">Resets first</span>` : ""}</label></div>`;
+}
+
+const slot = (v: Variant, inner: SafeHtml | string = ""): SafeHtml => html`<li class="agenda-slot" data-pick-slot="${v.meta.id}">${inner}</li>`;
+
+/**
+ * The lessons to pick from, in two groupings: by home category (every lab's categories with lessons of their own;
+ * these slots hold the checkboxes) and, hidden, by the 2025 lab's categories (empty slots). Each lesson has one
+ * checkbox in the document, which the toggle moves. The toggle is rendered only when the 2025 lab lists lessons, and
+ * hidden until the client shows it.
+ */
 function picker(catalog: CatalogEntry[]): SafeHtml {
-  const live = catalog.filter((c) => c.variants.length > 0);
-  return html`${live.map(
-    (c) => html`<fieldset class="agenda-category" data-agenda-category="${c.id}">
-<legend><span class="agenda-cat-id">${c.id}</span> <span class="agenda-cat-name">${c.name}</span> <span class="agenda-cat-count">${c.variants.length} ${c.variants.length === 1 ? "lesson" : "lessons"}</span></legend>
-<ul class="agenda-picks">${c.variants.map(
-      (v) => html`<li class="agenda-pick"><input type="checkbox" id="pick-${v.meta.id}" data-agenda-pick value="${v.meta.id}"${v.meta.resetBefore ? html` aria-describedby="${RESETS_DESC_ID}"` : ""}><label for="pick-${v.meta.id}"><span class="agenda-pick-title">${v.meta.title}</span> <span class="agenda-pick-vuln">${v.meta.vulnerability}</span>${v.meta.resetBefore ? html` <span class="agenda-badge">Resets first</span>` : ""}</label></li>`,
-    )}</ul>
-</fieldset>`,
-  )}`;
+  const homes = catalog.filter((c) => c.variants.length > 0);
+  const by2025 = catalog.filter((c) => c.labId === LAB_2025 && c.shown.length > 0);
+  const choice = by2025.length > 0
+    ? html`<fieldset class="agenda-grouping" data-agenda-grouping-choice hidden>
+<legend>Group lessons by</legend>
+<span class="agenda-grouping-option"><input type="radio" name="agenda-grouping" id="agenda-grouping-2021" value="2021" checked><label for="agenda-grouping-2021">2021 edition</label></span>
+<span class="agenda-grouping-option"><input type="radio" name="agenda-grouping" id="agenda-grouping-2025" value="2025"><label for="agenda-grouping-2025">2025 edition</label></span>
+</fieldset>
+`
+    : "";
+  return html`${choice}<div class="agenda-grouping-list" data-agenda-grouping="2021">${homes.map((c) => categoryFieldset(c, c.variants, (v) => slot(v, pick(v))))}</div>
+<div class="agenda-grouping-list" data-agenda-grouping="2025" hidden>${by2025.map((c) => categoryFieldset(c, c.shown, (v) => slot(v)))}</div>`;
 }
 
 /** The Agenda page (/agenda): the talk on one side, the lessons to pick from on the other. client/agenda-page.ts drives it. */

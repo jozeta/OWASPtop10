@@ -1295,6 +1295,14 @@ html[data-stage] .pane-attacker {
 .agenda-status { margin: 0; font-size: var(--fs-s); min-height: 1.5em; }
 .agenda-status[data-state="error"] { color: var(--bad); }
 
+/* "Group lessons by": the picker's two groupings (client/agenda-page.ts moves each lesson's one checkbox). */
+.agenda-grouping { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; margin: 0 0 1rem; padding: 0; border: 0; min-width: 0; }
+.agenda-grouping[hidden] { display: none; }
+.agenda-grouping legend { float: left; margin-right: 0.25rem; padding: 0; font-size: var(--fs-s); color: var(--muted); }
+.agenda-grouping-option { display: inline-flex; align-items: center; gap: 0.5rem; min-height: var(--touch); }
+.agenda-grouping-option input { width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--fjord); }
+.agenda-grouping-option label { display: inline-flex; align-items: center; min-height: var(--touch); cursor: pointer; }
+.agenda-slot { margin: 0; padding: 0; }
 .agenda-category { margin: 0 0 1.5rem; padding: 0; border: 0; min-width: 0; }
 .agenda-category legend {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.125rem 0.625rem; padding: 0 0 0.5rem;
@@ -1342,7 +1350,9 @@ body.lg-bare .site-header { padding-block: 0.25rem; }
 .pw-connection[data-state="on"] { color: var(--ink); }
 .pw-connection[data-state="on"]::before { background: var(--ok); }
 .pw-connection[data-state="off"]::before { background: var(--bad); }
-.pw-position { flex-basis: 100%; font-variant-numeric: tabular-nums; }
+/* The lesson's place (its home category, and the 2025 one) on its own line under the title and the connection. */
+.pw-place { order: 1; flex-basis: 100%; margin: 0; font-size: var(--fs-s); color: var(--muted); overflow-wrap: anywhere; }
+.pw-position { order: 2; flex-basis: 100%; font-variant-numeric: tabular-nums; }
 .pw-position[hidden] { display: none; }
 
 .pw-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }

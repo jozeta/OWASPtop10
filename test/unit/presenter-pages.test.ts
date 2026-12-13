@@ -164,6 +164,47 @@ test("over the real content: origin notes on cross-listed rows and the lesson's 
   }
 });
 
+test("over the real content: the lesson index's 2025 place, the Agenda page's two groupings and the window's place", async () => {
+  const real = await loadCatalog(new URL("../../content", import.meta.url).pathname, VARS);
+  const app = await listen(createPublicApp({ ...deps, catalog: real }));
+  try {
+    const homes = real.flatMap((c) => c.variants);
+    const { status, body } = await get(app.base, "/agenda");
+    assert.equal(status, 200);
+    const index = /<ol hidden data-lesson-index>([\s\S]*?)<\/ol>/.exec(body)![1]!;
+    const ids = [...index.matchAll(/<li data-id="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(ids.length, homes.length, "one li per lesson");
+    assert.equal(new Set(ids).size, ids.length, "each lesson once");
+    assert.match(index, /<li data-id="ssrf-link-preview" [^>]*data-category="A10" data-category-name="Server-Side Request Forgery" [^>]*data-category-2025="A01-2025" data-category-2025-name="Broken Access Control"[^>]*><\/li>/);
+    assert.match(index, /<li data-id="verbose-errors" [^>]*data-category-2025="A10-2025" data-category-2025-name="Mishandling of Exceptional Conditions"/);
+    const listed2025 = new Set(real.filter((c) => c.labId === LAB_2025).flatMap((c) => c.shown.map((v) => v.meta.id)));
+    assert.equal(index.match(/data-category-2025=/g)?.length, listed2025.size, "every lesson the 2025 lab lists");
+
+    // One checkbox per lesson, in the 2021 grouping; the 2025 grouping is hidden and holds only slots.
+    assert.equal(body.match(/id="pick-ssrf-link-preview"/g)?.length, 1);
+    const g2021 = /<div class="agenda-grouping-list" data-agenda-grouping="2021">([\s\S]*?)<\/div>\s*<div class="agenda-grouping-list" data-agenda-grouping="2025" hidden>/.exec(body);
+    assert.ok(g2021, "the 2021 grouping, then the hidden 2025 one");
+    assert.ok(g2021[1]!.includes('id="pick-ssrf-link-preview"'));
+    assert.equal(g2021[1]!.match(/data-agenda-pick /g)?.length, homes.length);
+    assert.match(g2021[1]!, /<legend><span class="agenda-cat-id">A10<\/span> <span class="agenda-cat-name">Server-Side Request Forgery<\/span>/);
+    const g2025 = /<div class="agenda-grouping-list" data-agenda-grouping="2025" hidden>([\s\S]*?)<\/section>/.exec(body)![1]!;
+    assert.doesNotMatch(g2025, /data-agenda-pick/);
+    const a01 = /<fieldset class="agenda-category" data-agenda-category="A01-2025">([\s\S]*?)<\/fieldset>/.exec(g2025)![1]!;
+    assert.match(a01, /<legend><span class="agenda-cat-id">A01:2025<\/span> <span class="agenda-cat-name">Broken Access Control<\/span> <span class="agenda-cat-count">21 lessons<\/span><\/legend>/);
+    const slots = [...a01.matchAll(/<li class="agenda-slot" data-pick-slot="([^"]+)"><\/li>/g)].map((m) => m[1]);
+    assert.deepEqual(slots, real.find((c) => c.id === "A01-2025")!.shown.map((v) => v.meta.id));
+    assert.doesNotMatch(body, /<span class="agenda-cat-id">A\d\d-2025<\/span>/, "labels, never raw ids (P-F11)");
+    assert.match(body, /<fieldset class="agenda-grouping" data-agenda-grouping-choice hidden>\s*<legend>Group lessons by<\/legend>/);
+    assert.match(body, /<input type="radio" name="agenda-grouping" id="agenda-grouping-2021" value="2021" checked><label for="agenda-grouping-2021">2021 edition<\/label>/);
+    assert.match(body, /<input type="radio" name="agenda-grouping" id="agenda-grouping-2025" value="2025"><label for="agenda-grouping-2025">2025 edition<\/label>/);
+
+    const pw = await get(app.base, "/presenter-window?lesson=ssrf-link-preview");
+    assert.match(pw.body, /<header class="pw-head">[\s\S]*?<p class="pw-place">A10 Server-Side Request Forgery · A01:2025<\/p>[\s\S]*?<\/header>/);
+  } finally {
+    await app.close();
+  }
+});
+
 test("a fixture lab without the 2025 lab has no origin notes and no lesson-also line", async () => {
   const cat = await get(srv.base, "/c/A03");
   assert.doesNotMatch(cat.body, /variant-origin/);

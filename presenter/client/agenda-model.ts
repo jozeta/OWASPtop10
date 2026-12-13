@@ -18,6 +18,9 @@ export interface IndexEntry {
   title: string;
   category: string;
   categoryName: string;
+  /** The 2025 lab's category that lists the lesson (`A01-2025`), when it does. */
+  category2025?: string;
+  category2025Name?: string;
   target: string;
   targetLabel: string;
   modes: Mode[];

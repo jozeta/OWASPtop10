@@ -25,6 +25,7 @@ import { readLessonIndex } from "./lesson-index.ts";
 import { openPresenterWindow } from "./presenter-window.ts";
 import { viewerStorage } from "./shortcut-setting.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
+import { placeLabel } from "../shared/category-label.ts";
 
 const MODE_LABELS: Record<Mode, string> = { vulnerable: "Vulnerable", naive: "Naive fix", fixed: "Fixed" };
 /** The hidden badge description views/agenda.ts renders (RESETS_DESC_ID there). */
@@ -113,7 +114,7 @@ function row(i: number): HTMLLIElement | null {
   title.textContent = entry.title;
   const meta = document.createElement("span");
   meta.className = "agenda-item-meta";
-  meta.textContent = `${entry.category} ${entry.categoryName}`;
+  meta.textContent = placeLabel(entry);
   text.append(title, meta);
   if (entry.resetBefore) {
     // The same badge as the picker's, described by the page's hidden "Resets its system before it opens."
@@ -316,6 +317,62 @@ function reread(): void {
   render();
 }
 
+/** The picker's grouping, a per-viewer convenience: never agenda data, so the agenda file and its `v: 1` don't change. */
+export type Grouping = "2021" | "2025";
+export const GROUPING_KEY = "owasptop10.agenda-grouping";
+
+function readGrouping(): Grouping {
+  try {
+    return storage?.getItem(GROUPING_KEY) === "2025" ? "2025" : "2021";
+  } catch {
+    return "2021";
+  }
+}
+
+function writeGrouping(g: Grouping): void {
+  try {
+    storage?.setItem(GROUPING_KEY, g);
+  } catch {
+    // Storage blocked or full: the choice lasts for this page only.
+  }
+}
+
+/**
+ * Shows the lessons grouped by `grouping`: moves each lesson's one `div.agenda-pick` (its checkbox and label, ticked
+ * or not) into its slot there, shows that grouping and hides the other. A pick with no slot there stays where it is.
+ */
+export function applyGrouping(root: ParentNode, grouping: Grouping): void {
+  const lists = root.querySelectorAll<HTMLElement>("[data-agenda-grouping]");
+  const target = [...lists].find((l) => l.dataset["agendaGrouping"] === grouping);
+  if (!target) return;
+  for (const slot of target.querySelectorAll<HTMLElement>("li.agenda-slot[data-pick-slot]")) {
+    const box = root.querySelector<HTMLInputElement>(`#pick-${CSS.escape(slot.dataset["pickSlot"] ?? "")}`);
+    const pickDiv = box?.closest<HTMLElement>("div.agenda-pick");
+    if (pickDiv && pickDiv.parentElement !== slot) slot.append(pickDiv);
+  }
+  for (const l of lists) l.hidden = l !== target;
+}
+
+function initGrouping(): void {
+  const choice = find<HTMLFieldSetElement>("[data-agenda-grouping-choice]");
+  if (!choice) return;
+  const radios = [...choice.querySelectorAll<HTMLInputElement>('input[type="radio"][name="agenda-grouping"]')];
+  const show = (g: Grouping): void => {
+    applyGrouping(document, g);
+    for (const r of radios) r.checked = r.value === g;
+  };
+  show(readGrouping());
+  choice.hidden = false;
+  for (const r of radios) {
+    r.addEventListener("change", () => {
+      if (!r.checked) return;
+      const g: Grouping = r.value === "2025" ? "2025" : "2021";
+      show(g);
+      writeGrouping(g);
+    });
+  }
+}
+
 function find<T extends Element>(sel: string): T | null {
   return document.querySelector<T>(sel);
 }
@@ -347,6 +404,7 @@ export function initAgendaPage(): void {
   const read = readAgenda(storage, index);
   agenda = read.agenda;
   if (!read.remembered) wontRemember();
+  initGrouping();
   render();
   if (read.dropped.length > 0) {
     const n = read.dropped.length;

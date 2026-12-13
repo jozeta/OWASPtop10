@@ -260,6 +260,7 @@ test("N on the stage moves the talk to the next lesson, and the window reloads o
   await page.waitForURL(/\/v\/csrf-get\?step=2/);
   await w.waitForURL(/\/presenter-window\?lesson=csrf-get&follow=[A-Za-z0-9-]{16,64}$/, { timeout: 10_000 });
   await expect(w.locator("h1")).toHaveText("A GET link that changes where your invoices go");
+  await expect(w.locator("header.pw-head p.pw-place")).toHaveText("A01 Broken Access Control · A01:2025");
   await expect(connection(w)).toHaveText("Connected to the lesson page");
   await expect(pwPanel(w, "intro")).toBeVisible();
   await expect(w.locator("[data-pw-position]")).toHaveText("Lesson 2 of 2 · Monday talk");
@@ -280,6 +281,8 @@ test("W on a lesson page opens the window on that lesson", async ({ page, contex
   await w.waitForURL(/\/presenter-window\?lesson=path-traversal$/);
   await expect(connection(w)).toHaveText("Connected to the lesson page");
   await expect(pwPanel(w, "page-1")).toBeVisible();
+  // The followed lesson's place: its home category, then its 2025 one.
+  await expect(w.locator("header.pw-head p.pw-place")).toHaveText("A01 Broken Access Control · A01:2025");
   // The window has no opener reference.
   expect(await w.evaluate(() => window.opener)).toBeNull();
   // W again brings back the same window: never a second one.

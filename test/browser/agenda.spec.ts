@@ -723,3 +723,97 @@ test("the Resets first badge's text meets 4.5:1 on its tint, light and dark", as
     expect(ratio, colorScheme).toBeGreaterThanOrEqual(4.5);
   }
 });
+
+// The grouping toggle (Top 10:2025 lab): one checkbox per lesson in either grouping, moved, never copied.
+const grouping = (page: Page, g: "2021" | "2025") => page.locator(`[data-agenda-grouping="${g}"]`);
+const editionRadio = (page: Page, edition: "2021" | "2025") =>
+  page.getByRole("group", { name: "Group lessons by" }).getByRole("radio", { name: `${edition} edition` });
+
+/** Every checkbox id appears exactly once in the document, one per lesson of the index. */
+async function onePickEach(page: Page): Promise<void> {
+  const counts = await page.evaluate(() => {
+    const ids = [...document.querySelectorAll<HTMLInputElement>("input[data-agenda-pick]")].map((b) => b.id);
+    const index = document.querySelectorAll("[data-lesson-index] > li").length;
+    return { ids: ids.length, unique: new Set(ids).size, index };
+  });
+  expect(counts.unique).toBe(counts.ids);
+  expect(counts.ids).toBe(counts.index);
+}
+
+test("Group lessons by 2025 edition moves each lesson's one checkbox, keeps the ticks and the talk, and is remembered", async ({ page }) => {
+  await fresh(page);
+  await expect(editionRadio(page, "2021")).toBeChecked();
+  await expect(grouping(page, "2021")).toBeVisible();
+  await expect(grouping(page, "2025")).toBeHidden();
+  await buildTalk(page);
+  const before = await shown(page);
+
+  await editionRadio(page, "2025").check();
+  await expect(grouping(page, "2025")).toBeVisible();
+  await expect(grouping(page, "2021")).toBeHidden();
+  const a01 = grouping(page, "2025").locator('fieldset[data-agenda-category="A01-2025"]');
+  await expect(a01.locator("legend .agenda-cat-id")).toHaveText("A01:2025");
+  await expect(a01.locator("input[data-agenda-pick]")).toHaveCount(21);
+  await expect(a01.locator("#pick-ssrf-link-preview")).toBeVisible();
+  await onePickEach(page);
+  await expect(pick(page, "path-traversal")).toBeChecked();
+  await expect(pick(page, "sqli-auth-bypass")).toBeChecked();
+  expect(await shown(page)).toEqual(before);
+  // A box ticked in this grouping is the same box in the other one.
+  await page.locator("#pick-ssrf-link-preview").check();
+  await expect(rows(page)).toHaveCount(4);
+
+  await page.reload();
+  await expect(editionRadio(page, "2025")).toBeChecked();
+  await expect(grouping(page, "2025")).toBeVisible();
+  await expect(grouping(page, "2025").locator("#pick-ssrf-link-preview")).toBeChecked();
+  await onePickEach(page);
+
+  await editionRadio(page, "2021").check();
+  await expect(grouping(page, "2021")).toBeVisible();
+  await expect(grouping(page, "2021").locator('fieldset[data-agenda-category="A10"] #pick-ssrf-link-preview')).toBeChecked();
+  await onePickEach(page);
+  expect(await page.evaluate(() => localStorage.getItem("owasptop10.agenda-grouping"))).toBe("2021");
+});
+
+test("with localStorage throwing, the 2021 grouping shows and the toggle still regroups", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    });
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/agenda");
+  await expect(editionRadio(page, "2021")).toBeChecked();
+  await expect(grouping(page, "2021")).toBeVisible();
+  await editionRadio(page, "2025").check();
+  await expect(grouping(page, "2025")).toBeVisible();
+  await expect(grouping(page, "2025").locator('fieldset[data-agenda-category="A01-2025"] input[data-agenda-pick]')).toHaveCount(21);
+  await onePickEach(page);
+  await editionRadio(page, "2021").check();
+  await expect(grouping(page, "2021")).toBeVisible();
+  await onePickEach(page);
+  expect(errors).toEqual([]);
+});
+
+test("a talk row shows the lesson's place with its 2025 category; the exported file is the same before and after a toggle", async ({ page }) => {
+  await fresh(page);
+  await page.locator("#pick-ssrf-link-preview").check();
+  await pick(page, "path-traversal").check();
+  await expect(rows(page).first().locator(".agenda-item-meta")).toHaveText("A10 Server-Side Request Forgery · A01:2025");
+  await page.getByLabel("Talk name").fill(NAME);
+  const exported = async () => {
+    const [download] = await Promise.all([page.waitForEvent("download"), page.locator("button[data-agenda-export]").click()]);
+    return readFile(await download.path(), "utf8");
+  };
+  const before = await exported();
+  await editionRadio(page, "2025").check();
+  await expect(grouping(page, "2025")).toBeVisible();
+  expect(await exported()).toBe(before);
+  expect(before).toBe(agendaFile(await shown(page)));
+  expect(JSON.parse(before).version).toBe(1);
+});

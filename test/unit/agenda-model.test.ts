@@ -204,6 +204,18 @@ test("readLessonIndex reads each entry and skips a bad id or an unknown mode", (
   assert.deepEqual(second?.modes, ["vulnerable", "fixed"]);
 });
 
+test("readLessonIndex reads the 2025 place when the lesson index has it, and leaves it out otherwise", () => {
+  const idx = readLessonIndex(stub([
+    // The keys the DOM's dataset gives data-category-2025 and data-category-2025-name (no camel case before a digit).
+    li(row({ id: "ssrf-link-preview", category: "A10", categoryName: "Server-Side Request Forgery", "category-2025": "A01-2025", "category-2025Name": "Broken Access Control" })),
+    li(row({ id: "plain" })),
+  ]));
+  assert.equal(idx.get("ssrf-link-preview")?.category2025, "A01-2025");
+  assert.equal(idx.get("ssrf-link-preview")?.category2025Name, "Broken Access Control");
+  assert.ok(!("category2025" in idx.get("plain")!));
+  assert.ok(!("category2025Name" in idx.get("plain")!));
+});
+
 test("a missing or non-true data-reset-before reads as false; an empty page gives an empty index", () => {
   const idx = readLessonIndex(stub([li(row({ resetBefore: "yes" })), li(row({ id: "b", resetBefore: "false" }))]));
   assert.equal(idx.get("csrf-get")?.resetBefore, false);

@@ -23,11 +23,14 @@ export function readLessonIndex(root: ParentNode): LessonIndex {
     const id = d["id"] ?? "";
     const modes = readModes(d["modes"]);
     if (!ID.test(id) || modes === null || index.has(id)) continue;
+    // dataset camel-cases only a dash before a letter: data-category-2025 is "category-2025", its -name "category-2025Name".
+    const category2025 = d["category-2025"];
     index.set(id, {
       id,
       title: d["title"] ?? id,
       category: d["category"] ?? "",
       categoryName: d["categoryName"] ?? "",
+      ...(category2025 ? { category2025, category2025Name: d["category-2025Name"] ?? "" } : {}),
       target: d["target"] ?? "",
       targetLabel: d["targetLabel"] ?? "",
       modes: MODES.filter((m) => modes.includes(m)),

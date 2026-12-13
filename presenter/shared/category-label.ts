@@ -13,3 +13,12 @@ export function categoryLabel(id: string): string {
 export function categoryCode(id: string, year: string): string {
   return DATED.test(id) ? categoryLabel(id) : `${id}:${year}`;
 }
+
+/**
+ * Where a lesson sits, for the talk's rows and the presenter window: its home category's label and name, then the
+ * 2025 lab's label when the lesson is listed there under another category (`"A10 Server-Side Request Forgery · A01:2025"`).
+ */
+export function placeLabel(p: { category: string; categoryName: string; category2025?: string }): string {
+  const home = `${categoryLabel(p.category)} ${p.categoryName}`;
+  return p.category2025 && p.category2025 !== p.category ? `${home} · ${categoryLabel(p.category2025)}` : home;
+}

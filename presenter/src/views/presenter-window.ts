@@ -2,6 +2,9 @@ import { html } from "../html.ts";
 import type { SafeHtml } from "../html.ts";
 import type { Config } from "../config.ts";
 import type { CatalogEntry } from "../content/load.ts";
+import { listingIn } from "../content/load.ts";
+import { LAB_2025 } from "../catalog/labs.ts";
+import { placeLabel } from "../../shared/category-label.ts";
 import { attackSteps, fixSlide } from "../content/guide.ts";
 import { STEP_NAMES } from "../content/parse.ts";
 import type { Variant } from "../content/parse.ts";
@@ -112,8 +115,12 @@ ${lessonIndex(catalog, config)}
 </section>`;
   }
   const { variant } = found;
+  const home = catalog.find((c) => c.variants.includes(variant));
+  const place = home
+    ? html`<p class="pw-place">${placeLabel({ category: home.id, categoryName: home.name, category2025: listingIn(catalog, LAB_2025, variant.meta.id)?.id })}</p>`
+    : "";
   return html`<section class="pw" data-presenter-window data-pw-lesson="${variant.meta.id}" aria-labelledby="pw-title">
-<header class="pw-head"><h1 class="pw-title" id="pw-title">${variant.meta.title}</h1><p class="pw-connection" data-pw-connection role="status">Connecting…</p><p class="pw-position" data-pw-position hidden></p></header>
+<header class="pw-head"><h1 class="pw-title" id="pw-title">${variant.meta.title}</h1>${place}<p class="pw-connection" data-pw-connection role="status">Connecting…</p><p class="pw-position" data-pw-position hidden></p></header>
 <div class="pw-grid">
 <div class="pw-now">
 ${WAITING}

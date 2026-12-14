@@ -35,7 +35,7 @@ import { announce } from "./announce.ts";
 import { figureAttackerUrl, openAttackerFigure } from "./attacker-page.ts";
 import { sendFigure, stopTerminalTyping } from "./copy.ts";
 import { PACE, leadInMs, pauses, travelMs, typingDelays } from "./guide-pace.ts";
-import { perspectiveLabel, stagePlan, stepAnnouncement, viewFor } from "./guide-plan.ts";
+import { perspectiveLabel, stagePlan, stepAnnouncement, stepWait, stepWaitSeconds, viewFor } from "./guide-plan.ts";
 import type { GuideWhere, StageView } from "./guide-plan.ts";
 import { clearOf, distanceTo, hidePointer, pointerAt, pointerGeometry, pointTo, restAt, restBeside, restInCorner } from "./guide-pointer.ts";
 import type { Rect } from "./guide-pointer.ts";
@@ -52,7 +52,7 @@ import { partAt } from "./presenter-channel.ts";
 import { openPresenterWindowFromLesson } from "./presenter-window.ts";
 import type { ChannelCommand, StageInfo } from "./presenter-channel.ts";
 import { fillReasonText, fillVictim, stopFill } from "./victim-fill.ts";
-import { highlightVictim } from "./victim-highlight.ts";
+import { HIGHLIGHT_WAIT_MS, highlightVictim } from "./victim-highlight.ts";
 import { figureLinkUrl, openLinkFigure } from "./victim-link.ts";
 import { actionLabel, runFigure } from "./victim-run.ts";
 import { clearTerminal } from "./terminal-clear.ts";
@@ -72,6 +72,8 @@ interface StepData {
   submit?: string | undefined;
   /** The text the room should notice once the step is done (guide-<n>-highlight). */
   highlight?: string | undefined;
+  /** Seconds this step's answer may take (guide-<n>-wait), in place of the stage's usual waits; undefined: those. */
+  wait?: number | undefined;
   text: string;
 }
 
@@ -409,20 +411,20 @@ function speak(): void {
 
 /**
  * Waits until the page in the Victim frame has said where it is (after a src change or a submit), at
- * most 5 s. False when it never did. A step that needs the page (a mode switch, typing) fails then;
+ * most `waitMs` (5 s, or the step's guide-<n>-wait). False when it never did. A step that needs the page (a mode switch, typing) fails then;
  * after a link or a submit the step has already acted, and a crafted link may open a raw response
  * (JSON, a file) that has no frame.js, so there the wait only paces the next step.
  */
-async function pageReady(): Promise<boolean> {
-  const until = Date.now() + PAGE_WAIT_MS;
+async function pageReady(waitMs = PAGE_WAIT_MS): Promise<boolean> {
+  const until = Date.now() + waitMs;
   // A navigation the page itself starts (a submit) clears the origin only at its next load: give it a moment.
   await wait(50);
   while (frameOrigin() === null && Date.now() < until) await wait(100);
   return frameOrigin() !== null;
 }
 
-/** Waits for the next load of the Victim frame (a submit's answer), at most 5 s. */
-function nextLoad(): Promise<void> {
+/** Waits for the next load of the Victim frame (a submit's answer), at most `waitMs` (5 s, or the step's guide-<n>-wait). */
+function nextLoad(waitMs = PAGE_WAIT_MS): Promise<void> {
   const frame = document.querySelector<HTMLIFrameElement>("iframe[data-victim]");
   if (!frame) return Promise.resolve();
   return new Promise((resolve) => {
@@ -431,7 +433,7 @@ function nextLoad(): Promise<void> {
       clearTimeout(timer);
       resolve();
     };
-    const timer = window.setTimeout(done, PAGE_WAIT_MS);
+    const timer = window.setTimeout(done, waitMs);
     frame.addEventListener("load", done);
   });
 }
@@ -492,6 +494,8 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
   const reduced = reducedMotion() || replay;
   const pace = pauses(reduced);
   const human = s.figure === copyFigureIndex;
+  // A slow page (one a language model writes) gets the lesson's own wait for its answer.
+  const pageMs = stepWait(s.wait, PAGE_WAIT_MS);
   // A step with nothing to click (the victim bot) shows no pointer.
   if (stagePlan(s.where, s.submit !== undefined).length === 0) hidePointer();
   const fail = (text: string): boolean => {
@@ -501,7 +505,7 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
   // A step of another section first switches the mode (no pointer: the stage shows one view).
   if (currentMode() !== s.mode) {
     if (!setMode(s.mode)) return fail("Couldn't switch the mode.");
-    const ready = await pageReady();
+    const ready = await pageReady(pageMs);
     if (gone()) return null;
     if (!ready) return fail(NOT_LOADED);
   }
@@ -558,7 +562,7 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
       }
       const opened = attacker ? openAttackerFigure(fig, null, { moveFocus: false }) : openLinkFigure(fig, null, { moveFocus: false });
       if (opened !== true) return fail(opened);
-      await pageReady(); // see pageReady: a raw response never reports, and the link is open
+      await pageReady(pageMs); // see pageReady: a raw response never reports, and the link is open
       if (gone()) return null;
       return true;
     }
@@ -578,10 +582,10 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
       return ran ? true : fail(fig.querySelector("[data-run-status]")?.textContent ?? "The victim couldn't do that.");
     }
     case "victim": {
-      const ready = await pageReady();
+      const ready = await pageReady(pageMs);
       if (gone()) return null;
       if (!ready) return fail(NOT_LOADED);
-      const loaded = s.submit !== undefined ? nextLoad() : Promise.resolve();
+      const loaded = s.submit !== undefined ? nextLoad(pageMs) : Promise.resolve();
       // The page types the keys at the human pace and waits submitDelay before it presses the button;
       // meanwhile the pointer goes to the field, clicks it, steps aside, and after the last key goes to the button.
       // The page sets the timing (frame.js), the pointer follows it: delays[0] covers the pointer's
@@ -653,7 +657,8 @@ async function markResult(i: number, reduced: boolean): Promise<boolean> {
     s.li.dataset["highlightState"] = found ? "found" : "missing";
     return found;
   }
-  const r = await highlightVictim(s.highlight, stepAbort ? { signal: stepAbort.signal } : {});
+  const waitMs = stepWait(s.wait, HIGHLIGHT_WAIT_MS);
+  const r = await highlightVictim(s.highlight, stepAbort ? { signal: stepAbort.signal, waitMs } : { waitMs });
   s.li.dataset["highlightState"] = r.found ? "found" : "missing";
   if (!r.found) return false;
   const at = pointerAt();
@@ -689,7 +694,7 @@ async function runStep(i: number, replay: boolean, token: number): Promise<boole
   // Back that comes before it is kept shows the live view, then the still once it is (refreshStill).
   const view = viewFor(steps[i]!.where);
   const term = view === "attacker" && steps[i]!.highlight !== undefined;
-  void captureStill(i, view, term ? steps[i]!.highlight : undefined, term ? steps[i]!.text.trim() : undefined).then((kept) => {
+  void captureStill(i, view, term ? steps[i]!.highlight : undefined, term ? steps[i]!.text.trim() : undefined, steps[i]!.wait).then((kept) => {
     if (kept && token === session) refreshStill(i);
   });
   state = finished(state, i, ok);
@@ -946,6 +951,7 @@ function readSteps(root: HTMLElement): StepData[] {
       field: li.dataset["field"],
       submit: li.dataset["submit"],
       highlight: li.dataset["highlight"],
+      wait: stepWaitSeconds(li.dataset["wait"]),
       text: "",
     });
   }

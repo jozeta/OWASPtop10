@@ -1,7 +1,7 @@
 // The OWASP Top 10:2025 lab: its ten categories cross-list the 2021 lab's lessons by id (one home per lesson).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LABS, LAB_2025, LAB_API_2023 } from "../../presenter/src/catalog/labs.ts";
+import { LABS, LAB_2025, LAB_API_2023, LAB_LLM_2025 } from "../../presenter/src/catalog/labs.ts";
 import { OWASP_TOP10_2025_CATEGORIES } from "../../presenter/src/catalog/owasp-top10-2025.ts";
 import { categoryCode, categoryLabel } from "../../presenter/shared/category-label.ts";
 import { listingIn, loadCatalog } from "../../presenter/src/content/load.ts";
@@ -23,7 +23,7 @@ const EXPECTED = [
 ] as const;
 
 test("the 2025 lab: its place, title, year and ten categories", () => {
-  assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021", LAB_2025, LAB_API_2023]);
+  assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021", LAB_2025, LAB_API_2023, LAB_LLM_2025]);
   assert.equal(LAB_2025, "owasp-top10-2025");
   const lab = LABS[1]!;
   assert.equal(lab.title, "OWASP Top 10:2025 lab");

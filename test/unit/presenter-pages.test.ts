@@ -8,7 +8,7 @@ import type { Deps } from "../../presenter/src/app.ts";
 import { OWASP_TOP10_2021_CATEGORIES as CATEGORIES } from "../../presenter/src/catalog/owasp-top10-2021.ts";
 import { victimUrl } from "../../presenter/shared/urls.ts";
 import { listingsOf, loadCatalog } from "../../presenter/src/content/load.ts";
-import { APP_NAME, LABS, LAB_2025, LAB_API_2023 } from "../../presenter/src/catalog/labs.ts";
+import { APP_NAME, LABS, LAB_2025, LAB_API_2023, LAB_LLM_2025 } from "../../presenter/src/catalog/labs.ts";
 import { homeView } from "../../presenter/src/views/home.ts";
 import { agendaView, lessonIndex } from "../../presenter/src/views/agenda.ts";
 import { FIXTURE_LABS, listen, makeDeps, VARS } from "../helpers/presenter.ts";
@@ -80,14 +80,15 @@ test("the app is The Broken Lab: brand, page titles and footer; the OWASP Top 10
   assert.match(about.body, /The Broken Lab/);
   assert.match(about.body, /OWASP Top 10 \(2021\)/);
   assert.match(about.body, /OWASP Top 10:2025 lab/);
-  assert.match(about.body, /It has three labs\./);
+  assert.match(about.body, /It has four labs\./);
+  assert.match(about.body, /OWASP Top 10 for LLM Applications lab/);
   assert.match(about.body, /OWASP API Security Top 10 lab/);
   assert.doesNotMatch(about.body, /More labs will follow|Its first lab/);
 });
 
-test("the labs registry: the 2021 lab, the 2025 lab, then the API Security lab, and the home page renders a section per lab", async () => {
+test("the labs registry: the 2021 lab, the 2025 lab, the API Security lab, then the LLM lab, and the home page renders a section per lab", async () => {
   assert.equal(APP_NAME, "The Broken Lab");
-  assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021", LAB_2025, LAB_API_2023]);
+  assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021", LAB_2025, LAB_API_2023, LAB_LLM_2025]);
   assert.deepEqual(LABS[0]!.categories, CATEGORIES);
   const next = { id: "next-lab", title: "Next lab", edition: "2027 edition", year: "2027", summary: "Later.", infoLinkLabel: "Read more", listedAs: "next lab", groupingLabel: "Next", categories: [{ id: "N01", name: "Next one", summary: "S.", infoUrl: "https://example.org/n01", icon: "a01" }] };
   const catalog = await loadCatalog(deps.config.contentDir, VARS, [...FIXTURE_LABS, next]);
@@ -109,9 +110,9 @@ test("over the real content: the 2025 lab's section, its category pages, and a l
   try {
     const home = await get(app.base, "/");
     assert.equal(home.status, 200);
-    assert.equal(home.body.match(/<section class="lab"/g)?.length, 3);
+    assert.equal(home.body.match(/<section class="lab"/g)?.length, 4);
     const sections = [...home.body.matchAll(/<section class="lab" id="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepEqual(sections, ["lab-owasp-top10-2021", "lab-owasp-top10-2025", "lab-owasp-api-top10-2023"]);
+    assert.deepEqual(sections, ["lab-owasp-top10-2021", "lab-owasp-top10-2025", "lab-owasp-api-top10-2023", "lab-owasp-llm-top10-2025"]);
     const s2025 = /<section class="lab" id="lab-owasp-top10-2025"[\s\S]*?<\/section>/.exec(home.body)![0];
     assert.match(s2025, /<h2 class="lab-title" id="lab-owasp-top10-2025-title">OWASP Top 10:2025 lab<\/h2>/);
     assert.match(s2025, /<p class="lab-edition">2025 edition<\/p>/);
@@ -288,6 +289,9 @@ test("over the real content: the lesson index's 2025 place, the Agenda page's tw
       ["owasp-top10-2025", "owasp-top10-2025", false, "2025 edition"],
       ["owasp-api-top10-2023", "owasp-api-top10-2023", false, "API Security 2023"],
     ]);
+    // A lab whose categories show no lesson yet (the LLM lab before its first lesson) gets no grouping: it would
+    // only say "Not in this lab" for every lesson. Its first lesson adds "LLM Top 10 2025" as the fourth option.
+    assert.doesNotMatch(body, /data-agenda-grouping="owasp-llm-top10-2025"|agenda-grouping-owasp-llm-top10-2025/);
 
     const pw = await get(app.base, "/presenter-window?lesson=ssrf-link-preview");
     assert.match(pw.body, /<header class="pw-head">[\s\S]*?<p class="pw-place">A10 Server-Side Request Forgery · A01:2025 · API7:2023<\/p>[\s\S]*?<\/header>/);
@@ -388,6 +392,10 @@ test("the Demo step carries the stage: one hidden item per fence, in order, with
     ["1", "victim", "0", "vulnerable"],
     ["2", "attacker-terminal", "1", "vulnerable"],
   ]);
+  // guide-2-wait: the step's own wait for its answer, as whole seconds; a step without one has no attribute.
+  const lis = body.match(/<li data-guide-step [^>]*>/g)!;
+  assert.match(lis[1]!, / data-wait="20" hidden>$/);
+  assert.doesNotMatch(lis[0]!, /data-wait/);
   assert.match(body, /<button type="button" class="btn guide-start" data-guide-start aria-controls="guide" aria-expanded="false" aria-keyshortcuts="G" data-keyshortcuts="G" title="Guided presentation \(G\)">Guided presentation<\/button>/);
   assert.match(body, /<div class="stage" id="guide" data-guide data-fences="2" data-closing="2" data-stage-view="victim" data-theme="dark" role="region" aria-labelledby="stage-title" hidden>/);
   assert.match(body, /<div class="stage-intro" data-guide-intro><p class="stage-kicker">Guided presentation<\/p><h2 class="stage-title" id="stage-title">Logging in without a password<\/h2><p class="stage-lead">2 steps, then the fix and a recap\. Press → to start\.<\/p><\/div>/);

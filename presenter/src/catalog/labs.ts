@@ -6,6 +6,7 @@
 import { OWASP_TOP10_2021_CATEGORIES } from "./owasp-top10-2021.ts";
 import { OWASP_TOP10_2025_CATEGORIES } from "./owasp-top10-2025.ts";
 import { OWASP_API_2023_CATEGORIES } from "./owasp-api-2023.ts";
+import { OWASP_LLM_2025_CATEGORIES } from "./owasp-llm-2025.ts";
 
 export const APP_NAME = "The Broken Lab";
 
@@ -66,6 +67,9 @@ export const LAB_2025 = "owasp-top10-2025";
 /** The OWASP API Security Top 10 (2023) lab's id. */
 export const LAB_API_2023 = "owasp-api-top10-2023";
 
+/** The OWASP Top 10 for LLM Applications (2025) lab's id. */
+export const LAB_LLM_2025 = "owasp-llm-top10-2025";
+
 export const LABS: readonly Lab[] = [
   {
     id: "owasp-top10-2021",
@@ -99,6 +103,17 @@ export const LABS: readonly Lab[] = [
     listedAs: "API Security Top 10",
     groupingLabel: "API Security 2023",
     categories: OWASP_API_2023_CATEGORIES,
+  },
+  {
+    id: LAB_LLM_2025,
+    title: "OWASP Top 10 for LLM Applications lab",
+    edition: "2025 edition",
+    year: "2025",
+    summary: "The ten categories of the OWASP Top 10 for LLM Applications (2025): attacks on Nordvik's assistants, which run on a small language model in the lab.",
+    infoLinkLabel: "Read about it on genai.owasp.org",
+    listedAs: "LLM Top 10",
+    groupingLabel: "LLM Top 10 2025",
+    categories: OWASP_LLM_2025_CATEGORIES,
   },
 ];
 checkLabs(LABS);

@@ -2672,6 +2672,53 @@ test("a highlight marks the version after the UNION, in the frame only, and the 
   await expect(kept).toHaveText("8.4.");
 });
 
+// guide-<n>-wait: a page that answers slowly (one a language model writes) gets the lesson's own wait. The UNION
+// step's answer is held back 15 s: past the stage's usual 5 s for the load plus 8 s for the highlight, inside 25 s.
+for (const wait of ["25", null] as const) {
+  test(`a step's answer that takes 15 s: ${wait === null ? "without guide-<n>-wait the highlight is missing" : "guide-<n>-wait: 25 waits for it, marks it and keeps it in the still"}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await resetTarget("sqli-union-enumeration");
+    if (wait !== null) {
+      // As the parser adds the step's item, before the stage's module reads the steps (see "Back during the overlay").
+      await page.addInitScript((seconds) => {
+        new MutationObserver((_, obs) => {
+          const li = document.querySelector('li[data-guide-step][data-n="3"]');
+          if (!li) return;
+          li.setAttribute("data-wait", seconds);
+          obs.disconnect();
+        }).observe(document, { childList: true, subtree: true });
+      }, wait);
+    }
+    await page.route(
+      (u) => u.pathname.endsWith("/v/sqli-union-enumeration/vulnerable/search") && decodeURIComponent(u.search.replace(/\+/g, " ")).includes("@@version"),
+      async (route) => {
+        await new Promise((r) => setTimeout(r, 15_000));
+        await route.continue();
+      },
+    );
+    await projector(page);
+    await openGuide(page, "/v/sqli-union-enumeration?step=2");
+    const third = page.locator('li[data-guide-step][data-n="3"]');
+    if (wait !== null) await expect(third).toHaveAttribute("data-wait", wait);
+    for (let i = 0; i < 3; i++) {
+      await step(page);
+      await expect(stateOf(page), `step ${i + 1}`).toHaveText("Done");
+    }
+    if (wait === null) {
+      await expect(third).toHaveAttribute("data-highlight-state", "missing");
+      return;
+    }
+    await expect(third).toHaveAttribute("data-highlight-state", "found");
+    await expect(page.frameLocator("iframe[data-victim]").locator("mark.nordvik-highlight")).toHaveText("8.4.");
+    // The still waited for the slow page too: Back from step 4 shows step 3 with its mark.
+    await step(page);
+    await page.locator("button[data-guide-back]").click();
+    await expect(stillFrame(page)).toBeVisible();
+    await expect(page.frameLocator("iframe[data-still-frame]").locator("mark")).toHaveText("8.4.");
+  });
+}
+
 test("a highlight that isn't on the page changes nothing: not-found, and no mark", async ({ page }) => {
   await page.goto("/v/sqli-union-enumeration?step=2");
   await expect(page.frameLocator("iframe[data-victim]").locator('[name="q"]')).toHaveCount(1);

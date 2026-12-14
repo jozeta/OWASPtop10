@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { perspectiveLabel, stagePlan, stepAnnouncement, viewFor } from "../../presenter/client/guide-plan.ts";
+import { perspectiveLabel, stagePlan, stepAnnouncement, stepWait, stepWaitSeconds, viewFor } from "../../presenter/client/guide-plan.ts";
 
 test("stepAnnouncement: the live region's end of a step, never a doubled stop", () => {
   assert.equal(stepAnnouncement(4, "Done"), "Step 4: Done");
@@ -35,4 +35,19 @@ test("perspectiveLabel names who acts and where", () => {
   assert.equal(perspectiveLabel("attacker-terminal"), "Attacker · terminal");
   assert.equal(perspectiveLabel("attacker-web"), "Attacker · web page");
   assert.equal(perspectiveLabel("victim-bot"), "Victim · automatic");
+});
+
+test("stepWaitSeconds: reads a step's data-wait, 1 to 60 whole seconds, anything else none", () => {
+  assert.equal(stepWaitSeconds("30"), 30);
+  assert.equal(stepWaitSeconds("1"), 1);
+  assert.equal(stepWaitSeconds("60"), 60);
+  for (const bad of [undefined, "", "0", "61", "05", "1.5", "-3", "20s", "1e1"]) assert.equal(stepWaitSeconds(bad), undefined, String(bad));
+});
+
+test("stepWait: a step's own seconds replace the stage's default wait; without them the default stays", () => {
+  assert.equal(stepWait(undefined, 5000), 5000);
+  assert.equal(stepWait(undefined, 8000), 8000);
+  assert.equal(stepWait(30, 5000), 30_000);
+  assert.equal(stepWait(30, 8000), 30_000);
+  assert.equal(stepWait(2, 8000), 2000, "shorter too: the lesson's number is the wait");
 });

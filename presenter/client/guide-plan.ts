@@ -58,3 +58,21 @@ export function perspectiveLabel(where: GuideWhere): string {
       return "Attacker · web page";
   }
 }
+
+/** The longest `guide-<n>-wait` a step may carry, in seconds (content/parse.ts's WAIT_MAX_S). */
+const STEP_WAIT_MAX_S = 60;
+
+/** A step's `data-wait` (whole seconds, 1 to 60), or undefined when it has none or it is malformed. */
+export function stepWaitSeconds(attr: string | undefined): number | undefined {
+  if (attr === undefined || !/^[1-9]\d?$/.test(attr)) return undefined;
+  const n = Number(attr);
+  return n <= STEP_WAIT_MAX_S ? n : undefined;
+}
+
+/**
+ * How long the stage waits for one of a step's answers (the page's load, the highlight, the still): the step's own
+ * seconds when it has them (a page a language model writes takes longer than any default), else the default.
+ */
+export function stepWait(seconds: number | undefined, defaultMs: number): number {
+  return seconds === undefined ? defaultMs : seconds * 1000;
+}

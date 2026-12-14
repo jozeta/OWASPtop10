@@ -2,7 +2,7 @@
 // lesson), plus the API lab's own lessons where the web lists have no counterpart.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LABS, LAB_2025, LAB_API_2023 } from "../../presenter/src/catalog/labs.ts";
+import { LABS, LAB_2025, LAB_API_2023, LAB_LLM_2025 } from "../../presenter/src/catalog/labs.ts";
 import { OWASP_API_2023_CATEGORIES } from "../../presenter/src/catalog/owasp-api-2023.ts";
 import { categoryLabel } from "../../presenter/shared/category-label.ts";
 import { listingsOf, loadCatalog } from "../../presenter/src/content/load.ts";
@@ -25,7 +25,7 @@ const EXPECTED = [
 
 test("the API Security lab: its id, title, edition, year, labels and place after the 2025 lab", () => {
   assert.equal(LAB_API_2023, "owasp-api-top10-2023");
-  assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021", LAB_2025, LAB_API_2023]);
+  assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021", LAB_2025, LAB_API_2023, LAB_LLM_2025]);
   const lab = LABS[2]!;
   assert.equal(lab.title, "OWASP API Security Top 10 lab");
   assert.equal(lab.edition, "2023 edition");

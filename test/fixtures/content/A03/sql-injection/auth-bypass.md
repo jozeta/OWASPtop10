@@ -15,6 +15,7 @@ summary-fix: A bound parameter.
 guide-1: <b>bold</b> & co
 guide-1-field: customer
 guide-1-why: The quote closes the <i>name</i> and `--` comments out the rest.
+guide-2-wait: 20
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
 source: shop/src/variants/sqli-auth-bypass
 ---

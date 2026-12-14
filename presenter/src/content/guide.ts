@@ -46,6 +46,8 @@ export interface GuideStep {
    * victim-bot step, and at most TERMINAL_HIGHLIGHT_MAX characters on a terminal step (one screen line).
    */
   highlight?: string;
+  /** Seconds the stage waits for this step's answer, in place of its usual waits (`guide-<n>-wait`, 1 to 60). */
+  wait?: number;
 }
 
 /** A terminal highlight is one line of the screen: the narrowest stage terminal is wider than this. */
@@ -441,6 +443,7 @@ export function guideSteps(variant: Pick<Variant, "meta" | "steps">, file: strin
       ...(meta.field !== undefined ? { field: meta.field } : {}),
       ...(meta.submit !== undefined ? { submit: meta.submit } : {}),
       ...(meta.highlight !== undefined ? { highlight: meta.highlight } : {}),
+      ...(meta.wait !== undefined ? { wait: meta.wait } : {}),
     };
   });
 }

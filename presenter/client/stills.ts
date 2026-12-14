@@ -14,6 +14,7 @@
 // view, with no tag. Reset and closing the stage forget them all (the server forgets them on Reset).
 import { parseAnsi } from "./ansi.ts";
 import { markRuns, renderRuns } from "./term-highlight.ts";
+import { stepWait } from "./guide-plan.ts";
 import type { StageView } from "./guide-plan.ts";
 import { frameOrigin } from "./victim-address.ts";
 import { PAGE_ID } from "./page-id.ts";
@@ -106,8 +107,8 @@ export function hasStill(index: number): boolean {
   return stills.has(index);
 }
 
-/** Asks the page in the Victim pane for its snapshot: the markup, or null (refused, no page, no answer in 3 s). */
-function askSnapshot(): Promise<string | null> {
+/** Asks the page in the Victim pane for its snapshot: the markup, or null (refused, no page, no answer in `waitMs`, 3 s by default). */
+function askSnapshot(waitMs = SNAPSHOT_WAIT_MS): Promise<string | null> {
   const target = document.querySelector<HTMLIFrameElement>("iframe[data-victim]")?.contentWindow ?? null;
   const origin = frameOrigin();
   if (!target || origin === null) return Promise.resolve(null);
@@ -127,7 +128,7 @@ function askSnapshot(): Promise<string | null> {
       if (type === "nordvik:snapshot") end(typeof html === "string" && html.length <= MAX_SNAPSHOT_CHARS ? html : null);
       else if (type === "nordvik:snapshot-refused") end(null);
     };
-    const timer = window.setTimeout(() => end(null), SNAPSHOT_WAIT_MS);
+    const timer = window.setTimeout(() => end(null), waitMs);
     window.addEventListener("message", onMessage);
     target.postMessage({ type: "nordvik:snapshot", id }, origin);
   });
@@ -141,9 +142,10 @@ async function json(r: Response | null): Promise<Record<string, unknown> | null>
 
 /**
  * Keeps a still of `view` as step `index` ended (a newer one for the step replaces it). Resolves with
- * whether one was kept; never throws. Not kept when the stills were cleared meanwhile.
+ * whether one was kept; never throws. Not kept when the stills were cleared meanwhile. `waitSeconds` (the
+ * step's guide-<n>-wait) replaces the snapshot's usual wait for a page that answers slowly.
  */
-export async function captureStill(index: number, view: StageView, highlight?: string, command?: string): Promise<boolean> {
+export async function captureStill(index: number, view: StageView, highlight?: string, command?: string, waitSeconds?: number): Promise<boolean> {
   const gen = generation;
   if (view === "attacker") {
     const body = await json(await fetch("/api/terminal/screen", { cache: "no-store" }).catch(() => null));
@@ -155,7 +157,7 @@ export async function captureStill(index: number, view: StageView, highlight?: s
   const variant = document.querySelector<HTMLElement>("iframe[data-victim]")?.dataset["variant"];
   if (!variant) return false;
   const address = document.querySelector<HTMLElement>("[data-victim-address]")?.textContent ?? "";
-  const html = await askSnapshot();
+  const html = await askSnapshot(stepWait(waitSeconds, SNAPSHOT_WAIT_MS));
   if (html === null || gen !== generation) return false;
   const res = await fetch("/api/snapshot", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ page: PAGE_ID, variant, step: index, html }) }).catch(() => null);
   const id = (await json(res))?.["id"];

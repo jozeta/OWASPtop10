@@ -10,6 +10,15 @@ test("categoryLabel: a dated id reads A01:2025 or API1:2023, a bare one as it is
   assert.equal(categoryLabel("A10"), "A10");
 });
 
+test("categoryLabel and CATEGORY_ID: the LLM lab's ids are LLM<two digits>-<year>, read LLM01:2025", () => {
+  assert.equal(categoryLabel("LLM01-2025"), "LLM01:2025");
+  assert.equal(categoryLabel("LLM10-2025"), "LLM10:2025");
+  assert.equal(categoryCode("LLM07-2025", "2025"), "LLM07:2025");
+  for (const ok of ["LLM01-2025", "LLM10-2025"]) assert.ok(CATEGORY_ID.test(ok), ok);
+  for (const bad of ["LLM1-2025", "LLM001-2025", "LLM01", "llm01-2025", "LLM01-25"]) assert.ok(!CATEGORY_ID.test(bad), bad);
+  assert.equal(categoryLabel("LLM1-2025"), "LLM1-2025");
+});
+
 test("categoryCode: a dated id keeps its own year, a bare one takes the lab's", () => {
   assert.equal(categoryCode("API10-2023", "2023"), "API10:2023");
   assert.equal(categoryCode("A10", "2021"), "A10:2021");
@@ -52,6 +61,6 @@ test("placeLabel: without places, only the home", () => {
 });
 
 test("every lab's category ids match CATEGORY_ID, so the lesson index never drops a place", () => {
-  assert.ok(ALL_CATEGORIES.length >= 30);
+  assert.ok(ALL_CATEGORIES.length >= 40);
   for (const c of ALL_CATEGORIES) assert.ok(CATEGORY_ID.test(c.id), c.id);
 });

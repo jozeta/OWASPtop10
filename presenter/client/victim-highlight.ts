@@ -36,9 +36,9 @@ let counter = 0;
 /**
  * Asks the Victim pane's page to mark `text`. Resolves with the mark's rect on the presenter's page (cut to
  * the frame's box) once the page has marked it, else `{ found: false }`: the page refused the text, never
- * had it within the wait, never answered, or `signal` ended the wait.
+ * had it within the wait (`waitMs`, HIGHLIGHT_WAIT_MS by default), never answered, or `signal` ended the wait.
  */
-export function highlightVictim(text: string, o: { signal?: AbortSignal } = {}): Promise<{ found: true; rect: FillRect } | { found: false }> {
+export function highlightVictim(text: string, o: { signal?: AbortSignal; waitMs?: number } = {}): Promise<{ found: true; rect: FillRect } | { found: false }> {
   const frame = document.querySelector<HTMLIFrameElement>("iframe[data-victim]");
   if (!frame || o.signal?.aborted) return Promise.resolve({ found: false });
   counter += 1;
@@ -72,7 +72,7 @@ export function highlightVictim(text: string, o: { signal?: AbortSignal } = {}):
       // The text itself is refused: asking again changes nothing. Not found: the next ask may find it.
       else if (reply.reason === "bad-message") end({ found: false });
     };
-    const deadline = window.setTimeout(() => end({ found: false }), HIGHLIGHT_WAIT_MS);
+    const deadline = window.setTimeout(() => end({ found: false }), o.waitMs ?? HIGHLIGHT_WAIT_MS);
     window.addEventListener("message", onMessage);
     o.signal?.addEventListener("abort", onAbort);
     ask();

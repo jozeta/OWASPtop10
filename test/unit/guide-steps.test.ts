@@ -498,6 +498,26 @@ test("guide-<n>-highlight: outside the stage's attack, on a victim-bot step, too
   refused(() => parseVariant(lesson(MARKS, `${F1}guide-1-highlight: a\u0007b\n`), "x.md"), /guide-1-highlight has a control character/);
 });
 
+// ---- guide-<n>-wait: a slow step's answer (a page that takes a model's generation to answer) --------
+
+test("guide-<n>-wait: whole seconds 1 to 60 on any step kind, parsed onto its step; a step without one has none", () => {
+  const v = parseVariant(lesson(MARKS, `${F1}guide-1-wait: 30\nguide-2-wait: 1\nguide-3-wait: 60\nguide-5-wait: 45\n`), "x.md");
+  assert.equal(v.guide[0]!.wait, 30);
+  assert.equal(v.guide[1]!.wait, 1);
+  assert.equal(v.guide[2]!.wait, 60);
+  assert.equal(v.guide[4]!.wait, 45, "a step past the stage's attack may have one too");
+  assert.ok(!("wait" in v.guide[3]!));
+});
+
+test("guide-<n>-wait: anything but an integer 1 to 60 is a ContentError", () => {
+  for (const bad of ["0", "61", "100", "-5", "1.5", "05", "20s", "x", " 20x"]) {
+    refused(() => parseVariant(lesson(MARKS, `${F1}guide-1-wait: ${bad}\n`), "x.md"), /guide-1-wait must be a whole number of seconds from 1 to 60/, bad);
+  }
+  refused(() => parseVariant(lesson(MARKS, `${F1}guide-1-wait:\n`), "x.md"), /guide-1-wait is empty/);
+  refused(() => parseVariant(lesson(MARKS, `${F1}guide-9-wait: 20\n`), "x.md"), /guide-9 names a step the Demo doesn't have/);
+  refused(() => parseVariant(lesson(MARKS, `${F1}guide-1-waits: 20\n`), "x.md"), /unknown front matter key "guide-1-waits"/);
+});
+
 test("sqli-union-enumeration marks the database version its UNION shows (step 3)", async () => {
   const v = (await loadCatalog(CONTENT_DIR, VARS)).flatMap((c) => c.variants).find((x) => x.meta.id === "sqli-union-enumeration")!;
   assert.equal(v.guide[2]!.highlight, "8.4.");

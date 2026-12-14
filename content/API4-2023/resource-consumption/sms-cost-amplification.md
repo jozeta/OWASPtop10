@@ -41,8 +41,8 @@ guide-5-highlight: 250 messages · 222.50 SEK
 cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html
 source: portal/src/variants/sms-cost-amplification
 summary-vulnerability: The sign-in API texts a code to any customer on request, and nothing limits how often: every text is billed to Nordvik.
-summary-exploit: A signed-out loop of 250 requests texts Erik 250 times and adds 222.50 SEK to the bill; Naive's per-address limit falls to a new X-Forwarded-For each time.
-summary-fix: Fixed limits codes per customer (3 in 15 minutes), per connection (10 in 15 minutes) and per day (20), counted by the server, never by a header the caller writes.
+summary-exploit: A signed-out loop texts Erik 250 times: 222.50 SEK on the bill. Naive's per-address limit falls to a new X-Forwarded-For.
+summary-fix: Fixed caps texts per customer and per connection (3 and 10 in 15 minutes) and per day (20), never trusting a header the caller writes.
 ---
 
 ## What

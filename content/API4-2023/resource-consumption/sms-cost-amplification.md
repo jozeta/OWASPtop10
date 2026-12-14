@@ -52,9 +52,10 @@ Nordvik's customer portal lets a customer sign in with a code by text message: `
 texts go through **Fjordtext**, an SMS provider that bills Nordvik **0.89 SEK a text**. The back office's **Messaging
 costs** page shows Fjordtext's bill for the month, number by number.
 
-The request can't choose the number (the code goes to the one on file), and the answer is the same whether or not the
-customer exists. But every request that names a customer with a number costs Nordvik money, and sends a text to a real
-person's phone. The question is who decides how many.
+The request can't choose the number (the code goes to the one on file). The portal answers at once and sends the text
+afterwards, and every request is counted by the name it asks for, whether or not that name has a number, so in every
+mode a customer's name and a made-up one get the same answer at the same speed. But every request that names a customer
+with a number costs Nordvik money, and sends a text to a real person's phone. The question is who decides how many.
 
 This is **unrestricted resource consumption** (OWASP API Security Top 10:2023 API4): an API spends something that
 costs money or capacity on every call, and nothing limits the calls. Here the resource is a paid third-party service.
@@ -181,7 +182,7 @@ The naive policy counts, but it counts the wrong thing:
 
 ```ts
 api.set("trust proxy", true);
-mayText: async (req, _id, sent) => (await sent.byClient(req.ip ?? "", 1)) < 5,
+mayText: async (req, _customer, sent) => (await sent.byClient(req.ip ?? "", 1)) < 5,
 ```
 
 Five codes a minute per client address. With `trust proxy` set to `true`, Express takes `req.ip` from the left-most
@@ -197,19 +198,21 @@ The fixed policy limits what the money is spent on, and counts it on the server:
 const PER_CUSTOMER = 3;
 const WINDOW_MINUTES = 15;
 const DAILY_BUDGET = 20;
-mayText: async (_req, id, sent) => (await sent.byCustomer(id, WINDOW_MINUTES)) < PER_CUSTOMER && (await sent.today()) < DAILY_BUDGET,
+mayText: async (_req, customer, sent) => (await sent.byCustomer(customer, WINDOW_MINUTES)) < PER_CUSTOMER && (await sent.today()) < DAILY_BUDGET,
 ```
 
-- **Per customer:** at most three codes in 15 minutes, whoever asks and from wherever. Erik can still sign in; nobody
-  can flood his phone.
-- **A daily budget:** at most 20 texts a day for the whole feature. Spread the loop over every customer and the bill
+- **Per customer:** at most three codes in 15 minutes for a name, whoever asks and from wherever. Erik can still sign
+  in; nobody can flood his phone. A made-up name is counted the same way and gets its 429 after three too, so the limit
+  doesn't tell an attacker which names are customers.
+- **A daily budget:** at most 20 requests a day for the whole feature. Spread the loop over every customer and the bill
   still stops at 20 × 0.89 SEK. A real budget would also alert someone, and the provider's own spending cap is the last
   line behind it.
 - **No header decides:** Fixed sets no `trust proxy`, and its policy doesn't read the address at all.
 
-The check and the record of each text run in one transaction under a lock for the mode, so parallel requests can't race
-past the limit. The same plumbing, in every mode, caps the tries at a code: five per code and ten failed tries per
-customer, so a flood of codes is no way to guess one either.
+The check and the record of each request run in one short transaction under a lock for the mode, so parallel requests
+can't race past the limit; the text itself goes out after the answer, with no database connection waiting on the
+provider. The same plumbing, in every mode, caps the tries at a code: five per code and ten failed tries per customer,
+so a flood of codes is no way to guess one either.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

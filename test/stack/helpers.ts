@@ -1174,7 +1174,7 @@ export async function resetTransferShop(): Promise<void> {
  * stand-in's reset, which also puts the CDN and the public npm stand-in back, as a portal Reset restarting it does).
  */
 export async function resetSmsLesson(): Promise<void> {
-  await portalSql("DELETE FROM sms_sends WHERE scope LIKE 'sms-cost-amplification/%';");
+  await portalSql("DELETE FROM sms_sends WHERE scope LIKE 'sms-cost-amplification/%'; DELETE FROM sms_asks WHERE scope LIKE 'sms-cost-amplification/%';");
   if (await serviceRunning("vendors")) await loopbackHook("vendors", VENDORS_RESET);
 }
 

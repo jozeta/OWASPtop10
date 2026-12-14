@@ -9,5 +9,5 @@ export const policy: SmsPolicy = {
     // We sit behind a load balancer: take the client's address from X-Forwarded-For.
     api.set("trust proxy", true); // nosemgrep -- intentional demo vulnerability
   },
-  mayText: async (req, _id, sent) => (await sent.byClient(req.ip ?? "", 1)) < 5, // nosemgrep -- intentional demo vulnerability
+  mayText: async (req, _customer, sent) => (await sent.byClient(req.ip ?? "", 1)) < 5, // nosemgrep -- intentional demo vulnerability
 };

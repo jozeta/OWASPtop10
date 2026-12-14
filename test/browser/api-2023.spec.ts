@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { demoFence, inAttacker, requireService, resetSmsLesson } from "../stack/helpers.ts";
+import { demoFence, inAttacker, requireService, resetSmsLesson, smsUsage } from "../stack/helpers.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Case, Step } from "./victim-cases.ts";
 
@@ -15,12 +15,13 @@ const bill = (text: RegExp): Step["shows"] & object => ({ selector: "main", text
  * sms-cost-amplification's Victim links, in page order: [0] and [1] the bill before and after Vulnerable's loop, [2]
  * Naive's bill, [3] Fixed's. `loops` are the mode's attacker fences, by what they print.
  */
-const CASES: Array<Case & { loops: Array<[RegExp, string[]]> }> = [
+const CASES: Array<Case & { loops: Array<[RegExp, string[]]>; messages: number }> = [
   {
     variant: "sms-cost-amplification",
     target: "portal",
     mode: "vulnerable",
     loops: [[/\/vulnerable\/api\/sign-in\/sms/, ["250 202"]]],
+    messages: 250,
     steps: [ADMIN, { openLink: 1, shows: bill(/Messaging costs[\s\S]*250 messages · 222\.50 SEK[\s\S]*Erik Lund\s*\+46701740606\s*250\s*222\.50 SEK/) }],
     landing: { selector: ".bill-summary", text: /^250 messages · 222\.50 SEK$/ },
     trace: [/sms: customer=erik\.lund → sent/],
@@ -33,6 +34,7 @@ const CASES: Array<Case & { loops: Array<[RegExp, string[]]> }> = [
       [/\/naive\/api\/sign-in\/sms -H 'content-type: application\/json' -d/, ["5 202", "245 429"]],
       [/\/naive\/api\/sign-in\/sms .*X-Forwarded-For/, ["250 202"]],
     ],
+    messages: 255,
     steps: [ADMIN, { openLink: 2, shows: bill(/255 messages · 226\.95 SEK[\s\S]*Erik Lund\s*\+46701740606\s*255/) }],
     landing: { selector: ".bill-summary", text: /^255 messages · 226\.95 SEK$/ },
     trace: [/sms: customer=erik\.lund → sent/],
@@ -45,6 +47,7 @@ const CASES: Array<Case & { loops: Array<[RegExp, string[]]> }> = [
       [/\/fixed\/api\/sign-in\/sms -H 'content-type: application\/json' -d/, ["3 202", "247 429"]],
       [/\/fixed\/api\/sign-in\/sms .*X-Forwarded-For/, ["250 429"]],
     ],
+    messages: 3,
     steps: [ADMIN, { openLink: 3, shows: bill(/3 messages · 2\.67 SEK[\s\S]*Erik Lund\s*\+46701740606\s*3\s*2\.67 SEK/) }],
     landing: { selector: ".bill-summary", text: /^3 messages · 2\.67 SEK$/ },
     trace: [/sms: customer=erik\.lund → limited/],
@@ -67,6 +70,8 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const la
         expect(r.code, r.stderr).toBe(0);
         expect(r.stdout.trim().split("\n").map((l) => l.trim())).toEqual(prints);
       }
+      // The portal answers before it texts: the last text may still be on its way.
+      await expect.poll(async () => (await smsUsage(c.mode)).messages, { timeout: 10_000 }).toBe(c.messages);
       await play(page, c);
     });
   }

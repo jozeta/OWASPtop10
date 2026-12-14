@@ -180,8 +180,9 @@ GRANT SELECT, UPDATE (version, status, log, last_seen, check_requested) ON a08_d
 -- API4:2023 sms-cost-amplification: the customers' mobile numbers, one table per lesson mode (scope
 -- 'sms-cost-amplification/<mode>'), and the sign-in codes texted to them through Fjordtext. Numbers from PTS's range for
 -- fiction; admin has none. A code lives 10 minutes and 5 tries (attempts), is used up once (used_at), and the client
--- address that asked for it is kept (client: req.ip, as the mode reads it, cut to 64 characters). The portal only adds
--- sends and counts their tries; the tests' reset deletes them as postgres, and portal_reports reads neither table.
+-- address that asked for it is kept (client: req.ip, as the mode reads it, cut to 64 characters). The portal adds sends,
+-- counts their tries and deletes one whose text was never sent; the tests' reset deletes them as postgres, and
+-- portal_reports reads none of these tables.
 CREATE TABLE sms_phones (
   scope VARCHAR(64),
   customer_id INT REFERENCES customers(id),
@@ -203,9 +204,21 @@ CREATE TABLE sms_sends (
   sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   used_at TIMESTAMPTZ
 );
+-- Every well-formed request for a code the mode's policy let through, by the name it asked for (a customer's or not):
+-- the policy's counts, so a name with a number and one without are limited alike. A code whose text was never sent is
+-- deleted from sms_sends.
+CREATE TABLE sms_asks (
+  id SERIAL PRIMARY KEY,
+  scope VARCHAR(64) NOT NULL,
+  name VARCHAR(64) NOT NULL,
+  client VARCHAR(64) NOT NULL,
+  asked_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX sms_asks_scope ON sms_asks (scope, asked_at);
 GRANT SELECT ON sms_phones TO portal;
-GRANT SELECT, INSERT, UPDATE ON sms_sends TO portal;
-GRANT USAGE ON SEQUENCE sms_sends_id_seq TO portal;
+GRANT SELECT, INSERT, UPDATE, DELETE ON sms_sends TO portal;
+GRANT SELECT, INSERT ON sms_asks TO portal;
+GRANT USAGE ON SEQUENCE sms_sends_id_seq, sms_asks_id_seq TO portal;
 
 -- A05 verbose-errors: the reporting database user the invoice search runs as (REPORTS_DATABASE_URL). Read-only:
 -- the invoices' columns but public_id (A01 idor-uuid-leak's guess-proof ids), and the customers' public columns

@@ -1,8 +1,11 @@
 // The pages of the sms-cost-amplification lesson (API4:2023): the portal texts a 6-digit sign-in code to a customer's
 // phone through Fjordtext, a paid SMS provider that bills Nordvik 0.89 SEK a text.
 //  - `POST api/sign-in/sms` (`{"customer": "<name>"}`, signed out) and the web form `login/code` ask for a code; it goes
-//    to the number this mode's `sms_phones` holds for the customer, never one from the request, and the answer is the
-//    same whether or not there is one;
+//    to the number this mode's `sms_phones` holds for the customer, never one from the request. Every well-formed
+//    request is recorded by the name it asked for (`sms_asks`), whether or not that name has a number, and the mode's
+//    policy counts those records: so a name with a number and one without get the same answers, the same limits and
+//    the same statements. The answer goes out before the text is sent (the provider call runs afterwards, holding no
+//    database connection), so its timing says nothing about the name either;
 //  - `POST login` takes the code as the secret (the customer's newest code of this mode, 10 minutes, 5 tries);
 //  - `messaging` is the back office's Messaging costs: the provider's bill for this mode, number by number.
 // Safe plumbing, the same in every mode. A mode decides only whether a request may have a code texted (`SmsPolicy`),
@@ -14,24 +17,30 @@ import { randomInt, timingSafeEqual } from "node:crypto";
 import express from "express";
 import type { Express, NextFunction, Request, Response, Router } from "express";
 import type pg from "pg";
-import { createPortal, passwordSignIn, scopeOf } from "../../account.ts";
+import { afterResponse, createPortal, passwordSignIn, scopeOf } from "../../account.ts";
 import type { PortalUser, SignIn } from "../../account.ts";
 import { FIELD_SECRET, FIELD_USER, QUIET, html, officeBar, page, portal } from "../../views.ts";
 import type { PortalDeps } from "../index.ts";
 import { PRICE_ORE, sekOre, smsProvider } from "./provider.ts";
 import type { SmsProvider, Usage } from "./provider.ts";
 
-/** How many texts this mode has recorded: by the client address, by customer, and today. */
+/**
+ * How many requests for a code this mode has let through (each one recorded, whether or not the name has a number):
+ * by the client address, by the customer name asked for, and today.
+ */
 export interface SentLog {
   byClient(client: string, minutes: number): Promise<number>;
-  byCustomer(customerId: number, minutes: number): Promise<number>;
+  byCustomer(customer: string, minutes: number): Promise<number>;
   today(): Promise<number>;
 }
 
-/** A mode's rule: may this request have a code texted to the customer? `configure` sets up the API's own app. */
+/**
+ * A mode's rule: may this request for `customer` (the name asked for, which may be no customer's) go through?
+ * `configure` sets up the API's own app.
+ */
 export interface SmsPolicy {
   configure?(api: Express): void;
-  mayText(req: Request, customerId: number, sent: SentLog): Promise<boolean>;
+  mayText(req: Request, customer: string, sent: SentLog): Promise<boolean>;
 }
 
 export const SMS_TEXT = {
@@ -59,14 +68,28 @@ const BILL_ROWS = 6;
 
 export const smsText = (code: string): string => `Your Nordvik sign-in code is ${code}. It expires in ${CODE_MINUTES} minutes.`;
 
+/** The lab's bound on a mode's recorded requests until Reset; past it every request is a 503, whatever the name. */
+export const MAX_ASKS = 5000;
+
 // Counts cast to int, so node-postgres reads numbers.
-export const PHONE_SQL = "SELECT c.id, p.phone FROM customers c JOIN sms_phones p ON p.customer_id = c.id AND p.scope = $1 WHERE c.username = $2";
 export const LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext($1))";
-export const COUNT_CLIENT_SQL = "SELECT count(*)::int AS n FROM sms_sends WHERE scope = $1 AND client = $2 AND sent_at > now() - make_interval(mins => $3)";
-export const COUNT_CUSTOMER_SQL = "SELECT count(*)::int AS n FROM sms_sends WHERE scope = $1 AND customer_id = $2 AND sent_at > now() - make_interval(mins => $3)";
-export const COUNT_TODAY_SQL = "SELECT count(*)::int AS n FROM sms_sends WHERE scope = $1 AND sent_at >= date_trunc('day', now())";
-/** Carries the code: never traced. */
-export const INSERT_SQL = "INSERT INTO sms_sends (scope, customer_id, client, code) VALUES ($1, $2, $3, $4)";
+export const COUNT_ASKS_SQL = "SELECT count(*)::int AS n FROM sms_asks WHERE scope = $1";
+export const COUNT_CLIENT_SQL = "SELECT count(*)::int AS n FROM sms_asks WHERE scope = $1 AND client = $2 AND asked_at > now() - make_interval(mins => $3)";
+export const COUNT_CUSTOMER_SQL = "SELECT count(*)::int AS n FROM sms_asks WHERE scope = $1 AND name = $2 AND asked_at > now() - make_interval(mins => $3)";
+export const COUNT_TODAY_SQL = "SELECT count(*)::int AS n FROM sms_asks WHERE scope = $1 AND asked_at >= date_trunc('day', now())";
+/** Every request the policy let through, by the name it asked for. */
+export const ASK_SQL = "INSERT INTO sms_asks (scope, name, client) VALUES ($1, $2, $3)";
+/**
+ * A code reserved for the name's number on file, if it has one (no row otherwise): one statement either way, so a name
+ * with a number costs what one without does. Carries the code: never traced.
+ */
+export const RESERVE_SQL = `WITH target AS (
+  SELECT p.customer_id, p.phone FROM sms_phones p JOIN customers c ON c.id = p.customer_id WHERE p.scope = $1 AND c.username = $2),
+added AS (
+  INSERT INTO sms_sends (scope, customer_id, client, code) SELECT $1, customer_id, $3, $4 FROM target RETURNING id)
+SELECT added.id, target.phone FROM added, target`;
+/** A reserved code whose text was never sent: gone, so it can't sign anyone in. */
+export const UNRESERVE_SQL = "DELETE FROM sms_sends WHERE id = $1";
 /** The customer, their failed tries in this mode, and their newest code of this mode (carries the code: never traced). */
 export const CODE_STATE_SQL = `SELECT c.id AS customer_id, c.username, c.role, c.email,
        (SELECT COALESCE(sum(attempts), 0) - count(used_at) FROM sms_sends WHERE scope = $1 AND customer_id = c.id)::int AS failed,
@@ -88,17 +111,14 @@ export function parseSmsRequest(body: unknown): { customer: string } | null {
   return typeof customer === "string" && NAME.test(customer) ? { customer } : null;
 }
 
-type Outcome = "sent" | "limited" | "no number" | "provider down";
 type Queryable = Pick<pg.PoolClient, "query">;
 
-const sentLog = (q: Queryable, scope: string): SentLog => {
-  const n = async (sql: string, params: unknown[]) => Number((await q.query<{ n: number }>(sql, params)).rows[0]?.n ?? 0);
-  return {
-    byClient: (client, minutes) => n(COUNT_CLIENT_SQL, [scope, client, minutes]),
-    byCustomer: (customerId, minutes) => n(COUNT_CUSTOMER_SQL, [scope, customerId, minutes]),
-    today: () => n(COUNT_TODAY_SQL, [scope]),
-  };
-};
+const count = async (q: Queryable, sql: string, params: unknown[]) => Number((await q.query<{ n: number }>(sql, params)).rows[0]?.n ?? 0);
+const sentLog = (q: Queryable, scope: string): SentLog => ({
+  byClient: (client, minutes) => count(q, COUNT_CLIENT_SQL, [scope, client, minutes]),
+  byCustomer: (customer, minutes) => count(q, COUNT_CUSTOMER_SQL, [scope, customer, minutes]),
+  today: () => count(q, COUNT_TODAY_SQL, [scope]),
+});
 
 /** Runs `fn` in a transaction that holds this scope's advisory lock, so a check and its record never race. */
 async function locked<T>(db: pg.Pool, scope: string, fn: (q: Queryable) => Promise<T>): Promise<T> {
@@ -147,8 +167,13 @@ async function useCode(deps: PortalDeps, username: string, typed: string): Promi
   });
 }
 
-/** The answer to a request for a code, for an API caller and the web form alike. */
-const STATUS: Record<Outcome, number> = { sent: 202, "no number": 202, limited: 429, "provider down": 503 };
+/**
+ * The answer to a request for a code, the same for every name: accepted (202, the text, if any, goes out afterwards),
+ * limited by the mode's policy (429), or the portal can't take requests right now (503: its database, or the lab's
+ * bound on recorded requests).
+ */
+type Answer = "accepted" | "limited" | "unavailable";
+const STATUS: Record<Answer, number> = { accepted: 202, limited: 429, unavailable: 503 };
 
 export function smsRouter(deps: PortalDeps, policy: SmsPolicy, provider: SmsProvider = smsProvider(process.env["SMS_URL"])): Router {
   const scope = scopeOf(deps);
@@ -168,27 +193,61 @@ export function smsRouter(deps: PortalDeps, policy: SmsPolicy, provider: SmsProv
   // portal's text-message sign-in starts from.
   const p = createPortal(deps, { officeLinks, signIn });
 
-  /** Texts a code to `name`'s number on file when the mode's policy allows; the client recorded is `req.ip`, cut. */
-  async function textCode(req: Request, name: string): Promise<Outcome> {
-    let outcome: Outcome;
+  /**
+   * A request for a code for `name`: under the scope's lock, the mode's policy, then the request recorded and, when the
+   * name has a number on file, a code reserved (the client recorded is `req.ip`, cut). The lock and the connection are
+   * let go before anything else happens: the text itself is `later`, which the caller runs once its answer has left
+   * (I1: no pooled connection ever waits on the provider).
+   */
+  async function askFor(req: Request, name: string): Promise<{ answer: Answer; later?: () => Promise<void> }> {
+    const client = (req.ip ?? "").slice(0, CLIENT_MAX);
+    let reserved: "limited" | "full" | { id: number; phone: string; code: string } | undefined;
     try {
-      const who = (await deps.db.query<{ id: number; phone: string }>(PHONE_SQL, [scope, name])).rows[0];
-      if (!who) outcome = "no number";
-      else
-        outcome = await locked(deps.db, scope, async (q) => {
-          if (!(await policy.mayText(req, who.id, sentLog(q, scope)))) return "limited";
-          const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-          if ((await provider.send(deps.mode, who.phone, smsText(code))) !== "sent") return "provider down";
-          await q.query(INSERT_SQL, [scope, who.id, (req.ip ?? "").slice(0, CLIENT_MAX), code]);
-          return "sent";
-        });
+      reserved = await locked(deps.db, scope, async (q) => {
+        if ((await count(q, COUNT_ASKS_SQL, [scope])) >= MAX_ASKS) return "full";
+        if (!(await policy.mayText(req, name, sentLog(q, scope)))) return "limited";
+        await q.query(ASK_SQL, [scope, name, client]);
+        const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+        const row = (await q.query<{ id: number; phone: string }>(RESERVE_SQL, [scope, name, client, code])).rows[0];
+        return row ? { id: row.id, phone: row.phone, code } : undefined;
+      });
     } catch {
       // Nothing of the error: a failed statement may be the one that carries the code.
-      outcome = "provider down";
+      note(`sms: customer=${name} → failed`);
+      return { answer: "unavailable" };
     }
-    note(`sms: customer=${name} → ${outcome}`);
-    return outcome;
+    if (reserved === "full") {
+      note(`sms: customer=${name} → refused (the lab's bound)`);
+      return { answer: "unavailable" };
+    }
+    if (reserved === "limited") {
+      note(`sms: customer=${name} → limited`);
+      return { answer: "limited" };
+    }
+    if (reserved === undefined) {
+      note(`sms: customer=${name} → no number`);
+      return { answer: "accepted" };
+    }
+    const r = reserved;
+    return {
+      answer: "accepted",
+      later: async () => {
+        let sent = false;
+        try {
+          sent = (await provider.send(deps.mode, r.phone, smsText(r.code))) === "sent";
+        } catch {
+          sent = false;
+        }
+        if (!sent) await deps.db.query(UNRESERVE_SQL, [r.id]).catch(() => {});
+        note(`sms: customer=${name} → ${sent ? "sent" : "provider down"}`);
+      },
+    };
   }
+
+  /** Answers, then (once the answer has left) sends the text, if there is one. */
+  const after = (res: Response, later: (() => Promise<void>) | undefined) => {
+    if (later) afterResponse(res, () => void later());
+  };
 
   // The web form: the customer's name, then the code form that posts to the sign-in.
   const askForm = (message?: string) =>
@@ -206,10 +265,11 @@ ${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="
     const raw = (req.body as Record<string, unknown> | undefined)?.[FIELD_USER];
     const name = typeof raw === "string" ? raw.trim() : "";
     if (!NAME.test(name)) return p.send(res, portal("Sign in with a text message", p.nav(req), askForm(SMS_TEXT.noName)), 400);
-    const outcome = await textCode(req, name);
-    if (outcome === "limited" || outcome === "provider down") {
-      return p.send(res, portal("Sign in with a text message", p.nav(req), askForm(outcome === "limited" ? SMS_TEXT.limited : SMS_TEXT.down)), STATUS[outcome]);
+    const { answer, later } = await askFor(req, name);
+    if (answer !== "accepted") {
+      return p.send(res, portal("Sign in with a text message", p.nav(req), askForm(answer === "limited" ? SMS_TEXT.limited : SMS_TEXT.down)), STATUS[answer]);
     }
+    after(res, later);
     p.send(
       res,
       portal(
@@ -283,9 +343,9 @@ ${rows.length
       note("sms: malformed request → refused");
       return answer(res, 400, { error: SMS_TEXT.malformed });
     }
-    const outcome = await textCode(req, asked.customer);
-    const status = STATUS[outcome];
-    answer(res, status, status === 202 ? { status: SMS_TEXT.sent } : { error: outcome === "limited" ? SMS_TEXT.limited : SMS_TEXT.down });
+    const { answer: outcome, later } = await askFor(req, asked.customer);
+    after(res, later);
+    answer(res, STATUS[outcome], outcome === "accepted" ? { status: SMS_TEXT.sent } : { error: outcome === "limited" ? SMS_TEXT.limited : SMS_TEXT.down });
   });
   // A body the parser refused (malformed JSON, over 1 KiB): the same 400 as any other malformed request.
   api.use((_err: unknown, _req: Request, res: Response, _next: NextFunction) => {

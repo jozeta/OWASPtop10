@@ -25,7 +25,9 @@ export const OWASP_API_2023_CATEGORIES: readonly Category[] = [
     "mass-assignment",
     "client-trusted-price",
   ]),
-  category(4, "Unrestricted Resource Consumption", "0xa4-unrestricted-resource-consumption", "a04", "Nothing limits how often a caller may spend the API's resources, or the money they cost.", []),
+  category(4, "Unrestricted Resource Consumption", "0xa4-unrestricted-resource-consumption", "a04", "Nothing limits how often a caller may spend the API's resources, or the money they cost.", [
+    "sms-cost-amplification",
+  ]),
   category(5, "Broken Function Level Authorization", "0xa5-broken-function-level-authorization", "a01", "An API's administrative functions answer callers who aren't administrators.", [
     "vertical-admin-api",
     "missing-function-check",

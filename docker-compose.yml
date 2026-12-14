@@ -245,6 +245,10 @@ services:
       # A08: the preferences service that reads the nordvik_prefs cookie (behind the a08 profile, so no depends_on:
       # without it a page with that cookie answers 503 "The preferences service is not running.").
       PREFS_URL: http://10.68.0.21:4300
+      # API4:2023 sms-cost-amplification: Fjordtext, the paid SMS provider, on the vendor stand-in (behind the a08
+      # profile, so no depends_on: without it a request for a code answers 503 and Messaging costs says the provider
+      # isn't answering). Its literal address; the provider is named in the Host header (api.fjordtext.example).
+      SMS_URL: http://10.68.0.18
     depends_on:
       postgres:
         condition: service_healthy
@@ -384,10 +388,12 @@ services:
 
   # The vendor stand-in (A08, R10): Nordvik's third parties, chosen by Host like partner: Fjordpay's CDN
   # (cdn.fjordpay.example, A08 script-without-sri) and, with dependency-confusion, the public npm registry
-  # (registry.npmjs.example). Behind the a08 profile (R11): no core service depends_on it. On nordvik only at
-  # 10.68.0.18:80, with no port of its own: the shop's cdn/ path reads it at its literal address (CDN_URL), and the
-  # attacker box by its names. State lives in memory; POST /__reset answers on its loopback listener only, and a Reset
-  # of the shop or the intranet restarts it while it runs (resetsWith).
+  # (registry.npmjs.example), and Fjordtext, the paid SMS provider of API4:2023 sms-cost-amplification
+  # (api.fjordtext.example, for the portal only: SMS_CLIENTS). Behind the a08 profile (R11): no core service depends_on
+  # it. On nordvik only at 10.68.0.18:80, with no port of its own: the shop's cdn/ path and the portal's SMS client read
+  # it at its literal address (CDN_URL, SMS_URL), and the attacker box by its names. State lives in memory; POST
+  # /__reset answers on its loopback listener only, and a Reset of the shop, the intranet or the portal restarts it
+  # while it runs (resetsWith).
   vendors:
     profiles: ["a08"]
     build:
@@ -405,6 +411,8 @@ services:
       LISTEN: 10.68.0.18:80
       # The CDN takes an upload (PUT, with the fake deploy key) from the attacker box only.
       CDN_UPLOADERS: 10.68.0.20
+      # API4:2023: Fjordtext's SMS API (api.fjordtext.example) answers the portal only; anyone else gets a 403.
+      SMS_CLIENTS: 10.68.0.12
     networks:
       nordvik:
         # Fixed: the shop reads this literal address (CDN_URL), and the presenter probes its /healthz.

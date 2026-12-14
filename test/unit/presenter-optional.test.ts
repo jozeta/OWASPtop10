@@ -22,7 +22,7 @@ const withNeeds = (value: string) => FIXTURE.replace("\nsource:", `\nneeds: ${va
 
 /** The A08 services (R11, R14, F3): registry and builder sit on `build` only, so the presenter probes them through the intranet. */
 const A08_OPTIONAL = [
-  { name: "vendors", label: "vendor stand-in", profile: "a08", healthUrl: "http://10.68.0.18/healthz", resetsWith: ["shop", "intranet"] },
+  { name: "vendors", label: "vendor stand-in", profile: "a08", healthUrl: "http://10.68.0.18/healthz", resetsWith: ["shop", "intranet", "portal"] },
   { name: "registry", label: "internal npm registry", profile: "a08", healthUrl: "http://intranet:8080/build-health.php?service=registry", resetsWith: ["intranet"] },
   { name: "builder", label: "build server", profile: "a08", healthUrl: "http://intranet:8080/build-health.php?service=builder", resetsWith: ["intranet"] },
   { name: "prefs", label: "preferences service", profile: "a08", healthUrl: "http://10.68.0.21:4300/healthz", resetsWith: ["portal"] },
@@ -240,6 +240,13 @@ test("a target's Reset restarts its running resetsWith services, each in its own
   assert.deepEqual(result.restarted, ["intranet", "vendors", "registry", "logstore"]);
   assert.match(result.note ?? "", /build server wasn't running, so it was not restarted/);
   assert.doesNotMatch(result.note ?? "", /vendor|registry|preferences|agent|log store/, "only the intranet's stopped one is named");
+});
+
+test("a portal Reset restarts the vendor stand-in first, then the preferences service and the agent (API4:2023's SMS bill, P-F11)", async () => {
+  const f = fakeStack({ up: () => true });
+  const result = await clientFor(f)({ kind: "service", name: "portal" });
+  assert.deepEqual(f.calls.slice(1), [["vendors"], ["prefs"], ["agent"]]);
+  assert.deepEqual(result.restarted.slice(-3), ["vendors", "prefs", "agent"]);
 });
 
 test("a target's Reset with every optional service stopped succeeds and asks the resetter for the target only", async () => {

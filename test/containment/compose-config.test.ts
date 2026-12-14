@@ -793,6 +793,11 @@ test("vendors is locked, resettable, node, 96m/32, a 16m /tmp, nordvik only at 1
   assert.equal(shop.environment?.["CDN_URL"], "http://10.68.0.18");
   assert.equal(shop.depends_on?.["vendors"], undefined, "the shop does not wait for a profiled service");
   assert.doesNotMatch(nginx, /10\.68\.0\.18/, "the gateway proxies nothing to vendors");
+  // API4:2023 (P-F12): Fjordtext's SMS API answers the portal alone, and the portal reads it at its literal address.
+  assert.equal(s.environment?.["SMS_CLIENTS"], "10.68.0.12");
+  const portal = svc("portal") as Service & { depends_on?: Record<string, unknown> };
+  assert.equal(portal.environment?.["SMS_URL"], "http://10.68.0.18");
+  assert.equal(portal.depends_on?.["vendors"], undefined, "the portal does not wait for a profiled service");
 });
 
 // The A08 preferences service (R5, R14): node-serialize in a child process, behind the a08 profile, answering the portal alone.

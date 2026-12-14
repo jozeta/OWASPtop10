@@ -177,6 +177,36 @@ INSERT INTO a08_devices (scope, customer, name, token_sha256) VALUES
   ('unsigned-update/fixed', 2, 'Erik''s laptop', encode(sha256('DEMO-DEVICE-TOKEN-FIXED-NOT-REAL'::bytea), 'hex')); -- secret-scan:allow
 GRANT SELECT, UPDATE (version, status, log, last_seen, check_requested) ON a08_devices TO portal;
 
+-- API4:2023 sms-cost-amplification: the customers' mobile numbers, one table per lesson mode (scope
+-- 'sms-cost-amplification/<mode>'), and the sign-in codes texted to them through Fjordtext. Numbers from PTS's range for
+-- fiction; admin has none. A code lives 10 minutes and 5 tries (attempts), is used up once (used_at), and the client
+-- address that asked for it is kept (client: req.ip, as the mode reads it, cut to 64 characters). The portal only adds
+-- sends and counts their tries; the tests' reset deletes them as postgres, and portal_reports reads neither table.
+CREATE TABLE sms_phones (
+  scope VARCHAR(64),
+  customer_id INT REFERENCES customers(id),
+  phone VARCHAR(16) NOT NULL,
+  PRIMARY KEY (scope, customer_id)
+);
+INSERT INTO sms_phones (scope, customer_id, phone)
+SELECT 'sms-cost-amplification/' || m.mode, c.id, p.phone
+  FROM (VALUES ('vulnerable'), ('naive'), ('fixed')) AS m(mode)
+ CROSS JOIN (VALUES ('erik.lund', '+46701740606'), ('anna.berg', '+46701740607'), ('sofia.nyman', '+46701740608'), ('lars.holm', '+46701740609')) AS p(username, phone)
+  JOIN customers c ON c.username = p.username;
+CREATE TABLE sms_sends (
+  id SERIAL PRIMARY KEY,
+  scope VARCHAR(64) NOT NULL,
+  customer_id INT NOT NULL,
+  client VARCHAR(64) NOT NULL,
+  code CHAR(6) NOT NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  used_at TIMESTAMPTZ
+);
+GRANT SELECT ON sms_phones TO portal;
+GRANT SELECT, INSERT, UPDATE ON sms_sends TO portal;
+GRANT USAGE ON SEQUENCE sms_sends_id_seq TO portal;
+
 -- A05 verbose-errors: the reporting database user the invoice search runs as (REPORTS_DATABASE_URL). Read-only:
 -- the invoices' columns but public_id (A01 idor-uuid-leak's guess-proof ids), and the customers' public columns
 -- (never password_hash or role), nothing else. Its URL is what the lesson's debug error page leaks, so it can read

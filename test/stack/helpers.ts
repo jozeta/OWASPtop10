@@ -1168,3 +1168,20 @@ export async function resetTransferShop(): Promise<void> {
     ].join("; "),
   );
 }
+
+/**
+ * API4:2023 sms-cost-amplification: every mode's texted codes deleted, and Fjordtext's bills emptied (the vendor
+ * stand-in's reset, which also puts the CDN and the public npm stand-in back, as a portal Reset restarting it does).
+ */
+export async function resetSmsLesson(): Promise<void> {
+  await portalSql("DELETE FROM sms_sends WHERE scope LIKE 'sms-cost-amplification/%';");
+  if (await serviceRunning("vendors")) await loopbackHook("vendors", VENDORS_RESET);
+}
+
+/** Fjordtext's bill for one mode, read inside the portal's container (the provider answers the portal alone). */
+export async function smsUsage(mode: Mode): Promise<{ messages: number; cost_ore: number; limit: number; recipients: Array<{ to: string; messages: number }> }> {
+  const js = `require("node:http").get({host:"10.68.0.18",path:"/v1/${mode}/usage",headers:{host:"api.fjordtext.example",authorization:"Bearer DEMO-FJORDTEXT-KEY-NOT-REAL"}},(r)=>{let b="";r.on("data",(c)=>b+=c);r.on("end",()=>{process.stdout.write(b);process.exit(r.statusCode===200?0:1)})}).on("error",()=>process.exit(1))`; // secret-scan:allow
+  const r = await compose("exec", "-T", "portal", "node", "-e", js);
+  if (r.code !== 0) throw new Error(`smsUsage(${mode}) failed: ${r.stderr}`);
+  return JSON.parse(r.stdout) as Awaited<ReturnType<typeof smsUsage>>;
+}

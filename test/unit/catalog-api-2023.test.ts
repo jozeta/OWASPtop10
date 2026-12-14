@@ -58,7 +58,7 @@ const catalog = await loadCatalog(CONTENT, VARS);
 const ofApi = catalog.filter((c) => c.labId === LAB_API_2023);
 
 test("over the real content, the API categories' lists resolve, in order, each lesson once", () => {
-  assert.deepEqual(ofApi.map((c) => c.shown.length), [2, 6, 3, 0, 3, 4, 8, 2, 0, 1]);
+  assert.deepEqual(ofApi.map((c) => c.shown.length), [2, 6, 3, 1, 3, 4, 8, 2, 0, 1]);
   const listed = ofApi.flatMap((c) => c.shown.map((v) => v.meta.id));
   const homes = new Set(catalog.flatMap((c) => c.variants.map((v) => v.meta.id)));
   for (const id of listed) {
@@ -73,12 +73,12 @@ test("over the real content, the API categories' lists resolve, in order, each l
   assert.deepEqual(ofApi.find((c) => c.id === "API7-2023")!.shown.map((v) => v.meta.id), a10.variants.map((v) => v.meta.id));
 });
 
-test("an API entry's lessons are their homes' own Variant objects, and the homes stay 89", () => {
+test("an API entry's lessons are their homes' own Variant objects, and the homes stay 90", () => {
   const byId = new Map(catalog.flatMap((c) => c.variants.map((v) => [v.meta.id, v] as const)));
   for (const c of ofApi) for (const v of c.shown) assert.ok(byId.get(v.meta.id) === v, `${c.id}: ${v.meta.id}`);
   const ids = catalog.flatMap((c) => c.variants).map((v) => v.meta.id);
-  assert.equal(ids.length, 89);
-  assert.equal(new Set(ids).size, 89);
+  assert.equal(ids.length, 90);
+  assert.equal(new Set(ids).size, 90);
 });
 
 test("listingsOf names every lab's listing outside the home, in lab order", () => {
@@ -88,6 +88,9 @@ test("listingsOf names every lab's listing outside the home, in lab order", () =
   assert.deepEqual(places("token-in-localstorage"), ["A04-2025"]);
   assert.deepEqual(places("unsigned-update"), ["A08-2025"]);
   assert.deepEqual(places("ssrf-link-preview"), ["A01-2025", "API7-2023"]);
+  // The API lab's own lesson: its home is API4, and no other lab lists it (builder answer 5).
+  assert.deepEqual(places("sms-cost-amplification"), []);
+  assert.deepEqual(ofApi.find((c) => c.id === "API4-2023")!.variants.map((v) => v.meta.id), ["sms-cost-amplification"]);
   const api1 = ofApi[0]!;
   assert.equal(api1.label, "API1:2023");
   assert.equal(api1.code, "API1:2023");

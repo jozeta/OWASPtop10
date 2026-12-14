@@ -27,7 +27,8 @@ export interface OptionalService {
 
 /**
  * The optional services: the A06 image converter (ImageMagick, nordvik .17), and A08's five (R10, R11, R14):
- * the vendor stand-in (Fjordpay's CDN and the public npm registry, nordvik .18), the internal npm registry and the
+ * the vendor stand-in (Fjordpay's CDN and the public npm registry, nordvik .18; API4:2023 adds Fjordtext's SMS bill,
+ * so a portal Reset restarts it too), the internal npm registry and the
  * build server (on `build` only, so the presenter probes them through the intranet's build-health.php, F3), the
  * preferences service (nordvik .21) and the desktop agent (nordvik .22). Each A08 service restarts with the
  * targets whose lessons leave state in it. The order is the restart order: the vendor stand-in before the
@@ -36,7 +37,7 @@ export interface OptionalService {
  */
 export const OPTIONAL_SERVICES: readonly OptionalService[] = [
   { name: "converter", label: "image converter", profile: "a06", healthUrl: "http://10.68.0.17:4100/healthz" },
-  { name: "vendors", label: "vendor stand-in", profile: "a08", healthUrl: "http://10.68.0.18/healthz", resetsWith: ["shop", "intranet"] },
+  { name: "vendors", label: "vendor stand-in", profile: "a08", healthUrl: "http://10.68.0.18/healthz", resetsWith: ["shop", "intranet", "portal"] },
   { name: "registry", label: "internal npm registry", profile: "a08", healthUrl: "http://intranet:8080/build-health.php?service=registry", resetsWith: ["intranet"] },
   { name: "builder", label: "build server", profile: "a08", healthUrl: "http://intranet:8080/build-health.php?service=builder", resetsWith: ["intranet"] },
   { name: "prefs", label: "preferences service", profile: "a08", healthUrl: "http://10.68.0.21:4300/healthz", resetsWith: ["portal"] },

@@ -280,10 +280,12 @@ docs/superpowers/plans/2026-12-13-top10-2025-lab.md; each is easy to change.
 - **One listing per other lab** (T2-M2): `alsoIn` takes the first other lab's listing; a third lab would show one.
 - **Agenda grouping** (Task 3 review): the presenter window's `p.pw-place` DOM order differs from its CSS `order`; the
   375–1280 fit and 44 px tests don't cover the 2025 grouping; regrouping announces nothing to a screen reader.
-- **`fail-open-authorization`** (Task 5 review): the lesson quotes "signed in as `anna.berg (customer)`", which is not
-  the page's exact text; no test reaches the page's 500 branch; the trace's 120-character cut can split a surrogate pair.
-- **`transfer-without-rollback`** (Task 6 review): if Fixed's `ROLLBACK` itself fails, the connection goes back to the
-  pool with an open transaction; no test asserts Naive's undo trace line.
+- **`fail-open-authorization`** (Task 5 review): no test reaches the page's 500 branch; the trace's 120-character cut
+  can split a surrogate pair. Fixed's 403 for an admin's malformed `region` says the reports are for the back office
+  (/code-review), and a customer whose city isn't one of the five seeded ones is in no region.
+- **`transfer-without-rollback`** (Task 6 review): no test asserts Naive's undo trace line.
+- **Agenda's "2021 edition" grouping** (/code-review): it ends with A10:2025's two new lessons, which have no 2021
+  home; a "By home category" label would be more exact.
 
 ## Owner decisions (talk agenda and presenter window)
 

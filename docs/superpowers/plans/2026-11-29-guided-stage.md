@@ -79,7 +79,7 @@ browser row for it skips when no lesson has one.
   Enter; the first 40 characters at the human pace, the rest at 25 keys/s, a long text done in about 10 s;
   the `copy:` payload all at the human pace; 600 ms after the action; transition 300 ms; reduced motion:
   pointer jumps, text at once, pauses shortened.
-- No version bump (the owner numbers releases); CHANGELOG under "Unreleased". No AI attribution anywhere.
+- No version bump (the owner numbers releases); CHANGELOG under "Unreleased".
 
 ## Review Focus
 

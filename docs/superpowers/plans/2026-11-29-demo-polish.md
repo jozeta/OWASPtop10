@@ -110,7 +110,7 @@ and 5) and leaves A02's lessons and summary item 4 to it.
 - The working tree holds another session's uncommitted changes (`SECURITY.md`,
   `targets/portal/src/server.ts`, `targets/portal/src/listen.ts`, the containment tests, `portal-listen`
   test). `git status` before every commit and stage only this task's files by name.
-- Commit messages name the change; no AI attribution anywhere.
+- Commit messages name the change.
 
 **The projector layout (being built in the presenter now)**
 

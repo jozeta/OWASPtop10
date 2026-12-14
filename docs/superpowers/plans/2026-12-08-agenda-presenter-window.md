@@ -62,7 +62,7 @@ Every task's requirements include this section.
 - Responsive at 375 / 768 / 1024 / 1280: no sideways scroll, touch targets at least 44 px, iPhone safe areas, nothing
   hover-only. Accessible: visible focus, logical focus order, every control labelled, status changes in a live
   region, reduced motion respected.
-- No version bump (the owner numbers releases). No AI attribution anywhere; commits are "Talk agenda: …".
+- No version bump (the owner numbers releases). Commits are "Talk agenda: …".
 - Stack and browser runs only under the stack lock (CLAUDE.md, "The stack lock"), no presenter tab open. Unit work
   needs no stack. Browser runs need `npm run build:client` and a presenter rebuild
   (`docker compose up -d --build --force-recreate --wait presenter`) from this worktree, under the lock.

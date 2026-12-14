@@ -44,7 +44,7 @@ presenter window keeps the speaker's notes, the next step and the clock on the l
 
 The presenter is not vulnerable; no third-party requests; no new published port; containment unchanged; responsive
 (375 / 768 / 1024 / 1280) and accessible (focus, screen readers, reduced motion); keyboard shortcuts behind the
-single-key switch; R1 unchanged (notes are keys, not fences); no version bump; no AI attribution.
+single-key switch; R1 unchanged (notes are keys, not fences); no version bump.
 
 ## Left to the builder
 

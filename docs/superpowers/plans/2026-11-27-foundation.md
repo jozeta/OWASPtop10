@@ -20,7 +20,7 @@
 - The presenter app follows the standards: untrusted data is rendered as text (server: the auto-escaping `html` tag; client: `textContent`), no `innerHTML`, no inline scripts, no third-party requests.
 - Vulnerable code: every `vulnerable.ts`/`naive.ts` starts with `// VULNERABLE ON PURPOSE: A03 sqli-auth-bypass` and each vulnerable line has `// nosemgrep: <rule-id> -- intentional demo vulnerability`.
 - Fake secrets in compose and seeds use obviously fake values, e.g. `nordvik-demo-not-secret`, with `# secret-scan:allow` on the line.
-- Commits: stage only your own files, use plain imperative messages, and never add AI attribution.
+- Commits: stage only your own files and use plain imperative messages.
 - Copy and labels: English, sentence case. Category names exactly as in OWASP 2021 (Task 3).
 
 ## Review Focus

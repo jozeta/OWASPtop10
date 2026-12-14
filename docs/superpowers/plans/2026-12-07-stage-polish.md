@@ -45,7 +45,7 @@ Every task's requirements include this section.
   data-presenter-origin`; every field type-checked and bounded; text only, never HTML.
 - Targets stay light only; containment unchanged (no compose, gateway or network edit); R1 (`demo-budget`) untouched:
   highlights and summaries are keys, not fences.
-- No version bump (owner numbers releases). No AI attribution anywhere; commits are "Stage polish: …".
+- No version bump (owner numbers releases). Commits are "Stage polish: …".
 - `guide-<n>-highlight`: one line, at most 120 characters, plain text, matched literally and case-sensitively.
 - `summary-vulnerability`, `summary-exploit`, `summary-fix`: each at most 200 characters, `backticks` as `<code>`;
   missing, empty or too long is a ContentError (required from Task 13, R3).

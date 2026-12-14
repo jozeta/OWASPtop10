@@ -53,7 +53,9 @@ export const OWASP_API_2023_CATEGORIES: readonly Category[] = [
     "cors-reflect-origin",
     "verbose-errors",
   ]),
-  category(9, "Improper Inventory Management", "0xa9-improper-inventory-management", "a06", "Old or undocumented API versions keep answering after everyone forgot them.", []),
+  category(9, "Improper Inventory Management", "0xa9-improper-inventory-management", "a06", "Old or undocumented API versions keep answering after everyone forgot them.", [
+    "shadow-api-version",
+  ]),
   category(10, "Unsafe Consumption of APIs", "0xaa-unsafe-consumption-of-apis", "a08", "The API trusts what a third party sends it without checking who sent it.", [
     "unsigned-webhook",
   ]),

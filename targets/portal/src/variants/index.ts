@@ -89,6 +89,10 @@ import { smsRouter } from "./sms-cost-amplification/sms.ts";
 import { policy as smsVulnerable } from "./sms-cost-amplification/vulnerable.ts";
 import { policy as smsNaive } from "./sms-cost-amplification/naive.ts";
 import { policy as smsFixed } from "./sms-cost-amplification/fixed.ts";
+import { apiRouter } from "./shadow-api-version/api.ts";
+import { mountV1 as shadowVulnerable } from "./shadow-api-version/vulnerable.ts";
+import { mountV1 as shadowNaive } from "./shadow-api-version/naive.ts";
+import { mountV1 as shadowFixed } from "./shadow-api-version/fixed.ts";
 
 export interface PortalDeps {
   /** The portal's own role: reads its tables, changes password hashes, keeps reset codes. */
@@ -107,7 +111,8 @@ export type ModeFactory = (deps: PortalDeps) => Router;
  * with a strong token and the mode's link origin; then A09's secrets-in-logs, the same reset pages behind the mode's
  * request log; then A10:2025's fail-open-authorization, the back office's Regional reports behind the mode's answer to
  * a policy check that throws; then API4:2023's sms-cost-amplification, sign-in codes texted through Fjordtext behind the
- * mode's limit).
+ * mode's limit; then API9:2023's shadow-api-version, the customer API v2 beside whatever of the retired v1 the mode
+ * still mounts).
  * sqli-time-blind and sqli-stacked-rce are paused (docs/backlog.md) and come back here with their lessons. The plain
  * portal is mounted at /app.
  */
@@ -151,5 +156,10 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
     vulnerable: (deps) => smsRouter(deps, smsVulnerable),
     naive: (deps) => smsRouter(deps, smsNaive),
     fixed: (deps) => smsRouter(deps, smsFixed),
+  },
+  "shadow-api-version": {
+    vulnerable: (deps) => apiRouter(deps, shadowVulnerable),
+    naive: (deps) => apiRouter(deps, shadowNaive),
+    fixed: (deps) => apiRouter(deps, shadowFixed),
   },
 };

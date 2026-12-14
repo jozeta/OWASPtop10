@@ -3,8 +3,8 @@ import { demoFence, inAttacker, requireService, resetSmsLesson, smsUsage } from 
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Case, Step } from "./victim-cases.ts";
 
-// The API Security lab's own lessons in the Victim pane: each case runs the mode's attacker fences first, then plays its
-// steps in the Victim frame, checks the landing page, and that no page needs scrolling at the two stage sizes.
+// The API Security lab's own lessons in the Victim pane: each case runs the mode's attacker fences first (if any), then
+// plays its steps in the Victim frame, checks the landing page, and that no page needs scrolling at the two stage sizes.
 
 const SMS = "API4-2023/resource-consumption/sms-cost-amplification.md";
 /** The admin signs in on the portal's login page and lands in the back office. */
@@ -54,14 +54,23 @@ const CASES: Array<Case & { loops: Array<[RegExp, string[]]>; messages: number }
   },
 ];
 
-test.beforeAll(async () => {
-  await requireService("vendors");
-});
+/**
+ * shadow-api-version: the Victim pane shows only the API reference (every other step is a terminal step); its link is
+ * the lesson's first [0]. The reference is the same page in every mode.
+ */
+const SHADOW: Case[] = (["vulnerable", "naive", "fixed"] as const).map((mode) => ({
+  variant: "shadow-api-version",
+  target: "portal",
+  mode,
+  steps: [{ openLink: 0, shows: { selector: "main", text: /Nordvik Customer API[\s\S]*GET \/api\/v2\/invoices\/\{id\}[\s\S]*March 2021: API v2 replaces API v1, which the Nordvik app 3\.x used\./ } }],
+  landing: { selector: "main h1", text: /^Nordvik Customer API$/ },
+}));
 
 for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
   for (const c of CASES) {
     test(`${c.variant} (${c.mode}) shows the mode's bill and fits the Victim pane at ${width}×${height}${layout.name}`, async ({ page }) => {
       test.setTimeout(240_000);
+      await requireService("vendors");
       await page.setViewportSize({ width, height });
       await useLayout(page, layout.projector);
       await resetSmsLesson();
@@ -77,7 +86,18 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const la
   }
 }
 
+for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const layout of LAYOUTS) {
+  for (const c of SHADOW) {
+    test(`${c.variant} (${c.mode}) shows the API reference and fits the Victim pane at ${width}×${height}${layout.name}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await useLayout(page, layout.projector);
+      await play(page, c);
+    });
+  }
+}
+
 test("the API case table is valid", () => {
-  expect(new Set(CASES.map((c) => `${c.variant}/${c.mode}`)).size).toBe(CASES.length);
-  for (const c of CASES) for (const s of c.steps) if (s.submit !== undefined || s.goto !== undefined || s.openLink !== undefined) expect(s.shows, `${c.variant}/${c.mode}: a page-loading step says what it shows`).toBeDefined();
+  const all: Case[] = [...CASES, ...SHADOW];
+  expect(new Set(all.map((c) => `${c.variant}/${c.mode}`)).size).toBe(all.length);
+  for (const c of all) for (const s of c.steps) if (s.submit !== undefined || s.goto !== undefined || s.openLink !== undefined) expect(s.shows, `${c.variant}/${c.mode}: a page-loading step says what it shows`).toBeDefined();
 });

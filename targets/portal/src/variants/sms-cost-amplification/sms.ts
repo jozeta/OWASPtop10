@@ -88,15 +88,25 @@ export const RESERVE_SQL = `WITH target AS (
 added AS (
   INSERT INTO sms_sends (scope, customer_id, client, code) SELECT $1, customer_id, $3, $4 FROM target RETURNING id)
 SELECT added.id, target.phone FROM added, target`;
-/** A reserved code whose text was never sent: gone, so it can't sign anyone in. */
-export const UNRESERVE_SQL = "DELETE FROM sms_sends WHERE id = $1";
-/** The customer, their failed tries in this mode, and their newest code of this mode (carries the code: never traced). */
+/** The provider answered "sent": from now on (and for 10 minutes) the code can sign its customer in. */
+export const TEXTED_SQL = "UPDATE sms_sends SET texted_at = now() WHERE id = $1 AND texted_at IS NULL AND NOT dropped";
+/**
+ * The text was never sent: the code can never sign anyone in. The row stays, so no try ever made is forgotten (N1: rows
+ * are never deleted, and only texted codes can be tried at all).
+ */
+export const DROP_SQL = "UPDATE sms_sends SET dropped = true WHERE id = $1 AND texted_at IS NULL";
+/**
+ * The customer, their failed tries in this mode (over every row they have, texted or not, never deleted), and their
+ * newest texted code of this mode (carries the code: never traced). A code reserved but not yet texted, or never
+ * texted, is no code to try.
+ */
 export const CODE_STATE_SQL = `SELECT c.id AS customer_id, c.username, c.role, c.email,
        (SELECT COALESCE(sum(attempts), 0) - count(used_at) FROM sms_sends WHERE scope = $1 AND customer_id = c.id)::int AS failed,
-       s.id, s.code, s.attempts, (s.used_at IS NULL AND s.sent_at > now() - interval '${CODE_MINUTES} minutes') AS live
+       s.id, s.code, s.attempts, (s.used_at IS NULL AND s.texted_at > now() - interval '${CODE_MINUTES} minutes') AS live
   FROM customers c
-  LEFT JOIN LATERAL (SELECT id, code, attempts, used_at, sent_at FROM sms_sends
-                      WHERE scope = $1 AND customer_id = c.id ORDER BY id DESC LIMIT 1) s ON true
+  LEFT JOIN LATERAL (SELECT id, code, attempts, used_at, texted_at FROM sms_sends
+                      WHERE scope = $1 AND customer_id = c.id AND texted_at IS NOT NULL AND NOT dropped
+                      ORDER BY id DESC LIMIT 1) s ON true
  WHERE c.username = $2`;
 export const TRY_SQL = "UPDATE sms_sends SET attempts = attempts + 1 WHERE id = $1";
 export const USE_SQL = "UPDATE sms_sends SET used_at = now() WHERE id = $1 AND used_at IS NULL RETURNING id";
@@ -175,7 +185,52 @@ async function useCode(deps: PortalDeps, username: string, typed: string): Promi
 type Answer = "accepted" | "limited" | "unavailable";
 const STATUS: Record<Answer, number> = { accepted: 202, limited: 429, unavailable: 503 };
 
-export function smsRouter(deps: PortalDeps, policy: SmsPolicy, provider: SmsProvider = smsProvider(process.env["SMS_URL"])): Router {
+/** Texts sent to the provider at once, per mode, and texts waiting for a turn; past both, a text is not sent (N2). */
+export const SENDS_IN_FLIGHT = 8;
+export const SENDS_WAITING = 64;
+
+export interface SendQueue {
+  /** Runs `task` when a slot is free; when every slot is taken and the queue is full, runs `refused` instead. */
+  run(task: () => Promise<void>, refused: () => Promise<void>): Promise<void>;
+  readonly active: number;
+  readonly waiting: number;
+}
+
+/** A bounded queue for the background sends: they never pile up sockets or memory, whatever a flood does. */
+export function sendQueue(inFlight = SENDS_IN_FLIGHT, waiting = SENDS_WAITING): SendQueue {
+  let active = 0;
+  const queue: Array<{ task: () => Promise<void>; done: () => void }> = [];
+  const next = () => {
+    while (active < inFlight && queue.length > 0) {
+      const { task, done } = queue.shift()!;
+      active++;
+      void task()
+        .catch(() => {})
+        .finally(() => {
+          active--;
+          done();
+          next();
+        });
+    }
+  };
+  return {
+    run(task, refused) {
+      if (active >= inFlight && queue.length >= waiting) return refused().catch(() => {});
+      return new Promise<void>((done) => {
+        queue.push({ task, done });
+        next();
+      });
+    },
+    get active() {
+      return active;
+    },
+    get waiting() {
+      return queue.length;
+    },
+  };
+}
+
+export function smsRouter(deps: PortalDeps, policy: SmsPolicy, provider: SmsProvider = smsProvider(process.env["SMS_URL"]), queue: SendQueue = sendQueue()): Router {
   const scope = scopeOf(deps);
   const note = (detail: string) => deps.trace({ variant: deps.variant, mode: deps.mode, kind: "note", detail });
 
@@ -229,18 +284,26 @@ export function smsRouter(deps: PortalDeps, policy: SmsPolicy, provider: SmsProv
       return { answer: "accepted" };
     }
     const r = reserved;
+    const unsent = async () => {
+      await deps.db.query(DROP_SQL, [r.id]).catch(() => {});
+      note(`sms: customer=${name} → provider down`);
+    };
     return {
       answer: "accepted",
-      later: async () => {
-        let sent = false;
-        try {
-          sent = (await provider.send(deps.mode, r.phone, smsText(r.code))) === "sent";
-        } catch {
-          sent = false;
-        }
-        if (!sent) await deps.db.query(UNRESERVE_SQL, [r.id]).catch(() => {});
-        note(`sms: customer=${name} → ${sent ? "sent" : "provider down"}`);
-      },
+      // Queued: at most SENDS_IN_FLIGHT at once and SENDS_WAITING behind them; past that the text is not sent (N2).
+      later: async () =>
+        queue.run(async () => {
+          let sent = false;
+          try {
+            sent = (await provider.send(deps.mode, r.phone, smsText(r.code))) === "sent";
+          } catch {
+            sent = false;
+          }
+          if (!sent) return unsent();
+          // The code becomes triable only now that it has been texted (N1).
+          await deps.db.query(TEXTED_SQL, [r.id]).catch(() => {});
+          note(`sms: customer=${name} → sent`);
+        }, unsent),
     };
   }
 

@@ -211,8 +211,9 @@ mayText: async (_req, customer, sent) => (await sent.byCustomer(customer, WINDOW
 
 The check and the record of each request run in one short transaction under a lock for the mode, so parallel requests
 can't race past the limit; the text itself goes out after the answer, with no database connection waiting on the
-provider. The same plumbing, in every mode, caps the tries at a code: five per code and ten failed tries per customer,
-so a flood of codes is no way to guess one either.
+provider. The same plumbing, in every mode, caps the tries at a code: a code works only once its text has gone out,
+five tries per code and ten failed tries per customer over all their codes, so a flood of codes is no way to guess one
+either.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

@@ -47,6 +47,18 @@ async function loop(mode: Mode, n: number, customer = "erik.lund", header?: (i: 
   return counts;
 }
 const sends = async (mode: Mode, where = "true"): Promise<number> => Number(await portalSql(`SELECT count(*) FROM sms_sends WHERE scope = 'sms-cost-amplification/${mode}' AND ${where};`));
+/** The newest texted code (a code can be tried only once its text has gone out, after the answer: wait for it). */
+async function textedCode(mode: Mode, customer = "erik.lund"): Promise<string> {
+  const sql = `SELECT s.code FROM sms_sends s JOIN customers c ON c.id = s.customer_id WHERE s.scope = 'sms-cost-amplification/${mode}' AND c.username = '${customer}' ORDER BY s.id DESC LIMIT 1;`;
+  const until = Date.now() + 5_000;
+  while (Date.now() < until) {
+    const texted = (await portalSql(sql.replace("ORDER BY", "AND s.texted_at IS NOT NULL ORDER BY"))).trim();
+    const newest = (await portalSql(sql)).trim();
+    if (texted !== "" && texted === newest) return texted;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`${mode}: ${customer}'s newest code was never texted`);
+}
 const newestCode = async (mode: Mode, customer = "erik.lund"): Promise<string> =>
   (await portalSql(`SELECT s.code FROM sms_sends s JOIN customers c ON c.id = s.customer_id WHERE s.scope = 'sms-cost-amplification/${mode}' AND c.username = '${customer}' ORDER BY s.id DESC LIMIT 1;`)).trim();
 const admin = (mode: Mode): Promise<string> => portalSignIn(portalBase(ID, mode), "admin", "nordvik-admin-demo-only"); // secret-scan:allow
@@ -82,7 +94,7 @@ test("every mode: one request texts Erik's number on file, the neutral 202, and 
     assert.equal(r.status, 202, mode);
     assert.deepEqual(r.json, NEUTRAL, mode);
     assert.deepEqual(await billOf(mode, 1), { messages: 1, cost_ore: 89, limit: 500, recipients: [{ to: ERIK, messages: 1 }] }, mode);
-    const code = await newestCode(mode);
+    const code = await textedCode(mode);
     assert.match(code, /^\d{6}$/);
     const signed = await postForm(`${portalBase(ID, mode)}/login`, { customer: "erik.lund", secret: code });
     assert.equal(signed.status, 303, `${mode}: the code signs Erik in`);
@@ -98,7 +110,7 @@ test("every mode: one request texts Erik's number on file, the neutral 202, and 
 test("every mode: five wrong codes, then the right one is refused (the code takes five tries)", async () => {
   for (const mode of MODES) {
     assert.equal((await askFor(mode, "erik.lund")).status, 202);
-    const code = await newestCode(mode);
+    const code = await textedCode(mode);
     for (let i = 1; i <= 5; i++) {
       const wrong = String((Number(code) + i) % 1_000_000).padStart(6, "0");
       assert.equal((await postForm(`${portalBase(ID, mode)}/login`, { customer: "erik.lund", secret: wrong })).status, 200);
@@ -157,19 +169,26 @@ test("vulnerable: 30 requests are 30 texts, and Messaging costs bills them to Er
   }
 });
 
-test("vulnerable: past the provider's 500-message cap the answer stays 202, and the unsent codes are deleted (Review Focus 3, I1)", async () => {
+test("vulnerable: past the provider's 500-message cap the answer stays 202, and the unsent codes are dropped, never triable (Review Focus 3, I1, N1)", async () => {
   // The answer never waits on the provider (M1: its timing would tell a customer's name from a made-up one), so the
-  // refusal shows where the operator looks: the bill stops at 500, the trace says "provider down", and no code row of
-  // an unsent text is left to sign in with.
+  // refusal shows where the operator looks: the bill stops at 500, the trace says "provider down", and the code of an
+  // unsent text is kept but dropped: it can't sign anyone in, and no try is forgotten.
   const cursor = await traceCursor(ID, "portal", "vulnerable");
   assert.deepEqual(await loop("vulnerable", 505), { 202: 505 });
   await billOf("vulnerable", 500);
   const down = await cursor.next((e) => e["detail"] === "sms: customer=erik.lund → provider down", 10_000);
   assert.ok(down);
   const until = Date.now() + 5_000;
-  while ((await sends("vulnerable")) > 500 && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
-  assert.equal(await sends("vulnerable"), 500);
+  while ((await sends("vulnerable", "dropped")) < 5 && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(await sends("vulnerable"), 505);
+  assert.equal(await sends("vulnerable", "texted_at IS NOT NULL"), 500);
+  assert.equal(await sends("vulnerable", "dropped"), 5);
   assert.equal(await asks("vulnerable"), 505);
+  // The newest code was never texted: it is refused, and no try is spent on it.
+  const untexted = await newestCode("vulnerable");
+  const tried = await postForm(`${portalBase(ID, "vulnerable")}/login`, { customer: "erik.lund", secret: untexted });
+  assert.equal(tried.status, 200);
+  assert.equal(await sends("vulnerable", "dropped AND attempts > 0"), 0);
   const r = await askFor("vulnerable", "anna.berg");
   assert.equal(r.status, 202);
   assert.deepEqual(r.json, NEUTRAL);
@@ -262,7 +281,7 @@ test("the trace says what happened to each request, and never carries the code (
   assert.equal((await askFor("vulnerable", "erik.lund")).status, 202);
   const note = await cursor.next((e) => e["kind"] === "note" && String(e["detail"]).startsWith("sms: "));
   assert.equal(note["detail"], "sms: customer=erik.lund → sent");
-  const code = await newestCode("vulnerable");
+  const code = await textedCode("vulnerable");
   await postForm(`${portalBase(ID, "vulnerable")}/login`, { customer: "erik.lund", secret: code });
   const session = await cursor.next((e) => e["kind"] === "session");
   assert.match(String(session["detail"]), /new session for erik\.lund/);

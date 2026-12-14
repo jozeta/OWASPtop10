@@ -27,7 +27,11 @@ import {
   RESERVE_SQL,
   SMS_TEXT,
   TRY_SQL,
-  UNRESERVE_SQL,
+  DROP_SQL,
+  SENDS_IN_FLIGHT,
+  SENDS_WAITING,
+  TEXTED_SQL,
+  sendQueue,
   USE_SQL,
   parseSmsRequest,
   smsRouter,
@@ -137,6 +141,8 @@ interface Send {
   code: string;
   attempts: number;
   sent_at: number;
+  texted_at: number | null;
+  dropped: boolean;
   used_at: number | null;
 }
 interface Ask {
@@ -192,19 +198,25 @@ function fakeDb() {
         const c = CUSTOMERS.find((x) => x.username === params[1]);
         if (!c || !PHONES.has(c.id)) return [];
         const id = nextId++;
-        sends.push({ id, scope: String(scope), customer_id: c.id, client: String(params[2]), code: String(params[3]), attempts: 0, sent_at: Date.now(), used_at: null });
+        sends.push({ id, scope: String(scope), customer_id: c.id, client: String(params[2]), code: String(params[3]), attempts: 0, sent_at: Date.now(), texted_at: null, dropped: false, used_at: null });
         return [{ id, phone: PHONES.get(c.id) }];
       }
-      case UNRESERVE_SQL: {
-        const i = sends.findIndex((s) => s.id === params[0]);
-        if (i >= 0) sends.splice(i, 1);
+      case TEXTED_SQL: {
+        const s = sends.find((x) => x.id === params[0] && x.texted_at === null && !x.dropped);
+        if (s) s.texted_at = Date.now();
+        return [];
+      }
+      case DROP_SQL: {
+        const s = sends.find((x) => x.id === params[0] && x.texted_at === null);
+        if (s) s.dropped = true;
         return [];
       }
       case CODE_STATE_SQL: {
         const c = CUSTOMERS.find((x) => x.username === params[1]);
         if (!c) return [];
         const mine = of(scope, c.id);
-        const newest = mine.at(-1);
+        // Only a texted code can be tried; the failed count is over every row.
+        const newest = mine.filter((s) => s.texted_at !== null && !s.dropped).at(-1);
         const failed = mine.reduce((n, s) => n + s.attempts, 0) - mine.filter((s) => s.used_at !== null).length;
         return [
           {
@@ -216,7 +228,7 @@ function fakeDb() {
             id: newest?.id ?? null,
             code: newest?.code ?? null,
             attempts: newest?.attempts ?? null,
-            live: newest ? newest.used_at === null && newest.sent_at > Date.now() - 10 * 60_000 : null,
+            live: newest ? newest.used_at === null && newest.texted_at! > Date.now() - 10 * 60_000 : null,
           },
         ];
       }
@@ -265,17 +277,19 @@ function fakeDb() {
  * A provider that answers `answer` to every send and records the texts it was given; `gate` holds every send until it
  * is opened. `idle()` waits for the sends already started.
  */
-function stubProvider(answer: "sent" | "refused" | "down" = "sent", bill: Usage | null = null, gate?: Promise<void>) {
+function stubProvider(first: "sent" | "refused" | "down" = "sent", bill: Usage | null = null, gate?: Promise<void>) {
   const texts: string[] = [];
   const pending: Array<Promise<unknown>> = [];
   let started = 0;
+  let answer = first;
   const provider: SmsProvider = {
     send: (_mode, to, text) => {
       started++;
+      const now = answer;
       const p = (async () => {
         if (gate) await gate;
-        texts.push(`${to} ${text}`);
-        return answer;
+        if (now === "sent") texts.push(`${to} ${text}`);
+        return now;
       })();
       pending.push(p);
       return p;
@@ -288,7 +302,11 @@ function stubProvider(answer: "sent" | "refused" | "down" = "sent", bill: Usage 
     await Promise.all(pending);
     await new Promise((r) => setTimeout(r, 5));
   };
-  return { provider, texts, idle, started: () => started };
+  /** What the provider answers to the sends from now on. */
+  const set = (a: "sent" | "refused" | "down") => {
+    answer = a;
+  };
+  return { provider, texts, idle, set, started: () => started };
 }
 
 const servers: Array<{ close(): void }> = [];
@@ -372,21 +390,122 @@ test("I1: the provider is called with no pooled connection held; a request in th
   assert.equal(stub.texts.length, 2);
 });
 
-test("the provider down or refusing: the same 202, and the reserved code is deleted, so it signs nobody in", async () => {
+test("the provider down or refusing: the same 202, and the code is dropped (kept, never triable), so it signs nobody in", async () => {
   for (const answer of ["down", "refused"] as const) {
     const stub = stubProvider(answer);
     const { url, db, events } = await serve("fixed", fixed, stub.provider);
     const r = await askJson(url, '{"customer":"erik.lund"}');
     assert.equal(r.status, 202);
     assert.deepEqual(await r.json(), { status: SMS_TEXT.sent });
-    const code = db.sends[0]?.code ?? "000000";
+    const code = db.sends[0]!.code;
     await stub.idle();
-    assert.equal(db.sends.length, 0, `${answer}: the code row is gone`);
-    assert.ok(db.calls.some((c) => c.sql === UNRESERVE_SQL));
+    assert.equal(db.sends.length, 1, `${answer}: the row stays`);
+    assert.deepEqual([db.sends[0]!.dropped, db.sends[0]!.texted_at], [true, null]);
+    assert.ok(db.calls.some((c) => c.sql === DROP_SQL));
     assert.equal(db.pool.open, 0);
     assert.match(details(events), /sms: customer=erik\.lund → provider down/);
     assert.equal((await signIn(url, "erik.lund", code)).status, 200, "the unsent code is refused");
+    assert.equal(db.sends[0]!.attempts, 0, "and not even tried");
   }
+});
+
+test("N1: a code can't be tried before its text has gone out; once texted it can", async () => {
+  let open!: () => void;
+  const stub = stubProvider("sent", null, new Promise<void>((r) => (open = r)));
+  const { url, db } = await serve("vulnerable", vulnerable, stub.provider);
+  assert.equal((await askJson(url, '{"customer":"erik.lund"}')).status, 202);
+  await new Promise((r) => setTimeout(r, 20));
+  const row = db.sends[0]!;
+  assert.equal(row.texted_at, null, "reserved, not texted yet");
+  // The right code, during the send: refused, and no try is spent on it (there is no code to try).
+  const early = await signIn(url, "erik.lund", row.code);
+  assert.equal(early.status, 200);
+  assert.match(await early.text(), /That code is wrong or has expired/);
+  assert.equal(row.attempts, 0);
+  open();
+  await stub.idle();
+  assert.notEqual(row.texted_at, null);
+  assert.equal((await signIn(url, "erik.lund", row.code)).status, 303, "texted: now it signs Erik in");
+});
+
+test("N1: a failed send erases no try; the cap of ten holds across texted and failed codes, and the 11th is refused", async () => {
+  const stub = stubProvider("sent");
+  const { url, db } = await serve("vulnerable", vulnerable, stub.provider);
+  const wrongFor = (code: string, i: number) => String((Number(code) + 1 + i) % 1_000_000).padStart(6, "0");
+  const failed = () => db.sends.reduce((n, s) => n + s.attempts, 0) - db.sends.filter((s) => s.used_at !== null).length;
+  const askOk = async () => {
+    stub.set("sent");
+    assert.equal((await askJson(url, '{"customer":"erik.lund"}')).status, 202);
+    await stub.idle();
+    return db.sends.at(-1)!;
+  };
+  const askFailing = async () => {
+    stub.set("refused");
+    assert.equal((await askJson(url, '{"customer":"erik.lund"}')).status, 202);
+    await stub.idle();
+    return db.sends.at(-1)!;
+  };
+  // Three wrong tries on a texted code, then a failed send: the three are still counted.
+  const a = await askOk();
+  for (let i = 0; i < 3; i++) assert.equal((await signIn(url, "erik.lund", wrongFor(a.code, i))).status, 200);
+  const x = await askFailing();
+  assert.equal(failed(), 3, "the failed send erased nothing");
+  // A try at the dropped code is refused and counts nothing (it was never triable).
+  assert.equal((await signIn(url, "erik.lund", x.code)).status, 200);
+  assert.equal(x.attempts, 0);
+  // Two more wrong on the first code (five: used up), a new texted code, five wrong, another failed send: ten.
+  for (let i = 3; i < 5; i++) assert.equal((await signIn(url, "erik.lund", wrongFor(a.code, i))).status, 200);
+  const b = await askOk();
+  for (let i = 0; i < 5; i++) assert.equal((await signIn(url, "erik.lund", wrongFor(b.code, i))).status, 200);
+  await askFailing();
+  assert.equal(failed(), 10);
+  // The 11th try, the right code of a freshly texted one: refused, and not counted.
+  const c = await askOk();
+  assert.equal((await signIn(url, "erik.lund", c.code)).status, 200, "refused at the 11th");
+  assert.equal(c.attempts, 0);
+  assert.equal(db.sends.length, 5, "no row was ever deleted");
+});
+
+test("N2: background sends are bounded; past the queue a text is not sent and its code is dropped", async () => {
+  assert.deepEqual([SENDS_IN_FLIGHT, SENDS_WAITING], [8, 64]);
+  // The queue on its own: two in flight, one waiting, the fourth refused.
+  const q = sendQueue(2, 1);
+  const gates: Array<() => void> = [];
+  const hold = () => new Promise<void>((r) => gates.push(r));
+  const ran: string[] = [];
+  const done = [q.run(hold, async () => void ran.push("refused 1")), q.run(hold, async () => void ran.push("refused 2")), q.run(hold, async () => void ran.push("refused 3"))];
+  await q.run(hold, async () => void ran.push("refused 4"));
+  assert.deepEqual([q.active, q.waiting, ran], [2, 1, ["refused 4"]]);
+  gates.shift()!();
+  await done[0];
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual([q.active, q.waiting], [2, 0], "the waiting one started");
+  for (const g of gates.splice(0)) g();
+  await Promise.all(done);
+  // Through the router: with the provider held, one in flight and one waiting, the third request's code is dropped.
+  let open!: () => void;
+  const stub = stubProvider("sent", null, new Promise<void>((r) => (open = r)));
+  const db = fakeDb();
+  const events: TraceEvent[] = [];
+  const router = smsRouter({ db: db.db, trace: (e) => void events.push({ ...e, service: "portal", at: 0 }), variant: VARIANT, mode: "vulnerable" }, vulnerable, stub.provider, sendQueue(1, 1));
+  const app = express();
+  app.use(`/v/${VARIANT}/vulnerable`, router);
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  servers.push(server);
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v/${VARIANT}/vulnerable`;
+  for (const name of ["erik.lund", "anna.berg", "erik.lund"]) {
+    assert.equal((await askJson(url, JSON.stringify({ customer: name }))).status, 202);
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.equal(stub.started(), 1, "one send at a time");
+  assert.deepEqual(db.sends.map((s) => s.dropped), [false, false, true], "the third was refused by the queue");
+  assert.match(details(events), /sms: customer=erik\.lund → provider down/);
+  open();
+  await stub.idle();
+  await stub.idle();
+  assert.equal(stub.texts.length, 2);
+  assert.deepEqual(db.sends.map((s) => s.texted_at !== null), [true, true, false]);
 });
 
 test("a policy that says no: 429, nothing sent, nothing recorded", async () => {
@@ -487,7 +606,8 @@ test("M1, fixed: a name with a number and one without get the same statuses, bod
       const before = db.calls.length;
       const r = await askJson(url, JSON.stringify({ customer: name }));
       answers.push([r.status, await r.json()]);
-      statements.push(db.calls.slice(before).map((c) => c.sql));
+      // The request's own statements: the background send's (after the answer) are not part of answering.
+      statements.push(db.calls.slice(before).map((c) => c.sql).filter((sql) => sql !== TEXTED_SQL && sql !== DROP_SQL));
     }
     await stub.idle();
     return { answers, statements, texts: stub.texts.length };
@@ -541,7 +661,7 @@ test("the texted code signs the customer in, once, and never shows up in a trace
   assert.equal((await askJson(url, '{"customer":"erik.lund"}')).status, 202);
   await stub.idle();
   const old = db.sends.at(-1)!;
-  old.sent_at -= 11 * 60_000;
+  old.texted_at! -= 11 * 60_000;
   assert.equal((await signIn(url, "erik.lund", old.code)).status, 200);
   assert.equal(old.attempts, 0, "a dead code is not tried");
   // No password check ever saw a code-shaped secret, and no trace holds any code.

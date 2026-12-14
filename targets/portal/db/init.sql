@@ -179,10 +179,11 @@ GRANT SELECT, UPDATE (version, status, log, last_seen, check_requested) ON a08_d
 
 -- API4:2023 sms-cost-amplification: the customers' mobile numbers, one table per lesson mode (scope
 -- 'sms-cost-amplification/<mode>'), and the sign-in codes texted to them through Fjordtext. Numbers from PTS's range for
--- fiction; admin has none. A code lives 10 minutes and 5 tries (attempts), is used up once (used_at), and the client
--- address that asked for it is kept (client: req.ip, as the mode reads it, cut to 64 characters). The portal adds sends,
--- counts their tries and deletes one whose text was never sent; the tests' reset deletes them as postgres, and
--- portal_reports reads none of these tables.
+-- fiction; admin has none. A code is reserved before its text goes out and can be tried only once Fjordtext has sent
+-- it (texted_at); a text never sent marks its code dropped. It lives 10 minutes from texted_at and 5 tries (attempts),
+-- is used up once (used_at), and the client address that asked for it is kept (client: req.ip, as the mode reads it,
+-- cut to 64 characters). The portal never deletes a send, so no try is ever forgotten; the tests' reset deletes them
+-- as postgres, and portal_reports reads none of these tables.
 CREATE TABLE sms_phones (
   scope VARCHAR(64),
   customer_id INT REFERENCES customers(id),
@@ -202,11 +203,12 @@ CREATE TABLE sms_sends (
   code CHAR(6) NOT NULL,
   attempts INT NOT NULL DEFAULT 0,
   sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  texted_at TIMESTAMPTZ,
+  dropped BOOLEAN NOT NULL DEFAULT false,
   used_at TIMESTAMPTZ
 );
 -- Every well-formed request for a code the mode's policy let through, by the name it asked for (a customer's or not):
--- the policy's counts, so a name with a number and one without are limited alike. A code whose text was never sent is
--- deleted from sms_sends.
+-- the policy's counts, so a name with a number and one without are limited alike.
 CREATE TABLE sms_asks (
   id SERIAL PRIMARY KEY,
   scope VARCHAR(64) NOT NULL,
@@ -216,7 +218,7 @@ CREATE TABLE sms_asks (
 );
 CREATE INDEX sms_asks_scope ON sms_asks (scope, asked_at);
 GRANT SELECT ON sms_phones TO portal;
-GRANT SELECT, INSERT, UPDATE, DELETE ON sms_sends TO portal;
+GRANT SELECT, INSERT, UPDATE (attempts, texted_at, dropped, used_at) ON sms_sends TO portal;
 GRANT SELECT, INSERT ON sms_asks TO portal;
 GRANT USAGE ON SEQUENCE sms_sends_id_seq, sms_asks_id_seq TO portal;
 

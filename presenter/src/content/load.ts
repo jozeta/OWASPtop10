@@ -9,6 +9,9 @@ import type { LessonVars, Variant } from "./parse.ts";
 export interface CatalogEntry extends Category {
   /** The lab that owns the category. */
   labId: string;
+  /** Its lab's `listedAs` and `groupingLabel`, so views need no lab lookup (a fixture's labs aren't in LABS). */
+  listedAs: string;
+  groupingLabel: string;
   /** The lessons whose home this is (its own folder): every one-per-lesson lookup iterates these. */
   variants: Variant[];
   /** The category page's list: its `lessons` resolved to their home's Variant objects, else `variants`. */
@@ -23,6 +26,16 @@ export interface CatalogEntry extends Category {
 
 /** Where the lessons lists' ContentErrors point: the labs registry. */
 const CATALOG_FILE = "presenter/src/catalog/labs.ts";
+
+/**
+ * Every other lab's listing of a lesson: the entries outside the lab of its home category whose page lists it, in
+ * catalog (lab) order. `[]` for an unknown id.
+ */
+export function listingsOf(catalog: CatalogEntry[], lessonId: string): CatalogEntry[] {
+  const home = catalog.find((c) => c.variants.some((v) => v.meta.id === lessonId));
+  if (!home) return [];
+  return catalog.filter((c) => c.labId !== home.labId && c.shown.some((v) => v.meta.id === lessonId));
+}
 
 /** The entry of lab `labId` whose page lists the lesson, if any. */
 export function listingIn(catalog: CatalogEntry[], labId: string, lessonId: string): CatalogEntry | undefined {
@@ -77,7 +90,7 @@ export async function loadCatalog(contentDir: string, vars: LessonVars, labs: re
       }
       // Array.prototype.sort is stable, and the loop above read the files in path order.
       variants.sort((a, b) => (a.meta.order ?? Infinity) - (b.meta.order ?? Infinity) || 0);
-      entries.push({ ...category, labId: lab.id, variants, shown: variants, label: categoryLabel(category.id), code: categoryCode(category.id, lab.year), live: false });
+      entries.push({ ...category, labId: lab.id, listedAs: lab.listedAs, groupingLabel: lab.groupingLabel, variants, shown: variants, label: categoryLabel(category.id), code: categoryCode(category.id, lab.year), live: false });
     }
   }
   // Second pass: a `lessons` list cross-lists lessons by id, as the same Variant objects as their homes'.

@@ -9,6 +9,7 @@ const entry = (id: string, over: Partial<IndexEntry> = {}): IndexEntry => ({
   title: `Title of ${id}`,
   category: "A01",
   categoryName: "Broken Access Control",
+  places: [],
   target: "portal",
   targetLabel: "customer portal",
   modes: ["vulnerable", "naive", "fixed"],

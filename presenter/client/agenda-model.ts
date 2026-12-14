@@ -18,9 +18,8 @@ export interface IndexEntry {
   title: string;
   category: string;
   categoryName: string;
-  /** The 2025 lab's category that lists the lesson (`A01-2025`), when it does. */
-  category2025?: string;
-  category2025Name?: string;
+  /** Every other lab's category that lists the lesson (`A01-2025`, `API7-2023`), in lab order; `[]` when none. */
+  places: string[];
   target: string;
   targetLabel: string;
   modes: Mode[];
@@ -28,6 +27,25 @@ export interface IndexEntry {
   resetBefore: boolean;
 }
 export type LessonIndex = ReadonlyMap<string, IndexEntry>;
+
+/** The values the grouping toggle stored before it held lab ids. */
+const LEGACY_GROUPING: ReadonlyMap<string, string> = new Map([
+  ["2021", "owasp-top10-2021"],
+  ["2025", "owasp-top10-2025"],
+]);
+
+/**
+ * The Agenda page's grouping from its stored value (a per-viewer convenience): a lab id on the page is itself, the old
+ * edition values `"2021"` and `"2025"` are their labs' ids when those are on the page, anything else is the first lab.
+ */
+export function groupingFrom(stored: string | null, labIds: readonly string[]): string {
+  if (stored !== null) {
+    if (labIds.includes(stored)) return stored;
+    const legacy = LEGACY_GROUPING.get(stored);
+    if (legacy !== undefined && labIds.includes(legacy)) return legacy;
+  }
+  return labIds[0] ?? "";
+}
 
 export interface AgendaItem {
   id: string;

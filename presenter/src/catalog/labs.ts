@@ -35,6 +35,10 @@ export interface Lab {
   summary: string;
   /** The text of a category's infoUrl link, e.g. "Read about it on owasp.org". */
   infoLinkLabel: string;
+  /** How a lesson page names the lab when it lists a lesson from elsewhere: "In the <listedAs>: …". */
+  listedAs: string;
+  /** The lab's option on the Agenda page's "Group lessons by" toggle. */
+  groupingLabel: string;
   /** Its categories, in the order the home page shows them. */
   categories: readonly Category[];
 }
@@ -66,6 +70,8 @@ export const LABS: readonly Lab[] = [
     year: "2021",
     summary: "The ten categories of the OWASP Top 10 (2021), each with lessons that attack Nordvik's shop, customer portal and intranet.",
     infoLinkLabel: "Read about it on owasp.org",
+    listedAs: "2021 edition",
+    groupingLabel: "2021 edition",
     categories: OWASP_TOP10_2021_CATEGORIES,
   },
   {
@@ -75,6 +81,8 @@ export const LABS: readonly Lab[] = [
     year: "2025",
     summary: "The ten categories of the OWASP Top 10:2025. Most lessons are the 2021 lab's, listed under their new number; A10:2025 adds new ones.",
     infoLinkLabel: "Read about it on owasp.org",
+    listedAs: "2025 edition",
+    groupingLabel: "2025 edition",
     categories: OWASP_TOP10_2025_CATEGORIES,
   },
 ];

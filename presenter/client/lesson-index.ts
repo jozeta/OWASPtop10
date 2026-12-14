@@ -3,8 +3,20 @@
 import { MODES } from "../../packages/trace/src/types.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
 import type { IndexEntry, LessonIndex } from "./agenda-model.ts";
+import { CATEGORY_ID } from "../shared/category-label.ts";
 
 const ID = /^[a-z0-9-]{1,64}$/;
+const PLACES_MAX = 8;
+
+/** The other labs' category ids, space-separated: malformed ids and repeats dropped, at most PLACES_MAX. */
+function readPlaces(text: string | undefined): string[] {
+  const places: string[] = [];
+  for (const p of (text ?? "").split(" ")) {
+    if (places.length === PLACES_MAX) break;
+    if (CATEGORY_ID.test(p) && !places.includes(p)) places.push(p);
+  }
+  return places;
+}
 
 function readModes(text: string | undefined): Mode[] | null {
   const parts = (text ?? "").split(",");
@@ -23,14 +35,12 @@ export function readLessonIndex(root: ParentNode): LessonIndex {
     const id = d["id"] ?? "";
     const modes = readModes(d["modes"]);
     if (!ID.test(id) || modes === null || index.has(id)) continue;
-    // dataset camel-cases only a dash before a letter: data-category-2025 is "category-2025", its -name "category-2025Name".
-    const category2025 = d["category-2025"];
     index.set(id, {
       id,
       title: d["title"] ?? id,
       category: d["category"] ?? "",
       categoryName: d["categoryName"] ?? "",
-      ...(category2025 ? { category2025, category2025Name: d["category-2025Name"] ?? "" } : {}),
+      places: readPlaces(d["places"]),
       target: d["target"] ?? "",
       targetLabel: d["targetLabel"] ?? "",
       modes: MODES.filter((m) => modes.includes(m)),

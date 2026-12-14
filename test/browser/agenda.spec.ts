@@ -724,8 +724,10 @@ test("the Resets first badge's text meets 4.5:1 on its tint, light and dark", as
   }
 });
 
-// The grouping toggle (Top 10:2025 lab): one checkbox per lesson in either grouping, moved, never copied.
-const grouping = (page: Page, g: "2021" | "2025") => page.locator(`[data-agenda-grouping="${g}"]`);
+// The grouping toggle: one grouping per lab, one checkbox per lesson in any grouping, moved, never copied.
+const LAB_2021 = "owasp-top10-2021";
+const LAB_2025 = "owasp-top10-2025";
+const grouping = (page: Page, labId: string) => page.locator(`[data-agenda-grouping="${labId}"]`);
 const editionRadio = (page: Page, edition: "2021" | "2025") =>
   page.getByRole("group", { name: "Group lessons by" }).getByRole("radio", { name: `${edition} edition` });
 
@@ -742,16 +744,17 @@ async function onePickEach(page: Page): Promise<void> {
 
 test("Group lessons by 2025 edition moves each lesson's one checkbox, keeps the ticks and the talk, and is remembered", async ({ page }) => {
   await fresh(page);
+  await expect(page.locator("[data-agenda-grouping-choice]")).toBeVisible();
   await expect(editionRadio(page, "2021")).toBeChecked();
-  await expect(grouping(page, "2021")).toBeVisible();
-  await expect(grouping(page, "2025")).toBeHidden();
+  await expect(grouping(page, LAB_2021)).toBeVisible();
+  await expect(grouping(page, LAB_2025)).toBeHidden();
   await buildTalk(page);
   const before = await shown(page);
 
   await editionRadio(page, "2025").check();
-  await expect(grouping(page, "2025")).toBeVisible();
-  await expect(grouping(page, "2021")).toBeHidden();
-  const a01 = grouping(page, "2025").locator('fieldset[data-agenda-category="A01-2025"]');
+  await expect(grouping(page, LAB_2025)).toBeVisible();
+  await expect(grouping(page, LAB_2021)).toBeHidden();
+  const a01 = grouping(page, LAB_2025).locator('fieldset[data-agenda-category="A01-2025"]');
   await expect(a01.locator("legend .agenda-cat-id")).toHaveText("A01:2025");
   await expect(a01.locator("input[data-agenda-pick]")).toHaveCount(21);
   await expect(a01.locator("#pick-ssrf-link-preview")).toBeVisible();
@@ -765,15 +768,47 @@ test("Group lessons by 2025 edition moves each lesson's one checkbox, keeps the 
 
   await page.reload();
   await expect(editionRadio(page, "2025")).toBeChecked();
-  await expect(grouping(page, "2025")).toBeVisible();
-  await expect(grouping(page, "2025").locator("#pick-ssrf-link-preview")).toBeChecked();
+  await expect(grouping(page, LAB_2025)).toBeVisible();
+  await expect(grouping(page, LAB_2025).locator("#pick-ssrf-link-preview")).toBeChecked();
   await onePickEach(page);
 
   await editionRadio(page, "2021").check();
-  await expect(grouping(page, "2021")).toBeVisible();
-  await expect(grouping(page, "2021").locator('fieldset[data-agenda-category="A10"] #pick-ssrf-link-preview')).toBeChecked();
+  await expect(grouping(page, LAB_2021)).toBeVisible();
+  await expect(grouping(page, LAB_2021).locator('fieldset[data-agenda-category="A10"] #pick-ssrf-link-preview')).toBeChecked();
   await onePickEach(page);
-  expect(await page.evaluate(() => localStorage.getItem("owasptop10.agenda-grouping"))).toBe("2021");
+  expect(await page.evaluate(() => localStorage.getItem("owasptop10.agenda-grouping"))).toBe(LAB_2021);
+});
+
+// A value stored before the toggle held lab ids ("2025") and today's lab id both open the 2025 grouping; anything
+// else opens the 2021 one.
+for (const [stored, labId] of [["2025", LAB_2025], [LAB_2025, LAB_2025], ["2021", LAB_2021], ["garbage", LAB_2021], ["__proto__", LAB_2021]] as const) {
+  test(`a stored grouping of "${stored}" opens the ${labId} grouping`, async ({ page }) => {
+    await fresh(page);
+    await page.evaluate((v) => localStorage.setItem("owasptop10.agenda-grouping", v), stored);
+    await page.reload();
+    await expect(grouping(page, labId)).toBeVisible();
+    await expect(editionRadio(page, labId === LAB_2025 ? "2025" : "2021")).toBeChecked();
+    for (const other of [LAB_2021, LAB_2025].filter((l) => l !== labId)) await expect(grouping(page, other)).toBeHidden();
+    await onePickEach(page);
+    if (labId === LAB_2025) await expect(grouping(page, LAB_2025).locator('fieldset[data-agenda-category="A01-2025"] input[data-agenda-pick]')).toHaveCount(21);
+  });
+}
+
+test("a lesson ticked under Not in this lab stays ticked across a toggle, and the talk doesn't change", async ({ page }) => {
+  await fresh(page);
+  const none = grouping(page, LAB_2021).locator('fieldset[data-agenda-category="none"]');
+  await expect(none.locator("legend")).toContainText("Not in this lab");
+  const box = none.locator("#pick-fail-open-authorization");
+  await box.check();
+  await expect(rows(page)).toHaveCount(1);
+  const before = await shown(page);
+  await editionRadio(page, "2025").check();
+  await expect(grouping(page, LAB_2025).locator("#pick-fail-open-authorization")).toBeChecked();
+  await onePickEach(page);
+  await editionRadio(page, "2021").check();
+  await expect(none.locator("#pick-fail-open-authorization")).toBeChecked();
+  await onePickEach(page);
+  expect(await shown(page)).toEqual(before);
 });
 
 test("with localStorage throwing, the 2021 grouping shows and the toggle still regroups", async ({ page }) => {
@@ -789,13 +824,13 @@ test("with localStorage throwing, the 2021 grouping shows and the toggle still r
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/agenda");
   await expect(editionRadio(page, "2021")).toBeChecked();
-  await expect(grouping(page, "2021")).toBeVisible();
+  await expect(grouping(page, LAB_2021)).toBeVisible();
   await editionRadio(page, "2025").check();
-  await expect(grouping(page, "2025")).toBeVisible();
-  await expect(grouping(page, "2025").locator('fieldset[data-agenda-category="A01-2025"] input[data-agenda-pick]')).toHaveCount(21);
+  await expect(grouping(page, LAB_2025)).toBeVisible();
+  await expect(grouping(page, LAB_2025).locator('fieldset[data-agenda-category="A01-2025"] input[data-agenda-pick]')).toHaveCount(21);
   await onePickEach(page);
   await editionRadio(page, "2021").check();
-  await expect(grouping(page, "2021")).toBeVisible();
+  await expect(grouping(page, LAB_2021)).toBeVisible();
   await onePickEach(page);
   expect(errors).toEqual([]);
 });
@@ -812,7 +847,7 @@ test("a talk row shows the lesson's place with its 2025 category; the exported f
   };
   const before = await exported();
   await editionRadio(page, "2025").check();
-  await expect(grouping(page, "2025")).toBeVisible();
+  await expect(grouping(page, LAB_2025)).toBeVisible();
   expect(await exported()).toBe(before);
   expect(before).toBe(agendaFile(await shown(page)));
   expect(JSON.parse(before).version).toBe(1);

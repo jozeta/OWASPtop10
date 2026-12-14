@@ -5,7 +5,7 @@ import type { NextFunction, Request, Response } from "express";
 import { MODES } from "../../packages/trace/src/types.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
 import type { Config } from "./config.ts";
-import { listingIn } from "./content/load.ts";
+import { listingsOf } from "./content/load.ts";
 import type { CatalogEntry } from "./content/load.ts";
 import { DEMO_STEP, STEP_NAMES, demoStep } from "./content/parse.ts";
 import { VictimCommandError, parseVictimCommand } from "../../packages/trace/src/victim.ts";
@@ -22,7 +22,6 @@ import type { createKeysClient } from "./terminal.ts";
 import { traceIngest, traceStream } from "./trace/routes.ts";
 import type { TraceStore } from "./trace/store.ts";
 import { LABS } from "./catalog/labs.ts";
-import type { Lab } from "./catalog/labs.ts";
 import { aboutView } from "./views/about.ts";
 import { agendaView, lessonIndex } from "./views/agenda.ts";
 import { categoryView } from "./views/category.ts";
@@ -194,16 +193,8 @@ export function createPublicApp(deps: Deps): express.Express {
         diffFiles = null;
       }
     }
-    // The other edition's listing of this lesson (the 2021 home's lessons are also in the 2025 lab), when it isn't the home.
-    let alsoIn: { entry: CatalogEntry; lab: Lab } | undefined;
-    for (const other of LABS) {
-      if (other.id === category.labId) continue;
-      const entry = listingIn(catalog, other.id, variant.meta.id);
-      if (entry && entry !== category) {
-        alsoIn = { entry, lab: other };
-        break;
-      }
-    }
+    // Every other lab's listing of this lesson (the 2021 lab's lessons are also in the 2025 lab, and so on).
+    const alsoIn = listingsOf(catalog, variant.meta.id);
     page(res, 200, stepTitle(step, STEP_NAMES[step - 1]!, variant.meta.title), variantView({ config, category, variant, step, mode, running, attackerRunning, neededDown, diff, diffFiles, lessonIndex: index, alsoIn }), config.version);
   });
 

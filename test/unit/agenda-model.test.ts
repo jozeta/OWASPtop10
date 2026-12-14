@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  AGENDA_KEY, addLesson, agendaFile, agendaFileName, emptyAgenda, moveItem, parseAgendaFile, positionOf, readAgenda,
-  removeAt, rename, setActive, toggleMode, writeAgenda,
+  AGENDA_KEY, addLesson, agendaFile, agendaFileName, emptyAgenda, groupingFrom, moveItem, parseAgendaFile, positionOf,
+  readAgenda, removeAt, rename, setActive, toggleMode, writeAgenda,
 } from "../../presenter/client/agenda-model.ts";
 import type { Agenda, IndexEntry, LessonIndex } from "../../presenter/client/agenda-model.ts";
 import { readLessonIndex } from "../../presenter/client/lesson-index.ts";
 
 const entry = (id: string, modes: IndexEntry["modes"], over: Partial<IndexEntry> = {}): IndexEntry => ({
   id, title: id, category: "A01", categoryName: "Broken Access Control", target: "portal", targetLabel: "Portal",
-  modes, stage: true, resetBefore: false, ...over,
+  places: [], modes, stage: true, resetBefore: false, ...over,
 });
 const E1 = entry("path-traversal", ["vulnerable", "naive", "fixed"]);
 const E2 = entry("csrf-get", ["vulnerable", "naive", "fixed"]);
@@ -195,8 +195,8 @@ test("readLessonIndex reads each entry and skips a bad id or an unknown mode", (
   ]));
   assert.deepEqual([...idx.keys()], ["csrf-get", "no-reset"]);
   assert.deepEqual(idx.get("csrf-get"), {
-    id: "csrf-get", title: "CSRF via GET", category: "A01", categoryName: "Broken Access Control", target: "portal",
-    targetLabel: "Portal", modes: ["vulnerable", "naive", "fixed"], stage: true, resetBefore: true,
+    id: "csrf-get", title: "CSRF via GET", category: "A01", categoryName: "Broken Access Control", places: [],
+    target: "portal", targetLabel: "Portal", modes: ["vulnerable", "naive", "fixed"], stage: true, resetBefore: true,
   });
   const second = idx.get("no-reset");
   assert.equal(second?.resetBefore, false);
@@ -204,16 +204,31 @@ test("readLessonIndex reads each entry and skips a bad id or an unknown mode", (
   assert.deepEqual(second?.modes, ["vulnerable", "fixed"]);
 });
 
-test("readLessonIndex reads the 2025 place when the lesson index has it, and leaves it out otherwise", () => {
+test("readLessonIndex reads every other lab's place in order, dropping malformed and repeated ids", () => {
   const idx = readLessonIndex(stub([
-    // The keys the DOM's dataset gives data-category-2025 and data-category-2025-name (no camel case before a digit).
-    li(row({ id: "ssrf-link-preview", category: "A10", categoryName: "Server-Side Request Forgery", "category-2025": "A01-2025", "category-2025Name": "Broken Access Control" })),
+    li(row({ id: "ssrf-link-preview", category: "A10", categoryName: "Server-Side Request Forgery", places: "A01-2025 API7-2023" })),
+    li(row({ id: "messy", places: "A01-2025 x<y api1-2023  A01-2025 API1-2023" })),
     li(row({ id: "plain" })),
   ]));
-  assert.equal(idx.get("ssrf-link-preview")?.category2025, "A01-2025");
-  assert.equal(idx.get("ssrf-link-preview")?.category2025Name, "Broken Access Control");
-  assert.ok(!("category2025" in idx.get("plain")!));
-  assert.ok(!("category2025Name" in idx.get("plain")!));
+  assert.deepEqual(idx.get("ssrf-link-preview")?.places, ["A01-2025", "API7-2023"]);
+  assert.deepEqual(idx.get("messy")?.places, ["A01-2025", "API1-2023"]);
+  assert.deepEqual(idx.get("plain")?.places, []);
+  const many = readLessonIndex(stub([li(row({ places: Array.from({ length: 12 }, (_, i) => `API${i + 1}-2023`).join(" ") }))]));
+  assert.equal(many.get("csrf-get")?.places.length, 8, "at most 8 places");
+});
+
+test("groupingFrom: a known lab id is kept, the old edition values map, anything else is the first lab's", () => {
+  const labs = ["owasp-top10-2021", "owasp-top10-2025", "owasp-api-top10-2023"];
+  assert.equal(groupingFrom("2025", labs), "owasp-top10-2025");
+  assert.equal(groupingFrom("2021", labs), "owasp-top10-2021");
+  assert.equal(groupingFrom("owasp-api-top10-2023", labs), "owasp-api-top10-2023");
+  assert.equal(groupingFrom("owasp-top10-2025", labs), "owasp-top10-2025");
+  assert.equal(groupingFrom("garbage", labs), "owasp-top10-2021");
+  assert.equal(groupingFrom("__proto__", labs), "owasp-top10-2021");
+  assert.equal(groupingFrom("constructor", labs), "owasp-top10-2021");
+  assert.equal(groupingFrom(null, labs), "owasp-top10-2021");
+  // A legacy value whose lab isn't on the page is the first lab's.
+  assert.equal(groupingFrom("2025", ["owasp-top10-2021"]), "owasp-top10-2021");
 });
 
 test("a missing or non-true data-reset-before reads as false; an empty page gives an empty index", () => {

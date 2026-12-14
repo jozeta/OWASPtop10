@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ALL_CATEGORIES, LABS, checkLabs } from "../../presenter/src/catalog/labs.ts";
 import type { Lab } from "../../presenter/src/catalog/labs.ts";
-import { loadCatalog } from "../../presenter/src/content/load.ts";
+import { listingsOf, loadCatalog } from "../../presenter/src/content/load.ts";
 import { ContentError } from "../../presenter/src/content/parse.ts";
 import { FIXTURE_LABS, VARS } from "../helpers/presenter.ts";
 
@@ -34,6 +34,8 @@ const otherLab: Lab = {
   year: "2027",
   summary: "A second lab.",
   infoLinkLabel: "Read about it",
+  listedAs: "other lab",
+  groupingLabel: "Other lab",
   categories: [{ id: "X01", name: "Example category", summary: "One.", infoUrl: "https://example.org/x01", icon: "a01" }],
 };
 
@@ -125,6 +127,25 @@ test("a lesson in a category's folder but not in its lessons is a ContentError",
     );
     const ok = await loadCatalog(root, VARS, [...FIXTURE_LABS, listLab([listCat("X01", ["x-a03", "x-x01"])])]);
     assert.deepEqual(ok.find((c) => c.id === "X01")!.shown.map((v) => v.meta.id), ["x-a03", "x-x01"]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+// Every other lab's listing of a lesson: its home lab's entries never count, the others in lab order.
+test("listingsOf gives every listing outside the lesson's home lab, in lab order; each entry carries its lab's labels", async () => {
+  const root = await contentWith(["A03", "X01"]);
+  try {
+    const second: Lab = { ...otherLab, categories: [listCat("X01", ["x-a03", "x-x01"])] };
+    const third: Lab = { ...listLab([listCat("Y01", ["x-x01"]), listCat("Y02", ["x-a03"])]), listedAs: "third lab", groupingLabel: "Third" };
+    const cat = await loadCatalog(root, VARS, [...FIXTURE_LABS, second, third]);
+    assert.deepEqual(listingsOf(cat, "x-a03").map((c) => c.id), ["X01", "Y02"]);
+    assert.deepEqual(listingsOf(cat, "x-x01").map((c) => c.id), ["Y01"]);
+    assert.deepEqual(listingsOf(cat, "no-such-lesson"), []);
+    const y02 = cat.find((c) => c.id === "Y02")!;
+    assert.equal(y02.listedAs, "third lab");
+    assert.equal(y02.groupingLabel, "Third");
+    assert.equal(cat.find((c) => c.id === "A03")!.listedAs, "2021 edition");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

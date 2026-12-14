@@ -9,6 +9,7 @@ import {
   agendaFile,
   agendaFileName,
   emptyAgenda,
+  groupingFrom,
   moveItem,
   parseAgendaFile,
   positionOf,
@@ -317,19 +318,21 @@ function reread(): void {
   render();
 }
 
-/** The picker's grouping, a per-viewer convenience: never agenda data, so the agenda file and its `v: 1` don't change. */
-export type Grouping = "2021" | "2025";
+/**
+ * The picker's grouping, a per-viewer convenience: never agenda data, so the agenda file and its `v: 1` don't change.
+ * It holds a lab id (agenda-model.ts's groupingFrom reads the older "2021" and "2025").
+ */
 export const GROUPING_KEY = "owasptop10.agenda-grouping";
 
-function readGrouping(): Grouping {
+function storedGrouping(): string | null {
   try {
-    return storage?.getItem(GROUPING_KEY) === "2025" ? "2025" : "2021";
+    return storage?.getItem(GROUPING_KEY) ?? null;
   } catch {
-    return "2021";
+    return null;
   }
 }
 
-function writeGrouping(g: Grouping): void {
+function writeGrouping(g: string): void {
   try {
     storage?.setItem(GROUPING_KEY, g);
   } catch {
@@ -338,10 +341,11 @@ function writeGrouping(g: Grouping): void {
 }
 
 /**
- * Shows the lessons grouped by `grouping`: moves each lesson's one `div.agenda-pick` (its checkbox and label, ticked
- * or not) into its slot there, shows that grouping and hides the other. A pick with no slot there stays where it is.
+ * Shows the lessons grouped by `grouping` (a lab id): moves each lesson's one `div.agenda-pick` (its checkbox and
+ * label, ticked or not) into its slot there, shows that grouping and hides the others. A pick with no slot there stays
+ * where it is.
  */
-export function applyGrouping(root: ParentNode, grouping: Grouping): void {
+export function applyGrouping(root: ParentNode, grouping: string): void {
   const lists = root.querySelectorAll<HTMLElement>("[data-agenda-grouping]");
   const target = [...lists].find((l) => l.dataset["agendaGrouping"] === grouping);
   if (!target) return;
@@ -357,16 +361,17 @@ function initGrouping(): void {
   const choice = find<HTMLFieldSetElement>("[data-agenda-grouping-choice]");
   if (!choice) return;
   const radios = [...choice.querySelectorAll<HTMLInputElement>('input[type="radio"][name="agenda-grouping"]')];
-  const show = (g: Grouping): void => {
+  const labIds = radios.map((r) => r.value);
+  const show = (g: string): void => {
     applyGrouping(document, g);
     for (const r of radios) r.checked = r.value === g;
   };
-  show(readGrouping());
+  show(groupingFrom(storedGrouping(), labIds));
   choice.hidden = false;
   for (const r of radios) {
     r.addEventListener("change", () => {
       if (!r.checked) return;
-      const g: Grouping = r.value === "2025" ? "2025" : "2021";
+      const g = groupingFrom(r.value, labIds);
       show(g);
       writeGrouping(g);
     });

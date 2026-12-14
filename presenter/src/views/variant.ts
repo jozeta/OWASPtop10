@@ -3,7 +3,6 @@ import type { SafeHtml } from "../html.ts";
 import { victimUrl } from "../../shared/urls.ts";
 import type { Mode } from "../../../packages/trace/src/types.ts";
 import type { Config, OptionalService } from "../config.ts";
-import type { Lab } from "../catalog/labs.ts";
 import type { CatalogEntry } from "../content/load.ts";
 import { attackSteps, copyFigure, fixSlide } from "../content/guide.ts";
 import { renderMarkdown } from "../content/render.ts";
@@ -31,8 +30,8 @@ export interface VariantViewData {
   diffFiles?: DiffFiles | null;
   /** The hidden lesson index (views/agenda.ts's lessonIndex), rendered once at startup (F4); the agenda bar reads it. */
   lessonIndex?: SafeHtml;
-  /** The other edition's listing of this lesson, set only when it differs from the home entry (`category`). */
-  alsoIn?: { entry: CatalogEntry; lab: Lab };
+  /** Every other lab's listing of this lesson (content/load.ts's listingsOf), in lab order; never the home lab's. */
+  alsoIn?: readonly CatalogEntry[];
 }
 
 /** The two files the diff compares: the variant's source folder (ending in "/") and each file's name. */
@@ -261,7 +260,7 @@ export function variantView(d: VariantViewData): SafeHtml {
 <p class="lesson-severity">${severityStars(meta.severity, meta.severityReason, true)}<span class="severity-reason">${meta.severityReason}</span></p>
 </div>
 </div>
-${d.alsoIn ? html`<p class="lesson-also">In the ${d.alsoIn.lab.edition}: <a href="/c/${d.alsoIn.entry.id}">${d.alsoIn.entry.label} ${d.alsoIn.entry.name}</a></p>` : ""}
+${(d.alsoIn ?? []).map((e) => html`<p class="lesson-also">In the ${e.listedAs}: <a href="/c/${e.id}">${e.label} ${e.name}</a></p>`)}
 <nav class="steps-nav" aria-label="Lesson steps"><ol class="steps">${stepLinks}</ol></nav>
 ${agendaBar()}
 <div class="lesson-body${showVictim ? " with-victim" : ""}">

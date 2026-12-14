@@ -179,6 +179,16 @@ Only the latest version on the `main` branch receives security fixes.
 - **The automatic Reset before a `reset-before` lesson** uses the existing `POST /api/reset` with the lesson's
   variant scope and the presenter's exact `Origin`, as the Reset button does; the agenda adds no endpoint, and a
   second move while one runs sends nothing.
+- **The lesson index's `data-places` and the stored agenda grouping** are read the same strict way: each place must
+  match `CATEGORY_ID`, duplicates are dropped and at most 8 kept; the grouping in `localStorage` is a lab id looked up in
+  a `Map` (the old `2021` / `2025` mapped, anything else, `__proto__` included, is the first lab), every access in a
+  `try`. Both only pick which server-rendered text is shown.
+- **The API Security lab's two target APIs** (vulnerable on purpose where the lesson says so) bound their input in
+  every mode: the SMS request is JSON of at most 1 KiB with exactly a `customer` name (`^[a-z0-9._-]{1,64}$`), anything
+  else a 400 JSON error, never the HTML error page; the client address the Naive limit reads is cut to 64 characters;
+  a code-shaped secret never reaches the password check. The shadow API's ids are `^\d{1,6}$`, every API path answers
+  JSON (a JSON 404 and 500 under `api/`), and its PDF is built from database rows with every PDF string escaped and
+  any character outside printable ASCII replaced, each line cut to 80 characters.
 
 ### Trust boundaries
 
@@ -188,7 +198,7 @@ Nine Docker networks, all but `edge` `internal: true` (no internet, no route to 
 | --- | --- | --- |
 | `edge` | Docker default | `gateway` only. Its ports are published on `127.0.0.1`. |
 | `front` | `10.67.0.0/24` | `gateway`, `presenter` (public app, `10.67.0.10:8080`), `attacker` (ttyd `:7681` and the keys service `:7001`, both on `10.67.0.20` only) |
-| `nordvik` | `10.68.0.0/24` | the targets and their databases, `victim` (`10.68.0.14:7002`), `mail` (`10.68.0.15:8025`), `storage` (A05, `10.68.0.16:9000`, no published port), `converter` (A06, `10.68.0.17:4100`, no published port, only with the `a06` profile), the A08 services (only with the `a08` profile, no published ports): `vendors` (`10.68.0.18:80`), `registry` (`10.68.0.19`, its uplink requests only; it listens on `build`), `prefs` (`10.68.0.21:4300`) and `agent` (`10.68.0.22`), `attacker` (collector `10.68.0.20:8000`), `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
+| `nordvik` | `10.68.0.0/24` | the targets and their databases, `victim` (`10.68.0.14:7002`), `mail` (`10.68.0.15:8025`), `storage` (A05, `10.68.0.16:9000`, no published port), `converter` (A06, `10.68.0.17:4100`, no published port, only with the `a06` profile), the A08 services (only with the `a08` profile, no published ports): `vendors` (`10.68.0.18:80`; also the API Security lab's SMS provider, for the portal only), `registry` (`10.68.0.19`, its uplink requests only; it listens on `build`), `prefs` (`10.68.0.21:4300`) and `agent` (`10.68.0.22`), `attacker` (collector `10.68.0.20:8000`), `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
 | `control` | `10.66.0.0/24` | `presenter` and `resetter` (`10.66.0.20:7000`) only |
 | `backend` (A10) | `10.69.0.0/24` | `fetcher` (`10.69.0.10:4000`), `portal` (`10.69.0.12`, joined but not listening there), `ops` (`10.69.0.20:80`, alias `admin.nordvik.internal`), `redis` (`10.69.0.21:6379`, alias `cache.nordvik.internal`) |
 | `imds` (A10) | `169.254.169.0/24` | `fetcher` (`169.254.169.10`) and `metadata` (`169.254.169.254:80`, alias `instance-data`) |
@@ -578,6 +588,15 @@ checks both a listener on the test machine and one in the Docker host's network 
     a publish with a fake token; both are in memory, bounded (64 KiB per CDN file; 10 packages, 10 versions, 256 KiB
     per tarball) and reset on loopback only. A swapped `checkout.js` runs in the Victim pane's shop page, which is the
     lesson; it beacons to the collector on `127.0.0.1:8091` and nowhere else (no third-party origin exists).
+    **Its third host, Fjordtext's SMS API** (`api.fjordtext.example`, the API Security lab's `sms-cost-amplification`),
+    answers only `SMS_CLIENTS` (`10.68.0.12`, the portal): any other source, the attacker box included, gets a 403
+    before the key is looked at, and the portal also needs a fake key (`DEMO-FJORDTEXT-KEY-NOT-REAL`, compared in
+    constant time). It sends nothing anywhere: a "text" is a row in an in-memory bill per mode, which keeps the number
+    and the count but **no message text**, so the sign-in code is never stored outside the portal (and never in a
+    trace event, a unit test checks); a strict body (2 KiB, a `+46` number, 1 to 160 characters) and a cap of 500 texts
+    per mode bound it. The attacker reaches it only through the portal's sign-in API, which is the lesson. The portal
+    reaches it at its literal address with the Host named (no new network alias, port or network), and `vendors` now
+    restarts with the portal's Reset too (below, Known costs).
   - **The sweep covers the builder and the agent, not `prefs`.** `prefs` runs two reads at once, so a sweep after one
     would kill the other; its new-session residual (above) stays, bounded by its 32 processes, the read-only root and
     Reset, and it holds no state a later Fixed read uses.
@@ -702,6 +721,18 @@ checks both a listener on the test machine and one in the Docker host's network 
   credential, key or file of the host in the worker (no volumes, no Docker socket), and the read is the lesson.
   Masking `/sys/class/dmi` with a `tmpfs` was tried: Docker refuses a mount point under the read-only `/sys`
   (docs/backlog.md).
+- **A portal Reset also empties A08's CDN and npm stand-ins (API Security lab, P-F11).** `vendors` holds Fjordtext's
+  SMS bills beside Fjordpay's CDN and the public npm stand-in, and it now restarts with the portal (as it already did
+  with the shop and the intranet), so the SMS lesson's Reset clears its bills. The cost: a portal Reset also drops a
+  skimming `checkout.js` uploaded in `script-without-sri` and the packages published in `dependency-confusion`, and
+  takes up to about 30 s longer. Lesson state only, and each of those lessons starts its parts from a clean upload or
+  publish. Accepted.
+- **The SMS lesson's trace notes tell names apart (API Security lab, T4-F2).** The portal answers every well-formed
+  code request alike (202, the same body, the same speed, counted by name whether or not it is a customer's), so the
+  API itself doesn't say which names are customers. Its trace note does (`sms: customer=<name> → sent` or `→ no
+  number`), because the room needs to see it; the presenter's trace stream is readable from the attacker box (the
+  accepted operator surface above), so someone reading it there can enumerate the demo customers, all of them fake
+  and already named in the lessons. Accepted.
 
 ### Top risks
 

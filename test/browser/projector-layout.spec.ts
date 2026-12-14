@@ -328,15 +328,19 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) {
   });
 }
 
-test("projector mode: the lesson's 2025 listing line is hidden and the page still fits", async ({ page }) => {
+test("projector mode: the lesson's other-lab listing lines are hidden and the page still fits", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await projector(page, false);
   await page.goto("/v/ssrf-link-preview?step=2");
-  await expect(page.locator("p.lesson-also")).toBeVisible();
+  // One line per other lab that lists it: the 2025 edition, then the API Security Top 10.
+  const lines = page.locator("p.lesson-also");
+  await expect(lines).toHaveCount(2);
+  for (const line of await lines.all()) await expect(line).toBeVisible();
   await projector(page, true);
   await page.goto("/v/ssrf-link-preview?step=2");
   await expect(page.locator("html")).toHaveAttribute("data-lesson-bar", "split");
-  await expect(page.locator("p.lesson-also")).toBeHidden();
+  await expect(lines).toHaveCount(2);
+  for (const line of await lines.all()) await expect(line).toBeHidden();
   const g = await geometry(page);
   expect(g.pageScroll, "the page doesn't scroll").toBeLessThanOrEqual(0);
   expect(g.panelOverflow).toBeLessThanOrEqual(0);

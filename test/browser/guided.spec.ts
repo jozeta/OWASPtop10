@@ -1099,8 +1099,9 @@ test.describe("stage choreography", () => {
   });
 
   test("the terminal stays hidden until the first attacker step, and a lesson without one never shows it", async ({ page }) => {
-    // Nine A03 lessons have no terminal step: each is walked to its end.
-    test.setTimeout(1_500_000);
+    // About 35 lessons have no terminal step: each is reset and walked to its end. A portal Reset takes about a minute
+    // (it restarts vendors too since the API Security lab), so the walk takes about 26 minutes.
+    test.setTimeout(2_400_000);
     await resetTarget("sqli-auth-bypass");
     await projector(page);
     await openGuide(page, "/v/sqli-auth-bypass?step=2");

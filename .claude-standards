@@ -1078,8 +1078,8 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 # A08 per-mode state exception (R15): the public npm stand-in (vendors' registry.npmjs.example) is shared by the three
 # modes of dependency-confusion, because it is one public registry. It cannot change an outcome: Naive pins the direct
 # name and Fixed is scoped (the stand-in answers 403 to a scoped publish) and locked by npm ci. Its only effect is order:
-# Naive's first curl finds what Vulnerable published, and a version is published once until Reset of the intranet
-# restarts vendors. Every other A08 state is per mode (the CDN paths, a08_orders/a08_events and a08_devices with scope,
+# Naive's first curl finds what Vulnerable published, and a version is published once until a Reset of the intranet
+# (or of the shop or, since the API Security lab, the portal) restarts vendors. Every other A08 state is per mode (the CDN paths, a08_orders/a08_events and a08_devices with scope,
 # build logs, agent folders, cookies on the mode's path), like key-in-bundle's recorded exception for A02.
 # A09 (Security Logging and Monitoring Failures): each lesson replays an attack the room has seen (A03's UNION search, a
 # portal sign-in, A07's hydra, A03's command injection) and asks whether Nordvik's own log viewer, Nordvik Ops · Logs,
@@ -1149,3 +1149,33 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   logged to the shop's server log only. credit.ts's three statements are module constants with bound parameters.
 #   Per-mode state: rows in the schema nordvik_2025 scoped transfer-without-rollback/<mode>, re-seeded at every MySQL
 #   start; reset-before: true.
+# OWASP API Security Top 10 lab (2023): ten categories that cross-list 29 existing lessons by id (nothing copied, no
+# lesson changed) and two lessons whose home is an API category (content/API4-2023/, content/API9-2023/), both on the
+# portal. Each vulnerable and naive mode file starts with "VULNERABLE ON PURPOSE: API<n>:2023 <variant>" and each
+# flawed line carries a bare "nosemgrep -- intentional demo vulnerability": Semgrep 1.185.0 p/default at ERROR with
+# --disable-nosem (2026-12-14, both variant folders and targets/services/src/vendors) reports none, so there is no real
+# rule id to name. Every fixed file has no marker and stays scanned, and so does the shared plumbing (sms.ts,
+# provider.ts, api.ts, pdf.ts, vendors/sms.ts).
+# - targets/portal/src/variants/sms-cost-amplification/{vulnerable,naive}.ts (API4:2023 sms-cost-amplification,
+#   CWE-770): the signed-out sign-in code API texts a code through Fjordtext (the vendors stand-in's third host) with
+#   no useful limit. Vulnerable's mayText is always true; Naive's sets `api.set("trust proxy", true)` on the SMS API's
+#   own sub-app (mounted so the setting reaches that app only, its prototypes restored on next) and allows 5 a minute
+#   per req.ip, which a caller-written X-Forwarded-For chooses. The trust proxy line is the flaw on purpose and is in
+#   naive.ts only; the portal's other routes, and fixed.ts, never trust the header. fixed.ts allows 3 per name in 15
+#   minutes and 20 requests a day per mode, counted under a per-scope advisory lock. The lab's bounds are in every
+#   mode, outside the Fix diff: 5000 recorded requests per scope, Fjordtext's 500 texts per mode, a 1 KiB JSON body,
+#   the client address cut to 64 characters, 8 sends in flight and 64 waiting, codes single use, only once texted,
+#   5 tries each and 10 failed tries per customer and scope. The texted code is never traced and the provider stores
+#   no message text. Per-mode state: sms_sends and sms_asks scoped sms-cost-amplification/<mode>, Fjordtext's bill per
+#   mode in memory; reset-before: true. Accepted trade-offs (docs/backlog.md): a down or capped provider answers 202
+#   like a sent text; the trace note names whether a name has a number; Fixed's daily budget counts made-up names.
+# - targets/portal/src/variants/shadow-api-version/{vulnerable,naive}.ts (API9:2023 shadow-api-version, CWE-1059):
+#   API v1 is still mounted beside v2. Vulnerable's two v1 routes (the invoice as JSON and as PDF) load any id with no
+#   owner check; Naive retires the JSON one (410) and keeps the PDF twin. fixed.ts answers 410 on every api/v1 path.
+#   v2 (api.ts, the same in every mode) reads only the caller's own invoices; every api path answers JSON, never the
+#   portal's HTML error page; pdf.ts escapes every PDF string and replaces anything outside printable ASCII. It only
+#   reads: no per-mode state, no reset-before. attacker/wordlists/api-endpoints.txt is self-authored (38 generic words).
+# Vendors (A08's stand-in) now restarts with the portal's Reset too (resetsWith shop, intranet, portal; P-F11), so a
+# portal Reset also empties the CDN uploads and the npm stand-in; recorded in SECURITY.md (Known costs). The two compose
+# settings (SMS_URL on the portal, SMS_CLIENTS on vendors) are the lab's only compose changes; no new service, port,
+# network, profile or capability.

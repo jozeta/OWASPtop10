@@ -277,15 +277,78 @@ docs/superpowers/plans/2026-12-13-top10-2025-lab.md; each is easy to change.
 
 - **ContentError path** (Task 1 review): the three lessons-list errors name `presenter/src/catalog/labs.ts`, while the
   2025 lists are in `owasp-top10-2025.ts`; `home.spec.ts`' live-card floor (`>= 14`) is loose now that all 20 are live.
-- **One listing per other lab** (T2-M2): `alsoIn` takes the first other lab's listing; a third lab would show one.
 - **Agenda grouping** (Task 3 review): the presenter window's `p.pw-place` DOM order differs from its CSS `order`; the
-  375–1280 fit and 44 px tests don't cover the 2025 grouping; regrouping announces nothing to a screen reader.
+  375–1280 fit and 44 px tests don't cover the 2025 or API groupings; regrouping announces nothing to a screen reader.
 - **`fail-open-authorization`** (Task 5 review): no test reaches the page's 500 branch; the trace's 120-character cut
   can split a surrogate pair. Fixed's 403 for an admin's malformed `region` says the reports are for the back office
   (/code-review), and a customer whose city isn't one of the five seeded ones is in no region.
 - **`transfer-without-rollback`** (Task 6 review): no test asserts Naive's undo trace line.
-- **Agenda's "2021 edition" grouping** (/code-review): it ends with A10:2025's two new lessons, which have no 2021
-  home; a "By home category" label would be more exact.
+
+(The API Security lab settled two items that were here: a lesson page now has one line per other lab, and each
+grouping ends with "Not in this lab", where the 2021 grouping shows A10:2025's two lessons and the API lab's two.)
+
+## Owner decisions (OWASP API Security Top 10 lab)
+
+Built as ruled in docs/superpowers/specs/2026-12-14-api-security-lab-design.md (its builder check answers included)
+and docs/superpowers/plans/2026-12-14-api-security-lab.md; each is easy to change.
+
+- **The lab id is `owasp-api-top10-2023`**, title "OWASP API Security Top 10 lab", after the 2025 lab; category ids
+  `API1-2023` … `API10-2023`, shown as `API1:2023`; icons reuse the 2021 ones by theme (no new icon).
+- **A subset, one rule.** A lesson is listed when its attack is an HTTP request whose handling is the flaw; 29 existing
+  lessons are cross-listed, each in at most one API category. Builder answer 3 amended the spec's table:
+  `token-in-localstorage` and `unsigned-update` are not listed, and `fail-open-authorization` is in API5:2023. Unlike
+  the 2025 lab, no test requires every lesson to be listed.
+- **The two new lessons have their home in the API lab only** (builder answer 5): the 2021 and 2025 labs don't list
+  them, so their groupings show them under "Not in this lab", and the 2021 grouping now shows the two A10:2025
+  lessons there too.
+- **Every other lab in one attribute**: the lesson index carries every other place in one `data-places` attribute
+  (`data-category-2025*` and `category2025` are gone; the tests that read them were rewritten, the strings people see
+  are unchanged), and the stored agenda grouping is a lab id, the legacy `2021` / `2025` mapped (P-F3).
+- **The SMS provider is "Fjordtext"** at `api.fjordtext.example`, a third Host on the A08 `vendors` stand-in, reached by
+  its literal address and the Host header like the shop's CDN (no new network alias, port, network or profile), at
+  0.89 SEK a text, at most 500 texts per mode (P-F12: `SMS_URL` and `SMS_CLIENTS` are the only compose changes).
+- **`vendors` now restarts with the portal's Reset** (P-F11), so the SMS bills reset with the lesson's target. Cost: a
+  portal Reset also empties A08's CDN uploads and npm stand-in, and takes up to about 30 s longer.
+- **The code sign-in goes through the password form's `secret` field**: a secret that is six digits is only ever a
+  code (T3-2); `login/code` exists as a form but the sign-in page doesn't link it (T4-C3: one more line didn't fit the
+  Victim pane at 1920×950).
+- **Every name gets the same answer** (Task 4's fix rounds): 202 at once and the text afterwards, in every mode, counted
+  by the name asked for, customer or not. A down or capped provider also answers 202 (T4-F1: a 503 would bring the
+  existence and timing tell back), so the caller can't tell a down provider from the API; the bill stops and the trace
+  says `provider down`. The trace still says `no number` or `sent` per name (T4-F2): the room's view, and the
+  presenter's trace stream readable from the attacker box is the accepted operator surface (SECURITY.md, Known costs).
+- **Codes**: single use (`used_at`, T4-C2), only once texted, failed tries capped at 10 per customer and scope over all
+  codes until Reset (P-F20); the texted code never reaches a trace and the provider keeps no message text (P-F8).
+- **The loop fences write `~/codes.txt`, then `sort | uniq -c`** (T4-C1), so the stage's terminal step waits for the
+  loop (with a pipe, keys.py saw the shell in front at once); one extra file in the attacker's home.
+- **A down provider's answer takes about 2.01 s** (T4-C4: the 2 s timeout plus overhead), accepted.
+- **The shadow API's discovery** is the API reference (v1 named in its Changes line) and a self-authored ffuf
+  wordlist (`api-endpoints.txt`, which finds `pdf`); its CWE is CWE-1059 with CWE-285 in prose; its Why names v2's
+  `ownInvoice` in prose and quotes only mode files (P-F19); it has one highlight (`"customer": "Erik Lund"`, P-F18).
+- **Severities**: `sms-cost-amplification` 2, `shadow-api-version` 4. `sms-cost-amplification` has `reset-before:
+  true` (fifteen such lessons); `shadow-api-version` only reads and has none.
+- **The SMS highlight is "250 messages · 222.50 SEK"** (P-F15, T3-3).
+
+## API Security lab leftovers (accepted, not fixed)
+
+- **A newer untexted code hides an older live one** (T4-N3): while a new code is reserved but not yet texted (or was
+  dropped), the customer's previous live code is refused until the new one is texted; the honest user asks again. A
+  short sign-in delay in a rare case.
+- **Fixed's daily budget counts made-up names too** (T4-N4): 20 requests for any names in a day block text sign-in for
+  every customer of that mode until the next day or a Reset. It is the cost of answering every name alike (M1); a real
+  budget would alert someone rather than silently block, and the lesson's Fix says so.
+- **A text that went out but whose `texted_at` write failed** can't be used and its trace still says `sent` (Task 4
+  re-review R2-1); and in the short window between Fjordtext's "sent" and that write the delivered code is refused
+  (R2-3). Honest user only, rare.
+- **The SMS loops post 250 trace notes each**; the trace strip keeps the last 200 per variant.
+
+## API Security lab open items (scheduled for the plan's final fix wave)
+
+- **`shadow-api-version`** (Task 5 review): `guide-4-why` says "his name, address and amount", but the JSON has the
+  email and city; Review Focus 4's stack table is GET only, so Fixed's 410 for every method is untested for POST,
+  DELETE and HEAD; the JSON 500 handler has no test. ffuf leaves `~/.config/ffuf/` in the attacker home (tmpfs).
+- **`sms-cost-amplification`** (Task 4 re-review R2-2): a comment in `portal-api-2023.test.ts` ("A try at the dropped
+  code is refused and counts nothing") overstates; the asserted totals are right.
 
 ## Owner decisions (talk agenda and presenter window)
 
@@ -305,6 +368,15 @@ Built as ruled in docs/superpowers/plans/2026-12-08-agenda-presenter-window.md; 
   lesson after it"; the README says to put it last among the A10 lessons or press `R` before the next one.
 
 ## Flake candidates
+
+- **`a03-xss.spec.ts`' `xss-stored (fixed) case 9` at 1920×950 failed in both layouts** in the API Security lab's
+  whole-suite run (2026-12-14) with "Execution context was destroyed, most likely because of a navigation" at
+  `victim-cases.ts:110` (the fit check while the frame still navigates, the race noted below); every `xss-stored` row
+  passed in a rerun (16/16). Not this branch's code. The once-flaky agenda stage test (`agenda.spec.ts:452`, T2-M)
+  passed in that run.
+- **`guided.spec.ts`' "the terminal stays hidden until the first attacker step"** walks about 35 lessons with a Reset
+  each and needed 25.2 minutes after a portal Reset began restarting `vendors` (about 60 s per portal Reset, 52 s
+  without vendors); it timed out at 25 minutes twice, so its budget is now 40 minutes.
 
 - **`a02-crypto.spec.ts`' `ecb-prefs-cookie vulnerable` at 1280×800 failed once** in the Top 10:2025 lab's whole-suite
   run (2026-12-14): the attacker's `ecb-blocks.py split` got an empty value (so `join` and the stash failed), and its

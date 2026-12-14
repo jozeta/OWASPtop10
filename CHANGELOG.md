@@ -4,6 +4,38 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **OWASP API Security Top 10 lab: ten categories cross-listing 31 lessons, two new lessons.**
+  - **A third lab** after the 2025 one on the home page, "OWASP API Security Top 10 lab", "2023 edition": the ten
+    categories `API1-2023` … `API10-2023` (shown as `API1:2023`, at `/c/API1-2023`), each with its summary, an existing
+    icon and its owasp.org link. It lists a subset, the lessons whose attack is an HTTP request whose handling is the
+    flaw: 29 existing lessons by id (API1:2023 two A01 lessons, API2:2023 the JWT and A07 sign-in lessons, API7:2023
+    the eight SSRF lessons, API5:2023 `fail-open-authorization` from A10:2025, and so on), each in at most one API
+    category, plus its own two. No existing lesson's content, address or behaviour changes.
+  - **`sms-cost-amplification`** (API4:2023 Unrestricted Resource Consumption, portal, CWE-770): a new sign-in code by
+    text message, `POST api/sign-in/sms`, signed out, texts a 6-digit code through Fjordtext, an SMS provider that bills
+    0.89 SEK a text; the back office's new **Messaging costs** page shows the bill. Vulnerable never limits it (a loop
+    of 250 requests: "250 messages · 222.50 SEK"); Naive allows five a minute per client address but trusts
+    `X-Forwarded-For`; Fixed allows three codes per name in 15 minutes and 20 requests a day, counted on the server
+    under a lock. Every mode answers every name alike (202 at once, the text afterwards), a code works only once
+    texted and once used, and failed tries are capped. Fjordtext is a third host on A08's `vendors` stand-in
+    (`api.fjordtext.example`, the portal only, `SMS_CLIENTS`; the portal's `SMS_URL`), at most 500 texts per mode, and
+    keeps no message text. `needs: vendors`, `reset-before: true`.
+  - **`shadow-api-version`** (API9:2023 Improper Inventory Management, portal, CWE-1059): the portal's new
+    **Developers** page documents API v2 (`api/v2/invoices`, the caller's own); the old v1 is still routed and loads any
+    invoice, so Anna reads Erik's. Naive retires the JSON route, and `ffuf` with the new
+    `/opt/wordlists/api-endpoints.txt` finds its `pdf` twin, which still serves Erik's invoice as a PDF; Fixed answers
+    410 Gone on every `api/v1` path. Every API path answers JSON, never the HTML error page.
+  - **Every other lab, not "the other lab".** A lesson page has one "In the …" line per other lab that lists it (now
+    "In the API Security Top 10: …" too); the lesson index's `data-category-2025` and `data-category-2025-name` give
+    way to one `data-places` attribute; a talk's rows and the presenter window name every place ("A01 Broken Access
+    Control · A01:2025 · API1:2023"). The Agenda page's **Group lessons by** has one option per lab, a third
+    **API Security 2023**, and stores the lab id (the old `2021` and `2025` still read); each grouping ends with
+    **Not in this lab**, the lessons that lab doesn't list (the 2021 grouping now shows the two A10:2025 lessons and
+    the two API lessons there). The agenda file is unchanged.
+  - **A portal Reset also restarts `vendors`** (when it runs), so it empties the SMS bills and also A08's CDN uploads
+    and npm stand-in. `reset-before` is on fifteen lessons.
+  - **About** names the three labs.
+
 - **OWASP Top 10:2025 lab: ten categories cross-listing the lessons, two new A10:2025 lessons.**
   - **A second lab** after the 2021 one on the home page, "OWASP Top 10:2025 lab", "2025 edition": the ten 2025
     categories `A01-2025` … `A10-2025` (shown as `A01:2025`, at `/c/A01-2025`), each with its summary, icon (a new one
@@ -19,7 +51,7 @@ All notable changes to OWASPtop10 are listed here, newest first.
     writes with no transaction, so a failed debit leaves the card credited; Naive undoes it for one error code only,
     and a message longer than its column fails it with another). Each Fixed refuses both payloads and logs the
     refusal to the target's server log. The shop's balances live in the new MySQL schema `nordvik_2025`;
-    `transfer-without-rollback` resets first in a talk and so does `fail-open-authorization` (now fourteen such lessons).
+    `transfer-without-rollback` resets first in a talk and so does `fail-open-authorization`.
   - **Origin notes and the cross-reference line.** A category page names each cross-listed row's home ("From
     A10:2021 Server-Side Request Forgery"), and a lesson page says "In the 2025 edition: A01:2025 Broken Access Control"
     with a link (hidden in projector mode). Crumbs, titles and labels show `A01:2025`; addresses keep `A01-2025`.
@@ -39,10 +71,11 @@ All notable changes to OWASPtop10 are listed here, newest first.
     Previous / Next lesson buttons; `N` and `Shift+N` move too, and on the guided stage they go from Demo to Demo
     with the stage open. The stage's bar shows "Lesson n of N" and its recap slide has a **Next lesson** button.
     After the last lesson the talk ends on the Agenda page.
-  - **Automatic resets.** A lesson that keeps state between runs declares `reset-before: true` (fourteen lessons:
+  - **Automatic resets.** A lesson that keeps state between runs declares `reset-before: true` (fifteen lessons:
     `points-after-refund`, `gift-card-race`, `coupon-stacking`, `reset-host-poisoning`, `lodash-pollution`,
     `ssrf-gopher-redis`, `brute-force-no-alert`, `secrets-in-logs`, `attack-leaves-no-trace`, `log-injection`,
-    `logs-deleted-after-rce`, `dependency-confusion`, `transfer-without-rollback` and `fail-open-authorization`). The picker marks them "Resets first", and a move to one
+    `logs-deleted-after-rce`, `dependency-confusion`, `transfer-without-rollback`, `fail-open-authorization` and
+    `sms-cost-amplification`). The picker marks them "Resets first", and a move to one
     resets its system first with the existing Reset; if that fails, the lesson stays closed and a link opens it
     without a reset.
   - **The presenter window** (`W`, the stage's More menu, or the Agenda page's link) is a second window for the

@@ -6,21 +6,30 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **The Broken Lab** (repo and package name `OWASPtop10`): a presenter app for teaching secure coding to
 developers with **real attacks** on "Nordvik", a fictional Nordic company running as intentionally vulnerable Docker containers. It has
-two labs, the **OWASP Top 10 lab** (2021 edition) and the **OWASP Top 10:2025 lab** (`LAB_2025 = "owasp-top10-2025"`,
-after it); labs are a registry in `presenter/src/catalog/labs.ts` (`APP_NAME`, `LABS`, each lab with its `year`). Each
+three labs, in this order: the **OWASP Top 10 lab** (2021 edition, `owasp-top10-2021`), the **OWASP Top 10:2025 lab**
+(`LAB_2025 = "owasp-top10-2025"`) and the **OWASP API Security Top 10 lab** (`LAB_API_2023 = "owasp-api-top10-2023"`);
+labs are a registry in `presenter/src/catalog/labs.ts` (`APP_NAME`, `LABS`, each lab with its `year`, `listedAs` (the
+lesson page's "In the <listedAs>: …": "2021 edition", "2025 edition", "API Security Top 10") and `groupingLabel` (the
+Agenda toggle's option: "2021 edition", "2025 edition", "API Security 2023")). Each
 lab owns its categories (the 2021 lab's in `catalog/owasp-top10-2021.ts`, the 2025 lab's `A01-2025` … `A10-2025` in
-`catalog/owasp-top10-2025.ts`, shown as `A01:2025` by `categoryLabel` in `presenter/shared/category-label.ts`), its link
+`catalog/owasp-top10-2025.ts`, the API lab's `API1-2023` … `API10-2023` in `catalog/owasp-api-2023.ts`, shown as
+`A01:2025` / `API1:2023` by `categoryLabel` in `presenter/shared/category-label.ts`, every id matching `CATEGORY_ID`), its link
 label and its order; category ids are unique across labs (`checkLabs`), and a `content/` folder no lab lists is an error
-at start. **Cross-listing, not copies:** a 2025 category's `lessons` names lessons by id in teaching order, and
+at start. **Cross-listing, not copies:** a 2025 or API category's `lessons` names lessons by id in teaching order, and
 `loadCatalog` (`content/load.ts`) resolves it into `CatalogEntry.shown`, the **same** `Variant` objects as their home's
 (`variants` stays "the lessons whose home this is": every one-per-lesson lookup, `findVariant`, `/v/<id>`, the lesson
 index, `lessonCommands`, Reset's trace clearing, iterates `variants`, so nothing is found twice; the home and category
-pages use `shown`). A lesson keeps one home (its 2021 category, or `A10-2025` for the two lessons in
-`content/A10-2025/`) and is in at most one category of each lab; `listingIn(catalog, labId, lessonId)` finds its listing.
+pages use `shown`). A lesson keeps one home (its 2021 category, `A10-2025` for the two lessons in
+`content/A10-2025/`, or `API4-2023` / `API9-2023` for the API lab's two) and is in at most one category of each lab;
+`listingsOf(catalog, lessonId)` gives every other lab's entry that lists it, in lab order (`listingIn(catalog, labId,
+lessonId)` one lab's).
 An unknown id, a lesson listed twice in one lab, or a lesson in `content/<cat>` missing from its category's `lessons` is
 a ContentError at start. The home page renders one section per lab that has catalog entries, and the nav's "Labs" leads
-there; a cross-listed row on a category page says "From <code> <name>" (`p.variant-origin`, the home's `code`, e.g. `A10:2021`, on every row whose home is another entry), and the lesson page says
-"In the 2025 edition: <a>A01:2025 Broken Access Control</a>" (`p.lesson-also`, hidden in projector mode). The approved design is
+there; a cross-listed row on a category page says "From <code> <name>" (`p.variant-origin`, the home's `code`, e.g. `A10:2021`, on every row whose home is another entry), and the lesson page has one
+`p.lesson-also` per `listingsOf` entry, "In the <listedAs>: <a>A01:2025 Broken Access Control</a>" (hidden in projector
+mode). The API lab lists a **subset** (31 lessons: 29 cross-listed and its own two), by the rule "the attack is an HTTP
+request whose handling is the flaw" (plan docs/superpowers/plans/2026-12-14-api-security-lab.md, design
+docs/superpowers/specs/2026-12-14-api-security-lab-design.md). The approved design is
 [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md)
 (variant catalogue, architecture, containment rules, build order); the foundation plan is in
 `docs/superpowers/plans/`. Read the spec before planning a new category.
@@ -30,7 +39,7 @@ Reference only: the old ASP.NET site at
 reuse its structure: ten category cards, a table of contents, an About page). The sibling
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
-Status: 0.2.0 released, with the A01 to A10 work and the 2025 lab under "Unreleased" (no version bump until the owner
+Status: 0.2.0 released, with the A01 to A10 work, the 2025 lab and the API lab under "Unreleased" (no version bump until the owner
 numbers the release: four A03 lessons and A06's `log4shell` are paused, see below). With A09 the OWASP Top 10 lab's ten
 categories are all live: 87 lessons. **The OWASP Top 10:2025 lab is live** (plan
 docs/superpowers/plans/2026-12-13-top10-2025-lab.md, design docs/superpowers/specs/2026-12-13-top10-2025-lab-design.md):
@@ -52,7 +61,31 @@ of its own**, 89 lessons in all: `verbose-errors` (cross-listed from A05), then
 Stack tests reset with `resetA01Portal` (fail-open, ruling P-F7: a stale admin role from `mass-assignment` would let Anna
 in) and `resetTransferShop` (`TRANSFER_SHOP_SEED`; `guide-fields.test.ts`'s `after()` calls it too)
 (`test/stack/helpers.ts`); `test/stack/a10-2025-{fail-open-authorization,transfer-without-rollback}.test.ts`,
-`test/browser/a10-2025-exceptions.spec.ts` is one case table. **A09 is live: 5 lessons** (`content/A09/…`, orders 10 to 50; plan
+`test/browser/a10-2025-exceptions.spec.ts` is one case table. **The OWASP API Security Top 10 lab is live** (plan
+docs/superpowers/plans/2026-12-14-api-security-lab.md): its ten categories list 31 lessons (API1:2023 2, API2:2023 6,
+API3:2023 3, API4:2023 1, API5:2023 3, API6:2023 4, API7:2023 8, API8:2023 2, API9:2023 1, API10:2023 1;
+`test/unit/catalog-api-2023.test.ts` pins the mapping), 29 cross-listed from the other two labs and **two lessons of
+its own**, 91 lessons in all:
+- `sms-cost-amplification` (API4:2023, portal, order 10, CWE-770, severity 2, `needs: vendors`, `reset-before: true`):
+  signed out, `POST api/sign-in/sms` with `{"customer":"<name>"}` texts a 6-digit code through **Fjordtext** (a third
+  Host on `vendors`, 0.89 SEK a text) to the number on file; the back office's **Messaging costs** (`messaging`, admin
+  only; a customer gets 403 "Messaging costs are for Nordvik's back office.") shows the mode's bill as one text node,
+  `p.bill-summary` "<n> messages · <SEK>". Vulnerable's `mayText` is `true` (a loop of 250: `250 202`, "250 messages ·
+  222.50 SEK"); naive sets `trust proxy` on the API's own sub-app and allows 5 a minute per `req.ip`, so a new
+  `X-Forwarded-For` per request passes ("255 messages · 226.95 SEK"); fixed 3 per name in 15 minutes and 20 requests a
+  day for the mode, no header read ("3 messages · 2.67 SEK"); mode export `policy: SmsPolicy` (`configure?(api)`,
+  `mayText(req, name, sent)`). The loop fences write `~/codes.txt` and then `sort | uniq -c` (Ruling T4-C1: a pipe
+  ends keys.py's type-mode wait early).
+- `shadow-api-version` (API9:2023, portal, order 10, CWE-1059 (CWE-285 in prose), severity 4, entry `developers`, no
+  `reset-before`: it only reads): the **Developers** page documents v2 only (`api/v2/invoices`, `api/v2/invoices/:id`,
+  each the caller's own); vulnerable's v1 `api/v1/invoices/:id` and `…/:id/pdf` load any id, so Anna's session reads
+  Erik's invoice 1; naive retires the JSON route (410) and `ffuf` with `api-endpoints.txt` finds `pdf`, still Erik's;
+  fixed answers 410 `{"error":"API v1 is retired. Use /api/v2/."}` on every `api/v1` path; mode export `mountV1: MountV1`.
+
+Stack tests reset with `resetSmsLesson` (deletes the lesson's `sms_sends` and `sms_asks` rows, then `vendors`'
+loopback `/__reset`, which also empties the CDN and npm stand-ins) and read the bill with `smsUsage(mode)`
+(`test/stack/helpers.ts`); `test/stack/api-2023-{sms-cost-amplification,shadow-api-version}.test.ts`, and
+`test/browser/api-2023.spec.ts` is one case table. **A09 is live: 5 lessons** (`content/A09/…`, orders 10 to 50; plan
 docs/superpowers/plans/2026-12-07-a09-logging.md, design docs/superpowers/specs/2026-12-07-a09-logging-design.md). Each
 replays an attack the room has already seen, then opens Nordvik's own log viewer, **Nordvik Ops · Logs** (`ops/logs`
 under the lesson's mode, a page of the lesson's own target), in the Victim pane; the replayed flaw stays exploitable in
@@ -409,10 +442,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   docs/superpowers/specs/2026-12-08-agenda-presenter-window-design.md): no server API (R4). The server renders a hidden
   **lesson index** once at start (`lessonIndex` in `views/agenda.ts`: `<ol hidden data-lesson-index>`, one `li` per lesson
   with `data-id`, `data-title`, `data-category`, `data-category-name`, `data-target`, `data-target-label`, `data-modes`,
-  `data-stage` and `data-reset-before="true"` only when set, a missing one is false; `data-category-2025` and
-  `data-category-2025-name` (after `data-category-name`) for every lesson the 2025 lab lists, read as `IndexEntry.category2025`
-  and `category2025Name`: `dataset` camel-cases only a dash before a letter, so the keys are `dataset["category-2025"]`
-  and `dataset["category-2025Name"]`) on `/agenda`, every lesson page and
+  `data-stage` and `data-reset-before="true"` only when set, a missing one is false; `data-places="<ids>"`, the
+  space-separated category ids of every other lab's listing (`listingsOf`), left out when there is none, read as
+  `IndexEntry.places: string[]`, always present, each id checked against `CATEGORY_ID`, deduplicated, at most 8) on `/agenda`, every lesson page and
   `/presenter-window`; `client/lesson-index.ts` reads it. `client/agenda-model.ts` (pure): the agenda in
   `localStorage["owasptop10.agenda"]` = `{"v":1,"name","items":[{"id","modes"}],"active"}` (one per browser; `active` set
   by Start talk, cleared by End talk), `readAgenda` (an unknown or repeated id, or a lesson with no valid mode left, is dropped and named, bad modes of the rest are dropped, anything else invalid reads as
@@ -425,13 +457,19 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   (`/agenda`, `views/agenda.ts` + `client/agenda-page.ts`, "Agenda" in the nav between Labs and About): "Your talk"
   (the name, the rows with mode toggles, Up / Down / Remove, a "Resets first" badge described by `#agenda-resets-desc`)
   and "Lessons" (a checkbox per lesson by category, legends as labels, `A01:2025`); **"Group lessons by"**
-  (`fieldset.agenda-grouping[data-agenda-grouping-choice]`, "2021 edition" or "2025 edition", rendered only when the
-  2025 lab lists lessons and unhidden by the client) switches between two `div.agenda-grouping-list[data-agenda-grouping]`:
-  `applyGrouping` moves each lesson's one `div.agenda-pick` into its `li.agenda-slot[data-pick-slot]` in that grouping
+  (`fieldset.agenda-grouping[data-agenda-grouping-choice]`, one radio per lab that has entries, `value` the lab id,
+  labelled by its `groupingLabel`, the first checked; rendered only when more than one lab does and unhidden by the
+  client) switches between one `div.agenda-grouping-list[data-agenda-grouping="<lab id>"]` per lab (all but the first
+  hidden): that lab's categories by `shown`, then `fieldset.agenda-category[data-agenda-category="none"]` **"Not in this
+  lab"** with a count and every lesson the lab doesn't list, in catalog home order (a dashed rule, a muted name), so
+  every lesson has one slot in every grouping. `applyGrouping(root, labId)` moves each lesson's one `div.agenda-pick` into its `li.agenda-slot[data-pick-slot]` in that grouping
   (moved, never cloned, so exactly one `#pick-<id>` in the document), and the choice is a per-viewer convenience in
-  `localStorage["owasptop10.agenda-grouping"]` (`"2021"` | `"2025"`, every access in `try`, else `"2021"`), never agenda
+  `localStorage["owasptop10.agenda-grouping"]` (a lab id, every access in `try`; `groupingFrom(stored, labIds)` in
+  `agenda-model.ts` keeps a known lab id, reads the legacy `"2021"` / `"2025"` as `owasp-top10-2021` /
+  `owasp-top10-2025`, anything else as the first lab, with a `Map` lookup so `__proto__` is safe), never agenda
   data (the file format and `v: 1` are unchanged); a talk row's meta is `placeLabel(entry)` (`shared/category-label.ts`:
-  "A10 Server-Side Request Forgery · A01:2025", the 2025 part only when it differs from the home); Start talk (refused while storage forgets), End talk, Export,
+  the home's label and name, then the label of every `places` id but the home, "A10 Server-Side Request Forgery ·
+  A01:2025 · API7:2023"); Start talk (refused while storage forgets), End talk, Export,
   Import…, Clear (an alertdialog) and Presenter window. **The agenda bar** (`client/agenda-bar.ts`, `div[data-agenda-bar]`
   under the steps nav, shown only with an active agenda that holds the lesson): "Lesson n of N · <name>", "Modes: …",
   Previous lesson (`Shift+N`) and "Next lesson" (`N`; the next title is its hidden `aria-describedby` description, "Next: <title>"), and `p[data-agenda-status]`; projector mode keeps it one line,
@@ -448,8 +486,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   says "Already resetting. It finishes in a moment." (R8, owner decision O1: it asks nothing).
   **The presenter window** (`/presenter-window?lesson=<id>`, `views/presenter-window.ts` + `client/presenter-window.ts`):
   `layout(…, { bare: true })` (R17: no nav, no footer; the brand, skip link, `main`, the announce region and the module
-  stay; `body.lg-bare`); `header.pw-head` has `p.pw-place` after the h1 (`placeLabel` of the lesson's home and its 2025
-  listing, server-rendered); every text is server-rendered from the lesson (one `article[data-pw-panel]` per state:
+  stay; `body.lg-bare`); `header.pw-head` has `p.pw-place` after the h1 (`placeLabel` of the lesson's home and every
+  `listingsOf` place, server-rendered); every text is server-rendered from the lesson (one `article[data-pw-panel]` per state:
   `page-1..5`, `intro`, `attack-<i>`, `fix`, `summary`, each with kicker, caption, why, notes and a `p.pw-next-line`),
   and the client only unhides one panel and fills the counts, the position, the clock and the next lesson's title with
   `textContent`. Without `lesson` it waits ("Waiting for a lesson page…"); an unknown or malformed `lesson` is the plain
@@ -574,7 +612,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   sentences, `backticks` as `<code>`, and short enough that the recap fits at 1024×768); and `copy: <n>` (optional:
   the Demo's payload fence, a `victim` one, that C copies; default the first `victim` fence); `reset-before: true`
   (optional: a talk resets the lesson's target before it opens it, for a lesson whose state stays between runs; `true`
-  is the only value, anything else is the ContentError `reset-before must be "true" (leave it out otherwise)`; on fourteen
+  is the only value, anything else is the ContentError `reset-before must be "true" (leave it out otherwise)`; on fifteen
   lessons, `test/unit/agenda-content.test.ts`); the speaker's notes, shown only in the presenter window, never on a
   lesson page or the channel (R11): `notes-<n>` (step *n* of the stage's attack, numbered as `guide-<n>`, at most 300
   characters, `WHY_MAX`) and `notes-what`, `notes-why`, `notes-fix`, `notes-recap` (at most 600, `NOTES_PAGE_MAX`),
@@ -655,7 +693,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `eval` line, Fjordpay's `js` line and the Verdaccio `yaml` rule are not checked by the test; A04's: `price-integrity`,
   `promotions`, `workflow`, `loyalty`, `race-conditions`, `reset-links`; A09's: `missing-logging`, `sensitive-data`,
   `log-injection`, `alerting`, `log-integrity`, and every directory under `content/A09` must be one of them; A10:2025's
-  (`content/A10-2025`): `fail-open`, `error-cleanup`, where the CHECK constraint is quoted in an `sql` fence, not checked), so a lesson
+  (`content/A10-2025`): `fail-open`, `error-cleanup`, where the CHECK constraint is quoted in an `sql` fence, not checked; API4:2023's
+  (`content/API4-2023`): `resource-consumption`; API9:2023's (`content/API9-2023`): `inventory`; each folder's
+  directories must be in its list), so a lesson
   can't quote code that no longer exists.
 - **A10:2025 (Mishandling of Exceptional Conditions) code.** The deciding code is the mode file; the variant folder's
   shared module is safe plumbing outside the Fix diff. Portal: `targets/portal/src/variants/fail-open-authorization/`
@@ -674,6 +714,40 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `ROLLBACK`; `TransferRefused`, `CHECK_VIOLATED`, `MoveToGiftCard`, `parseMove` (`^[1-9]\d{0,4}$`, at most 10 000; memo
   at most 200), `creditRouter` over `createStorefront`'s `extend` with `ctx.userOf(req)`; the money is the shop's
   `sek()`, so a highlight writes U+202F, `5 000 SEK`). The lesson-quotes test checks `content/A10-2025`.
+- **API Security lab code.** The deciding code is the mode file; the variant folder's shared modules are safe plumbing
+  outside the Fix diff. **SMS** (`targets/portal/src/variants/sms-cost-amplification/`): `provider.ts` (`SmsProvider`,
+  `smsProvider(SMS_URL)` over `node:http` with the Host and the key, 2 s, a 16 KiB answer, an unparsable answer is
+  "down"; `sekOre`, `PRICE_ORE` 89); `sms.ts` (`SentLog` (`byClient`, `byCustomer(name, minutes)`, `today`, all over
+  `sms_asks`), `SmsPolicy`, `parseSmsRequest`, `sendQueue`, `smsRouter(deps, policy, provider?, queue?)`): the API is its
+  own `express()` app (`policy.configure?.(api)`, `express.json({limit:"1kb",strict:true})`) mounted the shop's
+  `unsigned-webhook` way, prototypes restored on `next` (Ruling T3-1), so Naive's `trust proxy` reaches that app only.
+  Each well-formed request runs, in one short transaction under `pg_advisory_xact_lock(hashtext(scope))`, the lab
+  bound (`MAX_ASKS` 5000 requests per scope, then 503 for every name), `policy.mayText`, `ASK_SQL` (the request by name,
+  customer or not) and `RESERVE_SQL` (the code row, only when the name has a number); it answers 202 at once, the same
+  body for every name, and texts after the answer (`sendQueue`: `SENDS_IN_FLIGHT` 8, `SENDS_WAITING` 64), holding no
+  connection; a sent text sets `texted_at`, a failed, refused or queue-refused one marks the row `dropped` (never
+  deleted) and the trace says `provider down` (Ruling T4-F1: still a 202). One trace note per request, `sms:
+  customer=<name> → sent|limited|no number|provider down` (or `sms: malformed request → refused`), never the code
+  (P-F8, T3-2). `client` is `req.ip` cut to 64 characters (P-F10). `POST login` (the mode's sign-in): a secret that is
+  six digits once whitespace is removed is only ever a code, never passed to `kit.check()`; the code is compared in JS
+  (`timingSafeEqual`) under the same lock, works only once texted, 10 minutes (`CODE_MINUTES`), 5 tries per code
+  (`CODE_TRIES`), used once (`used_at`), and failed tries are capped at 10 per customer and scope over all codes
+  (`FAILED_TRIES_CAP`, P-F20) until Reset; `GET`/`POST login/code` is the same as a form (no link to it, Ruling T4-C3);
+  `GET messaging` (admin) reads Fjordtext's usage (`BILL_ROWS` 6, "Unknown number" for a number not on file; provider
+  down → "The SMS provider isn't answering right now."). Tables in the portal's Postgres: `sms_phones` (`scope`,
+  customer, phone: erik, anna, sofia, lars per mode, the admin none), `sms_sends` (the codes: `attempts`, `texted_at`,
+  `dropped`, `used_at`; the portal may only `UPDATE` those four columns, no `DELETE`) and `sms_asks` (`scope`, `name`,
+  `client`, `asked_at`); `portal_reports` reads none. **Shadow API**
+  (`targets/portal/src/variants/shadow-api-version/`): `api.ts` (`invoiceJson`, `sendJson`, `V1Kit` (`user`,
+  `anyInvoice` (`^\d{1,6}$`, no owner), `sendInvoice`, `sendPdf`, `gone`), `MountV1`, `apiRouter(deps, mountV1)`: the
+  public `developers` page, `api/v2/invoices` and `api/v2/invoices/:id` (`ownInvoice`), then the mode's `mountV1`, then
+  JSON 404 `no such endpoint` for `/api` and `/api/*splat` and a JSON 500 handler, so an API path never gets the
+  portal's HTML), `pdf.ts` (`invoicePdf`: PDF 1.4, one page, an uncompressed text stream so `grep -a Tj` reads it,
+  exact `/Length` and xref, lines cut to `MAX_PDF_LINE` 80; `pdfString` escapes `\`, `(`, `)` and makes anything outside
+  0x20 to 0x7E a `?`). Attacker: `attacker/wordlists/api-endpoints.txt` (38 self-authored endpoint words, `pdf` the only
+  one that answers). Compose: `SMS_URL` on the portal and `SMS_CLIENTS` on vendors are the lab's only new settings
+  (P-F12, asserted by the vendors containment test). Tests: `test/unit/{catalog-api-2023,vendors-sms,portal-api-2023,
+  portal-shadow-api}.test.ts`.
 - **A09 (Security Logging and Monitoring Failures) code.** The deciding code is always the mode file; a variant folder's
   shared module is the same in every mode and outside the Fix diff. **Nordvik Ops · Logs** (R2, R3): `packages/ops-log/`
   (`@nordvik/ops-log`, no dependencies; `store.ts` `OpsLog(scopes)` with `logger(scope, source)` → `{ info, warn, alert
@@ -792,7 +866,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `build` services). Agent (`targets/agent/src/`): `start.ts`, `agent.ts`, `net.ts`, `install.ts`, `release.ts`,
   `variants/unsigned-update/` (`UpdatePolicy { feed; verify; fetchRelease(download, releaseKey) }`, so the check is in
   the Fix diff); `/srv/laptop/Documents` holds two tiny fake PDFs. Vendors: `targets/services/src/vendors.ts` and
-  `vendors/{cdn,npm}.ts`. Attacker: `tools/cookie-json.py`, `tools/nodeser.py <mode> id|hostname [--escape]
+  `vendors/{cdn,npm,sms}.ts` (`sms.ts` is the API lab's Fjordtext, below). Attacker: `tools/cookie-json.py`, `tools/nodeser.py <mode> id|hostname [--escape]
   [--cookie]`, `tools/wifi-swap.py <mode> <file> [--manifest] [--clear]` (a package swapped without `--manifest`
   removes the mode's earlier swapped `latest.json`, so a replayed Naive part shows its checksum mismatch again),
   `payloads/a08/` (copied to `/opt/payloads/
@@ -943,7 +1017,16 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
     403 on publish, 10 packages, 10 versions each, 256 KiB tarballs, a version published once, `dist` computed from the
     bytes. In memory; `/healthz` on its address (the presenter's probe, not counted in `/__count`), `POST /__reset` on
     loopback. The shop reads
-    the CDN at `CDN_URL` (`http://10.68.0.18`) through its `cdn/` path. `resetsWith: shop, intranet`.
+    the CDN at `CDN_URL` (`http://10.68.0.18`) through its `cdn/` path. **Fjordtext** (`vendors/sms.ts`, the API
+    lab's SMS provider, Host `api.fjordtext.example`, no network alias: the portal reaches it at its literal address,
+    `SMS_URL` `http://10.68.0.18`, naming the Host, like the shop's CDN): 403 `{"error":"unknown client"}` outside
+    `SMS_CLIENTS` (`10.68.0.12`, the portal; required, else vendors refuses to start; the attacker box gets 403), then
+    401 without `Bearer DEMO-FJORDTEXT-KEY-NOT-REAL` (compared in constant time); `POST /v1/<mode>/messages` (JSON ≤ 2 KiB,
+    exactly `to` `^\+46\d{9}$` and `text` 1 to 160 characters) → 201 `{id, to, price_ore: 89}`, the 501st of a mode 429
+    (`MAX_PER_MODE` 500); `GET /v1/<mode>/usage` → messages, cost_ore, limit and recipients. A bill per mode, in
+    memory, **no message text kept** (P-F8); `/__reset` empties it with the CDN and npm. `resetsWith: shop, intranet,
+    portal` (P-F11: a portal Reset restarts `vendors` for the SMS bills, which also empties A08's CDN uploads and npm
+    packages; a shop or intranet Reset empties the bills too).
   - `registry` (`targets/registry`, Verdaccio 6.11.4 from `vendor/`'s lockfile, 256m/64): listens on `build`
     `10.70.0.20:4873` only; on `nordvik` (`10.68.0.19`) it only makes uplink requests to `registry.npmjs.example`.
     `config.yaml`: `'@nordvik/*'` local only, `'**'` proxied, no users, web off. The four internal packages
@@ -1280,7 +1363,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   public registry; Naive pins the direct name and Fixed is scoped and locked, so it cannot change an outcome), so a
   version published in Vulnerable is what Naive's first `curl` finds (in a talk `dependency-confusion` carries
   `reset-before: true`, owner decision O3), and a second publish of a version fails until the
-  intranet's Reset restarts `vendors` (`.claude-standards`). **Old packages (R13)**: node-serialize 0.0.4 from
+  intranet's (or the shop's, or since the API lab the portal's) Reset restarts `vendors` (`.claude-standards`). **Old packages (R13)**: node-serialize 0.0.4 from
   `targets/prefs/vendor/` (lockfile integrity; not a Dependabot npm directory) and nothing old in the root lockfile
   (`a08-pins.test.ts`); audit waivers in `.claude-standards`. **Trust anchors**: the agent pins the lab CA and the
   release key at start, so a portal rebuild (a new CA or key) needs an agent restart; the private signing key exists
@@ -1326,6 +1409,20 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   A01's `mass-assignment` (Anna's role) and `vertical-admin-api` (her invoices) leave changed, so it has `reset-before: true` (FR-1)
   and its tests start with `resetA01Portal`; `transfer-without-rollback` keeps balances (`reset-before: true`). No DoS lesson for A10:2025's first scenario (it
   would degrade the shared stack mid-talk; docs/backlog.md). No version bump (the owner numbers releases).
+- **API Security lab rules.** **A subset, by one rule**: a lesson is listed when its attack is an HTTP request whose
+  handling is the flaw (so `cleartext-login`, the XSS lessons or A09's logs aren't), and a new lesson is added to an API
+  category only when it meets it; `test/unit/catalog-api-2023.test.ts` pins the shown lengths `[2,6,3,1,3,4,8,2,1,1]`,
+  every listed id existing and listed once, the same `Variant` objects and 91 homes. Unlike the 2025 lab, no test
+  requires every lesson to be listed. **One home per lesson**: the API lab's own lessons live in `content/API4-2023/`
+  and `content/API9-2023/` and are listed by no other lab (on the Agenda page they are under "Not in this lab" in the
+  2021 and 2025 groupings). Category ids are `API<n>-2023`, labels `API<n>:2023`, and the agenda grouping's value is the
+  lab id. **The provider's cap**: Fjordtext refuses a mode's 501st text (`MAX_PER_MODE` 500), so no loop runs the bill
+  past 445 SEK per mode until a portal Reset restarts `vendors`; Fixed's limits (3 per name in 15 minutes, 20 requests
+  a day) are counted under the scope's advisory lock, so a parallel loop can't overshoot. **Vendors restarts with the
+  portal now** (P-F11): a portal Reset (and `resetSmsLesson`) also empties A08's CDN uploads and npm stand-in.
+  `sms-cost-amplification` keeps its bills (`reset-before: true`); `shadow-api-version` only reads (none). The texted
+  code never reaches a trace, and the provider keeps no message text (P-F8). No version bump (the owner numbers
+  releases).
 - **A05 rules.** Per-mode state (R15): `a05_share_requests` and `a05_delegates` carry `scope = 'clickjacking/<mode>'`,
   bucket names end in the mode, Fjordprint and handbook sessions sit on the mode's path, and storage holds no state.
   The payment run's `.ini` (R14) is written at image build by a `RUN printf` with `# secret-scan:allow` on the Dockerfile

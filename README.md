@@ -1,8 +1,10 @@
 # The Broken Lab
 
-A presenter app for **teaching secure coding to developers** with live, real attacks. It has two labs: the
-**OWASP Top 10 lab** teaches the OWASP Top 10 (2021), and the **OWASP Top 10:2025 lab** lists the same lessons under
-the 2025 categories and adds two of its own for the new A10:2025, Mishandling of Exceptional Conditions.
+A presenter app for **teaching secure coding to developers** with live, real attacks. It has three labs: the
+**OWASP Top 10 lab** teaches the OWASP Top 10 (2021), the **OWASP Top 10:2025 lab** lists the same lessons under
+the 2025 categories and adds two of its own for the new A10:2025, Mishandling of Exceptional Conditions, and the
+**OWASP API Security Top 10 lab** lists the lessons whose attack is an API request under the API Security Top 10
+(2023) and adds two of its own, for API4 and API9.
 You run it on your own machine with Docker and walk a room through each category. The attacks
 break into **Nordvik**, a fictional Nordic company whose web shop, customer portal and intranet
 run as genuinely vulnerable containers. Each attack is then explained at code level and fixed on
@@ -37,7 +39,11 @@ separate worker).
 The **OWASP Top 10:2025 lab** (see [The OWASP Top 10:2025 lab](#the-owasp-top-102025-lab)) lists those 87 lessons under
 the ten 2025 categories, each lesson in one of them, and A10:2025 Mishandling of Exceptional Conditions has two new
 lessons of its own (a back office check that lets a customer in when it throws, and a transfer that half-happens when
-it fails), 89 lessons in all.
+it fails).
+The **OWASP API Security Top 10 lab** (see [The OWASP API Security Top 10 lab](#the-owasp-api-security-top-10-lab))
+lists 29 of those lessons under the ten API Security 2023 categories, each in at most one of them, and has two new
+lessons of its own: API4:2023 a sign-in code by text message that anyone can have sent 250 times on Nordvik's bill, and
+API9:2023 an old API version that still answers; 31 lessons in that lab, 91 lessons in all.
 Four more A03 lessons and A06's `log4shell` wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The
 categories are released one minor version each, as the owner numbers them; 1.0 is all ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
 
@@ -61,7 +67,7 @@ categories are released one minor version each, as the owner numbers them; 1.0 i
     <td width="50%"><img src="docs/screenshots/a07-mailbox.png" alt="Fjordpost Mail in the Victim pane: Anna's inbox at 127.0.0.1:8092 opens Reset your Nordvik password with the reset link and its token"><br>A07, the customer's mailbox: a <code>victim-mail</code> fence opens Anna's Fjordpost inbox in the Victim pane, with the reset link whose token the lesson then predicts.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page of The Broken Lab, scrolled to where the labs meet: the last cards of the OWASP Top 10 lab, A09 (5 variants) and A10 Server-Side Request Forgery (8), then the OWASP Top 10:2025 lab, 2025 edition, with A01:2025 Broken Access Control (21 variants), A02:2025 (7), A03:2025 Software Supply Chain Failures (5), A04:2025 (9) and the next row"><br>The home page: one section per lab, the OWASP Top 10 lab (2021) first, then the OWASP Top 10:2025 lab, every category live.</td>
+    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page of The Broken Lab, scrolled to where the second and third labs meet: the last cards of the OWASP Top 10:2025 lab, A09:2025 Security Logging &amp; Alerting Failures (5 variants) and A10:2025 Mishandling of Exceptional Conditions (3), then the OWASP API Security Top 10 lab, 2023 edition, with its summary and the cards API1:2023 Broken Object Level Authorization (2 variants), API2:2023 Broken Authentication (6), API3:2023 (3), API4:2023 Unrestricted Resource Consumption (1) and the next row"><br>The home page: one section per lab, the OWASP Top 10 lab (2021), the OWASP Top 10:2025 lab and the OWASP API Security Top 10 lab, every category live.</td>
     <td width="50%"><img src="docs/screenshots/demo.png" alt="Demo step: lesson text with copyable payloads, and the Victim pane as a white browser window showing the Nordvik back office with Welcome back, admin, above the black attacker terminal"><br>The Demo step: the payload took the Victim pane into Nordvik's back office as admin; the address bar shows <code>…/admin</code>.</td>
   </tr>
   <tr>
@@ -199,6 +205,11 @@ categories are released one minor version each, as the owner numbers them; 1.0 i
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/top10-2025-giftcard.png" alt="Transfer-without-rollback lesson: the shop's Store credit page in the Victim pane says Something went wrong. Please try again., above Store credit 500 SEK and Gift card GC-3012-4471 5 000 SEK"><br>A10:2025, a transfer without a rollback: the move of 5 000 SEK failed, the store credit is still 500 SEK, and the gift card kept 5 000 SEK.</td>
+    <td width="50%"><img src="docs/screenshots/api-category.png" alt="The API1:2023 Broken Object Level Authorization category page of the OWASP API Security Top 10 lab: two lessons, Reading someone else's invoice by its number and Changing another customer's password through a hidden field, each with From A01:2021 Broken Access Control under it"><br>The API Security lab, API1:2023: existing lessons listed under their API category; each row names the lab category it comes from.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/api-sms-bill.png" alt="SMS cost amplification lesson, Demo step: the Victim pane shows the portal's back office Messaging costs page, signed in as admin, with 250 messages · 222.50 SEK marked in yellow and one row, Erik Lund, +46701740606, 250 messages, 222.50 SEK; below it the attacker terminal's 250-request curl loop to api/sign-in/sms and its count, 250 202"><br>API4:2023, a sign-in code that runs up the SMS bill: a signed-out loop of 250 requests, every one a 202, and the back office's Messaging costs says 222.50 SEK, all of it texts to Erik.</td>
+    <td width="50%"><img src="docs/screenshots/api-shadow-v1.png" alt="Shadow API lesson on the stage, step 4 of 6: the attacker terminal shows Anna's request to api/v2/invoices/1 answered with error invoice not found, then the same request to api/v1/invoices/1 answered with Erik's invoice as JSON, its customer: Erik Lund marked in yellow, with his email, city, description and amount"><br>API9:2023, the old API that still answers: v2 says Erik's invoice doesn't exist for Anna, and v1, which nobody took down, hands it over.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/projector.png" alt="Projector mode on the IDOR lesson: the lesson title, category, CWE and cheat sheet links in the thin top bar beside the brand; the Victim pane, Attacker terminal, trace strip and Reset fixed on the right from the bar down; the Demo step's text on the left"><br>Projector mode: the lesson's header sits in the top bar, the Victim and Attacker column is fixed on the right, and only the lesson text scrolls.</td>
@@ -619,11 +630,66 @@ No new service, port, network or profile: the reports read the portal's invoices
 MySQL schema `nordvik_2025`, one row per mode. The transfer lesson keeps its balances, so Reset before presenting it
 again (in a talk it resets first).
 
+### The OWASP API Security Top 10 lab
+
+The home page's third section: the ten categories of the OWASP API Security Top 10 (2023), shown as `API1:2023` …
+`API10:2023` at `/c/API1-2023` and so on, each with its summary, icon and owasp.org link. It cross-lists by id, like
+the 2025 lab, but only a **subset**: a lesson is listed when its attack is an HTTP request whose handling is the flaw,
+so a sniffed Wi-Fi sign-in, an XSS in a page or a log nobody reads isn't there. Each lesson is in at most one API
+category, and the paused lessons are in none. A cross-listed row names its home ("From A01:2021 Broken Access
+Control", or "From A10:2025 Mishandling of Exceptional Conditions"), and the lesson page has one line per other lab
+that lists it ("In the 2025 edition: A01:2025 Broken Access Control", then "In the API Security Top 10: API1:2023
+Broken Object Level Authorization").
+
+| API category | Lessons | Listed |
+| --- | --- | --- |
+| API1:2023 Broken Object Level Authorization | 2 | `idor-invoice-id`, `horizontal-password` (A01) |
+| API2:2023 Broken Authentication | 6 | `jwt-alg-none`, `jwt-weak-secret` (A02), `credential-stuffing`, `predictable-reset-token`, `mfa-code-brute-force`, `mfa-step-skipped` (A07) |
+| API3:2023 Broken Object Property Level Authorization | 3 | `idor-uuid-leak`, `mass-assignment` (A01), `client-trusted-price` (A04) |
+| API4:2023 Unrestricted Resource Consumption | 1 | the new `sms-cost-amplification` (below) |
+| API5:2023 Broken Function Level Authorization | 3 | `vertical-admin-api`, `missing-function-check` (A01), `fail-open-authorization` (A10:2025) |
+| API6:2023 Unrestricted Access to Sensitive Business Flows | 4 | `coupon-stacking`, `gift-card-race`, `checkout-step-skip`, `points-after-refund` (A04) |
+| API7:2023 Server Side Request Forgery | 8 | the eight A10 SSRF lessons, in their order |
+| API8:2023 Security Misconfiguration | 2 | `cors-reflect-origin`, `verbose-errors` (A05) |
+| API9:2023 Improper Inventory Management | 1 | the new `shadow-api-version` (below) |
+| API10:2023 Unsafe Consumption of APIs | 1 | `unsigned-webhook` (A08) |
+
+The two new lessons have their home in this lab only (`content/API4-2023/`, `content/API9-2023/`): the 2021 and 2025
+labs don't list them, and on the Agenda page their groupings show them under "Not in this lab".
+
+| # | Lesson | Where | What it shows |
+| --- | --- | --- | --- |
+| API4 | A sign-in code that runs up the SMS bill (`sms-cost-amplification`) | portal, `api/sign-in/sms`; the back office's Messaging costs | Signed out, `POST api/sign-in/sms` with `{"customer":"erik.lund"}` texts Erik a 6-digit code through Fjordtext, an SMS provider that bills Nordvik 0.89 SEK a text. Nothing limits it: a 250-request `curl` loop answers `250 202`, and Messaging costs says "250 messages · 222.50 SEK". Naive allows five a minute per client address, but trusts `X-Forwarded-For`, so a new header value in each request is a new client; Fixed allows three codes per name in 15 minutes and 20 requests a day for the feature, counted on the server, and reads no header. |
+| API9 | The old API that still answers (`shadow-api-version`) | portal, Developers and `api/v1`, `api/v2` | The API reference documents only v2, which checks whose invoice it is. v1 is still routed and doesn't: Anna, a customer, reads Erik's invoice 1 at `api/v1/invoices/1`. Naive retired that route, and `ffuf` with a small wordlist finds its twin `invoices/1/pdf`, which still serves Erik's invoice as a PDF; Fixed answers 410 Gone on every path under `api/v1`. |
+
+No new service, port, network or profile: the SMS provider is a third host on A08's `vendors` stand-in
+(`api.fjordtext.example`, the portal's only), so the SMS lesson needs the `a08` profile; the shadow API is a portal
+variant whose mode file mounts, or retires, v1. The SMS lesson keeps its bills, so Reset before presenting it again
+(in a talk it resets first); the shadow lesson only reads and needs no Reset.
+
 ## What's new
 
-### Unreleased (the OWASP Top 10:2025 lab, the talk agenda and presenter window, A09 security logging and monitoring failures, A04 insecure design, A08 software and data integrity failures, A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
+### Unreleased (the OWASP API Security Top 10 lab, the OWASP Top 10:2025 lab, the talk agenda and presenter window, A09 security logging and monitoring failures, A04 insecure design, A08 software and data integrity failures, A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
 
-**The OWASP Top 10:2025 lab** (the newest changes; see [The OWASP Top 10:2025 lab](#the-owasp-top-102025-lab)):
+**The OWASP API Security Top 10 lab** (the newest changes; see [The OWASP API Security Top 10
+lab](#the-owasp-api-security-top-10-lab)):
+
+- **A third lab on the home page**, after the 2025 one: the ten API Security 2023 categories (`API1:2023` …
+  `API10:2023`), each with its summary, icon and owasp.org link. They cross-list 29 existing lessons by id, those whose
+  attack is an API request, each in at most one category; no lesson is copied and none changes its address.
+- **Two new lessons of its own**: `sms-cost-amplification` (API4:2023 Unrestricted Resource Consumption: the portal's
+  sign-in code by text message, which anyone can have sent 250 times, and the back office's new Messaging costs page
+  shows the bill) and `shadow-api-version` (API9:2023 Improper Inventory Management: the portal's API reference
+  documents v2, and the old v1 still answers with any customer's invoice). Fjordtext, the SMS provider, is a third
+  host on A08's `vendors` stand-in.
+- **Every other lab**: a lesson page has one "In the …" line per other lab that lists it, the Agenda page's **Group
+  lessons by** has a third option, **API Security 2023**, and each grouping ends with **Not in this lab**, the lessons
+  it doesn't list. A talk's rows and the presenter window name every place ("A01 Broken Access Control · A01:2025 ·
+  API1:2023"). The agenda file is unchanged.
+- **A portal Reset now also restarts `vendors`** (when it runs), which empties Fjordtext's bills and A08's CDN and npm
+  stand-ins too. Fifteen lessons now reset first in a talk.
+
+**The OWASP Top 10:2025 lab** (see [The OWASP Top 10:2025 lab](#the-owasp-top-102025-lab)):
 
 - **A second lab on the home page**, after the 2021 one: the ten 2025 categories (`A01:2025` … `A10:2025`), each with
   its summary, icon and owasp.org link. They cross-list the existing lessons by id, each lesson in one category, so no
@@ -643,7 +709,7 @@ again (in a talk it resets first).
   lesson's modes. Export and Import save it as a JSON file; Import is strict and refuses a file with any error.
 - **Start talk**, then `N` / `Shift+N` (or the lesson's Previous and Next lesson buttons) move through it: "Lesson n
   of N" on the lesson and on the stage, Demo to Demo with the stage open, and a **Next lesson** button on the recap.
-- **Automatic resets**: fourteen lessons that keep state between runs say `reset-before: true`, and a move to one resets
+- **Automatic resets**: fifteen lessons that keep state between runs say `reset-before: true`, and a move to one resets
   its system first (with a way to open it anyway if the reset fails).
 - **The presenter window** (`W`) for the laptop screen: the shown step, its why, the speaker's notes (new `notes-*`
   lesson keys), what comes next, the talk's clock, and Next, Back and Reset and replay buttons that drive the stage.
@@ -992,6 +1058,8 @@ export them before running the tests against a stack with changed ports.
 | `REPORTS_DATABASE_URL` | portal | `postgresql://portal_reports:DEMO-REPORTS-DB-PASSWORD-NOT-REAL@postgres:5432/nordvik` (Compose) | The read-only reporting role the A05 invoice search runs as (`verbose-errors`); the lesson's debug page shows this setting. The password is deliberately fake. |
 | `STORAGE_URL` | shop | `http://10.68.0.16:9000` (Compose) | Where the shop's CDN path (`assets/`, A05 `public-bucket`) reads the `storage` stand-in. |
 | `CDN_URL` | shop | none: no CDN (Compose: `http://10.68.0.18`) | Where the shop's `cdn/` path reads Fjordpay's CDN (the `vendors` stand-in, sent with `Host: cdn.fjordpay.example`; A08 `script-without-sri`). When it is unset or the CDN doesn't answer, the path answers 502 and the checkout says "Card payments are unavailable right now." |
+| `SMS_URL` | portal | none: no SMS provider (Compose: `http://10.68.0.18`) | Where the portal sends sign-in codes by text (Fjordtext on the `vendors` stand-in, sent with `Host: api.fjordtext.example`; API4:2023 `sms-cost-amplification`). When it is unset or the provider doesn't answer within 2 s, no text goes out (the API still answers 202, the trace says `provider down`) and Messaging costs says "The SMS provider isn't answering right now." |
+| `SMS_CLIENTS` | vendors | none: required (Compose: `10.68.0.12`) | Comma-separated addresses Fjordtext's API answers (the portal). Everything else gets a 403; without it `vendors` refuses to start. |
 | `PREFS_URL` | portal | none: no preferences service (Compose: `http://10.68.0.21:4300`) | Where the portal sends the text of a customer's `nordvik_prefs` cookie to be read (A08 `insecure-deserialization`). When it is unset or the service doesn't answer, that lesson's pages say "The preferences service is not running." |
 | `PREFS_LISTEN` | prefs | none: required (Compose: `10.68.0.21:4300`) | The preferences service's address on `nordvik` (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). |
 | `PREFS_CLIENTS` | prefs | none: required (Compose: `10.68.0.12`) | Comma-separated addresses that may ask for a read (the portal). Everything else gets a 403; `/healthz` answers anyone on `nordvik`. |
@@ -1328,6 +1396,24 @@ uses the terminal.
   Fixed's refusal is in the shop's server log (`docker compose logs shop`: `credit: transfer rolled back (…)`).
   **Reset before you present it again**: the balances stay.
 
+### The API Security lab's own lessons
+
+The lessons are listed under [The lessons](#the-owasp-api-security-top-10-lab); open them from the API Security lab's
+API4:2023 and API9:2023 categories.
+
+- **The SMS lesson** (`sms-cost-amplification`) needs `vendors`, which runs only with `--profile a08`; without it the
+  Victim pane says "The vendor stand-in isn't running." with `docker compose --profile a08 up -d vendors`. In each
+  mode the admin (`admin` / `nordvik-admin-demo-only`) signs in to the back office in the Victim pane and opens
+  **Messaging costs**, Fjordtext's bill for that mode; the attacker's loops run in the terminal, signed out, and print
+  how many requests got each status (`250 202`). The trace strip has one line per request (`sms: customer=erik.lund →
+  sent`), never the code. A customer can also sign in with a texted code: their name, and the 6-digit code as the
+  password (or at `login/code`). Each mode's bill stays until a portal Reset, so **Reset before you present it
+  again** (a talk resets first). Fjordtext stops at 500 texts per mode; after that no text goes out until a Reset.
+- **The shadow API lesson** (`shadow-api-version`) opens the portal's **Developers** page (the API reference) in the
+  Victim pane; the rest runs in the terminal as Anna (`anna.berg` / `midsommar-pole-7`), signed in by
+  `/opt/tools/portal-login.py` into `~/<mode>.jar`. Naive's step uses `ffuf` with `/opt/wordlists/api-endpoints.txt`,
+  and `grep -a Tj` prints the text lines of v1's PDF. It only reads, so it needs no Reset.
+
 ### Reset the lab
 
 Click **Reset the lab** under the panes, or press `R`, and confirm. The confirmation opens with
@@ -1346,7 +1432,9 @@ lost. To start completely fresh, with new containers and networks, run `docker c
 Reset everything) leaves it running; `docker compose --profile a06 restart converter` restarts it. A08's services
 restart with the target they serve when they are running (and are skipped, with a note, when they are not): Reset of
 the shop restarts `vendors`, Reset of the intranet `vendors`, `registry` and `builder`, and Reset of the portal
-`prefs` and `agent`. A09's log store restarts with the intranet in the same way, which empties it. The shop's and
+`vendors`, `prefs` and `agent`. `vendors` holds Fjordtext's SMS bills (the API Security lab's SMS lesson) beside A08's
+CDN and npm stand-ins, so a portal Reset also empties the CDN's uploads and the npm stand-in's packages, and a shop or
+intranet Reset also empties the SMS bills. A09's log store restarts with the intranet in the same way, which empties it. The shop's and
 the portal's own restarts empty their Nordvik Ops · Logs, and the intranet's Reset clears its `/tmp/ops/` files.
 
 ### Play the victim yourself
@@ -1375,7 +1463,8 @@ docker compose --profile a06 up -d converter
 
 An A08 lesson names every missing service in one sentence and one command, for example "The internal npm registry
 and the build server aren't running." and `docker compose --profile a08 up -d registry builder`. A09's deleted-log
-lesson says "The log store isn't running." and `docker compose --profile a09 up -d logstore`.
+lesson says "The log store isn't running." and `docker compose --profile a09 up -d logstore`, and the API Security
+lab's SMS lesson "The vendor stand-in isn't running." and `docker compose --profile a08 up -d vendors`.
 
 The Attacker pane does the same for the attacker box (`docker compose up -d attacker`), and says
 "Connecting to the attacker terminal…" until the terminal has loaded. After a Reset on a page
@@ -1525,10 +1614,12 @@ A talk is a planned run of lessons. Plan it once on the **Agenda** page, then mo
 
 **Build an agenda.** Click **Agenda** in the header (`/agenda`).
 
-1. Under **Lessons** (by category), tick the lessons to show. **Group lessons by** switches the list between the 2021
-   and the 2025 edition's categories; each lesson has one checkbox in either grouping, and switching changes neither
-   what is ticked nor your talk. Each row of your talk names the lesson's 2021 category and, where it differs, its 2025
-   one ("A10 Server-Side Request Forgery · A01:2025"), and so does the presenter window. Each ticked lesson joins **Your talk** at the end;
+1. Under **Lessons** (by category), tick the lessons to show. **Group lessons by** switches the list between the
+   labs' categories: **2021 edition**, **2025 edition** or **API Security 2023**. Each grouping ends with **Not in this
+   lab**, the lessons that lab doesn't list (the API grouping's is the longest: it lists 31 lessons), so each lesson has
+   one checkbox in every grouping, and switching changes neither what is ticked nor your talk. Each row of your talk
+   names the lesson's home category and every other place it is listed ("A01 Broken Access Control · A01:2025 ·
+   API1:2023"), and so does the presenter window. Each ticked lesson joins **Your talk** at the end;
    unticking removes it. A talk holds up to 40 lessons, each once.
 2. In **Your talk**, give it a name (**Talk name**, up to 80 characters), and put the lessons in order with **Up** and
    **Down** (**Remove** takes one out).
@@ -1595,7 +1686,7 @@ or the network, and nothing but positions and the three commands crosses it.
 | Key | Where | Default | What it holds |
 | --- | --- | --- | --- |
 | `owasptop10.agenda` | `localStorage` | none (an empty agenda) | The agenda: its name, its lessons and their modes, and whether a talk is running (Start talk / End talk). |
-| `owasptop10.agenda-grouping` | `localStorage` | `2021` | Which edition's categories group the Agenda page's Lessons list (`2021` or `2025`). Never part of the agenda or its file. |
+| `owasptop10.agenda-grouping` | `localStorage` | `owasp-top10-2021` | Which lab's categories group the Agenda page's Lessons list: a lab id, `owasp-top10-2021`, `owasp-top10-2025` or `owasp-api-top10-2023` (the older values `2021` and `2025` still read as the first two; anything else is the 2021 lab). Never part of the agenda or its file. |
 | `owasptop10.talk-clock` | `localStorage` | none (the window shows "—" for the talk) | The talk's and the current lesson's start times. |
 | `owasptop10.guide-open` | `sessionStorage` | none | Set for a moment by a move from the stage, so the next lesson opens its stage (read once, honoured for 10 s). |
 | `owasptop10.pw-follow` | `sessionStorage` (the window's) | none | Which lesson page the window follows across its reload onto the next lesson. |
@@ -1659,7 +1750,7 @@ One Docker Compose stack:
 | `redis` | The portal's cache (`cache.nordvik.internal`), ACL without `CONFIG`, `MODULE`, `REPLICAOF`, `SAVE` and scripting; no published port | `backend` |
 | `storage` | Nordvik's object storage (A05): an S3-compatible stand-in at `10.68.0.16:9000`, one read-only bucket per mode; the shop's CDN path and the attacker's AWS CLI read it; no published port | `nordvik` |
 | `converter` | Nordvik's image service (A06, only with `--profile a06`): makes the portal's profile-picture thumbnails with ImageMagick 7.1.0-49 or 7.1.2-25 at `10.68.0.17:4100`, for the portal only; no published port | `nordvik` |
-| `vendors` | The A08 third parties (only with `--profile a08`): Fjordpay's CDN (`cdn.fjordpay.example`) and the public npm registry (`registry.npmjs.example`), in memory, at `10.68.0.18:80`; the A10 stand-ins' image; no published port | `nordvik` |
+| `vendors` | The A08 third parties (only with `--profile a08`): Fjordpay's CDN (`cdn.fjordpay.example`) and the public npm registry (`registry.npmjs.example`), and for API4:2023 Fjordtext's SMS API (`api.fjordtext.example`, the portal's only), in memory, at `10.68.0.18:80`; the A10 stand-ins' image; no published port | `nordvik` |
 | `registry` | Nordvik's own npm registry (A08, `--profile a08`): Verdaccio 6.11.4 with Nordvik's four internal packages, proxying the public stand-in; it listens on `build` only (`10.70.0.20:4873`) and uses `nordvik` (`10.68.0.19`) only for the proxy's requests | `build`, `nordvik` |
 | `builder` | Nordvik's build server (A08, `--profile a08`): builds `invoice-export` with npm for the intranet's Deploy page, one build at a time, at most 60 s; `10.70.0.10:4200` | `build` |
 | `prefs` | Nordvik's preferences service (A08, `--profile a08`): reads the portal's `nordvik_prefs` cookie, each read in a child process of its own, node-serialize 0.0.4 in Vulnerable and Naive; `10.68.0.21:4300`, for the portal only | `nordvik` |

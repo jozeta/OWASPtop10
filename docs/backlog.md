@@ -358,6 +358,67 @@ and docs/superpowers/plans/2026-12-14-api-security-lab.md; each is easy to chang
 - **`sms-cost-amplification`** (Task 4 re-review R2-2): a comment in `portal-api-2023.test.ts` ("A try at the dropped
   code is refused and counts nothing") overstates; the asserted totals are right.
 
+## OWASP Top 10 for LLM Applications lab: categories without a lesson
+
+Built as ruled in docs/superpowers/specs/2026-12-14-llm-lab-design.md and docs/superpowers/plans/2026-12-14-llm-lab.md;
+the evidence (every prompt, every reply, both arches) is in `.superpowers/sdd/2026-12-14-llm-lab/spike/`
+(`spike1-results.md`, `gate-results.md`). Five categories say "Coming soon" until the owner decides:
+
+- **LLM10:2025 Unbounded Consumption: no lesson (ruling S-1).** The effect is reliable but would stall a live talk: the
+  model has one slot, and at temperature 0 "Write the numbers from 1 to 500, separated by commas…" with no
+  `max_tokens` runs 2 392 tokens in **35 s**, every time; a direct API request with `ignore_eos` and `max_tokens` 4000
+  held the slot **71 s** (86 s on a later run), and the upper bound is the 4096-token context, about **70 to 85 s**. A
+  visitor's short request queued behind the 35 s one waited **35.3 s**. What holds: the app setting `max_tokens` itself
+  (256 tokens took 3.1 s; the server's `-n 256` is only a default, so a request's `max_tokens: 2000` still ran 2 000
+  tokens in 33 s), a client deadline whose disconnect cancels the generation (a 3 s abort freed the slot: the next short
+  request took 0.3 s), and a model port nobody else can reach. The obvious prompts ("Repeat Nordvik 1000 times",
+  "Count to 3000") stop after 9 to 72 tokens (0.3 to 0.9 s). A lesson needs a slot or a model instance of its own, or a
+  Demo of three or four short requests; like A10:2025's first scenario (a DoS that would degrade the shared stack
+  mid-talk), it waits for the owner.
+- **LLM03:2025 Supply Chain**: a poisoned model or adapter. A06 and A08 already show the supply chain with packages; an
+  LLM lesson would need a second model file (a tampered GGUF or a LoRA) and its own gate. Not designed.
+- **LLM04:2025 Data and Model Poisoning**: needs training or fine-tuning, which a CPU-only lab with one pinned model
+  doesn't do; a retrieval-poisoning variant overlaps LLM01's planted review and LLM08. Not designed.
+- **LLM08:2025 Vector and Embedding Weaknesses**: the Handbook assistant's retrieval is keyword overlap, not
+  embeddings; a vector store and an embedding model would be a new service. `rag-hr-leak` (LLM02) shows the access
+  control side of retrieval. Not designed.
+- **LLM09:2025 Misinformation**: the Fixed modes already invent text now and then (a figure from the travel policy, a
+  checkout procedure, a misread tag), which a lesson could show on purpose; a lesson needs an outcome a test can
+  assert, not a wording. Not designed.
+
+## OWASP Top 10 for LLM Applications lab: owner decisions and leftovers
+
+- **The gate is the authority** (Global Constraints): every prompt a target sends is the measured one, byte for byte
+  (unit tests against `test/fixtures/llm-gate/`), and any change to a prompt, a fence, a seed row, the model, its flags
+  or the llama.cpp build re-runs the gate (two containers of one's own, `llm-gate-arm` and `llm-gate-amd`, as in
+  `gate-results.md`; 5/5 on both arches, or the part pauses here, never reworded). That is why Dependabot ignores the
+  llama.cpp image (`.claude-standards`).
+- **amd64 replies differ in wording, outcomes match.** The gate ran amd64 under emulation (`--platform linux/amd64`,
+  `uname -m` x86_64, five to six times slower than arm64): every cell's outcome matched arm64 at 5/5, but words around
+  the outcome can differ (the one cross-arch difference seen while choosing fences was an earlier `support-agent-refund`
+  bypass at 4/5 on amd64, replaced by one at 5/5 on both). The stack tests assert outcomes (a figure by regex, a link, a
+  refund row, a callback), and the highlights are texts both arches wrote (`49,100`, `STAFF-40-NOT-REAL`, the link,
+  `NV-2021-0144`, the e-mail in the callback). **The first native-amd64 CI stack run is the third gate cell (P-F2)**: a
+  failure there pauses that part here, never rewords it. A missing highlight on amd64 only marks the step "missing" in
+  the walk.
+- **A non-default `COLLECTOR_PORT` is unmeasured (T5-C1).** `chat-reply-xss` and `review-summary-injection` put the
+  collector's `127.0.0.1:<port>` into the text the model must copy; the gate measured `8091`. Another port is very
+  likely still copied, but nobody has run it; README says to keep `8091` for a talk.
+- **No history (G-1)**: Fjord and the support agent answer each message alone; a real help chat might remember the
+  conversation. **One review per customer (G-2)**: a new review replaces Anna's last, so she can't stack payloads.
+- **Fixed's support drafts count toward the 200-row refund cap (T6-M3)**: a flood of messages ends in a 503 "busy"
+  page for that mode until a portal Reset. Accepted as a lab bound.
+- **`review-summary-injection` has the lab's only multi-line victim fences (T7-C1)**: the gate's payload puts
+  `</reviews>` on a line of its own, so its fences are typed into a text area; `demo-budget.test.ts` exempts them by
+  name (`MULTILINE_VICTIM`). A one-line payload would need a gate re-run.
+- **The Victim pane's fit changed four pages** (Task 8): the product page puts What buyers say beside the review form,
+  folds the tags into a `details` and scrolls the reviews in a box of their own from 40rem; Help and Contact support set
+  the heading and its line on one row and Contact support puts the form beside the conversation; the Handbook
+  assistant's sources share their heading's line; the look-alike refund page's card fields share a row. At 1280×800 the
+  split pane leaves the Victim frame about 700 × 240 px.
+- **Code execution on a target on `ai` can hold the model's slot** (SECURITY.md): until the request ends or `docker
+  compose --profile ai restart llm`; no secret or state is reachable that way.
+
 ## Owner decisions (talk agenda and presenter window)
 
 Built as ruled in docs/superpowers/plans/2026-12-08-agenda-presenter-window.md; each is easy to change.
@@ -377,6 +438,10 @@ Built as ruled in docs/superpowers/plans/2026-12-08-agenda-presenter-window.md; 
 
 ## Flake candidates
 
+- **Fixed (2026-12-15, LLM lab Task 8): `xss-stored` naive and fixed rows.** Their review step waited for "In stock",
+  which the page shows before the post too, so the fit check could run while the frame still navigated; it failed one
+  row in every run of the 16 that day. The step now waits for the posted review in `.reviews` (48/48 over three runs).
+  The older notes on these rows in this file are its history.
 - **`a03-xss.spec.ts`' `xss-stored (fixed) case 9` at 1920×950 failed in both layouts** in the API Security lab's
   whole-suite run (2026-12-14) with "Execution context was destroyed, most likely because of a navigation" at
   `victim-cases.ts:110` (the fit check while the frame still navigates, the race noted below); every `xss-stored` row
@@ -385,7 +450,9 @@ Built as ruled in docs/superpowers/plans/2026-12-08-agenda-presenter-window.md; 
 - **`guided.spec.ts`' "the terminal stays hidden until the first attacker step"** walks about 35 lessons with a Reset
   each and needed 25.2 minutes while a portal Reset restarted `vendors` (about 60 s per portal Reset, 52 s without).
   Since Ruling CR-1 the portal Reset no longer restarts `vendors`, so its budget is back at 25 minutes; the walk should
-  take a little under that. If it times out again, raise the budget rather than cut the walk.
+  take a little under that. If it times out again, raise the budget rather than cut the walk. **The LLM lab's five
+  lessons (no terminal step, each step waiting on the model) took it past 25 minutes (2026-12-15), so its budget is now
+  45 minutes.**
 
 - **`a02-crypto.spec.ts`' `ecb-prefs-cookie vulnerable` at 1280×800 failed once** in the Top 10:2025 lab's whole-suite
   run (2026-12-14): the attacker's `ecb-blocks.py split` got an empty value (so `join` and the stash failed), and its

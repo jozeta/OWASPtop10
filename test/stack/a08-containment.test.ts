@@ -14,6 +14,7 @@ const project = process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10";
 const nordvik = `${project}_nordvik`;
 const build = `${project}_build`;
 const oplog = `${project}_oplog`;
+const ai = `${project}_ai`;
 
 /** A08's five services, each with what it must be at runtime: [networks, address(es), mem MiB, pids]. */
 const A08: Record<string, { networks: string[]; ips: Record<string, string>; mib: number; pids: number }> = {
@@ -54,15 +55,16 @@ test("build is internal, with no IPv4 gateway on its bridge and the host given n
   assert.ok(n.IPAM.Config.every((c) => !c.Gateway && !c.IPRange), JSON.stringify(n.IPAM.Config));
 });
 
-test("the intranet is on nordvik at 10.68.0.13, build at 10.70.0.13 and oplog at 10.72.0.13, has no default route and forwards nothing", async () => {
+test("the intranet is on nordvik at 10.68.0.13, build at 10.70.0.13, oplog at 10.72.0.13 and ai at 10.73.0.13, has no default route and forwards nothing", async () => {
   const c = await inspect("intranet");
-  assert.deepEqual(Object.keys(c.NetworkSettings.Networks).sort(), [build, nordvik, oplog].sort());
+  assert.deepEqual(Object.keys(c.NetworkSettings.Networks).sort(), [ai, build, nordvik, oplog].sort());
   assert.equal(c.NetworkSettings.Networks[nordvik]?.IPAddress, "10.68.0.13");
   assert.equal(c.NetworkSettings.Networks[build]?.IPAddress, "10.70.0.13");
   assert.equal(c.NetworkSettings.Networks[oplog]?.IPAddress, "10.72.0.13");
+  assert.equal(c.NetworkSettings.Networks[ai]?.IPAddress, "10.73.0.13");
   const routes = (await compose("exec", "-T", "intranet", "cat", "/proc/net/route")).stdout.trim().split("\n").slice(1).map((l) => l.trim().split(/\s+/)[1]);
-  // Only its three /24s (little-endian hex): 10.68.0.0, 10.70.0.0 and A09's oplog, 10.72.0.0.
-  assert.deepEqual([...routes].sort(), ["0000440A", "0000460A", "0000480A"].sort());
+  // Only its four /24s (little-endian hex): 10.68.0.0, 10.70.0.0, A09's oplog 10.72.0.0 and the LLM lab's ai 10.73.0.0.
+  assert.deepEqual([...routes].sort(), ["0000440A", "0000460A", "0000480A", "0000490A"].sort());
   assert.equal((await compose("exec", "-T", "intranet", "cat", "/proc/sys/net/ipv4/ip_forward")).stdout.trim(), "0");
 });
 

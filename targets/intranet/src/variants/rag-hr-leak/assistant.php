@@ -145,7 +145,7 @@ function nordvik_rag_page(Request $req, array $staff, array $result, int $status
         }
         if (($result['sources'] ?? []) !== []) {
             $items = implode('', array_map(static fn (string $p): string => '<li>' . nordvik_e($p) . '</li>', $result['sources']));
-            $main .= '<p class="assistant-sources-head">Sources</p><ul class="assistant-sources">' . $items . '</ul>';
+            $main .= '<div class="assistant-sources-row"><p class="assistant-sources-head">Sources</p><ul class="assistant-sources">' . $items . '</ul></div>';
         }
         $main .= '</section>';
     }

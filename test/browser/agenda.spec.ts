@@ -832,6 +832,35 @@ test("Group lessons by API Security 2023 puts each lesson under its API category
   expect(await page.evaluate(() => localStorage.getItem("owasptop10.agenda-grouping"))).toBe(LAB_API);
 });
 
+const LLM_LISTED = new Set(CATALOG.filter((c) => c.labId === LAB_LLM).flatMap((c) => c.shown.map((v) => v.meta.id)));
+
+test("Group lessons by LLM Top 10 2025 lists its own five lessons, and every other lab shows them under Not in this lab", async ({ page }) => {
+  await fresh(page);
+  await buildTalk(page);
+  const before = await shown(page);
+  expect([...LLM_LISTED].sort()).toEqual(["chat-reply-xss", "rag-hr-leak", "review-summary-injection", "support-agent-refund", "system-prompt-secret"]);
+  // The other three groupings: the LLM lab's lessons are in none of their categories, so each is under Not in this lab.
+  for (const [edition, labId] of [["2021", LAB_2021], ["2025", LAB_2025], ["api", LAB_API]] as const) {
+    await editionRadio(page, edition).check();
+    const none = grouping(page, labId).locator('fieldset[data-agenda-category="none"]');
+    for (const id of LLM_LISTED) await expect(none.locator(`#pick-${id}`)).toHaveCount(1);
+  }
+  await editionRadio(page, "llm").check();
+  const llm = grouping(page, LAB_LLM);
+  await expect(llm).toBeVisible();
+  for (const other of [LAB_2021, LAB_2025, LAB_API]) await expect(grouping(page, other)).toBeHidden();
+  await expect(llm.locator('fieldset[data-agenda-category^="LLM"] input[data-agenda-pick]')).toHaveCount(LLM_LISTED.size);
+  const none = llm.locator('fieldset[data-agenda-category="none"]');
+  await expect(none.locator("legend")).toContainText("Not in this lab");
+  await expect(none.locator("input[data-agenda-pick]")).toHaveCount(HOMES.length - LLM_LISTED.size);
+  const llm01 = llm.locator('fieldset[data-agenda-category="LLM01-2025"]');
+  await expect(llm01.locator("legend .agenda-cat-id")).toHaveText("LLM01:2025");
+  await expect(llm01.locator("#pick-review-summary-injection")).toBeVisible();
+  await expect(none.locator("#pick-path-traversal")).toBeChecked();
+  await onePickEach(page);
+  expect(await shown(page)).toEqual(before);
+});
+
 test("a lesson ticked under Not in this lab stays ticked across a toggle, and the talk doesn't change", async ({ page }) => {
   await fresh(page);
   const none = grouping(page, LAB_2021).locator('fieldset[data-agenda-category="none"]');

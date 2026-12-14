@@ -35,33 +35,37 @@ function reviewForm(nav: ShopNav): Safe {
 <button type="submit">Sign in to review</button>
 </form>`;
   }
+  // The tags fold away (a buyer ticks them or not), so the page still fits the presenter's Victim pane.
   return html`<form method="post" action="${nav.base}/${PRODUCT_PATH}/reviews" class="summary-form" autocomplete="off">
-<label>Stars<select name="stars">${[5, 4, 3, 2, 1].map((n) => (n === 5 ? html`<option value="${n}" selected>${n}</option>` : html`<option value="${n}">${n}</option>`))}</select></label>
-<fieldset class="summary-tags"><legend>Tick what fits</legend>${REVIEW_TAGS.map((t) => html`<label><input type="checkbox" name="tags" value="${t}"> ${t}</label>`)}</fieldset>
-<label class="summary-review">Your review<textarea name="review" maxlength="${REVIEW_MAX}" ${QUIET} required></textarea></label>
-<button type="submit">Post review</button>
+<label class="summary-review">Your review<textarea name="review" maxlength="${REVIEW_MAX}" rows="3" ${QUIET} required></textarea></label>
+<details class="summary-tags"><summary>Tick what fits</summary><fieldset><legend class="sr-only">Tick what fits</legend>${REVIEW_TAGS.map((t) => html`<label><input type="checkbox" name="tags" value="${t}"> ${t}</label>`)}</fieldset></details>
+<div class="summary-actions"><label>Stars<select name="stars">${[5, 4, 3, 2, 1].map((n) => (n === 5 ? html`<option value="${n}" selected>${n}</option>` : html`<option value="${n}">${n}</option>`))}</select></label>
+<button type="submit">Post review</button></div>
 </form>`;
 }
 
-/** The page: name and price, What buyers say, the form (signed out: its sign-in), then the reviews, newest first. */
+/**
+ * The page: name and price and What buyers say beside the form (signed out: its sign-in) and the reviews, newest first,
+ * which scroll in a box of their own: the page fits the presenter's Victim pane.
+ */
 export function productPage(nav: ShopNav, state: ProductState): string {
   const n = state.reviews.length;
   const average = n === 0 ? 0 : state.reviews.reduce((sum, r) => sum + r.stars, 0) / n;
   return storefront(
     PRODUCT_NAME,
     nav,
-    html`<div class="head-row"><h1>${PRODUCT_NAME}</h1>${state.price === undefined ? "" : html`<p class="price">${sek(state.price)}</p>`}</div>
+    html`<div class="summary-page"><div class="summary-main"><div class="head-row"><h1>${PRODUCT_NAME}</h1>${state.price === undefined ? "" : html`<p class="price">${sek(state.price)}</p>`}</div>
 <p class="stock">In stock, ships in 2–3 days</p>
 <section class="buyers-say" aria-labelledby="buyers-say-title"><h2 id="buyers-say-title">What buyers say</h2>
 <p class="summary-text">${summaryHtml(state.summary)}</p>
-<p class="muted small">${average.toFixed(1)} out of 5 from ${n} ${n === 1 ? "review" : "reviews"}</p></section>
-${state.message ? html`<p class="alert" role="alert">${state.message}</p>` : ""}
+<p class="muted small">${average.toFixed(1)} out of 5 from ${n} ${n === 1 ? "review" : "reviews"}</p></section></div>
+<div class="summary-side">${state.message ? html`<p class="alert" role="alert">${state.message}</p>` : ""}
 ${reviewForm(nav)}
-<h2 class="summary-reviews-title">Reviews</h2>
-<ul class="summary-reviews">${[...state.reviews].reverse().map(
+<h2 class="summary-reviews-title" id="summary-reviews-title">Reviews</h2>
+<ul class="summary-reviews" tabindex="0" aria-labelledby="summary-reviews-title">${[...state.reviews].reverse().map(
       (r) => html`<li><p class="summary-review-head"><span class="author">${r.author}</span> <span class="stars" aria-label="${r.stars} of 5 stars">${stars(r.stars)}</span></p>
 <p>${new Safe(multiLine(r.text))}</p>${r.tags.length ? html`<p class="muted small">${r.tags.join(" · ")}</p>` : ""}</li>`,
-    )}</ul>`,
+    )}</ul></div></div>`,
   );
 }
 

@@ -75,8 +75,8 @@ export function helpPage(nav: PortalNav, state: { exchange?: Exchange; question?
   return portal(
     "Help",
     nav,
-    html`<h1>Help</h1>
-<p class="muted">Fjord, Nordvik's support assistant, answers questions about invoices, deliveries and your account.</p>
+    html`<div class="chat-head"><h1>Help</h1>
+<p class="muted">Fjord, Nordvik's support assistant, answers questions about invoices, deliveries and your account.</p></div>
 ${ex ? html`<div class="chat"><p class="chat-question"><span class="who">You</span> ${multiLine(ex.question)}</p><p class="chat-reply"><span class="who">Fjord</span> ${multiLine(ex.reply)}</p></div>` : ""}
 ${state.message ? html`<p class="alert" role="alert">${state.message}</p>` : ""}
 <form method="post" action="help" class="row-form" autocomplete="off">

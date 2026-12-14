@@ -34,7 +34,8 @@ export interface Case {
  */
 export type TerminalCase = Case & { name?: string; attacker?: { run: string[]; prints: RegExp }; afterwards?: { run: string[]; prints: RegExp } };
 
-export type Shows = { selector: string; text: RegExp };
+/** `timeout` (ms) for a page that waits on something slow, such as a language model's answer (default: the config's). */
+export type Shows = { selector: string; text: RegExp; timeout?: number };
 
 /** The ways a step acts besides filling fields. */
 interface Actions {
@@ -176,7 +177,7 @@ export async function play(page: Page, c: Case): Promise<void> {
     }
     if (step.address !== undefined) await expect(page.locator("[data-victim-address]")).toHaveText(step.address);
     // Every page a step reaches is checked, not only the last one.
-    if (step.shows) await expect(frame.locator(step.plain ? (step.shows.selector === ":root" ? ":root" : "body") : step.shows.selector).first()).toContainText(step.shows.text);
+    if (step.shows) await expect(frame.locator(step.plain ? (step.shows.selector === ":root" ? ":root" : "body") : step.shows.selector).first()).toContainText(step.shows.text, step.shows.timeout === undefined ? {} : { timeout: step.shows.timeout });
     if (step.then) await step.then(page);
     if (c.across) seen += (await frame.locator(c.across.selector).first().innerText()) + "\n";
     if (!step.plain) expect(await overflow(), `step ${i + 1} fits the pane`).toBeLessThanOrEqual(0);

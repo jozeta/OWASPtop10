@@ -11,8 +11,8 @@ permissions:
 jobs:
   stack:
     runs-on: ubuntu-latest
-    # The build, the stack tests, the highlight walk (its own step, at most 100 minutes) and the browser tests.
-    timeout-minutes: 240
+    # The build, the stack tests, the highlight walk (its own step, at most 130 minutes) and the browser tests.
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -29,8 +29,8 @@ jobs:
         # Every stack test but the highlight walk, which runs next with its own bound.
         run: node --test --test-concurrency=1 $(ls test/stack/*.test.ts | grep -v '/guide-highlights\.test\.ts$')
       - name: Highlight walk
-        # Plays every lesson's attack on the real stage (test/stack/guide-highlights.test.ts): about an hour locally.
-        timeout-minutes: 100
+        # Plays every lesson's attack on the real stage (test/stack/guide-highlights.test.ts): about 75 minutes locally (2026-12-14, with the LLM lab), longer on amd64.
+        timeout-minutes: 130
         run: node --test --test-concurrency=1 test/stack/guide-highlights.test.ts
       - name: Browser tests
         run: npm run test:browser

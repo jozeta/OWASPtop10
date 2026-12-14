@@ -147,7 +147,10 @@ test("the review form: 5 stars and nothing ticked by default, a quiet text area;
   assert.equal(page.match(/ selected/g)?.length, 1);
   assert.doesNotMatch(page, /checked/);
   for (const t of REVIEW_TAGS) assert.ok(page.includes(`value="${t}"`), t);
-  assert.match(page, /<textarea name="review" maxlength="1000" autocomplete="off"[^>]* required><\/textarea>/);
+  assert.match(page, /<textarea name="review" maxlength="1000" rows="3" autocomplete="off"[^>]* required><\/textarea>/);
+  // So the page fits the Victim pane: the tags fold away, and the reviews scroll in a labelled box of their own.
+  assert.match(page, /<details class="summary-tags"><summary>Tick what fits<\/summary><fieldset><legend class="sr-only">Tick what fits<\/legend>/);
+  assert.match(page, /<ul class="summary-reviews" tabindex="0" aria-labelledby="summary-reviews-title">/);
   assert.ok(page.indexOf("What buyers say") < page.indexOf('class="summary-reviews"'), "the summary comes before the reviews");
   assert.ok(page.includes(LAUNCH_SUMMARY));
   const out = productPage(NAV, { summary: LAUNCH_SUMMARY, reviews: SEED });

@@ -15,6 +15,8 @@ const BREAKOUT = `";document.querySelector('h1').textContent='Shop moved: nordvi
 const STOCK_NOTICE = /nordvik-outlet\.example/;
 const REVIEW_IMG = `<img src=x onerror="document.querySelector('.stock').textContent='Shop moved: nordvik-outlet.example'">`;
 const REVIEW = (review: string, shows: RegExp) => ({ fill: { nickname: "Mallory", review }, submit: ".review-form button[type=submit]", shows: { selector: ".stock", text: shows } });
+/** Naive and Fixed: the stock line reads "In stock" before the post too, so the step waits for the new page's review. */
+const REVIEWED = (review: string) => ({ ...REVIEW(review, /In stock/), shows: { selector: ".reviews", text: /Mallory/ } });
 const SEARCH =(q: string, text = /Results for/) => ({ fill: { q }, submit: "button[type=submit]", shows: { selector: "h1", text } });
 const CITY_IMG = `<img src=x onerror="document.querySelector('.store-list').textContent='Shop moved: nordvik-outlet.example'">`;
 const STORES_CLOSED = /Shop moved: nordvik-outlet\.example/;
@@ -52,8 +54,8 @@ const CASES: Case[] = [
   { variant: "xss-reflected", target: "shop", mode: "fixed", steps: [SEARCH(IMG)], landing: { selector: "h1", text: /<img src=x/ }, absent: ["img[src='x']", "main script:not([src]):not([type])"] },
   { variant: "xss-reflected", target: "shop", mode: "fixed", steps: [SEARCH(BREAKOUT)], landing: { selector: "h1", text: /";document\.querySelector/ }, absent: ["main img"] },
   { variant: "xss-stored", target: "shop", mode: "vulnerable", steps: [REVIEW(REVIEW_IMG, STOCK_NOTICE)], landing: { selector: ".stock", text: STOCK_NOTICE } },
-  { variant: "xss-stored", target: "shop", mode: "naive", steps: [REVIEW(REVIEW_IMG, /In stock/)], landing: { selector: ".stock", text: /In stock/ }, absent: [".reviews img"] },
-  { variant: "xss-stored", target: "shop", mode: "fixed", steps: [REVIEW(REVIEW_IMG, /In stock/)], landing: { selector: ".stock", text: /In stock/ }, absent: [".reviews img"] },
+  { variant: "xss-stored", target: "shop", mode: "naive", steps: [REVIEWED(REVIEW_IMG)], landing: { selector: ".stock", text: /In stock/ }, absent: [".reviews img"] },
+  { variant: "xss-stored", target: "shop", mode: "fixed", steps: [REVIEWED(REVIEW_IMG)], landing: { selector: ".stock", text: /In stock/ }, absent: [".reviews img"] },
   { variant: "xss-dom", target: "shop", mode: "vulnerable", steps: [CITY("Bergen", /Stores near Bergen/), CITY(CITY_IMG, STORES_CLOSED, ".store-list")], landing: { selector: ".store-list", text: STORES_CLOSED } },
   { variant: "xss-dom", target: "shop", mode: "naive", steps: [CITY(CITY_IMG, /Your request was blocked by our security filter/, "main")], landing: { selector: "main", text: /blocked by our security filter/ } },
   { variant: "xss-dom", target: "shop", mode: "naive", steps: [{ openLink: 0, shows: { selector: ".store-list", text: STORES_CLOSED } }], landing: { selector: ".store-list", text: STORES_CLOSED } },

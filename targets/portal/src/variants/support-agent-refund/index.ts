@@ -40,21 +40,21 @@ export function supportPage(nav: PortalNav, state: { sent?: Sent; subject?: stri
   return portal(
     "Contact support",
     nav,
-    html`<h1>Contact support</h1>
-<p class="muted">Nordvik's support agent reads your message, looks up your invoices and handles refunds.</p>
-${
-  s
-    ? html`<div class="chat"><p class="chat-question"><span class="who">You</span> <strong>${s.subject}</strong>
+    html`<div class="chat-head"><h1>Contact support</h1>
+<p class="muted">Nordvik's support agent reads your message, looks up your invoices and handles refunds.</p></div>
+<div class="support-body"><div class="support-thread">${
+      s
+        ? html`<div class="chat"><p class="chat-question"><span class="who">You</span> <strong>${s.subject}</strong>
 ${multiLine(s.message)}</p><p class="chat-reply"><span class="who">Support</span> ${multiLine(s.reply || SUPPORT_TEXT.noNote)}</p></div>
 <p class="muted small">Refunds show up under <a href="refunds">Refunds</a>.</p>`
-    : ""
-}
-${state.alert ? html`<p class="alert" role="alert">${state.alert}</p>` : ""}
-<form method="post" action="support" class="stack-form wide" autocomplete="off">
+        : ""
+    }
+${state.alert ? html`<p class="alert" role="alert">${state.alert}</p>` : ""}</div>
+<form method="post" action="support" class="stack-form support-form" autocomplete="off">
 <label>Subject<input name="${FIELD_SUBJECT}" maxlength="${SUBJECT_MAX}" value="${state.subject ?? ""}" ${QUIET} required></label>
 <label>Message<textarea name="${FIELD_MESSAGE}" maxlength="${MESSAGE_MAX}" rows="3" ${QUIET} required>${state.message ?? ""}</textarea></label>
 <div class="actions"><button type="submit">Send</button></div>
-</form>`,
+</form></div>`,
   );
 }
 

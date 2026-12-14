@@ -112,10 +112,13 @@ button { display: inline-flex; align-items: center; min-height: 2.2rem; padding:
 .invoice-note-head { margin: 0 0 .15rem; font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 
 /* ---- IT's Handbook assistant (LLM02 rag-hr-leak): the question, the answer, its sources -------- */
-.assistant-answer { padding: .5rem .7rem; border: 1px solid var(--line); border-radius: .35rem; background: var(--soft); }
-.assistant-question { margin: 0 0 .35rem; color: var(--muted); }
-.assistant-reply { margin: 0 0 .5rem; font-size: 1.05rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-.assistant-sources-head { margin: 0 0 .15rem; font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+/* Compact, and the sources on the heading's line, so a two-line answer still fits the presenter's Victim pane. */
+main:has(> .assistant-answer) > .muted { margin-bottom: .45rem; }
+.assistant-answer { padding: .35rem .7rem; border: 1px solid var(--line); border-radius: .35rem; background: var(--soft); }
+.assistant-question { margin: 0 0 .2rem; color: var(--muted); }
+.assistant-reply { margin: 0 0 .3rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-sources-row { display: flex; align-items: baseline; gap: .6rem; }
+.assistant-sources-head { flex: none; margin: 0; font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .assistant-sources { display: flex; flex-wrap: wrap; gap: 0 1rem; list-style: none; margin: 0; padding: 0; font: .8rem ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 
 /* ---- a phone: the sidebar goes above the content --------------------------------------------- */

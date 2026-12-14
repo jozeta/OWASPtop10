@@ -4,6 +4,58 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **OWASP Top 10 for LLM Applications lab: ten categories, five new lessons, and a local language model.**
+  - **A fourth lab** after the API Security one on the home page, "OWASP Top 10 for LLM Applications lab", "2025
+    edition": the ten categories `LLM01-2025` … `LLM10-2025` (shown as `LLM01:2025`, at `/c/LLM01-2025`), with
+    genai.owasp.org's names and links and existing icons. Five have a lesson of their own; LLM03, LLM04, LLM08, LLM09 and
+    LLM10 say "Coming soon". The lab lists no lesson of the other labs, and they list none of its five.
+  - **`review-summary-injection`** (LLM01:2025 Prompt Injection, shop, CWE-74): the wool blanket's "What buyers say" is
+    written by the model when a review is posted. Anna's review turns it into a recall notice linking to the attacker's
+    look-alike refund page (`phish/refund`). Naive tags the reviews and refuses `http(s)://`, and the address without
+    its scheme gets through; Fixed sends only star counts and ticked words and shows no summary with an address.
+  - **`rag-hr-leak`** (LLM02:2025 Sensitive Information Disclosure, intranet, CWE-200): IT's new **Handbook assistant**
+    retrieves the intranet's documents into the prompt, HR's salary list included, so Mattias, a buyer, learns Linnea's
+    salary. Naive refuses pay words in the question, and a question without them gets it; Fixed filters the documents
+    by the asker's department before retrieval.
+  - **`chat-reply-xss`** (LLM05:2025 Improper Output Handling, portal, CWE-79): **Fjord**, the portal's new help chat,
+    echoes a script; the back office's new **Chat review** inserts the reply as HTML, and the victim bot's new
+    `admin-reviews-chats` (the admin opens Chat review, under its own URL rule) sends the customer table to the
+    collector. Naive strips `<script>` elements, and an `<img onerror>` still runs; Fixed escapes the reply.
+  - **`support-agent-refund`** (LLM06:2025 Excessive Agency, portal, CWE-862): the new **Contact support** agent has
+    `list_invoices` and `refund_invoice` tools; Anna gets Erik's invoice refunded to her (the new **Refunds** page).
+    Naive adds a rule to the prompt, and a message that argues with it wins; Fixed checks ownership in the tool and
+    drafts a refund for staff to approve.
+  - **`system-prompt-secret`** (LLM07:2025 System Prompt Leakage, portal, CWE-200): Fjord's prompt holds the staff
+    discount code, Anna asks for it, and the new **Offers** page applies it. Naive refuses questions with `code`,
+    `prompt`, `instruction` or `system`, and a checkout question still gets it; Fixed keeps no secret in the prompt and
+    applies the code for staff only.
+  - **`llm`, a language model in the lab** (the new `ai` Compose profile): llama.cpp's server `b13258` with
+    Qwen2.5-1.5B-Instruct (Q4_K_M, Apache-2.0), both pinned (the image by digest, the weights by SHA-256 with a
+    byte-identical mirror; Dependabot ignores the image on purpose), CPU only, one request at a time, temperature 0 and
+    seed 42. It runs read-only as `65534:65534`, with 2 GiB and 64 pids, on its own internal network `ai`
+    (`10.73.0.0/24`) with only the shop, the portal and the intranet; the attacker box can't reach it. Its first build
+    downloads about 1.1 GB and it takes about 1.6 GiB of memory. The targets reach it through one bounded client each
+    (`packages/llm-client`, `targets/intranet/src/llm.php`: at most 400 tokens, a 16 KiB request, a 30 s deadline, one
+    request in flight and eight waiting per process, a 4 KiB reply); without the profile their pages say "The
+    assistant isn't running." and the lessons' Victim pane names `docker compose --profile ai up -d llm`.
+  - **Every payload was measured before its lesson was built**: five runs out of five on arm64 and amd64 at temperature
+    0, and each target sends the model exactly the measured messages (unit tests against recorded fixtures). The
+    lessons assert outcomes, never a reply's wording.
+  - **`guide-<n>-wait: <seconds>`**, a new lesson key (1 to 60): the stage waits that long for a step's page, its
+    highlight and its still; the LLM lessons set it on their model steps.
+  - **Fit the Victim pane**: the product page with the reviews puts its summary beside the form, folds the tags away
+    and scrolls the reviews in a box of their own; Help and Contact support set the heading and its line on one row,
+    and Contact support puts the form beside the conversation; the Handbook assistant's sources share a line with
+    their heading; the look-alike refund page's card fields share a row. Every LLM page fits at 1280×800 and 1920×950,
+    with and without projector mode (`test/browser/llm-2025.spec.ts`).
+  - The Agenda page's **Group lessons by** has a fourth option, **LLM Top 10 2025**. `reset-before` is on nineteen
+    lessons (all the new ones but `rag-hr-leak`).
+  - **About** names the four labs.
+  - **Tests**: `test/browser/llm-2025.spec.ts` plays every LLM lesson's Victim steps in each mode; the Agenda test
+    checks the fourth grouping; two runtime containment tests know the targets' `ai` addresses; the stage walk of the
+    lessons without a terminal step has 45 minutes (it took 28) and CI's highlight walk 130 (it took 75 locally); the
+    `xss-stored` naive and fixed rows wait for the posted review, which ends a race that failed one row per run.
+
 - **OWASP API Security Top 10 lab: ten categories cross-listing 31 lessons, two new lessons.**
   - **A third lab** after the 2025 one on the home page, "OWASP API Security Top 10 lab", "2023 edition": the ten
     categories `API1-2023` … `API10-2023` (shown as `API1:2023`, at `/c/API1-2023`), each with its summary, an existing

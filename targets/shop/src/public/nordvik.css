@@ -195,25 +195,36 @@ th { font-size: .7rem; font-weight: 600; letter-spacing: .05em; text-transform: 
 .card-img { flex: none; width: 64px; height: 48px; border-radius: .3rem; object-fit: cover; background: #f4f1ea; }
 
 /* ---- LLM01 review-summary-injection: What buyers say, the review form and the reviews ------------- */
+/* Where there is room, the product and its summary sit beside the form, and the reviews fill what is left of the
+   frame's height in a box of their own that scrolls, so the page never needs scrolling in the Victim pane. */
 .buyers-say { margin: 0 0 .6rem; padding: .45rem .8rem; border-radius: .5rem; background: var(--soft); }
 .buyers-say h2 { margin: 0 0 .15rem; font-size: .8rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .buyers-say .summary-text { margin: 0 0 .2rem; overflow-wrap: anywhere; }
 .buyers-say .muted { margin: 0; }
-.summary-form { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .35rem .8rem; align-items: start; margin: 0 0 .6rem; }
-.summary-form > label { display: grid; gap: .1rem; font-size: .8rem; color: var(--muted); }
-.summary-form select { min-height: 2.25rem; }
-.summary-tags { display: flex; flex-wrap: wrap; gap: .1rem .7rem; margin: 0; padding: .2rem .5rem; border: 1px solid var(--line); border-radius: .4rem; font-size: .8rem; }
-.summary-tags legend { padding: 0 .2rem; color: var(--muted); }
-.summary-tags label { display: inline-flex; align-items: center; gap: .25rem; min-height: 1.6rem; }
-.summary-form .summary-review { grid-column: 1 / -1; }
-.summary-form textarea { width: 100%; min-height: 4.5rem; font: inherit; font-size: .85rem; }
-.summary-form button { justify-self: start; }
+.summary-form { display: grid; gap: .3rem; margin: 0 0 .4rem; }
+.summary-form label { display: grid; gap: .1rem; font-size: .8rem; color: var(--muted); }
+.summary-form textarea { width: 100%; min-height: 3.6rem; padding: .25rem .5rem; border: 1px solid #c9cfcb; border-radius: .4rem; font: inherit; font-size: .85rem; resize: none; }
+.summary-tags { font-size: .8rem; }
+.summary-tags summary { min-height: 1.5rem; color: var(--muted); cursor: pointer; }
+.summary-tags fieldset { display: flex; flex-wrap: wrap; gap: 0 .7rem; margin: .1rem 0 0; padding: .1rem .5rem; border: 1px solid var(--line); border-radius: .4rem; }
+.summary-tags label { display: inline-flex; align-items: center; gap: .25rem; min-height: 1.5rem; font-weight: 400; color: var(--ink); }
+.summary-actions { display: flex; align-items: end; gap: .6rem; }
+.summary-actions label { grid-auto-flow: column; align-items: center; gap: .35rem; }
+.summary-actions select { min-height: 2.2rem; }
+.summary-actions button { min-height: 2.2rem; }
 .summary-reviews-title { margin: .2rem 0 .2rem; font-size: 1rem; }
 .summary-reviews { list-style: none; margin: 0; padding: 0; font-size: .85rem; }
-.summary-reviews li { padding: .25rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.summary-reviews li { padding: .2rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .summary-reviews p { margin: 0; }
 .summary-review-head .author { font-weight: 600; margin-right: .4rem; }
 .summary-review-head .stars { color: var(--accent); }
-@media (max-width: 520px) {
-  .summary-form { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 40rem) {
+  main:has(> .summary-page) { max-width: none; padding-bottom: 0; }
+  /* The frame's height less the bar (3rem and its line) and main's top padding. */
+  .summary-page { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1rem; height: calc(100vh - 3.7rem - 1px); }
+  .summary-side { display: flex; flex-direction: column; min-height: 0; }
+  .summary-side .review-form { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: .3rem .6rem; margin: 0 0 .4rem; }
+  .summary-side .review-form button { grid-column: 1 / -1; justify-self: start; }
+  .summary-reviews { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: .5rem; }
+}
 }

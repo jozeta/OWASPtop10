@@ -415,22 +415,24 @@ process.exit(0);`);
 
 // ---- the portal's second interface (Task 5): backend gives it the worker and Redis, and nothing else ----
 
-test("the portal is on nordvik and backend only, with no default route, and serves only on its nordvik address and loopback", async () => {
+test("the portal is on nordvik, backend and ai only, with no default route, and serves only on its nordvik address and loopback", async () => {
   const [id] = (await compose("ps", "-q", "portal")).stdout.trim().split("\n").filter(Boolean);
   assert.ok(id, "the portal container is running");
   const [c] = JSON.parse((await run("docker", ["inspect", id])).stdout) as Inspected[];
-  assert.deepEqual(Object.keys(c!.NetworkSettings.Networks).sort(), [`${project}_backend`, `${project}_nordvik`]);
+  assert.deepEqual(Object.keys(c!.NetworkSettings.Networks).sort(), [`${project}_ai`, `${project}_backend`, `${project}_nordvik`]);
   assert.equal(c!.NetworkSettings.Networks[NETS.backend]?.IPAddress, "10.69.0.12");
   assert.equal(c!.NetworkSettings.Networks[`${project}_nordvik`]?.IPAddress, "10.68.0.12");
+  // The LLM lab's ai network: the portal calls the model there and listens on nothing there (below).
+  assert.equal(c!.NetworkSettings.Networks[`${project}_ai`]?.IPAddress, "10.73.0.12");
   assert.equal(c!.HostConfig.ReadonlyRootfs, true);
   assert.deepEqual(c!.HostConfig.CapDrop, ["ALL"]);
   assert.ok(!Object.keys(c!.HostConfig.PortBindings ?? {}).length, "publishes nothing");
   assert.deepEqual(c!.Mounts, [], "no mounts");
-  // The kernel's view: no default route, only the portal's two /24s (little-endian hex: 10.68.0.0, 10.69.0.0).
+  // The kernel's view: no default route, only the portal's three /24s (little-endian hex: 10.68.0.0, 10.69.0.0, 10.73.0.0).
   const routes = await compose("exec", "-T", "portal", "cat", "/proc/net/route");
   const destinations = routes.stdout.trim().split("\n").slice(1).map((l) => l.trim().split(/\s+/)[1]);
   assert.ok(!destinations.includes("00000000"), `a default route: ${routes.stdout}`);
-  assert.deepEqual([...destinations].sort(), ["0000440A", "0000450A"], routes.stdout);
+  assert.deepEqual([...destinations].sort(), ["0000440A", "0000450A", "0000490A"], routes.stdout);
   const listeners = (await compose("exec", "-T", "portal", "node", "-e", LISTENERS)).stdout.trim().split("\n").filter((l) => l && !l.startsWith("127.0.0.11:"));
   // A02 adds portal.nordvik.example's :80 and :443, on the same nordvik address (nothing on 10.69.0.12). A06's lodash
   // lesson adds its three per-mode children (R9), on loopback only: the portal proxies to them, nothing else reaches them.

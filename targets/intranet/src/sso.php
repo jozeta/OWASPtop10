@@ -9,7 +9,7 @@ require_once __DIR__ . '/layout.php';
 require_once __DIR__ . '/quiet.php';
 
 /** The variants whose whole intranet is behind the sign-in (app.php sends their empty path to the mode). */
-const NORDVIK_SSO_VARIANTS = ['brute-force-hydra', 'password-spraying', 'session-fixation', 'log-injection', 'brute-force-no-alert'];
+const NORDVIK_SSO_VARIANTS = ['brute-force-hydra', 'password-spraying', 'session-fixation', 'log-injection', 'brute-force-no-alert', 'rag-hr-leak'];
 const NORDVIK_SSO_COOKIE = 'NORDVIK_SSO';
 /** The only form fields the sign-in reads. */
 const NORDVIK_SSO_FIELDS = ['staff', 'secret'];

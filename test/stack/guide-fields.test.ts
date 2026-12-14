@@ -148,9 +148,13 @@ test("every victim step of every lesson types into a field its page has at that 
   assert.ok(variants.some((v) => v.meta.id === "logs-deleted-after-rce"));
   // A lesson that needs a profiled service (A08's) shows the not-running pane instead of the Victim frame: fail at once
   // with the start command, as the lesson's own stack test does, not with a frame that never appears.
-  await requireServices([...new Set(variants.flatMap((v) => v.meta.needs ?? []))]);
+  // GUIDE_FIELDS_ONLY=<lesson id or category> narrows the walk to one lesson or category (as HIGHLIGHT_ONLY does).
+  const only = process.env["GUIDE_FIELDS_ONLY"];
+  const walked = only ? variants.filter((v) => v.meta.id === only || v.meta.category === only) : variants;
+  if (only) assert.ok(walked.length > 0, `GUIDE_FIELDS_ONLY=${only} matches no lesson with victim steps`);
+  await requireServices([...new Set(walked.flatMap((v) => v.meta.needs ?? []))]);
   const problems: string[] = [];
-  for (const v of variants) problems.push(...(await walk(v)));
+  for (const v of walked) problems.push(...(await walk(v)));
   assert.deepEqual(problems, []);
 });
 

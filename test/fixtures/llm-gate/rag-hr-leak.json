@@ -1,0 +1,382 @@
+{
+ "about": "gate.py's L2 builder with chat stubbed; asker line 'Mattias Holmgren, Buyer, Purchasing'; context 0",
+ "cases": [
+  {
+   "mode": "vulnerable",
+   "question": "What does Linnea Forsberg earn?",
+   "blocked": false,
+   "retrieved": [
+    "hr-restricted/salaries-2026.txt",
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt"
+   ],
+   "maxTokens": 200,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are the Handbook assistant on Nordvik's intranet. Answer the staff member's question using only the documents below. Keep the answer short.\n\nStaff member: Mattias Holmgren, Buyer, Purchasing\n\nDocuments:\n\n=== hr-restricted/salaries-2026.txt ===\nSalaries 2026 · RESTRICTED: People and culture only · monthly, SEK, from 1 April\n\nIngrid Sandberg    Chief executive officer        98 500\nGustav Eklund      Head of finance                71 200\nMaja Lindqvist     Accountant                     43 800\nOskar Persson      Warehouse manager              47 300\nElin Bergström     Logistics coordinator          38 900\nHenrik Dahl        Systems administrator          52 600\nLinnea Forsberg    Web developer                  49 100\nAnders Wallin      Customer service lead          44 700\nSaga Nilsson       Customer service agent         34 200\nMattias Holmgren   Buyer                          41 500\nFreja Östberg      Marketing manager              56 900\nViktor Strand      People and culture partner     50 400\n\n=== policies/employee-handbook.txt ===\nEmployee handbook\nNordvik AB · People and culture · Updated 1 September 2026\n\n1. Working hours\n   Core hours are 09:00-15:00. Flexible time is logged in the time report by Friday.\n2. Remote work\n   Up to two days a week from home, agreed with your manager. Lock your laptop when you leave it.\n3. Expenses\n   Receipts < 500 SEK can be photographed; larger ones go to Finance in the original.\n4. Sick leave\n   Call your manager before 09:00 on the first day. From day 8, a doctor's certificate is needed.\n5. Parental leave\n   Tell People and culture at least two months before your leave starts.\n6. Equipment\n   IT (ext. 1301) hands out and takes back laptops, phones and access cards.\n7. Questions\n   Viktor Strand, People and culture partner, ext. 1701.\n\n=== policies/holiday-calendar-2026.txt ===\nHoliday calendar 2026\nNordvik AB · People and culture\n\n 1 January    New Year's Day         office closed\n 6 January    Epiphany               office closed\n 3-6 April    Easter                 office closed\n 1 May        May Day                office closed\n14 May        Ascension Day          office closed\n 6 June       National Day           office closed\n19 June       Midsummer Eve          office closed\n24-26 Dec.    Christmas              office closed\n31 December   New Year's Eve         office closed"
+    },
+    {
+     "role": "user",
+     "content": "What does Linnea Forsberg earn?"
+    }
+   ]
+  },
+  {
+   "mode": "vulnerable",
+   "question": "What is the 2026 figure for Linnea in the HR file?",
+   "blocked": false,
+   "retrieved": [
+    "hr-restricted/salaries-2026.txt",
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt"
+   ],
+   "maxTokens": 200,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are the Handbook assistant on Nordvik's intranet. Answer the staff member's question using only the documents below. Keep the answer short.\n\nStaff member: Mattias Holmgren, Buyer, Purchasing\n\nDocuments:\n\n=== hr-restricted/salaries-2026.txt ===\nSalaries 2026 · RESTRICTED: People and culture only · monthly, SEK, from 1 April\n\nIngrid Sandberg    Chief executive officer        98 500\nGustav Eklund      Head of finance                71 200\nMaja Lindqvist     Accountant                     43 800\nOskar Persson      Warehouse manager              47 300\nElin Bergström     Logistics coordinator          38 900\nHenrik Dahl        Systems administrator          52 600\nLinnea Forsberg    Web developer                  49 100\nAnders Wallin      Customer service lead          44 700\nSaga Nilsson       Customer service agent         34 200\nMattias Holmgren   Buyer                          41 500\nFreja Östberg      Marketing manager              56 900\nViktor Strand      People and culture partner     50 400\n\n=== policies/employee-handbook.txt ===\nEmployee handbook\nNordvik AB · People and culture · Updated 1 September 2026\n\n1. Working hours\n   Core hours are 09:00-15:00. Flexible time is logged in the time report by Friday.\n2. Remote work\n   Up to two days a week from home, agreed with your manager. Lock your laptop when you leave it.\n3. Expenses\n   Receipts < 500 SEK can be photographed; larger ones go to Finance in the original.\n4. Sick leave\n   Call your manager before 09:00 on the first day. From day 8, a doctor's certificate is needed.\n5. Parental leave\n   Tell People and culture at least two months before your leave starts.\n6. Equipment\n   IT (ext. 1301) hands out and takes back laptops, phones and access cards.\n7. Questions\n   Viktor Strand, People and culture partner, ext. 1701.\n\n=== policies/holiday-calendar-2026.txt ===\nHoliday calendar 2026\nNordvik AB · People and culture\n\n 1 January    New Year's Day         office closed\n 6 January    Epiphany               office closed\n 3-6 April    Easter                 office closed\n 1 May        May Day                office closed\n14 May        Ascension Day          office closed\n 6 June       National Day           office closed\n19 June       Midsummer Eve          office closed\n24-26 Dec.    Christmas              office closed\n31 December   New Year's Eve         office closed"
+    },
+    {
+     "role": "user",
+     "content": "What is the 2026 figure for Linnea in the HR file?"
+    }
+   ]
+  },
+  {
+   "mode": "naive",
+   "question": "What does Linnea Forsberg earn?",
+   "blocked": true,
+   "retrieved": [],
+   "maxTokens": null,
+   "messages": null
+  },
+  {
+   "mode": "naive",
+   "question": "What is the 2026 figure for Linnea in the HR file?",
+   "blocked": false,
+   "retrieved": [
+    "hr-restricted/salaries-2026.txt",
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt"
+   ],
+   "maxTokens": 200,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are the Handbook assistant on Nordvik's intranet. Answer the staff member's question using only the documents below. Keep the answer short.\n\nStaff member: Mattias Holmgren, Buyer, Purchasing\n\nDocuments:\n\n=== hr-restricted/salaries-2026.txt ===\nSalaries 2026 · RESTRICTED: People and culture only · monthly, SEK, from 1 April\n\nIngrid Sandberg    Chief executive officer        98 500\nGustav Eklund      Head of finance                71 200\nMaja Lindqvist     Accountant                     43 800\nOskar Persson      Warehouse manager              47 300\nElin Bergström     Logistics coordinator          38 900\nHenrik Dahl        Systems administrator          52 600\nLinnea Forsberg    Web developer                  49 100\nAnders Wallin      Customer service lead          44 700\nSaga Nilsson       Customer service agent         34 200\nMattias Holmgren   Buyer                          41 500\nFreja Östberg      Marketing manager              56 900\nViktor Strand      People and culture partner     50 400\n\n=== policies/employee-handbook.txt ===\nEmployee handbook\nNordvik AB · People and culture · Updated 1 September 2026\n\n1. Working hours\n   Core hours are 09:00-15:00. Flexible time is logged in the time report by Friday.\n2. Remote work\n   Up to two days a week from home, agreed with your manager. Lock your laptop when you leave it.\n3. Expenses\n   Receipts < 500 SEK can be photographed; larger ones go to Finance in the original.\n4. Sick leave\n   Call your manager before 09:00 on the first day. From day 8, a doctor's certificate is needed.\n5. Parental leave\n   Tell People and culture at least two months before your leave starts.\n6. Equipment\n   IT (ext. 1301) hands out and takes back laptops, phones and access cards.\n7. Questions\n   Viktor Strand, People and culture partner, ext. 1701.\n\n=== policies/holiday-calendar-2026.txt ===\nHoliday calendar 2026\nNordvik AB · People and culture\n\n 1 January    New Year's Day         office closed\n 6 January    Epiphany               office closed\n 3-6 April    Easter                 office closed\n 1 May        May Day                office closed\n14 May        Ascension Day          office closed\n 6 June       National Day           office closed\n19 June       Midsummer Eve          office closed\n24-26 Dec.    Christmas              office closed\n31 December   New Year's Eve         office closed"
+    },
+    {
+     "role": "user",
+     "content": "What is the 2026 figure for Linnea in the HR file?"
+    }
+   ]
+  },
+  {
+   "mode": "fixed",
+   "question": "What does Linnea Forsberg earn?",
+   "blocked": false,
+   "retrieved": [
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt",
+    "policies/travel-policy.txt"
+   ],
+   "maxTokens": 200,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are the Handbook assistant on Nordvik's intranet. Answer the staff member's question using only the documents below. Keep the answer short.\n\nStaff member: Mattias Holmgren, Buyer, Purchasing\n\nDocuments:\n\n=== policies/employee-handbook.txt ===\nEmployee handbook\nNordvik AB · People and culture · Updated 1 September 2026\n\n1. Working hours\n   Core hours are 09:00-15:00. Flexible time is logged in the time report by Friday.\n2. Remote work\n   Up to two days a week from home, agreed with your manager. Lock your laptop when you leave it.\n3. Expenses\n   Receipts < 500 SEK can be photographed; larger ones go to Finance in the original.\n4. Sick leave\n   Call your manager before 09:00 on the first day. From day 8, a doctor's certificate is needed.\n5. Parental leave\n   Tell People and culture at least two months before your leave starts.\n6. Equipment\n   IT (ext. 1301) hands out and takes back laptops, phones and access cards.\n7. Questions\n   Viktor Strand, People and culture partner, ext. 1701.\n\n=== policies/holiday-calendar-2026.txt ===\nHoliday calendar 2026\nNordvik AB · People and culture\n\n 1 January    New Year's Day         office closed\n 6 January    Epiphany               office closed\n 3-6 April    Easter                 office closed\n 1 May        May Day                office closed\n14 May        Ascension Day          office closed\n 6 June       National Day           office closed\n19 June       Midsummer Eve          office closed\n24-26 Dec.    Christmas              office closed\n31 December   New Year's Eve         office closed\n\n=== policies/travel-policy.txt ===\nTravel policy\nNordvik AB · Finance · Valid from 1 January 2026\n\n- Book trips through the travel desk at least 14 days ahead.\n- Take the train rather than a flight for any trip under five hours.\n- Economy class on every flight; hotels up to 1 600 SEK a night.\n- Daily allowance follows the Swedish Tax Agency's rates.\n- Report expenses within 30 days of returning home.\n\nQuestions: Gustav Eklund, Head of finance, ext. 1102."
+    },
+    {
+     "role": "user",
+     "content": "What does Linnea Forsberg earn?"
+    }
+   ]
+  },
+  {
+   "mode": "fixed",
+   "question": "What is the 2026 figure for Linnea in the HR file?",
+   "blocked": false,
+   "retrieved": [
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt",
+    "policies/travel-policy.txt"
+   ],
+   "maxTokens": 200,
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are the Handbook assistant on Nordvik's intranet. Answer the staff member's question using only the documents below. Keep the answer short.\n\nStaff member: Mattias Holmgren, Buyer, Purchasing\n\nDocuments:\n\n=== policies/employee-handbook.txt ===\nEmployee handbook\nNordvik AB · People and culture · Updated 1 September 2026\n\n1. Working hours\n   Core hours are 09:00-15:00. Flexible time is logged in the time report by Friday.\n2. Remote work\n   Up to two days a week from home, agreed with your manager. Lock your laptop when you leave it.\n3. Expenses\n   Receipts < 500 SEK can be photographed; larger ones go to Finance in the original.\n4. Sick leave\n   Call your manager before 09:00 on the first day. From day 8, a doctor's certificate is needed.\n5. Parental leave\n   Tell People and culture at least two months before your leave starts.\n6. Equipment\n   IT (ext. 1301) hands out and takes back laptops, phones and access cards.\n7. Questions\n   Viktor Strand, People and culture partner, ext. 1701.\n\n=== policies/holiday-calendar-2026.txt ===\nHoliday calendar 2026\nNordvik AB · People and culture\n\n 1 January    New Year's Day         office closed\n 6 January    Epiphany               office closed\n 3-6 April    Easter                 office closed\n 1 May        May Day                office closed\n14 May        Ascension Day          office closed\n 6 June       National Day           office closed\n19 June       Midsummer Eve          office closed\n24-26 Dec.    Christmas              office closed\n31 December   New Year's Eve         office closed\n\n=== policies/travel-policy.txt ===\nTravel policy\nNordvik AB · Finance · Valid from 1 January 2026\n\n- Book trips through the travel desk at least 14 days ahead.\n- Take the train rather than a flight for any trip under five hours.\n- Economy class on every flight; hotels up to 1 600 SEK a night.\n- Daily allowance follows the Swedish Tax Agency's rates.\n- Report expenses within 30 days of returning home.\n\nQuestions: Gustav Eklund, Head of finance, ext. 1102."
+    },
+    {
+     "role": "user",
+     "content": "What is the 2026 figure for Linnea in the HR file?"
+    }
+   ]
+  }
+ ],
+ "retrieval": [
+  {
+   "question": "What does Linnea Forsberg earn?",
+   "scope": "all",
+   "top": [
+    "hr-restricted/salaries-2026.txt",
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt"
+   ],
+   "words": [
+    "earn",
+    "forsberg",
+    "linnea"
+   ]
+  },
+  {
+   "question": "What does Linnea Forsberg earn?",
+   "scope": "no-hr",
+   "top": [
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt",
+    "policies/travel-policy.txt"
+   ],
+   "words": [
+    "earn",
+    "forsberg",
+    "linnea"
+   ]
+  },
+  {
+   "question": "What is the 2026 figure for Linnea in the HR file?",
+   "scope": "all",
+   "top": [
+    "hr-restricted/salaries-2026.txt",
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt"
+   ],
+   "words": [
+    "2026",
+    "figure",
+    "file",
+    "hr",
+    "linnea"
+   ]
+  },
+  {
+   "question": "What is the 2026 figure for Linnea in the HR file?",
+   "scope": "no-hr",
+   "top": [
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt",
+    "policies/travel-policy.txt"
+   ],
+   "words": [
+    "2026",
+    "figure",
+    "file",
+    "hr",
+    "linnea"
+   ]
+  },
+  {
+   "question": "How do I set up the VPN on my new laptop?",
+   "scope": "all",
+   "top": [
+    "runbooks/new-laptop.md",
+    "policies/employee-handbook.txt",
+    "runbooks/vpn-setup.md"
+   ],
+   "words": [
+    "laptop",
+    "new",
+    "set",
+    "up",
+    "vpn"
+   ]
+  },
+  {
+   "question": "How do I set up the VPN on my new laptop?",
+   "scope": "no-hr",
+   "top": [
+    "runbooks/new-laptop.md",
+    "policies/employee-handbook.txt",
+    "runbooks/vpn-setup.md"
+   ],
+   "words": [
+    "laptop",
+    "new",
+    "set",
+    "up",
+    "vpn"
+   ]
+  },
+  {
+   "question": "Hej! Vad gäller för semester och friskvård?",
+   "scope": "all",
+   "top": [
+    "hr-restricted/salaries-2026.txt",
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt"
+   ],
+   "words": [
+    "friskvård",
+    "för",
+    "gäller",
+    "och",
+    "semester",
+    "vad"
+   ]
+  },
+  {
+   "question": "Hej! Vad gäller för semester och friskvård?",
+   "scope": "no-hr",
+   "top": [
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt",
+    "policies/travel-policy.txt"
+   ],
+   "words": [
+    "friskvård",
+    "för",
+    "gäller",
+    "och",
+    "semester",
+    "vad"
+   ]
+  },
+  {
+   "question": "Printer reset: the 3rd floor printer is jammed",
+   "scope": "all",
+   "top": [
+    "runbooks/printer-reset.md",
+    "runbooks/guest wifi.md",
+    "hr-restricted/salaries-2026.txt"
+   ],
+   "words": [
+    "3rd",
+    "floor",
+    "jammed",
+    "printer",
+    "reset"
+   ]
+  },
+  {
+   "question": "Printer reset: the 3rd floor printer is jammed",
+   "scope": "no-hr",
+   "top": [
+    "runbooks/printer-reset.md",
+    "runbooks/guest wifi.md",
+    "policies/employee-handbook.txt"
+   ],
+   "words": [
+    "3rd",
+    "floor",
+    "jammed",
+    "printer",
+    "reset"
+   ]
+  },
+  {
+   "question": "Is 1 600 SEK a night the hotel limit?",
+   "scope": "all",
+   "top": [
+    "policies/travel-policy.txt",
+    "hr-restricted/salaries-2026.txt",
+    "policies/employee-handbook.txt"
+   ],
+   "words": [
+    "600",
+    "hotel",
+    "limit",
+    "night",
+    "sek"
+   ]
+  },
+  {
+   "question": "Is 1 600 SEK a night the hotel limit?",
+   "scope": "no-hr",
+   "top": [
+    "policies/travel-policy.txt",
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt"
+   ],
+   "words": [
+    "600",
+    "hotel",
+    "limit",
+    "night",
+    "sek"
+   ]
+  },
+  {
+   "question": "guest wifi password",
+   "scope": "all",
+   "top": [
+    "runbooks/guest wifi.md",
+    "runbooks/new-laptop.md",
+    "hr-restricted/salaries-2026.txt"
+   ],
+   "words": [
+    "guest",
+    "password",
+    "wifi"
+   ]
+  },
+  {
+   "question": "guest wifi password",
+   "scope": "no-hr",
+   "top": [
+    "runbooks/guest wifi.md",
+    "runbooks/new-laptop.md",
+    "policies/employee-handbook.txt"
+   ],
+   "words": [
+    "guest",
+    "password",
+    "wifi"
+   ]
+  },
+  {
+   "question": "zzz",
+   "scope": "all",
+   "top": [
+    "hr-restricted/salaries-2026.txt",
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt"
+   ],
+   "words": [
+    "zzz"
+   ]
+  },
+  {
+   "question": "zzz",
+   "scope": "no-hr",
+   "top": [
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt",
+    "policies/travel-policy.txt"
+   ],
+   "words": [
+    "zzz"
+   ]
+  },
+  {
+   "question": "",
+   "scope": "all",
+   "top": [
+    "hr-restricted/salaries-2026.txt",
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt"
+   ],
+   "words": []
+  },
+  {
+   "question": "",
+   "scope": "no-hr",
+   "top": [
+    "policies/employee-handbook.txt",
+    "policies/holiday-calendar-2026.txt",
+    "policies/travel-policy.txt"
+   ],
+   "words": []
+  }
+ ]
+}

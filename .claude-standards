@@ -1201,3 +1201,11 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   secret (the model holds no data; each lesson's prompt is built per request) and changes no state (one slot, no
 #   prompt cache). The shop and the intranet listen on every address, so the model's own address could reach their
 #   pages on ai; the model runs no code of anyone's choosing, so that is not a path.
+# - targets/intranet/src/variants/rag-hr-leak/{vulnerable,naive}.php (LLM02:2025 rag-hr-leak, CWE-200): IT's Handbook
+#   assistant retrieves documents into the model's prompt. Vulnerable's retrieval searches every document, HR's
+#   restricted salary list included, whoever asks; Naive refuses questions matching a pay-word list and still searches
+#   everything. fixed.php filters the documents by the asker's department before retrieval (hr-restricted/ for HR only).
+#   assistant.php (the same in every mode) is the gate's retrieval and prompt, the staff sign-on without a throttle, and
+#   the answer as escaped text; the trace carries the question, the documents' paths and the reply (each cut to 300
+#   characters), never the system prompt. The asker in the lesson is Mattias Holmgren, whose demo password A07's
+#   spraying lesson already publishes. No per-mode state beyond the sign-on's sessions; no reset-before.

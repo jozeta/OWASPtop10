@@ -234,16 +234,17 @@ test("over the real content: the lesson index's 2025 place, the Agenda page's tw
 
     // One grouping per lab that lists lessons, each with one slot per lesson; one checkbox per lesson, in the first.
     const labIds = [...new Set(real.filter((c) => c.shown.length > 0).map((c) => c.labId))];
-    assert.deepEqual(labIds, ["owasp-top10-2021", LAB_2025, LAB_API_2023]);
+    assert.deepEqual(labIds, ["owasp-top10-2021", LAB_2025, LAB_API_2023, LAB_LLM_2025]);
     const lists = [...body.matchAll(/<div class="agenda-grouping-list" data-agenda-grouping="([^"]+)"( hidden)?>([\s\S]*?)<\/div>(?=\s*(?:<div class="agenda-grouping-list"|<\/section>))/g)];
     assert.deepEqual(lists.map((m) => m[1]), labIds);
     assert.deepEqual(lists.map((m) => Boolean(m[2])), labIds.map((_, i) => i > 0), "all but the first hidden");
-    const [g2021, g2025, gApi] = lists.map((m) => m[3]!);
+    const [g2021, g2025, gApi, gLlm] = lists.map((m) => m[3]!);
     assert.equal(body.match(/id="pick-ssrf-link-preview"/g)?.length, 1);
     assert.equal(g2021!.match(/data-agenda-pick /g)?.length, homes.length);
     assert.doesNotMatch(g2025!, /data-agenda-pick/);
     assert.doesNotMatch(gApi!, /data-agenda-pick/);
-    for (const g of [g2021!, g2025!, gApi!]) {
+    assert.doesNotMatch(gLlm!, /data-agenda-pick/);
+    for (const g of [g2021!, g2025!, gApi!, gLlm!]) {
       const slotIds = [...g.matchAll(/data-pick-slot="([^"]+)"/g)].map((m) => m[1]);
       assert.equal(slotIds.length, homes.length, "one slot per lesson");
       assert.equal(new Set(slotIds).size, homes.length);
@@ -288,10 +289,16 @@ test("over the real content: the lesson index's 2025 place, the Agenda page's tw
       ["owasp-top10-2021", "owasp-top10-2021", true, "2021 edition"],
       ["owasp-top10-2025", "owasp-top10-2025", false, "2025 edition"],
       ["owasp-api-top10-2023", "owasp-api-top10-2023", false, "API Security 2023"],
+      ["owasp-llm-top10-2025", "owasp-llm-top10-2025", false, "LLM Top 10 2025"],
     ]);
-    // A lab whose categories show no lesson yet (the LLM lab before its first lesson) gets no grouping: it would
-    // only say "Not in this lab" for every lesson. Its first lesson adds "LLM Top 10 2025" as the fourth option.
-    assert.doesNotMatch(body, /data-agenda-grouping="owasp-llm-top10-2025"|agenda-grouping-owasp-llm-top10-2025/);
+    // The LLM lab's grouping (its first lesson, rag-hr-leak, made it one): LLM02 lists its own lesson, and every
+    // other lesson is under Not in this lab.
+    const llm02 = /<fieldset class="agenda-category" data-agenda-category="LLM02-2025">([\s\S]*?)<\/fieldset>/.exec(gLlm!)![1]!;
+    assert.match(llm02, /<span class="agenda-cat-id">LLM02:2025<\/span> <span class="agenda-cat-name">Sensitive Information Disclosure<\/span> <span class="agenda-cat-count">1 lesson<\/span>/);
+    assert.deepEqual([...llm02.matchAll(/data-pick-slot="([^"]+)"/g)].map((m) => m[1]), ["rag-hr-leak"]);
+    const noneLlm = /<fieldset class="agenda-category" data-agenda-category="none">([\s\S]*?)<\/fieldset>\s*$/.exec(gLlm!);
+    assert.ok(noneLlm, "the LLM grouping ends in Not in this lab");
+    assert.equal([...noneLlm[1]!.matchAll(/data-pick-slot="([^"]+)"/g)].length, homes.length - 1);
 
     const pw = await get(app.base, "/presenter-window?lesson=ssrf-link-preview");
     assert.match(pw.body, /<header class="pw-head">[\s\S]*?<p class="pw-place">A10 Server-Side Request Forgery · A01:2025 · API7:2023<\/p>[\s\S]*?<\/header>/);

@@ -1,12 +1,13 @@
 // The OWASP Top 10 for LLM Applications (2025) lab: ten categories of its own, after the API Security lab. No
-// lesson is cross-listed into it; until its lessons arrive every category is "Coming soon".
+// lesson is cross-listed into it: each lists only the lessons whose home it is (LESSONS), and a category with none is
+// "Coming soon".
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { ALL_CATEGORIES, LABS, LAB_2025, LAB_API_2023, LAB_LLM_2025 } from "../../presenter/src/catalog/labs.ts";
 import { OWASP_LLM_2025_CATEGORIES } from "../../presenter/src/catalog/owasp-llm-2025.ts";
 import { CATEGORY_ID, categoryCode, categoryLabel } from "../../presenter/shared/category-label.ts";
-import { loadCatalog } from "../../presenter/src/content/load.ts";
+import { listingsOf, loadCatalog } from "../../presenter/src/content/load.ts";
 import { createPublicApp } from "../../presenter/src/app.ts";
 import { listen, makeDeps, VARS } from "../helpers/presenter.ts";
 
@@ -14,6 +15,11 @@ const CONTENT = new URL("../../content", import.meta.url).pathname;
 const ICONS = new URL("../../presenter/public/icons/", import.meta.url).pathname;
 
 // Names and slugs as genai.owasp.org's 2025 list writes them (each URL fetched and checked, ruling P-F26).
+/** Each category's own lessons, in teaching order, as the plan's lesson table adds them. */
+const LESSONS: Readonly<Record<string, readonly string[]>> = {
+  "LLM02-2025": ["rag-hr-leak"],
+};
+
 const EXPECTED = [
   ["LLM01-2025", "Prompt Injection", "llm01-prompt-injection"],
   ["LLM02-2025", "Sensitive Information Disclosure", "llm022025-sensitive-information-disclosure"],
@@ -41,7 +47,7 @@ test("the LLM lab: its id, title, edition, year, labels and place after the API 
   assert.equal(lab.categories, OWASP_LLM_2025_CATEGORIES);
 });
 
-test("its ten categories in order: ids, names, genai.owasp.org infoUrls, an existing icon, a summary and an empty lessons list", () => {
+test("its ten categories in order: ids, names, genai.owasp.org infoUrls, an existing icon, a summary and its own lessons", () => {
   assert.deepEqual(
     OWASP_LLM_2025_CATEGORIES.map((c) => [c.id, c.name, c.infoUrl]),
     EXPECTED.map(([id, name, slug]) => [id, name, `https://genai.owasp.org/llmrisk/${slug}/`]),
@@ -51,7 +57,7 @@ test("its ten categories in order: ids, names, genai.owasp.org infoUrls, an exis
     assert.ok(c.infoUrl.startsWith("https://genai.owasp.org/llmrisk/"), c.id);
     assert.ok(icons.has(c.icon), `${c.id}: icon ${c.icon} is one of the existing icons`);
     assert.ok(c.summary.length > 20 && c.summary.endsWith("."), `${c.id}: a summary sentence`);
-    assert.deepEqual(c.lessons, [], `${c.id}: no lessons yet`);
+    assert.deepEqual(c.lessons, LESSONS[c.id] ?? [], `${c.id}: its own lessons`);
     assert.ok(CATEGORY_ID.test(c.id), c.id);
   }
   assert.equal(categoryLabel("LLM01-2025"), "LLM01:2025");
@@ -61,15 +67,20 @@ test("its ten categories in order: ids, names, genai.owasp.org infoUrls, an exis
   assert.deepEqual(ids.slice(30), EXPECTED.map(([id]) => id));
 });
 
-test("over the real content, every LLM category is an entry with nothing to show, and its page says Coming soon", async () => {
+test("over the real content, an LLM category with a lesson is live and shows only its own lessons; the rest say Coming soon", async () => {
   const catalog = await loadCatalog(CONTENT, VARS);
   const ofLlm = catalog.filter((c) => c.labId === LAB_LLM_2025);
   assert.deepEqual(ofLlm.map((c) => c.id), EXPECTED.map(([id]) => id));
   for (const e of ofLlm) {
-    assert.equal(e.live, false, e.id);
-    assert.deepEqual(e.shown, [], e.id);
+    const own = LESSONS[e.id] ?? [];
+    assert.equal(e.live, own.length > 0, e.id);
+    assert.deepEqual(e.shown.map((v) => v.meta.id), own, e.id);
+    // Its own lessons are its home's: shown is variants, and no other lab lists them.
+    assert.deepEqual(e.variants.map((v) => v.meta.id), own, e.id);
+    for (const id of own) assert.deepEqual(listingsOf(catalog, id), [], id);
     assert.equal(e.label, categoryLabel(e.id));
   }
+  const soon = ofLlm.filter((e) => !e.live).length;
   const app = await listen(createPublicApp({ ...(await makeDeps()), catalog }));
   try {
     const r = await fetch(`${app.base}/c/LLM03-2025`);
@@ -79,11 +90,15 @@ test("over the real content, every LLM category is an entry with nothing to show
     assert.match(body, /<p class="category-id">LLM03:2025<\/p>/);
     assert.match(body, /<title>LLM03:2025 Supply Chain · The Broken Lab<\/title>/);
     assert.match(body, /<a href="\/#lab-owasp-llm-top10-2025">OWASP Top 10 for LLM Applications lab<\/a>/);
+    const llm02 = await (await fetch(`${app.base}/c/LLM02-2025`)).text();
+    assert.doesNotMatch(llm02, /Coming soon/);
+    assert.match(llm02, /href="\/v\/rag-hr-leak"/);
     const home = await (await fetch(`${app.base}/`)).text();
     const section = /<section class="lab" id="lab-owasp-llm-top10-2025"[\s\S]*?<\/section>/.exec(home)?.[0] ?? "";
     assert.match(section, /<h2 class="lab-title" id="lab-owasp-llm-top10-2025-title">OWASP Top 10 for LLM Applications lab<\/h2>/);
     assert.equal(section.match(/<li class="cat /g)?.length, 10);
-    assert.equal(section.match(/Coming soon/g)?.length, 10);
+    assert.equal(section.match(/Coming soon/g)?.length, soon);
+    assert.equal(soon, 9);
   } finally {
     await app.close();
   }

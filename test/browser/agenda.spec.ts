@@ -729,12 +729,13 @@ test("the Resets first badge's text meets 4.5:1 on its tint, light and dark", as
 const LAB_2021 = "owasp-top10-2021";
 const LAB_2025 = "owasp-top10-2025";
 const LAB_API = "owasp-api-top10-2023";
-const LAB_IDS = [LAB_2021, LAB_2025, LAB_API];
+const LAB_LLM = "owasp-llm-top10-2025";
+const LAB_IDS = [LAB_2021, LAB_2025, LAB_API, LAB_LLM];
 const grouping = (page: Page, labId: string) => page.locator(`[data-agenda-grouping="${labId}"]`);
-const GROUPING_LABEL: Record<string, string> = { "2021": "2021 edition", "2025": "2025 edition", api: "API Security 2023" };
-const editionRadio = (page: Page, edition: "2021" | "2025" | "api") =>
+const GROUPING_LABEL: Record<string, string> = { "2021": "2021 edition", "2025": "2025 edition", api: "API Security 2023", llm: "LLM Top 10 2025" };
+const editionRadio = (page: Page, edition: "2021" | "2025" | "api" | "llm") =>
   page.getByRole("group", { name: "Group lessons by" }).getByRole("radio", { name: GROUPING_LABEL[edition], exact: true });
-const radioOf = (labId: string) => (labId === LAB_2025 ? "2025" : labId === LAB_API ? "api" : "2021");
+const radioOf = (labId: string) => (labId === LAB_2025 ? "2025" : labId === LAB_API ? "api" : labId === LAB_LLM ? "llm" : "2021");
 /** The real catalog, so the API grouping's counts follow its lists as lessons arrive. */
 const CATALOG = await loadCatalog(new URL("../../content", import.meta.url).pathname, { collector: "127.0.0.1:8091" });
 const API_LISTED = new Set(CATALOG.filter((c) => c.labId === LAB_API).flatMap((c) => c.shown.map((v) => v.meta.id)));
@@ -790,7 +791,7 @@ test("Group lessons by 2025 edition moves each lesson's one checkbox, keeps the 
 
 // A value stored before the toggle held lab ids ("2025") and today's lab id both open the 2025 grouping; anything
 // else opens the 2021 one.
-for (const [stored, labId] of [["2025", LAB_2025], [LAB_2025, LAB_2025], [LAB_API, LAB_API], ["2021", LAB_2021], ["garbage", LAB_2021], ["__proto__", LAB_2021]] as const) {
+for (const [stored, labId] of [["2025", LAB_2025], [LAB_2025, LAB_2025], [LAB_API, LAB_API], [LAB_LLM, LAB_LLM], ["2021", LAB_2021], ["garbage", LAB_2021], ["__proto__", LAB_2021]] as const) {
   test(`a stored grouping of "${stored}" opens the ${labId} grouping`, async ({ page }) => {
     await fresh(page);
     await page.evaluate((v) => localStorage.setItem("owasptop10.agenda-grouping", v), stored);
@@ -810,7 +811,7 @@ test("Group lessons by API Security 2023 puts each lesson under its API category
   await editionRadio(page, "api").check();
   const api = grouping(page, LAB_API);
   await expect(api).toBeVisible();
-  for (const other of [LAB_2021, LAB_2025]) await expect(grouping(page, other)).toBeHidden();
+  for (const other of [LAB_2021, LAB_2025, LAB_LLM]) await expect(grouping(page, other)).toBeHidden();
   expect(API_LISTED.size).toBeGreaterThanOrEqual(29);
   await expect(api.locator('fieldset[data-agenda-category^="API"] input[data-agenda-pick]')).toHaveCount(API_LISTED.size);
   const none = api.locator('fieldset[data-agenda-category="none"]');

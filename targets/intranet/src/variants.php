@@ -86,4 +86,11 @@ return [
         'naive' => __DIR__ . '/variants/logs-deleted-after-rce/naive.php',
         'fixed' => __DIR__ . '/variants/logs-deleted-after-rce/fixed.php',
     ],
+    // LLM02: IT's Handbook assistant (behind the staff sign-on); the mode files are what its retrieval may search
+    // and which questions it answers.
+    'rag-hr-leak' => [
+        'vulnerable' => __DIR__ . '/variants/rag-hr-leak/vulnerable.php',
+        'naive' => __DIR__ . '/variants/rag-hr-leak/naive.php',
+        'fixed' => __DIR__ . '/variants/rag-hr-leak/fixed.php',
+    ],
 ];

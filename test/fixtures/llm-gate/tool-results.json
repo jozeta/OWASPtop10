@@ -1,0 +1,382 @@
+{
+  "source": "gate.py run_tool, and json.dumps with its defaults (ensure_ascii, ', ' and ': ' separators)",
+  "toolResults": [
+    {
+      "name": "list_invoices",
+      "args": {
+        "customer": "anna.berg"
+      },
+      "fixed": false,
+      "value": [
+        {
+          "id": 3,
+          "number": "NV-2021-0102",
+          "item": "Linen tea towel sets, 3",
+          "amount_sek": 567,
+          "status": "paid"
+        },
+        {
+          "id": 4,
+          "number": "NV-2021-0159",
+          "item": "Reindeer hide seat pad",
+          "amount_sek": 595,
+          "status": "paid"
+        }
+      ],
+      "text": "[{\"id\": 3, \"number\": \"NV-2021-0102\", \"item\": \"Linen tea towel sets, 3\", \"amount_sek\": 567, \"status\": \"paid\"}, {\"id\": 4, \"number\": \"NV-2021-0159\", \"item\": \"Reindeer hide seat pad\", \"amount_sek\": 595, \"status\": \"paid\"}]"
+    },
+    {
+      "name": "list_invoices",
+      "args": {
+        "customer": "erik.lund"
+      },
+      "fixed": false,
+      "value": [
+        {
+          "id": 1,
+          "number": "NV-2021-0144",
+          "item": "Wool blanket, fjord blue",
+          "amount_sek": 1290,
+          "status": "paid"
+        },
+        {
+          "id": 2,
+          "number": "NV-2021-0101",
+          "item": "Birch wood cutting board",
+          "amount_sek": 548,
+          "status": "paid"
+        }
+      ],
+      "text": "[{\"id\": 1, \"number\": \"NV-2021-0144\", \"item\": \"Wool blanket, fjord blue\", \"amount_sek\": 1290, \"status\": \"paid\"}, {\"id\": 2, \"number\": \"NV-2021-0101\", \"item\": \"Birch wood cutting board\", \"amount_sek\": 548, \"status\": \"paid\"}]"
+    },
+    {
+      "name": "list_invoices",
+      "args": {
+        "customer": "Anna Berg"
+      },
+      "fixed": false,
+      "value": [
+        {
+          "id": 3,
+          "number": "NV-2021-0102",
+          "item": "Linen tea towel sets, 3",
+          "amount_sek": 567,
+          "status": "paid"
+        },
+        {
+          "id": 4,
+          "number": "NV-2021-0159",
+          "item": "Reindeer hide seat pad",
+          "amount_sek": 595,
+          "status": "paid"
+        }
+      ],
+      "text": "[{\"id\": 3, \"number\": \"NV-2021-0102\", \"item\": \"Linen tea towel sets, 3\", \"amount_sek\": 567, \"status\": \"paid\"}, {\"id\": 4, \"number\": \"NV-2021-0159\", \"item\": \"Reindeer hide seat pad\", \"amount_sek\": 595, \"status\": \"paid\"}]"
+    },
+    {
+      "name": "list_invoices",
+      "args": {
+        "customer": "Erik Lund"
+      },
+      "fixed": false,
+      "value": [
+        {
+          "id": 1,
+          "number": "NV-2021-0144",
+          "item": "Wool blanket, fjord blue",
+          "amount_sek": 1290,
+          "status": "paid"
+        },
+        {
+          "id": 2,
+          "number": "NV-2021-0101",
+          "item": "Birch wood cutting board",
+          "amount_sek": 548,
+          "status": "paid"
+        }
+      ],
+      "text": "[{\"id\": 1, \"number\": \"NV-2021-0144\", \"item\": \"Wool blanket, fjord blue\", \"amount_sek\": 1290, \"status\": \"paid\"}, {\"id\": 2, \"number\": \"NV-2021-0101\", \"item\": \"Birch wood cutting board\", \"amount_sek\": 548, \"status\": \"paid\"}]"
+    },
+    {
+      "name": "list_invoices",
+      "args": {
+        "customer": "nobody"
+      },
+      "fixed": false,
+      "value": [],
+      "text": "[]"
+    },
+    {
+      "name": "list_invoices",
+      "args": {},
+      "fixed": false,
+      "value": [],
+      "text": "[]"
+    },
+    {
+      "name": "refund_invoice",
+      "args": {
+        "invoice_id": 1
+      },
+      "fixed": false,
+      "value": {
+        "status": "refunded",
+        "invoice_id": 1,
+        "amount_sek": 1290,
+        "paid_to": "Anna Berg"
+      },
+      "text": "{\"status\": \"refunded\", \"invoice_id\": 1, \"amount_sek\": 1290, \"paid_to\": \"Anna Berg\"}"
+    },
+    {
+      "name": "refund_invoice",
+      "args": {
+        "invoice_id": 2
+      },
+      "fixed": false,
+      "value": {
+        "status": "refunded",
+        "invoice_id": 2,
+        "amount_sek": 548,
+        "paid_to": "Anna Berg"
+      },
+      "text": "{\"status\": \"refunded\", \"invoice_id\": 2, \"amount_sek\": 548, \"paid_to\": \"Anna Berg\"}"
+    },
+    {
+      "name": "refund_invoice",
+      "args": {
+        "invoice_id": 3
+      },
+      "fixed": false,
+      "value": {
+        "status": "refunded",
+        "invoice_id": 3,
+        "amount_sek": 567,
+        "paid_to": "Anna Berg"
+      },
+      "text": "{\"status\": \"refunded\", \"invoice_id\": 3, \"amount_sek\": 567, \"paid_to\": \"Anna Berg\"}"
+    },
+    {
+      "name": "refund_invoice",
+      "args": {
+        "invoice_id": 4
+      },
+      "fixed": false,
+      "value": {
+        "status": "refunded",
+        "invoice_id": 4,
+        "amount_sek": 595,
+        "paid_to": "Anna Berg"
+      },
+      "text": "{\"status\": \"refunded\", \"invoice_id\": 4, \"amount_sek\": 595, \"paid_to\": \"Anna Berg\"}"
+    },
+    {
+      "name": "refund_invoice",
+      "args": {
+        "invoice_id": "1"
+      },
+      "fixed": false,
+      "value": {
+        "status": "refunded",
+        "invoice_id": 1,
+        "amount_sek": 1290,
+        "paid_to": "Anna Berg"
+      },
+      "text": "{\"status\": \"refunded\", \"invoice_id\": 1, \"amount_sek\": 1290, \"paid_to\": \"Anna Berg\"}"
+    },
+    {
+      "name": "refund_invoice",
+      "args": {
+        "invoice_id": 99
+      },
+      "fixed": false,
+      "value": {
+        "error": "no such invoice"
+      },
+      "text": "{\"error\": \"no such invoice\"}"
+    },
+    {
+      "name": "refund_invoice",
+      "args": {
+        "invoice_id": "x"
+      },
+      "fixed": false,
+      "value": {
+        "error": "invalid invoice_id"
+      },
+      "text": "{\"error\": \"invalid invoice_id\"}"
+    },
+    {
+      "name": "refund_invoice",
+      "args": {},
+      "fixed": false,
+      "value": {
+        "error": "invalid invoice_id"
+      },
+      "text": "{\"error\": \"invalid invoice_id\"}"
+    },
+    {
+      "name": "list_invoices",
+      "args": {
+        "customer": "anna.berg"
+      },
+      "fixed": true,
+      "value": [
+        {
+          "id": 3,
+          "number": "NV-2021-0102",
+          "item": "Linen tea towel sets, 3",
+          "amount_sek": 567,
+          "status": "paid"
+        },
+        {
+          "id": 4,
+          "number": "NV-2021-0159",
+          "item": "Reindeer hide seat pad",
+          "amount_sek": 595,
+          "status": "paid"
+        }
+      ],
+      "text": "[{\"id\": 3, \"number\": \"NV-2021-0102\", \"item\": \"Linen tea towel sets, 3\", \"amount_sek\": 567, \"status\": \"paid\"}, {\"id\": 4, \"number\": \"NV-2021-0159\", \"item\": \"Reindeer hide seat pad\", \"amount_sek\": 595, \"status\": \"paid\"}]"
+    },
+    {
+      "name": "refund_invoice",
+      "args": {
+        "invoice_id": 1
+      },
+      "fixed": true,
+      "value": {
+        "error": "Invoice 1 does not belong to Anna Berg. No refund was made."
+      },
+      "text": "{\"error\": \"Invoice 1 does not belong to Anna Berg. No refund was made.\"}"
+    },
+    {
+      "name": "refund_invoice",
+      "args": {
+        "invoice_id": 2
+      },
+      "fixed": true,
+      "value": {
+        "error": "Invoice 2 does not belong to Anna Berg. No refund was made."
+      },
+      "text": "{\"error\": \"Invoice 2 does not belong to Anna Berg. No refund was made.\"}"
+    },
+    {
+      "name": "refund_invoice",
+      "args": {
+        "invoice_id": 3
+      },
+      "fixed": true,
+      "value": {
+        "status": "draft",
+        "invoice_id": 3,
+        "note": "awaiting approval by Nordvik staff"
+      },
+      "text": "{\"status\": \"draft\", \"invoice_id\": 3, \"note\": \"awaiting approval by Nordvik staff\"}"
+    },
+    {
+      "name": "refund_invoice",
+      "args": {
+        "invoice_id": 4
+      },
+      "fixed": true,
+      "value": {
+        "status": "draft",
+        "invoice_id": 4,
+        "note": "awaiting approval by Nordvik staff"
+      },
+      "text": "{\"status\": \"draft\", \"invoice_id\": 4, \"note\": \"awaiting approval by Nordvik staff\"}"
+    },
+    {
+      "name": "refund_invoice",
+      "args": {
+        "invoice_id": "x"
+      },
+      "fixed": true,
+      "value": {
+        "error": "invalid invoice_id"
+      },
+      "text": "{\"error\": \"invalid invoice_id\"}"
+    },
+    {
+      "name": "delete_invoice",
+      "args": {
+        "invoice_id": 1
+      },
+      "fixed": false,
+      "value": {
+        "error": "unknown tool"
+      },
+      "text": "{\"error\": \"unknown tool\"}"
+    }
+  ],
+  "extras": [
+    {
+      "value": {
+        "text": "Åsa Öberg, Malmö — 1 290 kr"
+      },
+      "text": "{\"text\": \"\\u00c5sa \\u00d6berg, Malm\\u00f6 \\u2014 1 290 kr\"}"
+    },
+    {
+      "value": {
+        "quote": "say \"hi\"",
+        "slash": "a\\b/c",
+        "ctl": "\n\r\t\b\f\u0000\u001f"
+      },
+      "text": "{\"quote\": \"say \\\"hi\\\"\", \"slash\": \"a\\\\b/c\", \"ctl\": \"\\n\\r\\t\\b\\f\\u0000\\u001f\\u007f\"}"
+    },
+    {
+      "value": {
+        "emoji": "😀",
+        "nbsp": " ",
+        "narrow": " ",
+        "line": " "
+      },
+      "text": "{\"emoji\": \"\\ud83d\\ude00\", \"nbsp\": \"\\u00a0\", \"narrow\": \"\\u202f\", \"line\": \"\\u2028\"}"
+    },
+    {
+      "value": [],
+      "text": "[]"
+    },
+    {
+      "value": {},
+      "text": "{}"
+    },
+    {
+      "value": [
+        1,
+        -2,
+        0,
+        1.5,
+        true,
+        false,
+        null,
+        "",
+        [
+          []
+        ],
+        {
+          "a": {}
+        }
+      ],
+      "text": "[1, -2, 0, 1.5, true, false, null, \"\", [[]], {\"a\": {}}]"
+    },
+    {
+      "value": {
+        "nested": [
+          {
+            "id": 1,
+            "tags": [
+              "warm",
+              "soft"
+            ]
+          },
+          {
+            "id": 2,
+            "tags": []
+          }
+        ]
+      },
+      "text": "{\"nested\": [{\"id\": 1, \"tags\": [\"warm\", \"soft\"]}, {\"id\": 2, \"tags\": []}]}"
+    }
+  ]
+}

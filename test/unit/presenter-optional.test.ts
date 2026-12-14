@@ -1,6 +1,10 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import express from "express";
+import { AI_HEALTH_TIMEOUT_MS, aiHealth } from "../../targets/portal/src/ai/health.ts";
 import { createPublicApp } from "../../presenter/src/app.ts";
 import type { Deps } from "../../presenter/src/app.ts";
 import { OPTIONAL_SERVICES, loadConfig } from "../../presenter/src/config.ts";
@@ -30,9 +34,11 @@ const A08_OPTIONAL = [
 ];
 /** A09's log store (R12): on oplog only, so the presenter probes it through the intranet's logstore-health.php. */
 const A09_OPTIONAL = [{ name: "logstore", label: "log store", profile: "a09", healthUrl: "http://intranet:8080/logstore-health.php", resetsWith: ["intranet"] }];
+/** The LLM lab's model (P-F5): on ai only, so the presenter probes it through the portal's /ai-health; it holds no state. */
+const AI_OPTIONAL = [{ name: "llm", label: "language model", profile: "ai", healthUrl: "http://portal:3000/ai-health" }];
 
-test("the config lists the converter behind the a06 profile, the five A08 services behind a08 and the log store behind a09", () => {
-  assert.deepEqual(config.optional, [{ name: "converter", label: "image converter", profile: "a06", healthUrl: "http://10.68.0.17:4100/healthz" }, ...A08_OPTIONAL, ...A09_OPTIONAL]);
+test("the config lists the converter behind the a06 profile, the five A08 services behind a08, the log store behind a09 and the model behind ai", () => {
+  assert.deepEqual(config.optional, [{ name: "converter", label: "image converter", profile: "a06", healthUrl: "http://10.68.0.17:4100/healthz" }, ...A08_OPTIONAL, ...A09_OPTIONAL, ...AI_OPTIONAL]);
   assert.deepEqual(config.optional, OPTIONAL_SERVICES);
   // A copy: changing one config does not change the constant.
   assert.notEqual(config.optional, OPTIONAL_SERVICES);
@@ -66,6 +72,8 @@ test("startCommand: a core service starts plainly, a profiled one with its profi
   assert.equal(startCommand(["converter", "prefs"], ["a06", "a08"]), "docker compose --profile a06 --profile a08 up -d converter prefs");
   // A09: the log store's hint (Review Focus 4).
   assert.equal(startCommand(["logstore"], "a09"), "docker compose --profile a09 up -d logstore");
+  // The LLM lab: the model's hint (Review Focus 1).
+  assert.equal(startCommand(["llm"], "ai"), "docker compose --profile ai up -d llm");
 });
 
 test("/api/status's probes include the optional services", () => {
@@ -339,5 +347,48 @@ test("a lesson that needs several services names every one that is down in one h
     assert.doesNotMatch(body, /up -d [^<]*vendors/, "a running service is not in the command");
   } finally {
     await app.close();
+  }
+});
+
+// The LLM lab (P-F5, P-F17): the presenter is not on ai, so it probes the model through the portal's /ai-health, which
+// asks LLM_URL/health (the compose setting, never a request's choice) within 0.25 s and answers 200 or 503.
+test("/ai-health answers 200 only when the model's /health does, within its own bound, before /api/status gives up", async () => {
+  assert.equal(AI_HEALTH_TIMEOUT_MS, 250);
+  assert.ok(AI_HEALTH_TIMEOUT_MS < OPTIONAL_PROBE_TIMEOUT_MS, `timeout ${AI_HEALTH_TIMEOUT_MS} ms`);
+  const asked: string[] = [];
+  let status = 200;
+  let delay = 0;
+  const model = createServer((req, res) => {
+    asked.push(`${req.method} ${req.url}`);
+    setTimeout(() => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(status === 200 ? '{"status":"ok"}' : '{"error":{"code":503,"message":"Loading model"}}');
+    }, delay);
+  });
+  await new Promise<void>((resolve) => model.listen(0, "127.0.0.1", resolve));
+  const llmUrl = `http://127.0.0.1:${(model.address() as AddressInfo).port}`;
+  const probe = async (url: string) => {
+    const app = await listen(express().get("/ai-health", aiHealth(url)));
+    try {
+      const r = await fetch(`${app.base}/ai-health?url=http://10.68.0.20:8000/`);
+      return { status: r.status, body: await r.text(), cache: r.headers.get("cache-control") };
+    } finally {
+      await app.close();
+    }
+  };
+  try {
+    assert.deepEqual(await probe(llmUrl), { status: 200, body: "ok", cache: "no-store" });
+    assert.deepEqual(asked, ["GET /health"], "the model's own /health, whatever the request carries");
+    status = 503;
+    assert.deepEqual(await probe(llmUrl), { status: 503, body: "down", cache: "no-store" }, "loading");
+    status = 200;
+    delay = 600;
+    const t0 = performance.now();
+    assert.equal((await probe(llmUrl)).status, 503, "slow");
+    assert.ok(performance.now() - t0 < 500, "gave up at its own bound");
+    for (const bad of ["", "http://example.com:80", "file:///etc/passwd"]) assert.equal((await probe(bad)).status, 503, `LLM_URL ${bad}`);
+  } finally {
+    model.closeAllConnections();
+    await new Promise<void>((resolve) => model.close(() => resolve()));
   }
 });

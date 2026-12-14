@@ -194,7 +194,7 @@ Only the latest version on the `main` branch receives security fixes.
 
 ### Trust boundaries
 
-Nine Docker networks, all but `edge` `internal: true` (no internet, no route to the host):
+Ten Docker networks, all but `edge` `internal: true` (no internet, no route to the host):
 
 | Network | Subnet | Members |
 | --- | --- | --- |
@@ -207,8 +207,9 @@ Nine Docker networks, all but `edge` `internal: true` (no internet, no route to 
 | `internet` (A10) | `198.51.100.0/24` (TEST-NET-2) | `fetcher` (`.10`), `attacker` (`.20`, the "public server": a second collector listener `:8000`) and `partner` (`.80`, the stand-in internet) |
 | `build` (A08) | `10.70.0.0/24` | `builder` (`10.70.0.10:4200`), `intranet` (`10.70.0.13`, joined for IT's Deploy page) and `registry` (`10.70.0.20:4873`) only |
 | `oplog` (A09) | `10.72.0.0/24` | `logstore` (`10.72.0.10:4500`, only with the `a09` profile) and `intranet` (`10.72.0.13`, joined so Fixed can ship its log lines) only |
+| `ai` (LLM lab) | `10.73.0.0/24` | `llm` (`10.73.0.10:8080`, only with the `ai` profile), `shop` (`10.73.0.11`), `portal` (`10.73.0.12`, joined but not listening there) and `intranet` (`10.73.0.13`), each joined to ask the model; no one else |
 
-The eight internal networks are created with `com.docker.network.bridge.inhibit_ipv4`: the Docker
+The nine internal networks are created with `com.docker.network.bridge.inhibit_ipv4`: the Docker
 host gets no address on their bridges. `internal: true` alone removes the route beyond the subnet,
 but not the bridge's own gateway address, so without it a container could still connect to any
 service listening on the host (on Linux, or the Docker Desktop VM). The runtime containment test
@@ -629,6 +630,20 @@ checks both a listener on the test machine and one in the Docker host's network 
   therefore append lines to any of the three scopes, Fixed's included, with any `seq`, and raise a false "The local
   log lost lines" alert there, until the intranet's Reset restarts the store. It can never delete or change a stored
   line, and the lesson's fixed command set never does this.
+- **The language model (the LLM lab) is out of the attacker's reach.** `llm` (llama.cpp's server with
+  Qwen2.5-1.5B-Instruct, both pinned, CPU only) runs only with the `ai` profile on its own internal network `ai`
+  (`inhibit_ipv4`), whose other members are the shop, the portal and the intranet; it is not on `nordvik`, so the
+  attacker box can't connect to it (a runtime test tries, and checks the attacker's route table). llama.cpp's server
+  has no API key and allows every origin, so no target exposes a pass-through: each calls it through one bounded client
+  (`packages/llm-client`, `targets/intranet/src/llm.php`: temperature 0, `max_tokens` at most 400, a 16 KiB body, a
+  30 s deadline whose abort closes the connection, one request in flight per process with eight waiting, the reply cut
+  at 4 KiB), and each lesson's mode decides what goes into the prompt. It is hardened like a target (read-only root,
+  `cap_drop: [ALL]`, `no-new-privileges`, user `65534:65534`, 2 GiB, 64 pids, no published port) and holds no state.
+  The presenter probes it through the portal's `/ai-health` (`LLM_URL`'s `/health` only, 0.25 s). IPv4 forwarding is
+  off on the shop, the portal and the intranet. **Residual (accepted, like the log store's):** code execution on the
+  intranet (A03's command injection, A06's shellshock) or on any target that joins `ai` can send the model any request
+  directly and hold its one slot until the generation ends; the model holds no secret and no state, and a restart
+  (`docker compose --profile ai restart llm`) frees it.
 - **Old packages (A08).** node-serialize 0.0.4 (CVE-2017-5941, never fixed) is installed with `npm ci
   --ignore-scripts` from `targets/prefs/vendor/` (lockfile integrity) in a discarded stage, read-only at
   `/opt/prefs-vendor`, and loaded only by the Vulnerable and Naive read children; Fixed never loads it.

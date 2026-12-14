@@ -68,6 +68,7 @@ const ALLOWED_CAP_ADD: Record<string, string[]> = {
   prefs: [],
   agent: [],
   logstore: [],
+  llm: [],
 };
 
 // Exact network membership per service.
@@ -76,14 +77,15 @@ const MEMBERSHIP: Record<string, string[]> = {
   presenter: ["control", "front", "nordvik"],
   attacker: ["front", "internet", "nordvik"],
   resetter: ["control"],
-  shop: ["nordvik"],
+  // LLM lab: the shop, the portal and the intranet join `ai`, where they reach the model.
+  shop: ["ai", "nordvik"],
   mysql: ["nordvik"],
   mongo: ["nordvik"],
-  portal: ["backend", "nordvik"],
+  portal: ["ai", "backend", "nordvik"],
   postgres: ["nordvik"],
   // A08 (R14): the intranet also joins `build`, where its Deploy page calls the builder.
   // A09 (R12): and `oplog`, where Network check ships its log to the log store.
-  intranet: ["build", "nordvik", "oplog"],
+  intranet: ["ai", "build", "nordvik", "oplog"],
   victim: ["nordvik"],
   mail: ["nordvik"],
   redis: ["backend"],
@@ -101,15 +103,17 @@ const MEMBERSHIP: Record<string, string[]> = {
   agent: ["nordvik"],
   // A09 (R12): the log store is on oplog only, so nothing on nordvik (the attacker box) reaches it.
   logstore: ["oplog"],
+  // LLM lab: the model is on `ai` only, so nothing on nordvik (the attacker box) reaches it.
+  llm: ["ai"],
 };
 const FIXED_IPS: Record<string, Record<string, string>> = {
   gateway: { front: "10.67.0.2" },
   presenter: { front: "10.67.0.10", nordvik: "10.68.0.10", control: "10.66.0.10" },
   attacker: { front: "10.67.0.20", nordvik: "10.68.0.20", internet: "198.51.100.20" },
   resetter: { control: "10.66.0.20" },
-  shop: { nordvik: "10.68.0.11" },
-  portal: { nordvik: "10.68.0.12", backend: "10.69.0.12" },
-  intranet: { nordvik: "10.68.0.13", build: "10.70.0.13", oplog: "10.72.0.13" },
+  shop: { nordvik: "10.68.0.11", ai: "10.73.0.11" },
+  portal: { nordvik: "10.68.0.12", backend: "10.69.0.12", ai: "10.73.0.12" },
+  intranet: { nordvik: "10.68.0.13", build: "10.70.0.13", oplog: "10.72.0.13", ai: "10.73.0.13" },
   victim: { nordvik: "10.68.0.14" },
   mail: { nordvik: "10.68.0.15" },
   redis: { backend: "10.69.0.21" },
@@ -125,6 +129,7 @@ const FIXED_IPS: Record<string, Record<string, string>> = {
   prefs: { nordvik: "10.68.0.21" },
   agent: { nordvik: "10.68.0.22" },
   logstore: { oplog: "10.72.0.10" },
+  llm: { ai: "10.73.0.10" },
 };
 // What each gateway port proxies to: the service, its network and its port there (S1).
 const UPSTREAMS: Record<string, [service: string, net: string, port: number]> = {
@@ -148,6 +153,8 @@ const SUBNETS: Record<string, string> = {
   build: "10.70.0.0/24",
   // A09 (R12); 10.71.0.0/24 stays reserved for log4shell.
   oplog: "10.72.0.0/24",
+  // LLM lab: the model's network.
+  ai: "10.73.0.0/24",
 };
 // The A10 networks (R2): the fetch worker's world, off nordvik, front, control and edge.
 const A10_NETWORKS = ["backend", "imds", "internet"];
@@ -166,13 +173,14 @@ const NEW_LIMITS: Record<string, [mem: string, pids: number]> = {
   prefs: ["128m", 32],
   agent: ["128m", 32],
   logstore: ["64m", 32],
+  llm: ["2g", 64],
 };
 /** "64m" as `compose config` prints a mem_limit: bytes, as a string. */
 const bytes = (size: string): string => String(Number(size.slice(0, -1)) * 1024 ** { k: 1, m: 2, g: 3 }[size.slice(-1) as "k" | "m" | "g"]);
 
 // Services behind a Compose profile (A06 R15), by name → their one profile. Every rule below holds for them too:
 // the config is read with every profile on.
-const PROFILED: Record<string, string> = { converter: "a06", vendors: "a08", registry: "a08", builder: "a08", prefs: "a08", agent: "a08", logstore: "a09" };
+const PROFILED: Record<string, string> = { converter: "a06", vendors: "a08", registry: "a08", builder: "a08", prefs: "a08", agent: "a08", logstore: "a09", llm: "ai" };
 const PROFILE_ARGS = [...new Set(Object.values(PROFILED))].flatMap((p) => ["--profile", p]);
 // The A08 services not in docker-compose.yml yet: absent, they pass. The task that adds one (Tasks 6–9) removes its
 // name here, which makes every rule below strict for it; a name still listed once its service exists fails.
@@ -351,12 +359,12 @@ test("the resetter's healthcheck proves it can use the Docker socket, and CI pas
   const check = (svc("resetter").healthcheck?.test ?? []).join(" ");
   assert.match(check, /socketPath:'\/var\/run\/docker\.sock',path:'\/_ping'/);
   const stack = readFileSync(new URL("../../.github/workflows/stack.yml", import.meta.url), "utf8");
-  assert.match(stack, /DOCKER_SOCKET_GID=\$\(stat -c %g \/var\/run\/docker\.sock\) docker compose --profile a06 --profile a08 --profile a09 up -d --build --wait/);
-  // R15, R11: CI runs the profiled services too, logs them, and stops them (a plain `down` leaves a profiled container running).
-  assert.match(stack, /run: docker compose --profile a06 --profile a08 --profile a09 logs --no-color/);
-  assert.match(stack, /run: docker compose --profile a06 --profile a08 --profile a09 down/);
+  assert.match(stack, /DOCKER_SOCKET_GID=\$\(stat -c %g \/var\/run\/docker\.sock\) docker compose --profile a06 --profile a08 --profile a09 --profile ai up -d --build --wait/);
+  // R15, R11: CI runs the profiled services too (the LLM lab's ai included), logs them, and stops them (a plain `down` leaves a profiled container running).
+  assert.match(stack, /run: docker compose --profile a06 --profile a08 --profile a09 --profile ai logs --no-color/);
+  assert.match(stack, /run: docker compose --profile a06 --profile a08 --profile a09 --profile ai down/);
   assert.doesNotMatch(stack, /docker compose (up|down|logs)\b/, "every compose call names the profiles");
-  assert.doesNotMatch(stack, /--profile a0[68] (up|down|logs)\b/, "every compose call names the a08 and a09 profiles too");
+  assert.doesNotMatch(stack, /--profile a0[689] (up|down|logs)\b/, "every compose call names the a08, a09 and ai profiles too");
 });
 
 test("each service has exactly its expected networks", () => {
@@ -420,7 +428,7 @@ test("the pin check skips only a stage declared on an earlier line", () => {
 test("every base image is pinned by digest (S4)", () => {
   for (const [name, s] of entries) if (s.image) assert.match(s.image, PINNED_IMAGE, `${name} image ${s.image}`);
   const root = new URL("../../", import.meta.url);
-  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "targets/services", "targets/fetcher", "targets/converter", "targets/prefs", "targets/registry", "targets/builder", "targets/agent", "victim", "mail"]) {
+  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "targets/services", "targets/fetcher", "targets/converter", "targets/prefs", "targets/registry", "targets/builder", "targets/agent", "targets/llm", "victim", "mail"]) {
     const file = readFileSync(new URL(`${dir}/Dockerfile`, root), "utf8");
     const { froms, unpinned } = unpinnedFroms(file);
     assert.ok(froms > 0, `${dir} has a FROM`);
@@ -485,7 +493,7 @@ test("every resettable service is on nordvik or the A10 networks only, never on 
   for (const name of resettable) {
     const nets = netNames(svc(name));
     assert.ok(nets.length > 0, `${name} has a network`);
-    for (const n of nets) assert.ok(n === "nordvik" || n === "build" || n === "oplog" || A10_NETWORKS.includes(n), `${name} is on ${n}`);
+    for (const n of nets) assert.ok(n === "nordvik" || n === "build" || n === "oplog" || n === "ai" || A10_NETWORKS.includes(n), `${name} is on ${n}`);
   }
 });
 
@@ -560,12 +568,12 @@ test("build's members are at most the builder, the intranet and the registry, ea
   assert.equal(FIXED_IPS["intranet"]?.["build"], "10.70.0.13");
 });
 
-test("the intranet is on nordvik, build and oplog, with IPv4 forwarding off", () => {
+test("the intranet is on nordvik, build, oplog and ai, with IPv4 forwarding off", () => {
   const i = svc("intranet");
-  assert.deepEqual(netNames(i), ["build", "nordvik", "oplog"]);
+  assert.deepEqual(netNames(i), ["ai", "build", "nordvik", "oplog"]);
   assert.equal(netEntry(i, "nordvik")?.ipv4_address, "10.68.0.13");
   const value = Array.isArray(i.sysctls) ? i.sysctls.find((x) => x.startsWith("net.ipv4.ip_forward="))?.split("=")[1] : i.sysctls?.["net.ipv4.ip_forward"];
-  assert.equal(String(value), "0", "the intranet never routes between nordvik, build and oplog");
+  assert.equal(String(value), "0", "the intranet never routes between nordvik, build, oplog and ai");
 });
 
 // A09's oplog network (R12): the log store's own network. Its members are exactly the log store and the intranet, both
@@ -587,7 +595,7 @@ test("oplog's members are exactly the log store and the intranet, each at its fi
   assert.equal(netEntry(svc("logstore"), "oplog")?.ipv4_address, "10.72.0.10");
   // The intranet's join is unconditional, like its build join: a plain `up` makes the network, without the store.
   const plainIntranet = plain.services["intranet"]!;
-  assert.deepEqual(netNames(plainIntranet), ["build", "nordvik", "oplog"]);
+  assert.deepEqual(netNames(plainIntranet), ["ai", "build", "nordvik", "oplog"]);
   assert.ok(!Object.values(plain.services).some((s) => netNames(s).includes("oplog") && s !== plainIntranet), "only the intranet is on oplog without the a09 profile");
 });
 
@@ -615,6 +623,62 @@ test("the log store is locked, resettable, node, 64m/32, oplog only at 10.72.0.1
   assert.equal(intranet.depends_on?.["logstore"], undefined, "the intranet does not wait for the log store");
   assert.doesNotMatch(nginx, /10\.72\./, "the gateway proxies nothing to oplog");
   for (const name of ["attacker", "presenter", "gateway", "resetter", "victim", "shop", "portal", "builder", "registry", "fetcher"]) assert.ok(!netNames(svc(name)).includes("oplog"), `${name} on oplog`);
+});
+
+// The LLM lab's ai network: the model's own network. Its members are exactly the model and the three targets that call
+// it, each at a fixed address. llama.cpp's server has no API key and allows every origin, so nothing on nordvik (the
+// attacker box above all), front or control may reach it: the targets' pages are the only way in.
+test("ai is internal, gives the host no address, has exactly 10.73.0.0/24 and no dynamic range", () => {
+  const net = declared["ai"];
+  assert.ok(net, "network ai is declared");
+  assert.equal(net.internal, true, "ai internal");
+  assert.equal(net.driver_opts?.["com.docker.network.bridge.inhibit_ipv4"], "true", "ai inhibit_ipv4");
+  assert.deepEqual(net.ipam?.config?.map((c) => c.subnet), ["10.73.0.0/24"]);
+  assert.equal(net.ipam?.config?.[0]?.ip_range, undefined, "no ip_range: every member is pinned");
+});
+
+test("ai's members are exactly the model, the shop, the portal and the intranet, each at its fixed address; the plain config keeps the targets on it", () => {
+  assert.deepEqual(membersOf("ai"), ["intranet", "llm", "portal", "shop"]);
+  for (const [name, ip] of Object.entries({ llm: "10.73.0.10", shop: "10.73.0.11", portal: "10.73.0.12", intranet: "10.73.0.13" })) {
+    assert.equal(netEntry(svc(name), "ai")?.ipv4_address, ip, `${name} on ai`);
+  }
+  // The targets' join is unconditional: a plain `up` makes the network, without the model.
+  const onAi = Object.entries(plain.services).filter(([, s]) => netNames(s).includes("ai")).map(([n]) => n).sort();
+  assert.deepEqual(onAi, ["intranet", "portal", "shop"]);
+  for (const name of ["attacker", "presenter", "gateway", "resetter", "victim", "mail", "fetcher", "builder", "registry", "logstore", "vendors", "prefs", "agent", "converter", "storage"]) {
+    assert.ok(!netNames(svc(name)).includes("ai"), `${name} on ai`);
+  }
+  assert.doesNotMatch(nginx, /10\.73\./, "the gateway proxies nothing to ai");
+});
+
+test("the shop, the portal and the intranet reach the model at LLM_URL, and no service waits for it", () => {
+  for (const name of ["shop", "portal", "intranet"]) assert.equal(svc(name).environment?.["LLM_URL"], "http://10.73.0.10:8080", name);
+  for (const [name, s] of entries) assert.equal(s.depends_on?.["llm"], undefined, `${name} depends on llm`);
+  const shop = svc("shop");
+  const value = Array.isArray(shop.sysctls) ? shop.sysctls.find((x) => x.startsWith("net.ipv4.ip_forward="))?.split("=")[1] : shop.sysctls?.["net.ipv4.ip_forward"];
+  assert.equal(String(value), "0", "the shop, now on nordvik and ai, never routes between them");
+});
+
+test("the model is locked, resettable, 65534:65534, 2g/64, ai only at 10.73.0.10, no ports, volumes or environment, the gate's flags, and a healthcheck on its address", () => {
+  const s = svc("llm") as Service & { tmpfs?: string[]; command?: string[]; build?: { dockerfile?: string } };
+  assert.deepEqual(s.profiles, ["ai"]);
+  assert.equal(s.read_only, true, "read_only");
+  assert.ok(s.security_opt?.includes("no-new-privileges:true"), "no-new-privileges");
+  assert.deepEqual(caps(s.cap_drop), ["ALL"], "cap_drop");
+  assert.ok(!s.cap_add?.length, "adds no capabilities");
+  assert.equal(s.labels?.["nordvik.resettable"], "true", "resettable");
+  assert.equal(s.user, "65534:65534", "nobody: the image sets no user");
+  assert.equal(String(s.mem_limit), bytes("2g"), "mem_limit 2g");
+  assert.equal(s.pids_limit, 64, "pids_limit 64");
+  assert.ok(!s.ports?.length, "the model publishes nothing");
+  assert.ok(!s.volumes?.length, "the weights are in the image, nothing is mounted");
+  assert.ok((s.tmpfs ?? []).includes("/tmp:mode=1777"), `a /tmp tmpfs: ${s.tmpfs?.join(" ")}`);
+  assert.deepEqual(netNames(s), ["ai"], "ai only, never nordvik");
+  assert.equal(s.image, undefined, "build: only, the image is pinned in the Dockerfile (P-F15)");
+  assert.ok(s.build?.dockerfile?.endsWith("targets/llm/Dockerfile") ?? false, `builds targets/llm/Dockerfile: ${s.build?.dockerfile}`);
+  assert.deepEqual(s.command, ["--host", "10.73.0.10", "--port", "8080", "--jinja", "-c", "4096", "-np", "1", "-t", "4", "--temp", "0", "--seed", "42", "--no-webui", "-m", "/models/qwen2.5-1.5b-instruct-q4_k_m.gguf"]);
+  assert.deepEqual(s.environment ?? {}, {}, "nothing in its environment (the image's own LLAMA_ARG_HOST is overridden by --host)");
+  assert.deepEqual(s.healthcheck?.test, ["CMD", "curl", "-fsS", "-m", "2", "-o", "/dev/null", "http://10.73.0.10:8080/health"], "a probe on the bound address (P-F17)");
 });
 
 test("no service on build is on an A10 network, front, control or edge, and the attacker is never on build", () => {
@@ -920,8 +984,9 @@ test("the builder is locked, resettable, node, 384m/128, a 128m /tmp, named buil
 });
 
 // The A06 image converter (R12, R15): behind the a06 profile, on nordvik only, answering the portal alone.
-test("the profiled services are the converter under a06, the A08 services under a08 and the log store under a09; the plain config has no converter", () => {
-  assert.deepEqual(PROFILED, { converter: "a06", vendors: "a08", registry: "a08", builder: "a08", prefs: "a08", agent: "a08", logstore: "a09" });
+test("the profiled services are the converter under a06, the A08 services under a08, the log store under a09 and the model under ai; the plain config has no converter", () => {
+  assert.deepEqual(PROFILED, { converter: "a06", vendors: "a08", registry: "a08", builder: "a08", prefs: "a08", agent: "a08", logstore: "a09", llm: "ai" });
+  assert.equal(plain.services["llm"], undefined, "a plain `docker compose up` has no model");
   assert.equal(plain.services["logstore"], undefined, "a plain `docker compose up` has no log store");
   assert.deepEqual(
     entries.filter(([, s]) => s.profiles?.length).map(([n, s]) => [n, s.profiles]).sort(),
@@ -989,9 +1054,9 @@ test("the fetcher is locked, resettable, node, bounded, on the three A10 network
   assert.match(docker, /^USER node$/m, "the image runs as node");
 });
 
-test("the portal is on nordvik and backend only (never front, control or edge), at its two fixed addresses, and reaches the worker and Redis by address", () => {
+test("the portal is on nordvik, backend and ai only (never front, control or edge), at its fixed addresses, and reaches the worker and Redis by address", () => {
   const p = svc("portal") as Service & { depends_on?: Record<string, { condition?: string }> };
-  assert.deepEqual(netNames(p), ["backend", "nordvik"]);
+  assert.deepEqual(netNames(p), ["ai", "backend", "nordvik"]);
   for (const n of ["front", "control", "edge", "imds", "internet", "default"]) assert.ok(!netNames(p).includes(n), `portal on ${n}`);
   assert.equal(netEntry(p, "nordvik")?.ipv4_address, "10.68.0.12");
   assert.equal(netEntry(p, "backend")?.ipv4_address, "10.69.0.12", "the address the worker lets call it (FETCHER_CLIENTS)");

@@ -5,6 +5,7 @@ COPY package.json package-lock.json ./
 COPY presenter/package.json presenter/
 COPY packages/trace/package.json packages/trace/
 COPY packages/ops-log/package.json packages/ops-log/
+COPY packages/llm-client/package.json packages/llm-client/
 COPY targets/shop/package.json targets/shop/
 COPY targets/portal/package.json targets/portal/
 COPY targets/services/package.json targets/services/
@@ -13,7 +14,7 @@ COPY resetter/package.json resetter/
 COPY victim/package.json victim/
 COPY mail/package.json mail/
 # Only the portal's own dependencies (the other workspaces' package.json files keep the lockfile valid).
-RUN npm ci -w portal -w packages/trace -w packages/ops-log --omit=dev --ignore-scripts
+RUN npm ci -w portal -w packages/trace -w packages/ops-log -w packages/llm-client --omit=dev --ignore-scripts
 
 # A06 lodash-pollution: each mode's own lodash, installed from that mode's manifest and lockfile (the lockfile's
 # integrity is the pin, R3) into /opt/lodash/<mode>. The manifests are named <mode>.package.json in the source, so no
@@ -63,6 +64,7 @@ COPY --from=deps /app/node_modules node_modules
 COPY package.json ./
 COPY packages/trace packages/trace
 COPY packages/ops-log packages/ops-log
+COPY packages/llm-client packages/llm-client
 COPY targets/portal targets/portal
 # The leaf key is readable by node only; the certificates are public. (The directory is made first: a
 # COPY --chmod on a file would otherwise give the directory it creates the same mode.)

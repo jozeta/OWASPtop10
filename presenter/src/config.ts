@@ -33,7 +33,9 @@ export interface OptionalService {
  * preferences service (nordvik .21) and the desktop agent (nordvik .22). Each A08 service restarts with the
  * targets whose lessons leave state in it. The order is the restart order: the vendor stand-in before the
  * registry that proxies it, the registry before the builder that installs from it. A09's log store (R12) is on
- * `oplog` only, so it is probed through the intranet's logstore-health.php too, and restarts with the intranet.
+ * `oplog` only, so it is probed through the intranet's logstore-health.php too, and restarts with the intranet. The
+ * LLM lab's language model is on `ai` only, so it is probed through the portal's /ai-health; it holds no state, so no
+ * Reset touches it.
  */
 export const OPTIONAL_SERVICES: readonly OptionalService[] = [
   { name: "converter", label: "image converter", profile: "a06", healthUrl: "http://10.68.0.17:4100/healthz" },
@@ -43,6 +45,7 @@ export const OPTIONAL_SERVICES: readonly OptionalService[] = [
   { name: "prefs", label: "preferences service", profile: "a08", healthUrl: "http://10.68.0.21:4300/healthz", resetsWith: ["portal"] },
   { name: "agent", label: "desktop agent", profile: "a08", healthUrl: "http://10.68.0.22:4400/healthz", resetsWith: ["portal"] },
   { name: "logstore", label: "log store", profile: "a09", healthUrl: "http://intranet:8080/logstore-health.php", resetsWith: ["intranet"] },
+  { name: "llm", label: "language model", profile: "ai", healthUrl: "http://portal:3000/ai-health" },
 ];
 
 export interface Config {

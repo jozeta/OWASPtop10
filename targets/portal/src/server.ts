@@ -18,6 +18,7 @@ import { errorAnswer } from "./error-answer.ts";
 import { parseBind } from "./bind.ts";
 import { a10ResetHook } from "./ssrf/index.ts";
 import { opsResetHook } from "./a09/ops.ts";
+import { aiHealth } from "./ai/health.ts";
 import { OPS_STATIC } from "../../../packages/ops-log/src/index.ts";
 import { LODASH_PREFIX, lodashPrototypeHook, lodashRespawnHook } from "./variants/lodash-pollution/host.ts";
 import { homePage, notFoundPage } from "./views.ts";
@@ -75,6 +76,9 @@ app.get("/healthz", (_req, res) => {
   if (tlsProblem) return res.status(503).type("text").send(tlsProblem);
   res.type("text").send("ok");
 });
+
+// The LLM lab: the presenter's probe of the language model on the ai network (LLM_URL/health, 0.25 s, 200 or 503).
+app.get("/ai-health", aiHealth(process.env["LLM_URL"]));
 
 // The lab CA's certificate (public), on every listener: a stand-in for a device's preinstalled trust store.
 app.get("/__tls/ca.crt", (_req, res) => {

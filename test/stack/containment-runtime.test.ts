@@ -14,6 +14,7 @@ const imdsNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_imds
 const internetNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_internet`;
 const buildNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_build`;
 const oplogNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_oplog`;
+const aiNetwork = `${process.env["COMPOSE_PROJECT_NAME"] ?? "owasptop10"}_ai`;
 
 /** A `user` whose uid or gid is root (`root`, `0`, `0:0`, `999:0`, `app:root`). */
 const ROOTISH = /^(root|0)(:|$)|:(root|0)$/;
@@ -269,6 +270,23 @@ test("the attacker box can't connect to the log store at 10.72.0.10:4500; oplog 
   assert.match((await fromIntranet("http://10.72.0.1/")).stdout, /FAILED/);
 });
 
+// The LLM lab: the language model is on ai only. The attacker box (nordvik, front, internet) has no route to it, whether
+// it runs or not; llama.cpp's server has no API key, so the targets' bounded clients are the only way in.
+test("the attacker box can't connect to the model at 10.73.0.10:8080; ai is internal with no gateway, and the host has no address on it", async () => {
+  const r = await inAttacker(["curl -s --connect-timeout 3 -m 4 -o /dev/null http://10.73.0.10:8080/health; echo EXIT $?"]);
+  assert.match(r.stdout, /EXIT (7|28)\b/, `the attacker reached the model: ${r.stdout}${r.stderr}`);
+  const routes = await compose("exec", "-T", "attacker", "ip", "-4", "route", "get", "10.73.0.10");
+  assert.notEqual(routes.code, 0, `the attacker has a route to ai: ${routes.stdout}`);
+  const n = JSON.parse((await run("docker", ["network", "inspect", "--format", "{{json .}}", aiNetwork])).stdout) as { Internal: boolean; Options: Record<string, string>; IPAM: { Config: { Subnet?: string; Gateway?: string; IPRange?: string }[] } };
+  assert.equal(n.Internal, true);
+  assert.equal(n.Options["com.docker.network.bridge.inhibit_ipv4"], "true");
+  assert.deepEqual(n.IPAM.Config.map((c) => c.Subnet), ["10.73.0.0/24"]);
+  assert.ok(n.IPAM.Config.every((c) => !c.Gateway && !c.IPRange), JSON.stringify(n.IPAM.Config));
+  // The targets on ai reach nothing on its bridge address (the host's, were inhibit_ipv4 off).
+  assert.match((await fromIntranet("http://10.73.0.1/")).stdout, /FAILED/);
+  assert.match((await fromShop("http://10.73.0.1/")).stdout, /FAILED/);
+});
+
 test("the log store, when it runs: the intranet reads it; delete and overwrite are 405; it listens on 10.72.0.10:4500 and loopback only", { skip: (await compose("ps", "-q", "logstore")).stdout.trim() === "" ? "the log store isn't running (docker compose --profile a09 up -d logstore)" : false }, async () => {
   assert.match((await fromIntranet("http://10.72.0.10:4500/healthz")).stdout, /STATUS 200/);
   assert.match((await fromIntranet("http://10.72.0.10:4500/lines/logs-deleted-after-rce/fixed")).stdout, /STATUS 200/);
@@ -293,7 +311,9 @@ interface Inspected {
 
 // The networks a resettable service is on: nordvik, except the A10 services (R2); the portal is on nordvik and backend.
 const RESETTABLE_NETWORKS: Record<string, string[]> = {
-  portal: [backendNetwork, nordvikNetwork].sort(),
+  // The LLM lab: the shop, the portal and the intranet join ai, where they ask the model; the model is on ai only.
+  shop: [aiNetwork, nordvikNetwork].sort(),
+  portal: [aiNetwork, backendNetwork, nordvikNetwork].sort(),
   redis: [backendNetwork],
   ops: [backendNetwork],
   metadata: [imdsNetwork],
@@ -304,14 +324,15 @@ const RESETTABLE_NETWORKS: Record<string, string[]> = {
   // A08 (R14): the intranet joins build for the Deploy page; the builder is on build only, the registry on both
   // (it listens on build, its uplink requests leave on nordvik); the vendor stand-in, prefs and agent on nordvik only.
   // A09 (R12): the intranet also joins oplog, where Network check ships its log; the log store is on oplog only.
-  intranet: [buildNetwork, nordvikNetwork, oplogNetwork].sort(),
+  intranet: [aiNetwork, buildNetwork, nordvikNetwork, oplogNetwork].sort(),
   builder: [buildNetwork],
   registry: [buildNetwork, nordvikNetwork].sort(),
   logstore: [oplogNetwork],
+  llm: [aiNetwork],
 };
 // The resettable services of the core stack; a profiled one counts when its container runs.
 const CORE_RESETTABLE = ["fetcher", "intranet", "mail", "metadata", "mongo", "mysql", "ops", "partner", "portal", "postgres", "redis", "shop", "storage", "victim"];
-const PROFILED_RESETTABLE = ["converter", "vendors", "registry", "builder", "prefs", "agent", "logstore"];
+const PROFILED_RESETTABLE = ["converter", "vendors", "registry", "builder", "prefs", "agent", "logstore", "llm"];
 
 test("every running resettable container (the databases included) is read-only, non-root, capability-free and only on its own networks", async () => {
   const ids = (await compose("ps", "-q")).stdout.trim().split("\n").filter(Boolean);
@@ -671,7 +692,8 @@ test("every container on more than one network has IPv4 forwarding off (no pivot
   const multi = all.filter((c) => Object.keys(c.NetworkSettings.Networks).length > 1).map((c) => c.Config.Labels["com.docker.compose.service"]!);
   // A08 (R14): the intranet joins build; the registry, behind the a08 profile, counts when it runs.
   const profiled = (await compose("ps", "-q", "registry")).stdout.trim() !== "" ? ["registry"] : [];
-  assert.deepEqual(multi.sort(), ["attacker", "fetcher", "gateway", "intranet", "portal", "presenter", ...profiled].sort(), "the multi-homed services");
+  // The LLM lab: the shop joins ai too.
+  assert.deepEqual(multi.sort(), ["attacker", "fetcher", "gateway", "intranet", "portal", "presenter", "shop", ...profiled].sort(), "the multi-homed services");
   for (const service of multi) {
     const r = await compose("exec", "-T", service, "cat", "/proc/sys/net/ipv4/ip_forward");
     assert.equal(r.stdout.trim(), "0", `${service}: ${r.stdout}${r.stderr}`);

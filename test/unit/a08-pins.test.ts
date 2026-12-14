@@ -34,7 +34,9 @@ test("Dependabot reads Verdaccio's folder and no folder with node-serialize; pre
   const yml = text(".github/dependabot.yml");
   assert.match(yml, /package-ecosystem: npm\n\s+directory: \/targets\/registry\/vendor/);
   assert.doesNotMatch(yml, /\/targets\/prefs\/vendor/);
-  assert.doesNotMatch(yml, /\bignore:/, "no Dependabot ignore rules");
+  // No ignore rule for any A08 package; the one ignore rule is the LLM lab's pinned model image (P-F15, llm-pins.test.ts).
+  assert.deepEqual([...yml.matchAll(/\bignore:\n\s+- dependency-name: "([^"]+)"/g)].map((m) => m[1]), ["ghcr.io/ggml-org/llama.cpp"]);
+  assert.equal((yml.match(/\bignore:/g) ?? []).length, 1, "one ignore rule in all");
   const docker = /package-ecosystem: docker\n\s+directories:\n((?:\s+(?:#.*|- \S+)\n)+)/.exec(yml)?.[1] ?? "";
   assert.match(docker, /- \/targets\/prefs$/m);
 });

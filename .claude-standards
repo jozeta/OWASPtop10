@@ -1180,3 +1180,24 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 # bill is the portal's own receipts (Ruling CR-1), so a portal Reset leaves the CDN uploads and the npm stand-in alone. The two compose
 # settings (SMS_URL on the portal, SMS_CLIENTS on vendors) are the lab's only compose changes; no new service, port,
 # network, profile or capability.
+# OWASP Top 10 for LLM Applications lab (2025): the language model service and its clients (plan Task 2).
+# - Pinned model, no automatic updates (rulings S-4, P-F15): targets/llm/Dockerfile's FROMs are
+#   ghcr.io/ggml-org/llama.cpp:server-b13258 by its multi-arch index digest, and the weights
+#   (qwen2.5-1.5b-instruct-q4_k_m.gguf, Apache-2.0) are checked against targets/llm/SHA256SUMS in a discarded stage
+#   (A06's R3 rule: a url and a byte-identical mirror, Qwen's ModelScope copy, verified by its SHA-256 on 2026-12-14).
+#   .github/dependabot.yml ignores ghcr.io/ggml-org/llama.cpp for /targets/llm on purpose: every AI lesson's prompt was
+#   gated 5/5 on arm64 and amd64 on exactly this build and these weights, and replies change with the build, so a
+#   bump re-runs the gate (.superpowers/sdd/2026-12-14-llm-lab/spike) and is never merged on its own. test/unit/
+#   llm-pins.test.ts pins the FROMs, the SHA256SUMS line, the compose flags and this ignore rule.
+# - The model service is bounded and unreachable from the attacker box: profile ai, user 65534:65534, read-only, all
+#   capabilities dropped, no-new-privileges, 2 GiB, 64 pids, no ports, on its own internal network ai (10.73.0.0/24,
+#   inhibit_ipv4) with only the shop, the portal and the intranet. llama.cpp's server has no API key and allows every
+#   origin; the targets' bounded clients (packages/llm-client, targets/intranet/src/llm.php) are the only way in, and no
+#   target exposes a pass-through.
+# - Residual (accepted, as the A09 log store's): code execution on a target that joins ai (the intranet's command
+#   injection and shellshock lessons, or any RCE on the shop or the portal) can reach 10.73.0.10:8080 and send the model
+#   any request, holding its one slot (a request can take 35 to 85 s; the clients' 30 s deadline doesn't bind a raw
+#   request) until it finishes or the model is restarted (`docker compose --profile ai restart llm`). It reveals no
+#   secret (the model holds no data; each lesson's prompt is built per request) and changes no state (one slot, no
+#   prompt cache). The shop and the intranet listen on every address, so the model's own address could reach their
+#   pages on ai; the model runs no code of anyone's choosing, so that is not a path.

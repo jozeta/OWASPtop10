@@ -47,6 +47,15 @@ updates:
       - /mail
     schedule:
       interval: monthly
+  # The LLM lab's language model (rulings S-4, P-F15): every AI lesson's prompt was gated 5/5 on llama.cpp server-b13258
+  # and these weights, and replies change with the build, so a bump is never automatic: it re-runs the gate
+  # (.claude-standards).
+  - package-ecosystem: docker
+    directory: /targets/llm
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "ghcr.io/ggml-org/llama.cpp"
   # Images used directly in docker-compose.yml (gateway nginx, MySQL, MongoDB, Postgres, Redis).
   - package-ecosystem: docker-compose
     directory: /

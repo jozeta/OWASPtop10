@@ -1079,7 +1079,7 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 # modes of dependency-confusion, because it is one public registry. It cannot change an outcome: Naive pins the direct
 # name and Fixed is scoped (the stand-in answers 403 to a scoped publish) and locked by npm ci. Its only effect is order:
 # Naive's first curl finds what Vulnerable published, and a version is published once until a Reset of the intranet
-# (or of the shop or, since the API Security lab, the portal) restarts vendors. Every other A08 state is per mode (the CDN paths, a08_orders/a08_events and a08_devices with scope,
+# (or of the shop) restarts vendors. Every other A08 state is per mode (the CDN paths, a08_orders/a08_events and a08_devices with scope,
 # build logs, agent folders, cookies on the mode's path), like key-in-bundle's recorded exception for A02.
 # A09 (Security Logging and Monitoring Failures): each lesson replays an attack the room has seen (A03's UNION search, a
 # portal sign-in, A07's hydra, A03's command injection) and asks whether Nordvik's own log viewer, Nordvik Ops · Logs,

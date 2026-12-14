@@ -19,7 +19,7 @@ All notable changes to OWASPtop10 are listed here, newest first.
     writes with no transaction, so a failed debit leaves the card credited; Naive undoes it for one error code only,
     and a message longer than its column fails it with another). Each Fixed refuses both payloads and logs the
     refusal to the target's server log. The shop's balances live in the new MySQL schema `nordvik_2025`;
-    `transfer-without-rollback` resets first in a talk (now thirteen such lessons).
+    `transfer-without-rollback` resets first in a talk and so does `fail-open-authorization` (now fourteen such lessons).
   - **Origin notes and the cross-reference line.** A category page names each cross-listed row's home ("From
     A10:2021 Server-Side Request Forgery"), and a lesson page says "In the 2025 edition: A01:2025 Broken Access Control"
     with a link (hidden in projector mode). Crumbs, titles and labels show `A01:2025`; addresses keep `A01-2025`.
@@ -39,10 +39,10 @@ All notable changes to OWASPtop10 are listed here, newest first.
     Previous / Next lesson buttons; `N` and `Shift+N` move too, and on the guided stage they go from Demo to Demo
     with the stage open. The stage's bar shows "Lesson n of N" and its recap slide has a **Next lesson** button.
     After the last lesson the talk ends on the Agenda page.
-  - **Automatic resets.** A lesson that keeps state between runs declares `reset-before: true` (twelve lessons at first, thirteen with the 2025 lab's `transfer-without-rollback`:
+  - **Automatic resets.** A lesson that keeps state between runs declares `reset-before: true` (fourteen lessons:
     `points-after-refund`, `gift-card-race`, `coupon-stacking`, `reset-host-poisoning`, `lodash-pollution`,
     `ssrf-gopher-redis`, `brute-force-no-alert`, `secrets-in-logs`, `attack-leaves-no-trace`, `log-injection`,
-    `logs-deleted-after-rce` and `dependency-confusion`). The picker marks them "Resets first", and a move to one
+    `logs-deleted-after-rce`, `dependency-confusion`, `transfer-without-rollback` and `fail-open-authorization`). The picker marks them "Resets first", and a move to one
     resets its system first with the existing Reset; if that fails, the lesson stays closed and a link opens it
     without a reset.
   - **The presenter window** (`W`, the stage's More menu, or the Agenda page's link) is a second window for the

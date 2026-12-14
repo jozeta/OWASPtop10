@@ -1140,7 +1140,7 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   unknown region's PolicyLookupError); Naive denies on PolicyLookupError only, so a repeated `region` (an array, whose
 #   trim() throws a TypeError) still allows. fixed.ts denies on any error and logs it to the portal's server log only
 #   (console.error, no ops scope). reports.ts's policy is a Map, so a region like `__proto__` or `constructor` is a
-#   PolicyLookupError, never a prototype hit. The reports only read: no per-mode state, no reset-before.
+#   PolicyLookupError, never a prototype hit. The reports only read: no per-mode state; reset-before: true (FR-1), since earlier A01 lessons change Anna's role and invoices.
 # - targets/shop/src/variants/transfer-without-rollback/{vulnerable,naive}.ts (A10:2025 transfer-without-rollback,
 #   CWE-460): moving store credit to a gift card credits the card, then debits the credit, with no transaction.
 #   Vulnerable undoes nothing when the debit fails (the CHECK balance >= 0 constraint); Naive undoes the card's credit

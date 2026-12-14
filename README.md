@@ -643,7 +643,7 @@ again (in a talk it resets first).
   lesson's modes. Export and Import save it as a JSON file; Import is strict and refuses a file with any error.
 - **Start talk**, then `N` / `Shift+N` (or the lesson's Previous and Next lesson buttons) move through it: "Lesson n
   of N" on the lesson and on the stage, Demo to Demo with the stage open, and a **Next lesson** button on the recap.
-- **Automatic resets**: thirteen lessons that keep state between runs say `reset-before: true`, and a move to one resets
+- **Automatic resets**: fourteen lessons that keep state between runs say `reset-before: true`, and a move to one resets
   its system first (with a way to open it anyway if the reset fails).
 - **The presenter window** (`W`) for the laptop screen: the shown step, its why, the speaker's notes (new `notes-*`
   lesson keys), what comes next, the talk's clock, and Next, Back and Reset and replay buttons that drive the stage.
@@ -1320,9 +1320,9 @@ uses the terminal.
 
 - **The fail-open lesson** opens `reports?region=…` with `victim-link` fences: `south` is refused in every mode,
   `oslo` (a region the policy doesn't know) opens Regional reports on Vulnerable, and `south&region=north` on Naive.
-  The trace strip shows each policy check and the error it threw (`→ allowed (threw TypeError: …)`). The reports only
-  read, so there is nothing to reset; a Reset of the portal first is still wise right after `mass-assignment`, whose
-  Anna may still be an admin.
+  The trace strip shows each policy check and the error it threw (`→ allowed (threw TypeError: …)`). A talk resets
+  the portal first (`reset-before`), because earlier A01 lessons change Anna's role and invoices; when presenting by
+  hand, press `R` after those.
 - **The transfer lesson** types an amount (and, for Naive, a long message) into Store credit's form; the page shows
   both balances under the outcome, and the trace strip both `UPDATE`s with the error code of the one that failed.
   Fixed's refusal is in the shop's server log (`docker compose logs shop`: `credit: transfer rolled back (…)`).

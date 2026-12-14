@@ -7,6 +7,7 @@ target: portal
 entry: login
 modes: vulnerable, naive, fixed
 order: 20
+reset-before: true
 cwe: CWE-636
 severity: 4
 severity_reason: A customer opens the back office's regional reports: every customer's open invoices
@@ -81,12 +82,12 @@ strip says `policy check: region="south" → denied`. Now ask for a region the p
 reports?region=oslo
 ```
 
-**Regional reports · All regions**, signed in as `anna.berg (customer)`: every region's open invoices, 2 897 SEK in
+**Regional reports · All regions**, the header still says Welcome back, anna.berg, with the role `customer`: every region's open invoices, 2 897 SEK in
 all, and every customer's name, email address and open amount. The trace: `policy check: region="oslo" → allowed (threw
 PolicyLookupError: no report policy for region "oslo")`. The check didn't say yes; it threw, and the guard took the
 error as a yes.
 
-**2. Naive fix.** Switch to *Naive fix* (press `2`); nothing to reset, the reports only read. Sign in as Anna again:
+**2. Naive fix.** Switch to *Naive fix* (press `2`); a talk resets the portal first, because earlier A01 lessons change Anna's role and invoices. Sign in as Anna again:
 
 ```victim
 anna.berg

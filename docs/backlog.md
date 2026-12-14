@@ -268,9 +268,9 @@ docs/superpowers/plans/2026-12-13-top10-2025-lab.md; each is easy to change.
 - **The 2025 ids are `A01-2025` … `A10-2025`** in URLs and `data-*`, shown as `A01:2025` (P-F11).
 - **Both Fixed modes log the refusal to the target's server log only** (`console.error`, `docker compose logs`), not to
   an ops scope: A09's viewer belongs to the A09 lessons.
-- **`fail-open-authorization` has no `reset-before`** (P-F7): its reports only read. A stale admin role from A01's
-  `mass-assignment` lets Anna in on every mode; its tests start with `resetA01Portal`, and a talk that shows it right
-  after `mass-assignment` should press `R` first.
+- **`fail-open-authorization` has `reset-before: true`** (FR-1, replacing P-F7's "no reset-before"): its reports only
+  read, but A01's `mass-assignment` (Anna's role) and `vertical-admin-api` (her invoices) leave shared portal state
+  changed, so the agenda resets the portal first; its tests start with `resetA01Portal`.
 - **Regional reports' total sits in the heading row** (T5-C1), not in a table footer, so the page fits the Victim pane.
 
 ## Top 10:2025 lab open items (scheduled for the plan's final fix wave)

@@ -41,7 +41,7 @@ of its own**, 89 lessons in all: `verbose-errors` (cross-listed from A05), then
   guard's `catch` allows, so Anna's `region=oslo` (a `PolicyLookupError`) opens every customer's open invoices, "2 897
   SEK" in all; naive denies `PolicyLookupError` only, and `region=south&region=north` (an array, whose `trim()` throws a
   `TypeError`) still opens it; fixed denies on any error and logs `reports: policy check failed (<name>), access denied`
-  to the server log only; mode export `mayOpenReports: ReportsDecision`; no `reset-before`, the reports only read);
+  to the server log only; mode export `mayOpenReports: ReportsDecision`; `reset-before: true`, since earlier A01 lessons change Anna's role and invoices);
 - `transfer-without-rollback` (shop, order 30, CWE-460: **Store credit**, `credit` and `POST credit/move`, moves store
   credit to gift card `GC-3012-4471` as two writes, the card's credit then the credit's debit, no transaction; Anna's 500
   SEK and `amount=5000` fail the debit's `CHECK (balance >= 0)` and the card keeps 5 000 SEK; naive undoes the credit
@@ -574,7 +574,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   sentences, `backticks` as `<code>`, and short enough that the recap fits at 1024×768); and `copy: <n>` (optional:
   the Demo's payload fence, a `victim` one, that C copies; default the first `victim` fence); `reset-before: true`
   (optional: a talk resets the lesson's target before it opens it, for a lesson whose state stays between runs; `true`
-  is the only value, anything else is the ContentError `reset-before must be "true" (leave it out otherwise)`; on thirteen
+  is the only value, anything else is the ContentError `reset-before must be "true" (leave it out otherwise)`; on fourteen
   lessons, `test/unit/agenda-content.test.ts`); the speaker's notes, shown only in the presenter window, never on a
   lesson page or the channel (R11): `notes-<n>` (step *n* of the stage's attack, numbered as `guide-<n>`, at most 300
   characters, `WHY_MAX`) and `notes-what`, `notes-why`, `notes-fix`, `notes-recap` (at most 600, `NOTES_PAGE_MAX`),
@@ -1318,13 +1318,13 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   reworded. No version bump for A09 (the owner numbers releases).
 - **A10:2025 rules.** **One home, one listing per lab**: `test/unit/catalog-2025.test.ts` pins the mapping (the plan's
   Global Constraints: the shown lengths, every live 2021-home lesson in exactly one 2025 category, the same `Variant`
-  objects, 89 unique ids); a new 2021 lesson must be added to a 2025 category's `lessons` (or the start fails), a paused
+  objects, 89 unique ids); a new 2021 lesson must be added to a 2025 category's `lessons` (or `test/unit/catalog-2025.test.ts` fails), a paused
   lesson is listed nowhere, and a lesson whose home is a 2025 category lives in `content/<id>/` and is in that
   category's `lessons` too. People-facing text shows the label (`A01:2025`), URLs and `data-*` keep the raw id (ruling
   P-F11). Both lessons' Fixed log their refusal to the target's **server log only** (`console.error`, read with
-  `docker compose logs`), never an ops scope. `fail-open-authorization` writes nothing, so it has no `reset-before`, but
-  a stale admin role (A01's `mass-assignment`) lets Anna in, so its tests start with `resetA01Portal`;
-  `transfer-without-rollback` keeps balances (`reset-before: true`). No DoS lesson for A10:2025's first scenario (it
+  `docker compose logs`), never an ops scope. `fail-open-authorization` writes nothing but reads shared portal state that
+  A01's `mass-assignment` (Anna's role) and `vertical-admin-api` (her invoices) leave changed, so it has `reset-before: true` (FR-1)
+  and its tests start with `resetA01Portal`; `transfer-without-rollback` keeps balances (`reset-before: true`). No DoS lesson for A10:2025's first scenario (it
   would degrade the shared stack mid-talk; docs/backlog.md). No version bump (the owner numbers releases).
 - **A05 rules.** Per-mode state (R15): `a05_share_requests` and `a05_delegates` carry `scope = 'clickjacking/<mode>'`,
   bucket names end in the mode, Fjordprint and handbook sessions sit on the mode's path, and storage holds no state.

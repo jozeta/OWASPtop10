@@ -13,7 +13,7 @@ severity_reason: Any customer reads every customer's invoices through the old AP
 guide-1-why: The portal's API reference, in the Victim pane. It lists two v2 endpoints, and its Changes line says v2 replaced v1 in March 2021.
 guide-2-why: The attacker is Anna, an ordinary customer. `portal-login.py` signs her in and keeps the session in `~/vulnerable.jar`.
 guide-3-why: Invoice 1 is Erik's. API v2 checks whose invoice it is, so Anna gets the same 404 as for an invoice that doesn't exist.
-guide-4-why: The same request with `v1` in the path. Nobody took the old version down, and it never asks whose invoice it is: Erik's invoice, his name, address and amount, as JSON.
+guide-4-why: The same request with `v1` in the path. Nobody took the old version down, and it never asks whose invoice it is: Erik's invoice, his name, email, city and amount, as JSON.
 guide-5-why: Naive's sessions are their own: Anna signs in again, into `~/naive.jar`.
 guide-6-why: Naive retired the v1 route someone remembered: the invoice as JSON now answers 410 Gone.
 guide-7-why: v1 had more than one route under an invoice. `ffuf` tries the endpoint names in a small wordlist after `invoices/1/`, with Anna's session, and prints the ones that answer 200.

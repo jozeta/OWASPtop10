@@ -1616,7 +1616,7 @@ A talk is a planned run of lessons. Plan it once on the **Agenda** page, then mo
 
 1. Under **Lessons** (by category), tick the lessons to show. **Group lessons by** switches the list between the
    labs' categories: **2021 edition**, **2025 edition** or **API Security 2023**. Each grouping ends with **Not in this
-   lab**, the lessons that lab doesn't list (the API grouping's is the longest: it lists 31 lessons), so each lesson has
+   lab**, the lessons that lab doesn't list (the API grouping's is the longest: 60 of the 91 lessons), so each lesson has
    one checkbox in every grouping, and switching changes neither what is ticked nor your talk. Each row of your talk
    names the lesson's home category and every other place it is listed ("A01 Broken Access Control · A01:2025 ·
    API1:2023"), and so does the presenter window. Each ticked lesson joins **Your talk** at the end;

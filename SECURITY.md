@@ -725,7 +725,7 @@ checks both a listener on the test machine and one in the Docker host's network 
   SMS bills beside Fjordpay's CDN and the public npm stand-in, and it now restarts with the portal (as it already did
   with the shop and the intranet), so the SMS lesson's Reset clears its bills. The cost: a portal Reset also drops a
   skimming `checkout.js` uploaded in `script-without-sri` and the packages published in `dependency-confusion`, and
-  takes up to about 30 s longer. Lesson state only, and each of those lessons starts its parts from a clean upload or
+  takes about 8 s longer (about 60 s against 52 s, measured). Lesson state only, and each of those lessons starts its parts from a clean upload or
   publish. Accepted.
 - **The SMS lesson's trace notes tell names apart (API Security lab, T4-F2).** The portal answers every well-formed
   code request alike (202, the same body, the same speed, counted by name whether or not it is a customer's), so the

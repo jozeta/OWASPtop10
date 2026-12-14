@@ -246,8 +246,9 @@ services:
       # without it a page with that cookie answers 503 "The preferences service is not running.").
       PREFS_URL: http://10.68.0.21:4300
       # API4:2023 sms-cost-amplification: Fjordtext, the paid SMS provider, on the vendor stand-in (behind the a08
-      # profile, so no depends_on: without it a request for a code answers 503 and Messaging costs says the provider
-      # isn't answering). Its literal address; the provider is named in the Host header (api.fjordtext.example).
+      # profile, so no depends_on: without it a request for a code still answers 202, no text goes out, the
+      # trace says provider down, and Messaging costs says the provider isn't answering). Its literal address; the
+      # provider is named in the Host header (api.fjordtext.example).
       SMS_URL: http://10.68.0.18
     depends_on:
       postgres:

@@ -308,7 +308,7 @@ and docs/superpowers/plans/2026-12-14-api-security-lab.md; each is easy to chang
   its literal address and the Host header like the shop's CDN (no new network alias, port, network or profile), at
   0.89 SEK a text, at most 500 texts per mode (P-F12: `SMS_URL` and `SMS_CLIENTS` are the only compose changes).
 - **`vendors` now restarts with the portal's Reset** (P-F11), so the SMS bills reset with the lesson's target. Cost: a
-  portal Reset also empties A08's CDN uploads and npm stand-in, and takes up to about 30 s longer.
+  portal Reset also empties A08's CDN uploads and npm stand-in, and takes about 8 s longer (about 60 s against 52 s, measured).
 - **The code sign-in goes through the password form's `secret` field**: a secret that is six digits is only ever a
   code (T3-2); `login/code` exists as a form but the sign-in page doesn't link it (T4-C3: one more line didn't fit the
   Victim pane at 1920×950).
@@ -344,8 +344,7 @@ and docs/superpowers/plans/2026-12-14-api-security-lab.md; each is easy to chang
 
 ## API Security lab open items (scheduled for the plan's final fix wave)
 
-- **`shadow-api-version`** (Task 5 review): `guide-4-why` says "his name, address and amount", but the JSON has the
-  email and city; Review Focus 4's stack table is GET only, so Fixed's 410 for every method is untested for POST,
+- **`shadow-api-version`** (Task 5 review): Review Focus 4's stack table is GET only, so Fixed's 410 for every method is untested for POST,
   DELETE and HEAD; the JSON 500 handler has no test. ffuf leaves `~/.config/ffuf/` in the attacker home (tmpfs).
 - **`sms-cost-amplification`** (Task 4 re-review R2-2): a comment in `portal-api-2023.test.ts` ("A try at the dropped
   code is refused and counts nothing") overstates; the asserted totals are right.

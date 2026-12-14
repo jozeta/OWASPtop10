@@ -367,7 +367,11 @@ export function smsRouter(deps: PortalDeps, policy: SmsPolicy, provider: SmsProv
 
   /** Answers, then (once the answer has left) sends the text, if there is one. */
   const after = (res: Response, later: (() => Promise<void>) | undefined) => {
-    if (later) afterResponse(res, () => void later());
+    if (!later) return;
+    // A client that left while the request waited has already had its `close`: nothing would run `later`, and its
+    // place in the send queue would never come back. The request was recorded, so the text goes out as for any other.
+    if (res.destroyed || res.closed || res.writableFinished) void later();
+    else afterResponse(res, () => void later());
   };
 
   // The web form: the customer's name, then the code form that posts to the sign-in.

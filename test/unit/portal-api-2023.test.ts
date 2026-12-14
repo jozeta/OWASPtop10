@@ -182,6 +182,8 @@ function fakeDb() {
   const tries: Try[] = [];
   /** When set, the bill's statement fails (the database is down). */
   const broken = { bill: false };
+  /** When set, the scope's lock is held until this promise settles. */
+  const gate: { lock?: Promise<void> } = {};
   const calls: Array<{ sql: string; params: unknown[] }> = [];
   /** Connections handed out and not yet released (I1). */
   const pool = { open: 0, most: 0 };
@@ -276,6 +278,7 @@ function fakeDb() {
     }
   };
   const query = async (sql: string, params: unknown[] = []) => {
+    if (sql === LOCK_SQL && gate.lock) await gate.lock;
     const rows = answer(sql, params);
     return { rows, rowCount: rows.length };
   };
@@ -294,7 +297,7 @@ function fakeDb() {
   const db = { query, connect } as unknown as pg.Pool;
   /** The statements run for each request, in order (without their parameters). */
   const statements = () => calls.map((c) => c.sql);
-  return { db, sends, asks, tries, calls, pool, statements, broken };
+  return { db, sends, asks, tries, calls, pool, statements, broken, gate };
 }
 
 /**
@@ -549,6 +552,32 @@ test("N2, CR-2: the queue holds a place for every text; with every place taken, 
   await stub.idle();
   assert.equal(stub.texts.length, 2);
   assert.equal((await askJson(url, '{"customer":"erik.lund"}')).status, 202, "places free again");
+});
+
+test("CR-2: a request whose client left while it waited for the lock still gives its send place back", async () => {
+  let open!: () => void;
+  const db = fakeDb();
+  db.gate.lock = new Promise<void>((r) => (open = r));
+  const stub = stubProvider("sent");
+  const router = smsRouter({ db: db.db, trace: () => {}, variant: VARIANT, mode: "vulnerable" }, vulnerable, stub.provider, sendQueue(1, 0));
+  const app = express();
+  app.use(`/v/${VARIANT}/vulnerable`, router);
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  servers.push(server);
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v/${VARIANT}/vulnerable`;
+  const abort = new AbortController();
+  const cancelled = fetch(`${url}/api/sign-in/sms`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"customer":"erik.lund"}', signal: abort.signal }).catch(() => {});
+  // The request holds the queue's only place and waits for the lock; the client goes away meanwhile.
+  await new Promise((r) => setTimeout(r, 50));
+  abort.abort();
+  await cancelled;
+  await new Promise((r) => setTimeout(r, 50));
+  open();
+  await stub.idle();
+  assert.equal(db.sends.length, 1, "the request was recorded and its code reserved");
+  assert.equal(stub.texts.length, 1, "the text went out as for any accepted request");
+  assert.equal((await askJson(url, '{"customer":"erik.lund"}')).status, 202, "the place came back: not a 503");
 });
 
 test("CR-2: the Demo's loop, one request after another, never outruns the queue", async () => {

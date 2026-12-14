@@ -36,7 +36,10 @@ export interface CreditSession extends CreditMoves {
   begin(): Promise<void>;
   commit(): Promise<void>;
   rollback(): Promise<void>;
+  /** Gives the connection back to the pool (a no-op once `discard` ran). */
   release(): void;
+  /** Destroys the connection instead of pooling it (its transaction may still be open); the later `release` does nothing. */
+  discard(): void;
 }
 
 export interface CreditStore extends CreditMoves {
@@ -74,6 +77,11 @@ const UNDO_SQL = "UPDATE nordvik_2025.giftcards SET balance = balance - ? WHERE 
 /** Where a move's statement runs: the shop's pool, or one pooled connection. */
 type Runner = Pick<PoolConnection, "execute">;
 
+/** An UPDATE of one known row that matched none is a failure, not a success. */
+const ONE_ROW = (res: unknown): void => {
+  if ((res as [{ affectedRows?: unknown }] | undefined)?.[0]?.affectedRows !== 1) throw Object.assign(new Error("update matched no row"), { code: "NO_ROW" });
+};
+
 /** The customer's store credit and gift card in the mode (`<variant>/<mode>`), on the pool or on one connection. */
 export function creditStoreOf(deps: ShopDeps, customer: string): CreditStore {
   const scope = `${deps.variant}/${deps.mode}`;
@@ -92,15 +100,15 @@ export function creditStoreOf(deps: ShopDeps, customer: string): CreditStore {
   const moves = (db: Runner): CreditMoves => ({
     creditCard: (amount) => {
       const params = [amount, scope, customer, GIFT_CARD];
-      return traced(CARD_SQL, params, () => db.execute(CARD_SQL, params));
+      return traced(CARD_SQL, params, async () => ONE_ROW(await db.execute(CARD_SQL, params)));
     },
     debitCredit: (amount, memo) => {
       const params = [amount, memo, scope, customer];
-      return traced(DEBIT_SQL, params, () => db.execute(DEBIT_SQL, params));
+      return traced(DEBIT_SQL, params, async () => ONE_ROW(await db.execute(DEBIT_SQL, params)));
     },
     undoCardCredit: (amount) => {
       const params = [amount, scope, customer, GIFT_CARD];
-      return traced(UNDO_SQL, params, () => db.execute(UNDO_SQL, params));
+      return traced(UNDO_SQL, params, async () => ONE_ROW(await db.execute(UNDO_SQL, params)));
     },
   });
   /** A transaction statement on the connection, traced like the writes. */
@@ -117,12 +125,20 @@ export function creditStoreOf(deps: ShopDeps, customer: string): CreditStore {
     ...moves(deps.db),
     async session() {
       const conn = await deps.db.getConnection();
+      let done = false;
       return {
         ...moves(conn),
         begin: () => step("START TRANSACTION", () => conn.beginTransaction()),
         commit: () => step("COMMIT", () => conn.commit()),
         rollback: () => step("ROLLBACK", () => conn.rollback()),
-        release: () => conn.release(),
+        release: () => {
+          if (!done) conn.release();
+          done = true;
+        },
+        discard: () => {
+          if (!done) conn.destroy();
+          done = true;
+        },
       };
     },
   };

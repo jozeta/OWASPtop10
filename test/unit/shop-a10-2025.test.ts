@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHECK_VIOLATED, TransferRefused, parseMove } from "../../targets/shop/src/variants/transfer-without-rollback/credit.ts";
+import { CHECK_VIOLATED, TransferRefused, creditStoreOf, parseMove } from "../../targets/shop/src/variants/transfer-without-rollback/credit.ts";
 import type { CreditSession, CreditStore, MoveToGiftCard } from "../../targets/shop/src/variants/transfer-without-rollback/credit.ts";
 import { moveToGiftCard as vulnerable } from "../../targets/shop/src/variants/transfer-without-rollback/vulnerable.ts";
 import { moveToGiftCard as naive } from "../../targets/shop/src/variants/transfer-without-rollback/naive.ts";
@@ -24,7 +24,7 @@ test("parseMove: an amount from 1 to 10 000 and a memo of at most 200 characters
 type Call = string;
 
 /** A store that records every call; `debitCredit` throws `fail` when given. */
-function recording(fail?: { code: string }): { store: CreditStore; calls: Call[] } {
+function recording(fail?: { code: string }, rollbackFails = false): { store: CreditStore; calls: Call[] } {
   const calls: Call[] = [];
   const moves = (who: string) => ({
     async creditCard(amount: number) {
@@ -42,6 +42,7 @@ function recording(fail?: { code: string }): { store: CreditStore; calls: Call[]
     ...moves(""),
     async session(): Promise<CreditSession> {
       calls.push("session");
+      let discarded = false;
       return {
         ...moves("tx."),
         async begin() {
@@ -52,9 +53,14 @@ function recording(fail?: { code: string }): { store: CreditStore; calls: Call[]
         },
         async rollback() {
           calls.push("tx.rollback");
+          if (rollbackFails) throw Object.assign(new Error("connection lost"), { code: "PROTOCOL_CONNECTION_LOST" });
         },
         release() {
-          calls.push("tx.release");
+          if (!discarded) calls.push("tx.release");
+        },
+        discard() {
+          discarded = true;
+          calls.push("tx.discard");
         },
       };
     },
@@ -140,4 +146,68 @@ test("an honest move: every mode credits and debits, no undo; fixed commits and 
 test("the lesson is registered in all three modes", async () => {
   const { VARIANTS } = await import("../../targets/shop/src/variants/index.ts");
   assert.deepEqual(Object.keys(VARIANTS["transfer-without-rollback"] ?? {}), ["vulnerable", "naive", "fixed"]);
+});
+
+test("fixed: a failing rollback destroys the connection (no release) and still refuses with nothing moved", async () => {
+  const logged: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => void logged.push(String(args[0]));
+  const { store, calls } = recording(CHECK, true);
+  let err: unknown;
+  try {
+    await fixed(store, 5000, MEMO);
+  } catch (e) {
+    err = e;
+  } finally {
+    console.error = original;
+  }
+  assert.deepEqual(calls, ["session", "tx.begin", "tx.creditCard 5000", `tx.debitCredit 5000 ${MEMO}`, "tx.rollback", "tx.discard"]);
+  assert.ok(err instanceof TransferRefused);
+  assert.equal((err as TransferRefused).reason, "nothing-moved");
+  assert.ok(logged.some((l) => l.includes(CHECK_VIOLATED)), "the original error is logged");
+});
+
+/** A pool whose UPDATEs match `rows` rows; records destroy/release on its one connection. */
+function pool(rows: number, events: string[] = []) {
+  const execute = async () => [{ affectedRows: rows }, undefined];
+  const conn = {
+    execute,
+    beginTransaction: async () => {},
+    commit: async () => {},
+    rollback: async () => {
+      events.push("rollback");
+    },
+    release: () => void events.push("release"),
+    destroy: () => void events.push("destroy"),
+  };
+  return { db: { execute, getConnection: async () => conn }, events };
+}
+const depsOf = (db: unknown) => ({ db, variant: "transfer-without-rollback", mode: "fixed", trace: () => {} }) as never;
+
+test("an UPDATE that matched no row throws, on the pool and on a connection", async () => {
+  const { db } = pool(0);
+  const store = creditStoreOf(depsOf(db), "anna");
+  await assert.rejects(store.creditCard(5), /no row/);
+  await assert.rejects(store.debitCredit(5, "m"), /no row/);
+  await assert.rejects(store.undoCardCredit(5), /no row/);
+  const tx = await store.session();
+  await assert.rejects(tx.creditCard(5), /no row/);
+  const ok = creditStoreOf(depsOf(pool(1).db), "anna");
+  await ok.creditCard(5);
+  await ok.debitCredit(5, "m");
+  await ok.undoCardCredit(5);
+});
+
+test("discard destroys the connection and makes the later release a no-op; release alone releases once", async () => {
+  const a = pool(1);
+  const tx = await creditStoreOf(depsOf(a.db), "anna").session();
+  tx.discard();
+  tx.release();
+  tx.discard();
+  assert.deepEqual(a.events, ["destroy"]);
+  const b = pool(1);
+  const tx2 = await creditStoreOf(depsOf(b.db), "anna").session();
+  tx2.release();
+  tx2.release();
+  assert.deepEqual(b.events, ["release"]);
 });

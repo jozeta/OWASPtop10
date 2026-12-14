@@ -11,7 +11,11 @@ export const moveToGiftCard: MoveToGiftCard = async (store, amount, memo) => {
     await tx.debitCredit(amount, memo);
     await tx.commit();
   } catch (err) {
-    await tx.rollback();
+    try {
+      await tx.rollback();
+    } catch {
+      tx.discard(); // the transaction may still be open: never pool this connection
+    }
     const code = (err as { code?: unknown } | null)?.code ?? "error";
     console.error(`credit: transfer rolled back (${String(code)})`);
     throw new TransferRefused("nothing-moved");

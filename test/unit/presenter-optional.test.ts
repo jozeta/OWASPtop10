@@ -22,7 +22,7 @@ const withNeeds = (value: string) => FIXTURE.replace("\nsource:", `\nneeds: ${va
 
 /** The A08 services (R11, R14, F3): registry and builder sit on `build` only, so the presenter probes them through the intranet. */
 const A08_OPTIONAL = [
-  { name: "vendors", label: "vendor stand-in", profile: "a08", healthUrl: "http://10.68.0.18/healthz", resetsWith: ["shop", "intranet", "portal"] },
+  { name: "vendors", label: "vendor stand-in", profile: "a08", healthUrl: "http://10.68.0.18/healthz", resetsWith: ["shop", "intranet"] },
   { name: "registry", label: "internal npm registry", profile: "a08", healthUrl: "http://intranet:8080/build-health.php?service=registry", resetsWith: ["intranet"] },
   { name: "builder", label: "build server", profile: "a08", healthUrl: "http://intranet:8080/build-health.php?service=builder", resetsWith: ["intranet"] },
   { name: "prefs", label: "preferences service", profile: "a08", healthUrl: "http://10.68.0.21:4300/healthz", resetsWith: ["portal"] },
@@ -242,11 +242,13 @@ test("a target's Reset restarts its running resetsWith services, each in its own
   assert.doesNotMatch(result.note ?? "", /vendor|registry|preferences|agent|log store/, "only the intranet's stopped one is named");
 });
 
-test("a portal Reset restarts the vendor stand-in first, then the preferences service and the agent (API4:2023's SMS bill, P-F11)", async () => {
+test("a portal Reset restarts the preferences service and the agent, never the vendor stand-in (the SMS bill is the portal's own receipts, CR-1)", async () => {
   const f = fakeStack({ up: () => true });
   const result = await clientFor(f)({ kind: "service", name: "portal" });
-  assert.deepEqual(f.calls.slice(1), [["vendors"], ["prefs"], ["agent"]]);
-  assert.deepEqual(result.restarted.slice(-3), ["vendors", "prefs", "agent"]);
+  assert.deepEqual(f.calls.slice(1), [["prefs"], ["agent"]]);
+  assert.deepEqual(result.restarted.slice(-2), ["prefs", "agent"]);
+  assert.ok(!f.calls.flat().includes("vendors"), JSON.stringify(f.calls));
+  assert.deepEqual(config.optional.find((o) => o.name === "vendors")?.resetsWith, ["shop", "intranet"]);
 });
 
 test("a target's Reset with every optional service stopped succeeds and asks the resetter for the target only", async () => {

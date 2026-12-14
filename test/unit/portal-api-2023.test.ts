@@ -1,27 +1,29 @@
 // API4:2023 sms-cost-amplification: the portal's "text me a sign-in code" API, its plumbing (the same in every mode) and
 // each mode's policy, against a stand-in database and a stub SMS provider. The texted code never shows up in a trace
-// (P-F8, T3-2), failed code tries are capped (P-F20), Naive's trust proxy stays inside its own sub-app (T3-1), no pooled
-// connection waits on the provider (I1), and a name with a number and one without get the same answers (M1).
+// (P-F8, T3-2), failed code tries are capped at ten an hour (CR-4), Naive's trust proxy stays inside its own sub-app
+// (T3-1), no pooled connection waits on the provider (I1), a name with a number and one without get the same answers
+// (M1), a full send queue is a 503 before any 202 (CR-2), the policy counts the client value that is stored (CR-5), and
+// Messaging costs bills from the portal's own receipts (CR-1).
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import type { Request } from "express";
 import type pg from "pg";
 import { CHECK_SQL } from "../../targets/portal/src/account.ts";
 import type { TraceEvent } from "../../packages/trace/src/types.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
 import { sekOre } from "../../targets/portal/src/variants/sms-cost-amplification/provider.ts";
-import type { SmsProvider, Usage } from "../../targets/portal/src/variants/sms-cost-amplification/provider.ts";
+import type { SmsProvider } from "../../targets/portal/src/variants/sms-cost-amplification/provider.ts";
 import {
   ASK_SQL,
-  BILL_PHONES_SQL,
+  BILL_SQL,
   CODE_STATE_SQL,
   COUNT_ASKS_SQL,
   COUNT_CLIENT_SQL,
   COUNT_CUSTOMER_SQL,
   COUNT_TODAY_SQL,
   FAILED_TRIES_CAP,
+  FAILED_TRIES_MINUTES,
   LOCK_SQL,
   MAX_ASKS,
   RESERVE_SQL,
@@ -36,7 +38,7 @@ import {
   parseSmsRequest,
   smsRouter,
 } from "../../targets/portal/src/variants/sms-cost-amplification/sms.ts";
-import type { SentLog, SmsPolicy } from "../../targets/portal/src/variants/sms-cost-amplification/sms.ts";
+import type { SentLog, SmsAsk, SmsPolicy } from "../../targets/portal/src/variants/sms-cost-amplification/sms.ts";
 import { policy as vulnerable } from "../../targets/portal/src/variants/sms-cost-amplification/vulnerable.ts";
 import { policy as naive } from "../../targets/portal/src/variants/sms-cost-amplification/naive.ts";
 import { policy as fixed } from "../../targets/portal/src/variants/sms-cost-amplification/fixed.ts";
@@ -82,19 +84,19 @@ function log(counts: { client?: number; customer?: number; today?: number }) {
   };
   return { sent, asked };
 }
-const request = (ip: string) => ({ ip }) as unknown as Request;
+const ask = (client: string, customer = "erik.lund"): SmsAsk => ({ customer, client });
 
 test("vulnerable: every request may text", async () => {
-  for (const counts of [{}, { client: 1000, customer: 1000, today: 1000 }]) assert.equal(await vulnerable.mayText(request("10.68.0.20"), "erik.lund", log(counts).sent), true);
+  for (const counts of [{}, { client: 1000, customer: 1000, today: 1000 }]) assert.equal(await vulnerable.mayText(ask("10.68.0.20"), log(counts).sent), true);
   assert.equal(vulnerable.configure, undefined);
 });
 
-test("naive: five a minute by the request's address, never by the customer", async () => {
+test("naive: five a minute by the request's client, never by the customer", async () => {
   const four = log({ client: 4, customer: 1000, today: 1000 });
-  assert.equal(await naive.mayText(request("10.0.0.7"), "erik.lund", four.sent), true);
+  assert.equal(await naive.mayText(ask("10.0.0.7"), four.sent), true);
   assert.deepEqual(four.asked, ["client 10.0.0.7 1"]);
   const five = log({ client: 5 });
-  assert.equal(await naive.mayText(request("10.0.0.7"), "erik.lund", five.sent), false);
+  assert.equal(await naive.mayText(ask("10.0.0.7"), five.sent), false);
   assert.deepEqual(five.asked, ["client 10.0.0.7 1"]);
 });
 
@@ -106,19 +108,19 @@ test("naive's configure turns on trust proxy on the app it is given; fixed has n
   assert.equal(fixed.configure, undefined);
 });
 
-test("fixed: three a name in fifteen minutes and twenty a day, whatever the address", async () => {
-  const cases: Array<[{ customer: number; today: number }, boolean]> = [
-    [{ customer: 2, today: 19 }, true],
-    [{ customer: 3, today: 0 }, false],
-    [{ customer: 0, today: 20 }, false],
-    [{ customer: 0, today: 0 }, true],
+test("fixed: three a name and ten a client in fifteen minutes, and twenty a day (CR-3)", async () => {
+  const cases: Array<[{ customer: number; client: number; today: number }, boolean]> = [
+    [{ customer: 2, client: 9, today: 19 }, true],
+    [{ customer: 3, client: 0, today: 0 }, false],
+    [{ customer: 0, client: 10, today: 0 }, false],
+    [{ customer: 0, client: 0, today: 20 }, false],
+    [{ customer: 0, client: 0, today: 0 }, true],
   ];
   for (const name of ["erik.lund", "nobody"]) {
     for (const [counts, may] of cases) {
-      const l = log({ ...counts, client: 1000 });
-      assert.equal(await fixed.mayText(request("10.0.0.7"), name, l.sent), may, `${name} ${JSON.stringify(counts)}`);
-      assert.ok(!l.asked.some((a) => a.startsWith("client")), "never the address");
-      assert.ok(l.asked.includes(`customer ${name} 15`), "per name asked for, over 15 minutes");
+      const l = log(counts);
+      assert.equal(await fixed.mayText(ask("10.0.0.7", name), l.sent), may, `${name} ${JSON.stringify(counts)}`);
+      if (may) assert.deepEqual(l.asked, [`customer ${name} 15`, "client 10.0.0.7 15", "today"], "per name, per client over 15 minutes, and today");
     }
   }
 });
@@ -139,11 +141,20 @@ interface Send {
   customer_id: number;
   client: string;
   code: string;
+  /** The tries at this code (a mirror of its sms_tries rows, for the tests' convenience). */
   attempts: number;
   sent_at: number;
   texted_at: number | null;
   dropped: boolean;
   used_at: number | null;
+}
+/** A try at a code (sms_tries: one row per try, never deleted). */
+interface Try {
+  scope: string;
+  customer_id: number;
+  send_id: number;
+  ok: boolean;
+  at: number;
 }
 interface Ask {
   scope: string;
@@ -168,6 +179,9 @@ const PHONES = new Map([
 function fakeDb() {
   const sends: Send[] = [];
   const asks: Ask[] = [];
+  const tries: Try[] = [];
+  /** When set, the bill's statement fails (the database is down). */
+  const broken = { bill: false };
   const calls: Array<{ sql: string; params: unknown[] }> = [];
   /** Connections handed out and not yet released (I1). */
   const pool = { open: 0, most: 0 };
@@ -217,7 +231,7 @@ function fakeDb() {
         const mine = of(scope, c.id);
         // Only a texted code can be tried; the failed count is over every row.
         const newest = mine.filter((s) => s.texted_at !== null && !s.dropped).at(-1);
-        const failed = mine.reduce((n, s) => n + s.attempts, 0) - mine.filter((s) => s.used_at !== null).length;
+        const failed = tries.filter((t) => t.scope === scope && t.customer_id === c.id && !t.ok && t.at > Date.now() - 60 * 60_000).length;
         return [
           {
             customer_id: c.id,
@@ -227,21 +241,31 @@ function fakeDb() {
             failed,
             id: newest?.id ?? null,
             code: newest?.code ?? null,
-            attempts: newest?.attempts ?? null,
+            attempts: newest ? tries.filter((t) => t.send_id === newest.id).length : null,
             live: newest ? newest.used_at === null && newest.texted_at! > Date.now() - 10 * 60_000 : null,
           },
         ];
       }
       case TRY_SQL:
-        sends.find((s) => s.id === params[0])!.attempts++;
+        tries.push({ scope: String(scope), customer_id: Number(params[1]), send_id: Number(params[2]), ok: params[3] === true, at: Date.now() });
+        sends.find((s) => s.id === params[2])!.attempts++;
         return [];
       case USE_SQL: {
         const s = sends.find((x) => x.id === params[0] && x.used_at === null);
         if (s) s.used_at = Date.now();
         return s ? [{ id: s.id }] : [];
       }
-      case BILL_PHONES_SQL:
-        return [...PHONES].map(([id, phone]) => ({ phone, full_name: CUSTOMERS.find((c) => c.id === id)!.full_name }));
+      case BILL_SQL: {
+        if (broken.bill) throw new Error("the database is down");
+        // This month's texted codes (the receipts), per customer and number, most first.
+        const month = new Date();
+        const start = Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1);
+        const per = new Map<number, number>();
+        for (const s of sends) if (s.scope === scope && s.texted_at !== null && s.texted_at >= start) per.set(s.customer_id, (per.get(s.customer_id) ?? 0) + 1);
+        return [...per]
+          .map(([id, messages]) => ({ full_name: CUSTOMERS.find((c) => c.id === id)!.full_name, phone: PHONES.get(id)!, messages }))
+          .sort((a, b) => b.messages - a.messages || (a.phone < b.phone ? -1 : 1));
+      }
       case CHECK_SQL: {
         // Two demo passwords (admin, and Anna as a customer); every other secret is wrong.
         const c = CUSTOMERS.find((x) => x.username === params[0]);
@@ -270,14 +294,14 @@ function fakeDb() {
   const db = { query, connect } as unknown as pg.Pool;
   /** The statements run for each request, in order (without their parameters). */
   const statements = () => calls.map((c) => c.sql);
-  return { db, sends, asks, calls, pool, statements };
+  return { db, sends, asks, tries, calls, pool, statements, broken };
 }
 
 /**
  * A provider that answers `answer` to every send and records the texts it was given; `gate` holds every send until it
  * is opened. `idle()` waits for the sends already started.
  */
-function stubProvider(first: "sent" | "refused" | "down" = "sent", bill: Usage | null = null, gate?: Promise<void>) {
+function stubProvider(first: "sent" | "refused" | "down" = "sent", gate?: Promise<void>, delayMs = 0) {
   const texts: string[] = [];
   const pending: Array<Promise<unknown>> = [];
   let started = 0;
@@ -288,13 +312,13 @@ function stubProvider(first: "sent" | "refused" | "down" = "sent", bill: Usage |
       const now = answer;
       const p = (async () => {
         if (gate) await gate;
+        if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
         if (now === "sent") texts.push(`${to} ${text}`);
         return now;
       })();
       pending.push(p);
       return p;
     },
-    usage: async () => bill,
   };
   // The send starts once the answer has left: give it a moment to start, then wait for every one that did.
   const idle = async () => {
@@ -369,7 +393,7 @@ test("a text sent: 202 with the neutral body, a code reserved for the customer's
 test("I1: the provider is called with no pooled connection held; a request in the meantime is answered", async () => {
   let open!: () => void;
   const gate = new Promise<void>((r) => (open = r));
-  const stub = stubProvider("sent", null, gate);
+  const stub = stubProvider("sent", gate);
   const shared = fakeDb();
   const { url, db } = await serve("vulnerable", vulnerable, stub.provider, shared);
   // The provider hangs; the answer has gone out anyway, and the connection is back in the pool.
@@ -403,7 +427,8 @@ test("the provider down or refusing: the same 202, and the code is dropped (kept
     assert.deepEqual([db.sends[0]!.dropped, db.sends[0]!.texted_at], [true, null]);
     assert.ok(db.calls.some((c) => c.sql === DROP_SQL));
     assert.equal(db.pool.open, 0);
-    assert.match(details(events), /sms: customer=erik\.lund → provider down/);
+    // CR-5: the note names the real reason.
+    assert.match(details(events), answer === "down" ? /sms: customer=erik\.lund → provider down/ : /sms: customer=erik\.lund → refused by the provider/);
     assert.equal((await signIn(url, "erik.lund", code)).status, 200, "the unsent code is refused");
     assert.equal(db.sends[0]!.attempts, 0, "and not even tried");
   }
@@ -411,7 +436,7 @@ test("the provider down or refusing: the same 202, and the code is dropped (kept
 
 test("N1: a code can't be tried before its text has gone out; once texted it can", async () => {
   let open!: () => void;
-  const stub = stubProvider("sent", null, new Promise<void>((r) => (open = r)));
+  const stub = stubProvider("sent", new Promise<void>((r) => (open = r)));
   const { url, db } = await serve("vulnerable", vulnerable, stub.provider);
   assert.equal((await askJson(url, '{"customer":"erik.lund"}')).status, 202);
   await new Promise((r) => setTimeout(r, 20));
@@ -432,7 +457,7 @@ test("N1: a failed send erases no try; the cap of ten holds across texted and fa
   const stub = stubProvider("sent");
   const { url, db } = await serve("vulnerable", vulnerable, stub.provider);
   const wrongFor = (code: string, i: number) => String((Number(code) + 1 + i) % 1_000_000).padStart(6, "0");
-  const failed = () => db.sends.reduce((n, s) => n + s.attempts, 0) - db.sends.filter((s) => s.used_at !== null).length;
+  const failed = () => db.tries.filter((t) => !t.ok).length;
   const askOk = async () => {
     stub.set("sent");
     assert.equal((await askJson(url, '{"customer":"erik.lund"}')).status, 202);
@@ -466,25 +491,32 @@ test("N1: a failed send erases no try; the cap of ten holds across texted and fa
   assert.equal(db.sends.length, 5, "no row was ever deleted");
 });
 
-test("N2: background sends are bounded; past the queue a text is not sent and its code is dropped", async () => {
+test("N2, CR-2: the queue holds a place for every text; with every place taken, a request is a 503 before any 202, for every name", async () => {
   assert.deepEqual([SENDS_IN_FLIGHT, SENDS_WAITING], [8, 64]);
-  // The queue on its own: two in flight, one waiting, the fourth refused.
+  // The queue on its own: three places (two in flight, one waiting); the fourth take finds none.
   const q = sendQueue(2, 1);
   const gates: Array<() => void> = [];
   const hold = () => new Promise<void>((r) => gates.push(r));
-  const ran: string[] = [];
-  const done = [q.run(hold, async () => void ran.push("refused 1")), q.run(hold, async () => void ran.push("refused 2")), q.run(hold, async () => void ran.push("refused 3"))];
-  await q.run(hold, async () => void ran.push("refused 4"));
-  assert.deepEqual([q.active, q.waiting, ran], [2, 1, ["refused 4"]]);
+  const places = [q.take(), q.take(), q.take()];
+  assert.ok(places.every((p) => p !== null));
+  assert.equal(q.take(), null, "every place is taken");
+  const done = places.map((p) => p!.send(hold));
+  assert.deepEqual([q.active, q.waiting], [2, 1]);
   gates.shift()!();
   await done[0];
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual([q.active, q.waiting], [2, 0], "the waiting one started");
+  const fourth = q.take();
+  assert.ok(fourth, "a finished text gives its place back");
+  fourth.release();
+  fourth.release();
+  assert.ok(q.take(), "a released place is free again (once)");
+  assert.equal(q.take(), null);
   for (const g of gates.splice(0)) g();
   await Promise.all(done);
-  // Through the router: with the provider held, one in flight and one waiting, the third request's code is dropped.
+  // Through the router, one in flight and one waiting, with the provider held.
   let open!: () => void;
-  const stub = stubProvider("sent", null, new Promise<void>((r) => (open = r)));
+  const stub = stubProvider("sent", new Promise<void>((r) => (open = r)));
   const db = fakeDb();
   const events: TraceEvent[] = [];
   const router = smsRouter({ db: db.db, trace: (e) => void events.push({ ...e, service: "portal", at: 0 }), variant: VARIANT, mode: "vulnerable" }, vulnerable, stub.provider, sendQueue(1, 1));
@@ -494,18 +526,48 @@ test("N2: background sends are bounded; past the queue a text is not sent and it
   await new Promise((r) => server.once("listening", r));
   servers.push(server);
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v/${VARIANT}/vulnerable`;
-  for (const name of ["erik.lund", "anna.berg", "erik.lund"]) {
+  // A name with no number takes a place only while it is answered: it never fills the queue.
+  for (let i = 0; i < 5; i++) assert.equal((await askJson(url, '{"customer":"nobody"}')).status, 202);
+  for (const name of ["erik.lund", "anna.berg"]) {
     assert.equal((await askJson(url, JSON.stringify({ customer: name }))).status, 202);
     await new Promise((r) => setTimeout(r, 20));
   }
   assert.equal(stub.started(), 1, "one send at a time");
-  assert.deepEqual(db.sends.map((s) => s.dropped), [false, false, true], "the third was refused by the queue");
-  assert.match(details(events), /sms: customer=erik\.lund → provider down/);
+  // Both places are taken: the same 503 for a customer, a made-up name and admin, and nothing recorded or reserved.
+  const full: Array<[number, unknown]> = [];
+  for (const name of ["erik.lund", "nobody", "admin"]) {
+    const r = await askJson(url, JSON.stringify({ customer: name }));
+    full.push([r.status, await r.json()]);
+  }
+  assert.deepEqual(full, Array(3).fill([503, { error: SMS_TEXT.down }]));
+  assert.equal(db.asks.length, 7);
+  assert.equal(db.sends.length, 2);
+  assert.match(details(events), /sms: customer=erik\.lund → send queue full\nsms: customer=nobody → send queue full\nsms: customer=admin → send queue full/);
+  assert.deepEqual(db.sends.map((s) => s.dropped), [false, false], "no text was dropped: none was accepted");
   open();
   await stub.idle();
   await stub.idle();
   assert.equal(stub.texts.length, 2);
-  assert.deepEqual(db.sends.map((s) => s.texted_at !== null), [true, true, false]);
+  assert.equal((await askJson(url, '{"customer":"erik.lund"}')).status, 202, "places free again");
+});
+
+test("CR-2: the Demo's loop, one request after another, never outruns the queue", async () => {
+  // The Demo's loop starts a new curl process for every request, one after another: a few milliseconds each (a 250-run
+  // takes seconds on the stack). Here 2 ms between requests against a provider that takes 10 ms a text, slower than
+  // Fjordtext on the stand-in: eight in flight drain 0.8 texts a millisecond, the loop brings fewer than 0.5.
+  const stub = stubProvider("sent", undefined, 10);
+  const { url, db } = await serve("vulnerable", vulnerable, stub.provider);
+  const statuses = new Map<number, number>();
+  for (let i = 0; i < 250; i++) {
+    const r = await askJson(url, '{"customer":"erik.lund"}');
+    statuses.set(r.status, (statuses.get(r.status) ?? 0) + 1);
+    await new Promise((res) => setTimeout(res, 2));
+  }
+  assert.deepEqual([...statuses], [[202, 250]]);
+  await stub.idle();
+  await stub.idle();
+  assert.equal(stub.texts.length, 250);
+  assert.equal(db.sends.filter((s) => s.texted_at !== null).length, 250);
 });
 
 test("a policy that says no: 429, nothing sent, nothing recorded", async () => {
@@ -571,6 +633,7 @@ test("naive: X-Forwarded-For is the client inside the API only; a parent route a
   const long = "1".repeat(100);
   assert.equal((await askJson(url, '{"customer":"erik.lund"}', { "x-forwarded-for": long })).status, 202);
   assert.equal(db.sends.at(-1)!.client, "1".repeat(64), "cut to 64 characters");
+  assert.equal(db.asks.at(-1)!.client, "1".repeat(64));
   // Without the header, five a minute from the socket's address, whatever the names.
   const plain: number[] = [];
   for (const name of ["anna.berg", "nobody", "anna.berg", "nobody", "anna.berg", "nobody"]) plain.push((await askJson(url, JSON.stringify({ customer: name }))).status);
@@ -579,12 +642,42 @@ test("naive: X-Forwarded-For is the client inside the API only; a parent route a
   assert.equal(await after.text(), "127.0.0.1");
 });
 
+test("CR-5: the policy is given the very client value that is recorded, computed once", async () => {
+  const seen: SmsAsk[] = [];
+  const spy: SmsPolicy = {
+    configure: naive.configure!,
+    mayText: async (a, sent) => (seen.push(a), naive.mayText(a, sent)),
+  };
+  const { url, db } = await serve("naive", spy, stubProvider("sent").provider);
+  for (const xff of ["9".repeat(100), "10.0.0.1", undefined]) assert.equal((await askJson(url, '{"customer":"erik.lund"}', xff ? { "x-forwarded-for": xff } : {})).status, 202);
+  assert.deepEqual(seen.map((a) => a.client), ["9".repeat(64), "10.0.0.1", "127.0.0.1"]);
+  assert.deepEqual(db.asks.map((a) => a.client), ["9".repeat(64), "10.0.0.1", "127.0.0.1"]);
+  assert.deepEqual(db.sends.map((s) => s.client), ["9".repeat(64), "10.0.0.1", "127.0.0.1"]);
+  // A 100-character header counts as its stored 64: five of them and the sixth is limited.
+  for (let i = 0; i < 4; i++) assert.equal((await askJson(url, '{"customer":"nobody"}', { "x-forwarded-for": "9".repeat(64) + String(i) })).status, 202);
+  assert.equal((await askJson(url, '{"customer":"nobody"}', { "x-forwarded-for": "9".repeat(70) })).status, 429);
+});
+
 test("vulnerable and fixed ignore X-Forwarded-For", async () => {
   for (const [mode, policy] of [["vulnerable", vulnerable], ["fixed", fixed]] as const) {
     const { url, db } = await serve(mode, policy, stubProvider("sent").provider);
     assert.equal((await askJson(url, '{"customer":"erik.lund"}', { "x-forwarded-for": "10.0.0.7" })).status, 202);
     assert.equal(db.sends[0]!.client, "127.0.0.1", mode);
   }
+});
+
+test("CR-3, fixed: ten a client in fifteen minutes, from the socket's address, over every name; the header changes nothing", async () => {
+  const { url, db } = await serve("fixed", fixed, stubProvider("sent").provider);
+  const names = ["erik.lund", "anna.berg", "nobody", "someone.else"];
+  const statuses: number[] = [];
+  for (let i = 0; i < 12; i++) statuses.push((await askJson(url, JSON.stringify({ customer: names[i % 4] }), { "x-forwarded-for": `10.0.0.${i}` })).status);
+  assert.deepEqual(statuses, [...Array(10).fill(202), 429, 429]);
+  assert.ok(db.asks.every((a) => a.client === "127.0.0.1"), "counted by the socket's address");
+  // A known name and a made-up one, both under their own three: the same 429 at the client's cap.
+  const known = await askJson(url, '{"customer":"anna.berg"}');
+  const unknown = await askJson(url, '{"customer":"never.asked"}');
+  assert.deepEqual([known.status, await known.json()], [429, { error: SMS_TEXT.limited }]);
+  assert.deepEqual([unknown.status, await unknown.json()], [429, { error: SMS_TEXT.limited }]);
 });
 
 test("fixed: three for one name, then 429; another customer still gets theirs", async () => {
@@ -624,7 +717,7 @@ test("M1, fixed: a name with a number and one without get the same statuses, bod
 
 test("the answer never waits on the provider, so its timing is the same for every name", async () => {
   // The provider never answers; every request is still answered at once.
-  const stub = stubProvider("sent", null, new Promise<void>(() => {}));
+  const stub = stubProvider("sent", new Promise<void>(() => {}));
   for (const [mode, policy] of [["vulnerable", vulnerable], ["naive", naive], ["fixed", fixed]] as const) {
     const { url } = await serve(mode, policy, stub.provider);
     for (const name of ["erik.lund", "nobody"]) {
@@ -676,8 +769,8 @@ test("the texted code signs the customer in, once, and never shows up in a trace
   assert.ok(db.calls.some((c) => c.sql === CHECK_SQL), "the password check ran for a password");
 });
 
-test("failed code tries are capped at ten per customer until Reset, then even the right code is refused (P-F20)", async () => {
-  assert.equal(FAILED_TRIES_CAP, 10);
+test("CR-4: failed code tries are capped at ten an hour per customer, then even the right code is refused until they age", async () => {
+  assert.deepEqual([FAILED_TRIES_CAP, FAILED_TRIES_MINUTES], [10, 60]);
   const stub = stubProvider("sent");
   const { url, db } = await serve("vulnerable", vulnerable, stub.provider);
   let tries = 0;
@@ -691,7 +784,7 @@ test("failed code tries are capped at ten per customer until Reset, then even th
       assert.equal((await signIn(url, "erik.lund", guess)).status, 200);
     }
   }
-  assert.equal(db.sends.reduce((n, s) => n + s.attempts, 0), FAILED_TRIES_CAP);
+  assert.equal(db.tries.length, FAILED_TRIES_CAP);
   assert.equal((await askJson(url, '{"customer":"erik.lund"}')).status, 202);
   await stub.idle();
   const fresh = db.sends.at(-1)!;
@@ -701,6 +794,10 @@ test("failed code tries are capped at ten per customer until Reset, then even th
   assert.equal((await askJson(url, '{"customer":"anna.berg"}')).status, 202);
   await stub.idle();
   assert.equal((await signIn(url, "anna.berg", db.sends.at(-1)!.code)).status, 303);
+  // An hour later the ten have aged out: the right code works, and every try is still on record.
+  for (const t of db.tries) t.at -= 61 * 60_000;
+  assert.equal((await signIn(url, "erik.lund", fresh.code)).status, 303, "the cap is per hour, not until Reset");
+  assert.equal(db.tries.length, FAILED_TRIES_CAP + 2, "no try was ever deleted");
 });
 
 test("the web form: Text me a code, then the code form posting to login", async () => {
@@ -729,16 +826,31 @@ test("the web form: Text me a code, then the code form posting to login", async 
   assert.equal(db.sends.length, 1);
 });
 
-test("Messaging costs: the provider's bill for this mode, numbers named from the phone table; admins only", async () => {
-  const bill: Usage = { messages: 250, cost_ore: 22250, limit: 500, recipients: [{ to: "+46701740606", messages: 249 }, { to: "+46709999999", messages: 1 }] };
-  const { url } = await serve("vulnerable", vulnerable, stubProvider("sent", bill).provider);
+test("Messaging costs: this month's texts from the portal's own receipts, per customer; admins only (CR-1)", async () => {
+  const stub = stubProvider("sent");
+  const { url, db } = await serve("vulnerable", vulnerable, stub.provider);
   const admin = await signInAs(url, "admin");
+  const empty = await (await fetch(`${url}/messaging`, { headers: { cookie: admin } })).text();
+  assert.match(empty, />0 messages · 0\.00 SEK</);
+  assert.match(empty, /No messages this month\./);
+  // 249 texted to Erik and one to Anna; one reserved and never texted, one dropped, one texted last month and one in
+  // another mode: none of those four is billed.
+  const now = Date.now();
+  const row = (over: Partial<Send>): Send => ({ id: db.sends.length + 1, scope: `${VARIANT}/vulnerable`, customer_id: 2, client: "x", code: "000000", attempts: 0, sent_at: now, texted_at: now, dropped: false, used_at: null, ...over });
+  for (let i = 0; i < 249; i++) db.sends.push(row({}));
+  db.sends.push(row({ customer_id: 3 }));
+  db.sends.push(row({ texted_at: null }));
+  db.sends.push(row({ texted_at: null, dropped: true }));
+  db.sends.push(row({ texted_at: Date.UTC(2020, 0, 15) }));
+  db.sends.push(row({ scope: `${VARIANT}/naive` }));
   const page = await (await fetch(`${url}/messaging`, { headers: { cookie: admin } })).text();
   assert.match(page, /<h1>Messaging costs<\/h1>/);
-  assert.match(page, /Fjordtext SMS · this month/);
+  assert.match(page, /Fjordtext SMS · sent this month/);
   assert.match(page, />250 messages · 222\.50 SEK</, "the summary is one text node");
   assert.match(page, /Erik Lund<\/td><td[^>]*>\+46701740606<\/td><td[^>]*>249<\/td><td[^>]*>221\.61 SEK</);
-  assert.match(page, /Unknown number<\/td><td[^>]*>\+46709999999</);
+  assert.match(page, /Anna Berg<\/td><td[^>]*>\+46701740607<\/td><td[^>]*>1<\/td><td[^>]*>0\.89 SEK</);
+  assert.ok(page.indexOf("Erik Lund") < page.indexOf("Anna Berg"), "most first");
+  assert.equal(stub.started(), 0, "the bill asks the provider nothing");
   const anna = await signInAs(url, "anna.berg");
   const denied = await fetch(`${url}/messaging`, { headers: { cookie: anna } });
   assert.equal(denied.status, 403);
@@ -749,11 +861,20 @@ test("Messaging costs: the provider's bill for this mode, numbers named from the
   assert.match(page, /<nav aria-label="Back office"><a href="\/v\/sms-cost-amplification\/vulnerable\/messaging">Messaging costs<\/a><\/nav>/);
 });
 
-test("Messaging costs with the provider down: it says so, never a 500", async () => {
-  const { url } = await serve("fixed", fixed, stubProvider("down", null).provider);
-  const r = await fetch(`${url}/messaging`, { headers: { cookie: await signInAs(url, "admin") } });
+test("Messaging costs with the provider down still bills what was texted; with its database down it says so, never a 500", async () => {
+  const stub = stubProvider("sent");
+  const { url, db } = await serve("fixed", fixed, stub.provider);
+  assert.equal((await askJson(url, '{"customer":"erik.lund"}')).status, 202);
+  await stub.idle();
+  stub.set("down");
+  assert.equal((await askJson(url, '{"customer":"erik.lund"}')).status, 202);
+  await stub.idle();
+  const cookie = await signInAs(url, "admin");
+  assert.match(await (await fetch(`${url}/messaging`, { headers: { cookie } })).text(), />1 messages · 0\.89 SEK</, "only the text that went out");
+  db.broken.bill = true;
+  const r = await fetch(`${url}/messaging`, { headers: { cookie } });
   assert.equal(r.status, 200);
-  assert.match(await r.text(), /The SMS provider isn&#39;t answering right now\./);
+  assert.match(await r.text(), /Messaging costs can&#39;t be shown right now\. Try again in a moment\./);
 });
 
 /** A session for `name` (admin or anna.berg) through the ordinary password sign-in: its cookie pair. */

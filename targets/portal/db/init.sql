@@ -180,10 +180,11 @@ GRANT SELECT, UPDATE (version, status, log, last_seen, check_requested) ON a08_d
 -- API4:2023 sms-cost-amplification: the customers' mobile numbers, one table per lesson mode (scope
 -- 'sms-cost-amplification/<mode>'), and the sign-in codes texted to them through Fjordtext. Numbers from PTS's range for
 -- fiction; admin has none. A code is reserved before its text goes out and can be tried only once Fjordtext has sent
--- it (texted_at); a text never sent marks its code dropped. It lives 10 minutes from texted_at and 5 tries (attempts),
--- is used up once (used_at), and the client address that asked for it is kept (client: req.ip, as the mode reads it,
--- cut to 64 characters). The portal never deletes a send, so no try is ever forgotten; the tests' reset deletes them
--- as postgres, and portal_reports reads none of these tables.
+-- it (texted_at: the receipt, which Messaging costs bills from); a text never sent marks its code dropped. It lives 10
+-- minutes from texted_at and 5 tries (sms_tries), is used up once (used_at), and the client address that asked for it
+-- is kept (client: req.ip, as the mode reads it, cut to 64 characters). The portal never deletes a send or a try, so
+-- no try is ever forgotten (failed tries count over the last hour); the tests' reset deletes them as postgres, and
+-- portal_reports reads none of these tables.
 CREATE TABLE sms_phones (
   scope VARCHAR(64),
   customer_id INT REFERENCES customers(id),
@@ -201,7 +202,6 @@ CREATE TABLE sms_sends (
   customer_id INT NOT NULL,
   client VARCHAR(64) NOT NULL,
   code CHAR(6) NOT NULL,
-  attempts INT NOT NULL DEFAULT 0,
   sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   texted_at TIMESTAMPTZ,
   dropped BOOLEAN NOT NULL DEFAULT false,
@@ -217,10 +217,22 @@ CREATE TABLE sms_asks (
   asked_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX sms_asks_scope ON sms_asks (scope, asked_at);
+-- Every try at a texted code, right (ok) or wrong: a code takes five, and a customer's wrong ones in the last hour are
+-- capped at ten per mode. Insert-only for the portal.
+CREATE TABLE sms_tries (
+  id SERIAL PRIMARY KEY,
+  scope VARCHAR(64) NOT NULL,
+  customer_id INT NOT NULL,
+  send_id INT NOT NULL REFERENCES sms_sends(id),
+  ok BOOLEAN NOT NULL,
+  tried_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX sms_tries_customer ON sms_tries (scope, customer_id, tried_at);
+CREATE INDEX sms_tries_send ON sms_tries (send_id);
 GRANT SELECT ON sms_phones TO portal;
-GRANT SELECT, INSERT, UPDATE (attempts, texted_at, dropped, used_at) ON sms_sends TO portal;
-GRANT SELECT, INSERT ON sms_asks TO portal;
-GRANT USAGE ON SEQUENCE sms_sends_id_seq, sms_asks_id_seq TO portal;
+GRANT SELECT, INSERT, UPDATE (texted_at, dropped, used_at) ON sms_sends TO portal;
+GRANT SELECT, INSERT ON sms_asks, sms_tries TO portal;
+GRANT USAGE ON SEQUENCE sms_sends_id_seq, sms_asks_id_seq, sms_tries_id_seq TO portal;
 
 -- A05 verbose-errors: the reporting database user the invoice search runs as (REPORTS_DATABASE_URL). Read-only:
 -- the invoices' columns but public_id (A01 idor-uuid-leak's guess-proof ids), and the customers' public columns

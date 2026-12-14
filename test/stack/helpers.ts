@@ -1170,18 +1170,32 @@ export async function resetTransferShop(): Promise<void> {
 }
 
 /**
- * API4:2023 sms-cost-amplification: every mode's texted codes deleted, and Fjordtext's bills emptied (the vendor
- * stand-in's reset, which also puts the CDN and the public npm stand-in back, as a portal Reset restarting it does).
+ * API4:2023 sms-cost-amplification: every mode's codes, tries and requests deleted (the bill is the texted codes), and
+ * Fjordtext's sending limit emptied (the vendor stand-in's loopback reset, which also puts the CDN and the public npm
+ * stand-in back; a portal Reset no longer restarts vendors, Ruling CR-1).
  */
 export async function resetSmsLesson(): Promise<void> {
-  await portalSql("DELETE FROM sms_sends WHERE scope LIKE 'sms-cost-amplification/%'; DELETE FROM sms_asks WHERE scope LIKE 'sms-cost-amplification/%';");
+  await portalSql(
+    "DELETE FROM sms_tries WHERE scope LIKE 'sms-cost-amplification/%'; DELETE FROM sms_sends WHERE scope LIKE 'sms-cost-amplification/%'; DELETE FROM sms_asks WHERE scope LIKE 'sms-cost-amplification/%';",
+  );
   if (await serviceRunning("vendors")) await loopbackHook("vendors", VENDORS_RESET);
 }
 
-/** Fjordtext's bill for one mode, read inside the portal's container (the provider answers the portal alone). */
-export async function smsUsage(mode: Mode): Promise<{ messages: number; cost_ore: number; limit: number; recipients: Array<{ to: string; messages: number }> }> {
-  const js = `require("node:http").get({host:"10.68.0.18",path:"/v1/${mode}/usage",headers:{host:"api.fjordtext.example",authorization:"Bearer DEMO-FJORDTEXT-KEY-NOT-REAL"}},(r)=>{let b="";r.on("data",(c)=>b+=c);r.on("end",()=>{process.stdout.write(b);process.exit(r.statusCode===200?0:1)})}).on("error",()=>process.exit(1))`; // secret-scan:allow
-  const r = await compose("exec", "-T", "portal", "node", "-e", js);
-  if (r.code !== 0) throw new Error(`smsUsage(${mode}) failed: ${r.stderr}`);
-  return JSON.parse(r.stdout) as Awaited<ReturnType<typeof smsUsage>>;
+/**
+ * The mode's bill as Messaging costs counts it: this month's texted codes (the portal's receipts of Fjordtext's
+ * "sent"), per customer name, most first.
+ */
+export async function smsBilled(mode: Mode): Promise<{ messages: number; customers: Array<{ name: string; messages: number }> }> {
+  const out = await portalSql(
+    `SELECT c.username, count(*) FROM sms_sends s JOIN customers c ON c.id = s.customer_id WHERE s.scope = 'sms-cost-amplification/${mode}' AND s.texted_at >= date_trunc('month', now()) GROUP BY c.username ORDER BY count(*) DESC, c.username;`,
+  );
+  const customers = out
+    .trim()
+    .split("\n")
+    .filter((l) => l !== "")
+    .map((l) => {
+      const [name, n] = l.split("|");
+      return { name: name!, messages: Number(n) };
+    });
+  return { messages: customers.reduce((n, c) => n + c.messages, 0), customers };
 }

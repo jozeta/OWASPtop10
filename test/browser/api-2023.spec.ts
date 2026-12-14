@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { demoFence, inAttacker, requireService, resetSmsLesson, smsUsage } from "../stack/helpers.ts";
+import { demoFence, inAttacker, requireService, resetSmsLesson, smsBilled } from "../stack/helpers.ts";
 import { LAYOUTS, play, useLayout } from "./victim-cases.ts";
 import type { Case, Step } from "./victim-cases.ts";
 
@@ -80,7 +80,7 @@ for (const [width, height] of [[1280, 800], [1920, 950]] as const) for (const la
         expect(r.stdout.trim().split("\n").map((l) => l.trim())).toEqual(prints);
       }
       // The portal answers before it texts: the last text may still be on its way.
-      await expect.poll(async () => (await smsUsage(c.mode)).messages, { timeout: 10_000 }).toBe(c.messages);
+      await expect.poll(async () => (await smsBilled(c.mode)).messages, { timeout: 10_000 }).toBe(c.messages);
       await play(page, c);
     });
   }

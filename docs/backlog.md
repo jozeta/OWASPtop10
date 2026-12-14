@@ -306,19 +306,27 @@ and docs/superpowers/plans/2026-12-14-api-security-lab.md; each is easy to chang
   are unchanged), and the stored agenda grouping is a lab id, the legacy `2021` / `2025` mapped (P-F3).
 - **The SMS provider is "Fjordtext"** at `api.fjordtext.example`, a third Host on the A08 `vendors` stand-in, reached by
   its literal address and the Host header like the shop's CDN (no new network alias, port, network or profile), at
-  0.89 SEK a text, at most 500 texts per mode (P-F12: `SMS_URL` and `SMS_CLIENTS` are the only compose changes).
-- **`vendors` now restarts with the portal's Reset** (P-F11), so the SMS bills reset with the lesson's target. Cost: a
-  portal Reset also empties A08's CDN uploads and npm stand-in, and takes about 8 s longer (about 60 s against 52 s, measured).
+  0.89 SEK a text, at most 500 texts per mode in any 10 minutes (P-F12: `SMS_URL` and `SMS_CLIENTS` are the only
+  compose changes).
+- **The bill is the portal's own receipts** (Ruling CR-1, superseding P-F11 and T6-C1): Messaging costs counts the
+  codes Fjordtext answered "sent" for (`texted_at`), so a portal Reset (postgres) empties it and `vendors` is not in
+  the portal's `resetsWith`; Fjordtext keeps only its send API and its per-mode limit, which frees itself after 10
+  minutes. Cost: the bill is Nordvik's ledger of the provider's receipts, not the provider's own page.
 - **The code sign-in goes through the password form's `secret` field**: a secret that is six digits is only ever a
   code (T3-2); `login/code` exists as a form but the sign-in page doesn't link it (T4-C3: one more line didn't fit the
   Victim pane at 1920×950).
 - **Every name gets the same answer** (Task 4's fix rounds): 202 at once and the text afterwards, in every mode, counted
   by the name asked for, customer or not. A down or capped provider also answers 202 (T4-F1: a 503 would bring the
   existence and timing tell back), so the caller can't tell a down provider from the API; the bill stops and the trace
-  says `provider down`. The trace still says `no number` or `sent` per name (T4-F2): the room's view, and the
+  says why (`provider down` or `refused by the provider`, CR-5). A full send queue is a 503 before anything is
+  recorded, the same for every name (CR-2), and its trace says `send queue full`. The trace still says `no number` or `sent` per name (T4-F2): the room's view, and the
   presenter's trace stream readable from the attacker box is the accepted operator surface (SECURITY.md, Known costs).
-- **Codes**: single use (`used_at`, T4-C2), only once texted, failed tries capped at 10 per customer and scope over all
-  codes until Reset (P-F20); the texted code never reaches a trace and the provider keeps no message text (P-F8).
+- **Codes**: single use (`used_at`, T4-C2), only once texted, failed tries capped at 10 per customer and scope an hour
+  over all codes (CR-4, superseding P-F20's "until Reset"; one `sms_tries` row per try, never deleted); the texted
+  code never reaches a trace and the provider keeps no message text (P-F8).
+- **Fixed counts per connection too** (CR-3): 10 requests per client address (the socket's: no `trust proxy`) in 15
+  minutes, beside 3 per name and 20 a day, so one caller can't spend the day's budget alone. The budget still trades
+  availability for cost (the Fix text says so).
 - **The loop fences write `~/codes.txt`, then `sort | uniq -c`** (T4-C1), so the stage's terminal step waits for the
   loop (with a pipe, keys.py saw the shell in front at once); one extra file in the attacker's home.
 - **A down provider's answer takes about 2.01 s** (T4-C4: the 2 s timeout plus overhead), accepted.
@@ -335,8 +343,9 @@ and docs/superpowers/plans/2026-12-14-api-security-lab.md; each is easy to chang
   dropped), the customer's previous live code is refused until the new one is texted; the honest user asks again. A
   short sign-in delay in a rare case.
 - **Fixed's daily budget counts made-up names too** (T4-N4): 20 requests for any names in a day block text sign-in for
-  every customer of that mode until the next day or a Reset. It is the cost of answering every name alike (M1); a real
-  budget would alert someone rather than silently block, and the lesson's Fix says so.
+  every customer of that mode until the next day or a Reset. It is the cost of answering every name alike (M1); since
+  CR-3 one address can spend at most 10 of it in 15 minutes. A real budget would alert someone rather than silently
+  block, and the lesson's Fix says so.
 - **A text that went out but whose `texted_at` write failed** can't be used and its trace still says `sent` (Task 4
   re-review R2-1); and in the short window between Fjordtext's "sent" and that write the delivered code is refused
   (R2-3). Honest user only, rare.
@@ -374,8 +383,9 @@ Built as ruled in docs/superpowers/plans/2026-12-08-agenda-presenter-window.md; 
   passed in a rerun (16/16). Not this branch's code. The once-flaky agenda stage test (`agenda.spec.ts:452`, T2-M)
   passed in that run.
 - **`guided.spec.ts`' "the terminal stays hidden until the first attacker step"** walks about 35 lessons with a Reset
-  each and needed 25.2 minutes after a portal Reset began restarting `vendors` (about 60 s per portal Reset, 52 s
-  without vendors); it timed out at 25 minutes twice, so its budget is now 40 minutes.
+  each and needed 25.2 minutes while a portal Reset restarted `vendors` (about 60 s per portal Reset, 52 s without).
+  Since Ruling CR-1 the portal Reset no longer restarts `vendors`, so its budget is back at 25 minutes; the walk should
+  take a little under that. If it times out again, raise the budget rather than cut the walk.
 
 - **`a02-crypto.spec.ts`' `ecb-prefs-cookie vulnerable` at 1280×800 failed once** in the Top 10:2025 lab's whole-suite
   run (2026-12-14): the attacker's `ecb-blocks.py split` got an empty value (so `join` and the stash failed), and its

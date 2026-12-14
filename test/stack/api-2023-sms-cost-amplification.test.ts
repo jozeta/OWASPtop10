@@ -1,12 +1,13 @@
 // API4:2023 sms-cost-amplification: the portal's `POST api/sign-in/sms` texts a sign-in code through Fjordtext (the
-// vendor stand-in's api.fjordtext.example), billed 0.89 SEK a text, and the back office's Messaging costs shows the bill.
-// Vulnerable never limits; Naive limits five a minute per req.ip with trust proxy on, so X-Forwarded-For makes a new
-// client every time; Fixed limits three per name in 15 minutes and twenty a day, by the server's own count. Every mode
-// answers before it texts, and counts a made-up name like a customer's (I1, M1).
+// vendor stand-in's api.fjordtext.example), billed 0.89 SEK a text, and the back office's Messaging costs bills them from
+// the portal's own receipts (CR-1). Vulnerable never limits; Naive limits five a minute per req.ip with trust proxy on,
+// so X-Forwarded-For makes a new client every time; Fixed limits three per name and ten per client (the socket's
+// address) in 15 minutes and twenty a day, by the server's own count. Every mode answers before it texts, and counts a
+// made-up name like a customer's (I1, M1).
 import { afterEach, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import type { Mode } from "../../packages/trace/src/types.ts";
-import { closeTraceCursors, demoFence, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, postForm, requireService, resetSmsLesson, smsUsage, traceCursor } from "./helpers.ts";
+import { closeTraceCursors, demoFence, demoFences, getPage, inAttacker, portalBase, portalSignIn, portalSql, postForm, requireService, resetSmsLesson, smsBilled, traceCursor } from "./helpers.ts";
 import type { PageResult } from "./helpers.ts";
 
 const ID = "sms-cost-amplification";
@@ -69,13 +70,13 @@ const summary = (page: PageResult): string => /<p class="bill-summary">([^<]*)<\
  * The mode's bill once it holds `n` messages: the portal answers first and texts afterwards, so the last send may still
  * be on its way. For n = 0 it waits a moment, so a text that should never go out had its chance to.
  */
-async function billOf(mode: Mode, n: number): Promise<Awaited<ReturnType<typeof smsUsage>>> {
+async function billOf(mode: Mode, n: number): Promise<Awaited<ReturnType<typeof smsBilled>>> {
   if (n === 0) await new Promise((r) => setTimeout(r, 300));
   const until = Date.now() + 5_000;
-  let bill = await smsUsage(mode);
+  let bill = await smsBilled(mode);
   while (bill.messages < n && Date.now() < until) {
     await new Promise((r) => setTimeout(r, 100));
-    bill = await smsUsage(mode);
+    bill = await smsBilled(mode);
   }
   assert.equal(bill.messages, n, `${mode}'s bill`);
   return bill;
@@ -93,7 +94,8 @@ test("every mode: one request texts Erik's number on file, the neutral 202, and 
     const r = await askFor(mode, "erik.lund");
     assert.equal(r.status, 202, mode);
     assert.deepEqual(r.json, NEUTRAL, mode);
-    assert.deepEqual(await billOf(mode, 1), { messages: 1, cost_ore: 89, limit: 500, recipients: [{ to: ERIK, messages: 1 }] }, mode);
+    assert.deepEqual(await billOf(mode, 1), { messages: 1, customers: [{ name: "erik.lund", messages: 1 }] }, mode);
+    assert.match((await messaging(mode)).text, new RegExp(`<td class="cell-clip">Erik Lund</td><td>\\${ERIK}</td><td class="num">1</td><td class="num">0\\.89 SEK</td>`), mode);
     const code = await textedCode(mode);
     assert.match(code, /^\d{6}$/);
     const signed = await postForm(`${portalBase(ID, mode)}/login`, { customer: "erik.lund", secret: code });
@@ -169,14 +171,15 @@ test("vulnerable: 30 requests are 30 texts, and Messaging costs bills them to Er
   }
 });
 
-test("vulnerable: past the provider's 500-message cap the answer stays 202, and the unsent codes are dropped, never triable (Review Focus 3, I1, N1)", async () => {
+test("vulnerable: past the provider's 500-message limit the answer stays 202, and the unsent codes are dropped, never triable (Review Focus 3, I1, N1)", async () => {
   // The answer never waits on the provider (M1: its timing would tell a customer's name from a made-up one), so the
-  // refusal shows where the operator looks: the bill stops at 500, the trace says "provider down", and the code of an
-  // unsent text is kept but dropped: it can't sign anyone in, and no try is forgotten.
+  // refusal shows where the operator looks: the bill stops at 500, the trace says "refused by the provider" (CR-5),
+  // and the code of an unsent text is kept but dropped: it can't sign anyone in, and no try is forgotten.
   const cursor = await traceCursor(ID, "portal", "vulnerable");
   assert.deepEqual(await loop("vulnerable", 505), { 202: 505 });
   await billOf("vulnerable", 500);
-  const down = await cursor.next((e) => e["detail"] === "sms: customer=erik.lund → provider down", 10_000);
+  assert.equal(summary(await messaging("vulnerable")), "500 messages · 445.00 SEK", "the receipts stop at the provider's limit");
+  const down = await cursor.next((e) => e["detail"] === "sms: customer=erik.lund → refused by the provider", 10_000);
   assert.ok(down);
   const until = Date.now() + 5_000;
   while ((await sends("vulnerable", "dropped")) < 5 && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
@@ -188,7 +191,7 @@ test("vulnerable: past the provider's 500-message cap the answer stays 202, and 
   const untexted = await newestCode("vulnerable");
   const tried = await postForm(`${portalBase(ID, "vulnerable")}/login`, { customer: "erik.lund", secret: untexted });
   assert.equal(tried.status, 200);
-  assert.equal(await sends("vulnerable", "dropped AND attempts > 0"), 0);
+  assert.equal(Number(await portalSql("SELECT count(*) FROM sms_tries t JOIN sms_sends s ON s.id = t.send_id WHERE s.dropped;")), 0);
   const r = await askFor("vulnerable", "anna.berg");
   assert.equal(r.status, 202);
   assert.deepEqual(r.json, NEUTRAL);
@@ -245,17 +248,20 @@ test("M1, fixed: a customer's name and a made-up one get identical answers, thro
   await billOf("fixed", 3);
 });
 
-test("fixed: parallel requests never overshoot three per customer or twenty a day (Review Focus 1)", async () => {
+test("fixed: parallel requests never overshoot three per customer, ten per client or twenty a day (Review Focus 1, CR-3)", async () => {
   const statuses = async (names: string[]) => (await Promise.all(names.map((n) => askFor("fixed", n)))).map((r) => r.status);
   const one = await statuses(Array.from({ length: 40 }, () => "erik.lund"));
   assert.equal(one.filter((s) => s === 202).length, 3, JSON.stringify(one));
   assert.ok(one.every((s) => s === 202 || s === 429));
   await resetSmsLesson();
+  // Every request comes from one client (the gateway's address): ten of them over the four customers, none past three.
   const four = ["erik.lund", "anna.berg", "sofia.nyman", "lars.holm"];
   const spread = await statuses(Array.from({ length: 40 }, (_, i) => four[i % 4]!));
-  assert.equal(spread.filter((s) => s === 202).length, 12, JSON.stringify(spread));
-  const per = (await portalSql("SELECT customer_id, count(*) FROM sms_sends WHERE scope = 'sms-cost-amplification/fixed' GROUP BY customer_id ORDER BY customer_id;")).trim().split("\n");
-  assert.deepEqual(per, ["2|3", "3|3", "4|3", "5|3"]);
+  assert.equal(spread.filter((s) => s === 202).length, 10, JSON.stringify(spread));
+  const per = (await portalSql("SELECT count(*) FROM sms_sends WHERE scope = 'sms-cost-amplification/fixed' GROUP BY customer_id;")).trim().split("\n").map(Number);
+  assert.equal(per.reduce((a, b) => a + b, 0), 10);
+  assert.ok(per.every((n) => n <= 3), JSON.stringify(per));
+  assert.equal(Number(await portalSql("SELECT count(DISTINCT client) FROM sms_asks WHERE scope = 'sms-cost-amplification/fixed';")), 1);
   // With fifteen of today's budget gone, forty parallel requests over the four customers leave exactly twenty.
   await resetSmsLesson();
   await portalSql("INSERT INTO sms_asks (scope, name, client) SELECT 'sms-cost-amplification/fixed', 'nobody', '10.68.0.99' FROM generate_series(1, 15);");
@@ -263,6 +269,23 @@ test("fixed: parallel requests never overshoot three per customer or twenty a da
   assert.equal(budget.filter((s) => s === 202).length, 5, JSON.stringify(budget));
   assert.equal(await asks("fixed"), 20);
   assert.equal(await sends("fixed"), 5);
+});
+
+test("CR-3, fixed: ten per client in 15 minutes over any names, the same 429 for a customer and a made-up name; the header changes nothing", async () => {
+  const names = ["erik.lund", "anna.berg", "nobody", "made.up"];
+  const statuses: number[] = [];
+  for (let i = 0; i < 12; i++) statuses.push((await askFor("fixed", names[i % 4]!, { "x-forwarded-for": `10.0.0.${i}` })).status);
+  assert.deepEqual(statuses, [...Array(10).fill(202), 429, 429]);
+  // Sofia and a name never asked for: both still under three, both the same 429 at the client's ten.
+  const sofia = await askFor("fixed", "sofia.nyman");
+  const fresh = await askFor("fixed", "never.asked");
+  assert.deepEqual([sofia.status, sofia.json], [429, LIMITED]);
+  assert.deepEqual([fresh.status, fresh.json], [429, LIMITED]);
+  // From the attacker box (another socket address), Sofia's three are still there.
+  const r = await inAttacker([`for i in 1 2 3 4; do curl -s -o /dev/null -w '%{http_code}\\n' -X POST http://portal:3000/v/${ID}/fixed/api/sign-in/sms -H 'content-type: application/json' -d '{"customer":"sofia.nyman"}'; done`], 30_000);
+  assert.deepEqual(r.stdout.trim().split("\n"), ["202", "202", "202", "429"]);
+  // Erik's three and Anna's three from the gateway's ten, and Sofia's three from the attacker box.
+  await billOf("fixed", 9);
 });
 
 test("Messaging costs: admins only; a customer gets the 403 page, a signed-out visitor the sign-in", async () => {
@@ -311,7 +334,7 @@ test("the Demo, fence by fence: 250 texts on Vulnerable, 255 on Naive, three on 
   assert.equal(summary(await messaging("vulnerable")), "250 messages · 222.50 SEK", "the other modes' attacks left Vulnerable's bill alone");
 });
 
-test("the attacker box can't read Fjordtext's bill or send through it (SMS_CLIENTS)", async () => {
-  const r = await inAttacker([`curl -s -w ' %{http_code}' -H 'Authorization: Bearer DEMO-FJORDTEXT-KEY-NOT-REAL' http://10.68.0.18/v1/vulnerable/usage -H 'Host: api.fjordtext.example'`], 10_000); // secret-scan:allow
+test("the attacker box can't send through Fjordtext (SMS_CLIENTS)", async () => {
+  const r = await inAttacker([`curl -s -w ' %{http_code}' -H 'Authorization: Bearer DEMO-FJORDTEXT-KEY-NOT-REAL' -H 'Host: api.fjordtext.example' -H 'content-type: application/json' -d '{"to":"+46701740606","text":"hi"}' http://10.68.0.18/v1/vulnerable/messages`], 10_000); // secret-scan:allow
   assert.match(r.stdout.trim(), /^\{"error":"unknown client"\}\s+403$/);
 });

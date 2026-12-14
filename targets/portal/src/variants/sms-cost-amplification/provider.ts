@@ -1,7 +1,7 @@
 // The portal's client for Fjordtext SMS, the paid SMS provider at api.fjordtext.example (on the vendor stand-in, which
 // it reaches at SMS_URL, its literal address, naming the provider in the Host header). Safe plumbing, the same in every
-// mode: Nordvik's API key, a 2 s bound on each call and 16 KiB on each answer, and an answer it doesn't understand
-// counts as the provider being down.
+// mode: Nordvik's API key, a 2 s bound on each call and 16 KiB on each answer. Its 201 is the receipt the portal
+// records (texted_at), and the back office bills from those receipts (Ruling CR-1).
 import http from "node:http";
 import type { Mode } from "../../../../../packages/trace/src/types.ts";
 
@@ -12,21 +12,10 @@ export const SMS_KEY = "DEMO-FJORDTEXT-KEY-NOT-REAL"; // secret-scan:allow
 export const PRICE_ORE = 89;
 const TIMEOUT_MS = 2_000;
 const MAX_ANSWER = 16 * 1024;
-const MAX_RECIPIENTS = 100;
-
-/** The month's bill so far for one mode, as Fjordtext's usage API answers it. */
-export interface Usage {
-  messages: number;
-  cost_ore: number;
-  limit: number;
-  recipients: Array<{ to: string; messages: number }>;
-}
 
 export interface SmsProvider {
   /** Texts `text` to `to`: sent (and billed), refused by the provider (its limit, a bad request), or down. */
   send(mode: Mode, to: string, text: string): Promise<"sent" | "refused" | "down">;
-  /** This mode's bill, or null when the provider doesn't answer (or answers nonsense). */
-  usage(mode: Mode): Promise<Usage | null>;
 }
 
 /** 22250 öre → "222.50 SEK"; thousands with a space, as `sek()` writes them. */
@@ -36,24 +25,8 @@ export function sekOre(ore: number): string {
   return `${kronor}.${String(whole % 100).padStart(2, "0")} SEK`;
 }
 
-const count = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
-
-/** The usage answer, checked: whole non-negative numbers and a short list of numbers, or null. */
-function usageOf(body: unknown): Usage | null {
-  if (typeof body !== "object" || body === null) return null;
-  const { messages, cost_ore, limit, recipients } = body as Record<string, unknown>;
-  if (!count(messages) || !count(cost_ore) || !count(limit) || !Array.isArray(recipients) || recipients.length > MAX_RECIPIENTS) return null;
-  const list: Usage["recipients"] = [];
-  for (const r of recipients) {
-    const { to, messages: n } = (r ?? {}) as Record<string, unknown>;
-    if (typeof to !== "string" || !/^\+\d{6,15}$/.test(to) || !count(n)) return null;
-    list.push({ to, messages: n });
-  }
-  return { messages, cost_ore, limit, recipients: list };
-}
-
 /** One call to the provider: its status and body, or undefined when it didn't answer in time (or at all). */
-function call(base: URL, method: "GET" | "POST", path: string, body?: string): Promise<{ status: number; text: string } | undefined> {
+function call(base: URL, method: "POST", path: string, body: string): Promise<{ status: number; text: string } | undefined> {
   return new Promise((resolve) => {
     let done = false;
     const finish = (v: { status: number; text: string } | undefined) => {
@@ -71,7 +44,8 @@ function call(base: URL, method: "GET" | "POST", path: string, body?: string): P
         headers: {
           host: SMS_HOST,
           authorization: `Bearer ${SMS_KEY}`,
-          ...(body === undefined ? {} : { "content-type": "application/json", "content-length": Buffer.byteLength(body) }),
+          "content-type": "application/json",
+          "content-length": Buffer.byteLength(body),
         },
       },
       (res) => {
@@ -99,7 +73,7 @@ function call(base: URL, method: "GET" | "POST", path: string, body?: string): P
   });
 }
 
-/** Fjordtext at `url` (SMS_URL); without one, every send is "down" and there is no bill. */
+/** Fjordtext at `url` (SMS_URL); without one, every send is "down". */
 export function smsProvider(url: string | undefined): SmsProvider {
   const base = url ? new URL(url) : undefined;
   return {
@@ -108,16 +82,6 @@ export function smsProvider(url: string | undefined): SmsProvider {
       const answer = await call(base, "POST", `/v1/${mode}/messages`, JSON.stringify({ to, text }));
       if (!answer || answer.status >= 500) return "down";
       return answer.status === 201 ? "sent" : "refused";
-    },
-    async usage(mode) {
-      if (!base) return null;
-      const answer = await call(base, "GET", `/v1/${mode}/usage`);
-      if (!answer || answer.status !== 200) return null;
-      try {
-        return usageOf(JSON.parse(answer.text));
-      } catch {
-        return null;
-      }
     },
   };
 }

@@ -659,7 +659,7 @@ labs don't list them, and on the Agenda page their groupings show them under "No
 
 | # | Lesson | Where | What it shows |
 | --- | --- | --- | --- |
-| API4 | A sign-in code that runs up the SMS bill (`sms-cost-amplification`) | portal, `api/sign-in/sms`; the back office's Messaging costs | Signed out, `POST api/sign-in/sms` with `{"customer":"erik.lund"}` texts Erik a 6-digit code through Fjordtext, an SMS provider that bills Nordvik 0.89 SEK a text. Nothing limits it: a 250-request `curl` loop answers `250 202`, and Messaging costs says "250 messages · 222.50 SEK". Naive allows five a minute per client address, but trusts `X-Forwarded-For`, so a new header value in each request is a new client; Fixed allows three codes per name in 15 minutes and 20 requests a day for the feature, counted on the server, and reads no header. |
+| API4 | A sign-in code that runs up the SMS bill (`sms-cost-amplification`) | portal, `api/sign-in/sms`; the back office's Messaging costs | Signed out, `POST api/sign-in/sms` with `{"customer":"erik.lund"}` texts Erik a 6-digit code through Fjordtext, an SMS provider that bills Nordvik 0.89 SEK a text. Nothing limits it: a 250-request `curl` loop answers `250 202`, and Messaging costs says "250 messages · 222.50 SEK". Naive allows five a minute per client address, but trusts `X-Forwarded-For`, so a new header value in each request is a new client; Fixed allows three codes per name and ten per connection address in 15 minutes, and 20 requests a day for the feature, counted on the server, and reads no header. |
 | API9 | The old API that still answers (`shadow-api-version`) | portal, Developers and `api/v1`, `api/v2` | The API reference documents only v2, which checks whose invoice it is. v1 is still routed and doesn't: Anna, a customer, reads Erik's invoice 1 at `api/v1/invoices/1`. Naive retired that route, and `ffuf` with a small wordlist finds its twin `invoices/1/pdf`, which still serves Erik's invoice as a PDF; Fixed answers 410 Gone on every path under `api/v1`. |
 
 No new service, port, network or profile: the SMS provider is a third host on A08's `vendors` stand-in
@@ -686,8 +686,8 @@ lab](#the-owasp-api-security-top-10-lab)):
   lessons by** has a third option, **API Security 2023**, and each grouping ends with **Not in this lab**, the lessons
   it doesn't list. A talk's rows and the presenter window name every place ("A01 Broken Access Control · A01:2025 ·
   API1:2023"). The agenda file is unchanged.
-- **A portal Reset now also restarts `vendors`** (when it runs), which empties Fjordtext's bills and A08's CDN and npm
-  stand-ins too. Fifteen lessons now reset first in a talk.
+- **Messaging costs bills from the portal's own receipts** (every text Fjordtext confirmed sending), so a portal Reset
+  empties it without restarting `vendors`. Fifteen lessons now reset first in a talk.
 
 **The OWASP Top 10:2025 lab** (see [The OWASP Top 10:2025 lab](#the-owasp-top-102025-lab)):
 
@@ -1058,7 +1058,7 @@ export them before running the tests against a stack with changed ports.
 | `REPORTS_DATABASE_URL` | portal | `postgresql://portal_reports:DEMO-REPORTS-DB-PASSWORD-NOT-REAL@postgres:5432/nordvik` (Compose) | The read-only reporting role the A05 invoice search runs as (`verbose-errors`); the lesson's debug page shows this setting. The password is deliberately fake. |
 | `STORAGE_URL` | shop | `http://10.68.0.16:9000` (Compose) | Where the shop's CDN path (`assets/`, A05 `public-bucket`) reads the `storage` stand-in. |
 | `CDN_URL` | shop | none: no CDN (Compose: `http://10.68.0.18`) | Where the shop's `cdn/` path reads Fjordpay's CDN (the `vendors` stand-in, sent with `Host: cdn.fjordpay.example`; A08 `script-without-sri`). When it is unset or the CDN doesn't answer, the path answers 502 and the checkout says "Card payments are unavailable right now." |
-| `SMS_URL` | portal | none: no SMS provider (Compose: `http://10.68.0.18`) | Where the portal sends sign-in codes by text (Fjordtext on the `vendors` stand-in, sent with `Host: api.fjordtext.example`; API4:2023 `sms-cost-amplification`). When it is unset or the provider doesn't answer within 2 s, no text goes out (the API still answers 202, the trace says `provider down`) and Messaging costs says "The SMS provider isn't answering right now." |
+| `SMS_URL` | portal | none: no SMS provider (Compose: `http://10.68.0.18`) | Where the portal sends sign-in codes by text (Fjordtext on the `vendors` stand-in, sent with `Host: api.fjordtext.example`; API4:2023 `sms-cost-amplification`). When it is unset or the provider doesn't answer within 2 s, no text goes out (the API still answers 202, the trace says `provider down`) and Messaging costs bills nothing for it: it counts only the texts Fjordtext confirmed. |
 | `SMS_CLIENTS` | vendors | none: required (Compose: `10.68.0.12`) | Comma-separated addresses Fjordtext's API answers (the portal). Everything else gets a 403; without it `vendors` refuses to start. |
 | `PREFS_URL` | portal | none: no preferences service (Compose: `http://10.68.0.21:4300`) | Where the portal sends the text of a customer's `nordvik_prefs` cookie to be read (A08 `insecure-deserialization`). When it is unset or the service doesn't answer, that lesson's pages say "The preferences service is not running." |
 | `PREFS_LISTEN` | prefs | none: required (Compose: `10.68.0.21:4300`) | The preferences service's address on `nordvik` (a specific IPv4 address and port; `0.0.0.0` and loopback are refused). |
@@ -1404,11 +1404,13 @@ API4:2023 and API9:2023 categories.
 - **The SMS lesson** (`sms-cost-amplification`) needs `vendors`, which runs only with `--profile a08`; without it the
   Victim pane says "The vendor stand-in isn't running." with `docker compose --profile a08 up -d vendors`. In each
   mode the admin (`admin` / `nordvik-admin-demo-only`) signs in to the back office in the Victim pane and opens
-  **Messaging costs**, Fjordtext's bill for that mode; the attacker's loops run in the terminal, signed out, and print
+  **Messaging costs**, that mode's texts this month at 0.89 SEK each (from the portal's receipts of what Fjordtext
+  sent); the attacker's loops run in the terminal, signed out, and print
   how many requests got each status (`250 202`). The trace strip has one line per request (`sms: customer=erik.lund →
   sent`), never the code. A customer can also sign in with a texted code: their name, and the 6-digit code as the
   password (or at `login/code`). Each mode's bill stays until a portal Reset, so **Reset before you present it
-  again** (a talk resets first). Fjordtext stops at 500 texts per mode; after that no text goes out until a Reset.
+  again** (a talk resets first). Fjordtext sends at most 500 texts per mode in any 10 minutes; past that no text goes
+  out (the trace says `refused by the provider`) until the oldest is 10 minutes old.
 - **The shadow API lesson** (`shadow-api-version`) opens the portal's **Developers** page (the API reference) in the
   Victim pane; the rest runs in the terminal as Anna (`anna.berg` / `midsommar-pole-7`), signed in by
   `/opt/tools/portal-login.py` into `~/<mode>.jar`. Naive's step uses `ffuf` with `/opt/wordlists/api-endpoints.txt`,
@@ -1432,9 +1434,8 @@ lost. To start completely fresh, with new containers and networks, run `docker c
 Reset everything) leaves it running; `docker compose --profile a06 restart converter` restarts it. A08's services
 restart with the target they serve when they are running (and are skipped, with a note, when they are not): Reset of
 the shop restarts `vendors`, Reset of the intranet `vendors`, `registry` and `builder`, and Reset of the portal
-`vendors`, `prefs` and `agent`. `vendors` holds Fjordtext's SMS bills (the API Security lab's SMS lesson) beside A08's
-CDN and npm stand-ins, so a portal Reset also empties the CDN's uploads and the npm stand-in's packages, and a shop or
-intranet Reset also empties the SMS bills. A09's log store restarts with the intranet in the same way, which empties it. The shop's and
+`prefs` and `agent`. `vendors` also answers as Fjordtext, the API Security lab's SMS provider, but the SMS lesson's
+bill is the portal's own receipts, so a portal Reset empties it without restarting `vendors`. A09's log store restarts with the intranet in the same way, which empties it. The shop's and
 the portal's own restarts empty their Nordvik Ops · Logs, and the intranet's Reset clears its `/tmp/ops/` files.
 
 ### Play the victim yourself

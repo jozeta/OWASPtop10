@@ -7,12 +7,13 @@
 //    the same statements. The answer goes out before the text is sent (the provider call runs afterwards, holding no
 //    database connection), so its timing says nothing about the name either;
 //  - `POST login` takes the code as the secret (the customer's newest code of this mode, 10 minutes, 5 tries);
-//  - `messaging` is the back office's Messaging costs: the provider's bill for this mode, number by number.
+//  - `messaging` is the back office's Messaging costs: this month's texts for this mode, customer by customer, from
+//    the portal's own receipts (a code's `texted_at`, set when Fjordtext answered "sent"; Ruling CR-1).
 // Safe plumbing, the same in every mode. A mode decides only whether a request may have a code texted (`SmsPolicy`),
 // and may configure the API's own Express app (`configure`: Naive's trust proxy stays inside it).
 // The code is a secret: it is never traced or logged, the provider keeps no text, and the statements that carry it
-// (the INSERT, the code's own row) are never traced (P-F8, T3-2). Failed code tries are capped per customer and mode
-// until Reset (P-F20), whatever the mode.
+// (the INSERT, the code's own row) are never traced (P-F8, T3-2). Failed code tries are capped at ten an hour per
+// customer and mode (CR-4), whatever the mode.
 import { randomInt, timingSafeEqual } from "node:crypto";
 import express from "express";
 import type { Express, NextFunction, Request, Response, Router } from "express";
@@ -22,7 +23,7 @@ import type { PortalUser, SignIn } from "../../account.ts";
 import { FIELD_SECRET, FIELD_USER, QUIET, html, officeBar, page, portal } from "../../views.ts";
 import type { PortalDeps } from "../index.ts";
 import { PRICE_ORE, sekOre, smsProvider } from "./provider.ts";
-import type { SmsProvider, Usage } from "./provider.ts";
+import type { SmsProvider } from "./provider.ts";
 
 /**
  * How many requests for a code this mode has let through (each one recorded, whether or not the name has a number):
@@ -35,12 +36,19 @@ export interface SentLog {
 }
 
 /**
- * A mode's rule: may this request for `customer` (the name asked for, which may be no customer's) go through?
- * `configure` sets up the API's own app.
+ * A request for a code, as the plumbing records it: `customer` is the name asked for (which may be no customer's),
+ * `client` the request's address as the API's own Express app reads it (`req.ip`, so Naive's trust proxy makes it the
+ * X-Forwarded-For header), cut to 64 characters. The policy counts the very value that is stored (CR-5).
  */
+export interface SmsAsk {
+  customer: string;
+  client: string;
+}
+
+/** A mode's rule: may this request go through? `configure` sets up the API's own app. */
 export interface SmsPolicy {
   configure?(api: Express): void;
-  mayText(req: Request, customer: string, sent: SentLog): Promise<boolean>;
+  mayText(ask: SmsAsk, sent: SentLog): Promise<boolean>;
 }
 
 export const SMS_TEXT = {
@@ -51,19 +59,20 @@ export const SMS_TEXT = {
   badCode: "That code is wrong or has expired. Ask for a new one.",
   noName: "Enter your customer name.",
   denied: "Messaging costs are for Nordvik's back office.",
-  providerDown: "The SMS provider isn't answering right now.",
+  billDown: "Messaging costs can't be shown right now. Try again in a moment.",
 } as const;
 
 /** A code lives 10 minutes and takes 5 tries. */
 export const CODE_MINUTES = 10;
 export const CODE_TRIES = 5;
-/** Failed tries per customer and mode, over all their codes, before no code is accepted until Reset (P-F20). */
+/** Failed tries per customer and mode, over all their codes, in the last hour: at ten, no code is accepted (CR-4). */
 export const FAILED_TRIES_CAP = 10;
+export const FAILED_TRIES_MINUTES = 60;
 /** The longest client address recorded (Naive's comes from a header, F10). */
 const CLIENT_MAX = 64;
 const NAME = /^[a-z0-9._-]{1,64}$/;
 const CODE_SHAPE = /^\d{6}$/;
-/** Rows shown on Messaging costs (the lesson's four numbers fit). */
+/** Rows shown on Messaging costs (the lesson's four customers fit). */
 const BILL_ROWS = 6;
 
 export const smsText = (code: string): string => `Your Nordvik sign-in code is ${code}. It expires in ${CODE_MINUTES} minutes.`;
@@ -96,21 +105,34 @@ export const TEXTED_SQL = "UPDATE sms_sends SET texted_at = now() WHERE id = $1 
  */
 export const DROP_SQL = "UPDATE sms_sends SET dropped = true WHERE id = $1 AND texted_at IS NULL";
 /**
- * The customer, their failed tries in this mode (over every row they have, texted or not, never deleted), and their
- * newest texted code of this mode (carries the code: never traced). A code reserved but not yet texted, or never
- * texted, is no code to try.
+ * The customer, their failed tries in this mode in the last hour (over all their codes: `sms_tries`, one row per try,
+ * never deleted), and their newest texted code of this mode with its tries (carries the code: never traced). A code
+ * reserved but not yet texted, or never texted, is no code to try.
  */
 export const CODE_STATE_SQL = `SELECT c.id AS customer_id, c.username, c.role, c.email,
-       (SELECT COALESCE(sum(attempts), 0) - count(used_at) FROM sms_sends WHERE scope = $1 AND customer_id = c.id)::int AS failed,
-       s.id, s.code, s.attempts, (s.used_at IS NULL AND s.texted_at > now() - interval '${CODE_MINUTES} minutes') AS live
+       (SELECT count(*) FROM sms_tries t WHERE t.scope = $1 AND t.customer_id = c.id AND NOT t.ok
+          AND t.tried_at > now() - interval '${FAILED_TRIES_MINUTES} minutes')::int AS failed,
+       s.id, s.code, (SELECT count(*) FROM sms_tries t WHERE t.send_id = s.id)::int AS attempts,
+       (s.used_at IS NULL AND s.texted_at > now() - interval '${CODE_MINUTES} minutes') AS live
   FROM customers c
-  LEFT JOIN LATERAL (SELECT id, code, attempts, used_at, texted_at FROM sms_sends
+  LEFT JOIN LATERAL (SELECT id, code, used_at, texted_at FROM sms_sends
                       WHERE scope = $1 AND customer_id = c.id AND texted_at IS NOT NULL AND NOT dropped
                       ORDER BY id DESC LIMIT 1) s ON true
  WHERE c.username = $2`;
-export const TRY_SQL = "UPDATE sms_sends SET attempts = attempts + 1 WHERE id = $1";
+/** One try at a code, right or wrong (never deleted, so no try is ever forgotten). */
+export const TRY_SQL = "INSERT INTO sms_tries (scope, customer_id, send_id, ok) VALUES ($1, $2, $3, $4)";
 export const USE_SQL = "UPDATE sms_sends SET used_at = now() WHERE id = $1 AND used_at IS NULL RETURNING id";
-export const BILL_PHONES_SQL = "SELECT p.phone, c.full_name FROM sms_phones p JOIN customers c ON c.id = p.customer_id WHERE p.scope = $1";
+/**
+ * This month's bill for a mode, from the portal's own receipts: every code Fjordtext answered "sent" for (texted_at),
+ * per customer and the number it went to, most first. A code never texted, or dropped, costs nothing.
+ */
+export const BILL_SQL = `SELECT c.full_name, p.phone, count(*)::int AS messages
+  FROM sms_sends s
+  JOIN customers c ON c.id = s.customer_id
+  JOIN sms_phones p ON p.scope = s.scope AND p.customer_id = s.customer_id
+ WHERE s.scope = $1 AND s.texted_at >= date_trunc('month', now())
+ GROUP BY c.full_name, p.phone
+ ORDER BY messages DESC, p.phone`;
 
 /** A request for a code: a plain object with exactly one key, `customer`, a customer name; else null. */
 export function parseSmsRequest(body: unknown): { customer: string } | null {
@@ -170,8 +192,9 @@ async function useCode(deps: PortalDeps, username: string, typed: string): Promi
   return locked(deps.db, scopeOf(deps), async (q) => {
     const state = (await q.query<CodeState>(CODE_STATE_SQL, [scopeOf(deps), username])).rows[0];
     if (!state || state.failed >= FAILED_TRIES_CAP || state.id === null || !state.live || (state.attempts ?? CODE_TRIES) >= CODE_TRIES) return undefined;
-    await q.query(TRY_SQL, [state.id]);
-    if (!sameCode(state.code ?? "", typed)) return undefined;
+    const right = sameCode(state.code ?? "", typed);
+    await q.query(TRY_SQL, [scopeOf(deps), state.customer_id, state.id, right]);
+    if (!right) return undefined;
     if ((await q.query(USE_SQL, [state.id])).rowCount !== 1) return undefined;
     return { id: state.customer_id, username: state.username, role: state.role, email: state.email };
   });
@@ -185,41 +208,66 @@ async function useCode(deps: PortalDeps, username: string, typed: string): Promi
 type Answer = "accepted" | "limited" | "unavailable";
 const STATUS: Record<Answer, number> = { accepted: 202, limited: 429, unavailable: 503 };
 
-/** Texts sent to the provider at once, per mode, and texts waiting for a turn; past both, a text is not sent (N2). */
+/**
+ * Texts sent to the provider at once, per mode, and texts waiting for a turn (N2). A request takes its place before it
+ * is answered, so with every place taken it is a 503 before any 202, whatever the name (CR-2).
+ */
 export const SENDS_IN_FLIGHT = 8;
 export const SENDS_WAITING = 64;
 
+/** One place in the queue: send its text (the place is given back once the text has been tried), or give it back. */
+export interface QueuePlace {
+  send(task: () => Promise<void>): Promise<void>;
+  release(): void;
+}
+
 export interface SendQueue {
-  /** Runs `task` when a slot is free; when every slot is taken and the queue is full, runs `refused` instead. */
-  run(task: () => Promise<void>, refused: () => Promise<void>): Promise<void>;
+  /** A place for one text, or null when every place (in flight and waiting) is taken. */
+  take(): QueuePlace | null;
   readonly active: number;
   readonly waiting: number;
 }
 
 /** A bounded queue for the background sends: they never pile up sockets or memory, whatever a flood does. */
 export function sendQueue(inFlight = SENDS_IN_FLIGHT, waiting = SENDS_WAITING): SendQueue {
+  let taken = 0;
   let active = 0;
-  const queue: Array<{ task: () => Promise<void>; done: () => void }> = [];
+  const queue: Array<() => void> = [];
   const next = () => {
     while (active < inFlight && queue.length > 0) {
-      const { task, done } = queue.shift()!;
       active++;
-      void task()
-        .catch(() => {})
-        .finally(() => {
-          active--;
-          done();
-          next();
-        });
+      queue.shift()!();
     }
   };
   return {
-    run(task, refused) {
-      if (active >= inFlight && queue.length >= waiting) return refused().catch(() => {});
-      return new Promise<void>((done) => {
-        queue.push({ task, done });
-        next();
-      });
+    take() {
+      if (taken >= inFlight + waiting) return null;
+      taken++;
+      let held = true;
+      const giveBack = () => {
+        if (!held) return;
+        held = false;
+        taken--;
+      };
+      return {
+        release: giveBack,
+        send(task) {
+          if (!held) return Promise.resolve();
+          return new Promise<void>((done) => {
+            queue.push(() => {
+              void task()
+                .catch(() => {})
+                .finally(() => {
+                  active--;
+                  giveBack();
+                  done();
+                  next();
+                });
+            });
+            next();
+          });
+        },
+      };
     },
     get active() {
       return active;
@@ -255,12 +303,19 @@ export function smsRouter(deps: PortalDeps, policy: SmsPolicy, provider: SmsProv
    * (I1: no pooled connection ever waits on the provider).
    */
   async function askFor(req: Request, name: string): Promise<{ answer: Answer; later?: () => Promise<void> }> {
+    // Computed once: the policy counts, and the records keep, this very value (CR-5).
     const client = (req.ip ?? "").slice(0, CLIENT_MAX);
+    // A place for the text first: with none free, the same 503 for every name, and nothing recorded (CR-2).
+    const place = queue.take();
+    if (!place) {
+      note(`sms: customer=${name} → send queue full`);
+      return { answer: "unavailable" };
+    }
     let reserved: "limited" | "full" | { id: number; phone: string; code: string } | undefined;
     try {
       reserved = await locked(deps.db, scope, async (q) => {
         if ((await count(q, COUNT_ASKS_SQL, [scope])) >= MAX_ASKS) return "full";
-        if (!(await policy.mayText(req, name, sentLog(q, scope)))) return "limited";
+        if (!(await policy.mayText({ customer: name, client }, sentLog(q, scope)))) return "limited";
         await q.query(ASK_SQL, [scope, name, client]);
         const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
         const row = (await q.query<{ id: number; phone: string }>(RESERVE_SQL, [scope, name, client, code])).rows[0];
@@ -268,9 +323,11 @@ export function smsRouter(deps: PortalDeps, policy: SmsPolicy, provider: SmsProv
       });
     } catch {
       // Nothing of the error: a failed statement may be the one that carries the code.
+      place.release();
       note(`sms: customer=${name} → failed`);
       return { answer: "unavailable" };
     }
+    if (reserved === undefined || typeof reserved === "string") place.release();
     if (reserved === "full") {
       note(`sms: customer=${name} → refused (the lab's bound)`);
       return { answer: "unavailable" };
@@ -284,26 +341,27 @@ export function smsRouter(deps: PortalDeps, policy: SmsPolicy, provider: SmsProv
       return { answer: "accepted" };
     }
     const r = reserved;
-    const unsent = async () => {
-      await deps.db.query(DROP_SQL, [r.id]).catch(() => {});
-      note(`sms: customer=${name} → provider down`);
-    };
     return {
       answer: "accepted",
-      // Queued: at most SENDS_IN_FLIGHT at once and SENDS_WAITING behind them; past that the text is not sent (N2).
+      // In its place in the queue: at most SENDS_IN_FLIGHT at once and SENDS_WAITING behind them (N2).
       later: async () =>
-        queue.run(async () => {
-          let sent = false;
+        place.send(async () => {
+          let outcome: "sent" | "refused" | "down";
           try {
-            sent = (await provider.send(deps.mode, r.phone, smsText(r.code))) === "sent";
+            outcome = await provider.send(deps.mode, r.phone, smsText(r.code));
           } catch {
-            sent = false;
+            outcome = "down";
           }
-          if (!sent) return unsent();
-          // The code becomes triable only now that it has been texted (N1).
+          if (outcome !== "sent") {
+            await deps.db.query(DROP_SQL, [r.id]).catch(() => {});
+            // The real reason the text didn't go out (CR-5).
+            note(`sms: customer=${name} → ${outcome === "refused" ? "refused by the provider" : "provider down"}`);
+            return;
+          }
+          // The receipt: the code becomes triable, and billed, only now that it has been texted (N1, CR-1).
           await deps.db.query(TEXTED_SQL, [r.id]).catch(() => {});
           note(`sms: customer=${name} → sent`);
-        }, unsent),
+        }),
     };
   }
 
@@ -350,7 +408,7 @@ ${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="
     );
   });
 
-  // Messaging costs: the provider's bill for this mode, each number named from this mode's phone table.
+  // Messaging costs: this month's texts for this mode, from the portal's own receipts (CR-1).
   p.router.get("/messaging", async (req, res) => {
     const user = p.signedIn(req, res);
     if (!user) return;
@@ -363,31 +421,28 @@ ${message ? html`<p class="alert" role="alert">${message}</p>` : html`<p class="
       );
       return;
     }
-    const bill: Usage | null = await provider.usage(deps.mode);
-    let names = new Map<string, string>();
-    try {
-      names = new Map((await deps.db.query<{ phone: string; full_name: string }>(BILL_PHONES_SQL, [scope])).rows.map((r) => [r.phone, r.full_name]));
-    } catch {
-      // The numbers stay unnamed.
-    }
     const office = officeBar(nav, officeLinks.map((l) => ({ href: `${p.base}${l.href}`, label: l.label })));
-    const head = html`<div class="head-row"><h1>Messaging costs</h1><p class="report-scope">Fjordtext SMS · this month</p></div>`;
-    if (!bill) {
-      p.send(res, page("Messaging costs", html`${office}<main>${head}<p class="alert" role="alert">${SMS_TEXT.providerDown}</p></main>`));
+    const head = html`<div class="head-row"><h1>Messaging costs</h1><p class="report-scope">Fjordtext SMS · sent this month</p></div>`;
+    let bill: Array<{ full_name: string; phone: string; messages: number }>;
+    try {
+      bill = (await deps.db.query<{ full_name: string; phone: string; messages: number }>(BILL_SQL, [scope])).rows;
+    } catch {
+      p.send(res, page("Messaging costs", html`${office}<main>${head}<p class="alert" role="alert">${SMS_TEXT.billDown}</p></main>`));
       return;
     }
-    const rows = bill.recipients.slice(0, BILL_ROWS);
+    const messages = bill.reduce((n, r) => n + r.messages, 0);
+    const rows = bill.slice(0, BILL_ROWS);
     p.send(
       res,
       page(
         "Messaging costs",
         html`${office}
 <main>${head}
-<p class="bill-summary">${`${bill.messages} messages · ${sekOre(bill.cost_ore)}`}</p>
+<p class="bill-summary">${`${messages} messages · ${sekOre(messages * PRICE_ORE)}`}</p>
 ${rows.length
   ? html`<table class="report-people">
 <thead><tr><th scope="col">Customer</th><th scope="col">Number</th><th scope="col" class="num">Messages</th><th scope="col" class="num">Cost</th></tr></thead>
-<tbody>${rows.map((r) => html`<tr><td class="cell-clip">${names.get(r.to) ?? "Unknown number"}</td><td>${r.to}</td><td class="num">${r.messages}</td><td class="num">${sekOre(r.messages * PRICE_ORE)}</td></tr>`)}</tbody>
+<tbody>${rows.map((r) => html`<tr><td class="cell-clip">${r.full_name}</td><td>${r.phone}</td><td class="num">${r.messages}</td><td class="num">${sekOre(r.messages * PRICE_ORE)}</td></tr>`)}</tbody>
 </table>`
   : html`<p class="muted">No messages this month.</p>`}
 </main>`,

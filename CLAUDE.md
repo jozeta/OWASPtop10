@@ -69,12 +69,13 @@ its own**, 91 lessons in all:
 - `sms-cost-amplification` (API4:2023, portal, order 10, CWE-770, severity 2, `needs: vendors`, `reset-before: true`):
   signed out, `POST api/sign-in/sms` with `{"customer":"<name>"}` texts a 6-digit code through **Fjordtext** (a third
   Host on `vendors`, 0.89 SEK a text) to the number on file; the back office's **Messaging costs** (`messaging`, admin
-  only; a customer gets 403 "Messaging costs are for Nordvik's back office.") shows the mode's bill as one text node,
+  only; a customer gets 403 "Messaging costs are for Nordvik's back office.") shows the mode's bill for the month from
+  the portal's own receipts (the codes Fjordtext answered "sent" for, `texted_at`; Ruling CR-1) as one text node,
   `p.bill-summary` "<n> messages · <SEK>". Vulnerable's `mayText` is `true` (a loop of 250: `250 202`, "250 messages ·
   222.50 SEK"); naive sets `trust proxy` on the API's own sub-app and allows 5 a minute per `req.ip`, so a new
-  `X-Forwarded-For` per request passes ("255 messages · 226.95 SEK"); fixed 3 per name in 15 minutes and 20 requests a
-  day for the mode, no header read ("3 messages · 2.67 SEK"); mode export `policy: SmsPolicy` (`configure?(api)`,
-  `mayText(req, name, sent)`). The loop fences write `~/codes.txt` and then `sort | uniq -c` (Ruling T4-C1: a pipe
+  `X-Forwarded-For` per request passes ("255 messages · 226.95 SEK"); fixed 3 per name and 10 per client (the
+  socket's address: no `trust proxy`) in 15 minutes and 20 requests a day for the mode, no header read ("3 messages ·
+  2.67 SEK"); mode export `policy: SmsPolicy` (`configure?(api)`, `mayText({ customer, client }, sent)`). The loop fences write `~/codes.txt` and then `sort | uniq -c` (Ruling T4-C1: a pipe
   ends keys.py's type-mode wait early).
 - `shadow-api-version` (API9:2023, portal, order 10, CWE-1059 (CWE-285 in prose), severity 4, entry `developers`, no
   `reset-before`: it only reads): the **Developers** page documents v2 only (`api/v2/invoices`, `api/v2/invoices/:id`,
@@ -82,8 +83,9 @@ its own**, 91 lessons in all:
   Erik's invoice 1; naive retires the JSON route (410) and `ffuf` with `api-endpoints.txt` finds `pdf`, still Erik's;
   fixed answers 410 `{"error":"API v1 is retired. Use /api/v2/."}` on every `api/v1` path; mode export `mountV1: MountV1`.
 
-Stack tests reset with `resetSmsLesson` (deletes the lesson's `sms_sends` and `sms_asks` rows, then `vendors`'
-loopback `/__reset`, which also empties the CDN and npm stand-ins) and read the bill with `smsUsage(mode)`
+Stack tests reset with `resetSmsLesson` (deletes the lesson's `sms_tries`, `sms_sends` and `sms_asks` rows, then
+`vendors`' loopback `/__reset`, which empties Fjordtext's sending limit and also the CDN and npm stand-ins) and read
+the bill with `smsBilled(mode)`
 (`test/stack/helpers.ts`); `test/stack/api-2023-{sms-cost-amplification,shadow-api-version}.test.ts`, and
 `test/browser/api-2023.spec.ts` is one case table. **A09 is live: 5 lessons** (`content/A09/…`, orders 10 to 50; plan
 docs/superpowers/plans/2026-12-07-a09-logging.md, design docs/superpowers/specs/2026-12-07-a09-logging-design.md). Each
@@ -717,27 +719,33 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
 - **API Security lab code.** The deciding code is the mode file; the variant folder's shared modules are safe plumbing
   outside the Fix diff. **SMS** (`targets/portal/src/variants/sms-cost-amplification/`): `provider.ts` (`SmsProvider`,
   `smsProvider(SMS_URL)` over `node:http` with the Host and the key, 2 s, a 16 KiB answer, an unparsable answer is
-  "down"; `sekOre`, `PRICE_ORE` 89); `sms.ts` (`SentLog` (`byClient`, `byCustomer(name, minutes)`, `today`, all over
-  `sms_asks`), `SmsPolicy`, `parseSmsRequest`, `sendQueue`, `smsRouter(deps, policy, provider?, queue?)`): the API is its
+  "down"; no usage call: the bill is the portal's own receipts; `sekOre`, `PRICE_ORE` 89); `sms.ts` (`SentLog`
+  (`byClient(client, minutes)`, `byCustomer(name, minutes)`, `today`, all over `sms_asks`), `SmsAsk` (`customer`,
+  `client`), `SmsPolicy`, `parseSmsRequest`, `sendQueue`, `smsRouter(deps, policy, provider?, queue?)`): the API is its
   own `express()` app (`policy.configure?.(api)`, `express.json({limit:"1kb",strict:true})`) mounted the shop's
   `unsigned-webhook` way, prototypes restored on `next` (Ruling T3-1), so Naive's `trust proxy` reaches that app only.
-  Each well-formed request runs, in one short transaction under `pg_advisory_xact_lock(hashtext(scope))`, the lab
-  bound (`MAX_ASKS` 5000 requests per scope, then 503 for every name), `policy.mayText`, `ASK_SQL` (the request by name,
-  customer or not) and `RESERVE_SQL` (the code row, only when the name has a number); it answers 202 at once, the same
-  body for every name, and texts after the answer (`sendQueue`: `SENDS_IN_FLIGHT` 8, `SENDS_WAITING` 64), holding no
-  connection; a sent text sets `texted_at`, a failed, refused or queue-refused one marks the row `dropped` (never
-  deleted) and the trace says `provider down` (Ruling T4-F1: still a 202). One trace note per request, `sms:
-  customer=<name> → sent|limited|no number|provider down` (or `sms: malformed request → refused`), never the code
-  (P-F8, T3-2). `client` is `req.ip` cut to 64 characters (P-F10). `POST login` (the mode's sign-in): a secret that is
+  Each well-formed request first takes a place in the mode's send queue (`sendQueue`: `SENDS_IN_FLIGHT` 8,
+  `SENDS_WAITING` 64; `take()` a place, `send` or `release` it): with none free it is a 503 before anything is recorded,
+  the same for every name (Ruling CR-2). Then, in one short transaction under `pg_advisory_xact_lock(hashtext(scope))`,
+  the lab bound (`MAX_ASKS` 5000 requests per scope, then 503 for every name), `policy.mayText`, `ASK_SQL` (the request
+  by name, customer or not) and `RESERVE_SQL` (the code row, only when the name has a number); it answers 202 at once,
+  the same body for every name, and texts after the answer in its place, holding no connection (a name with no number
+  gives its place back at once); a sent text sets `texted_at` (the receipt), a failed or refused one marks the row
+  `dropped` (never deleted; Ruling T4-F1: still a 202). One trace note per request, `sms: customer=<name> →
+  sent|limited|no number|provider down|refused by the provider|send queue full` (the real reason, Ruling CR-5; or `sms:
+  malformed request → refused`), never the code (P-F8, T3-2). `client` is `req.ip` cut to 64 characters (P-F10),
+  computed once: the policy counts the very value that is stored (CR-5). `POST login` (the mode's sign-in): a secret that is
   six digits once whitespace is removed is only ever a code, never passed to `kit.check()`; the code is compared in JS
   (`timingSafeEqual`) under the same lock, works only once texted, 10 minutes (`CODE_MINUTES`), 5 tries per code
-  (`CODE_TRIES`), used once (`used_at`), and failed tries are capped at 10 per customer and scope over all codes
-  (`FAILED_TRIES_CAP`, P-F20) until Reset; `GET`/`POST login/code` is the same as a form (no link to it, Ruling T4-C3);
-  `GET messaging` (admin) reads Fjordtext's usage (`BILL_ROWS` 6, "Unknown number" for a number not on file; provider
-  down → "The SMS provider isn't answering right now."). Tables in the portal's Postgres: `sms_phones` (`scope`,
-  customer, phone: erik, anna, sofia, lars per mode, the admin none), `sms_sends` (the codes: `attempts`, `texted_at`,
-  `dropped`, `used_at`; the portal may only `UPDATE` those four columns, no `DELETE`) and `sms_asks` (`scope`, `name`,
-  `client`, `asked_at`); `portal_reports` reads none. **Shadow API**
+  (`CODE_TRIES`), used once (`used_at`), and failed tries are capped at 10 per customer and scope in the last hour
+  over all codes (`FAILED_TRIES_CAP`, `FAILED_TRIES_MINUTES` 60, Ruling CR-4); `GET`/`POST login/code` is the same as a
+  form (no link to it, Ruling T4-C3); `GET messaging` (admin) bills this month's texted codes from the portal's own
+  rows (`BILL_SQL`: per customer and number, most first, `BILL_ROWS` 6, 0.89 SEK each; Ruling CR-1; its database down
+  → "Messaging costs can't be shown right now. Try again in a moment."). Tables in the portal's Postgres: `sms_phones`
+  (`scope`, customer, phone: erik, anna, sofia, lars per mode, the admin none), `sms_sends` (the codes: `texted_at`,
+  `dropped`, `used_at`; the portal may only `UPDATE` those three columns, no `DELETE`), `sms_tries` (one row per try,
+  `send_id`, `ok`, `tried_at`; insert-only) and `sms_asks` (`scope`, `name`, `client`, `asked_at`); `portal_reports`
+  reads none. **Shadow API**
   (`targets/portal/src/variants/shadow-api-version/`): `api.ts` (`invoiceJson`, `sendJson`, `V1Kit` (`user`,
   `anyInvoice` (`^\d{1,6}$`, no owner), `sendInvoice`, `sendPdf`, `gone`), `MountV1`, `apiRouter(deps, mountV1)`: the
   public `developers` page, `api/v2/invoices` and `api/v2/invoices/:id` (`ownInvoice`), then the mode's `mountV1`, then
@@ -1022,11 +1030,11 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
     `SMS_URL` `http://10.68.0.18`, naming the Host, like the shop's CDN): 403 `{"error":"unknown client"}` outside
     `SMS_CLIENTS` (`10.68.0.12`, the portal; required, else vendors refuses to start; the attacker box gets 403), then
     401 without `Bearer DEMO-FJORDTEXT-KEY-NOT-REAL` (compared in constant time); `POST /v1/<mode>/messages` (JSON ≤ 2 KiB,
-    exactly `to` `^\+46\d{9}$` and `text` 1 to 160 characters) → 201 `{id, to, price_ore: 89}`, the 501st of a mode 429
-    (`MAX_PER_MODE` 500); `GET /v1/<mode>/usage` → messages, cost_ore, limit and recipients. A bill per mode, in
-    memory, **no message text kept** (P-F8); `/__reset` empties it with the CDN and npm. `resetsWith: shop, intranet,
-    portal` (P-F11: a portal Reset restarts `vendors` for the SMS bills, which also empties A08's CDN uploads and npm
-    packages; a shop or intranet Reset empties the bills too).
+    exactly `to` `^\+46\d{9}$` and `text` 1 to 160 characters) → 201 `{id, to, price_ore: 89}` (the receipt), the
+    501st of a mode in any 10 minutes 429 (`MAX_PER_MODE` 500, `WINDOW_MS`); no usage route, no bill: the portal bills
+    from its receipts (Ruling CR-1). In memory only the send times of the window, **no recipient or message text kept**
+    (P-F8); `/__reset` empties it with the CDN and npm. `resetsWith: shop, intranet` (the portal is not in it since
+    Ruling CR-1, so a portal Reset leaves A08's CDN uploads and npm packages alone).
   - `registry` (`targets/registry`, Verdaccio 6.11.4 from `vendor/`'s lockfile, 256m/64): listens on `build`
     `10.70.0.20:4873` only; on `nordvik` (`10.68.0.19`) it only makes uplink requests to `registry.npmjs.example`.
     `config.yaml`: `'@nordvik/*'` local only, `'**'` proxied, no users, web off. The four internal packages
@@ -1416,11 +1424,12 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   requires every lesson to be listed. **One home per lesson**: the API lab's own lessons live in `content/API4-2023/`
   and `content/API9-2023/` and are listed by no other lab (on the Agenda page they are under "Not in this lab" in the
   2021 and 2025 groupings). Category ids are `API<n>-2023`, labels `API<n>:2023`, and the agenda grouping's value is the
-  lab id. **The provider's cap**: Fjordtext refuses a mode's 501st text (`MAX_PER_MODE` 500), so no loop runs the bill
-  past 445 SEK per mode until a portal Reset restarts `vendors`; Fixed's limits (3 per name in 15 minutes, 20 requests
-  a day) are counted under the scope's advisory lock, so a parallel loop can't overshoot. **Vendors restarts with the
-  portal now** (P-F11): a portal Reset (and `resetSmsLesson`) also empties A08's CDN uploads and npm stand-in.
-  `sms-cost-amplification` keeps its bills (`reset-before: true`); `shadow-api-version` only reads (none). The texted
+  lab id. **The provider's cap**: Fjordtext refuses a mode's 501st text in any 10 minutes (`MAX_PER_MODE` 500), so no
+  loop runs a mode's bill up by more than 445 SEK in 10 minutes; Fixed's limits (3 per name and 10 per client in 15
+  minutes, 20 requests a day) are counted under the scope's advisory lock, so a parallel loop can't overshoot. **The
+  bill is the portal's receipts** (Ruling CR-1): a portal Reset (postgres) empties it, and `vendors` is not in the
+  portal's `resetsWith`. `sms-cost-amplification` keeps its bills (`reset-before: true`); `shadow-api-version` only
+  reads (none). The texted
   code never reaches a trace, and the provider keeps no message text (P-F8). No version bump (the owner numbers
   releases).
 - **A05 rules.** Per-mode state (R15): `a05_share_requests` and `a05_delegates` carry `scope = 'clickjacking/<mode>'`,

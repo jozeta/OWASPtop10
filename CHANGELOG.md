@@ -13,13 +13,15 @@ All notable changes to OWASPtop10 are listed here, newest first.
     category, plus its own two. No existing lesson's content, address or behaviour changes.
   - **`sms-cost-amplification`** (API4:2023 Unrestricted Resource Consumption, portal, CWE-770): a new sign-in code by
     text message, `POST api/sign-in/sms`, signed out, texts a 6-digit code through Fjordtext, an SMS provider that bills
-    0.89 SEK a text; the back office's new **Messaging costs** page shows the bill. Vulnerable never limits it (a loop
-    of 250 requests: "250 messages · 222.50 SEK"); Naive allows five a minute per client address but trusts
-    `X-Forwarded-For`; Fixed allows three codes per name in 15 minutes and 20 requests a day, counted on the server
-    under a lock. Every mode answers every name alike (202 at once, the text afterwards), a code works only once
-    texted and once used, and failed tries are capped. Fjordtext is a third host on A08's `vendors` stand-in
-    (`api.fjordtext.example`, the portal only, `SMS_CLIENTS`; the portal's `SMS_URL`), at most 500 texts per mode, and
-    keeps no message text. `needs: vendors`, `reset-before: true`.
+    0.89 SEK a text; the back office's new **Messaging costs** page bills the month's texts from the portal's own
+    receipts of what Fjordtext sent. Vulnerable never limits it (a loop of 250 requests: "250 messages · 222.50 SEK");
+    Naive allows five a minute per client address but trusts `X-Forwarded-For`; Fixed allows three codes per name and
+    ten per connection address in 15 minutes and 20 requests a day, counted on the server under a lock. Every mode
+    answers every name alike (202 at once, the text afterwards; a full send queue is the same 503 for every name), a
+    code works only once texted and once used, and failed tries are capped at ten an hour. Fjordtext is a third host
+    on A08's `vendors` stand-in (`api.fjordtext.example`, the portal only, `SMS_CLIENTS`; the portal's `SMS_URL`), at
+    most 500 texts per mode in any 10 minutes, and keeps no number and no message text. `needs: vendors`,
+    `reset-before: true`.
   - **`shadow-api-version`** (API9:2023 Improper Inventory Management, portal, CWE-1059): the portal's new
     **Developers** page documents API v2 (`api/v2/invoices`, the caller's own); the old v1 is still routed and loads any
     invoice, so Anna reads Erik's. Naive retires the JSON route, and `ffuf` with the new
@@ -32,8 +34,7 @@ All notable changes to OWASPtop10 are listed here, newest first.
     **API Security 2023**, and stores the lab id (the old `2021` and `2025` still read); each grouping ends with
     **Not in this lab**, the lessons that lab doesn't list (the 2021 grouping now shows the two A10:2025 lessons and
     the two API lessons there). The agenda file is unchanged.
-  - **A portal Reset also restarts `vendors`** (when it runs), so it empties the SMS bills and also A08's CDN uploads
-    and npm stand-in. `reset-before` is on fifteen lessons.
+  - `reset-before` is on fifteen lessons.
   - **About** names the three labs.
 
 - **OWASP Top 10:2025 lab: ten categories cross-listing the lessons, two new A10:2025 lessons.**

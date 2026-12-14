@@ -247,7 +247,7 @@ services:
       PREFS_URL: http://10.68.0.21:4300
       # API4:2023 sms-cost-amplification: Fjordtext, the paid SMS provider, on the vendor stand-in (behind the a08
       # profile, so no depends_on: without it a request for a code still answers 202, no text goes out, the
-      # trace says provider down, and Messaging costs says the provider isn't answering). Its literal address; the
+      # trace says provider down, and Messaging costs bills nothing for it). Its literal address; the
       # provider is named in the Host header (api.fjordtext.example).
       SMS_URL: http://10.68.0.18
     depends_on:
@@ -393,8 +393,8 @@ services:
   # (api.fjordtext.example, for the portal only: SMS_CLIENTS). Behind the a08 profile (R11): no core service depends_on
   # it. On nordvik only at 10.68.0.18:80, with no port of its own: the shop's cdn/ path and the portal's SMS client read
   # it at its literal address (CDN_URL, SMS_URL), and the attacker box by its names. State lives in memory; POST
-  # /__reset answers on its loopback listener only, and a Reset of the shop, the intranet or the portal restarts it
-  # while it runs (resetsWith).
+  # /__reset answers on its loopback listener only, and a Reset of the shop or the intranet restarts it while it runs
+  # (resetsWith; the SMS bill is the portal's own receipts, so the portal's Reset doesn't).
   vendors:
     profiles: ["a08"]
     build:

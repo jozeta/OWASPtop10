@@ -23,7 +23,7 @@ guide-12-field: secret
 guide-12-submit: default
 guide-1-why: Nordvik's back office, in the Victim pane. The admin signs in to see what the SMS provider bills.
 guide-2-why: The admin's password. The back office's header links Messaging costs.
-guide-3-why: Messaging costs reads Fjordtext's own bill for this month. Nothing has been texted yet.
+guide-3-why: Messaging costs counts every text Fjordtext confirmed sending this month, from the portal's own receipts. Nothing has been texted yet.
 guide-4-why: The attacker, signed out, asks the sign-in API for a code for `erik.lund`, 250 times in a loop, and `uniq -c` counts the answers' status codes: every one is a 202, every one a text to Erik's phone.
 guide-5-why: The bill again: 250 texts to Erik's number at 0.89 SEK each. One loop of `curl`, no account, a few seconds.
 guide-6-why: Naive's sessions are their own: the admin signs in again.
@@ -42,7 +42,7 @@ cheatsheet: https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Che
 source: portal/src/variants/sms-cost-amplification
 summary-vulnerability: The sign-in API texts a code to any customer on request, and nothing limits how often: every text is billed to Nordvik.
 summary-exploit: A signed-out loop of 250 requests texts Erik 250 times and adds 222.50 SEK to the bill; Naive's per-address limit falls to a new X-Forwarded-For each time.
-summary-fix: Fixed limits codes per customer (3 in 15 minutes) and per day (20 in all), counted by the server, never by a header the caller writes.
+summary-fix: Fixed limits codes per customer (3 in 15 minutes), per connection (10 in 15 minutes) and per day (20), counted by the server, never by a header the caller writes.
 ---
 
 ## What
@@ -50,7 +50,8 @@ summary-fix: Fixed limits codes per customer (3 in 15 minutes) and per day (20 i
 Nordvik's customer portal lets a customer sign in with a code by text message: `POST api/sign-in/sms` with
 `{"customer": "<name>"}`, signed out, texts a 6-digit code to the phone number the portal holds for that customer. The
 texts go through **Fjordtext**, an SMS provider that bills Nordvik **0.89 SEK a text**. The back office's **Messaging
-costs** page shows Fjordtext's bill for the month, number by number.
+costs** page shows what Fjordtext bills for the month, customer by customer: the portal keeps a receipt for every text
+Fjordtext confirms it sent, and adds them up.
 
 The request can't choose the number (the code goes to the one on file). The portal answers at once and sends the text
 afterwards, and every request is counted by the name it asks for, whether or not that name has a number, so in every
@@ -182,10 +183,11 @@ The naive policy counts, but it counts the wrong thing:
 
 ```ts
 api.set("trust proxy", true);
-mayText: async (req, _customer, sent) => (await sent.byClient(req.ip ?? "", 1)) < 5,
+mayText: async ({ client }, sent) => (await sent.byClient(client, 1)) < 5,
 ```
 
-Five codes a minute per client address. With `trust proxy` set to `true`, Express takes `req.ip` from the left-most
+Five codes a minute per client address. The `client` is `req.ip` as the API's Express app reads it, the value the
+portal records with each request. With `trust proxy` set to `true`, Express takes `req.ip` from the left-most
 `X-Forwarded-For` value, which the caller writes. A limit keyed on something the attacker chooses is no limit: a new
 header value is a new client. Even an honest client address would only slow a botnet, and the thing being spent isn't
 per address anyway: it is texts to one customer, and money from one budget.
@@ -196,24 +198,31 @@ The fixed policy limits what the money is spent on, and counts it on the server:
 
 ```ts
 const PER_CUSTOMER = 3;
+const PER_CLIENT = 10;
 const WINDOW_MINUTES = 15;
 const DAILY_BUDGET = 20;
-mayText: async (_req, customer, sent) => (await sent.byCustomer(customer, WINDOW_MINUTES)) < PER_CUSTOMER && (await sent.today()) < DAILY_BUDGET,
+mayText: async ({ customer, client }, sent) =>
+  (await sent.byCustomer(customer, WINDOW_MINUTES)) < PER_CUSTOMER &&
+  (await sent.byClient(client, WINDOW_MINUTES)) < PER_CLIENT &&
+  (await sent.today()) < DAILY_BUDGET,
 ```
 
 - **Per customer:** at most three codes in 15 minutes for a name, whoever asks and from wherever. Erik can still sign
   in; nobody can flood his phone. A made-up name is counted the same way and gets its 429 after three too, so the limit
   doesn't tell an attacker which names are customers.
+- **Per connection:** at most ten requests in 15 minutes from one address, whatever names they ask for. Fixed sets no
+  `trust proxy`, so `client` is the connection's own address, not a header: one caller can't spend the day's budget
+  alone.
 - **A daily budget:** at most 20 requests a day for the whole feature. Spread the loop over every customer and the bill
-  still stops at 20 × 0.89 SEK. A real budget would also alert someone, and the provider's own spending cap is the last
-  line behind it.
-- **No header decides:** Fixed sets no `trust proxy`, and its policy doesn't read the address at all.
+  still stops at 20 × 0.89 SEK. The budget trades availability for cost: once it is spent, nobody signs in by text until
+  tomorrow, so a real one would alert someone and leave the password sign-in open, and the provider's own spending cap
+  is the last line behind it.
 
 The check and the record of each request run in one short transaction under a lock for the mode, so parallel requests
 can't race past the limit; the text itself goes out after the answer, with no database connection waiting on the
-provider. The same plumbing, in every mode, caps the tries at a code: a code works only once its text has gone out,
-five tries per code and ten failed tries per customer over all their codes, so a flood of codes is no way to guess one
-either.
+provider, and when the portal's own queue of texts is full every request gets the same 503, whatever the name. The same
+plumbing, in every mode, caps the tries at a code: a code works only once its text has gone out, five tries per code
+and ten failed tries per customer an hour over all their codes, so a flood of codes is no way to guess one either.
 
 The diff below is the real change between the vulnerable and the fixed code:
 

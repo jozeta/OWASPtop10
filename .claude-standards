@@ -1161,13 +1161,14 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   no useful limit. Vulnerable's mayText is always true; Naive's sets `api.set("trust proxy", true)` on the SMS API's
 #   own sub-app (mounted so the setting reaches that app only, its prototypes restored on next) and allows 5 a minute
 #   per req.ip, which a caller-written X-Forwarded-For chooses. The trust proxy line is the flaw on purpose and is in
-#   naive.ts only; the portal's other routes, and fixed.ts, never trust the header. fixed.ts allows 3 per name in 15
-#   minutes and 20 requests a day per mode, counted under a per-scope advisory lock. The lab's bounds are in every
-#   mode, outside the Fix diff: 5000 recorded requests per scope, Fjordtext's 500 texts per mode, a 1 KiB JSON body,
-#   the client address cut to 64 characters, 8 sends in flight and 64 waiting, codes single use, only once texted,
-#   5 tries each and 10 failed tries per customer and scope. The texted code is never traced and the provider stores
-#   no message text. Per-mode state: sms_sends and sms_asks scoped sms-cost-amplification/<mode>, Fjordtext's bill per
-#   mode in memory; reset-before: true. Accepted trade-offs (docs/backlog.md): a down or capped provider answers 202
+#   naive.ts only; the portal's other routes, and fixed.ts, never trust the header. fixed.ts allows 3 per name and 10
+#   per client (the socket's address) in 15 minutes and 20 requests a day per mode, counted under a per-scope advisory
+#   lock. The lab's bounds are in every mode, outside the Fix diff: 5000 recorded requests per scope, Fjordtext's 500
+#   texts per mode in any 10 minutes, a 1 KiB JSON body, the client address cut to 64 characters once (the policy
+#   counts the stored value), 8 sends in flight and 64 waiting (a request with no place left is a 503 for every name),
+#   codes single use, only once texted, 5 tries each and 10 failed tries per customer and scope an hour. The texted
+#   code is never traced and the provider stores no number and no message text. Per-mode state: sms_sends, sms_tries
+#   and sms_asks scoped sms-cost-amplification/<mode> (the bill is the texted sends); reset-before: true. Accepted trade-offs (docs/backlog.md): a down or capped provider answers 202
 #   like a sent text; the trace note names whether a name has a number; Fixed's daily budget counts made-up names.
 # - targets/portal/src/variants/shadow-api-version/{vulnerable,naive}.ts (API9:2023 shadow-api-version, CWE-1059):
 #   API v1 is still mounted beside v2. Vulnerable's two v1 routes (the invoice as JSON and as PDF) load any id with no
@@ -1175,7 +1176,7 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   v2 (api.ts, the same in every mode) reads only the caller's own invoices; every api path answers JSON, never the
 #   portal's HTML error page; pdf.ts escapes every PDF string and replaces anything outside printable ASCII. It only
 #   reads: no per-mode state, no reset-before. attacker/wordlists/api-endpoints.txt is self-authored (38 generic words).
-# Vendors (A08's stand-in) now restarts with the portal's Reset too (resetsWith shop, intranet, portal; P-F11), so a
-# portal Reset also empties the CDN uploads and the npm stand-in; recorded in SECURITY.md (Known costs). The two compose
+# Vendors (A08's stand-in) restarts with the shop's and the intranet's Reset only (resetsWith shop, intranet): the SMS
+# bill is the portal's own receipts (Ruling CR-1), so a portal Reset leaves the CDN uploads and the npm stand-in alone. The two compose
 # settings (SMS_URL on the portal, SMS_CLIENTS on vendors) are the lab's only compose changes; no new service, port,
 # network, profile or capability.

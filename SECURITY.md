@@ -185,8 +185,10 @@ Only the latest version on the `main` branch receives security fixes.
   `try`. Both only pick which server-rendered text is shown.
 - **The API Security lab's two target APIs** (vulnerable on purpose where the lesson says so) bound their input in
   every mode: the SMS request is JSON of at most 1 KiB with exactly a `customer` name (`^[a-z0-9._-]{1,64}$`), anything
-  else a 400 JSON error, never the HTML error page; the client address the Naive limit reads is cut to 64 characters;
-  a code-shaped secret never reaches the password check. The shadow API's ids are `^\d{1,6}$`, every API path answers
+  else a 400 JSON error, never the HTML error page; the client address is cut to 64 characters once, and the policy
+  counts that stored value; the background texts are bounded (8 sending, 64 waiting per mode), and a request that
+  finds every place taken is a 503 before anything is recorded, the same for every name; a code-shaped secret never
+  reaches the password check, and failed code tries are capped at 10 an hour per customer and mode. The shadow API's ids are `^\d{1,6}$`, every API path answers
   JSON (a JSON 404 and 500 under `api/`), and its PDF is built from database rows with every PDF string escaped and
   any character outside printable ASCII replaced, each line cut to 80 characters.
 
@@ -591,12 +593,13 @@ checks both a listener on the test machine and one in the Docker host's network 
     **Its third host, Fjordtext's SMS API** (`api.fjordtext.example`, the API Security lab's `sms-cost-amplification`),
     answers only `SMS_CLIENTS` (`10.68.0.12`, the portal): any other source, the attacker box included, gets a 403
     before the key is looked at, and the portal also needs a fake key (`DEMO-FJORDTEXT-KEY-NOT-REAL`, compared in
-    constant time). It sends nothing anywhere: a "text" is a row in an in-memory bill per mode, which keeps the number
-    and the count but **no message text**, so the sign-in code is never stored outside the portal (and never in a
-    trace event, a unit test checks); a strict body (2 KiB, a `+46` number, 1 to 160 characters) and a cap of 500 texts
-    per mode bound it. The attacker reaches it only through the portal's sign-in API, which is the lesson. The portal
-    reaches it at its literal address with the Host named (no new network alias, port or network), and `vendors` now
-    restarts with the portal's Reset too (below, Known costs).
+    constant time). It sends nothing anywhere: a "text" is a 201 receipt, and it keeps only the send times of the last
+    10 minutes per mode, **no number and no message text**, so the sign-in code is never stored outside the portal (and
+    never in a trace event, a unit test checks); a strict body (2 KiB, a `+46` number, 1 to 160 characters) and a cap
+    of 500 texts per mode in any 10 minutes bound it. It has no read API: the portal's Messaging costs bills from the
+    portal's own receipts. The attacker reaches it only through the portal's sign-in API, which is the lesson. The
+    portal reaches it at its literal address with the Host named (no new network alias, port or network); `vendors`
+    restarts with the shop's and the intranet's Reset, not the portal's.
   - **The sweep covers the builder and the agent, not `prefs`.** `prefs` runs two reads at once, so a sweep after one
     would kill the other; its new-session residual (above) stays, bounded by its 32 processes, the read-only root and
     Reset, and it holds no state a later Fixed read uses.
@@ -721,16 +724,16 @@ checks both a listener on the test machine and one in the Docker host's network 
   credential, key or file of the host in the worker (no volumes, no Docker socket), and the read is the lesson.
   Masking `/sys/class/dmi` with a `tmpfs` was tried: Docker refuses a mount point under the read-only `/sys`
   (docs/backlog.md).
-- **A portal Reset also empties A08's CDN and npm stand-ins (API Security lab, P-F11).** `vendors` holds Fjordtext's
-  SMS bills beside Fjordpay's CDN and the public npm stand-in, and it now restarts with the portal (as it already did
-  with the shop and the intranet), so the SMS lesson's Reset clears its bills. The cost: a portal Reset also drops a
-  skimming `checkout.js` uploaded in `script-without-sri` and the packages published in `dependency-confusion`, and
-  takes about 8 s longer (about 60 s against 52 s, measured). Lesson state only, and each of those lessons starts its parts from a clean upload or
-  publish. Accepted.
+- **Fixed's SMS limits trade availability for cost (API Security lab, CR-3, CR-4).** Fixed's daily budget (20 requests
+  for the feature) can be spent by anyone signed out: one address gets 10 in 15 minutes, so it takes two addresses
+  for a short while, or one for a few hours; then nobody signs in by text that day (the password sign-in stays open).
+  Failed code tries are capped at 10 an hour per customer, so a guesser can keep one customer's code sign-in shut for
+  an hour at a time. Both are the lesson's point (a budget bounds the bill, and the Fix text names the trade-off);
+  lesson state only. Accepted.
 - **The SMS lesson's trace notes tell names apart (API Security lab, T4-F2).** The portal answers every well-formed
   code request alike (202, the same body, the same speed, counted by name whether or not it is a customer's), so the
   API itself doesn't say which names are customers. Its trace note does (`sms: customer=<name> → sent` or `→ no
-  number`), because the room needs to see it; the presenter's trace stream is readable from the attacker box (the
+  number`, and why a text didn't go out: `provider down`, `refused by the provider`, `send queue full`), because the room needs to see it; the presenter's trace stream is readable from the attacker box (the
   accepted operator surface above), so someone reading it there can enumerate the demo customers, all of them fake
   and already named in the lessons. Accepted.
 

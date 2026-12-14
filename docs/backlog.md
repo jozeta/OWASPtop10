@@ -252,6 +252,39 @@ Nothing here widens containment, and nothing built depends on these.
 - **Task 9's suite: the `fetcher` image vanished from the Docker engine mid-run** (cause unknown; recreating it with
   `docker compose up -d --build --force-recreate fetcher` fixed it).
 
+## Owner decisions (OWASP Top 10:2025 lab)
+
+Built as ruled in docs/superpowers/specs/2026-12-13-top10-2025-lab-design.md and
+docs/superpowers/plans/2026-12-13-top10-2025-lab.md; each is easy to change.
+
+- **Cross-listing, not copies.** A 2025 category lists lessons by id; a lesson keeps one home (its 2021 category, its
+  folder, `/v/<id>`) and is in at most one 2025 category. The mapping is the plan's (from the 2025 introduction's
+  mapping figure): SSRF under A01:2025, `dependency-confusion` under A03:2025, `verbose-errors` under A10:2025.
+- **No lab switcher and no "current lab" state.** A lesson page is the same page in both labs; the cross-reference
+  line and the origin notes are enough, and the agenda, the G handoff and the presenter channel stay as they are.
+- **No resource-exhaustion (DoS) lesson** for A10:2025's first scenario, left out on purpose: it would degrade the
+  shared stack in the middle of a talk. A future one needs its own bounded service first.
+- **The lab's title is "OWASP Top 10:2025 lab"** (P-F14); the spec's "OWASP Top 10 lab, 2025 edition" was descriptive.
+- **The 2025 ids are `A01-2025` … `A10-2025`** in URLs and `data-*`, shown as `A01:2025` (P-F11).
+- **Both Fixed modes log the refusal to the target's server log only** (`console.error`, `docker compose logs`), not to
+  an ops scope: A09's viewer belongs to the A09 lessons.
+- **`fail-open-authorization` has no `reset-before`** (P-F7): its reports only read. A stale admin role from A01's
+  `mass-assignment` lets Anna in on every mode; its tests start with `resetA01Portal`, and a talk that shows it right
+  after `mass-assignment` should press `R` first.
+- **Regional reports' total sits in the heading row** (T5-C1), not in a table footer, so the page fits the Victim pane.
+
+## Top 10:2025 lab open items (scheduled for the plan's final fix wave)
+
+- **ContentError path** (Task 1 review): the three lessons-list errors name `presenter/src/catalog/labs.ts`, while the
+  2025 lists are in `owasp-top10-2025.ts`; `home.spec.ts`' live-card floor (`>= 14`) is loose now that all 20 are live.
+- **One listing per other lab** (T2-M2): `alsoIn` takes the first other lab's listing; a third lab would show one.
+- **Agenda grouping** (Task 3 review): the presenter window's `p.pw-place` DOM order differs from its CSS `order`; the
+  375–1280 fit and 44 px tests don't cover the 2025 grouping; regrouping announces nothing to a screen reader.
+- **`fail-open-authorization`** (Task 5 review): the lesson quotes "signed in as `anna.berg (customer)`", which is not
+  the page's exact text; no test reaches the page's 500 branch; the trace's 120-character cut can split a surrogate pair.
+- **`transfer-without-rollback`** (Task 6 review): if Fixed's `ROLLBACK` itself fails, the connection goes back to the
+  pool with an open transaction; no test asserts Naive's undo trace line.
+
 ## Owner decisions (talk agenda and presenter window)
 
 Built as ruled in docs/superpowers/plans/2026-12-08-agenda-presenter-window.md; each is easy to change.
@@ -271,6 +304,9 @@ Built as ruled in docs/superpowers/plans/2026-12-08-agenda-presenter-window.md; 
 
 ## Flake candidates
 
+- **`a02-crypto.spec.ts`' `ecb-prefs-cookie vulnerable` at 1280×800 failed once** in the Top 10:2025 lab's whole-suite
+  run (2026-12-14): the attacker's `ecb-blocks.py split` got an empty value (so `join` and the stash failed), and its
+  projector-mode twin right after passed. Alone it passed three times (36/36). Not this branch's code.
 - **`a03-xss.spec.ts`' `xss-stored (naive) case 8` in projector mode failed twice** (1280×800 and 1920×950, under a
   second each) in A08's whole-suite run (2026-12-06), and passed alone and in a full rerun of the file (157/157). The
   run was stopped before Playwright printed the errors, so the cause is unknown. A08 did not change that lesson, and

@@ -1,7 +1,8 @@
 # The Broken Lab
 
-A presenter app for **teaching secure coding to developers** with live, real attacks. Its first lab,
-the **OWASP Top 10 lab**, teaches the OWASP Top 10 (2021); more labs and categories will follow.
+A presenter app for **teaching secure coding to developers** with live, real attacks. It has two labs: the
+**OWASP Top 10 lab** teaches the OWASP Top 10 (2021), and the **OWASP Top 10:2025 lab** lists the same lessons under
+the 2025 categories and adds two of its own for the new A10:2025, Mishandling of Exceptional Conditions.
 You run it on your own machine with Docker and walk a room through each category. The attacks
 break into **Nordvik**, a fictional Nordic company whose web shop, customer portal and intranet
 run as genuinely vulnerable containers. Each attack is then explained at code level and fixed on
@@ -18,7 +19,7 @@ for explaining attacks in front of an audience, not for working through alone.
 > [SECURITY.md](SECURITY.md) for the threat model.
 
 **Version:** 0.2.0 (released) · **Status:** the foundation is built and all ten categories are live, 87 lessons
-in all (listed under [The lessons](#the-lessons) and in "Unreleased" in the changelog): A01 Broken Access Control
+in the 2021 lab (listed under [The lessons](#the-lessons) and in "Unreleased" in the changelog): A01 Broken Access Control
 has thirteen (customer portal and staff intranet), A02 Cryptographic Failures nine (the portal's Wi-Fi sign-in,
 cookies, tokens and share links, and the shop's password table and Club key), A03 Injection sixteen (six SQL
 injection, one NoSQL injection, six XSS and three command injection lessons), A04 Insecure Design seven (a price,
@@ -33,6 +34,10 @@ preferences cookie that node-serialize runs, dependency confusion in the build a
 Security Logging and Monitoring Failures five (a UNION search nobody logged, a password in the request log, a forged
 log line, a brute force nobody is told about and a deleted log) and A10 Server-Side Request Forgery eight (the portal's previews, logo and invoice imports and webhook test, all fetched by a
 separate worker).
+The **OWASP Top 10:2025 lab** (see [The OWASP Top 10:2025 lab](#the-owasp-top-102025-lab)) lists those 87 lessons under
+the ten 2025 categories, each lesson in one of them, and A10:2025 Mishandling of Exceptional Conditions has two new
+lessons of its own (a back office check that lets a customer in when it throws, and a transfer that half-happens when
+it fails), 89 lessons in all.
 Four more A03 lessons and A06's `log4shell` wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The
 categories are released one minor version each, as the owner numbers them; 1.0 is all ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
 
@@ -56,7 +61,7 @@ categories are released one minor version each, as the owner numbers them; 1.0 i
     <td width="50%"><img src="docs/screenshots/a07-mailbox.png" alt="Fjordpost Mail in the Victim pane: Anna's inbox at 127.0.0.1:8092 opens Reset your Nordvik password with the reset link and its token"><br>A07, the customer's mailbox: a <code>victim-mail</code> fence opens Anna's Fjordpost inbox in the Victim pane, with the reset link whose token the lesson then predicts.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page of The Broken Lab: the OWASP Top 10 lab, 2021 edition, with its ten categories as cards; A01 (13 variants), A02 (9), A03 (16), A04 (7), A05 (8), A06 (4), A07 (11), A08 (6) and A10 (8) are live; under the grid, More labs are on the way"><br>The home page: the OWASP Top 10 lab is the first section, with A01, A02, A03, A04, A05, A06, A07, A08 and A10 live, and a note where more labs will appear.</td>
+    <td width="50%"><img src="docs/screenshots/home.png" alt="Home page of The Broken Lab, scrolled to where the labs meet: the last cards of the OWASP Top 10 lab, A09 (5 variants) and A10 Server-Side Request Forgery (8), then the OWASP Top 10:2025 lab, 2025 edition, with A01:2025 Broken Access Control (21 variants), A02:2025 (7), A03:2025 Software Supply Chain Failures (5), A04:2025 (9) and the next row"><br>The home page: one section per lab, the OWASP Top 10 lab (2021) first, then the OWASP Top 10:2025 lab, every category live.</td>
     <td width="50%"><img src="docs/screenshots/demo.png" alt="Demo step: lesson text with copyable payloads, and the Victim pane as a white browser window showing the Nordvik back office with Welcome back, admin, above the black attacker terminal"><br>The Demo step: the payload took the Victim pane into Nordvik's back office as admin; the address bar shows <code>…/admin</code>.</td>
   </tr>
   <tr>
@@ -187,6 +192,13 @@ categories are released one minor version each, as the owner numbers them; 1.0 i
   <tr>
     <td width="50%"><img src="docs/screenshots/a04-giftcard-race.png" alt="Gift-card-race lesson: Anna's gift card page in the Victim pane, balance 51 SEK, two lines of −449 SEK, each an order, from a card loaded with 500 SEK"><br>A04, a gift card spent twice at once: two requests in the same moment, two pairs of mittens, and the 500 SEK card says 51 SEK.</td>
     <td width="50%"><img src="docs/screenshots/a04-reset-mail.png" alt="Reset-host-poisoning lesson: Erik's Fjordpost inbox in the Victim pane opens a genuine Reset your Nordvik password mail from Nordvik, whose link starts with http://127.0.0.1:8091/oob/vulnerable/, the attacker's collector"><br>A04, a poisoned reset link: Nordvik's own mail to Erik, and its link leads to the attacker's server.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/top10-2025-category.png" alt="The A01:2025 Broken Access Control category page of the OWASP Top 10:2025 lab: 21 lessons, the thirteen A01 lessons and then the eight SSRF lessons, each row with a note naming its home; here the last A01 rows (From A01:2021 Broken Access Control) and the first SSRF rows (From A10:2021 Server-Side Request Forgery)"><br>The 2025 lab, A01:2025: the 2021 lessons listed under their 2025 category, SSRF included; each row names the 2021 category it comes from.</td>
+    <td width="50%"><img src="docs/screenshots/top10-2025-reports.png" alt="Fail-open-authorization lesson: the portal's Regional reports in the Victim pane, signed in as anna.berg (customer), All regions, 5 open invoices, 2 897 SEK, with every region and every customer's name, email and open amount"><br>A10:2025, a check that fails open: Anna asks for a region the policy doesn't know, the check throws, and the guard lets her into every customer's open invoices.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/top10-2025-giftcard.png" alt="Transfer-without-rollback lesson: the shop's Store credit page in the Victim pane says Something went wrong. Please try again., above Store credit 500 SEK and Gift card GC-3012-4471 5 000 SEK"><br>A10:2025, a transfer without a rollback: the move of 5 000 SEK failed, the store credit is still 500 SEK, and the gift card kept 5 000 SEK.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/projector.png" alt="Projector mode on the IDOR lesson: the lesson title, category, CWE and cheat sheet links in the thin top bar beside the brand; the Victim pane, Attacker terminal, trace strip and Reset fixed on the right from the bar down; the Demo step's text on the left"><br>Projector mode: the lesson's header sits in the top bar, the Victim and Attacker column is fixed on the right, and only the lesson text scrolls.</td>
@@ -566,17 +578,72 @@ lesson's notice reaches that lesson's sign-in page), so click **Reset** (or Rese
 another A10 lesson after it. The portal is on `backend` but does not listen there, so the port-scan lesson
 finds `10.69.0.10:4000`, `10.69.0.20:80` and `10.69.0.21:6379`, not the portal.
 
+### The OWASP Top 10:2025 lab
+
+The home page's second section. The 2025 edition renumbered and merged categories, so its lab **cross-lists** the
+lessons above instead of copying them: each 2025 category page lists existing lessons by id, in teaching order, and a
+lesson has one home (its 2021 category, its folder and its address, `/v/<id>`). Each cross-listed row names its home
+("From A10:2021 Server-Side Request Forgery"), and the lesson's own page says where else it is listed ("In the 2025
+edition: A01:2025 Broken Access Control", a link to that category page). The 2025 categories are shown as `A01:2025`;
+their addresses are `/c/A01-2025` and so on.
+
+| 2025 category | Lessons | From the 2021 lab |
+| --- | --- | --- |
+| A01:2025 Broken Access Control | 21 | the 13 A01 lessons, then the 8 A10 SSRF lessons (SSRF is part of A01 in 2025) |
+| A02:2025 Security Misconfiguration | 7 | the A05 lessons except `verbose-errors` |
+| A03:2025 Software Supply Chain Failures | 5 | A06's four lessons and A08's `dependency-confusion` |
+| A04:2025 Cryptographic Failures | 9 | the A02 lessons |
+| A05:2025 Injection | 16 | the A03 lessons |
+| A06:2025 Insecure Design | 7 | the A04 lessons |
+| A07:2025 Authentication Failures | 11 | the A07 lessons |
+| A08:2025 Software or Data Integrity Failures | 5 | A08's other five lessons |
+| A09:2025 Security Logging & Alerting Failures | 5 | the A09 lessons |
+| A10:2025 Mishandling of Exceptional Conditions | 3 | `verbose-errors` (from A05), then the two new lessons below |
+
+Each lesson is in exactly one 2025 category; the paused lessons are in none. A check at start refuses an unknown id or
+a lesson listed twice, and a test checks that every live 2021 lesson is listed, so a new lesson can't be forgotten.
+
+### A10:2025 Mishandling of Exceptional Conditions
+
+The 2025 edition's new category: what a program does when something goes wrong. Both lessons' flaw is the error path
+around correct code, and each Fixed logs the refusal to the target's server log (`docker compose logs portal` or
+`shop`).
+
+| # | Lesson | Where | What it shows |
+| --- | --- | --- | --- |
+| 1 | The error page hands out the database password (`verbose-errors`) | portal, Invoices, Search | Cross-listed from [A05](#a05-security-misconfiguration): an error shown to the user with the server's settings. |
+| 2 | A back office check that lets you in when it breaks (`fail-open-authorization`) | portal, Regional reports | The guard's `catch` allows: Anna, a customer, asks for `reports?region=oslo`, the policy lookup throws, and she reads every customer's open invoices. Naive denies the error it expected, and `region=south&region=north` (an array, whose `trim()` throws a `TypeError`) still gets in; Fixed denies on any error. |
+| 3 | A transfer that half-happens when it fails (`transfer-without-rollback`) | shop, Store credit | Moving store credit to a gift card is two writes with no transaction: 5 000 SEK from Anna's 500 SEK fails the debit, and the card keeps 5 000 SEK. Naive undoes the card only for "not enough credit", and a message longer than its column fails the debit another way, 500 SEK each time; Fixed rolls both writes back on any error. |
+
+No new service, port, network or profile: the reports read the portal's invoices, and the balances live in the shop's
+MySQL schema `nordvik_2025`, one row per mode. The transfer lesson keeps its balances, so Reset before presenting it
+again (in a talk it resets first).
+
 ## What's new
 
-### Unreleased (the talk agenda and presenter window, A09 security logging and monitoring failures, A04 insecure design, A08 software and data integrity failures, A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
+### Unreleased (the OWASP Top 10:2025 lab, the talk agenda and presenter window, A09 security logging and monitoring failures, A04 insecure design, A08 software and data integrity failures, A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
 
-**Talk agenda and presenter window** (the newest changes; see [Planning a talk](#planning-a-talk)):
+**The OWASP Top 10:2025 lab** (the newest changes; see [The OWASP Top 10:2025 lab](#the-owasp-top-102025-lab)):
+
+- **A second lab on the home page**, after the 2021 one: the ten 2025 categories (`A01:2025` … `A10:2025`), each with
+  its summary, icon and owasp.org link. They cross-list the existing lessons by id, each lesson in one category, so no
+  lesson is copied and none changes its address.
+- **Two new A10:2025 lessons**, Mishandling of Exceptional Conditions: `fail-open-authorization` (the portal's
+  Regional reports, whose guard lets a customer in when the policy check throws) and `transfer-without-rollback` (the
+  shop's Store credit, where a failed move leaves the gift card credited). `verbose-errors` is listed there too.
+- **Where else a lesson is listed**: a lesson page says "In the 2025 edition: …" with a link, and a category page
+  names each cross-listed row's home ("From A10:2021 Server-Side Request Forgery").
+- **The Agenda page groups lessons by edition**: "Group lessons by" 2021 or 2025 edition (remembered in this
+  browser); a talk's rows and the presenter window name both places ("A10 Server-Side Request Forgery · A01:2025").
+  The agenda file is unchanged.
+
+**Talk agenda and presenter window** (see [Planning a talk](#planning-a-talk)):
 
 - **The Agenda page** (`/agenda`) plans a talk: pick lessons by category, order them, name the talk and choose each
   lesson's modes. Export and Import save it as a JSON file; Import is strict and refuses a file with any error.
 - **Start talk**, then `N` / `Shift+N` (or the lesson's Previous and Next lesson buttons) move through it: "Lesson n
   of N" on the lesson and on the stage, Demo to Demo with the stage open, and a **Next lesson** button on the recap.
-- **Automatic resets**: twelve lessons that keep state between runs say `reset-before: true`, and a move to one resets
+- **Automatic resets**: thirteen lessons that keep state between runs say `reset-before: true`, and a move to one resets
   its system first (with a way to open it anyway if the reset fails).
 - **The presenter window** (`W`) for the laptop screen: the shown step, its why, the speaker's notes (new `notes-*`
   lesson keys), what comes next, the talk's clock, and Next, Back and Reset and replay buttons that drive the stage.
@@ -674,8 +741,8 @@ and a matrix that crosses every lesson's forgery with every Fixed, and:
 
 **The presenter** (the lessons of every category use it):
 
-- **The Broken Lab.** The app has a new name; the OWASP Top 10 lab is its first lab, from a small registry on the
-  home page, with a note where more labs will appear.
+- **The Broken Lab.** The app has a new name; the OWASP Top 10 lab is its first lab, from a small registry of labs
+  on the home page, one section per lab.
 - **Severity stars.** Every lesson has a `severity` from 1 to 5 and a one-line reason, shown under its CWE on the
   category page and in the lesson's header.
 - **Projector layout.** In projector mode on a lesson, the header is in a fixed top bar, the Victim and Attacker
@@ -1245,6 +1312,22 @@ commands, ending with `QUIT`.
 - **Nothing here is published:** the worker, Ops, metadata, partner and Redis have no port on your machine;
   only the portal's `http://127.0.0.1:8082` (and the presenter) are reachable from the browser.
 
+### A10:2025 Mishandling of Exceptional Conditions
+
+The lessons are listed under [The lessons](#a102025-mishandling-of-exceptional-conditions); open them from the 2025
+lab's A10:2025 category. Both sign in as Anna Berg (`anna.berg` / `midsommar-pole-7`) in the Victim pane, and neither
+uses the terminal.
+
+- **The fail-open lesson** opens `reports?region=…` with `victim-link` fences: `south` is refused in every mode,
+  `oslo` (a region the policy doesn't know) opens Regional reports on Vulnerable, and `south&region=north` on Naive.
+  The trace strip shows each policy check and the error it threw (`→ allowed (threw TypeError: …)`). The reports only
+  read, so there is nothing to reset; a Reset of the portal first is still wise right after `mass-assignment`, whose
+  Anna may still be an admin.
+- **The transfer lesson** types an amount (and, for Naive, a long message) into Store credit's form; the page shows
+  both balances under the outcome, and the trace strip both `UPDATE`s with the error code of the one that failed.
+  Fixed's refusal is in the shop's server log (`docker compose logs shop`: `credit: transfer rolled back (…)`).
+  **Reset before you present it again**: the balances stay.
+
 ### Reset the lab
 
 Click **Reset the lab** under the panes, or press `R`, and confirm. The confirmation opens with
@@ -1442,7 +1525,10 @@ A talk is a planned run of lessons. Plan it once on the **Agenda** page, then mo
 
 **Build an agenda.** Click **Agenda** in the header (`/agenda`).
 
-1. Under **Lessons** (by category), tick the lessons to show. Each ticked lesson joins **Your talk** at the end;
+1. Under **Lessons** (by category), tick the lessons to show. **Group lessons by** switches the list between the 2021
+   and the 2025 edition's categories; each lesson has one checkbox in either grouping, and switching changes neither
+   what is ticked nor your talk. Each row of your talk names the lesson's 2021 category and, where it differs, its 2025
+   one ("A10 Server-Side Request Forgery · A01:2025"), and so does the presenter window. Each ticked lesson joins **Your talk** at the end;
    unticking removes it. A talk holds up to 40 lessons, each once.
 2. In **Your talk**, give it a name (**Talk name**, up to 80 characters), and put the lessons in order with **Up** and
    **Down** (**Remove** takes one out).
@@ -1509,6 +1595,7 @@ or the network, and nothing but positions and the three commands crosses it.
 | Key | Where | Default | What it holds |
 | --- | --- | --- | --- |
 | `owasptop10.agenda` | `localStorage` | none (an empty agenda) | The agenda: its name, its lessons and their modes, and whether a talk is running (Start talk / End talk). |
+| `owasptop10.agenda-grouping` | `localStorage` | `2021` | Which edition's categories group the Agenda page's Lessons list (`2021` or `2025`). Never part of the agenda or its file. |
 | `owasptop10.talk-clock` | `localStorage` | none (the window shows "—" for the talk) | The talk's and the current lesson's start times. |
 | `owasptop10.guide-open` | `sessionStorage` | none | Set for a moment by a move from the stage, so the next lesson opens its stage (read once, honoured for 10 s). |
 | `owasptop10.pw-follow` | `sessionStorage` (the window's) | none | Which lesson page the window follows across its reload onto the next lesson. |

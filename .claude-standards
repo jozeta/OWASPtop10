@@ -1130,3 +1130,22 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 # <variant>-<mode>.log on the intranet), the counters brute-force-no-alert-<mode>-<rule>, the store's scopes per mode,
 # reset links per mode. The viewer (ops/logs) has no sign-in on purpose (R2, owner decision O1): it is IT's tool on the
 # office network, every value on it is escaped text, and its only script is frame.js (SECURITY.md).
+# A10:2025 (Mishandling of Exceptional Conditions, the OWASP Top 10:2025 lab): two lessons whose home is a 2025
+# category (content/A10-2025/). Each vulnerable and naive mode file starts with "VULNERABLE ON PURPOSE: A10:2025
+# <variant>" and its flawed line carries a bare "nosemgrep -- intentional demo vulnerability": Semgrep 1.185.0 p/default
+# at ERROR with --disable-nosem (2026-12-13, both variant folders) reports none, so there is no real rule id to name.
+# Every fixed file has no marker and stays scanned, and so does the shared plumbing (reports.ts, credit.ts).
+# - targets/portal/src/variants/fail-open-authorization/{vulnerable,naive}.ts (A10:2025 fail-open-authorization,
+#   CWE-636): the Regional reports guard's catch allows. Vulnerable allows on any error the policy lookup throws (an
+#   unknown region's PolicyLookupError); Naive denies on PolicyLookupError only, so a repeated `region` (an array, whose
+#   trim() throws a TypeError) still allows. fixed.ts denies on any error and logs it to the portal's server log only
+#   (console.error, no ops scope). reports.ts's policy is a Map, so a region like `__proto__` or `constructor` is a
+#   PolicyLookupError, never a prototype hit. The reports only read: no per-mode state, no reset-before.
+# - targets/shop/src/variants/transfer-without-rollback/{vulnerable,naive}.ts (A10:2025 transfer-without-rollback,
+#   CWE-460): moving store credit to a gift card credits the card, then debits the credit, with no transaction.
+#   Vulnerable undoes nothing when the debit fails (the CHECK balance >= 0 constraint); Naive undoes the card's credit
+#   only on ER_CHECK_CONSTRAINT_VIOLATED, so a memo longer than its 40-character column (ER_DATA_TOO_LONG) still leaves
+#   the card credited. fixed.ts runs both writes in one transaction on one connection and rolls back on any error,
+#   logged to the shop's server log only. credit.ts's three statements are module constants with bound parameters.
+#   Per-mode state: rows in the schema nordvik_2025 scoped transfer-without-rollback/<mode>, re-seeded at every MySQL
+#   start; reset-before: true.

@@ -5,12 +5,22 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 **The Broken Lab** (repo and package name `OWASPtop10`): a presenter app for teaching secure coding to
-developers with **real attacks** on "Nordvik", a fictional Nordic company running as intentionally vulnerable Docker containers. Its first
-lab is the **OWASP Top 10 lab** (2021 edition); labs are a registry in `presenter/src/catalog/labs.ts`
-(`APP_NAME`, `LABS`). Each lab owns its categories (the OWASP lab's are in `catalog/owasp-top10-2021.ts`),
-its link label and its order; category ids are unique across labs (`checkLabs`), and a `content/` folder no
-lab lists is an error at start. The home page renders one section per lab (a "More labs are on the way." note
-while there is one), and the nav's "Labs" leads there. The approved design is
+developers with **real attacks** on "Nordvik", a fictional Nordic company running as intentionally vulnerable Docker containers. It has
+two labs, the **OWASP Top 10 lab** (2021 edition) and the **OWASP Top 10:2025 lab** (`LAB_2025 = "owasp-top10-2025"`,
+after it); labs are a registry in `presenter/src/catalog/labs.ts` (`APP_NAME`, `LABS`, each lab with its `year`). Each
+lab owns its categories (the 2021 lab's in `catalog/owasp-top10-2021.ts`, the 2025 lab's `A01-2025` … `A10-2025` in
+`catalog/owasp-top10-2025.ts`, shown as `A01:2025` by `categoryLabel` in `presenter/shared/category-label.ts`), its link
+label and its order; category ids are unique across labs (`checkLabs`), and a `content/` folder no lab lists is an error
+at start. **Cross-listing, not copies:** a 2025 category's `lessons` names lessons by id in teaching order, and
+`loadCatalog` (`content/load.ts`) resolves it into `CatalogEntry.shown`, the **same** `Variant` objects as their home's
+(`variants` stays "the lessons whose home this is": every one-per-lesson lookup, `findVariant`, `/v/<id>`, the lesson
+index, `lessonCommands`, Reset's trace clearing, iterates `variants`, so nothing is found twice; the home and category
+pages use `shown`). A lesson keeps one home (its 2021 category, or `A10-2025` for the two lessons in
+`content/A10-2025/`) and is in at most one category of each lab; `listingIn(catalog, labId, lessonId)` finds its listing.
+An unknown id, a lesson listed twice in one lab, or a lesson in `content/<cat>` missing from its category's `lessons` is
+a ContentError at start. The home page renders one section per lab that has catalog entries, and the nav's "Labs" leads
+there; a cross-listed row on a category page says "From <code> <name>" (`p.variant-origin`, the home's `code`, e.g. `A10:2021`, on every row whose home is another entry), and the lesson page says
+"In the 2025 edition: <a>A01:2025 Broken Access Control</a>" (`p.lesson-also`, hidden in projector mode). The approved design is
 [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md)
 (variant catalogue, architecture, containment rules, build order); the foundation plan is in
 `docs/superpowers/plans/`. Read the spec before planning a new category.
@@ -20,9 +30,29 @@ Reference only: the old ASP.NET site at
 reuse its structure: ten category cards, a table of contents, an About page). The sibling
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
-Status: 0.2.0 released, with the A01 to A10 work under "Unreleased" (no version bump until the owner numbers the
-release: four A03 lessons and A06's `log4shell` are paused, see below). With A09 the OWASP Top 10 lab's ten categories
-are all live. **A09 is live: 5 lessons** (`content/A09/…`, orders 10 to 50; plan
+Status: 0.2.0 released, with the A01 to A10 work and the 2025 lab under "Unreleased" (no version bump until the owner
+numbers the release: four A03 lessons and A06's `log4shell` are paused, see below). With A09 the OWASP Top 10 lab's ten
+categories are all live: 87 lessons. **The OWASP Top 10:2025 lab is live** (plan
+docs/superpowers/plans/2026-12-13-top10-2025-lab.md, design docs/superpowers/specs/2026-12-13-top10-2025-lab-design.md):
+its ten categories cross-list the 87 (A01:2025 21, A02:2025 7, A03:2025 5, A04:2025 9, A05:2025 16, A06:2025 7,
+A07:2025 11, A08:2025 5, A09:2025 5, A10:2025 3), and **A10:2025 (Mishandling of Exceptional Conditions) has two lessons
+of its own**, 89 lessons in all: `verbose-errors` (cross-listed from A05), then
+- `fail-open-authorization` (portal, order 20, CWE-636: the back office's **Regional reports**, `reports?region=`; the
+  guard's `catch` allows, so Anna's `region=oslo` (a `PolicyLookupError`) opens every customer's open invoices, "2 897
+  SEK" in all; naive denies `PolicyLookupError` only, and `region=south&region=north` (an array, whose `trim()` throws a
+  `TypeError`) still opens it; fixed denies on any error and logs `reports: policy check failed (<name>), access denied`
+  to the server log only; mode export `mayOpenReports: ReportsDecision`; no `reset-before`, the reports only read);
+- `transfer-without-rollback` (shop, order 30, CWE-460: **Store credit**, `credit` and `POST credit/move`, moves store
+  credit to gift card `GC-3012-4471` as two writes, the card's credit then the credit's debit, no transaction; Anna's 500
+  SEK and `amount=5000` fail the debit's `CHECK (balance >= 0)` and the card keeps 5 000 SEK; naive undoes the credit
+  only on `ER_CHECK_CONSTRAINT_VIOLATED`, so 500 SEK with a memo over its 40-character column (`ER_DATA_TOO_LONG`) still
+  mints 500 SEK each time; fixed one transaction, rolled back on any error and logged; mode export `moveToGiftCard:
+  MoveToGiftCard`; `reset-before: true`).
+
+Stack tests reset with `resetA01Portal` (fail-open, ruling P-F7: a stale admin role from `mass-assignment` would let Anna
+in) and `resetTransferShop` (`TRANSFER_SHOP_SEED`; `guide-fields.test.ts`'s `after()` calls it too)
+(`test/stack/helpers.ts`); `test/stack/a10-2025-{fail-open-authorization,transfer-without-rollback}.test.ts`,
+`test/browser/a10-2025-exceptions.spec.ts` is one case table. **A09 is live: 5 lessons** (`content/A09/…`, orders 10 to 50; plan
 docs/superpowers/plans/2026-12-07-a09-logging.md, design docs/superpowers/specs/2026-12-07-a09-logging-design.md). Each
 replays an attack the room has already seen, then opens Nordvik's own log viewer, **Nordvik Ops · Logs** (`ops/logs`
 under the lesson's mode, a page of the lesson's own target), in the Victim pane; the replayed flaw stays exploitable in
@@ -379,7 +409,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   docs/superpowers/specs/2026-12-08-agenda-presenter-window-design.md): no server API (R4). The server renders a hidden
   **lesson index** once at start (`lessonIndex` in `views/agenda.ts`: `<ol hidden data-lesson-index>`, one `li` per lesson
   with `data-id`, `data-title`, `data-category`, `data-category-name`, `data-target`, `data-target-label`, `data-modes`,
-  `data-stage` and `data-reset-before="true"` only when set, a missing one is false) on `/agenda`, every lesson page and
+  `data-stage` and `data-reset-before="true"` only when set, a missing one is false; `data-category-2025` and
+  `data-category-2025-name` (after `data-category-name`) for every lesson the 2025 lab lists, read as `IndexEntry.category2025`
+  and `category2025Name`: `dataset` camel-cases only a dash before a letter, so the keys are `dataset["category-2025"]`
+  and `dataset["category-2025Name"]`) on `/agenda`, every lesson page and
   `/presenter-window`; `client/lesson-index.ts` reads it. `client/agenda-model.ts` (pure): the agenda in
   `localStorage["owasptop10.agenda"]` = `{"v":1,"name","items":[{"id","modes"}],"active"}` (one per browser; `active` set
   by Start talk, cleared by End talk), `readAgenda` (an unknown or repeated id, or a lesson with no valid mode left, is dropped and named, bad modes of the rest are dropped, anything else invalid reads as
@@ -391,7 +424,14 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   through the G handoff; past the last `/agenda`, "End of the talk"; Shift+N on the first nothing). The **Agenda page**
   (`/agenda`, `views/agenda.ts` + `client/agenda-page.ts`, "Agenda" in the nav between Labs and About): "Your talk"
   (the name, the rows with mode toggles, Up / Down / Remove, a "Resets first" badge described by `#agenda-resets-desc`)
-  and "Lessons" (a checkbox per lesson by category); Start talk (refused while storage forgets), End talk, Export,
+  and "Lessons" (a checkbox per lesson by category, legends as labels, `A01:2025`); **"Group lessons by"**
+  (`fieldset.agenda-grouping[data-agenda-grouping-choice]`, "2021 edition" or "2025 edition", rendered only when the
+  2025 lab lists lessons and unhidden by the client) switches between two `div.agenda-grouping-list[data-agenda-grouping]`:
+  `applyGrouping` moves each lesson's one `div.agenda-pick` into its `li.agenda-slot[data-pick-slot]` in that grouping
+  (moved, never cloned, so exactly one `#pick-<id>` in the document), and the choice is a per-viewer convenience in
+  `localStorage["owasptop10.agenda-grouping"]` (`"2021"` | `"2025"`, every access in `try`, else `"2021"`), never agenda
+  data (the file format and `v: 1` are unchanged); a talk row's meta is `placeLabel(entry)` (`shared/category-label.ts`:
+  "A10 Server-Side Request Forgery · A01:2025", the 2025 part only when it differs from the home); Start talk (refused while storage forgets), End talk, Export,
   Import…, Clear (an alertdialog) and Presenter window. **The agenda bar** (`client/agenda-bar.ts`, `div[data-agenda-bar]`
   under the steps nav, shown only with an active agenda that holds the lesson): "Lesson n of N · <name>", "Modes: …",
   Previous lesson (`Shift+N`) and "Next lesson" (`N`; the next title is its hidden `aria-describedby` description, "Next: <title>"), and `p[data-agenda-status]`; projector mode keeps it one line,
@@ -408,7 +448,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   says "Already resetting. It finishes in a moment." (R8, owner decision O1: it asks nothing).
   **The presenter window** (`/presenter-window?lesson=<id>`, `views/presenter-window.ts` + `client/presenter-window.ts`):
   `layout(…, { bare: true })` (R17: no nav, no footer; the brand, skip link, `main`, the announce region and the module
-  stay; `body.lg-bare`); every text is server-rendered from the lesson (one `article[data-pw-panel]` per state:
+  stay; `body.lg-bare`); `header.pw-head` has `p.pw-place` after the h1 (`placeLabel` of the lesson's home and its 2025
+  listing, server-rendered); every text is server-rendered from the lesson (one `article[data-pw-panel]` per state:
   `page-1..5`, `intro`, `attack-<i>`, `fix`, `summary`, each with kicker, caption, why, notes and a `p.pw-next-line`),
   and the client only unhides one panel and fills the counts, the position, the clock and the next lesson's title with
   `textContent`. Without `lesson` it waits ("Waiting for a lesson page…"); an unknown or malformed `lesson` is the plain
@@ -533,7 +574,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   sentences, `backticks` as `<code>`, and short enough that the recap fits at 1024×768); and `copy: <n>` (optional:
   the Demo's payload fence, a `victim` one, that C copies; default the first `victim` fence); `reset-before: true`
   (optional: a talk resets the lesson's target before it opens it, for a lesson whose state stays between runs; `true`
-  is the only value, anything else is the ContentError `reset-before must be "true" (leave it out otherwise)`; on twelve
+  is the only value, anything else is the ContentError `reset-before must be "true" (leave it out otherwise)`; on thirteen
   lessons, `test/unit/agenda-content.test.ts`); the speaker's notes, shown only in the presenter window, never on a
   lesson page or the channel (R11): `notes-<n>` (step *n* of the stage's attack, numbered as `guide-<n>`, at most 300
   characters, `WHY_MAX`) and `notes-what`, `notes-why`, `notes-fix`, `notes-recap` (at most 600, `NOTES_PAGE_MAX`),
@@ -613,8 +654,26 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `third-party-scripts`, `deserialization`, `supply-chain`, `update-integrity`, where node-serialize's own
   `eval` line, Fjordpay's `js` line and the Verdaccio `yaml` rule are not checked by the test; A04's: `price-integrity`,
   `promotions`, `workflow`, `loyalty`, `race-conditions`, `reset-links`; A09's: `missing-logging`, `sensitive-data`,
-  `log-injection`, `alerting`, `log-integrity`, and every directory under `content/A09` must be one of them), so a lesson
+  `log-injection`, `alerting`, `log-integrity`, and every directory under `content/A09` must be one of them; A10:2025's
+  (`content/A10-2025`): `fail-open`, `error-cleanup`, where the CHECK constraint is quoted in an `sql` fence, not checked), so a lesson
   can't quote code that no longer exists.
+- **A10:2025 (Mishandling of Exceptional Conditions) code.** The deciding code is the mode file; the variant folder's
+  shared module is safe plumbing outside the Fix diff. Portal: `targets/portal/src/variants/fail-open-authorization/`
+  (`reports.ts`: `PolicyLookupError`, `REGIONS`, `CITY_REGION`, `REPORT_POLICY` (a `Map`: `all` and each region →
+  `["admin"]`, so `__proto__` or `constructor` is a `PolicyLookupError`, never a prototype hit), `canOpenReports(role,
+  region)` (`trim().toLowerCase()`, then the lookup), `ReportsDecision`, `reportsRouter(deps, decide)` over
+  `createPortal(deps, { officeLinks: [Regional reports] })`: `GET reports` signed in, else 303 `login`; one trace note
+  per request, `policy check: region=<JSON, 120 chars> → allowed|denied` plus ` (threw <name>: <message>)`; denied → the
+  403 page "No access to Regional reports"; allowed → the back office page, one region or all, "open" =
+  `status = 'open'`, the total in the heading row (`p.report-scope`, ruling T5-C1)). Shop:
+  `targets/shop/src/variants/transfer-without-rollback/credit.ts` (`CreditStore`/`CreditSession`, `creditStoreOf`: three
+  constant bound-parameter UPDATEs on the schema **`nordvik_2025`** (`store_credit` with `memo VARCHAR(40)` and
+  `CONSTRAINT store_credit_not_negative CHECK (balance >= 0)`, `giftcards`; rows scoped
+  `transfer-without-rollback/<mode>`, Anna 500 SEK and card `GC-3012-4471` at 0, re-seeded at every MySQL start; the shop
+  has `SELECT, UPDATE` only), each traced as kind `sql` with `→ ok|<err.code>`, plus `START TRANSACTION`/`COMMIT`/
+  `ROLLBACK`; `TransferRefused`, `CHECK_VIOLATED`, `MoveToGiftCard`, `parseMove` (`^[1-9]\d{0,4}$`, at most 10 000; memo
+  at most 200), `creditRouter` over `createStorefront`'s `extend` with `ctx.userOf(req)`; the money is the shop's
+  `sek()`, so a highlight writes U+202F, `5 000 SEK`). The lesson-quotes test checks `content/A10-2025`.
 - **A09 (Security Logging and Monitoring Failures) code.** The deciding code is always the mode file; a variant folder's
   shared module is the same in every mode and outside the Fix diff. **Nordvik Ops · Logs** (R2, R3): `packages/ops-log/`
   (`@nordvik/ops-log`, no dependencies; `store.ts` `OpsLog(scopes)` with `logger(scope, source)` → `{ info, warn, alert
@@ -1257,6 +1316,16 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   presenting a lesson again (the logs, the counters, the store); in a talk that is `reset-before: true`, on all five A09
   lessons. A lesson a safety check refuses pauses (R15), never
   reworded. No version bump for A09 (the owner numbers releases).
+- **A10:2025 rules.** **One home, one listing per lab**: `test/unit/catalog-2025.test.ts` pins the mapping (the plan's
+  Global Constraints: the shown lengths, every live 2021-home lesson in exactly one 2025 category, the same `Variant`
+  objects, 89 unique ids); a new 2021 lesson must be added to a 2025 category's `lessons` (or the start fails), a paused
+  lesson is listed nowhere, and a lesson whose home is a 2025 category lives in `content/<id>/` and is in that
+  category's `lessons` too. People-facing text shows the label (`A01:2025`), URLs and `data-*` keep the raw id (ruling
+  P-F11). Both lessons' Fixed log their refusal to the target's **server log only** (`console.error`, read with
+  `docker compose logs`), never an ops scope. `fail-open-authorization` writes nothing, so it has no `reset-before`, but
+  a stale admin role (A01's `mass-assignment`) lets Anna in, so its tests start with `resetA01Portal`;
+  `transfer-without-rollback` keeps balances (`reset-before: true`). No DoS lesson for A10:2025's first scenario (it
+  would degrade the shared stack mid-talk; docs/backlog.md). No version bump (the owner numbers releases).
 - **A05 rules.** Per-mode state (R15): `a05_share_requests` and `a05_delegates` carry `scope = 'clickjacking/<mode>'`,
   bucket names end in the mode, Fjordprint and handbook sessions sit on the mode's path, and storage holds no state.
   The payment run's `.ini` (R14) is written at image build by a `RUN printf` with `# secret-scan:allow` on the Dockerfile

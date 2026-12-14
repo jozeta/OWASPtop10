@@ -4,6 +4,31 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **OWASP Top 10:2025 lab: ten categories cross-listing the lessons, two new A10:2025 lessons.**
+  - **A second lab** after the 2021 one on the home page, "OWASP Top 10:2025 lab", "2025 edition": the ten 2025
+    categories `A01-2025` … `A10-2025` (shown as `A01:2025`, at `/c/A01-2025`), each with its summary, icon (a new one
+    for A10:2025) and owasp.org link. A category lists existing lessons by id in teaching order (A01:2025 has the
+    thirteen A01 lessons and the eight SSRF lessons, A03:2025 the four A06 lessons and `dependency-confusion`, and so
+    on); a lesson keeps one home, its folder and its address, and is in one 2025 category. An unknown id, a lesson
+    listed twice or a lesson left out of its category stops the presenter at start, and a test checks every live
+    2021 lesson is listed. The home page shows one section per lab; the "More labs are on the way." note is gone.
+  - **Two new lessons for A10:2025 Mishandling of Exceptional Conditions** (with `verbose-errors` from A05):
+    `fail-open-authorization` (portal, CWE-636: the back office's new Regional reports, whose guard allows when the
+    policy lookup throws; Naive denies only the error it expected, and a repeated `region` parameter throws another)
+    and `transfer-without-rollback` (shop, CWE-460: the new Store credit page moves credit to a gift card in two
+    writes with no transaction, so a failed debit leaves the card credited; Naive undoes it for one error code only,
+    and a message longer than its column fails it with another). Each Fixed refuses both payloads and logs the
+    refusal to the target's server log. The shop's balances live in the new MySQL schema `nordvik_2025`;
+    `transfer-without-rollback` resets first in a talk (now thirteen such lessons).
+  - **Origin notes and the cross-reference line.** A category page names each cross-listed row's home ("From
+    A10:2021 Server-Side Request Forgery"), and a lesson page says "In the 2025 edition: A01:2025 Broken Access Control"
+    with a link (hidden in projector mode). Crumbs, titles and labels show `A01:2025`; addresses keep `A01-2025`.
+  - **The Agenda page's "Group lessons by"** 2021 or 2025 edition, remembered in this browser
+    (`owasptop10.agenda-grouping`); each lesson keeps one checkbox, and a toggle changes neither the ticks nor the
+    talk. The lesson index gains `data-category-2025` and `data-category-2025-name`; a talk's rows and the presenter
+    window name both places ("A10 Server-Side Request Forgery · A01:2025"). The agenda file is unchanged.
+  - **About** names both labs.
+
 - **Talk agenda and presenter window.** A talk is now a planned run of lessons:
   - **The Agenda page** (`/agenda`, "Agenda" in the header) builds a talk: tick lessons by category, put them in
     order, name the talk and choose each lesson's modes (a plan: the lesson opens in the first, and the mode switch
@@ -14,7 +39,7 @@ All notable changes to OWASPtop10 are listed here, newest first.
     Previous / Next lesson buttons; `N` and `Shift+N` move too, and on the guided stage they go from Demo to Demo
     with the stage open. The stage's bar shows "Lesson n of N" and its recap slide has a **Next lesson** button.
     After the last lesson the talk ends on the Agenda page.
-  - **Automatic resets.** A lesson that keeps state between runs declares `reset-before: true` (twelve lessons:
+  - **Automatic resets.** A lesson that keeps state between runs declares `reset-before: true` (twelve lessons at first, thirteen with the 2025 lab's `transfer-without-rollback`:
     `points-after-refund`, `gift-card-race`, `coupon-stacking`, `reset-host-poisoning`, `lodash-pollution`,
     `ssrf-gopher-redis`, `brute-force-no-alert`, `secrets-in-logs`, `attack-leaves-no-trace`, `log-injection`,
     `logs-deleted-after-rce` and `dependency-confusion`). The picker marks them "Resets first", and a move to one

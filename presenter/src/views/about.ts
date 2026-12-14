@@ -6,7 +6,7 @@ export function aboutView(version: string): SafeHtml {
   return html`<section class="page page-narrow">
 <h1>About</h1>
 <p class="lead">The Broken Lab teaches secure coding with live attacks. Each lesson attacks a made-up company, Nordvik, whose systems are deliberately vulnerable, explains the flaw at code level, then shows the fix.</p>
-<p>Its first lab is the OWASP Top 10 lab: the ten categories of the OWASP Top 10 (2021). More labs will follow.</p>
+<p>It has two labs. The OWASP Top 10 lab teaches the ten categories of the OWASP Top 10 (2021). The OWASP Top 10:2025 lab lists the same lessons under the 2025 categories, each lesson in one place, and adds two lessons on mishandled errors for A10:2025.</p>
 <p>The vulnerable systems run only in local Docker containers, bound to this computer. Do not expose them to a network.</p>
 <h2 id="shortcuts">Keyboard shortcuts</h2>
 <p>The single-key shortcuts (R, P, H, C, G, N, W, 1, 2 and 3) can be turned off, for example for speech input; the arrow keys always work. This browser remembers the choice.</p>

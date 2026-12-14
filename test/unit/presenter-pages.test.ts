@@ -79,6 +79,8 @@ test("the app is The Broken Lab: brand, page titles and footer; the OWASP Top 10
   const about = await get(srv.base, "/about");
   assert.match(about.body, /The Broken Lab/);
   assert.match(about.body, /OWASP Top 10 \(2021\)/);
+  assert.match(about.body, /OWASP Top 10:2025 lab/);
+  assert.doesNotMatch(about.body, /More labs will follow|Its first lab/);
 });
 
 test("the labs registry: the 2021 lab, then the 2025 lab, and the home page renders a section per lab", async () => {

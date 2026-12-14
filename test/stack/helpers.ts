@@ -1170,6 +1170,16 @@ export async function resetTransferShop(): Promise<void> {
 }
 
 /**
+ * LLM01:2025 review-summary-injection back to its seed in every mode: the customers' reviews deleted (the seeded four
+ * have no customer) and every summary but the launch one, so "What buyers say" is the launch summary again.
+ */
+export async function resetReviewSummary(): Promise<void> {
+  await shopSql(
+    "DELETE FROM nordvik_ai.ai_reviews WHERE customer IS NOT NULL; DELETE FROM nordvik_ai.ai_summaries WHERE seed = FALSE",
+  );
+}
+
+/**
  * API4:2023 sms-cost-amplification: every mode's codes, tries and requests deleted (the bill is the texted codes), and
  * Fjordtext's sending limit emptied (the vendor stand-in's loopback reset, which also puts the CDN and the public npm
  * stand-in back; a portal Reset no longer restarts vendors, Ruling CR-1).

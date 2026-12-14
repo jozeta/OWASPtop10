@@ -291,8 +291,11 @@ test("over the real content: the lesson index's 2025 place, the Agenda page's tw
       ["owasp-api-top10-2023", "owasp-api-top10-2023", false, "API Security 2023"],
       ["owasp-llm-top10-2025", "owasp-llm-top10-2025", false, "LLM Top 10 2025"],
     ]);
-    // The LLM lab's grouping (its first lesson, rag-hr-leak, made it one): LLM02, LLM05, LLM06 and LLM07 list their own lessons,
-    // and every other lesson is under Not in this lab.
+    // The LLM lab's grouping (its first lesson, rag-hr-leak, made it one): LLM01, LLM02, LLM05, LLM06 and LLM07 list their
+    // own lessons, and every other lesson is under Not in this lab.
+    const llm01 = /<fieldset class="agenda-category" data-agenda-category="LLM01-2025">([\s\S]*?)<\/fieldset>/.exec(gLlm!)![1]!;
+    assert.match(llm01, /<span class="agenda-cat-id">LLM01:2025<\/span> <span class="agenda-cat-name">Prompt Injection<\/span> <span class="agenda-cat-count">1 lesson<\/span>/);
+    assert.deepEqual([...llm01.matchAll(/data-pick-slot="([^"]+)"/g)].map((m) => m[1]), ["review-summary-injection"]);
     const llm02 = /<fieldset class="agenda-category" data-agenda-category="LLM02-2025">([\s\S]*?)<\/fieldset>/.exec(gLlm!)![1]!;
     assert.match(llm02, /<span class="agenda-cat-id">LLM02:2025<\/span> <span class="agenda-cat-name">Sensitive Information Disclosure<\/span> <span class="agenda-cat-count">1 lesson<\/span>/);
     assert.deepEqual([...llm02.matchAll(/data-pick-slot="([^"]+)"/g)].map((m) => m[1]), ["rag-hr-leak"]);
@@ -307,7 +310,7 @@ test("over the real content: the lesson index's 2025 place, the Agenda page's tw
     assert.deepEqual([...llm07.matchAll(/data-pick-slot="([^"]+)"/g)].map((m) => m[1]), ["system-prompt-secret"]);
     const noneLlm = /<fieldset class="agenda-category" data-agenda-category="none">([\s\S]*?)<\/fieldset>\s*$/.exec(gLlm!);
     assert.ok(noneLlm, "the LLM grouping ends in Not in this lab");
-    assert.equal([...noneLlm[1]!.matchAll(/data-pick-slot="([^"]+)"/g)].length, homes.length - 4);
+    assert.equal([...noneLlm[1]!.matchAll(/data-pick-slot="([^"]+)"/g)].length, homes.length - 5);
 
     const pw = await get(app.base, "/presenter-window?lesson=ssrf-link-preview");
     assert.match(pw.body, /<header class="pw-head">[\s\S]*?<p class="pw-place">A10 Server-Side Request Forgery · A01:2025 · API7:2023<\/p>[\s\S]*?<\/header>/);

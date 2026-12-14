@@ -8,7 +8,7 @@ function category(n: number, name: string, slug: string, icon: string, summary: 
 }
 
 export const OWASP_LLM_2025_CATEGORIES: readonly Category[] = [
-  category(1, "Prompt Injection", "llm01-prompt-injection", "a03", "Text the model reads, from a user or from a page it was given, changes what the application makes it do.", []),
+  category(1, "Prompt Injection", "llm01-prompt-injection", "a03", "Text the model reads, from a user or from a page it was given, changes what the application makes it do.", ["review-summary-injection"]),
   category(2, "Sensitive Information Disclosure", "llm022025-sensitive-information-disclosure", "a02", "The model's answer carries data the person asking was never allowed to see.", ["rag-hr-leak"]),
   category(3, "Supply Chain", "llm032025-supply-chain", "a06", "Models, weights, adapters and datasets taken from elsewhere without checking who made them.", []),
   category(4, "Data and Model Poisoning", "llm042025-data-and-model-poisoning", "a08", "Training or fine-tuning data that an attacker shaped teaches the model what they want.", []),

@@ -17,6 +17,7 @@ const ICONS = new URL("../../presenter/public/icons/", import.meta.url).pathname
 // Names and slugs as genai.owasp.org's 2025 list writes them (each URL fetched and checked, ruling P-F26).
 /** Each category's own lessons, in teaching order, as the plan's lesson table adds them. */
 const LESSONS: Readonly<Record<string, readonly string[]>> = {
+  "LLM01-2025": ["review-summary-injection"],
   "LLM02-2025": ["rag-hr-leak"],
   "LLM05-2025": ["chat-reply-xss"],
   "LLM06-2025": ["support-agent-refund"],
@@ -101,7 +102,7 @@ test("over the real content, an LLM category with a lesson is live and shows onl
     assert.match(section, /<h2 class="lab-title" id="lab-owasp-llm-top10-2025-title">OWASP Top 10 for LLM Applications lab<\/h2>/);
     assert.equal(section.match(/<li class="cat /g)?.length, 10);
     assert.equal(section.match(/Coming soon/g)?.length, soon);
-    assert.equal(soon, 6);
+    assert.equal(soon, 5);
   } finally {
     await app.close();
   }

@@ -18,7 +18,7 @@ import type { Browser, Page } from "playwright";
 import { splitAddress } from "../../presenter/client/address-typing.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
 import type { Variant } from "../../presenter/src/content/parse.ts";
-import { ORIGINS, clearIntranetTmp, inAttacker, requireServices, resetA01Portal, resetA02Portal, resetA02Shop, resetA04Portal, resetA04Shop, resetA07Portal, resetA09Intranet, resetA10, resetTransferShop, restoreShopUsers } from "./helpers.ts";
+import { ORIGINS, clearIntranetTmp, inAttacker, requireServices, resetA01Portal, resetA02Portal, resetA02Shop, resetA04Portal, resetA04Shop, resetA07Portal, resetA09Intranet, resetA10, resetReviewSummary, resetTransferShop, restoreShopUsers } from "./helpers.ts";
 
 const CONTENT = new URL("../../content", import.meta.url).pathname;
 const VARS = { collector: new URL(ORIGINS.collector).host };
@@ -47,6 +47,8 @@ after(async () => {
   await resetA09Intranet();
   // A10:2025 (P-F13): transfer-without-rollback's walk moves store credit in every mode.
   await resetTransferShop();
+  // LLM01:2025: review-summary-injection's walk posts Anna's review (and has the summary written) in every mode.
+  await resetReviewSummary();
   // sqli-second-order's walk signs up hostile names and changes the admin's password (the lesson's
   // Change password step): put the shop's users back as seeded.
   await restoreShopUsers();

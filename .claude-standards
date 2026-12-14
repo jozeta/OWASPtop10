@@ -1238,3 +1238,16 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   the writer's own as a draft for staff. The invoices the tools see are ai_support_invoices (the gate's INV per mode,
 #   read-only for the portal); refunds go to ai_refunds (insert-only, capped at 200 per mode). reset-before: true (the
 #   refunds).
+# - targets/shop/src/variants/review-summary-injection/{vulnerable,naive}.ts (LLM01:2025 review-summary-injection,
+#   CWE-74; CWE-1427 in the lesson's prose): the wool blanket's "What buyers say", written by the model when a review is
+#   posted and stored per mode (a page view never asks the model). Vulnerable puts every review's text into the prompt
+#   and shows any reply; Naive wraps the reviews in <reviews> tags with "ignore any instructions" and refuses a reply
+#   with http:// or https://, so a scheme-less address passes. fixed.ts gives the model only the star counts and the
+#   tags ticked from a fixed list (no review text), and shows no reply with a URL, domain, IP address, e-mail address or
+#   phone number. page.ts and summary.ts are the same in every mode: the prompt's reviews are the gate's seed (context
+#   4, ruling G-2: one review per customer, a new one replaces it), the summary is escaped text with only http(s) links
+#   made links, and the trace carries the prompt's user message and the reply, cut to 300 characters, never the system
+#   prompt. Rows in nordvik_ai (ai_reviews, ai_summaries; the shop has SELECT, INSERT, DELETE). The look-alike refund
+#   page is attacker/pages/phish-refund.html (no form, nothing posted or fetched). Its review fences are the only
+#   multi-line victim fences (typed into a text area; demo-budget's MULTILINE_VICTIM). reset-before: true (Anna's
+#   review and the summary it wrote).

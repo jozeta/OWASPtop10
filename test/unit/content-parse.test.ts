@@ -293,7 +293,7 @@ test("CR3: a victim-bot fence must act on the lesson's own target", () => {
 });
 
 test("CR4: attacker-web and the bot's attacker page name only pages the collector serves", () => {
-  for (const text of ["csrf/nope", "phish/refund", "csrf/portal", "phish/x"]) {
+  for (const text of ["csrf/nope", "phish/refunds", "csrf/portal", "phish/x"]) {
     assert.throws(() => parseDemo("```attacker-web\n" + text + "\n```"), contentError(/attacker-web must name one of the collector's pages/), text);
   }
   for (const page of ATTACKER_PAGES) assert.equal(parseDemo("```attacker-web\n" + page + "\n```").steps[1]!.commands[0]!.text, page);

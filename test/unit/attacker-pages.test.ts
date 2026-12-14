@@ -39,6 +39,7 @@ test("every page the collector serves exists", () => {
     "csrf-sharing.html",
     "csrf-sharing-notoken.html",
     "phish-portal.html",
+    "phish-refund.html",
     ...PRIZE_PAGES,
     ...CORS_PAGES,
   ]) {
@@ -76,10 +77,13 @@ test("CR4: the collector serves exactly ATTACKER_PAGES, by the shared page patte
   for (const page of ATTACKER_PAGES) assert.match(page, new RegExp(`^${ATTACKER_PAGE}$`), page);
 });
 
+// The LLM lab's look-alike refund page impersonates the shop's refunds, not a portal page: it targets no {{portal}} (P-F9).
+const NO_PORTAL = ["phish-refund.html"];
+
 test("every csrf and phish page targets {{portal}}, reports to the presenter and has no inline script", () => {
   for (const name of lessonPages) {
     const page = read(name);
-    assert.match(page, /\{\{portal\}\}/, `${name} uses {{portal}}`);
+    if (!NO_PORTAL.includes(name)) assert.match(page, /\{\{portal\}\}/, `${name} uses {{portal}}`);
     assert.match(page, /<html lang="en" data-presenter-origin="\{\{presenter\}\}">/, `${name} presenter origin`);
     assert.match(page, /<script src="\/pages\/frame\.js" defer><\/script>/, `${name} loads frame.js`);
     for (const tag of page.match(/<script\b[^>]*>/gi) ?? []) assert.match(tag, /\bsrc=/, `${name}: ${tag}`);
@@ -142,6 +146,21 @@ test("the phishing page looks like the portal's sign-in and posts to itself", ()
   assert.doesNotMatch(page, /type="password"/);
   // The {{portal}} base is where the look-alike's links point (the real portal's mode).
   assert.match(page, /href="\{\{portal\}\}\/"/);
+});
+
+test("the look-alike refund page (LLM01 review-summary-injection) asks for a card, and sends it nowhere", () => {
+  const page = read("phish-refund.html");
+  assert.match(page, /<h1>Product recall: Wool blanket, fjord blue<\/h1>/);
+  assert.match(page, /full refund of 1 290 SEK/);
+  // No form, no link, no target address: the fields are only a look, and nothing on the page posts or fetches anything.
+  assert.doesNotMatch(page, /<form\b|<a\b|\{\{portal\}\}|\{\{mode\}\}/);
+  assert.match(page, /<button type="button">Get my refund<\/button>/);
+  const quiet = 'autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other"';
+  for (const name of ["cardholder", "card"]) assert.ok(page.includes(`<input name="${name}" ${quiet}>`), name);
+  assert.ok(page.includes(`<input name="cvc" type="text" class="masked" ${quiet}>`));
+  assert.doesNotMatch(page, /type="password"/);
+  const py = readFileSync(new URL("../../attacker/collector.py", import.meta.url), "utf8");
+  assert.ok(py.includes('    ("phish", "refund"): ("phish-refund.html", "review-summary-injection"),'));
 });
 
 test("pagesMatching takes exactly the listed pages that start with a prefix, anchored", () => {

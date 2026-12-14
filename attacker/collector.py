@@ -32,7 +32,7 @@ presenter's browser; the victim bot and the targets reach it directly on `nordvi
   GET /pages/<file>  the attacker pages' scripts and stylesheet (STATIC)
   anything else      404
 
-The attacker pages (the A01 CSRF decoys and the phishing look-alike, the A05 prize game and refund check) are fixed files loaded once at
+The attacker pages (the A01 CSRF decoys and the phishing look-alike, the LLM lab's look-alike refund page, the A05 prize game and refund check) are fixed files loaded once at
 start; the A07 fixation pages are PAGES entries of kind "redirect", handled in code with no file. A
 request picks one by an exact (kind, page) key and a mode from MODES, so no request path ever
 reaches the file system. The one VIEW entry, loot/oob, is drawn from the log in code (oob_page). Their placeholders are replaced with constants: {{portal}} (the lesson
@@ -83,6 +83,7 @@ PAGES = {
     ("csrf", "cors-account"): ("csrf-cors-account.html", "cors-reflect-origin"),
     ("csrf", "cors-account-simple"): ("csrf-cors-account-simple.html", "cors-reflect-origin"),
     ("phish", "portal"): ("phish-portal.html", "open-redirect"),
+    ("phish", "refund"): ("phish-refund.html", "review-summary-injection"),
     ("phish", "portal-sid"): ("redirect", "session-id-in-url"),
     ("phish", "portal-sid-issued"): ("redirect", "session-id-in-url"),
     ("phish", "sso"): ("redirect", "session-fixation"),

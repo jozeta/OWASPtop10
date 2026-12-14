@@ -44,7 +44,7 @@ test("demoBudget: a mode word after a hyphen or a slash is a mode word (per-mode
 });
 
 test("every live lesson is covered", () => {
-  assert.equal(lessons.length, 95);
+  assert.equal(lessons.length, 96);
   assert.equal(new Set(lessons.map((l) => l.id)).size, lessons.length);
 });
 
@@ -54,13 +54,20 @@ test("every lesson is within budget (distinct <= 10, total <= 18)", () => {
   }
 });
 
-test("every fence is valid, on one line, in every mode of its lesson", () => {
+/**
+ * The victim fences that are typed into a text area and keep their line breaks: LLM01's review, whose payload is the
+ * gate's own text, line breaks included (it closes a `</reviews>` tag on a line of its own). Every other fence is one line.
+ */
+const MULTILINE_VICTIM = ["review-summary-injection"];
+
+test("every fence is valid, on one line (but a review typed into a text area), in every mode of its lesson", () => {
   const host = VARS.collector;
   for (const l of lessons) {
     for (const c of demoStep(l.variant).commands) {
       for (const mode of l.variant.meta.modes) {
         const text = followMode(c.text, host, mode);
-        assert.ok(!text.includes("\n"), `${l.id}: a ${c.where} fence is not one line in ${mode}: ${text}`);
+        const multiline = c.where === "victim" && MULTILINE_VICTIM.includes(l.id);
+        if (!multiline) assert.ok(!text.includes("\n"), `${l.id}: a ${c.where} fence is not one line in ${mode}: ${text}`);
         if (text === c.text) continue; // as written, the parser has already checked it
         // Re-parse the lesson with the fence as this mode makes it: the parser's own fence checks.
         const literal = (s: string) => s.replaceAll("{{", "\\{{");

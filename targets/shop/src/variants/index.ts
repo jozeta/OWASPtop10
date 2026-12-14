@@ -100,6 +100,10 @@ import { creditRouter } from "./transfer-without-rollback/credit.ts";
 import { moveToGiftCard as transferVulnerable } from "./transfer-without-rollback/vulnerable.ts";
 import { moveToGiftCard as transferNaive } from "./transfer-without-rollback/naive.ts";
 import { moveToGiftCard as transferFixed } from "./transfer-without-rollback/fixed.ts";
+import { withSummarise } from "./review-summary-injection/page.ts";
+import { summarise as summaryVulnerable } from "./review-summary-injection/vulnerable.ts";
+import { summarise as summaryNaive } from "./review-summary-injection/naive.ts";
+import { summarise as summaryFixed } from "./review-summary-injection/fixed.ts";
 import { fixed as sqliFixed } from "./sqli-auth-bypass/fixed.ts";
 import { naive as sqliNaive } from "./sqli-auth-bypass/naive.ts";
 import { vulnerable as sqliVulnerable } from "./sqli-auth-bypass/vulnerable.ts";
@@ -163,6 +167,9 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
     naive: (deps) => creditRouter(deps, transferNaive),
     fixed: (deps) => creditRouter(deps, transferFixed),
   },
+  // LLM01:2025: the product page is the same in every mode; each mode file's summarise decides what the model reads to
+  // write "What buyers say", and which of its replies the page may show.
+  "review-summary-injection": { vulnerable: withSummarise(summaryVulnerable), naive: withSummarise(summaryNaive), fixed: withSummarise(summaryFixed) },
 };
 
 /**

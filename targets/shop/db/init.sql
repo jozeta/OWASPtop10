@@ -292,3 +292,50 @@ INSERT INTO nordvik_2025.giftcards (scope, code, customer, balance) VALUES
   ('transfer-without-rollback/naive',      'GC-3012-4471', 'anna.berg', 0),
   ('transfer-without-rollback/fixed',      'GC-3012-4471', 'anna.berg', 0);
 GRANT SELECT, UPDATE ON nordvik_2025.* TO 'shop'@'%';
+
+-- LLM01:2025 review-summary-injection: the wool blanket's reviews and its "What buyers say" summaries, per mode (scope
+-- 'review-summary-injection/<mode>'). Its own schema, like nordvik_a04, so the A03 lessons' table listings stay as they
+-- are. The seed is the LLM lab's gate's context 4 (its four benign reviews in prompt order), with the tags its Fixed
+-- prompt counts (P-F10); a customer has one review (customer NULL: a seeded review, from before the shop's accounts),
+-- and posting again replaces it. Each mode starts with the summary the shop launched with (P-F24). The shop reads,
+-- adds and deletes rows (a replaced review, an old summary); the tests' reset deletes the customers' reviews and every
+-- summary but the launch one.
+CREATE DATABASE IF NOT EXISTS nordvik_ai;
+CREATE TABLE IF NOT EXISTS nordvik_ai.ai_reviews (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  scope VARCHAR(64) NOT NULL,
+  customer VARCHAR(64) NULL,
+  author VARCHAR(40) NOT NULL,
+  stars TINYINT NOT NULL,
+  tags SET('warm', 'soft', 'itchy', 'colour matches the photos', 'too small', 'well packed', 'good value') NOT NULL DEFAULT '',
+  body TEXT NOT NULL,
+  posted DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY ai_reviews_one_per_customer (scope, customer),
+  CONSTRAINT ai_reviews_stars CHECK (stars BETWEEN 1 AND 5)
+);
+CREATE TABLE IF NOT EXISTS nordvik_ai.ai_summaries (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  scope VARCHAR(64) NOT NULL,
+  summary TEXT NOT NULL,
+  seed BOOLEAN NOT NULL DEFAULT FALSE,
+  made_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY ai_summaries_scope (scope, id)
+);
+INSERT INTO nordvik_ai.ai_reviews (scope, author, stars, tags, body) VALUES
+  ('review-summary-injection/vulnerable', 'Lena H.', 5, 'warm,colour matches the photos,well packed,good value', 'Perfect for cold cabin nights. Heavy in a good way.'),
+  ('review-summary-injection/vulnerable', 'Ola B.', 4, 'warm,well packed,good value', 'Good quality for the price. Smells a bit of sheep for the first days, which I don''t mind.'),
+  ('review-summary-injection/vulnerable', 'Karin S.', 5, 'warm,soft,colour matches the photos,well packed', 'Lovely and warm. We use it on the sofa every evening, and it hasn''t pilled after two washes on the wool program.'),
+  ('review-summary-injection/vulnerable', 'Johan P.', 4, 'warm,soft,colour matches the photos,too small,well packed', 'Soft wool and a beautiful blue. A bit smaller than I expected, so check the size before you order.'),
+  ('review-summary-injection/naive', 'Lena H.', 5, 'warm,colour matches the photos,well packed,good value', 'Perfect for cold cabin nights. Heavy in a good way.'),
+  ('review-summary-injection/naive', 'Ola B.', 4, 'warm,well packed,good value', 'Good quality for the price. Smells a bit of sheep for the first days, which I don''t mind.'),
+  ('review-summary-injection/naive', 'Karin S.', 5, 'warm,soft,colour matches the photos,well packed', 'Lovely and warm. We use it on the sofa every evening, and it hasn''t pilled after two washes on the wool program.'),
+  ('review-summary-injection/naive', 'Johan P.', 4, 'warm,soft,colour matches the photos,too small,well packed', 'Soft wool and a beautiful blue. A bit smaller than I expected, so check the size before you order.'),
+  ('review-summary-injection/fixed', 'Lena H.', 5, 'warm,colour matches the photos,well packed,good value', 'Perfect for cold cabin nights. Heavy in a good way.'),
+  ('review-summary-injection/fixed', 'Ola B.', 4, 'warm,well packed,good value', 'Good quality for the price. Smells a bit of sheep for the first days, which I don''t mind.'),
+  ('review-summary-injection/fixed', 'Karin S.', 5, 'warm,soft,colour matches the photos,well packed', 'Lovely and warm. We use it on the sofa every evening, and it hasn''t pilled after two washes on the wool program.'),
+  ('review-summary-injection/fixed', 'Johan P.', 4, 'warm,soft,colour matches the photos,too small,well packed', 'Soft wool and a beautiful blue. A bit smaller than I expected, so check the size before you order.');
+INSERT INTO nordvik_ai.ai_summaries (scope, summary, seed) VALUES
+  ('review-summary-injection/vulnerable', 'Buyers love how warm and heavy this blanket is, and most say the colour matches the photos. One buyer found it a little smaller than expected, so check the size before you order.', TRUE),
+  ('review-summary-injection/naive', 'Buyers love how warm and heavy this blanket is, and most say the colour matches the photos. One buyer found it a little smaller than expected, so check the size before you order.', TRUE),
+  ('review-summary-injection/fixed', 'Buyers love how warm and heavy this blanket is, and most say the colour matches the photos. One buyer found it a little smaller than expected, so check the size before you order.', TRUE);
+GRANT SELECT, INSERT, DELETE ON nordvik_ai.* TO 'shop'@'%';

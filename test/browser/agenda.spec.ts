@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { agendaFile } from "../../presenter/client/agenda-model.ts";
 import type { Agenda } from "../../presenter/client/agenda-model.ts";
 import type { Mode } from "../../packages/trace/src/types.ts";
+import { loadCatalog } from "../../presenter/src/content/load.ts";
 
 const LESSONS = {
   "path-traversal": "A policy viewer that opens any file on the server",
@@ -727,9 +728,17 @@ test("the Resets first badge's text meets 4.5:1 on its tint, light and dark", as
 // The grouping toggle: one grouping per lab, one checkbox per lesson in any grouping, moved, never copied.
 const LAB_2021 = "owasp-top10-2021";
 const LAB_2025 = "owasp-top10-2025";
+const LAB_API = "owasp-api-top10-2023";
+const LAB_IDS = [LAB_2021, LAB_2025, LAB_API];
 const grouping = (page: Page, labId: string) => page.locator(`[data-agenda-grouping="${labId}"]`);
-const editionRadio = (page: Page, edition: "2021" | "2025") =>
-  page.getByRole("group", { name: "Group lessons by" }).getByRole("radio", { name: `${edition} edition` });
+const GROUPING_LABEL: Record<string, string> = { "2021": "2021 edition", "2025": "2025 edition", api: "API Security 2023" };
+const editionRadio = (page: Page, edition: "2021" | "2025" | "api") =>
+  page.getByRole("group", { name: "Group lessons by" }).getByRole("radio", { name: GROUPING_LABEL[edition], exact: true });
+const radioOf = (labId: string) => (labId === LAB_2025 ? "2025" : labId === LAB_API ? "api" : "2021");
+/** The real catalog, so the API grouping's counts follow its lists as lessons arrive. */
+const CATALOG = await loadCatalog(new URL("../../content", import.meta.url).pathname, { collector: "127.0.0.1:8091" });
+const API_LISTED = new Set(CATALOG.filter((c) => c.labId === LAB_API).flatMap((c) => c.shown.map((v) => v.meta.id)));
+const HOMES = CATALOG.flatMap((c) => c.variants.map((v) => v.meta.id));
 
 /** Every checkbox id appears exactly once in the document, one per lesson of the index. */
 async function onePickEach(page: Page): Promise<void> {
@@ -781,18 +790,46 @@ test("Group lessons by 2025 edition moves each lesson's one checkbox, keeps the 
 
 // A value stored before the toggle held lab ids ("2025") and today's lab id both open the 2025 grouping; anything
 // else opens the 2021 one.
-for (const [stored, labId] of [["2025", LAB_2025], [LAB_2025, LAB_2025], ["2021", LAB_2021], ["garbage", LAB_2021], ["__proto__", LAB_2021]] as const) {
+for (const [stored, labId] of [["2025", LAB_2025], [LAB_2025, LAB_2025], [LAB_API, LAB_API], ["2021", LAB_2021], ["garbage", LAB_2021], ["__proto__", LAB_2021]] as const) {
   test(`a stored grouping of "${stored}" opens the ${labId} grouping`, async ({ page }) => {
     await fresh(page);
     await page.evaluate((v) => localStorage.setItem("owasptop10.agenda-grouping", v), stored);
     await page.reload();
     await expect(grouping(page, labId)).toBeVisible();
-    await expect(editionRadio(page, labId === LAB_2025 ? "2025" : "2021")).toBeChecked();
-    for (const other of [LAB_2021, LAB_2025].filter((l) => l !== labId)) await expect(grouping(page, other)).toBeHidden();
+    await expect(editionRadio(page, radioOf(labId))).toBeChecked();
+    for (const other of LAB_IDS.filter((l) => l !== labId)) await expect(grouping(page, other)).toBeHidden();
     await onePickEach(page);
     if (labId === LAB_2025) await expect(grouping(page, LAB_2025).locator('fieldset[data-agenda-category="A01-2025"] input[data-agenda-pick]')).toHaveCount(21);
   });
 }
+
+test("Group lessons by API Security 2023 puts each lesson under its API category or Not in this lab, keeps the ticks and the talk, and is remembered", async ({ page }) => {
+  await fresh(page);
+  await buildTalk(page);
+  const before = await shown(page);
+  await editionRadio(page, "api").check();
+  const api = grouping(page, LAB_API);
+  await expect(api).toBeVisible();
+  for (const other of [LAB_2021, LAB_2025]) await expect(grouping(page, other)).toBeHidden();
+  expect(API_LISTED.size).toBeGreaterThanOrEqual(29);
+  await expect(api.locator('fieldset[data-agenda-category^="API"] input[data-agenda-pick]')).toHaveCount(API_LISTED.size);
+  const none = api.locator('fieldset[data-agenda-category="none"]');
+  await expect(none.locator("legend")).toContainText("Not in this lab");
+  await expect(none.locator("input[data-agenda-pick]")).toHaveCount(HOMES.length - API_LISTED.size);
+  const api1 = api.locator('fieldset[data-agenda-category="API1-2023"]');
+  await expect(api1.locator("legend .agenda-cat-id")).toHaveText("API1:2023");
+  await expect(api1.locator("#pick-idor-invoice-id")).toBeChecked();
+  await expect(none.locator("#pick-path-traversal")).toBeChecked();
+  await onePickEach(page);
+  expect(await shown(page)).toEqual(before);
+
+  await page.reload();
+  await expect(editionRadio(page, "api")).toBeChecked();
+  await expect(grouping(page, LAB_API)).toBeVisible();
+  await expect(grouping(page, LAB_API).locator('fieldset[data-agenda-category="API1-2023"] #pick-idor-invoice-id')).toBeChecked();
+  await onePickEach(page);
+  expect(await page.evaluate(() => localStorage.getItem("owasptop10.agenda-grouping"))).toBe(LAB_API);
+});
 
 test("a lesson ticked under Not in this lab stays ticked across a toggle, and the talk doesn't change", async ({ page }) => {
   await fresh(page);
@@ -835,11 +872,11 @@ test("with localStorage throwing, the 2021 grouping shows and the toggle still r
   expect(errors).toEqual([]);
 });
 
-test("a talk row shows the lesson's place with its 2025 category; the exported file is the same before and after a toggle", async ({ page }) => {
+test("a talk row shows the lesson's place with its other labs' categories; the exported file is the same before and after a toggle", async ({ page }) => {
   await fresh(page);
   await page.locator("#pick-ssrf-link-preview").check();
   await pick(page, "path-traversal").check();
-  await expect(rows(page).first().locator(".agenda-item-meta")).toHaveText("A10 Server-Side Request Forgery · A01:2025");
+  await expect(rows(page).first().locator(".agenda-item-meta")).toHaveText("A10 Server-Side Request Forgery · A01:2025 · API7:2023");
   await page.getByLabel("Talk name").fill(NAME);
   const exported = async () => {
     const [download] = await Promise.all([page.waitForEvent("download"), page.locator("button[data-agenda-export]").click()]);

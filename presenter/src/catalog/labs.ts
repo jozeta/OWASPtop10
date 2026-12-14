@@ -5,6 +5,7 @@
 // lab lists is an error when the catalog loads (content/load.ts).
 import { OWASP_TOP10_2021_CATEGORIES } from "./owasp-top10-2021.ts";
 import { OWASP_TOP10_2025_CATEGORIES } from "./owasp-top10-2025.ts";
+import { OWASP_API_2023_CATEGORIES } from "./owasp-api-2023.ts";
 
 export const APP_NAME = "The Broken Lab";
 
@@ -62,6 +63,9 @@ export function checkLabs(labs: readonly Lab[]): void {
 /** The OWASP Top 10:2025 lab's id. */
 export const LAB_2025 = "owasp-top10-2025";
 
+/** The OWASP API Security Top 10 (2023) lab's id. */
+export const LAB_API_2023 = "owasp-api-top10-2023";
+
 export const LABS: readonly Lab[] = [
   {
     id: "owasp-top10-2021",
@@ -84,6 +88,17 @@ export const LABS: readonly Lab[] = [
     listedAs: "2025 edition",
     groupingLabel: "2025 edition",
     categories: OWASP_TOP10_2025_CATEGORIES,
+  },
+  {
+    id: LAB_API_2023,
+    title: "OWASP API Security Top 10 lab",
+    edition: "2023 edition",
+    year: "2023",
+    summary: "The ten categories of the OWASP API Security Top 10 (2023): the OWASP labs' attacks on Nordvik's APIs, listed under their API number, and new lessons where the API list has no web counterpart.",
+    infoLinkLabel: "Read about it on owasp.org",
+    listedAs: "API Security Top 10",
+    groupingLabel: "API Security 2023",
+    categories: OWASP_API_2023_CATEGORIES,
   },
 ];
 checkLabs(LABS);

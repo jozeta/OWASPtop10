@@ -78,12 +78,13 @@ test("labs are checked: unique lab ids and category ids across labs, and no empt
   assert.throws(() => checkLabs([{ ...otherLab, categories: [] }]), /has no categories/);
 });
 
-test("the OWASP lab owns the ten categories and its link label; the 2025 lab's ten follow", () => {
+test("the OWASP lab owns the ten categories and its link label; the 2025 lab's ten and the API lab's ten follow", () => {
   const owasp = LABS[0]!;
   assert.equal(owasp.infoLinkLabel, "Read about it on owasp.org");
   assert.deepEqual(owasp.categories.map((c) => c.id), ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10"]);
   assert.deepEqual(ALL_CATEGORIES.map((c) => c.id), LABS.flatMap((l) => l.categories.map((c) => c.id)));
-  assert.deepEqual(ALL_CATEGORIES.slice(10).map((c) => c.id), owasp.categories.map((c) => `${c.id}-2025`));
+  assert.deepEqual(ALL_CATEGORIES.slice(10, 20).map((c) => c.id), owasp.categories.map((c) => `${c.id}-2025`));
+  assert.deepEqual(ALL_CATEGORIES.slice(20).map((c) => c.id), owasp.categories.map((_, i) => `API${i + 1}-2023`));
 });
 
 // A category's lessons list cross-lists lessons by id: every id exists, each once per lab, and the category's own

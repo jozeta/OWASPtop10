@@ -21,7 +21,7 @@ test.describe("under prefers-reduced-motion", () => {
 
   test("nothing animates on the home page, a category page or a lesson, and the flows still work", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("ol.cats > li.cat")).toHaveCount(20);
+    await expect(page.locator("ol.cats > li.cat")).toHaveCount(30);
     expect(await running(page), "home").toEqual([]);
     // Hover and focus move nothing either.
     await page.locator("li.cat-live").first().hover();

@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CATEGORY_ID, categoryCode, categoryLabel, placeLabel } from "../../presenter/shared/category-label.ts";
+import { ALL_CATEGORIES } from "../../presenter/src/catalog/labs.ts";
 
 test("categoryLabel: a dated id reads A01:2025 or API1:2023, a bare one as it is", () => {
   assert.equal(categoryLabel("A01-2025"), "A01:2025");
@@ -48,4 +49,9 @@ test("placeLabel: the home itself among the places adds nothing", () => {
 test("placeLabel: without places, only the home", () => {
   assert.equal(placeLabel({ category: "A03", categoryName: "Injection" }), "A03 Injection");
   assert.equal(placeLabel({ category: "A03", categoryName: "Injection", places: [] }), "A03 Injection");
+});
+
+test("every lab's category ids match CATEGORY_ID, so the lesson index never drops a place", () => {
+  assert.ok(ALL_CATEGORIES.length >= 30);
+  for (const c of ALL_CATEGORIES) assert.ok(CATEGORY_ID.test(c.id), c.id);
 });

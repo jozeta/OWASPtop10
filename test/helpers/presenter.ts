@@ -4,7 +4,7 @@ import type { Express } from "express";
 import { loadConfig } from "../../presenter/src/config.ts";
 import type { Config } from "../../presenter/src/config.ts";
 import { loadCatalog } from "../../presenter/src/content/load.ts";
-import { LABS, LAB_2025 } from "../../presenter/src/catalog/labs.ts";
+import { LABS } from "../../presenter/src/catalog/labs.ts";
 import { TraceStore } from "../../presenter/src/trace/store.ts";
 import type { Deps } from "../../presenter/src/app.ts";
 import type { createKeysClient } from "../../presenter/src/terminal.ts";
@@ -13,8 +13,8 @@ export const ROOT_PACKAGE_JSON = new URL("../../package.json", import.meta.url).
 /** The lesson placeholders the unit tests load content with. */
 export const VARS = { collector: "127.0.0.1:8091" };
 export const FIXTURE_CONTENT = new URL("../fixtures/content", import.meta.url).pathname;
-/** The labs a fixture catalog loads with: the 2025 lab's lessons lists name real lessons that fixtures don't have. */
-export const FIXTURE_LABS = LABS.filter((l) => l.id !== LAB_2025);
+/** The labs a fixture catalog loads with: a lab with lessons lists names real lessons that fixtures don't have. */
+export const FIXTURE_LABS = LABS.filter((l) => !l.categories.some((c) => c.lessons));
 
 type KeysClient = ReturnType<typeof createKeysClient>;
 

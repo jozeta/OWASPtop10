@@ -7,8 +7,8 @@ import { createPublicApp } from "../../presenter/src/app.ts";
 import type { Deps } from "../../presenter/src/app.ts";
 import { OWASP_TOP10_2021_CATEGORIES as CATEGORIES } from "../../presenter/src/catalog/owasp-top10-2021.ts";
 import { victimUrl } from "../../presenter/shared/urls.ts";
-import { loadCatalog } from "../../presenter/src/content/load.ts";
-import { APP_NAME, LABS, LAB_2025 } from "../../presenter/src/catalog/labs.ts";
+import { listingsOf, loadCatalog } from "../../presenter/src/content/load.ts";
+import { APP_NAME, LABS, LAB_2025, LAB_API_2023 } from "../../presenter/src/catalog/labs.ts";
 import { homeView } from "../../presenter/src/views/home.ts";
 import { agendaView, lessonIndex } from "../../presenter/src/views/agenda.ts";
 import { FIXTURE_LABS, listen, makeDeps, VARS } from "../helpers/presenter.ts";
@@ -80,12 +80,14 @@ test("the app is The Broken Lab: brand, page titles and footer; the OWASP Top 10
   assert.match(about.body, /The Broken Lab/);
   assert.match(about.body, /OWASP Top 10 \(2021\)/);
   assert.match(about.body, /OWASP Top 10:2025 lab/);
+  assert.match(about.body, /It has three labs\./);
+  assert.match(about.body, /OWASP API Security Top 10 lab/);
   assert.doesNotMatch(about.body, /More labs will follow|Its first lab/);
 });
 
-test("the labs registry: the 2021 lab, then the 2025 lab, and the home page renders a section per lab", async () => {
+test("the labs registry: the 2021 lab, the 2025 lab, then the API Security lab, and the home page renders a section per lab", async () => {
   assert.equal(APP_NAME, "The Broken Lab");
-  assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021", LAB_2025]);
+  assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021", LAB_2025, LAB_API_2023]);
   assert.deepEqual(LABS[0]!.categories, CATEGORIES);
   const next = { id: "next-lab", title: "Next lab", edition: "2027 edition", year: "2027", summary: "Later.", infoLinkLabel: "Read more", listedAs: "next lab", groupingLabel: "Next", categories: [{ id: "N01", name: "Next one", summary: "S.", infoUrl: "https://example.org/n01", icon: "a01" }] };
   const catalog = await loadCatalog(deps.config.contentDir, VARS, [...FIXTURE_LABS, next]);
@@ -107,9 +109,9 @@ test("over the real content: the 2025 lab's section, its category pages, and a l
   try {
     const home = await get(app.base, "/");
     assert.equal(home.status, 200);
-    assert.equal(home.body.match(/<section class="lab"/g)?.length, 2);
+    assert.equal(home.body.match(/<section class="lab"/g)?.length, 3);
     const sections = [...home.body.matchAll(/<section class="lab" id="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepEqual(sections, ["lab-owasp-top10-2021", "lab-owasp-top10-2025"]);
+    assert.deepEqual(sections, ["lab-owasp-top10-2021", "lab-owasp-top10-2025", "lab-owasp-api-top10-2023"]);
     const s2025 = /<section class="lab" id="lab-owasp-top10-2025"[\s\S]*?<\/section>/.exec(home.body)![0];
     assert.match(s2025, /<h2 class="lab-title" id="lab-owasp-top10-2025-title">OWASP Top 10:2025 lab<\/h2>/);
     assert.match(s2025, /<p class="lab-edition">2025 edition<\/p>/);
@@ -120,6 +122,29 @@ test("over the real content: the 2025 lab's section, its category pages, and a l
     assert.match(a01[0], /21 variants/);
     assert.match(s2025, /Security Logging &amp; Alerting Failures/);
     assert.doesNotMatch(home.body, /More labs are on the way/);
+
+    // The API Security lab: ten cards; a category with lessons counts them, one without is Coming soon.
+    const sApi = /<section class="lab" id="lab-owasp-api-top10-2023"[\s\S]*?<\/section>/.exec(home.body)![0];
+    assert.match(sApi, /<h2 class="lab-title" id="lab-owasp-api-top10-2023-title">OWASP API Security Top 10 lab<\/h2>/);
+    assert.match(sApi, /<p class="lab-edition">2023 edition<\/p>/);
+    assert.equal(sApi.match(/<li class="cat /g)?.length, 10);
+    const card = (label: string) => new RegExp(`<li class="cat [^"]*">\\s*<span[^>]*></span><span class="cat-id">${label}</span>[\\s\\S]*?</li>`).exec(sApi)![0];
+    assert.match(card("API1:2023"), /<a class="cat-link" href="\/c\/API1-2023">Broken Object Level Authorization<\/a>/);
+    assert.match(card("API1:2023"), /2 variants/);
+    for (const e of real.filter((c) => c.labId === LAB_API_2023)) {
+      if (e.live) assert.doesNotMatch(card(e.label), /Coming soon/, e.id);
+      else assert.match(card(e.label), /Coming soon/, e.id);
+    }
+
+    const api1 = await get(app.base, "/c/API1-2023");
+    assert.equal(api1.status, 200);
+    assert.match(api1.body, /<nav class="crumbs" aria-label="Breadcrumb"><a href="\/#lab-owasp-api-top10-2023">OWASP API Security Top 10 lab<\/a><\/nav>/);
+    const apiRows = api1.body.match(/<li class="variant-row">[\s\S]*?<\/li>/g)!;
+    assert.equal(apiRows.length, 2);
+    for (const r of apiRows) assert.match(r, /<p class="variant-origin">From A01:2021 Broken Access Control<\/p>/);
+    const api5Rows = (await get(app.base, "/c/API5-2023")).body.match(/<li class="variant-row">[\s\S]*?<\/li>/g)!;
+    assert.match(api5Rows[2]!, /href="\/v\/fail-open-authorization"/);
+    assert.match(api5Rows[2]!, /<p class="variant-origin">From A10:2025 Mishandling of Exceptional Conditions<\/p>/);
 
     const cat = await get(app.base, "/c/A01-2025");
     assert.equal(cat.status, 200);
@@ -156,17 +181,26 @@ test("over the real content: origin notes on cross-listed rows and the lesson's 
     assert.doesNotMatch(own.body, /variant-origin/);
 
     const lesson = await get(app.base, "/v/ssrf-link-preview");
-    assert.equal(lesson.body.match(/<p class="lesson-also">/g)?.length, 1);
-    assert.match(lesson.body, /<p class="lesson-also">In the 2025 edition: <a href="\/c\/A01-2025">A01:2025 Broken Access Control<\/a><\/p>/);
+    assert.deepEqual(lesson.body.match(/<p class="lesson-also">[\s\S]*?<\/p>/g), [
+      '<p class="lesson-also">In the 2025 edition: <a href="/c/A01-2025">A01:2025 Broken Access Control</a></p>',
+      '<p class="lesson-also">In the API Security Top 10: <a href="/c/API7-2023">API7:2023 Server Side Request Forgery</a></p>',
+    ]);
+    const idor = await get(app.base, "/v/idor-invoice-id");
+    assert.deepEqual(idor.body.match(/<p class="lesson-also">[\s\S]*?<\/p>/g), [
+      '<p class="lesson-also">In the 2025 edition: <a href="/c/A01-2025">A01:2025 Broken Access Control</a></p>',
+      '<p class="lesson-also">In the API Security Top 10: <a href="/c/API1-2023">API1:2023 Broken Object Level Authorization</a></p>',
+    ]);
     const title = /<div class="lesson-title" data-lesson-title>[\s\S]*?<\/div>\s*<\/div>/.exec(lesson.body)![0];
     assert.doesNotMatch(title, /lesson-also/);
     const ve = await get(app.base, "/v/verbose-errors");
     assert.match(ve.body, /In the 2025 edition: <a href="\/c\/A10-2025">A10:2025 Mishandling of Exceptional Conditions<\/a>/);
 
-    // A lesson whose home is a 2025 category has no 2025 line (no other lab lists it), and its home page has no origin note.
+    // A lesson whose home is a 2025 category has no 2025 line, only the API lab's, and its home page has no origin note.
     const home2025 = await get(app.base, "/v/fail-open-authorization");
     assert.equal(home2025.status, 200);
-    assert.doesNotMatch(home2025.body, /lesson-also/);
+    assert.deepEqual(home2025.body.match(/<p class="lesson-also">[\s\S]*?<\/p>/g), [
+      '<p class="lesson-also">In the API Security Top 10: <a href="/c/API5-2023">API5:2023 Broken Function Level Authorization</a></p>',
+    ]);
     const a10 = await get(app.base, "/c/A10-2025");
     const failOpen = new RegExp(`<li class="variant-row">(?:(?!</li>)[\\s\\S])*?href="/v/fail-open-authorization"[\\s\\S]*?</li>`).exec(a10.body)![0];
     assert.doesNotMatch(failOpen, /variant-origin/);
@@ -187,25 +221,28 @@ test("over the real content: the lesson index's 2025 place, the Agenda page's tw
     const ids = [...index.matchAll(/<li data-id="([^"]+)"/g)].map((m) => m[1]);
     assert.equal(ids.length, homes.length, "one li per lesson");
     assert.equal(new Set(ids).size, ids.length, "each lesson once");
-    assert.match(index, /<li data-id="ssrf-link-preview" [^>]*data-category="A10" data-category-name="Server-Side Request Forgery" data-places="A01-2025" [^>]*><\/li>/);
-    assert.match(index, /<li data-id="verbose-errors" [^>]*data-places="A10-2025" /);
-    assert.doesNotMatch(/<li data-id="fail-open-authorization" [^>]*>/.exec(index)![0], /data-places/, "listed only in its home lab");
+    assert.match(index, /<li data-id="ssrf-link-preview" [^>]*data-category="A10" data-category-name="Server-Side Request Forgery" data-places="A01-2025 API7-2023" [^>]*><\/li>/);
+    assert.match(index, /<li data-id="idor-invoice-id" [^>]*data-places="A01-2025 API1-2023" /);
+    assert.match(index, /<li data-id="verbose-errors" [^>]*data-places="A10-2025 API8-2023" /);
+    assert.match(index, /<li data-id="fail-open-authorization" [^>]*data-places="API5-2023" /);
+    assert.doesNotMatch(/<li data-id="transfer-without-rollback" [^>]*>/.exec(index)![0], /data-places/, "listed only in its home lab");
     assert.doesNotMatch(index, /data-category-2025/);
     const listed2025 = new Set(real.filter((c) => c.labId === LAB_2025).flatMap((c) => c.shown.map((v) => v.meta.id)));
-    const homes2025 = new Set(real.filter((c) => c.labId === LAB_2025).flatMap((c) => c.variants.map((v) => v.meta.id)));
-    assert.equal(index.match(/data-places=/g)?.length, [...listed2025].filter((id) => !homes2025.has(id)).length, "every lesson another lab lists");
+    const listedElsewhere = homes.filter((v) => listingsOf(real, v.meta.id).length > 0);
+    assert.equal(index.match(/data-places=/g)?.length, listedElsewhere.length, "every lesson another lab lists");
 
     // One grouping per lab that lists lessons, each with one slot per lesson; one checkbox per lesson, in the first.
     const labIds = [...new Set(real.filter((c) => c.shown.length > 0).map((c) => c.labId))];
-    assert.deepEqual(labIds, ["owasp-top10-2021", LAB_2025]);
+    assert.deepEqual(labIds, ["owasp-top10-2021", LAB_2025, LAB_API_2023]);
     const lists = [...body.matchAll(/<div class="agenda-grouping-list" data-agenda-grouping="([^"]+)"( hidden)?>([\s\S]*?)<\/div>(?=\s*(?:<div class="agenda-grouping-list"|<\/section>))/g)];
     assert.deepEqual(lists.map((m) => m[1]), labIds);
     assert.deepEqual(lists.map((m) => Boolean(m[2])), labIds.map((_, i) => i > 0), "all but the first hidden");
-    const [g2021, g2025] = lists.map((m) => m[3]!);
+    const [g2021, g2025, gApi] = lists.map((m) => m[3]!);
     assert.equal(body.match(/id="pick-ssrf-link-preview"/g)?.length, 1);
     assert.equal(g2021!.match(/data-agenda-pick /g)?.length, homes.length);
     assert.doesNotMatch(g2025!, /data-agenda-pick/);
-    for (const g of [g2021!, g2025!]) {
+    assert.doesNotMatch(gApi!, /data-agenda-pick/);
+    for (const g of [g2021!, g2025!, gApi!]) {
       const slotIds = [...g.matchAll(/data-pick-slot="([^"]+)"/g)].map((m) => m[1]);
       assert.equal(slotIds.length, homes.length, "one slot per lesson");
       assert.equal(new Set(slotIds).size, homes.length);
@@ -223,6 +260,22 @@ test("over the real content: the lesson index's 2025 place, the Agenda page's tw
     assert.deepEqual([...none[1]!.matchAll(/data-pick-slot="([^"]+)"/g)].map((m) => m[1]), notIn2021);
     const notIn2025 = homes.map((v) => v.meta.id).filter((id) => !listed2025.has(id));
     if (notIn2025.length === 0) assert.doesNotMatch(g2025!, /data-agenda-category="none"/);
+    else {
+      const none2025 = /<fieldset class="agenda-category" data-agenda-category="none">([\s\S]*?)<\/fieldset>\s*$/.exec(g2025!);
+      assert.ok(none2025, "the 2025 grouping ends in Not in this lab");
+      assert.deepEqual([...none2025[1]!.matchAll(/data-pick-slot="([^"]+)"/g)].map((m) => m[1]), notIn2025);
+    }
+    // The API grouping: its categories by their lists (API1:2023 first), then Not in this lab with every other lesson.
+    const listedApi = new Set(real.filter((c) => c.labId === LAB_API_2023).flatMap((c) => c.shown.map((v) => v.meta.id)));
+    const api1 = /<fieldset class="agenda-category" data-agenda-category="API1-2023">([\s\S]*?)<\/fieldset>/.exec(gApi!)![1]!;
+    assert.match(api1, /<legend><span class="agenda-cat-id">API1:2023<\/span> <span class="agenda-cat-name">Broken Object Level Authorization<\/span> <span class="agenda-cat-count">2 lessons<\/span><\/legend>/);
+    assert.deepEqual([...api1.matchAll(/data-pick-slot="([^"]+)"/g)].map((m) => m[1]), ["idor-invoice-id", "horizontal-password"]);
+    const notInApi = homes.map((v) => v.meta.id).filter((id) => !listedApi.has(id));
+    assert.equal(notInApi.length, homes.length - listedApi.size);
+    const noneApi = /<fieldset class="agenda-category" data-agenda-category="none">([\s\S]*?)<\/fieldset>\s*$/.exec(gApi!);
+    assert.ok(noneApi, "the API grouping ends in Not in this lab");
+    assert.match(noneApi[1]!, new RegExp(`<legend><span class="agenda-cat-name">Not in this lab</span> <span class="agenda-cat-count">${notInApi.length} lessons</span></legend>`));
+    assert.deepEqual([...noneApi[1]!.matchAll(/data-pick-slot="([^"]+)"/g)].map((m) => m[1]), notInApi);
     const a01 = /<fieldset class="agenda-category" data-agenda-category="A01-2025">([\s\S]*?)<\/fieldset>/.exec(g2025!)![1]!;
     assert.match(a01, /<legend><span class="agenda-cat-id">A01:2025<\/span> <span class="agenda-cat-name">Broken Access Control<\/span> <span class="agenda-cat-count">21 lessons<\/span><\/legend>/);
     const slots = [...a01.matchAll(/<li class="agenda-slot" data-pick-slot="([^"]+)"><\/li>/g)].map((m) => m[1]);
@@ -233,10 +286,13 @@ test("over the real content: the lesson index's 2025 place, the Agenda page's tw
     assert.deepEqual(radios.map((m) => [m[1], m[2], Boolean(m[3]), m[4]]), [
       ["owasp-top10-2021", "owasp-top10-2021", true, "2021 edition"],
       ["owasp-top10-2025", "owasp-top10-2025", false, "2025 edition"],
+      ["owasp-api-top10-2023", "owasp-api-top10-2023", false, "API Security 2023"],
     ]);
 
     const pw = await get(app.base, "/presenter-window?lesson=ssrf-link-preview");
-    assert.match(pw.body, /<header class="pw-head">[\s\S]*?<p class="pw-place">A10 Server-Side Request Forgery · A01:2025<\/p>[\s\S]*?<\/header>/);
+    assert.match(pw.body, /<header class="pw-head">[\s\S]*?<p class="pw-place">A10 Server-Side Request Forgery · A01:2025 · API7:2023<\/p>[\s\S]*?<\/header>/);
+    const pwIdor = await get(app.base, "/presenter-window?lesson=idor-invoice-id");
+    assert.match(pwIdor.body, /<p class="pw-place">A01 Broken Access Control · A01:2025 · API1:2023<\/p>/);
   } finally {
     await app.close();
   }

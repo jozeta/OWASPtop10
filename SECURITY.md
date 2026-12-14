@@ -325,6 +325,15 @@ checks both a listener on the test machine and one in the Docker host's network 
   page load): the portal's `/static/` stylesheet, script and font. The route fetches each request without following
   redirects: a 3xx answer is aborted, so a redirect's target is never requested, and the run fails. WebSockets are
   refused. The final URL is checked again.
+- **The bot runs a model's reply as the admin (LLM05 `chat-reply-xss`).** `admin-reviews-chats` signs the portal's
+  admin in to the lesson's back office and opens Chat review, whose Vulnerable and Naive modes insert Fjord's replies as
+  markup on purpose. It runs only for that lesson (`CHAT_REVIEW_LESSON`; another variant is refused before the run
+  starts). From the review on, every request of the run's context goes through the same kind of route (parsed URL, no
+  redirect followed, popups closed, WebSockets refused) with the action's own rule: the portal's `127.0.0.1` origin
+  under `/v/chat-reply-xss/<mode>/` for the run's mode, the portal's `/static/` as a subresource only, and the
+  collector's `/oob/<mode>/` as a subresource only (the payload's beacon); never the collector's loot pages, log or
+  redirecting pages, and never another lesson's or mode's portal page. The customer's own Help page always shows the
+  reply as text.
 - **The CORS attacker pages (A05 `cors-reflect-origin`).** Every attacker page gets the collector's `PAGE_CSP`
   (no `connect-src`). The two CORS pages, and only they, get `PAGE_CSP` plus `connect-src 'self' <portal origin>`
   (`page_csp` in `collector.py`): their script reads the portal's account API with Erik's cookie and beacons the

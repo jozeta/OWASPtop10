@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { IDENTITIES, LANDING, MAIL_IDENTITY, RESET_LESSONS, RESET_MAIL_WAIT_MS, SIGN_IN_FIELDS, attackerPageUrl, landedOn, linkUrl, mailLoginUrl, modeBase, offPortal, onPortalLogin, onSignInPage, parseRun, resetLinkRoute, resetMailLink, RunError, waitForResetMail, wifiBase } from "../../victim/src/actions.ts";
+import { CHAT_REVIEW_LESSON, IDENTITIES, LANDING, MAIL_IDENTITY, RESET_LESSONS, RESET_MAIL_WAIT_MS, SIGN_IN_FIELDS, attackerPageUrl, chatReviewRoute, chatReviewUrl, landedOn, linkUrl, mailLoginUrl, modeBase, offPortal, onPortalLogin, onSignInPage, parseRun, resetLinkRoute, resetMailLink, RunError, waitForResetMail, wifiBase } from "../../victim/src/actions.ts";
 import { launchWifiBrowser } from "../../victim/src/browser.ts";
 import { VICTIM_ACTIONS, VictimCommandError, parseVictimCommand } from "../../packages/trace/src/victim.ts";
 
@@ -65,7 +65,8 @@ test("CR1: a sign-in counts only when it lands on the user's own page, never bac
   assert.equal(LANDING.shop["admin"], "admin");
   assert.equal(LANDING.shop["erik.lund"], "account");
   assert.equal(LANDING.portal["erik.lund"], "invoices");
-  assert.equal(LANDING.portal["admin"], undefined);
+  // LLM05 chat-reply-xss (P-F6): the portal's admin lands in the back office.
+  assert.equal(LANDING.portal["admin"], "admin");
   assert.equal(landedOn(base, `${base}admin`, "admin"), true);
   assert.equal(landedOn(base, `${base}account?x=1`, "account"), true);
   for (const url of [`${base}login`, `${base}login?msg=x`, `${base}account`, "http://127.0.0.1:8081/v/other/naive/admin", "not a url"]) {
@@ -594,4 +595,81 @@ test("A09: the bot looks for the new reset mail for about 5 s, and with none ans
   const found = await waitForResetMail(async () => (++looks === 3 ? "the link" : undefined), { budgetMs: 5000, everyMs: 250, ...clock });
   assert.equal(found, "the link");
   assert.equal(looks, 3);
+});
+
+// LLM05 chat-reply-xss (P-F6): the admin signs in to the portal's back office and opens the lesson's Chat review, whose
+// page runs whatever Fjord's reply holds. The action has its own URL rule: the lesson's own pages for the run's mode,
+// the portal's /static/ for a page's subresources, and the collector's /oob/<mode>/ for the page's own requests (the
+// payload's beacon), never as a page; nothing else, and no redirect is followed.
+test("LLM05: admin-reviews-chats takes no path, is the portal's admin, and belongs to chat-reply-xss", () => {
+  const spec = VICTIM_ACTIONS["admin-reviews-chats"];
+  assert.equal(spec.who, "admin");
+  assert.equal(spec.target, "portal");
+  assert.equal(spec.path, null);
+  assert.equal(spec.label, "Nordvik's staff open Chat review in the back office");
+  assert.deepEqual(parseVictimCommand("admin-reviews-chats"), { action: "admin-reviews-chats" });
+  for (const text of ["admin-reviews-chats office/chats", "admin-reviews-chats loot/oob"]) assert.throws(() => parseVictimCommand(text), VictimCommandError, text);
+  assert.equal(CHAT_REVIEW_LESSON, "chat-reply-xss");
+  assert.deepEqual(parseRun({ action: "admin-reviews-chats", variant: "chat-reply-xss", mode: "naive" }), { action: "admin-reviews-chats", variant: "chat-reply-xss", mode: "naive" });
+  for (const body of [
+    { action: "admin-reviews-chats", variant: "system-prompt-secret", mode: "naive" },
+    { action: "admin-reviews-chats", variant: "token-in-localstorage", mode: "vulnerable" },
+    { action: "admin-reviews-chats", path: "office/chats", variant: "chat-reply-xss", mode: "naive" },
+  ]) {
+    assert.throws(() => parseRun(body), RunError, JSON.stringify(body));
+  }
+  assert.equal(chatReviewUrl(modeBase(8082, "chat-reply-xss", "fixed")), "http://127.0.0.1:8082/v/chat-reply-xss/fixed/office/chats");
+});
+
+test("LLM05: while Chat review opens, only the lesson's pages, the portal's /static/ and the collector's /oob/<mode>/ are fetched", async () => {
+  const fake = (url: string, navigation: boolean, status = 200) => {
+    const did: string[] = [];
+    const route = {
+      request: () => ({ url: () => url, isNavigationRequest: () => navigation }),
+      abort: async (code?: string) => void did.push(`abort ${code}`),
+      fetch: async (o: { maxRedirects: number }) => (did.push(`fetch maxRedirects=${o.maxRedirects}`), { status: () => status }),
+      fulfill: async (o: { response: { status(): number } }) => void did.push(`fulfill ${o.response.status()}`),
+    };
+    return { route, did };
+  };
+  const redirects: string[] = [];
+  const handle = chatReviewRoute(PORTS, "vulnerable", (from) => redirects.push(from));
+  for (const [url, navigation] of [
+    ["http://127.0.0.1:8082/v/chat-reply-xss/vulnerable/office/chats", true],
+    // The img payload's failing source, relative to the page.
+    ["http://127.0.0.1:8082/v/chat-reply-xss/vulnerable/office/x", false],
+    ["http://127.0.0.1:8082/static/nordvik.css", false],
+    ["http://127.0.0.1:8082/static/frame.js", false],
+    ["http://127.0.0.1:8091/oob/vulnerable/?d=Customer%09E-mail", false],
+  ] as const) {
+    const r = fake(url, navigation);
+    await handle(r.route);
+    assert.deepEqual(r.did, ["fetch maxRedirects=0", "fulfill 200"], url);
+  }
+  for (const [url, navigation] of [
+    // The beacon as a page, another mode's callbacks, the collector's loot and log, its pages.
+    ["http://127.0.0.1:8091/oob/vulnerable/?d=x", true],
+    ["http://127.0.0.1:8091/oob/naive/?d=x", false],
+    ["http://127.0.0.1:8091/loot/oob/vulnerable", false],
+    ["http://127.0.0.1:8091/log.txt", false],
+    ["http://127.0.0.1:8091/phish/refund/vulnerable", true],
+    // Another mode's or another lesson's portal pages, /static/ as a page, another target, a userinfo trick.
+    ["http://127.0.0.1:8082/v/chat-reply-xss/naive/office/chats", true],
+    ["http://127.0.0.1:8082/v/token-in-localstorage/vulnerable/help", false],
+    ["http://127.0.0.1:8082/static/a02/help.js", true],
+    ["http://127.0.0.1:8082/app/login", false],
+    ["http://127.0.0.1:8081/v/chat-reply-xss/vulnerable/office/chats", true],
+    ["http://127.0.0.1:8082@evil.example/v/chat-reply-xss/vulnerable/office/chats", true],
+    ["https://evil.example/?d=x", false],
+  ] as const) {
+    const r = fake(url, navigation);
+    await handle(r.route);
+    assert.deepEqual(r.did, ["abort blockedbyclient"], url);
+  }
+  assert.deepEqual(redirects, []);
+  // Chat review redirecting (the session lost: a 303 to the sign-in) is never followed.
+  const r = fake("http://127.0.0.1:8082/v/chat-reply-xss/vulnerable/office/chats", true, 303);
+  await handle(r.route);
+  assert.deepEqual(r.did, ["fetch maxRedirects=0", "abort blockedbyclient"]);
+  assert.deepEqual(redirects, ["http://127.0.0.1:8082/v/chat-reply-xss/vulnerable/office/chats"]);
 });

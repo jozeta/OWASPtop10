@@ -94,6 +94,7 @@ import { mountV1 as shadowVulnerable } from "./shadow-api-version/vulnerable.ts"
 import { mountV1 as shadowNaive } from "./shadow-api-version/naive.ts";
 import { mountV1 as shadowFixed } from "./shadow-api-version/fixed.ts";
 import { SYSTEM_PROMPT_SECRET_VARIANTS } from "./system-prompt-secret/index.ts";
+import { CHAT_REPLY_XSS_VARIANTS } from "./chat-reply-xss/index.ts";
 
 export interface PortalDeps {
   /** The portal's own role: reads its tables, changes password hashes, keeps reset codes. */
@@ -114,7 +115,8 @@ export type ModeFactory = (deps: PortalDeps) => Router;
  * a policy check that throws; then API4:2023's sms-cost-amplification, sign-in codes texted through Fjordtext behind the
  * mode's limit; then API9:2023's shadow-api-version, the customer API v2 beside whatever of the retired v1 the mode
  * still mounts; then LLM07:2025's system-prompt-secret, Fjord the help chat with the mode's system prompt, and the
- * Offers page with the mode's check of a staff discount code).
+ * Offers page with the mode's check of a staff discount code; then LLM05:2025's chat-reply-xss, the same Fjord with the
+ * back office's Chat review, which shows each reply through the mode's render).
  * sqli-time-blind and sqli-stacked-rce are paused (docs/backlog.md) and come back here with their lessons. The plain
  * portal is mounted at /app.
  */
@@ -165,4 +167,5 @@ export const VARIANTS: Record<string, Partial<Record<Mode, ModeFactory>>> = {
     fixed: (deps) => apiRouter(deps, shadowFixed),
   },
   ...SYSTEM_PROMPT_SECRET_VARIANTS,
+  ...CHAT_REPLY_XSS_VARIANTS,
 };

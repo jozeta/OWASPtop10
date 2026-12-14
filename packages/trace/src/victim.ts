@@ -30,6 +30,10 @@ export const VICTIM_ACTIONS = {
   // mailbox and clicks its link, then stops there (he will choose a password later, so the token stays live). The bot
   // follows it only to the lesson's own pages for the mode.
   "erik-opens-reset-link": { who: "erik.lund", target: "portal", label: "Erik asks for a reset link and opens it", path: null },
+  // LLM05 chat-reply-xss: the portal's admin signs in to the back office and opens the lesson's Chat review, which shows
+  // Fjord's latest replies for the mode. The bot loads only that lesson's pages, the portal's /static/ and, for the
+  // page's own requests, the collector's /oob/<mode>/.
+  "admin-reviews-chats": { who: "admin", target: "portal", label: "Nordvik's staff open Chat review in the back office", path: null },
 } as const;
 
 export type VictimTarget = (typeof VICTIM_ACTIONS)[keyof typeof VICTIM_ACTIONS]["target"];

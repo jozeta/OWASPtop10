@@ -7,13 +7,15 @@ import { VARS } from "../helpers/presenter.ts";
 
 const CONTENT = new URL("../../content", import.meta.url).pathname;
 
-// R16: the sixteen lessons that say, or must say, "reset before you present" (A10:2025 adds fail-open-authorization and
-// transfer-without-rollback, API4:2023 sms-cost-amplification, LLM07:2025 system-prompt-secret: ruling P-F13).
+// R16: the seventeen lessons that say, or must say, "reset before you present" (A10:2025 adds fail-open-authorization
+// and transfer-without-rollback, API4:2023 sms-cost-amplification, LLM07:2025 system-prompt-secret: ruling P-F13,
+// LLM05:2025 chat-reply-xss: its stored chats).
 const RESET_FIRST = [
   "attack-leaves-no-trace", "brute-force-no-alert", "coupon-stacking", "dependency-confusion",
   "gift-card-race", "lodash-pollution", "log-injection", "logs-deleted-after-rce",
   "points-after-refund", "reset-host-poisoning", "secrets-in-logs", "ssrf-gopher-redis",
   "fail-open-authorization", "transfer-without-rollback", "sms-cost-amplification", "system-prompt-secret",
+  "chat-reply-xss",
 ];
 
 const real = await loadCatalog(CONTENT, VARS);
@@ -29,7 +31,7 @@ async function markdownFiles(dir: string): Promise<string[]> {
   return out;
 }
 
-test("resetBefore is on exactly the sixteen lessons of R16", () => {
+test("resetBefore is on exactly the seventeen lessons of R16", () => {
   const ids = variants.filter((v) => v.meta.resetBefore).map((v) => v.meta.id).sort();
   assert.deepEqual(ids, [...RESET_FIRST].sort());
 });

@@ -120,10 +120,15 @@ export interface LinkRoute<A extends { status(): number }> {
  * `onRedirect`, so the bot never requests a redirect's target. Anything else is handed to the page as it came.
  */
 export function resetLinkRoute<A extends { status(): number }>(ports: Ports, mode: VictimRun["mode"], onRedirect: (from: string) => void, action: ResetAction = "erik-opens-reset-mail"): (route: LinkRoute<A>) => Promise<void> {
+  return routeWithin((url, subresource) => labLink(url, ports, mode, subresource, action) !== null, onRedirect);
+}
+
+/** A route handler that sends only what `allowed` admits (unsent otherwise) and never follows a redirect (see above). */
+function routeWithin<A extends { status(): number }>(allowed: (url: string, subresource: boolean) => boolean, onRedirect: (from: string) => void): (route: LinkRoute<A>) => Promise<void> {
   return async (route) => {
     const request = route.request();
     const url = request.url();
-    if (labLink(url, ports, mode, !request.isNavigationRequest(), action) === null) return route.abort("blockedbyclient");
+    if (!allowed(url, !request.isNavigationRequest())) return route.abort("blockedbyclient");
     const response = await route.fetch({ maxRedirects: 0 });
     if (response.status() >= 300 && response.status() < 400) {
       onRedirect(url);
@@ -131,6 +136,36 @@ export function resetLinkRoute<A extends { status(): number }>(ports: Ports, mod
     }
     return route.fulfill({ response });
   };
+}
+
+/** The one lesson whose Chat review `admin-reviews-chats` opens (LLM05). */
+export const CHAT_REVIEW_LESSON = "chat-reply-xss";
+/** Chat review under the lesson's mode base (targets/portal/src/variants/chat-reply-xss/review.ts). */
+export const chatReviewUrl = (base: string): string => new URL("office/chats", base).href;
+
+/**
+ * Whether the bot may load `href` while Chat review is open for `mode` (P-F6): parsed, then the portal's loopback origin
+ * under `/v/chat-reply-xss/<mode>/` (the page, and what it loads from there), the portal's `/static/` as a page's
+ * subresource, or the collector's `/oob/<mode>/` as a page's subresource only (the payload's beacon: an out-of-band log
+ * that answers a plain 200). Never another lesson's or mode's pages, the collector's loot pages, log or redirecting
+ * pages, or anything else.
+ */
+function chatReviewLink(href: string, ports: Ports, mode: VictimRun["mode"], subresource: boolean): boolean {
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return false;
+  }
+  if (url.origin === `http://127.0.0.1:${ports.portal}`) {
+    return url.pathname.startsWith(`/v/${CHAT_REVIEW_LESSON}/${mode}/`) || (subresource && url.pathname.startsWith("/static/"));
+  }
+  return subresource && url.origin === `http://127.0.0.1:${ports.collector}` && url.pathname.startsWith(`/oob/${mode}/`);
+}
+
+/** The route handler for every request while Chat review is open: chatReviewLink's rule, no redirect followed. */
+export function chatReviewRoute<A extends { status(): number }>(ports: Ports, mode: VictimRun["mode"], onRedirect: (from: string) => void): (route: LinkRoute<A>) => Promise<void> {
+  return routeWithin((url, subresource) => chatReviewLink(url, ports, mode, subresource), onRedirect);
 }
 
 /** The reset mail's link as the bot will open it, or a RunError "the link leaves the lab" (A04 R11, P9). */
@@ -168,7 +203,7 @@ export function linkUrl(base: string, path: string): string | null {
  */
 export const LANDING: Record<VictimTarget, Record<string, string>> = {
   shop: { admin: "admin", "erik.lund": "account" },
-  portal: { "erik.lund": "invoices" },
+  portal: { "erik.lund": "invoices", admin: "admin" },
   intranet: { "henrik.dahl": "" },
 };
 
@@ -272,6 +307,8 @@ export function parseRun(body: unknown): VictimRun {
   if (typeof mode !== "string" || !(MODES as readonly string[]).includes(mode)) throw new RunError("bad mode");
   // A reset-mail action clicks links for its own lesson only.
   if (Object.hasOwn(RESET_LESSONS, action) && RESET_LESSONS[action as ResetAction] !== variant) throw new RunError(`${action} belongs to the ${RESET_LESSONS[action as ResetAction]} lesson`);
+  // So does the chat review: no other lesson has the page.
+  if (action === "admin-reviews-chats" && variant !== CHAT_REVIEW_LESSON) throw new RunError(`${action} belongs to the ${CHAT_REVIEW_LESSON} lesson`);
   try {
     const command = parseVictimCommand(path === undefined ? action : `${action} ${path}`);
     return { ...command, variant, mode: mode as Mode };
@@ -444,6 +481,32 @@ async function steps(page: Page, run: VictimRun, base: string, ports: Ports, log
     log.push(`opened admin/support → ${res?.status() ?? "no answer"}`);
     if (landedOn(base, page.url(), "login")) throw new RunError("the admin's session didn't reach the support inbox — reset the shop");
     await settle(page);
+    return;
+  }
+  if (run.action === "admin-reviews-chats") {
+    // LLM05 chat-reply-xss (P-F6): the admin signs in to the lesson's back office, then opens Chat review, whose replies
+    // carry whatever the mode lets through. From the review on, every request of the run goes through chatReviewRoute
+    // (the lesson's own pages for this mode, the portal's /static/, and the collector's /oob/<mode>/ for the page's own
+    // requests): nothing else is sent and no redirect is followed; any other page is closed as it opens and WebSockets
+    // are refused. The run waits for the page's load, then SETTLE_MS for its requests.
+    await openLogin(page, new URL("login", base).href, who, target);
+    await signIn(page, who, false, target);
+    checkSignedIn(page, who, target, base, log);
+    let redirected = false;
+    const context = page.context();
+    await context.route("**/*", chatReviewRoute(ports, run.mode, () => (redirected = true)));
+    await context.routeWebSocket(/.*/, (ws) => ws.close());
+    context.on("page", (other) => {
+      log.push("closed a page the review opened");
+      void other.close().catch(() => {});
+    });
+    const res = await page.goto(chatReviewUrl(base)).catch((err: unknown) => {
+      if (redirected) throw new RunError("the admin's session didn't reach Chat review — reset the portal");
+      throw err;
+    });
+    log.push(`opened office/chats → ${res?.status() ?? "no answer"}`);
+    if (!res?.ok()) throw new RunError(`Chat review answered ${res?.status() ?? "nothing"}`);
+    await page.waitForTimeout(SETTLE_MS);
     return;
   }
   if (run.action === "erik-opens-attacker-page") {

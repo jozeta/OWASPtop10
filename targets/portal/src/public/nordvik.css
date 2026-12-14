@@ -280,3 +280,13 @@ pre.body.update-log { margin-top: .15rem; max-height: 3.7rem; line-height: 1.2; 
 .chat-question { justify-self: end; background: var(--soft); }
 .chat-reply { justify-self: start; background: var(--accent-soft); }
 .offers { margin: 0 0 .5rem; padding-left: 1.1rem; }
+/* The back office's Chat review: the customers, then the chats, each reply as the mode shows it. */
+main:has(> table.chat-customers) h2 { font-size: 1rem; margin: .6rem 0 .25rem; }
+.chat-customers { table-layout: fixed; }
+.chat-customers :is(th, td) { padding-top: .1rem; padding-bottom: .1rem; overflow-wrap: anywhere; }
+.chat-review { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.chat-review li { border: 1px solid var(--line); border-radius: .5rem; padding: .35rem .7rem; }
+.chat-review p { margin: 0; }
+.chat-review-meta { color: var(--muted); font-size: .85rem; }
+.chat-review-question { white-space: pre-line; overflow-wrap: anywhere; }
+.chat-review-reply { margin-top: .2rem; padding: .3rem .6rem; border-radius: .4rem; background: var(--accent-soft); white-space: pre-line; overflow-wrap: anywhere; }

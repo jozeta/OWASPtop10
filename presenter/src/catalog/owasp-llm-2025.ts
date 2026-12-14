@@ -12,7 +12,7 @@ export const OWASP_LLM_2025_CATEGORIES: readonly Category[] = [
   category(2, "Sensitive Information Disclosure", "llm022025-sensitive-information-disclosure", "a02", "The model's answer carries data the person asking was never allowed to see.", ["rag-hr-leak"]),
   category(3, "Supply Chain", "llm032025-supply-chain", "a06", "Models, weights, adapters and datasets taken from elsewhere without checking who made them.", []),
   category(4, "Data and Model Poisoning", "llm042025-data-and-model-poisoning", "a08", "Training or fine-tuning data that an attacker shaped teaches the model what they want.", []),
-  category(5, "Improper Output Handling", "llm052025-improper-output-handling", "a03", "The application passes the model's reply on to a page, a shell or a query without treating it as untrusted input.", []),
+  category(5, "Improper Output Handling", "llm052025-improper-output-handling", "a03", "The application passes the model's reply on to a page, a shell or a query without treating it as untrusted input.", ["chat-reply-xss"]),
   category(6, "Excessive Agency", "llm062025-excessive-agency", "a01", "The model is given tools and permissions, and nothing outside it limits what it does with them.", []),
   category(7, "System Prompt Leakage", "llm072025-system-prompt-leakage", "a05", "Secrets and rules put in the system prompt reach anyone who asks the model for them.", ["system-prompt-secret"]),
   category(8, "Vector and Embedding Weaknesses", "llm082025-vector-and-embedding-weaknesses", "a04", "A retrieval store that mixes users' documents or accepts planted ones feeds the model the wrong text.", []),

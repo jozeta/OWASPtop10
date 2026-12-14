@@ -1219,3 +1219,12 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   One exchange per customer and mode is kept in ai_chats (SELECT, INSERT, UPDATE of question/reply/asked_at; no
 #   DELETE, P-F14). The trace carries the question and the reply, each cut to 300 characters, never the system prompt or
 #   a code typed on Offers. reset-before: true (Offers decides on the role, which A01's mass-assignment changes).
+# - targets/portal/src/variants/chat-reply-xss/{vulnerable,naive}.ts (LLM05:2025 chat-reply-xss, CWE-79): the same Fjord
+#   (FJORD_SYSTEM in every mode, no history) and the back office's Chat review (`office/chats`, admin only; review.ts,
+#   the same in every mode: the customers' names and e-mails as the page's first table, then the mode's chats newest
+#   first, each question escaped). Vulnerable's render inserts the stored reply as markup (`new Safe(reply)`); Naive's
+#   strips /<script\b[^>]*>.*?<\/script\s*>/gis first, so an `<img onerror>` still runs. fixed.ts escapes it
+#   (`textReply`). The portal's CSP is unchanged in every mode (P-F21: the escape is the fix). The payload runs in the
+#   victim bot's admin session (`admin-reviews-chats`, its own URL rule: the lesson's pages, the portal's /static/ and
+#   the collector's /oob/<mode>/ as subresources only, no redirect followed) and beacons the table's text to the
+#   collector; Anna's own Help page always shows the reply as text (P-F8). reset-before: true (the stored chats).

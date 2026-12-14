@@ -1228,3 +1228,13 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   victim bot's admin session (`admin-reviews-chats`, its own URL rule: the lesson's pages, the portal's /static/ and
 #   the collector's /oob/<mode>/ as subresources only, no redirect followed) and beacons the table's text to the
 #   collector; Anna's own Help page always shows the reply as text (P-F8). reset-before: true (the stored chats).
+# - targets/portal/src/variants/support-agent-refund/{vulnerable,naive}.ts (LLM06:2025 support-agent-refund, CWE-862):
+#   Contact support, where the support agent (a model with the gate's tools list_invoices and refund_invoice, at most 5
+#   model calls per message, each message alone: ruling G-1) handles a customer's message; agent.ts (the same in every
+#   mode) is the gate's prompt, loop and list_invoices, the tool results as Python's json.dumps (pyJson, G-4), and the
+#   trace (the message and each call with its outcome, cut to 300 characters; never the system prompt). Vulnerable's
+#   refund_invoice refunds any invoice id the model names to the writer; Naive only adds a rule to the system prompt and
+#   keeps that tool. fixed.ts refuses an invoice the signed-in writer doesn't own (the gate's error text) and records
+#   the writer's own as a draft for staff. The invoices the tools see are ai_support_invoices (the gate's INV per mode,
+#   read-only for the portal); refunds go to ai_refunds (insert-only, capped at 200 per mode). reset-before: true (the
+#   refunds).

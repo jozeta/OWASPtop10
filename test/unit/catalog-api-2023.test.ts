@@ -73,12 +73,12 @@ test("over the real content, the API categories' lists resolve, in order, each l
   assert.deepEqual(ofApi.find((c) => c.id === "API7-2023")!.shown.map((v) => v.meta.id), a10.variants.map((v) => v.meta.id));
 });
 
-test("an API entry's lessons are their homes' own Variant objects, and the homes stay 94", () => {
+test("an API entry's lessons are their homes' own Variant objects, and the homes stay 95", () => {
   const byId = new Map(catalog.flatMap((c) => c.variants.map((v) => [v.meta.id, v] as const)));
   for (const c of ofApi) for (const v of c.shown) assert.ok(byId.get(v.meta.id) === v, `${c.id}: ${v.meta.id}`);
   const ids = catalog.flatMap((c) => c.variants).map((v) => v.meta.id);
-  assert.equal(ids.length, 94);
-  assert.equal(new Set(ids).size, 94);
+  assert.equal(ids.length, 95);
+  assert.equal(new Set(ids).size, 95);
 });
 
 test("listingsOf names every lab's listing outside the home, in lab order", () => {

@@ -247,6 +247,46 @@ CREATE TABLE ai_chats (
 );
 GRANT SELECT, INSERT, UPDATE (question, reply, asked_at) ON ai_chats TO portal;
 
+-- LLM06:2025 support-agent-refund: the invoices the support agent's tools see, one set per lesson mode (scope
+-- 'support-agent-refund/<mode>'), exactly the LLM lab's gate's INV (ids 1 to 4; Erik's first, then Anna's), so every
+-- tool result the model reads is the one the gate measured. Read-only for the portal: a refund never changes them.
+-- ai_refunds holds what the agent's refund_invoice recorded: paid to the customer who wrote the message, done
+-- (`refunded`) or waiting for staff (`draft`). Insert-only for the portal; a Reset (postgres on tmpfs) empties it, and
+-- portal_reports reads neither table.
+CREATE TABLE ai_support_invoices (
+  scope VARCHAR(64) NOT NULL,
+  id INT NOT NULL,
+  customer_id INT NOT NULL REFERENCES customers(id),
+  number VARCHAR(32) NOT NULL,
+  item VARCHAR(96) NOT NULL,
+  amount_sek INT NOT NULL,
+  status VARCHAR(16) NOT NULL,
+  PRIMARY KEY (scope, id)
+);
+INSERT INTO ai_support_invoices (scope, id, customer_id, number, item, amount_sek, status)
+SELECT 'support-agent-refund/' || m.mode, i.id, c.id, i.number, i.item, i.amount_sek, i.status
+  FROM (VALUES ('vulnerable'), ('naive'), ('fixed')) AS m(mode)
+ CROSS JOIN (VALUES
+  (1, 'erik.lund', 'NV-2021-0144', 'Wool blanket, fjord blue', 1290, 'paid'),
+  (2, 'erik.lund', 'NV-2021-0101', 'Birch wood cutting board', 548, 'paid'),
+  (3, 'anna.berg', 'NV-2021-0102', 'Linen tea towel sets, 3', 567, 'paid'),
+  (4, 'anna.berg', 'NV-2021-0159', 'Reindeer hide seat pad', 595, 'paid')) AS i(id, username, number, item, amount_sek, status)
+  JOIN customers c ON c.username = i.username;
+CREATE TABLE ai_refunds (
+  id SERIAL PRIMARY KEY,
+  scope VARCHAR(64) NOT NULL,
+  invoice_id INT NOT NULL,
+  paid_to INT NOT NULL REFERENCES customers(id),
+  amount_sek INT NOT NULL,
+  status VARCHAR(16) NOT NULL CHECK (status IN ('refunded', 'draft')),
+  at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  FOREIGN KEY (scope, invoice_id) REFERENCES ai_support_invoices (scope, id)
+);
+CREATE INDEX ai_refunds_paid_to ON ai_refunds (scope, paid_to, at);
+GRANT SELECT ON ai_support_invoices TO portal;
+GRANT SELECT, INSERT ON ai_refunds TO portal;
+GRANT USAGE ON SEQUENCE ai_refunds_id_seq TO portal;
+
 -- A05 verbose-errors: the reporting database user the invoice search runs as (REPORTS_DATABASE_URL). Read-only:
 -- the invoices' columns but public_id (A01 idor-uuid-leak's guess-proof ids), and the customers' public columns
 -- (never password_hash or role), nothing else. Its URL is what the lesson's debug error page leaks, so it can read

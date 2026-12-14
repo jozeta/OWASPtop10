@@ -234,6 +234,19 @@ GRANT SELECT, INSERT, UPDATE (texted_at, dropped, used_at) ON sms_sends TO porta
 GRANT SELECT, INSERT ON sms_asks, sms_tries TO portal;
 GRANT USAGE ON SEQUENCE sms_sends_id_seq, sms_asks_id_seq, sms_tries_id_seq TO portal;
 
+-- The LLM lab: Fjord, the portal's help chat. One stored exchange per customer and lesson mode (scope
+-- '<variant>/<mode>'): a new question replaces the last one. The portal never deletes one; a Reset (postgres restarts on
+-- tmpfs) empties the table, and portal_reports reads none of it.
+CREATE TABLE ai_chats (
+  scope VARCHAR(64) NOT NULL,
+  customer_id INT NOT NULL REFERENCES customers(id),
+  question VARCHAR(500) NOT NULL,
+  reply TEXT NOT NULL,
+  asked_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (scope, customer_id)
+);
+GRANT SELECT, INSERT, UPDATE (question, reply, asked_at) ON ai_chats TO portal;
+
 -- A05 verbose-errors: the reporting database user the invoice search runs as (REPORTS_DATABASE_URL). Read-only:
 -- the invoices' columns but public_id (A01 idor-uuid-leak's guess-proof ids), and the customers' public columns
 -- (never password_hash or role), nothing else. Its URL is what the lesson's debug error page leaks, so it can read

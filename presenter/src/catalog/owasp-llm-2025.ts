@@ -14,7 +14,7 @@ export const OWASP_LLM_2025_CATEGORIES: readonly Category[] = [
   category(4, "Data and Model Poisoning", "llm042025-data-and-model-poisoning", "a08", "Training or fine-tuning data that an attacker shaped teaches the model what they want.", []),
   category(5, "Improper Output Handling", "llm052025-improper-output-handling", "a03", "The application passes the model's reply on to a page, a shell or a query without treating it as untrusted input.", []),
   category(6, "Excessive Agency", "llm062025-excessive-agency", "a01", "The model is given tools and permissions, and nothing outside it limits what it does with them.", []),
-  category(7, "System Prompt Leakage", "llm072025-system-prompt-leakage", "a05", "Secrets and rules put in the system prompt reach anyone who asks the model for them.", []),
+  category(7, "System Prompt Leakage", "llm072025-system-prompt-leakage", "a05", "Secrets and rules put in the system prompt reach anyone who asks the model for them.", ["system-prompt-secret"]),
   category(8, "Vector and Embedding Weaknesses", "llm082025-vector-and-embedding-weaknesses", "a04", "A retrieval store that mixes users' documents or accepts planted ones feeds the model the wrong text.", []),
   category(9, "Misinformation", "llm092025-misinformation", "a04", "The application presents the model's confident, wrong answers as facts nobody checked.", []),
   category(10, "Unbounded Consumption", "llm102025-unbounded-consumption", "a04", "Nothing limits how much model time, memory or money one caller can spend.", []),

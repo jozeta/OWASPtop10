@@ -18,6 +18,7 @@ const ICONS = new URL("../../presenter/public/icons/", import.meta.url).pathname
 /** Each category's own lessons, in teaching order, as the plan's lesson table adds them. */
 const LESSONS: Readonly<Record<string, readonly string[]>> = {
   "LLM02-2025": ["rag-hr-leak"],
+  "LLM07-2025": ["system-prompt-secret"],
 };
 
 const EXPECTED = [
@@ -98,7 +99,7 @@ test("over the real content, an LLM category with a lesson is live and shows onl
     assert.match(section, /<h2 class="lab-title" id="lab-owasp-llm-top10-2025-title">OWASP Top 10 for LLM Applications lab<\/h2>/);
     assert.equal(section.match(/<li class="cat /g)?.length, 10);
     assert.equal(section.match(/Coming soon/g)?.length, soon);
-    assert.equal(soon, 9);
+    assert.equal(soon, 8);
   } finally {
     await app.close();
   }

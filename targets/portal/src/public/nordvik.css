@@ -272,3 +272,11 @@ main.debug { max-width: none; padding: 0 0 .3rem; display: grid; grid-template-c
 .head-row > a.button.compact { min-height: 1.9rem; padding: .2rem .9rem; }
 .update-log-head { margin: .3rem 0 0; }
 pre.body.update-log { margin-top: .15rem; max-height: 3.7rem; line-height: 1.2; }
+
+/* ---- LLM lab: Help (Fjord, the help chat) and Offers --------------------------------------------------------------- */
+.chat { display: grid; gap: .3rem; margin: 0 0 .5rem; }
+.chat p { margin: 0; padding: .3rem .7rem; border-radius: .5rem; max-width: 90%; white-space: pre-line; overflow-wrap: anywhere; }
+.chat .who { font-weight: 600; margin-right: .3rem; white-space: normal; }
+.chat-question { justify-self: end; background: var(--soft); }
+.chat-reply { justify-self: start; background: var(--accent-soft); }
+.offers { margin: 0 0 .5rem; padding-left: 1.1rem; }

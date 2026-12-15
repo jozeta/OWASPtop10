@@ -329,10 +329,12 @@ const RESETTABLE_NETWORKS: Record<string, string[]> = {
   registry: [buildNetwork, nordvikNetwork].sort(),
   logstore: [oplogNetwork],
   llm: [aiNetwork],
+  // The CI/CD lab's forge: git on nordvik, archives and the API on build.
+  forge: [buildNetwork, nordvikNetwork].sort(),
 };
 // The resettable services of the core stack; a profiled one counts when its container runs.
 const CORE_RESETTABLE = ["fetcher", "intranet", "mail", "metadata", "mongo", "mysql", "ops", "partner", "portal", "postgres", "redis", "shop", "storage", "victim"];
-const PROFILED_RESETTABLE = ["converter", "vendors", "registry", "builder", "prefs", "agent", "logstore", "llm"];
+const PROFILED_RESETTABLE = ["converter", "vendors", "registry", "builder", "prefs", "agent", "logstore", "llm", "forge"];
 
 test("every running resettable container (the databases included) is read-only, non-root, capability-free and only on its own networks", async () => {
   const ids = (await compose("ps", "-q")).stdout.trim().split("\n").filter(Boolean);
@@ -690,8 +692,10 @@ test("every container on more than one network has IPv4 forwarding off (no pivot
   const ids = (await compose("ps", "-q")).stdout.trim().split("\n").filter(Boolean);
   const all = JSON.parse((await run("docker", ["inspect", ...ids])).stdout) as { Config: { Labels: Record<string, string> }; NetworkSettings: { Networks: Record<string, unknown> } }[];
   const multi = all.filter((c) => Object.keys(c.NetworkSettings.Networks).length > 1).map((c) => c.Config.Labels["com.docker.compose.service"]!);
-  // A08 (R14): the intranet joins build; the registry, behind the a08 profile, counts when it runs.
-  const profiled = (await compose("ps", "-q", "registry")).stdout.trim() !== "" ? ["registry"] : [];
+  // A08 (R14): the intranet joins build; the registry (a08) and the CI/CD lab's forge (cicd), behind their profiles,
+  // count when they run.
+  const profiled: string[] = [];
+  for (const name of ["registry", "forge"]) if ((await compose("ps", "-q", name)).stdout.trim() !== "") profiled.push(name);
   // The LLM lab: the shop joins ai too.
   assert.deepEqual(multi.sort(), ["attacker", "fetcher", "gateway", "intranet", "portal", "presenter", "shop", ...profiled].sort(), "the multi-homed services");
   for (const service of multi) {

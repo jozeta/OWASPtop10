@@ -5,8 +5,8 @@
 #    presenter's public listener, the attacker's shell or the resetter;
 #  - `backend`, `imds` and `internet` (A10) are internal too, and none of the presenter, gateway,
 #    resetter or victim is on them; the attacker is never on `backend` or `imds`;
-#  - `build` (A08) and `oplog` (A09) are internal, every member at a fixed address; `oplog` holds only the log store
-#    and the intranet, so the attacker box has no route to the log store;
+#  - `build` (A08, and the CI/CD lab's forge) and `oplog` (A09) are internal, every member at a fixed address; the
+#    attacker box is on neither; `oplog` holds only the log store and the intranet;
 #  - `ai` (the LLM lab) is internal, every member at a fixed address: the language model and the shop, the portal and
 #    the intranet that call it, so the attacker box has no route to the model;
 #  - targets, databases, the victim bot, the mail catcher and the stand-ins (storage too) are read-only, drop all
@@ -504,12 +504,55 @@ services:
     environment:
       BUILDER_LISTEN: 10.70.0.10:4200
       BUILDER_CLIENTS: 10.70.0.13
+      # The CI/CD lab (P-F1, P-F10): the forge's build face, where a pipeline's archive comes from, and the only address
+      # its run endpoint (Task 3) takes runs from.
+      FORGE_URL: http://10.70.0.23:3000
+      FORGE_ADDR: 10.70.0.23
     networks:
       build:
         # Fixed: the intranet posts to this literal address (BUILDER_URL), and probes its /healthz.
         ipv4_address: 10.70.0.10
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://10.70.0.10:4200/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      <<: *health
+
+  # Nordvik Git, the CI/CD lab's forge (S-1, P-F9): Nordvik's internal git server, one bare repository per lesson and
+  # mode copied from its image's seed at every start. Behind the cicd profile: no core service depends_on it, and the
+  # intranet's IT pages say the git server is not running without it. No port of its own; two faces at fixed addresses:
+  # on nordvik at 10.68.0.23:3000 git smart HTTP (the attacker box clones and pushes there, with a lesson's account), on
+  # build at 10.70.0.23:3000 the archives for the builder only (FORGE_ARCHIVE_CLIENTS) and the read-only JSON API for
+  # the intranet only (FORGE_API_CLIENTS). Pushed content is data here: no hook runs, git http-backend runs per request
+  # with a narrowed environment and 10 s, a push is at most 256 KiB. Attacker bytes reach the builder only as an
+  # archive the builder asks for (the accepted path, S-1). A Reset of the intranet restarts it (resetsWith).
+  forge:
+    profiles: ["cicd"]
+    build:
+      context: .
+      dockerfile: targets/forge/Dockerfile
+    <<: *locked
+    user: "node"
+    labels:
+      nordvik.resettable: "true"
+    # On nordvik and build: it must never route between them.
+    sysctls:
+      net.ipv4.ip_forward: "0"
+    tmpfs: ["/tmp:mode=1777,size=64m"]
+    mem_limit: 192m
+    pids_limit: 64
+    environment:
+      FORGE_NORDVIK_LISTEN: 10.68.0.23:3000
+      FORGE_BUILD_LISTEN: 10.70.0.23:3000
+      FORGE_API_CLIENTS: 10.70.0.13
+      FORGE_ARCHIVE_CLIENTS: 10.70.0.10
+    networks:
+      nordvik:
+        # Fixed, below the dynamic range: the lessons' clone URLs name this literal address.
+        ipv4_address: 10.68.0.23
+      build:
+        # Fixed: the builder fetches archives here and the intranet reads the API (and probes /healthz) here.
+        ipv4_address: 10.70.0.23
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       <<: *health
 
   # Nordvik's preferences service (A08 insecure-deserialization, R5): reads the text of a customer's nordvik_prefs
@@ -960,7 +1003,7 @@ networks:
           # Dynamic addresses (databases, gateway) come from the top half only, so they
           # never take a fixed one (presenter .10, shop .11, portal .12, intranet .13, victim .14,
           # mail .15, storage .16, converter .17, vendors .18, registry .19, attacker .20, prefs .21,
-          # agent .22; the A08 ones come with their tasks).
+          # agent .22, the CI/CD lab's forge .23).
           ip_range: 10.68.0.128/25
   control:
     internal: true
@@ -994,7 +1037,8 @@ networks:
       config:
         - subnet: 198.51.100.0/24
   # build (A08, R14): where the builder runs a package's install scripts. Its members are the builder (.10), the
-  # intranet (.13, the Deploy page) and the internal registry (.20), every address fixed, no route anywhere else.
+  # intranet (.13, the Deploy page and the IT pages), the internal registry (.20) and the CI/CD lab's forge (.23, its
+  # archives and API), every address fixed, no route anywhere else.
   build:
     internal: true
     driver_opts: *no-host

@@ -69,6 +69,7 @@ const ALLOWED_CAP_ADD: Record<string, string[]> = {
   agent: [],
   logstore: [],
   llm: [],
+  forge: [],
 };
 
 // Exact network membership per service.
@@ -105,6 +106,8 @@ const MEMBERSHIP: Record<string, string[]> = {
   logstore: ["oplog"],
   // LLM lab: the model is on `ai` only, so nothing on nordvik (the attacker box) reaches it.
   llm: ["ai"],
+  // CI/CD lab (S-1, P-F9): git on nordvik, archives and the API on build.
+  forge: ["build", "nordvik"],
 };
 const FIXED_IPS: Record<string, Record<string, string>> = {
   gateway: { front: "10.67.0.2" },
@@ -130,6 +133,7 @@ const FIXED_IPS: Record<string, Record<string, string>> = {
   agent: { nordvik: "10.68.0.22" },
   logstore: { oplog: "10.72.0.10" },
   llm: { ai: "10.73.0.10" },
+  forge: { nordvik: "10.68.0.23", build: "10.70.0.23" },
 };
 // What each gateway port proxies to: the service, its network and its port there (S1).
 const UPSTREAMS: Record<string, [service: string, net: string, port: number]> = {
@@ -174,13 +178,14 @@ const NEW_LIMITS: Record<string, [mem: string, pids: number]> = {
   agent: ["128m", 32],
   logstore: ["64m", 32],
   llm: ["2g", 64],
+  forge: ["192m", 64],
 };
 /** "64m" as `compose config` prints a mem_limit: bytes, as a string. */
 const bytes = (size: string): string => String(Number(size.slice(0, -1)) * 1024 ** { k: 1, m: 2, g: 3 }[size.slice(-1) as "k" | "m" | "g"]);
 
 // Services behind a Compose profile (A06 R15), by name → their one profile. Every rule below holds for them too:
 // the config is read with every profile on.
-const PROFILED: Record<string, string> = { converter: "a06", vendors: "a08", registry: "a08", builder: "a08", prefs: "a08", agent: "a08", logstore: "a09", llm: "ai" };
+const PROFILED: Record<string, string> = { converter: "a06", vendors: "a08", registry: "a08", builder: "a08", prefs: "a08", agent: "a08", logstore: "a09", llm: "ai", forge: "cicd" };
 const PROFILE_ARGS = [...new Set(Object.values(PROFILED))].flatMap((p) => ["--profile", p]);
 // The A08 services not in docker-compose.yml yet: absent, they pass. The task that adds one (Tasks 6–9) removes its
 // name here, which makes every rule below strict for it; a name still listed once its service exists fails.
@@ -359,12 +364,13 @@ test("the resetter's healthcheck proves it can use the Docker socket, and CI pas
   const check = (svc("resetter").healthcheck?.test ?? []).join(" ");
   assert.match(check, /socketPath:'\/var\/run\/docker\.sock',path:'\/_ping'/);
   const stack = readFileSync(new URL("../../.github/workflows/stack.yml", import.meta.url), "utf8");
-  assert.match(stack, /DOCKER_SOCKET_GID=\$\(stat -c %g \/var\/run\/docker\.sock\) docker compose --profile a06 --profile a08 --profile a09 --profile ai up -d --build --wait/);
-  // R15, R11: CI runs the profiled services too (the LLM lab's ai included), logs them, and stops them (a plain `down` leaves a profiled container running).
-  assert.match(stack, /run: docker compose --profile a06 --profile a08 --profile a09 --profile ai logs --no-color/);
-  assert.match(stack, /run: docker compose --profile a06 --profile a08 --profile a09 --profile ai down/);
+  assert.match(stack, /DOCKER_SOCKET_GID=\$\(stat -c %g \/var\/run\/docker\.sock\) docker compose --profile a06 --profile a08 --profile a09 --profile ai --profile cicd up -d --build --wait/);
+  // R15, R11: CI runs the profiled services too (the LLM lab's ai and the CI/CD lab's cicd included, P-F16), logs them,
+  // and stops them (a plain `down` leaves a profiled container running).
+  assert.match(stack, /run: docker compose --profile a06 --profile a08 --profile a09 --profile ai --profile cicd logs --no-color/);
+  assert.match(stack, /run: docker compose --profile a06 --profile a08 --profile a09 --profile ai --profile cicd down/);
   assert.doesNotMatch(stack, /docker compose (up|down|logs)\b/, "every compose call names the profiles");
-  assert.doesNotMatch(stack, /--profile a0[689] (up|down|logs)\b/, "every compose call names the a08, a09 and ai profiles too");
+  assert.doesNotMatch(stack, /--profile (a0[689]|ai) (up|down|logs)\b/, "every compose call names the a08, a09, ai and cicd profiles too");
 });
 
 test("each service has exactly its expected networks", () => {
@@ -428,7 +434,7 @@ test("the pin check skips only a stage declared on an earlier line", () => {
 test("every base image is pinned by digest (S4)", () => {
   for (const [name, s] of entries) if (s.image) assert.match(s.image, PINNED_IMAGE, `${name} image ${s.image}`);
   const root = new URL("../../", import.meta.url);
-  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "targets/services", "targets/fetcher", "targets/converter", "targets/prefs", "targets/registry", "targets/builder", "targets/agent", "targets/llm", "victim", "mail"]) {
+  for (const dir of ["presenter", "resetter", "attacker", "targets/shop", "targets/portal", "targets/intranet", "targets/services", "targets/fetcher", "targets/converter", "targets/prefs", "targets/registry", "targets/builder", "targets/agent", "targets/llm", "targets/forge", "victim", "mail"]) {
     const file = readFileSync(new URL(`${dir}/Dockerfile`, root), "utf8");
     const { froms, unpinned } = unpinnedFroms(file);
     assert.ok(froms > 0, `${dir} has a FROM`);
@@ -546,9 +552,10 @@ test("every member of backend, imds and internet has a fixed address there (no i
   }
 });
 
-// A08's build network (R14, F9): the builder runs a package's install scripts there, so it reaches only the registry
-// and the intranet. Written against the final topology: a member that doesn't exist yet passes as absent.
-const BUILD_MEMBERS = ["builder", "intranet", "registry"];
+// A08's build network (R14, F9): the builder runs a package's install scripts there, so it reaches only the registry,
+// the intranet and (the CI/CD lab, S-1) the forge's archives. Written against the final topology: a member that doesn't
+// exist yet passes as absent.
+const BUILD_MEMBERS = ["builder", "forge", "intranet", "registry"];
 
 test("build is internal, gives the host no address, has exactly 10.70.0.0/24 and no dynamic range", () => {
   const net = declared["build"];
@@ -559,7 +566,7 @@ test("build is internal, gives the host no address, has exactly 10.70.0.0/24 and
   assert.equal(net.ipam?.config?.[0]?.ip_range, undefined, "no ip_range: every member is pinned");
 });
 
-test("build's members are at most the builder, the intranet and the registry, each at its fixed address", () => {
+test("build's members are at most the builder, the forge, the intranet and the registry, each at its fixed address", () => {
   const members = membersOf("build");
   subsetOf(members, BUILD_MEMBERS, "build");
   assert.ok(members.includes("intranet"), "the intranet is on build");
@@ -622,7 +629,7 @@ test("the log store is locked, resettable, node, 64m/32, oplog only at 10.72.0.1
   assert.equal(intranet.environment?.["LOGSTORE_URL"], "http://10.72.0.10:4500");
   assert.equal(intranet.depends_on?.["logstore"], undefined, "the intranet does not wait for the log store");
   assert.doesNotMatch(nginx, /10\.72\./, "the gateway proxies nothing to oplog");
-  for (const name of ["attacker", "presenter", "gateway", "resetter", "victim", "shop", "portal", "builder", "registry", "fetcher"]) assert.ok(!netNames(svc(name)).includes("oplog"), `${name} on oplog`);
+  for (const name of ["attacker", "presenter", "gateway", "resetter", "victim", "shop", "portal", "builder", "registry", "fetcher", "forge"]) assert.ok(!netNames(svc(name)).includes("oplog"), `${name} on oplog`);
 });
 
 // The LLM lab's ai network: the model's own network. Its members are exactly the model and the three targets that call
@@ -645,7 +652,7 @@ test("ai's members are exactly the model, the shop, the portal and the intranet,
   // The targets' join is unconditional: a plain `up` makes the network, without the model.
   const onAi = Object.entries(plain.services).filter(([, s]) => netNames(s).includes("ai")).map(([n]) => n).sort();
   assert.deepEqual(onAi, ["intranet", "portal", "shop"]);
-  for (const name of ["attacker", "presenter", "gateway", "resetter", "victim", "mail", "fetcher", "builder", "registry", "logstore", "vendors", "prefs", "agent", "converter", "storage"]) {
+  for (const name of ["attacker", "presenter", "gateway", "resetter", "victim", "mail", "fetcher", "builder", "registry", "logstore", "vendors", "prefs", "agent", "converter", "storage", "forge"]) {
     assert.ok(!netNames(svc(name)).includes("ai"), `${name} on ai`);
   }
   assert.doesNotMatch(nginx, /10\.73\./, "the gateway proxies nothing to ai");
@@ -958,7 +965,7 @@ test("the registry is locked, resettable, node, 256m/64, a 32m /tmp, at 10.68.0.
   assert.doesNotMatch(nginx, /10\.68\.0\.19|10\.70\.0\.20/, "the gateway proxies nothing to the registry");
 });
 
-test("the builder is locked, resettable, node, 384m/128, a 128m /tmp, named builder, build only at 10.70.0.10, no ports, BUILDER_LISTEN and BUILDER_CLIENTS, and the intranet reaches it without depending on it", () => {
+test("the builder is locked, resettable, node, 384m/128, a 128m /tmp, named builder, build only at 10.70.0.10, no ports, BUILDER_LISTEN, BUILDER_CLIENTS and the forge's address, and the intranet reaches it without depending on it", () => {
   const s = svc("builder") as Service & { tmpfs?: string[]; build?: { dockerfile?: string }; profiles?: string[]; hostname?: string; environment?: Record<string, string> };
   assert.deepEqual(s.profiles, ["a08"]);
   assert.equal(s.read_only, true, "read_only");
@@ -976,7 +983,13 @@ test("the builder is locked, resettable, node, 384m/128, a 128m /tmp, named buil
   assert.deepEqual(netNames(s), ["build"], "build only");
   assert.equal(netEntry(s, "build")?.ipv4_address, "10.70.0.10");
   assert.ok(s.build?.dockerfile?.endsWith("targets/builder/Dockerfile") ?? false, `builds targets/builder/Dockerfile: ${s.build?.dockerfile}`);
-  assert.deepEqual(s.environment, { BUILDER_LISTEN: "10.70.0.10:4200", BUILDER_CLIENTS: FIXED_IPS["intranet"]!["build"] }, "nothing else in its environment");
+  // P-F1, P-F10: /build stays the intranet's; the CI/CD lab's archives come from the forge's build face, and its run
+  // endpoint (Task 3) takes runs from the forge's build address alone.
+  assert.deepEqual(
+    s.environment,
+    { BUILDER_LISTEN: "10.70.0.10:4200", BUILDER_CLIENTS: FIXED_IPS["intranet"]!["build"], FORGE_URL: `http://${FIXED_IPS["forge"]!["build"]}:3000`, FORGE_ADDR: FIXED_IPS["forge"]!["build"] },
+    "nothing else in its environment",
+  );
   assert.match((s.healthcheck?.test ?? []).join(" "), /http:\/\/10\.70\.0\.10:4200\/healthz/, "a healthcheck on its own address");
   const intranet = svc("intranet") as Service & { depends_on?: Record<string, unknown> };
   assert.equal(intranet.environment?.["BUILDER_URL"], "http://10.70.0.10:4200");
@@ -984,9 +997,53 @@ test("the builder is locked, resettable, node, 384m/128, a 128m /tmp, named buil
   assert.doesNotMatch(nginx, /10\.70\.0\.10/, "the gateway proxies nothing to the builder");
 });
 
+// The CI/CD lab's forge, Nordvik Git (S-1, P-F9): behind the cicd profile; git on its nordvik face, archives and the
+// read-only API on its build face for the builder and the intranet alone; it never routes between the two.
+test("the forge is locked, resettable, node, 192m/64, a 64m /tmp, at 10.68.0.23 and 10.70.0.23 with forwarding off, no ports or volumes, its listeners and clients, and nothing waits for it", () => {
+  const s = svc("forge") as Service & { tmpfs?: string[]; build?: { dockerfile?: string }; hostname?: string };
+  assert.deepEqual(s.profiles, ["cicd"]);
+  assert.equal(s.read_only, true, "read_only");
+  assert.ok(s.security_opt?.includes("no-new-privileges:true"), "no-new-privileges");
+  assert.deepEqual(caps(s.cap_drop), ["ALL"], "cap_drop");
+  assert.ok(!s.cap_add?.length, "adds no capabilities");
+  assert.equal(s.labels?.["nordvik.resettable"], "true", "resettable");
+  assert.equal(s.user, "node");
+  assert.equal(String(s.mem_limit), bytes("192m"), "mem_limit 192m");
+  assert.equal(s.pids_limit, 64, "pids_limit 64");
+  assert.ok(!s.ports?.length, "the forge publishes nothing");
+  assert.ok(!s.volumes?.length, "the forge mounts nothing");
+  assert.ok((s.tmpfs ?? []).includes("/tmp:mode=1777,size=64m"), `a bounded /tmp: ${s.tmpfs?.join(" ")}`);
+  assert.deepEqual(netNames(s), ["build", "nordvik"]);
+  assert.equal(netEntry(s, "nordvik")?.ipv4_address, "10.68.0.23");
+  assert.equal(netEntry(s, "build")?.ipv4_address, "10.70.0.23");
+  assert.ok(Number("10.68.0.23".split(".")[3]) < 128, "a fixed nordvik address below the dynamic range");
+  for (const n of ["nordvik", "build"]) assert.ok(!(netEntry(s, n) as { aliases?: string[] } | null)?.aliases?.length, `no other names on ${n}`);
+  const value = Array.isArray(s.sysctls) ? s.sysctls.find((x) => x.startsWith("net.ipv4.ip_forward="))?.split("=")[1] : s.sysctls?.["net.ipv4.ip_forward"];
+  assert.equal(String(value), "0", "the forge never routes between nordvik and build");
+  assert.ok(s.build?.dockerfile?.endsWith("targets/forge/Dockerfile") ?? false, `builds targets/forge/Dockerfile: ${s.build?.dockerfile}`);
+  assert.deepEqual(
+    s.environment,
+    {
+      FORGE_NORDVIK_LISTEN: "10.68.0.23:3000",
+      FORGE_BUILD_LISTEN: "10.70.0.23:3000",
+      FORGE_API_CLIENTS: FIXED_IPS["intranet"]!["build"],
+      FORGE_ARCHIVE_CLIENTS: FIXED_IPS["builder"]!["build"],
+    },
+    "nothing else in its environment",
+  );
+  assert.match((s.healthcheck?.test ?? []).join(" "), /http:\/\/127\.0\.0\.1:3000\/healthz/, "a healthcheck on its loopback listener");
+  for (const [name, other] of entries) assert.equal(other.depends_on?.["forge"], undefined, `${name} waits for the forge`);
+  assert.doesNotMatch(nginx, /10\.68\.0\.23|10\.70\.0\.23/, "the gateway proxies nothing to the forge");
+  const docker = readFileSync(new URL("../../targets/forge/Dockerfile", import.meta.url), "utf8");
+  assert.match(docker, /apt-get install -y --no-install-recommends git\b/, "Debian's git from the pinned image");
+  assert.match(docker, /^USER node$/m, "the image runs as node");
+  assert.match(docker, /^COPY --from=seed \/out \/opt\/forge-seed$/m, "the seed repositories come from the discarded stage");
+});
+
 // The A06 image converter (R12, R15): behind the a06 profile, on nordvik only, answering the portal alone.
-test("the profiled services are the converter under a06, the A08 services under a08, the log store under a09 and the model under ai; the plain config has no converter", () => {
-  assert.deepEqual(PROFILED, { converter: "a06", vendors: "a08", registry: "a08", builder: "a08", prefs: "a08", agent: "a08", logstore: "a09", llm: "ai" });
+test("the profiled services are the converter under a06, the A08 services under a08, the log store under a09, the model under ai and the forge under cicd; the plain config has no converter", () => {
+  assert.deepEqual(PROFILED, { converter: "a06", vendors: "a08", registry: "a08", builder: "a08", prefs: "a08", agent: "a08", logstore: "a09", llm: "ai", forge: "cicd" });
+  assert.equal(plain.services["forge"], undefined, "a plain `docker compose up` has no forge");
   assert.equal(plain.services["llm"], undefined, "a plain `docker compose up` has no model");
   assert.equal(plain.services["logstore"], undefined, "a plain `docker compose up` has no log store");
   assert.deepEqual(

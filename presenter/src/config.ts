@@ -35,13 +35,15 @@ export interface OptionalService {
  * registry that proxies it, the registry before the builder that installs from it. A09's log store (R12) is on
  * `oplog` only, so it is probed through the intranet's logstore-health.php too, and restarts with the intranet. The
  * LLM lab's language model is on `ai` only, so it is probed through the portal's /ai-health; it holds no state, so no
- * Reset touches it.
+ * Reset touches it. The CI/CD lab's forge (Nordvik Git, P-F18) is probed through the intranet's forge-health.php (its
+ * health answers on `build`, where the intranet reads it) and restarts with the intranet, after the builder.
  */
 export const OPTIONAL_SERVICES: readonly OptionalService[] = [
   { name: "converter", label: "image converter", profile: "a06", healthUrl: "http://10.68.0.17:4100/healthz" },
   { name: "vendors", label: "vendor stand-in", profile: "a08", healthUrl: "http://10.68.0.18/healthz", resetsWith: ["shop", "intranet"] },
   { name: "registry", label: "internal npm registry", profile: "a08", healthUrl: "http://intranet:8080/build-health.php?service=registry", resetsWith: ["intranet"] },
   { name: "builder", label: "build server", profile: "a08", healthUrl: "http://intranet:8080/build-health.php?service=builder", resetsWith: ["intranet"] },
+  { name: "forge", label: "git server", profile: "cicd", healthUrl: "http://intranet:8080/forge-health.php", resetsWith: ["intranet"] },
   { name: "prefs", label: "preferences service", profile: "a08", healthUrl: "http://10.68.0.21:4300/healthz", resetsWith: ["portal"] },
   { name: "agent", label: "desktop agent", profile: "a08", healthUrl: "http://10.68.0.22:4400/healthz", resetsWith: ["portal"] },
   { name: "logstore", label: "log store", profile: "a09", healthUrl: "http://intranet:8080/logstore-health.php", resetsWith: ["intranet"] },

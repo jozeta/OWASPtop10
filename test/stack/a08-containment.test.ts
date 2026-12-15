@@ -129,12 +129,15 @@ for (const [name, want] of Object.entries(A08)) {
   });
 }
 
-test("from the builder only the registry (10.70.0.20:4873) and the intranet (10.70.0.13:8080) connect; the collector, the portal and the fetch worker fail", { skip: skipUnless("builder") }, async () => {
-  for (const [host, port] of [["10.70.0.20", 4873], ["10.70.0.13", 8080]] as const) {
+test("from the builder only the registry (10.70.0.20:4873), the intranet (10.70.0.13:8080) and the forge's build face (10.70.0.23:3000) connect; the collector, the portal, the fetch worker and the forge's nordvik face fail", { skip: skipUnless("builder") }, async () => {
+  // P-F10: the CI/CD lab's forge serves the builder its archives on build (it runs behind the cicd profile).
+  const forgeRuns = await serviceRunning("forge");
+  for (const [host, port] of [["10.70.0.20", 4873], ["10.70.0.13", 8080], ["10.70.0.23", 3000]] as const) {
     if (host === "10.70.0.20" && !running["registry"]) continue;
+    if (host === "10.70.0.23" && !forgeRuns) continue;
     assert.equal((await connectFrom("builder", host, port)).stdout.trim(), "OPEN", `${host}:${port}`);
   }
-  for (const [host, port] of [["10.68.0.20", 8000], ["10.68.0.12", 3000], ["10.69.0.10", 4000], ["10.68.0.13", 8080], ["10.70.0.1", 80]] as const) {
+  for (const [host, port] of [["10.68.0.20", 8000], ["10.68.0.12", 3000], ["10.69.0.10", 4000], ["10.68.0.13", 8080], ["10.70.0.1", 80], ["10.68.0.23", 3000]] as const) {
     assert.match((await connectFrom("builder", host, port)).stdout.trim(), /^FAILED /, `${host}:${port}`);
   }
 });

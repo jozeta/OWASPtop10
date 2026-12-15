@@ -43,6 +43,8 @@ updates:
       - /targets/builder
       # A08 unsigned-update: the desktop agent (Node's built-ins only).
       - /targets/agent
+      # The CI/CD lab's forge (Nordvik Git): the Node image (with Debian's git) and the seed stage's alpine/git.
+      - /targets/forge
       - /victim
       - /mail
     schedule:

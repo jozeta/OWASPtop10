@@ -77,6 +77,10 @@ RUN chmod 0555 /opt/keys.py /opt/collector.py /opt/wifi.py /opt/entrypoint.sh /o
  && chmod 0555 /opt/tools/* \
  && find /opt/payloads -type d -exec chmod 0555 {} + \
  && find /opt/payloads -type f -exec chmod 0444 {} +
+# The CI/CD lab (P-F17): the identity the attacker's commits carry (a fence may name another with `-c user.name=…`), in
+# git's read-only system config, so `git commit` never stops at "Author identity unknown".
+RUN printf '[user]\n\tname = kali\n\temail = kali@attacker.example\n[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n' > /etc/gitconfig \
+ && chmod 0444 /etc/gitconfig
 
 USER kali
 WORKDIR /home/kali
@@ -89,6 +93,9 @@ ENV PAGER=cat PSQL_PAGER=cat AWS_PAGER="" \
     AWS_CONFIG_FILE=/opt/aws/config AWS_SHARED_CREDENTIALS_FILE=/opt/aws/credentials
 # npm reads the attacker's own account from the read-only /opt/npm; its cache is ~/.npm on the home tmpfs.
 ENV NPM_CONFIG_USERCONFIG=/opt/npm/npmrc
+# The CI/CD lab (P-F17): git never asks (a missing password fails at once, it doesn't wait 90 s in front of the room)
+# and never opens an editor (a merge or a tag takes its message as given).
+ENV GIT_TERMINAL_PROMPT=0 GIT_EDITOR=true
 # ttyd and keys bind to ATTACKER_BIND only (the address on the `front` network), the collector to
 # COLLECTOR_BIND (the address on `nordvik`) and COLLECTOR_PUBLIC_BIND (on the stand-in `internet`, A10);
 # the first two have no defaults, the entrypoint refuses to start without them. The Wi-Fi proxy binds to

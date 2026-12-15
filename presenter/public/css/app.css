@@ -1011,7 +1011,7 @@ html:has(#guide:is([data-stage-view="fix"], [data-stage-view="summary"], [data-s
   border-radius: 0.625rem; background: var(--lg-sidebar-d); font-size: var(--fs-m); color: var(--ink); overflow-wrap: anywhere;
 }
 .stage-chain code { font-family: var(--mono); font-size: 0.85em; padding: 0.0625rem 0.3125rem; border-radius: var(--r-s); background: var(--code-bg); color: var(--ink); }
-/* The breach: the chain's path, one row per chapter (its flaw, then the fix that breaks the chain there). Up to eight
+/* The breach: the chain's path, one row per chapter (its flaw, then the fix that breaks the chain there). Up to six
    rows, so it is denser than the chapter slide: a smaller title and paragraph, tight rows, the close and the button on
    one line. */
 .stage-breach { padding: clamp(1rem, 0.5rem + 1vw + 1vh, 3rem); }
@@ -1031,7 +1031,7 @@ html:has(#guide:is([data-stage-view="fix"], [data-stage-view="summary"], [data-s
 }
 .stage-breach-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
 .stage-breach-flaw { min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
-.stage-breach-cat { font-family: var(--mono); font-size: var(--fs-xs); color: var(--lingon); }
+.stage-breach-cat { font-family: var(--mono); font-size: var(--fs-s); color: var(--lingon); }
 .stage-breach-fix { min-width: 0; color: color-mix(in srgb, var(--ink) 82%, var(--muted)); overflow-wrap: anywhere; }
 .stage-breach-fix-label { font-weight: 650; color: var(--ok); }
 .stage-breach-close { margin: 0; font-size: var(--fs-m); font-weight: 600; color: var(--ok); }
@@ -1530,10 +1530,11 @@ div.chain-services p { margin: 0 0 0.5rem; }
   .switch a { flex: 1; justify-content: center; padding-inline: 0.5rem; }
 }
 /* Below 430 px (iPhones) the brand's name and the four links don't fit one line: the brand keeps its mark, and its
-   name stays for screen readers, so the header is one line at 375 px. */
+   name stays for screen readers, so the header is one line at 375 px. A bare page (the presenter window) has no nav,
+   so its name stays. */
 @media (max-width: 429px) {
-  .brand-name { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .brand { min-width: var(--touch); justify-content: center; }
+  body:not(.lg-bare) .brand-name { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  body:not(.lg-bare) .brand { min-width: var(--touch); justify-content: center; }
 }
 
 /* ---- dark: Låda's dark tokens, plus the hand-picked values above ---------------------------- */

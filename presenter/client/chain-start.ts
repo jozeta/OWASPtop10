@@ -16,6 +16,16 @@ import { viewerStorage } from "./shortcut-setting.ts";
 /** The chain names a lesson this lab doesn't have, or one without Vulnerable: the index and the content disagree. */
 const UNAVAILABLE = "This chain can't be presented: one of its lessons isn't in this lab.";
 
+/** Storage kept the agenda but refused the marker: the talk would run with no chapter slides, so it doesn't start. */
+const MARKER_REFUSED =
+  "This browser kept the talk but not the chain, so the stage wouldn't show its chapter slides. Allow this site to keep data (not a private window) and present it again, or start it from the Agenda page as a plain talk.";
+
+/** Says `text` in the page's status line and out loud. */
+function say(text: string): void {
+  setAgendaStatus(text);
+  announce(text);
+}
+
 interface Parts {
   button: HTMLButtonElement;
   confirm: HTMLElement;
@@ -31,7 +41,9 @@ let pending: { chain: ChainEntry; agenda: Agenda } | null = null;
 function closeConfirm(returnFocus: boolean): void {
   if (!parts) return;
   parts.confirm.hidden = true;
-  parts.button.setAttribute("aria-expanded", "false");
+  // The button usually presents at once: it has an expanded state only while its dialog is open.
+  parts.button.removeAttribute("aria-expanded");
+  parts.button.removeAttribute("aria-controls");
   pending = null;
   if (returnFocus) parts.button.focus();
 }
@@ -42,6 +54,7 @@ function openConfirm(current: Agenda, chain: ChainEntry, agenda: Agenda): void {
   parts.title.textContent = current.name === "" ? "Replace your talk with this chain?" : `Replace your talk “${current.name}” with this chain?`;
   parts.confirm.hidden = false;
   parts.button.setAttribute("aria-expanded", "true");
+  if (parts.confirm.id !== "") parts.button.setAttribute("aria-controls", parts.confirm.id);
   // Never the destructive button first, as Clear's and Reset's confirmations.
   parts.cancel.focus();
 }
@@ -49,22 +62,16 @@ function openConfirm(current: Agenda, chain: ChainEntry, agenda: Agenda): void {
 function go(chain: ChainEntry, agenda: Agenda): void {
   const index = readLessonIndex(document);
   const first = firstMove(agenda, index, true);
-  if (first === null) return setAgendaStatus(UNAVAILABLE);
+  if (first === null) return say(UNAVAILABLE);
   const storage = viewerStorage();
-  void startPreparedTalk(agenda, first, chainResets(chain, index), () => {
-    writeChain(storage, chain.id);
-  });
+  void startPreparedTalk(agenda, first, chainResets(chain, index), () => (writeChain(storage, chain.id) ? null : MARKER_REFUSED));
 }
 
 function present(id: string): void {
   const index = readLessonIndex(document);
   const chain = readChainIndex(document).find((c) => c.id === id);
   const agenda = chain ? chainAgenda(chain, index) : null;
-  if (!chain || agenda === null) {
-    setAgendaStatus(UNAVAILABLE);
-    announce(UNAVAILABLE);
-    return;
-  }
+  if (!chain || agenda === null) return say(UNAVAILABLE);
   const read = readAgenda(viewerStorage(), index);
   if (!read.remembered) {
     setAgendaStatus(FORGETFUL_START);
@@ -90,6 +97,10 @@ export function initChainStart(): void {
     const p = pending;
     closeConfirm(true);
     if (p) go(p.chain, p.agenda);
+  });
+  // Back from chapter 1 (the page cache): the page shows as it was left, "Resetting…" included; that run is over.
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) setAgendaStatus("");
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !ui.confirm.hidden) {

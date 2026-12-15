@@ -105,15 +105,16 @@ test("the body: only Chapter and The breach sections, nothing before the first",
   bad(withChapter(0, chapter(1, "ssrf-port-scan", [], "A story.", "t".repeat(81))), /chapter 1's title is longer than 80/);
 });
 
-test("chapters are numbered 1..N in order, 3 to 8 of them", () => {
+test("chapters are numbered 1..N in order, 3 to 6 of them", () => {
   bad(withChapter(1, chapter(3, "ssrf-link-preview")), /chapter 3 should be chapter 2/, 13);
   bad(withChapter(0, chapter(2, "ssrf-port-scan")), /chapter 2 should be chapter 1/, 6);
   bad(withChapter(0, chapter("01", "ssrf-port-scan")), /unknown heading "## Chapter 01/, 6);
-  bad(FRONT + THREE.slice(0, 2).join("") + BREACH, /2 chapters: a chain has 3 to 8/);
-  const nine = ["sqli-union-enumeration", "md5-unsalted", "idor-invoice-id", "fail-open-authorization", "support-agent-refund", "password-spraying", "rag-hr-leak", "brute-force-hydra", "brute-force-no-alert"];
-  bad(FRONT + nine.map((id, i) => chapter(i + 1, id)).join("") + BREACH, /9 chapters: a chain has 3 to 8/);
-  // Eight is fine.
-  assert.equal(parseChain(FRONT + nine.slice(0, 8).map((id, i) => chapter(i + 1, id)).join("") + BREACH, FILE, catalog).chapters.length, 8);
+  bad(FRONT + THREE.slice(0, 2).join("") + BREACH, /2 chapters: a chain has 3 to 6/);
+  const seven = ["sqli-union-enumeration", "md5-unsalted", "idor-invoice-id", "fail-open-authorization", "support-agent-refund", "password-spraying", "rag-hr-leak"];
+  // Seven is too many: the breach slide (one row per chapter) must fit at 1024×768 without scrolling.
+  bad(FRONT + seven.map((id, i) => chapter(i + 1, id)).join("") + BREACH, /7 chapters: a chain has 3 to 6/);
+  // Six is fine.
+  assert.equal(parseChain(FRONT + seven.slice(0, 6).map((id, i) => chapter(i + 1, id)).join("") + BREACH, FILE, catalog).chapters.length, 6);
 });
 
 test("a chapter's lesson exists, is live and is in the chain once", () => {

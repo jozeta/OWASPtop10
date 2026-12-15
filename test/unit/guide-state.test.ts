@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { back, busy, cleared, closingIndex, finished, initialState, next, onBreach, onChapter, onClosing, onSummary, replayNext, showsStill, startReplay } from "../../presenter/client/guide-state.ts";
+import { back, busy, cleared, closingIndex, finished, initialState, next, onBreach, onChapter, onClosing, onSummary, replayNext, showsStill, startReplay, toBreach } from "../../presenter/client/guide-state.ts";
 
 test("the intro is index -1 and every step starts todo", () => {
   assert.deepEqual(initialState(3), { index: -1, status: ["todo", "todo", "todo"], replayTo: null, closing: 0, closingSeen: false, chapter: false, breach: false });
@@ -347,3 +347,26 @@ const runAll2 = (n: number, chain: { chapter?: boolean; breach?: boolean }) => {
   }
   return s;
 };
+
+test("N on the last chapter: toBreach shows the breach from any slide; nothing while a step runs or replays; no-op elsewhere", () => {
+  // From the chapter slide, the intro, a step, the fix slide or the recap.
+  let s = initialState(3, 2, { chapter: true, breach: true });
+  assert.equal(onBreach(toBreach(s)), true);
+  s = next(s).state; // the intro
+  assert.equal(onBreach(toBreach(s)), true);
+  const running = next(s).state;
+  assert.equal(busy(running), true);
+  assert.equal(toBreach(running), running, "a running step keeps the stage where it is");
+  const step0 = finished(running, 0, true);
+  const b = toBreach(step0);
+  assert.equal(onBreach(b), true);
+  assert.deepEqual(b.status, ["done", "todo", "todo"], "nothing runs, statuses stay");
+  // Back from it is the recap, as after Next.
+  assert.equal(onSummary(back(b)), true);
+  // Already there, or not a last chapter: unchanged.
+  assert.equal(toBreach(b), b);
+  const plain = initialState(3, 2, { chapter: true });
+  assert.equal(toBreach(plain), plain);
+  const replaying = startReplay(step0);
+  assert.equal(toBreach(replaying), replaying);
+});

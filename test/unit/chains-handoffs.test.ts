@@ -42,11 +42,12 @@ const VALUE_MIN = 4;
 
 /**
  * The value as a whole token of the text: not part of a longer name, host, address or number (`6379` in
- * `10.69.0.21:6379`, never `:6379` in it, nor `admin` in `admin.nordvik.internal`).
+ * `10.69.0.21:6379`, never `:6379` in it, nor `admin` in `admin.nordvik.internal`). A period after the value ends it
+ * unless a name or number goes on after it (`admin.nordvik.internal.` at the end of a sentence holds the host).
  */
 function holds(text: string, value: string): boolean {
   const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<![\\w.-])${escaped}(?![\\w.-])`).test(text);
+  return new RegExp(`(?<![\\w.-])${escaped}(?![\\w-]|\\.[\\w-])`).test(text);
 }
 
 /** What the earlier lesson's stage attack puts on screen: its fences and its highlights. */
@@ -154,4 +155,16 @@ test("the check refuses handoffs the lessons don't support", () => {
   assert.match(handoffProblem({ value: "Ops", from: "ssrf-port-scan", to: "ssrf-link-preview" }) ?? "", /shorter than 4 characters/);
   // Shown earlier by name only: the deploy token is an echo, never typed later.
   assert.match(handoffProblem({ value: "DEMO-DEPLOY-TOKEN-NOT-REAL", from: "ssrf-link-preview", to: "ssrf-gopher-redis" }) ?? "", /not used in ssrf-gopher-redis/);
+});
+
+test("a value holds as a whole token, also before sentence punctuation", () => {
+  assert.ok(holds("The scan found admin.nordvik.internal.", "admin.nordvik.internal"));
+  assert.ok(holds("It answered on 6379, then closed.", "6379"));
+  assert.ok(holds("Redis (port 6379).", "6379"));
+  assert.ok(holds("Was it 6379?", "6379"));
+  assert.ok(!holds("admin.nordvik.internal", "admin"), "part of a host name");
+  assert.ok(!holds("admin.nordvik.internal.example", "admin.nordvik.internal"), "a longer host name");
+  assert.ok(!holds("10.69.0.21", "10.69.0.2"), "part of an address");
+  assert.ok(!holds("63790", "6379"), "part of a number");
+  assert.ok(!holds("6379-a", "6379"), "part of a name");
 });

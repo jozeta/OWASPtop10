@@ -130,7 +130,7 @@ export function chainView(chain: Chain, d: ChainViewData): SafeHtml {
 <h2 id="chain-present-title" class="lg-sr-only">Present this chain</h2>
 <p class="chain-present-text">Present this chain makes it your talk, every lesson in Vulnerable, resets ${targets} first, and opens chapter 1 on the stage. N moves to the next chapter.</p>
 ${services(d.servicesDown, d.servicesUp)}
-<div class="agenda-actions"><button type="button" class="btn" data-chain-start="${chain.id}" aria-expanded="false" aria-controls="chain-replace-confirm">Present this chain</button></div>
+<div class="agenda-actions"><button type="button" class="btn" data-chain-start="${chain.id}">Present this chain</button></div>
 <div class="reset-confirm agenda-confirm" id="chain-replace-confirm" role="alertdialog" aria-labelledby="chain-replace-title" aria-describedby="chain-replace-text" data-chain-replace hidden>
 <p class="reset-title" id="chain-replace-title" data-chain-replace-title>Replace your talk with this chain?</p>
 <p id="chain-replace-text">Your agenda's lessons and their modes give way to this chain's chapters. Export the agenda first on the Agenda page to keep a copy.</p>

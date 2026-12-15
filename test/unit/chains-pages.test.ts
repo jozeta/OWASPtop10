@@ -95,7 +95,8 @@ test("a chain's page: its chapters with lesson links, handoffs and story, The br
   // Fix lines.
   assert.match(body, /Fix: Send test events only to the registered integration, <code>hooks\.ledgerly\.example<\/code>/);
   // What Present this chain does, with the targets it resets.
-  assert.match(body, /<button type="button" class="btn" data-chain-start="inside-the-network" aria-expanded="false" aria-controls="chain-replace-confirm">Present this chain<\/button>/);
+  // It usually presents at once: no expanded state until its dialog opens (the client adds it then).
+  assert.match(body, /<button type="button" class="btn" data-chain-start="inside-the-network">Present this chain<\/button>/);
   assert.match(body, /resets the customer portal first/);
   assert.match(body, /<div [^>]*role="alertdialog"[^>]*aria-labelledby="chain-replace-title"[^>]*aria-describedby="chain-replace-text"[^>]*data-chain-replace[^>]*hidden>/);
   assert.match(body, /<p [^>]*data-agenda-status[^>]*role="status"/);

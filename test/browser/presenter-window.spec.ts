@@ -363,6 +363,8 @@ test("the window fits 375 and 1280 without sideways scroll, with 44 px controls;
     await page.goto("/presenter-window?lesson=path-traversal");
     await expect(pwPanel(page, "page-2")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    // No nav on the bare window, so the brand keeps its name at every width (the phone rule is for the nav's pages).
+    expect((await page.locator(".brand-name").boundingBox())?.width ?? 0, `the brand's name at ${width}`).toBeGreaterThan(40);
     for (const sel of ["button[data-pw-next]", "button[data-pw-back]", "button[data-pw-replay]", "button[data-pw-restart]"]) {
       const box = await page.locator(sel).boundingBox();
       expect(box?.height ?? 0, `${sel} at ${width}`).toBeGreaterThanOrEqual(44);

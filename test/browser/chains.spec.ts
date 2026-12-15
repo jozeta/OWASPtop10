@@ -1,7 +1,7 @@
 // The Chains pages (/chains, /chains/<id>) and Present this chain: the list in display order, a chain's chapters and
 // its services line, the replace dialog over another talk, the start flow (the agenda, the marker, the clock, one reset
 // per system, chapter 1's Demo on the stage), a failed reset's link, the marker dropped by an agenda edit or End talk,
-// forgetful storage, and the layout at 375, 768 and 1280 px. The start-flow tests use inside-the-network, which needs
+// forgetful storage, and the layout from 375 to 1280 px. The start-flow tests use inside-the-network, which needs
 // no optional service (S-6).
 import { expect, test } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
@@ -125,10 +125,12 @@ test("over another talk it asks first: Cancel and Escape keep the talk; Replace 
   await present(page).click();
   await expect(dialog).toBeVisible();
   await expect(present(page)).toHaveAttribute("aria-expanded", "true");
+  await expect(present(page)).toHaveAttribute("aria-controls", "chain-replace-confirm");
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect(present(page)).toBeFocused();
+  await expect(present(page)).not.toHaveAttribute("aria-expanded", /.*/);
   await present(page).click();
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
@@ -219,7 +221,57 @@ test("with storage forgetful, Present this chain refuses and says why", async ({
   expect(resets).toBe(0);
 });
 
-for (const width of [375, 768, 1280]) {
+test("storage that keeps the agenda but refuses the chain's marker: it says so, out loud, and resets nothing", async ({ page }) => {
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (this: Storage, key: string, value: string) {
+      if (key === "owasptop10.chain") throw new DOMException("full", "QuotaExceededError");
+      set.call(this, key, value);
+    };
+  });
+  await open(page, "/chains/inside-the-network");
+  let resets = 0;
+  await page.route("**/api/reset", (route) => {
+    resets += 1;
+    return route.abort();
+  });
+  await present(page).click();
+  const said = /^This browser kept the talk but not the chain, so the stage wouldn't show its chapter slides\./;
+  await expect(status(page)).toHaveText(said);
+  await expect(page.locator("[data-announce]")).toHaveText(said);
+  await page.waitForTimeout(400);
+  await expect(page).toHaveURL(/\/chains\/inside-the-network$/);
+  expect(resets).toBe(0);
+  expect((await stored(page)).chain).toBeNull();
+});
+
+test("Present this chain has no expanded state until its dialog opens", async ({ page }) => {
+  await open(page, "/chains/inside-the-network");
+  await expect(present(page)).not.toHaveAttribute("aria-expanded", /.*/);
+  await expect(present(page)).not.toHaveAttribute("aria-controls", /.*/);
+});
+
+test("a chain whose lesson the lab lacks says so out loud", async ({ page }) => {
+  await open(page, "/chains/inside-the-network");
+  // The page's chain index names a lesson the lesson index doesn't have.
+  await page.locator(`[data-chain-index] li[data-chain="inside-the-network"] li[data-lesson]`).first().evaluate((el) => el.setAttribute("data-lesson", "no-such-lesson"));
+  await present(page).click();
+  const said = "This chain can't be presented: one of its lessons isn't in this lab.";
+  await expect(status(page)).toHaveText(said);
+  await expect(page.locator("[data-announce]")).toHaveText(said);
+});
+
+test("back to the chain's page from the page cache: no stale Resetting… line", async ({ page }) => {
+  await open(page, "/chains/inside-the-network");
+  await holdReset(page);
+  await present(page).click();
+  await expect(status(page)).toHaveText(RUNNING);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(status(page)).toHaveText("");
+});
+
+// 430 to 520: the brand shows its name again from 430 px, with about 8 px to spare beside the four links (T2-C1).
+for (const width of [375, 430, 480, 520, 768, 1280]) {
   test(`at ${width} px the Chains pages have no sideways scroll, 44 px targets, and the nav on one line`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     for (const path of ["/chains", "/chains/reused-password", "/chains/inside-the-network"]) {

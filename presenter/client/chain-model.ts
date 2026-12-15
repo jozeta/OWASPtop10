@@ -11,7 +11,7 @@ export const CHAIN_VERSION = 1;
 /** content/chains.ts's CHAIN_ID and CHAPTERS_MAX: the server renders only such chains. */
 const CHAIN_ID = /^[a-z][a-z0-9-]{2,40}$/;
 const LESSON_ID = /^[a-z0-9-]{1,64}$/;
-const CHAPTERS_MAX = 8;
+const CHAPTERS_MAX = 6;
 /** A stored marker is two short fields: anything longer is not one. */
 const STORED_MAX = 128;
 

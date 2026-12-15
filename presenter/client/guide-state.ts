@@ -54,6 +54,15 @@ export const onChapter = (s: GuideState): boolean => s.chapter && s.index === CH
 /** The chain's breach slide is the one shown. */
 export const onBreach = (s: GuideState): boolean => s.breach && s.closing > 0 && s.index === s.status.length + s.closing;
 
+/**
+ * N on a chain's last chapter (T4-1): the breach slide from any slide, so a stray N never skips the talk's close.
+ * Nothing runs and no status changes; unchanged while a step runs or replays, and on a stage with no breach slide.
+ */
+export function toBreach(s: GuideState): GuideState {
+  if (!s.breach || s.closing === 0 || busy(s) || s.replayTo !== null || onBreach(s)) return s;
+  return { ...s, index: s.status.length + s.closing, closingSeen: true };
+}
+
 function withStatus(s: GuideState, index: number, status: StepStatus): readonly StepStatus[] {
   return s.status.map((x, i) => (i === index ? status : x));
 }

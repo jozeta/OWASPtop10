@@ -146,16 +146,22 @@ export function startTalk(): void {
 /**
  * A prepared talk's start (the Chains page's Present this chain, P-F9): everything Start talk does, for an agenda the
  * caller made. It writes `agenda` started (refused, with Start talk's text, when storage won't keep it), then calls
- * `afterWrite` (the chain marker goes after the agenda), starts the talk's clock, resets each lesson's system in
+ * `afterWrite` (the chain marker goes after the agenda; a text it returns is said, in the status and out loud, and the
+ * talk stops there: no clock, no reset, no move), starts the talk's clock, resets each lesson's system in
  * `resets` in order, and opens `first` from the stage (its Demo, with the stage through the G handoff), which resets
  * a `reset-before` lesson as any move does. A failed reset stops there with the agenda's failure text and a link
  * that opens `first` without it; a press meanwhile only says "Already resetting".
  */
-export async function startPreparedTalk(agenda: Agenda, first: Move, resets: readonly string[], afterWrite: () => void): Promise<void> {
+export async function startPreparedTalk(agenda: Agenda, first: Move, resets: readonly string[], afterWrite: () => string | null): Promise<void> {
   if (moving) return alreadyMoving();
   const storage = viewerStorage();
   if (!writeAgenda(storage, setActive(agenda, true))) return setAgendaStatus(FORGETFUL_START);
-  afterWrite();
+  const problem = afterWrite();
+  if (problem !== null) {
+    setAgendaStatus(problem);
+    announce(problem);
+    return;
+  }
   startTalkClock(storage, Date.now());
   moving = true;
   const index = readLessonIndex(document);

@@ -44,7 +44,7 @@ import { armLoad, perspectiveLabel, stagePlan, stepAnnouncement, stepWait, stepW
 import type { GuideWhere, StageView } from "./guide-plan.ts";
 import { clearOf, distanceTo, hidePointer, pointerAt, pointerGeometry, pointTo, restAt, restBeside, restInCorner } from "./guide-pointer.ts";
 import type { Rect } from "./guide-pointer.ts";
-import { back, busy, cleared, finished, initialState, next, onBreach, onChapter, onClosing, onSummary, replayNext, showsStill, startReplay } from "./guide-state.ts";
+import { back, busy, cleared, finished, initialState, next, onBreach, onChapter, onClosing, onSummary, replayNext, showsStill, startReplay, toBreach } from "./guide-state.ts";
 import { talkChapter } from "./chain-talk.ts";
 import type { TalkChapter } from "./chain-talk.ts";
 import type { GuideState } from "./guide-state.ts";
@@ -939,12 +939,19 @@ function showTalk(): void {
 }
 
 /**
- * N and the recap's Next lesson button: on a chain's last chapter the recap's next is the breach slide (P-F12), shown
- * here; true when it did. Anywhere else false, and the caller moves to the next lesson.
+ * N and the recap's Next lesson button: on a chain's last chapter, with the stage open and the breach slide not yet
+ * shown, the next is the breach slide (P-F12, and T4-1 from any slide, so a stray N never skips the close); true then,
+ * also while a step runs (nothing moves until it ends). Anywhere else false, and the caller moves to the next lesson
+ * (on the breach slide that is the end of the talk).
  */
 export function guideNextLesson(): boolean {
-  if (!isOpen || !state.breach || !onSummary(state)) return false;
-  pressNext();
+  if (!isOpen || !state.breach || onBreach(state)) return false;
+  const before = state;
+  state = toBreach(state);
+  if (state !== before) {
+    void present();
+    speak();
+  }
   return true;
 }
 

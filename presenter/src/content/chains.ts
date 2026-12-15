@@ -8,7 +8,7 @@
 //   title: <text>       at most 80
 //   summary: <text>     at most 300
 //   ---
-//   ## Chapter <n>: <title>          n = 1..N in order, 3 to 8 chapters
+//   ## Chapter <n>: <title>          n = 1..N in order, 3 to 6 chapters
 //
 //   lesson: <lesson id>              required, a live lesson, once per chain
 //   handoff: <value> | <from lesson> -> <to lesson>   optional; from an earlier chapter, to this one
@@ -37,7 +37,7 @@ export const CHAPTER_NOTES_MAX = NOTES_PAGE_MAX;
 export const CHAPTER_FIX_MAX = 120;
 export const HANDOFF_VALUE_MAX = 60;
 export const CHAPTERS_MIN = 3;
-export const CHAPTERS_MAX = 8;
+export const CHAPTERS_MAX = 6;
 
 export interface Handoff {
   /** The value carried, as both lessons show it (1 to 60 characters). */

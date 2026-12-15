@@ -71,7 +71,7 @@ the Victim pane. His staff ID:
 mattias.holmgren
 ```
 
-and the password everyone was asked:
+and the password the spray found for him:
 
 ```victim
 Vinter2021!

@@ -5,6 +5,13 @@ import {
 } from "../../presenter/client/chain-model.ts";
 import type { ChainEntry } from "../../presenter/client/chain-model.ts";
 import type { Agenda, IndexEntry, LessonIndex } from "../../presenter/client/agenda-model.ts";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CHAINS_DIR, loadCatalog } from "../../presenter/src/content/load.ts";
+import { loadChains } from "../../presenter/src/content/chains.ts";
+import { VARS } from "../helpers/presenter.ts";
+
+const CONTENT = fileURLToPath(new URL("../../content", import.meta.url));
 
 const entry = (id: string, target: string, over: Partial<IndexEntry> = {}): IndexEntry => ({
   id, title: `Title of ${id}`, category: "A10", categoryName: "SSRF", target, targetLabel: target === "portal" ? "customer portal" : target,
@@ -117,6 +124,28 @@ test("replacesTalk: only a non-empty agenda with other lessons or modes asks fir
   assert.equal(replacesTalk({ ...next, items: next.items.map((it, i) => (i === 0 ? { ...it, modes: ["vulnerable", "fixed"] } : it)) }, next), true);
 });
 
+test("chainResets over the real chains and lessons: each chain's targets, by their first lesson", async () => {
+  const catalog = await loadCatalog(CONTENT, VARS);
+  const chains = await loadChains(join(CONTENT, CHAINS_DIR), catalog);
+  const index = new Map<string, IndexEntry>();
+  for (const e of catalog) {
+    for (const v of e.variants) {
+      index.set(v.meta.id, entry(v.meta.id, v.meta.target, { resetBefore: v.meta.resetBefore === true }));
+    }
+  }
+  const resets = Object.fromEntries(chains.map((c) => [c.id, chainResets({ id: c.id, title: c.title, lessons: c.chapters.map((ch) => ch.lessonId) }, index)]));
+  assert.deepEqual(resets, {
+    // The shop by its first lesson; the portal by idor-invoice-id (fail-open-authorization and support-agent-refund
+    // reset it again later, as reset-before lessons do in any talk).
+    "reused-password": ["sqli-union-enumeration", "idor-invoice-id"],
+    // Every chapter is on the intranet, and password-spraying is not reset-before.
+    "insider-to-hr": ["password-spraying"],
+    // The portal by ssrf-port-scan; ssrf-gopher-redis resets it itself at chapter 3.
+    "inside-the-network": ["ssrf-port-scan"],
+  });
+});
+
+// Synthetic: the INDEX above sets reset-before and targets that differ from the real lessons, to reach each rule.
 test("chainResets: each target once, by its first lesson in chapter order; none for a target whose first lesson resets anyway", () => {
   // The portal's first lesson is ssrf-port-scan (no reset-before): reset once by it. ssrf-gopher-redis resets itself later.
   assert.deepEqual(chainResets(NETWORK, INDEX), ["ssrf-port-scan"]);
@@ -136,7 +165,7 @@ test("chainEntries reads the index rows: chapters 1..N in order, valid ids, no r
     { id: "bad-lesson", title: "t", chapters: [{ n: "1", lesson: "<b>" }] },
     { id: "repeat-lesson", title: "t", chapters: [{ n: "1", lesson: "a-b" }, { n: "2", lesson: "a-b" }] },
     { id: "no-chapters", title: "t", chapters: [] },
-    { id: "too-many", title: "t", chapters: Array.from({ length: 9 }, (_, i) => ({ n: String(i + 1), lesson: `l-${i}` })) },
+    { id: "too-many", title: "t", chapters: Array.from({ length: 7 }, (_, i) => ({ n: String(i + 1), lesson: `l-${i}` })) },
     { id: "inside-the-network", title: "a repeat", chapters: [{ n: "1", lesson: "a-b" }] },
     { id: undefined, title: undefined, chapters: [{ n: undefined, lesson: undefined }] },
   ];

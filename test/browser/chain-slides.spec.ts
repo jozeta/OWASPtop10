@@ -132,6 +132,13 @@ test("with reduced motion the chapter slide turns to the intro at once, with no 
   await expect(chapter(page)).toBeVisible();
   await expect(chapter(page).locator(".stage-kicker")).toHaveText("Chapter 1 of 3");
   await expect(chapter(page).locator(".stage-chain-handoff")).toHaveCount(0);
+  // Measured while the layer shows (the rise's rule matches only a shown layer): none under reduced motion.
+  const rise = () => chapter(page).locator(".stage-chain-inner").evaluate((el) => getComputedStyle(el).animationName);
+  expect(await rise()).toBe("none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  expect(await rise()).toBe("stage-rise");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await rise()).toBe("none");
   const seen = page.evaluate(
     () =>
       new Promise<boolean>((resolve) => {
@@ -145,7 +152,6 @@ test("with reduced motion the chapter slide turns to the intro at once, with no 
   await page.keyboard.press("ArrowRight");
   expect(await seen).toBe(false);
   await expect(page.locator("[data-guide-intro]")).toBeVisible();
-  expect(await chapter(page).locator(".stage-chain-inner").evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
 });
 
 test("no chapter slide with no marker, a stale marker, an edited agenda, or a lesson outside the talk", async ({ page }) => {
@@ -170,6 +176,16 @@ test("no chapter slide with no marker, a stale marker, an edited agenda, or a le
   await openChain(page, "path-traversal");
   await expect(count(page)).toHaveText("Step 0 / 5");
   await expect(page.locator("[data-guide-chapter], [data-guide-breach]")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // Another chain's chapter (insider-to-hr's first) during this chain's talk: its slides are on the page, hidden, and
+  // none shows.
+  await openChain(page, "password-spraying");
+  await expect(page.locator('[data-guide-chapter="insider-to-hr"]')).toHaveCount(1);
+  await expect(count(page)).toHaveText(/^Step 0 \/ \d+$/);
+  await expect(page.locator("[data-guide-intro]")).toBeVisible();
+  await expect(page.locator("[data-guide-chapter]:not([hidden]), [data-guide-breach]:not([hidden])")).toHaveCount(0);
+  await page.keyboard.press("ArrowLeft");
+  await expect(count(page)).toHaveText(/^Step 0 \/ \d+$/);
 });
 
 test("chapter → intro → the attack → fix → recap → Next chapter opens the next chapter on its chapter slide", async ({ page }) => {
@@ -238,6 +254,62 @@ test("the last chapter: the recap's button is The breach; the breach slide lists
   await expect(page).toHaveURL(/\/agenda$/);
 });
 
+test("the whole chain against the real stack: Present this chain, every chapter's slide and attack, the breach, the end", async ({ page }) => {
+  test.setTimeout(900_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/about");
+  await page.evaluate(() => localStorage.clear());
+  await page.addInitScript(() => localStorage.setItem("owasptop10.projector", "1"));
+  await page.goto("/chains/inside-the-network");
+  // Its real resets: the portal once before chapter 1, and again before chapter 3 (ssrf-gopher-redis resets first).
+  await page.getByRole("button", { name: "Present this chain" }).click();
+  await expect(page).toHaveURL(/\/v\/ssrf-port-scan\?step=2&mode=vulnerable$/, { timeout: 200_000 });
+  const titles = ["A webhook test that answers too much", "The console in a link preview", "The cache takes orders"];
+  for (const [i, title] of titles.entries()) {
+    await expect(guide(page)).toBeVisible();
+    await expect(chapter(page)).toBeVisible();
+    await expect(count(page)).toHaveText(`Chapter ${i + 1} of 3`);
+    await expect(chapter(page).locator(".stage-chain-title")).toHaveText(title);
+    await next(page).click();
+    await expect(page.locator("[data-guide-intro]")).toBeVisible();
+    await playToRecap(page);
+    const button = page.locator("button[data-guide-next-lesson]");
+    if (i < 2) {
+      // The button names the next chapter's lesson; its chapter slide then names the chapter.
+      await expect(button).toHaveText(/^Next chapter: /);
+      await button.click();
+      await expect(page).toHaveURL(i === 0 ? /\/v\/ssrf-link-preview\?step=2/ : /\/v\/ssrf-gopher-redis\?step=2/, { timeout: 200_000 });
+    } else {
+      await expect(button).toHaveText("The breach");
+      await page.keyboard.press("ArrowRight");
+    }
+  }
+  await expect(breach(page)).toBeVisible();
+  await expect(breach(page).locator(".stage-breach-row")).toHaveCount(3);
+  await breach(page).getByRole("button", { name: "End of the talk" }).click();
+  await expect(page).toHaveURL(/\/agenda$/);
+});
+
+test("N on the last chapter before its end shows the breach slide, not the end of the talk; N there ends it", async ({ page }) => {
+  await openChain(page, "ssrf-gopher-redis");
+  await expect(chapter(page)).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("[data-guide-intro]")).toBeVisible();
+  await page.keyboard.press("n");
+  await expect(breach(page)).toBeVisible();
+  await expect(count(page)).toHaveText("The breach");
+  await expect(page).toHaveURL(/\/v\/ssrf-gopher-redis\?step=2&mode=vulnerable$/);
+  // Nothing ran: every step is still to do.
+  await expect(page.locator('li[data-guide-step] [data-guide-state][data-status="done"]')).toHaveCount(0);
+  await page.keyboard.press("ArrowLeft");
+  await expect(recap(page)).toBeVisible();
+  // On the breach slide N is End of the talk.
+  await page.keyboard.press("n");
+  await expect(breach(page)).toBeVisible();
+  await page.keyboard.press("n");
+  await expect(page).toHaveURL(/\/agenda$/);
+});
+
 for (const [w, h] of [[1024, 768], [1280, 800], [1920, 1080], [480, 800], [375, 812]] as const) {
   test(`the chain slides at ${w}×${h}: inside the card, nothing sideways${w >= 1024 ? ", no scrolling" : ", scrolling inside the layer"}`, async ({ page }) => {
     test.setTimeout(240_000);
@@ -263,7 +335,7 @@ for (const [w, h] of [[1024, 768], [1280, 800], [1920, 1080], [480, 800], [375, 
               const l = layer.getBoundingClientRect();
               const se = document.scrollingElement!;
               const fsS = 0.875 * parseFloat(getComputedStyle(document.documentElement).fontSize);
-              const small = [...layer.querySelectorAll<HTMLElement>("p, li, h2")].filter((el) => parseFloat(getComputedStyle(el).fontSize) < fsS - 0.01 && !el.closest(".stage-breach-cat")).length;
+              const small = [...layer.querySelectorAll<HTMLElement>("p, li, h2, span")].filter((el) => parseFloat(getComputedStyle(el).fontSize) < fsS - 0.01).length;
               const buttons = [...layer.querySelectorAll<HTMLElement>("button")].map((b) => b.getBoundingClientRect()).filter((b) => b.width < 43.5 || b.height < 43.5).length;
               const out = {
                 sideways: Math.max(se.scrollWidth - se.clientWidth, layer.scrollWidth - layer.clientWidth, g.scrollWidth - g.clientWidth),

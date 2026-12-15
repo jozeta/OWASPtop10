@@ -659,9 +659,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   honour it only while the agenda is active and its ids equal the chain's in order (modes ignored); the Agenda page's
   `save()` clears it on every edit, rename, End talk, Clear and Import (reading the page keeps it). **Present this
   chain** (`client/chain-start.ts`, `agenda-bar.ts`'s `startPreparedTalk`): refused with Start talk's text when storage
-  forgets; over a different non-empty agenda an alertdialog (S-5; the button has `aria-expanded`/`aria-controls` only
+  forgets; over a different non-empty agenda (other lessons or modes, or a name of its own) an alertdialog (S-5; the button has `aria-expanded`/`aria-controls` only
   while it is open); then the agenda active, the marker (refused → "This browser kept the talk but not the chain, …",
-  in `[data-agenda-status]` and `announce()`, and nothing else happens), the talk clock, `chainResets` (each target
+  in `[data-agenda-status]` and `announce()`, the agenda saved back as not active, and nothing else happens), the talk clock, `chainResets` (each target
   once by its first lesson, none when that lesson is `reset-before`), and chapter 1's Demo through the G handoff; a
   failed reset uses the agenda's failure text and link; a persisted `pageshow` clears the status line. **The slides**
   (`views/chains.ts` `chainStageSlides`, rendered hidden into the stage's card for every chain that holds the lesson;
@@ -674,7 +674,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   chapter slide, replay on the breach. **Keys**: → / Space on the chapter slide go to the intro; on the last chapter's
   recap → / Space / the recap's "The breach" button go to the breach slide (P-F12, the one exception to "nothing on the
   recap"); `N` (`guideNextLesson` → `toBreach`) on the last chapter's open stage shows the breach slide from any slide
-  (swallowed while a step runs or replays), and on the breach slide `N` is End of the talk; with the stage closed `N`
+  (swallowed while a step runs or replays; Back from the breach, the recap or the fix after such a skip lands on the newest
+  `done` step's still, or the intro, never a `todo` step: FW-1), and on the breach slide `N` is End of the talk; with the stage closed `N`
   on the last chapter is the plain End of the talk. The recap's button reads "Next chapter: <title>" in a chain; the
   agenda bar and the stage bar "Chapter n of N". No marker, a stale one, an edited agenda or another chain's lesson:
   no chapter slide (`test/browser/chain-slides.spec.ts`). **The presenter window** renders `chapter-<chain>` panels

@@ -150,8 +150,8 @@ function render(): void {
   const stage = live ? (latest?.stage ?? null) : null;
   const off = !live || stage === null || stage.busy;
   // As the stage's own bar: Back does nothing on the first slide (the chapter's, else the intro), Reset and replay
-  // nothing on the intro, the chapter or the breach.
-  setDisabled(p.next, off);
+  // nothing on the intro, the chapter or the breach. Next does nothing on the breach, the talk's last slide.
+  setDisabled(p.next, off || stage?.part === "breach");
   const index = stage?.index ?? 0;
   const first = index === -2 || (index === -1 && !(chapter !== null && p.panels.has(`chapter-${chapter.chain.id}`)));
   setDisabled(p.back, off || first);
@@ -211,9 +211,11 @@ function showAgenda(): void {
   // In a chain the next lesson is the next chapter; on its last chapter the recap's next is the breach slide (P-F12).
   const last = chapter !== null && chapter.n === chapter.total && parts.panels.has(`breach-${chapter.chain.id}`);
   for (const el of document.querySelectorAll<HTMLElement>("[data-pw-next-lesson]")) {
-    const recap = el.closest("[data-pw-panel]")?.getAttribute("data-pw-panel") === "summary";
+    const panel = el.closest("[data-pw-panel]")?.getAttribute("data-pw-panel") ?? "";
+    const recap = panel === "summary";
     const label = el.parentElement?.querySelector<HTMLElement>(".pw-next-label");
-    if (label) label.textContent = recap && last ? "Next:" : chapter !== null && move?.kind === "open" ? "Next chapter:" : "Next lesson:";
+    // The breach panel's next is the talk's end, never a lesson.
+    if (label) label.textContent = (recap && last) || panel.startsWith("breach-") ? "Next:" : chapter !== null && move?.kind === "open" ? "Next chapter:" : "Next lesson:";
     el.textContent = recap && last ? "The breach" : text;
   }
   render();

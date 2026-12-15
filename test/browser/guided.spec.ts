@@ -1889,7 +1889,9 @@ for (const [w, h] of [[1280, 800], [1920, 950]] as const) {
         await expect(page.locator("[data-guide-summary] .stage-summary-block")).toHaveCount(3);
         await expect(page.locator(".victim-panel")).toBeHidden();
       }
-      await next(page).click();
+      // Next does nothing on the last slide, and says so (aria-disabled); → there does nothing either.
+      await expect(next(page)).toHaveAttribute("aria-disabled", "true");
+      await page.keyboard.press("ArrowRight");
       await page.waitForTimeout(400);
       await expect(count(page)).toHaveText(`Step ${total} / ${total}`);
       if (closing === 2) {

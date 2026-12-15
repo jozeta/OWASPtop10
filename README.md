@@ -1942,7 +1942,8 @@ lesson's intro, `←` back to it. The recap's button reads **Next chapter: <titl
 breach**, and the **breach slide** follows the recap: one row per chapter with the lesson's category, its title and
 the fix that breaks the chain there, then "Any one of these fixes breaks the chain." and **End of the talk** (the Agenda
 page). There, unlike any other recap, `→` and `Space` go on to the breach slide. `N` anywhere on the last chapter's
-stage shows the breach slide too (not while a step runs), and `N` on the breach slide ends the talk; with the stage
+stage shows the breach slide too (not while a step runs; `←` from there goes back to the last step that ran, so the
+skipped steps still run in order), and `N` on the breach slide ends the talk; with the stage
 closed, `N` on the last chapter opens the Agenda page as at the end of any talk. Reset and replay is off on the chapter
 and breach slides. The presenter window shows the chapter's story and its notes (the chain file's `notes:`, never on
 the projector) and the breach.

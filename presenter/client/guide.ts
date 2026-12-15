@@ -293,7 +293,8 @@ function showControls(): void {
   parts.count.textContent = onChapter(state) && chapterInfo ? `Chapter ${chapterInfo.n} of ${chapterInfo.total}` : onBreach(state) ? "The breach" : `Step ${i + 1} / ${total()}`;
   // Back does nothing on the first slide: the chapter's, else the intro.
   parts.back.setAttribute("aria-disabled", String(back(state) === state));
-  parts.next.setAttribute("aria-disabled", String(busy(state)));
+  // Next too, wherever it does nothing (a step runs, the breach, the recap of a lesson's last slide).
+  parts.next.setAttribute("aria-disabled", String(busy(state) || next(state).state === state));
   // Reset and replay is the lesson's own: not on its intro, the chapter slide or the breach.
   parts.replay.setAttribute("aria-disabled", String(busy(state) || i < 0 || onBreach(state)));
 }

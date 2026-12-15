@@ -217,6 +217,7 @@ test("with storage forgetful, Present this chain refuses and says why", async ({
   });
   await present(page).click();
   await expect(status(page)).toHaveText(/^The talk can't start: this browser won't remember the agenda/);
+  await expect(page.locator("[data-announce]")).toHaveText(/^The talk can't start: this browser won't remember the agenda/);
   await expect(page).toHaveURL(/\/chains\/inside-the-network$/);
   expect(resets).toBe(0);
 });
@@ -242,7 +243,12 @@ test("storage that keeps the agenda but refuses the chain's marker: it says so, 
   await page.waitForTimeout(400);
   await expect(page).toHaveURL(/\/chains\/inside-the-network$/);
   expect(resets).toBe(0);
-  expect((await stored(page)).chain).toBeNull();
+  const after = await stored(page);
+  expect(after.chain).toBeNull();
+  // The talk is saved but not started (the message says so), and no clock runs.
+  expect(after.agenda).toMatchObject({ name: "From one webhook form to the cache", active: false });
+  expect(after.clock).toBeNull();
+  await expect(status(page)).toContainText("saved on the Agenda page but not started");
 });
 
 test("Present this chain has no expanded state until its dialog opens", async ({ page }) => {

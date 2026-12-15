@@ -91,6 +91,9 @@ test("a chain's page: its chapters with lesson links, handoffs and story, The br
   // Story text with backticks as code.
   assert.match(body, /The scan found a web server at <code>admin\.nordvik\.internal<\/code>\./);
   assert.match(body, /<h2[^>]*>The breach<\/h2>/);
+  // The chapters have their own h2, so their h3s don't sit under "Present this chain" in the outline.
+  assert.match(body, /<h2 id="chain-chapters-title"[^>]*>Chapters<\/h2>\s*<ol class="chain-chapters" aria-labelledby="chain-chapters-title">/);
+  assert.doesNotMatch(body, /aria-label="Chapters"/);
   assert.match(body, /Three chapters, two forms/);
   // Fix lines.
   assert.match(body, /Fix: Send test events only to the registered integration, <code>hooks\.ledgerly\.example<\/code>/);

@@ -235,6 +235,7 @@ test("the last chapter: the recap's button is The breach; the breach slide lists
   await expect(breach(page).locator(".stage-breach-close")).toHaveText("Any one of these fixes breaks the chain.");
   await expect(count(page)).toHaveText("The breach");
   await expect(page.locator("button[data-guide-replay]")).toHaveAttribute("aria-disabled", "true");
+  await expect(next(page)).toHaveAttribute("aria-disabled", "true");
   await expect(page.locator("[data-guide-live]")).toHaveText(`The breach. ${NETWORK}`);
   expect(await page.locator(".lesson-body > .victim-panel").evaluate((el) => getComputedStyle(el).visibility)).toBe("hidden");
   // Nothing after the breach; Back is the recap; → and Space go to the breach again (P-F12).
@@ -301,8 +302,10 @@ test("N on the last chapter before its end shows the breach slide, not the end o
   await expect(page).toHaveURL(/\/v\/ssrf-gopher-redis\?step=2&mode=vulnerable$/);
   // Nothing ran: every step is still to do.
   await expect(page.locator('li[data-guide-step] [data-guide-state][data-status="done"]')).toHaveCount(0);
+  // Back skips the slides of an attack that didn't run (FW-1): nothing is done, so the intro, never a step to do.
   await page.keyboard.press("ArrowLeft");
-  await expect(recap(page)).toBeVisible();
+  await expect(page.locator("[data-guide-intro]")).toBeVisible();
+  await expect(recap(page)).toBeHidden();
   // On the breach slide N is End of the talk.
   await page.keyboard.press("n");
   await expect(breach(page)).toBeVisible();

@@ -158,6 +158,8 @@ export async function startPreparedTalk(agenda: Agenda, first: Move, resets: rea
   if (!writeAgenda(storage, setActive(agenda, true))) return setAgendaStatus(FORGETFUL_START);
   const problem = afterWrite();
   if (problem !== null) {
+    // The talk is kept but not started (End talk's state; the clock was never started), so the text is true.
+    writeAgenda(storage, setActive(agenda, false));
     setAgendaStatus(problem);
     announce(problem);
     return;

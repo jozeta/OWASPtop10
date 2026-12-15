@@ -133,12 +133,13 @@ ${services(d.servicesDown, d.servicesUp)}
 <div class="agenda-actions"><button type="button" class="btn" data-chain-start="${chain.id}">Present this chain</button></div>
 <div class="reset-confirm agenda-confirm" id="chain-replace-confirm" role="alertdialog" aria-labelledby="chain-replace-title" aria-describedby="chain-replace-text" data-chain-replace hidden>
 <p class="reset-title" id="chain-replace-title" data-chain-replace-title>Replace your talk with this chain?</p>
-<p id="chain-replace-text">Your agenda's lessons and their modes give way to this chain's chapters. Export the agenda first on the Agenda page to keep a copy.</p>
+<p id="chain-replace-text">Your agenda's name, lessons and modes give way to this chain's chapters. Export the agenda first on the Agenda page to keep a copy.</p>
 <div class="reset-actions"><button type="button" class="btn btn-danger" data-chain-replace-yes>Replace it</button><button type="button" class="btn btn-quiet" data-chain-replace-cancel>Cancel</button></div>
 </div>
 <p class="agenda-status" data-agenda-status role="status" aria-live="polite"></p>
 </section>
-<ol class="chain-chapters" aria-label="Chapters">${chain.chapters.map((ch) => chapterItem(ch, chain, d.catalog))}</ol>
+<h2 id="chain-chapters-title" class="lg-sr-only">Chapters</h2>
+<ol class="chain-chapters" aria-labelledby="chain-chapters-title">${chain.chapters.map((ch) => chapterItem(ch, chain, d.catalog))}</ol>
 <section class="chain-breach" aria-labelledby="chain-breach-title">
 <h2 id="chain-breach-title">The breach</h2>
 <p>${withInlineCode(chain.breach)}</p>

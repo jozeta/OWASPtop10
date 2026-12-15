@@ -90,10 +90,14 @@ export function chainAgenda(c: ChainEntry, index: LessonIndex): Agenda | null {
   return { name: c.title.slice(0, AGENDA_NAME_MAX), items, active: true };
 }
 
-/** True when writing `next` would lose a talk: the stored one has lessons and they (or their modes) differ. */
+/**
+ * True when writing `next` would lose a talk: the stored one has lessons and they (or their modes) differ, or it has a
+ * name of its own that `next` would replace.
+ */
 export function replacesTalk(current: Agenda, next: Agenda): boolean {
   if (current.items.length === 0) return false;
   if (current.items.length !== next.items.length) return true;
+  if (current.name !== "" && current.name !== next.name) return true;
   return current.items.some((it, i) => {
     const n = next.items[i];
     return n === undefined || it.id !== n.id || it.modes.length !== n.modes.length || it.modes.some((m, j) => m !== n.modes[j]);

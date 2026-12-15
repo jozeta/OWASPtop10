@@ -18,7 +18,7 @@ const UNAVAILABLE = "This chain can't be presented: one of its lessons isn't in 
 
 /** Storage kept the agenda but refused the marker: the talk would run with no chapter slides, so it doesn't start. */
 const MARKER_REFUSED =
-  "This browser kept the talk but not the chain, so the stage wouldn't show its chapter slides. Allow this site to keep data (not a private window) and present it again, or start it from the Agenda page as a plain talk.";
+  "This browser kept the talk but not the chain, so the stage wouldn't show its chapter slides. The talk is saved on the Agenda page but not started: allow this site to keep data (not a private window) and present it again, or start it there as a plain talk.";
 
 /** Says `text` in the page's status line and out loud. */
 function say(text: string): void {
@@ -73,10 +73,7 @@ function present(id: string): void {
   const agenda = chain ? chainAgenda(chain, index) : null;
   if (!chain || agenda === null) return say(UNAVAILABLE);
   const read = readAgenda(viewerStorage(), index);
-  if (!read.remembered) {
-    setAgendaStatus(FORGETFUL_START);
-    return;
-  }
+  if (!read.remembered) return say(FORGETFUL_START);
   if (replacesTalk(read.agenda, agenda)) return openConfirm(read.agenda, chain, agenda);
   go(chain, agenda);
 }

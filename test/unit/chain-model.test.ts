@@ -113,12 +113,14 @@ test("chainAgenda: the chain's title, each lesson once in Vulnerable, active; nu
   assert.equal(chainAgenda({ ...NETWORK, title: "x".repeat(90) }, INDEX)?.name, "x".repeat(80));
 });
 
-test("replacesTalk: only a non-empty agenda with other lessons or modes asks first", () => {
+test("replacesTalk: only a non-empty agenda with other lessons, modes or a name of its own asks first", () => {
   const next = talkOf(NETWORK);
   assert.equal(replacesTalk({ name: "", items: [], active: false }, next), false);
   assert.equal(replacesTalk({ name: "Old name", items: [], active: false }, next), false);
   assert.equal(replacesTalk({ ...next, active: false }, next), false);
-  assert.equal(replacesTalk({ ...next, name: "Renamed" }, next), false);
+  // A same-lessons agenda the viewer renamed asks first, so its name is never lost without asking (amends T2-C2).
+  assert.equal(replacesTalk({ ...next, name: "Renamed" }, next), true);
+  assert.equal(replacesTalk({ ...next, name: "" }, next), false);
   assert.equal(replacesTalk(talkOf(LEAKED), next), true);
   assert.equal(replacesTalk({ ...next, items: next.items.slice(0, 2) }, next), true);
   assert.equal(replacesTalk({ ...next, items: next.items.map((it, i) => (i === 0 ? { ...it, modes: ["vulnerable", "fixed"] } : it)) }, next), true);

@@ -85,9 +85,16 @@ export function next(s: GuideState): { state: GuideState; run: number | null } {
   return { state: { ...s, index: to, status: withStatus(s, to, "running") }, run: to };
 }
 
-/** Back: one step back in the view; never changes a status. Does nothing while a step runs. */
+/**
+ * Back: one step back in the view; never changes a status. Does nothing while a step runs. From a closing slide or
+ * the breach, when a step is not done (N skipped it, or a Reset cleared it), Back lands on the newest done step, or
+ * the intro when none is (FW-1): never on a step still to do, so Next from there runs the first one, in order.
+ */
 export function back(s: GuideState): GuideState {
   if (busy(s) || s.replayTo !== null || s.index < -1 || (s.index === -1 && !s.chapter)) return s;
+  if (s.index >= s.status.length && s.status.some((x) => x !== "done")) {
+    return { ...s, index: s.status.lastIndexOf("done") };
+  }
   return { ...s, index: s.index - 1 };
 }
 

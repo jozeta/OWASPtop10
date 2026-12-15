@@ -361,12 +361,56 @@ test("N on the last chapter: toBreach shows the breach from any slide; nothing w
   const b = toBreach(step0);
   assert.equal(onBreach(b), true);
   assert.deepEqual(b.status, ["done", "todo", "todo"], "nothing runs, statuses stay");
-  // Back from it is the recap, as after Next.
-  assert.equal(onSummary(back(b)), true);
+  // Back from it skips the slides of an attack that didn't run: the newest done step (FW-1).
+  assert.equal(back(b).index, 0);
   // Already there, or not a last chapter: unchanged.
   assert.equal(toBreach(b), b);
   const plain = initialState(3, 2, { chapter: true });
   assert.equal(toBreach(plain), plain);
   const replaying = startReplay(step0);
   assert.equal(toBreach(replaying), replaying);
+});
+
+test("FW-1: after N skipped steps, Back from the closing slides lands on the newest done step, never a todo one", () => {
+  // N from the intro, then Back: nothing is done, so the intro.
+  const intro = next(initialState(4, 2, { chapter: true, breach: true })).state;
+  const fromIntro = toBreach(intro);
+  const b1 = back(fromIntro);
+  assert.equal(b1.index, -1, "the intro when no step is done");
+  const r1 = next(b1);
+  assert.equal(r1.run, 0, "Next then runs step 1, in order");
+  // N from step 2 of 4, then Back three times: step 2, step 1, the intro.
+  let s = intro;
+  for (let i = 0; i < 2; i++) {
+    const r = next(s);
+    s = finished(r.state, r.run!, true);
+  }
+  assert.equal(s.index, 1);
+  const b2 = toBreach(s);
+  const back1 = back(b2);
+  assert.equal(back1.index, 1, "the newest done step");
+  assert.equal(showsStill(back1), true, "shown as it was");
+  const back2 = back(back1);
+  assert.equal(back2.index, 0);
+  assert.equal(back(back2).index, -1);
+  // Next from the newest done step runs the first todo step.
+  assert.equal(next(back1).run, 2);
+  // From the fix and the recap the same, once a step was skipped.
+  const fix = { ...b2, index: 4 };
+  const recap = { ...b2, index: 5 };
+  assert.equal(back(fix).index, 1);
+  assert.equal(back(recap).index, 1);
+  // After a Reset on a closing slide nothing is done: Back is the intro.
+  assert.equal(back(cleared(recap)).index, -1);
+});
+
+test("FW-1: with every step done, Back from the breach still walks the recap, the fix, then the last step", () => {
+  const all = runAll2(3, { breach: true });
+  const breach = next(next(next(all).state).state).state;
+  assert.equal(onBreach(breach), true);
+  const recap = back(breach);
+  assert.equal(onSummary(recap), true);
+  const fix = back(recap);
+  assert.equal(fix.index, 3);
+  assert.equal(back(fix).index, 2);
 });

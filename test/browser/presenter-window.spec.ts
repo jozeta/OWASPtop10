@@ -599,8 +599,9 @@ test("the last chapter's window: the recap's next is The breach, and a breach st
   await expect(breach).toBeVisible();
   await expect(breach.locator(".pw-kicker")).toHaveText("The breach");
   await expect(breach.locator(".pw-caption")).toHaveText("From one webhook form to the cache");
-  await expect(breach.locator(".pw-next-line")).toHaveText("Next lesson: End of the talk");
+  await expect(breach.locator(".pw-next-line")).toHaveText("Next: End of the talk");
   await expect(w.locator("[data-pw-count]")).toHaveText("The breach");
+  await expect(pwButton(w, "next")).toHaveAttribute("aria-disabled", "true");
   await expect(pwButton(w, "back")).not.toHaveAttribute("aria-disabled", "true");
   await expect(pwButton(w, "replay")).toHaveAttribute("aria-disabled", "true");
   await send(l, at(-2, "chapter"));

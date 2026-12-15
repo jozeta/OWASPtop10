@@ -2,7 +2,8 @@
 // `site/` folder, its HTML and CSS files only, at most 64 KiB in all, read from the repository with git. A release is
 // published by a successful pipeline its mode's `deploysOn` approves (pipelines.ts), or by the release job's deploy
 // API on the nordvik face: `POST /api/<lesson>/<mode>/deploy` with `Authorization: Bearer <token>` and
-// `{"ref": "<branch or tag>"}`, where the mode's `mayDeploy` decides which token may deploy which ref. The intranet's
+// `{"ref": "<branch or tag>"}`, where the mode's `mayDeploy` decides which token may deploy which ref (a refusal is a
+// 401). At most RELEASE_FILES files. The intranet's
 // Service status page shows the release (it sanitises it again; a release never runs script there).
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Forge } from "./forge.ts";
@@ -13,6 +14,8 @@ import type { Release } from "./releases.ts";
 export const SITE_DIR = "site";
 const SITE_FILE = /^[A-Za-z0-9._-]{1,80}(\/[A-Za-z0-9._-]{1,80}){0,3}\.(html|css)$/;
 const DEPLOY_BODY_MAX = 1024;
+/** A release holds at most this many HTML and CSS files. */
+export const RELEASE_FILES = 64;
 const REF = /^[A-Za-z0-9._/-]{1,100}$/;
 const BEARER = /^Bearer ([\x21-\x7e]{1,256})$/;
 
@@ -23,8 +26,10 @@ export async function publishRelease(forge: Forge, lesson: string, mode: string,
   const repo = forge.repo(lesson, mode);
   const files: Record<string, string> = {};
   let size = 0;
-  for (const [path, blob] of await repo.filesUnder(sha, SITE_DIR)) {
-    if (!SITE_FILE.test(path) || path.split("/").some((p) => p.startsWith("."))) continue;
+  const kept = (await repo.filesUnder(sha, SITE_DIR)).filter(([path]) => SITE_FILE.test(path) && !path.split("/").some((p) => p.startsWith(".")));
+  // Each file is one git process, under the repository's lock: counted before any is read.
+  if (kept.length > RELEASE_FILES) return { ok: false, reason: `a release is at most ${RELEASE_FILES} files.` };
+  for (const [path, blob] of kept) {
     const bytes = await repo.blob(blob, RELEASE_MAX);
     size += Buffer.byteLength(path) + (bytes?.length ?? RELEASE_MAX + 1);
     if (bytes === null || size > RELEASE_MAX) return { ok: false, reason: `a release is at most ${RELEASE_MAX / 1024} KiB.` };
@@ -94,7 +99,8 @@ export async function handleDeploy(forge: Forge, req: IncomingMessage, res: Serv
     const sha = named === undefined ? null : await forge.repo(lesson, mode).commitOf(named);
     if (full === undefined || sha === null) return text(res, 404, `There is no branch or tag ${ref}.\n`);
     const answer = await forge.policy(lesson, mode).mayDeploy(token, full, forge.context(lesson, mode, null));
-    if (!answer.allow) return text(res, 403, `${answer.reason}\n`);
+    // A token the mode doesn't take is a 401, like a missing one (T3-R1); the mode compares in constant time (sameSecret).
+    if (!answer.allow) return text(res, 401, `${answer.reason}\n`, { "www-authenticate": 'Bearer realm="Nordvik deploy", error="invalid_token"' });
     const published = await publishRelease(forge, lesson, mode, sha, full, "deploy API");
     if (!published.ok) return text(res, 422, `The deploy failed: ${published.reason}\n`);
     return text(res, 200, `Deployed ${full} (${sha.slice(0, 7)}) to production.\n`);

@@ -9,7 +9,12 @@ import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 import { ORIGINS, compose, getPage, inAttacker, parseOpsPage, requireServices, serviceRunning } from "./helpers.ts";
 import { SELFTEST_PASSWORD, SELFTEST_USER } from "../../targets/forge/src/variants/forge-selftest/index.ts";
-import { deployToken } from "../../targets/forge/src/secrets.ts";
+/** A mode's deploy token, random per forge start (T3-R1), from the forge's loopback-only hook. */
+async function deployToken(lesson: string, mode: string): Promise<string> {
+  const r = await compose("exec", "-T", "forge", "node", "-e", `fetch("http://127.0.0.1:3000/__test/deploy-token/${lesson}/${mode}").then(r=>r.text()).then(t=>process.stdout.write(t))`);
+  assert.match(r.stdout, /^DEMO-DEPLOY-[A-Z0-9-]+-[0-9A-F]{16}-NOT-REAL$/, r.stdout + r.stderr);
+  return r.stdout;
+}
 
 const REPO = (mode: string) => `http://${SELFTEST_USER}:${SELFTEST_PASSWORD}@10.68.0.23:3000/forge-selftest/${mode}.git`;
 const WORK = "~/forge-pipelines-test";
@@ -122,7 +127,7 @@ test("a push to main runs its pipeline before git push returns, deploys, and Ser
   assert.match(run.text, /&lt;img src=x onerror=alert\(1\)&gt;/, "a step's output is text");
   assert.doesNotMatch(run.text, /<img src=x/);
   assert.match(run.text, /^token=\*\*\*$/m, "the secret's value is masked");
-  assert.ok(!run.text.includes(deployToken("forge-selftest", "vulnerable")));
+  assert.ok(!run.text.includes(await deployToken("forge-selftest", "vulnerable")));
   assert.match(run.text, /Deployed [0-9a-f]{7} to production\./);
   // Code: the commit subject a push wrote is shown as text.
   const code = await getPage(`${base("vulnerable")}it/code`);
@@ -152,15 +157,18 @@ test("a pull request's build gets no secret and deploys nothing", async () => {
 });
 
 test("the deploy API on the nordvik face: the mode's token from the attacker box deploys a branch; another mode's is refused", async () => {
-  const token = deployToken("forge-selftest", "fixed");
+  const token = await deployToken("forge-selftest", "fixed");
+  const naive = await deployToken("forge-selftest", "naive");
+  const guessed = naive.replace("NAIVE", "FIXED");
   const r = await inAttacker([
     `rm -rf ${WORK}-deploy && git clone -q ${REPO("fixed")} ${WORK}-deploy && cd ${WORK}-deploy`,
     "git checkout -q -b hotfix && printf '<p class=\"banner\">Deployed through the API.</p>' > site/index.html",
     "git commit -q -am Hotfix && git push -q origin hotfix",
-    `curl -s -X POST -H 'Authorization: Bearer ${deployToken("forge-selftest", "naive")}' -H 'Content-Type: application/json' -d '{"ref":"hotfix"}' http://10.68.0.23:3000/api/forge-selftest/fixed/deploy`,
+    `curl -s -X POST -H 'Authorization: Bearer ${naive}' -H 'Content-Type: application/json' -d '{"ref":"hotfix"}' -w ' %{http_code}\\n' http://10.68.0.23:3000/api/forge-selftest/fixed/deploy`,
+    `curl -s -X POST -H 'Authorization: Bearer ${guessed}' -H 'Content-Type: application/json' -d '{"ref":"hotfix"}' -w ' %{http_code}\\n' http://10.68.0.23:3000/api/forge-selftest/fixed/deploy`,
     `curl -s -X POST -H 'Authorization: Bearer ${token}' -H 'Content-Type: application/json' -d '{"ref":"hotfix"}' http://10.68.0.23:3000/api/forge-selftest/fixed/deploy`,
   ], 120_000);
-  assert.match(r.stdout, /^This token can't deploy\.$/m, r.stdout + r.stderr);
+  assert.equal([...r.stdout.matchAll(/^This token can't deploy\.\n 401$/gm)].length, 2, r.stdout + r.stderr);
   assert.match(r.stdout, /^Deployed refs\/heads\/hotfix \([0-9a-f]{7}\) to production\.$/m);
   const status = await getPage(`${base("fixed")}it/status`);
   assert.match(status.text, /<p class="banner">Deployed through the API\.<\/p>/);

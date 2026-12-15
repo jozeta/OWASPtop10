@@ -5,7 +5,7 @@
 //  - The runner (rulings S-3, P-F1, P-F5, P-F6): after a push (forge.onPushed), each ref it set gets the pipeline its
 //    mode decides, run one after another before the push is answered. The mode's `pipelineFor` picks the pushed
 //    commit's `.nordvik-ci.json` or main's (or none), its `secretsFor` names the secrets the forge sends with the run,
-//    and the build server fetches the pushed commit's archive (allowed only while this run is in flight), runs the
+//    and the build server fetches the pushed commit's archive (with the request's single-use ticket), runs the
 //    steps and answers its log. Each secret's exact value is masked in the stored log, as a CI system does. A
 //    successful run the mode's `deploysOn` approves publishes the commit's own site/ as production's release
 //    (deploy.ts). A busy build server is asked again for a while; any answer but a log is recorded on the pipeline as
@@ -104,7 +104,8 @@ export const PIPELINES_PER_PUSH = 2;
 export const BUSY_RETRY_MS = 1_000;
 export const BUSY_WAIT_MS = 20_000;
 const RUN_TIMEOUT_MS = 90_000;
-const RUN_ANSWER_MAX = 1024 * 1024;
+/** The build server's answer: a 256 KiB log as JSON may be six times its size (`\u00XX` per control byte). */
+export const RUN_ANSWER_MAX = 2 * 1024 * 1024;
 
 /** One pipeline run as the build server takes it (its POST /run). */
 export interface RunRequest {
@@ -113,6 +114,8 @@ export interface RunRequest {
   sha: string;
   steps: string[][];
   secrets: Record<string, string>;
+  /** The run's single-use archive ticket (forge.tickets). */
+  ticket: string;
 }
 export interface RunAnswer {
   status: number;
@@ -164,10 +167,18 @@ const short = (sha: string) => sha.slice(0, 7);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Asks the build server, again while it is busy (409), for at most BUSY_WAIT_MS. */
-async function runOnBuilder(client: RunClient, r: RunRequest): Promise<RunAnswer> {
+async function runOnBuilder(forge: Forge, client: RunClient, r: Omit<RunRequest, "ticket">): Promise<RunAnswer> {
   const until = Date.now() + BUSY_WAIT_MS;
   for (;;) {
-    const answer = await client(r);
+    // A fresh single-use archive ticket for each request, ended when it is answered: while the run waits for a busy
+    // builder no ticket is open, and only the request that carries it can fetch the commit.
+    const ticket = forge.tickets.issue(`${r.lesson}/${r.mode}`, r.sha);
+    let answer: RunAnswer;
+    try {
+      answer = await client({ ...r, ticket });
+    } finally {
+      forge.tickets.revoke(ticket);
+    }
     if (answer.status !== 409 || Date.now() + BUSY_RETRY_MS > until) return answer;
     await wait(BUSY_RETRY_MS);
   }
@@ -200,13 +211,7 @@ export async function runPipeline(forge: Forge, event: PushEvent, ctx: ForgeCont
     lines.push(`Secrets: ${names.length ? names.join(", ") : "none"}`);
     for (const n of names) if (!Object.hasOwn(secrets, n)) lines.push(`(The secret ${n} is not set.)`);
 
-    forge.building.add(key, commit);
-    let answer: RunAnswer;
-    try {
-      answer = await runOnBuilder(client, { lesson: event.lesson, mode: event.mode, sha: commit, steps, secrets });
-    } finally {
-      forge.building.delete(key, commit);
-    }
+    const answer = await runOnBuilder(forge, client, { lesson: event.lesson, mode: event.mode, sha: commit, steps, secrets });
     if (answer.status !== 200) {
       const why = (answer.body.trim().split("\n")[0] ?? "").slice(0, 300);
       const said =

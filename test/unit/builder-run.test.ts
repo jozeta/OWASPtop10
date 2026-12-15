@@ -19,6 +19,7 @@ import { createApi } from "../../targets/builder/src/api.ts";
 
 const NODE = process.execPath;
 const SHA = "a".repeat(40);
+const TICKET = "0123456789abcdef".repeat(2);
 
 function withDir(fn: (dir: string) => Promise<void> | void): () => Promise<void> {
   return async () => {
@@ -160,7 +161,7 @@ test("unpack reads what git archive makes", withDir((dir) => {
 }));
 
 test("a run request: a lesson, a mode, a commit, at most ten steps of at most 512 bytes each, and named secrets with their values", () => {
-  const ok = { lesson: "poisoned-pipeline", mode: "naive", sha: SHA, steps: [["sh", "-c", "echo hi"]], secrets: { DEPLOY_TOKEN: "DEMO-X-NOT-REAL" } }; // secret-scan:allow
+  const ok = { lesson: "poisoned-pipeline", mode: "naive", sha: SHA, steps: [["sh", "-c", "echo hi"]], secrets: { DEPLOY_TOKEN: "DEMO-X-NOT-REAL" }, ticket: TICKET }; // secret-scan:allow
   assert.deepEqual(parseRunRequest(JSON.stringify(ok)), ok);
   assert.deepEqual(parseRunRequest(JSON.stringify({ ...ok, secrets: {} })), { ...ok, secrets: {} });
   const bad: unknown[] = [
@@ -185,6 +186,9 @@ test("a run request: a lesson, a mode, a commit, at most ten steps of at most 51
     { ...ok, secrets: { TOKEN: "x".repeat(257) } },
     { ...ok, secrets: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`S${i}`, "x"])) },
     { ...ok, extra: true },
+    { ...ok, ticket: undefined },
+    { ...ok, ticket: "abc" },
+    { ...ok, ticket: TICKET.toUpperCase() },
   ];
   for (const b of bad) assert.equal(typeof parseRunRequest(typeof b === "string" ? b : JSON.stringify(b)), "string", JSON.stringify(b));
   assert.equal(RUN_BODY_MAX, 16 * 1024);
@@ -236,7 +240,7 @@ async function harness(o: { runClients?: string[]; builder?: Builder } = {}): Pr
   };
 }
 
-const runBody = (steps: string[][], secrets: Record<string, string> = {}, mode = "vulnerable") => JSON.stringify({ lesson: "forge-selftest", mode, sha: SHA, steps, secrets });
+const runBody = (steps: string[][], secrets: Record<string, string> = {}, mode = "vulnerable") => JSON.stringify({ lesson: "forge-selftest", mode, sha: SHA, steps, secrets, ticket: TICKET });
 const post = (base: string, body: string, type = "application/json") => fetch(`${base}/run`, { method: "POST", headers: { "content-type": type }, body });
 
 test("POST /run fetches the commit's archive, runs the steps in it with only the sent secrets, and answers {exit, log}", async () => {
@@ -252,7 +256,7 @@ test("POST /run fetches the commit's archive, runs the steps in it with only the
     assert.match(body.log, /^env DEPLOY_TOKEN,HOME,PATH,npm_config_cache$/m);
     assert.match(body.log, /^token DEMO-RUN-NOT-REAL$/m); // secret-scan:allow
     assert.match(body.log, /Build succeeded in \d+\.\d s\.\n$/);
-    assert.deepEqual(h.forge.hits, [`/archive/forge-selftest/vulnerable/${SHA}.tar`]);
+    assert.deepEqual(h.forge.hits, [`/archive/forge-selftest/vulnerable/${SHA}.tar?run=${TICKET}`]);
     // With no secret sent, the step gets none, and no DEPLOY_TOKEN of the builder's own.
     const none = (await (await post(h.base, runBody([[NODE, "-e", "console.log('token ' + (process.env.DEPLOY_TOKEN ?? 'none'))"]]))).json()) as { log: string };
     assert.match(none.log, /^token none$/m);

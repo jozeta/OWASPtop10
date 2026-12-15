@@ -3,14 +3,16 @@
 //    `/<lesson>/<mode>.git/{info/refs?service=…,git-upload-pack,git-receive-pack}`, the release job's deploy API
 //    `POST /api/<lesson>/<mode>/deploy` (S-4, deploy.ts), and /healthz.
 //  - build (10.70.0.23:3000): `GET /archive/<lesson>/<mode>/<sha>.tar` for the builder only (the archive clients), and
-//    only for a commit a pipeline of that lesson's mode is building at the time, the
+//    only with the single-use ticket of the run request building that commit (forge.tickets), the
 //    read-only JSON API `GET /api/<lesson>/<mode>/{refs,pulls,pipelines,pipelines/<id>,audit,release}` for the intranet
 //    only (the API clients), and /healthz for anyone on build (the intranet's forge-health.php).
-//  - loopback (127.0.0.1:3000, inside the container): /healthz and `POST /__reset` (the stack tests').
+//  - loopback (127.0.0.1:3000, inside the container): /healthz, `POST /__reset` and `GET /__test/deploy-token/<lesson>/<mode>`
+//    (the stack tests').
 // Everything else is a 404 on every face.
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
 import type { Forge } from "./forge.ts";
 import { handleDeploy } from "./deploy.ts";
+import { deployToken } from "./secrets.ts";
 
 function answer(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void {
   res.writeHead(status, {
@@ -104,14 +106,16 @@ export function createBuildFace(forge: Forge, o: BuildFaceOptions): RequestListe
   }
 
   return (req, res) => {
-    const [path] = split(req.url);
+    const [path, query] = split(req.url);
     if (path === "/healthz") return health(req, res);
     const a = ARCHIVE_PATH.exec(path);
     if (a && forge.has(a[1]!, a[2]!)) {
       if (!o.archiveClients.has(sourceOf(req))) return answer(res, 403, "Forbidden\n");
       if (req.method !== "GET") return answer(res, 405, "Method not allowed\n", { allow: "GET" });
-      // Only a commit a pipeline of this lesson's mode is building now: a build's code can't fetch another's.
-      if (!forge.building.has(`${a[1]}/${a[2]}`, a[3]!)) return answer(res, 403, "No pipeline is building this commit.\n");
+      // Only with the single-use ticket of the run request that builds this commit: no other code on the build server
+      // (another run, an install script) can fetch it, nor can the run fetch it twice.
+      const ticket = /^run=([0-9a-f]{32})$/.exec(query)?.[1];
+      if (ticket === undefined || !forge.tickets.take(ticket, `${a[1]}/${a[2]}`, a[3]!)) return answer(res, 403, "No pipeline is building this commit.\n");
       return guarded(res, archive(res, a[1]!, a[2]!, a[3]!));
     }
     const m = API_PATH.exec(path);
@@ -133,6 +137,9 @@ export function createLocalFace(forge: Forge): RequestListener {
       if (req.method !== "POST") return answer(res, 405, "Method not allowed\n", { allow: "POST" });
       return guarded(res, forge.reset().then(() => answer(res, 200, "ok")));
     }
+    // The stack tests' way to a mode's random deploy token (T3-R1); never on a network face.
+    const t = /^\/__test\/deploy-token\/([a-z0-9-]{1,40})\/([a-z]{1,12})$/.exec(path);
+    if (t && forge.has(t[1]!, t[2]!) && req.method === "GET") return answer(res, 200, deployToken(t[1]!, t[2]!));
     answer(res, 404, "Not found\n");
   };
 }

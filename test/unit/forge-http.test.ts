@@ -233,19 +233,21 @@ test("the build face: archives for the archive clients, the API for the API clie
   const idle = await fetch(`${buildBase}/archive/forge-selftest/vulnerable/${main}.tar`);
   assert.equal(idle.status, 403);
   assert.equal(await idle.text(), "No pipeline is building this commit.\n");
-  forge.building.add("forge-selftest/vulnerable", main);
-  forge.building.add("forge-selftest/vulnerable", "f".repeat(40));
+  // Fix round 1: with the run's single-use ticket, and only for its own repository and commit.
+  const ticket = forge.tickets.issue("forge-selftest/vulnerable", main);
+  const missing = forge.tickets.issue("forge-selftest/vulnerable", "f".repeat(40));
+  const naive = forge.tickets.issue("forge-selftest/vulnerable", main);
   try {
-    const tar = await fetch(`${buildBase}/archive/forge-selftest/vulnerable/${main}.tar`);
+    assert.equal((await fetch(`${strangerBase}/archive/forge-selftest/vulnerable/${main}.tar?run=${ticket}`)).status, 403, "the client check comes first");
+    const tar = await fetch(`${buildBase}/archive/forge-selftest/vulnerable/${main}.tar?run=${ticket}`);
     assert.equal(tar.status, 200);
     assert.equal(tar.headers.get("content-type"), "application/x-tar");
     assert.ok(Buffer.from(await tar.arrayBuffer()).includes(Buffer.from("All systems operational.")));
-    assert.equal((await fetch(`${buildBase}/archive/forge-selftest/vulnerable/${"f".repeat(40)}.tar`)).status, 404);
-    assert.equal((await fetch(`${buildBase}/archive/forge-selftest/naive/${main}.tar`)).status, 403, "another mode's pipeline isn't building it");
-    assert.equal((await fetch(`${strangerBase}/archive/forge-selftest/vulnerable/${main}.tar`)).status, 403);
+    assert.equal((await fetch(`${buildBase}/archive/forge-selftest/vulnerable/${main}.tar?run=${ticket}`)).status, 403, "used once");
+    assert.equal((await fetch(`${buildBase}/archive/forge-selftest/vulnerable/${"f".repeat(40)}.tar?run=${missing}`)).status, 404);
+    assert.equal((await fetch(`${buildBase}/archive/forge-selftest/naive/${main}.tar?run=${naive}`)).status, 403, "another mode's repository");
   } finally {
-    forge.building.delete("forge-selftest/vulnerable", main);
-    forge.building.delete("forge-selftest/vulnerable", "f".repeat(40));
+    forge.tickets.clear();
   }
   assert.equal((await fetch(`${buildBase}/archive/forge-selftest/vulnerable/main.tar`)).status, 404);
   assert.equal((await api("vulnerable/refs", strangerBase)).status, 403);

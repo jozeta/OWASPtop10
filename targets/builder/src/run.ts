@@ -6,7 +6,8 @@
 //  - The request: JSON of at most RUN_BODY_MAX bytes, exactly `lesson`, `mode`, `sha`, `steps` (1 to MAX_STEPS argv
 //    lists, each at most ARGV_MAX bytes, no NUL) and `secrets` (at most MAX_SECRETS upper-case names, none that changes
 //    how a program starts or where it looks, each value at most SECRET_VALUE_MAX characters).
-//  - The archive: at most ARCHIVE_MAX bytes from FORGE_URL, no redirect. Unpacked here, not by tar: regular files and
+//  - The archive: at most ARCHIVE_MAX bytes from FORGE_URL, no redirect, fetched with the run's single-use `ticket`
+//    (the forge archives a commit only for the run it issued that ticket to). Unpacked here, not by tar: regular files and
 //    folders only, no link of any kind, no absolute path, no `.` or `..` segment, no entry twice, at most MAX_ENTRIES;
 //    each file is created new (never through an existing path), 0600, or 0700 when the archive marks it executable.
 import { mkdirSync, openSync, writeSync, closeSync, constants } from "node:fs";
@@ -25,6 +26,8 @@ const ARCHIVE_TIMEOUT_MS = 5_000;
 const MODES = ["vulnerable", "naive", "fixed"];
 const LESSON = /^[a-z0-9-]{1,40}$/;
 const SHA = /^[0-9a-f]{40}$/;
+/** The forge's single-use ticket for this run's archive (fix round 1): 128 random bits, hex. */
+const TICKET = /^[0-9a-f]{32}$/;
 const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,31}$/;
 /** Names a secret may not take: the build's own variables, and those that change how a program starts or links. */
 const RESERVED = /^(PATH|HOME|SHELL|ENV|BASH_ENV|IFS|NODE_OPTIONS|NODE_PATH|LD_.*|DYLD_.*|NPM_CONFIG_.*|GIT_.*)$/;
@@ -35,6 +38,8 @@ export interface RunRequest {
   sha: string;
   steps: string[][];
   secrets: Record<string, string>;
+  /** Sent back with the archive fetch: the forge archives the commit once, for this run only. */
+  ticket: string;
 }
 
 const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
@@ -49,8 +54,9 @@ export function parseRunRequest(text: string): RunRequest | string {
   }
   if (!isPlain(v)) return "Send a JSON object.";
   const keys = Object.keys(v).sort().join(",");
-  if (keys !== "lesson,mode,secrets,sha,steps") return "Send exactly lesson, mode, sha, steps and secrets.";
-  const { lesson, mode, sha, steps, secrets } = v;
+  if (keys !== "lesson,mode,secrets,sha,steps,ticket") return "Send exactly lesson, mode, sha, steps, secrets and ticket.";
+  const { lesson, mode, sha, steps, secrets, ticket } = v;
+  if (typeof ticket !== "string" || !TICKET.test(ticket)) return "ticket is not a run ticket.";
   if (typeof lesson !== "string" || !LESSON.test(lesson)) return "lesson is not a lesson id.";
   if (typeof mode !== "string" || !MODES.includes(mode)) return "mode is not vulnerable, naive or fixed.";
   if (typeof sha !== "string" || !SHA.test(sha)) return "sha is not a commit id.";
@@ -71,7 +77,7 @@ export function parseRunRequest(text: string): RunRequest | string {
     if (typeof value !== "string" || value.length > SECRET_VALUE_MAX || value.includes("\0")) return `The secret ${name} is not a short string.`;
     out[name] = value;
   }
-  return { lesson, mode, sha, steps: argvs, secrets: out };
+  return { lesson, mode, sha, steps: argvs, secrets: out, ticket };
 }
 
 /** The archive can't be unpacked safely: nothing of it is used. */
@@ -194,10 +200,10 @@ export function unpackTar(archive: Buffer, dir: string): { files: number } {
 export type Fetched = { ok: true; archive: Buffer } | { ok: false; status: number };
 
 /** The commit's archive from the forge: at most ARCHIVE_MAX bytes, no redirect, a few seconds. */
-export async function fetchArchive(forgeUrl: string, r: Pick<RunRequest, "lesson" | "mode" | "sha">): Promise<Fetched> {
+export async function fetchArchive(forgeUrl: string, r: Pick<RunRequest, "lesson" | "mode" | "sha" | "ticket">): Promise<Fetched> {
   let res: Response;
   try {
-    res = await fetch(`${forgeUrl}/archive/${r.lesson}/${r.mode}/${r.sha}.tar`, { redirect: "manual", signal: AbortSignal.timeout(ARCHIVE_TIMEOUT_MS) });
+    res = await fetch(`${forgeUrl}/archive/${r.lesson}/${r.mode}/${r.sha}.tar?run=${r.ticket}`, { redirect: "manual", signal: AbortSignal.timeout(ARCHIVE_TIMEOUT_MS) });
   } catch {
     return { ok: false, status: 0 };
   }

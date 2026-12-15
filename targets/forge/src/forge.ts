@@ -11,6 +11,7 @@
 //    left is dropped; a repository over REPO_MAX on disk takes no more pushes.
 //  - Production: at every start (and Reset) each mode's release is main's own site/ (deploy.ts).
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { randomBytes } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { PUSH_MAX, REQUEST_MAX, parseCgiResponse, parseReceiveCommands, reportRefusal, runBackend } from "./git.ts";
 import type { CgiRequest } from "./git.ts";
@@ -83,29 +84,38 @@ function readBody(req: IncomingMessage, max: number): Promise<Buffer | null> {
   });
 }
 
-/** The commits a pipeline is building right now, per repository: the only ones the builder may fetch an archive of. */
-export class InFlight {
-  readonly #shas = new Map<string, Map<string, number>>();
+/**
+ * The archive tickets of the pipeline runs in flight (Task 2's review minor 5, fix round 1): each run gets a random,
+ * single-use ticket for its own commit in its own repository, sent to the build server with the run and back with the
+ * archive fetch. The build face archives a commit only for a ticket issued for it and not used yet, so no other code
+ * on the build server (another lesson's run, a dependency's install script) can fetch it, even while the run waits for
+ * a busy builder.
+ */
+export class RunTickets {
+  readonly #open = new Map<string, { key: string; sha: string }>();
 
-  add(key: string, sha: string): void {
-    const m = this.#shas.get(key) ?? new Map<string, number>();
-    m.set(sha, (m.get(sha) ?? 0) + 1);
-    this.#shas.set(key, m);
+  /** A new ticket for one run's archive of `sha` in `key`'s repository. */
+  issue(key: string, sha: string): string {
+    const ticket = randomBytes(16).toString("hex");
+    this.#open.set(ticket, { key, sha });
+    return ticket;
   }
 
-  delete(key: string, sha: string): void {
-    const m = this.#shas.get(key);
-    const n = m?.get(sha) ?? 0;
-    if (n <= 1) m?.delete(sha);
-    else m!.set(sha, n - 1);
+  /** Whether `ticket` is open for exactly this repository and commit; it is used up either way when it matches. */
+  take(ticket: string, key: string, sha: string): boolean {
+    const t = this.#open.get(ticket);
+    if (t === undefined || t.key !== key || t.sha !== sha) return false;
+    this.#open.delete(ticket);
+    return true;
   }
 
-  has(key: string, sha: string): boolean {
-    return (this.#shas.get(key)?.get(sha) ?? 0) > 0;
+  /** Ends a run's ticket, used or not. */
+  revoke(ticket: string): void {
+    this.#open.delete(ticket);
   }
 
   clear(): void {
-    this.#shas.clear();
+    this.#open.clear();
   }
 }
 
@@ -133,8 +143,8 @@ export class Forge {
   readonly pipelines: PipelineStore;
   readonly releases: ReleaseStore;
   readonly locks = new Locks();
-  /** Commits a pipeline is building (pipelines.ts): the build face archives only these (Task 2's review, minor 5). */
-  readonly building = new InFlight();
+  /** The open archive tickets of the runs in flight (pipelines.ts): the build face archives only for these. */
+  readonly tickets = new RunTickets();
   /** After-push work, in order, awaited before the push is answered (Task 3: the pipeline). */
   readonly onPushed: ((p: Pushed) => Promise<void>)[] = [];
   readonly #lastMain = new Map<string, string | null>();
@@ -178,7 +188,7 @@ export class Forge {
     this.audit.clear();
     this.pipelines.clear();
     this.releases.clear();
-    this.building.clear();
+    this.tickets.clear();
     this.#lastMain.clear();
     for (const key of this.keys()) {
       const [lesson, mode] = key.split("/") as [string, Mode];

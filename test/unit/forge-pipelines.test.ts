@@ -21,7 +21,8 @@ import { FORGE_VARIANTS } from "../../targets/forge/src/variants/index.ts";
 import { SELFTEST_PASSWORD, SELFTEST_USER } from "../../targets/forge/src/variants/forge-selftest/index.ts";
 import { sameSecret } from "../../targets/forge/src/variants/mode.ts";
 import { ciSecrets, deployToken } from "../../targets/forge/src/secrets.ts";
-import { builderClient, parsePipelineFile, runPushPipelines } from "../../targets/forge/src/pipelines.ts";
+import { RUN_ANSWER_MAX, builderClient, parsePipelineFile, runPushPipelines } from "../../targets/forge/src/pipelines.ts";
+import { RELEASE_FILES } from "../../targets/forge/src/deploy.ts";
 import type { RunClient } from "../../targets/forge/src/pipelines.ts";
 import { REPO_MAX } from "../../targets/forge/src/repos.ts";
 import { BUILD_BOUNDS, createBuilder } from "../../targets/builder/src/build.ts";
@@ -126,9 +127,13 @@ test("the forge holds each lesson's and mode's CI secrets: one DEPLOY_TOKEN each
   const a = ciSecrets("poisoned-pipeline", "vulnerable");
   assert.deepEqual(Object.keys(a), ["DEPLOY_TOKEN"]);
   assert.equal(a["DEPLOY_TOKEN"], deployToken("poisoned-pipeline", "vulnerable"));
-  assert.match(a["DEPLOY_TOKEN"]!, /^DEMO-DEPLOY-[A-Z0-9-]+-NOT-REAL$/);
+  assert.match(a["DEPLOY_TOKEN"]!, /^DEMO-DEPLOY-POISONED-PIPELINE-VULNERABLE-[0-9A-F]{16}-NOT-REAL$/);
+  assert.equal(deployToken("poisoned-pipeline", "vulnerable"), a["DEPLOY_TOKEN"], "the same for the process's life");
   const all = new Set(["vulnerable", "naive", "fixed"].flatMap((m) => ["poisoned-pipeline", "release-tag-bypass", "forge-selftest"].map((l) => deployToken(l, m))));
   assert.equal(all.size, 9);
+  // Fix round 1 (T3-R1): a leaked token says nothing about another mode's: Fixed's is not Vulnerable's with the mode swapped.
+  assert.notEqual(deployToken("poisoned-pipeline", "fixed"), a["DEPLOY_TOKEN"]!.replace("VULNERABLE", "FIXED"));
+  assert.notEqual(deployToken("poisoned-pipeline", "fixed").slice(-25), a["DEPLOY_TOKEN"]!.slice(-25), "a random part of its own");
 });
 
 test("a pipeline file is {\"steps\": [argv…]}: 1 to 10 steps of strings, each at most 512 bytes", () => {
@@ -173,9 +178,39 @@ test("a push to main runs main's pipeline with DEPLOY_TOKEN before the push is a
   assert.equal(r.actor, "selftest");
   assert.deepEqual(Object.keys(r.files).sort(), ["index.html", "style.css"], "HTML and CSS only");
   assert.match(r.files["index.html"]!, /Planned maintenance tonight\./);
-  // The builder fetched the archive during the run; afterwards the archive is refused.
+  // The builder fetched the archive once, with the run's ticket; afterwards the archive is refused.
   assert.deepEqual(archiveCodes.slice(before), [200]);
   assert.equal((await fetch(`${buildBase}/archive/forge-selftest/vulnerable/${sha}.tar`)).status, 403, "no pipeline in flight for it");
+});
+
+test("an archive needs the run's own single-use ticket: none, another's, a second use or one past its run is refused", async () => {
+  const tree = await cloneTo("ticket", "vulnerable");
+  await gitc(tree, "checkout", "-q", "-b", "ticket");
+  const sha = await commit(tree, { "t.txt": "t\n" }, "Ticket");
+  const seen: { status: number; again: number; bare: number; wrong: number; otherSha: number }[] = [];
+  let lateTicket = "";
+  client = async (r) => {
+    const at = (t: string, s = sha) => fetch(`${buildBase}/archive/forge-selftest/vulnerable/${s}.tar?run=${t}`).then((x) => x.status);
+    assert.match(r.ticket, /^[0-9a-f]{32}$/);
+    const bare = (await fetch(`${buildBase}/archive/forge-selftest/vulnerable/${sha}.tar`)).status;
+    const wrong = await at("0".repeat(32));
+    const main = (await api<{ refs: { name: string; sha: string }[] }>("vulnerable/refs")).refs.find((x) => x.name === "refs/heads/main")!.sha;
+    const otherSha = await at(r.ticket, main);
+    const status = await at(r.ticket);
+    const again = await at(r.ticket);
+    seen.push({ status, again, bare, wrong, otherSha });
+    lateTicket = r.ticket;
+    return { status: 200, body: JSON.stringify({ exit: 0, log: "Build succeeded in 0.0 s.\n" }) };
+  };
+  try {
+    assert.equal((await gitc(tree, "push", "-q", "origin", "ticket")).code, 0);
+  } finally {
+    client = builderClient(builderBase);
+  }
+  assert.deepEqual(seen, [{ status: 200, again: 403, bare: 403, wrong: 403, otherSha: 403 }]);
+  forge.tickets.issue("forge-selftest/vulnerable", sha);
+  assert.equal((await fetch(`${buildBase}/archive/forge-selftest/vulnerable/${sha}.tar?run=${lateTicket}`)).status, 403, "a finished run's ticket is gone");
+  forge.tickets.clear();
 });
 
 test("a branch push runs its pull request's pipeline from main's file, with no secrets, and deploys nothing", async () => {
@@ -248,10 +283,14 @@ test("the deploy API on the nordvik face: a Bearer token the mode accepts deploy
   const none = await deploy('{"ref":"hotfix"}');
   assert.equal(none.status, 401);
   assert.match(none.headers.get("www-authenticate") ?? "", /^Bearer/);
+  // A wrong token is a 401 (T3-R1), like a missing one, with the mode's reason as the text.
   const wrong = await deploy('{"ref":"hotfix"}', { authorization: "Bearer DEMO-WRONG-NOT-REAL" }); // secret-scan:allow
-  assert.equal(wrong.status, 403);
+  assert.equal(wrong.status, 401);
+  assert.match(wrong.headers.get("www-authenticate") ?? "", /^Bearer realm="Nordvik deploy", error="invalid_token"$/);
   assert.equal(await wrong.text(), "This token can't deploy.\n");
-  assert.equal((await deploy('{"ref":"hotfix"}', { authorization: `Bearer ${deployToken("forge-selftest", "naive")}` })).status, 403, "another mode's token");
+  assert.equal((await deploy('{"ref":"hotfix"}', { authorization: `Bearer ${deployToken("forge-selftest", "naive")}` })).status, 401, "another mode's token");
+  const guessed = deployToken("forge-selftest", "vulnerable").replace("VULNERABLE", "FIXED");
+  assert.equal((await deploy('{"ref":"hotfix"}', { authorization: `Bearer ${guessed}` })).status, 401, "Vulnerable's token with the mode swapped");
   assert.equal((await deploy('{"ref":"nope"}', { authorization: `Bearer ${token}` })).status, 404);
   assert.equal((await deploy('{"ref":"../x"}', { authorization: `Bearer ${token}` })).status, 400);
   assert.equal((await deploy('{"branch":"hotfix"}', { authorization: `Bearer ${token}` })).status, 400);
@@ -282,6 +321,18 @@ test("a release is at most 64 KiB and needs site/index.html: a commit over it or
   assert.equal((await gitc(tree, "push", "-q", "origin", "main")).code, 0);
   [p] = (await pipelines("vulnerable")).slice(-1);
   assert.match((await pipeline("vulnerable", p!.id)).log, /^The deploy failed: the commit has no site\/index\.html\.$/m);
+  // Fix round 1: at most RELEASE_FILES files, so a site of many tiny files can't hold the repository's lock.
+  const many: Record<string, string> = { "site/index.html": banner("Many") };
+  for (let i = 0; i < RELEASE_FILES; i++) many[`site/p${i}.html`] = "<p>x</p>";
+  await commit(tree, many, "Many pages");
+  assert.equal((await gitc(tree, "push", "-q", "origin", "main")).code, 0);
+  [p] = (await pipelines("vulnerable")).slice(-1);
+  assert.match((await pipeline("vulnerable", p!.id)).log, new RegExp(`^The deploy failed: a release is at most ${RELEASE_FILES} files\\.$`, "m"));
+});
+
+test("the forge reads a build server's answer big enough for a 256 KiB log of control bytes, JSON-escaped", () => {
+  const log = "\u0001".repeat(256 * 1024);
+  assert.ok(RUN_ANSWER_MAX >= Buffer.byteLength(JSON.stringify({ exit: 0, log })) + 1024, `${RUN_ANSWER_MAX}`);
 });
 
 // --- Task 2's review minors ---
@@ -361,6 +412,13 @@ test("a push queued behind another whose client has gone is not applied", async 
 
 test("the loopback reset puts the releases back to main's seed site and empties the pipelines", async () => {
   const local = await serve(createLocalFace(forge));
+  // The stack tests' way to the random tokens: the loopback face only.
+  const hook = await fetch(`${local}/__test/deploy-token/forge-selftest/fixed`);
+  assert.equal(hook.status, 200);
+  assert.equal(await hook.text(), deployToken("forge-selftest", "fixed"));
+  assert.equal((await fetch(`${local}/__test/deploy-token/no-such/fixed`)).status, 404);
+  assert.equal((await fetch(`${gitBase}/__test/deploy-token/forge-selftest/fixed`)).status, 404);
+  assert.equal((await fetch(`${buildBase}/__test/deploy-token/forge-selftest/fixed`)).status, 404);
   assert.equal((await fetch(`${local}/__reset`, { method: "POST" })).status, 200);
   assert.deepEqual(await pipelines("vulnerable"), []);
   assert.match((await release("vulnerable"))!.files["index.html"]!, /All systems operational\./);

@@ -7,6 +7,7 @@ import { OWASP_TOP10_2021_CATEGORIES } from "./owasp-top10-2021.ts";
 import { OWASP_TOP10_2025_CATEGORIES } from "./owasp-top10-2025.ts";
 import { OWASP_API_2023_CATEGORIES } from "./owasp-api-2023.ts";
 import { OWASP_LLM_2025_CATEGORIES } from "./owasp-llm-2025.ts";
+import { OWASP_CICD_CATEGORIES } from "./owasp-cicd-top10.ts";
 
 export const APP_NAME = "The Broken Lab";
 
@@ -70,6 +71,9 @@ export const LAB_API_2023 = "owasp-api-top10-2023";
 /** The OWASP Top 10 for LLM Applications (2025) lab's id. */
 export const LAB_LLM_2025 = "owasp-llm-top10-2025";
 
+/** The OWASP Top 10 CI/CD Security Risks lab's id. */
+export const LAB_CICD = "owasp-cicd-top10";
+
 export const LABS: readonly Lab[] = [
   {
     id: "owasp-top10-2021",
@@ -114,6 +118,18 @@ export const LABS: readonly Lab[] = [
     listedAs: "LLM Top 10",
     groupingLabel: "LLM Top 10 2025",
     categories: OWASP_LLM_2025_CATEGORIES,
+  },
+  {
+    id: LAB_CICD,
+    title: "OWASP Top 10 CI/CD Security Risks lab",
+    // The project's pages state no year; 2022 is the year it was published (ruling S-8).
+    edition: "2022 edition",
+    year: "2022",
+    summary: "The ten OWASP Top 10 CI/CD Security Risks: attacks on Nordvik's source control, build pipelines and releases, with the other labs' supply-chain lessons listed under their CI/CD risk.",
+    infoLinkLabel: "Read about it on owasp.org",
+    listedAs: "CI/CD Top 10",
+    groupingLabel: "CI/CD Top 10",
+    categories: OWASP_CICD_CATEGORIES,
   },
 ];
 checkLabs(LABS);

@@ -8,7 +8,7 @@ import type { Deps } from "../../presenter/src/app.ts";
 import { OWASP_TOP10_2021_CATEGORIES as CATEGORIES } from "../../presenter/src/catalog/owasp-top10-2021.ts";
 import { victimUrl } from "../../presenter/shared/urls.ts";
 import { listingsOf, loadCatalog } from "../../presenter/src/content/load.ts";
-import { APP_NAME, LABS, LAB_2025, LAB_API_2023, LAB_LLM_2025 } from "../../presenter/src/catalog/labs.ts";
+import { APP_NAME, LABS, LAB_2025, LAB_API_2023, LAB_CICD, LAB_LLM_2025 } from "../../presenter/src/catalog/labs.ts";
 import { homeView } from "../../presenter/src/views/home.ts";
 import { agendaView, lessonIndex } from "../../presenter/src/views/agenda.ts";
 import { FIXTURE_LABS, listen, makeDeps, VARS } from "../helpers/presenter.ts";
@@ -80,15 +80,16 @@ test("the app is The Broken Lab: brand, page titles and footer; the OWASP Top 10
   assert.match(about.body, /The Broken Lab/);
   assert.match(about.body, /OWASP Top 10 \(2021\)/);
   assert.match(about.body, /OWASP Top 10:2025 lab/);
-  assert.match(about.body, /It has four labs\./);
+  assert.match(about.body, /It has five labs\./);
   assert.match(about.body, /OWASP Top 10 for LLM Applications lab/);
+  assert.match(about.body, /OWASP Top 10 CI\/CD Security Risks lab/);
   assert.match(about.body, /OWASP API Security Top 10 lab/);
   assert.doesNotMatch(about.body, /More labs will follow|Its first lab/);
 });
 
-test("the labs registry: the 2021 lab, the 2025 lab, the API Security lab, then the LLM lab, and the home page renders a section per lab", async () => {
+test("the labs registry: the 2021 lab, the 2025 lab, the API Security lab, the LLM lab, then the CI/CD lab, and the home page renders a section per lab", async () => {
   assert.equal(APP_NAME, "The Broken Lab");
-  assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021", LAB_2025, LAB_API_2023, LAB_LLM_2025]);
+  assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021", LAB_2025, LAB_API_2023, LAB_LLM_2025, LAB_CICD]);
   assert.deepEqual(LABS[0]!.categories, CATEGORIES);
   const next = { id: "next-lab", title: "Next lab", edition: "2027 edition", year: "2027", summary: "Later.", infoLinkLabel: "Read more", listedAs: "next lab", groupingLabel: "Next", categories: [{ id: "N01", name: "Next one", summary: "S.", infoUrl: "https://example.org/n01", icon: "a01" }] };
   const catalog = await loadCatalog(deps.config.contentDir, VARS, [...FIXTURE_LABS, next]);
@@ -110,9 +111,9 @@ test("over the real content: the 2025 lab's section, its category pages, and a l
   try {
     const home = await get(app.base, "/");
     assert.equal(home.status, 200);
-    assert.equal(home.body.match(/<section class="lab"/g)?.length, 4);
+    assert.equal(home.body.match(/<section class="lab"/g)?.length, 5);
     const sections = [...home.body.matchAll(/<section class="lab" id="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepEqual(sections, ["lab-owasp-top10-2021", "lab-owasp-top10-2025", "lab-owasp-api-top10-2023", "lab-owasp-llm-top10-2025"]);
+    assert.deepEqual(sections, ["lab-owasp-top10-2021", "lab-owasp-top10-2025", "lab-owasp-api-top10-2023", "lab-owasp-llm-top10-2025", "lab-owasp-cicd-top10"]);
     const s2025 = /<section class="lab" id="lab-owasp-top10-2025"[\s\S]*?<\/section>/.exec(home.body)![0];
     assert.match(s2025, /<h2 class="lab-title" id="lab-owasp-top10-2025-title">OWASP Top 10:2025 lab<\/h2>/);
     assert.match(s2025, /<p class="lab-edition">2025 edition<\/p>/);
@@ -234,17 +235,18 @@ test("over the real content: the lesson index's 2025 place, the Agenda page's tw
 
     // One grouping per lab that lists lessons, each with one slot per lesson; one checkbox per lesson, in the first.
     const labIds = [...new Set(real.filter((c) => c.shown.length > 0).map((c) => c.labId))];
-    assert.deepEqual(labIds, ["owasp-top10-2021", LAB_2025, LAB_API_2023, LAB_LLM_2025]);
+    assert.deepEqual(labIds, ["owasp-top10-2021", LAB_2025, LAB_API_2023, LAB_LLM_2025, LAB_CICD]);
     const lists = [...body.matchAll(/<div class="agenda-grouping-list" data-agenda-grouping="([^"]+)"( hidden)?>([\s\S]*?)<\/div>(?=\s*(?:<div class="agenda-grouping-list"|<\/section>))/g)];
     assert.deepEqual(lists.map((m) => m[1]), labIds);
     assert.deepEqual(lists.map((m) => Boolean(m[2])), labIds.map((_, i) => i > 0), "all but the first hidden");
-    const [g2021, g2025, gApi, gLlm] = lists.map((m) => m[3]!);
+    const [g2021, g2025, gApi, gLlm, gCicd] = lists.map((m) => m[3]!);
     assert.equal(body.match(/id="pick-ssrf-link-preview"/g)?.length, 1);
     assert.equal(g2021!.match(/data-agenda-pick /g)?.length, homes.length);
     assert.doesNotMatch(g2025!, /data-agenda-pick/);
     assert.doesNotMatch(gApi!, /data-agenda-pick/);
     assert.doesNotMatch(gLlm!, /data-agenda-pick/);
-    for (const g of [g2021!, g2025!, gApi!, gLlm!]) {
+    assert.doesNotMatch(gCicd!, /data-agenda-pick/);
+    for (const g of [g2021!, g2025!, gApi!, gLlm!, gCicd!]) {
       const slotIds = [...g.matchAll(/data-pick-slot="([^"]+)"/g)].map((m) => m[1]);
       assert.equal(slotIds.length, homes.length, "one slot per lesson");
       assert.equal(new Set(slotIds).size, homes.length);
@@ -290,6 +292,7 @@ test("over the real content: the lesson index's 2025 place, the Agenda page's tw
       ["owasp-top10-2025", "owasp-top10-2025", false, "2025 edition"],
       ["owasp-api-top10-2023", "owasp-api-top10-2023", false, "API Security 2023"],
       ["owasp-llm-top10-2025", "owasp-llm-top10-2025", false, "LLM Top 10 2025"],
+      ["owasp-cicd-top10", "owasp-cicd-top10", false, "CI/CD Top 10"],
     ]);
     // The LLM lab's grouping (its first lesson, rag-hr-leak, made it one): LLM01, LLM02, LLM05, LLM06 and LLM07 list their
     // own lessons, and every other lesson is under Not in this lab.
@@ -311,9 +314,22 @@ test("over the real content: the lesson index's 2025 place, the Agenda page's tw
     const noneLlm = /<fieldset class="agenda-category" data-agenda-category="none">([\s\S]*?)<\/fieldset>\s*$/.exec(gLlm!);
     assert.ok(noneLlm, "the LLM grouping ends in Not in this lab");
     assert.equal([...noneLlm[1]!.matchAll(/data-pick-slot="([^"]+)"/g)].length, homes.length - 5);
+    // The CI/CD lab's grouping: its three cross-listed lessons under CICD-SEC-3, -6 and -9 (a category with no lesson
+    // yet has no fieldset), then every other lesson under Not in this lab.
+    const cicdCats = [...gCicd!.matchAll(/<fieldset class="agenda-category" data-agenda-category="([^"]+)">([\s\S]*?)<\/fieldset>/g)];
+    const CICD_LISTED = ["dependency-confusion", "exposed-git", "unsigned-update"];
+    assert.deepEqual(cicdCats.map((m) => [m[1], [...m[2]!.matchAll(/data-pick-slot="([^"]+)"/g)].map((x) => x[1])]), [
+      ["CICD-SEC-3", ["dependency-confusion"]],
+      ["CICD-SEC-6", ["exposed-git"]],
+      ["CICD-SEC-9", ["unsigned-update"]],
+      ["none", homes.map((v) => v.meta.id).filter((id) => !CICD_LISTED.includes(id))],
+    ]);
+    assert.match(cicdCats[0]![2]!, /<legend><span class="agenda-cat-id">CICD-SEC-3<\/span> <span class="agenda-cat-name">Dependency Chain Abuse<\/span> <span class="agenda-cat-count">1 lesson<\/span><\/legend>/);
 
     const pw = await get(app.base, "/presenter-window?lesson=ssrf-link-preview");
     assert.match(pw.body, /<header class="pw-head">[\s\S]*?<p class="pw-place">A10 Server-Side Request Forgery · A01:2025 · API7:2023<\/p>[\s\S]*?<\/header>/);
+    const pwUpdate = await get(app.base, "/presenter-window?lesson=unsigned-update");
+    assert.match(pwUpdate.body, /<p class="pw-place">A08 Software and Data Integrity Failures · A08:2025 · CICD-SEC-9<\/p>/);
     const pwIdor = await get(app.base, "/presenter-window?lesson=idor-invoice-id");
     assert.match(pwIdor.body, /<p class="pw-place">A01 Broken Access Control · A01:2025 · API1:2023<\/p>/);
   } finally {

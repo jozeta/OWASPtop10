@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { LLM_TIMEOUT_MS } from "../../packages/llm-client/src/client.ts";
 import { AGENT_DEADLINE_MS } from "../../targets/portal/src/variants/support-agent-refund/agent.ts";
-import { ALL_CATEGORIES, LABS, LAB_2025, LAB_API_2023, LAB_LLM_2025 } from "../../presenter/src/catalog/labs.ts";
+import { ALL_CATEGORIES, LABS, LAB_2025, LAB_API_2023, LAB_CICD, LAB_LLM_2025 } from "../../presenter/src/catalog/labs.ts";
 import { OWASP_LLM_2025_CATEGORIES } from "../../presenter/src/catalog/owasp-llm-2025.ts";
 import { CATEGORY_ID, categoryCode, categoryLabel } from "../../presenter/shared/category-label.ts";
 import { listingsOf, loadCatalog } from "../../presenter/src/content/load.ts";
@@ -41,7 +41,7 @@ const EXPECTED = [
 
 test("the LLM lab: its id, title, edition, year, labels and place after the API Security lab", () => {
   assert.equal(LAB_LLM_2025, "owasp-llm-top10-2025");
-  assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021", LAB_2025, LAB_API_2023, LAB_LLM_2025]);
+  assert.deepEqual(LABS.map((l) => l.id), ["owasp-top10-2021", LAB_2025, LAB_API_2023, LAB_LLM_2025, LAB_CICD]);
   const lab = LABS[3]!;
   assert.equal(lab.title, "OWASP Top 10 for LLM Applications lab");
   assert.equal(lab.edition, "2025 edition");
@@ -70,7 +70,7 @@ test("its ten categories in order: ids, names, genai.owasp.org infoUrls, an exis
   assert.equal(categoryCode("LLM10-2025", "2025"), "LLM10:2025");
   const ids = ALL_CATEGORIES.map((c) => c.id);
   assert.equal(new Set(ids).size, ids.length, "category ids are unique across labs");
-  assert.deepEqual(ids.slice(30), EXPECTED.map(([id]) => id));
+  assert.deepEqual(ids.slice(30, 40), EXPECTED.map(([id]) => id));
 });
 
 test("over the real content, an LLM category with a lesson is live and shows only its own lessons; the rest say Coming soon", async () => {

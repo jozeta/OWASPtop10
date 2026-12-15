@@ -730,12 +730,13 @@ const LAB_2021 = "owasp-top10-2021";
 const LAB_2025 = "owasp-top10-2025";
 const LAB_API = "owasp-api-top10-2023";
 const LAB_LLM = "owasp-llm-top10-2025";
-const LAB_IDS = [LAB_2021, LAB_2025, LAB_API, LAB_LLM];
+const LAB_CICD = "owasp-cicd-top10";
+const LAB_IDS = [LAB_2021, LAB_2025, LAB_API, LAB_LLM, LAB_CICD];
 const grouping = (page: Page, labId: string) => page.locator(`[data-agenda-grouping="${labId}"]`);
-const GROUPING_LABEL: Record<string, string> = { "2021": "2021 edition", "2025": "2025 edition", api: "API Security 2023", llm: "LLM Top 10 2025" };
-const editionRadio = (page: Page, edition: "2021" | "2025" | "api" | "llm") =>
+const GROUPING_LABEL: Record<string, string> = { "2021": "2021 edition", "2025": "2025 edition", api: "API Security 2023", llm: "LLM Top 10 2025", cicd: "CI/CD Top 10" };
+const editionRadio = (page: Page, edition: "2021" | "2025" | "api" | "llm" | "cicd") =>
   page.getByRole("group", { name: "Group lessons by" }).getByRole("radio", { name: GROUPING_LABEL[edition], exact: true });
-const radioOf = (labId: string) => (labId === LAB_2025 ? "2025" : labId === LAB_API ? "api" : labId === LAB_LLM ? "llm" : "2021");
+const radioOf = (labId: string) => (labId === LAB_2025 ? "2025" : labId === LAB_API ? "api" : labId === LAB_LLM ? "llm" : labId === LAB_CICD ? "cicd" : "2021");
 /** The real catalog, so the API grouping's counts follow its lists as lessons arrive. */
 const CATALOG = await loadCatalog(new URL("../../content", import.meta.url).pathname, { collector: "127.0.0.1:8091" });
 const API_LISTED = new Set(CATALOG.filter((c) => c.labId === LAB_API).flatMap((c) => c.shown.map((v) => v.meta.id)));
@@ -791,7 +792,7 @@ test("Group lessons by 2025 edition moves each lesson's one checkbox, keeps the 
 
 // A value stored before the toggle held lab ids ("2025") and today's lab id both open the 2025 grouping; anything
 // else opens the 2021 one.
-for (const [stored, labId] of [["2025", LAB_2025], [LAB_2025, LAB_2025], [LAB_API, LAB_API], [LAB_LLM, LAB_LLM], ["2021", LAB_2021], ["garbage", LAB_2021], ["__proto__", LAB_2021]] as const) {
+for (const [stored, labId] of [["2025", LAB_2025], [LAB_2025, LAB_2025], [LAB_API, LAB_API], [LAB_LLM, LAB_LLM], [LAB_CICD, LAB_CICD], ["2021", LAB_2021], ["garbage", LAB_2021], ["__proto__", LAB_2021]] as const) {
   test(`a stored grouping of "${stored}" opens the ${labId} grouping`, async ({ page }) => {
     await fresh(page);
     await page.evaluate((v) => localStorage.setItem("owasptop10.agenda-grouping", v), stored);
@@ -811,7 +812,7 @@ test("Group lessons by API Security 2023 puts each lesson under its API category
   await editionRadio(page, "api").check();
   const api = grouping(page, LAB_API);
   await expect(api).toBeVisible();
-  for (const other of [LAB_2021, LAB_2025, LAB_LLM]) await expect(grouping(page, other)).toBeHidden();
+  for (const other of [LAB_2021, LAB_2025, LAB_LLM, LAB_CICD]) await expect(grouping(page, other)).toBeHidden();
   expect(API_LISTED.size).toBeGreaterThanOrEqual(29);
   await expect(api.locator('fieldset[data-agenda-category^="API"] input[data-agenda-pick]')).toHaveCount(API_LISTED.size);
   const none = api.locator('fieldset[data-agenda-category="none"]');
@@ -839,8 +840,8 @@ test("Group lessons by LLM Top 10 2025 lists its own five lessons, and every oth
   await buildTalk(page);
   const before = await shown(page);
   expect([...LLM_LISTED].sort()).toEqual(["chat-reply-xss", "rag-hr-leak", "review-summary-injection", "support-agent-refund", "system-prompt-secret"]);
-  // The other three groupings: the LLM lab's lessons are in none of their categories, so each is under Not in this lab.
-  for (const [edition, labId] of [["2021", LAB_2021], ["2025", LAB_2025], ["api", LAB_API]] as const) {
+  // The other four groupings: the LLM lab's lessons are in none of their categories, so each is under Not in this lab.
+  for (const [edition, labId] of [["2021", LAB_2021], ["2025", LAB_2025], ["api", LAB_API], ["cicd", LAB_CICD]] as const) {
     await editionRadio(page, edition).check();
     const none = grouping(page, labId).locator('fieldset[data-agenda-category="none"]');
     for (const id of LLM_LISTED) await expect(none.locator(`#pick-${id}`)).toHaveCount(1);
@@ -848,7 +849,7 @@ test("Group lessons by LLM Top 10 2025 lists its own five lessons, and every oth
   await editionRadio(page, "llm").check();
   const llm = grouping(page, LAB_LLM);
   await expect(llm).toBeVisible();
-  for (const other of [LAB_2021, LAB_2025, LAB_API]) await expect(grouping(page, other)).toBeHidden();
+  for (const other of [LAB_2021, LAB_2025, LAB_API, LAB_CICD]) await expect(grouping(page, other)).toBeHidden();
   await expect(llm.locator('fieldset[data-agenda-category^="LLM"] input[data-agenda-pick]')).toHaveCount(LLM_LISTED.size);
   const none = llm.locator('fieldset[data-agenda-category="none"]');
   await expect(none.locator("legend")).toContainText("Not in this lab");
@@ -859,6 +860,35 @@ test("Group lessons by LLM Top 10 2025 lists its own five lessons, and every oth
   await expect(none.locator("#pick-path-traversal")).toBeChecked();
   await onePickEach(page);
   expect(await shown(page)).toEqual(before);
+});
+
+const CICD_LISTED = new Set(CATALOG.filter((c) => c.labId === LAB_CICD).flatMap((c) => c.shown.map((v) => v.meta.id)));
+
+test("Group lessons by CI/CD Top 10 lists its cross-listed lessons under their CICD-SEC category, and every other lesson under Not in this lab", async ({ page }) => {
+  await fresh(page);
+  await buildTalk(page);
+  const before = await shown(page);
+  expect(CICD_LISTED.size).toBeGreaterThanOrEqual(3);
+  await editionRadio(page, "cicd").check();
+  const cicd = grouping(page, LAB_CICD);
+  await expect(cicd).toBeVisible();
+  for (const other of [LAB_2021, LAB_2025, LAB_API, LAB_LLM]) await expect(grouping(page, other)).toBeHidden();
+  await expect(cicd.locator('fieldset[data-agenda-category^="CICD-SEC-"] input[data-agenda-pick]')).toHaveCount(CICD_LISTED.size);
+  for (const [category, id] of [["CICD-SEC-3", "dependency-confusion"], ["CICD-SEC-6", "exposed-git"], ["CICD-SEC-9", "unsigned-update"]] as const) {
+    const fs = cicd.locator(`fieldset[data-agenda-category="${category}"]`);
+    await expect(fs.locator("legend .agenda-cat-id")).toHaveText(category);
+    await expect(fs.locator(`#pick-${id}`)).toBeVisible();
+  }
+  const none = cicd.locator('fieldset[data-agenda-category="none"]');
+  await expect(none.locator("legend")).toContainText("Not in this lab");
+  await expect(none.locator("input[data-agenda-pick]")).toHaveCount(HOMES.length - CICD_LISTED.size);
+  await expect(none.locator("#pick-path-traversal")).toBeChecked();
+  await onePickEach(page);
+  expect(await shown(page)).toEqual(before);
+  await page.reload();
+  await expect(editionRadio(page, "cicd")).toBeChecked();
+  await expect(grouping(page, LAB_CICD)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("owasptop10.agenda-grouping"))).toBe(LAB_CICD);
 });
 
 test("a lesson ticked under Not in this lab stays ticked across a toggle, and the talk doesn't change", async ({ page }) => {

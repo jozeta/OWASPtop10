@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { loadCatalog } from "../../presenter/src/content/load.ts";
+import { CHAINS_DIR, loadCatalog } from "../../presenter/src/content/load.ts";
 import { VARS } from "../helpers/presenter.ts";
 
 const CONTENT = new URL("../../content", import.meta.url).pathname;
@@ -30,7 +30,9 @@ async function markdownFiles(dir: string): Promise<string[]> {
   const out: string[] = [];
   for (const e of await readdir(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
-    if (e.isDirectory()) out.push(...(await markdownFiles(p)));
+    if (e.isDirectory()) {
+      if (dir !== CONTENT || e.name !== CHAINS_DIR) out.push(...(await markdownFiles(p))); // the breach chains are no lessons
+    }
     else if (e.name.endsWith(".md")) out.push(p);
   }
   return out;

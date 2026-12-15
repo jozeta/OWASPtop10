@@ -7,6 +7,7 @@ import type { Mode } from "../../packages/trace/src/types.ts";
 import type { Config } from "./config.ts";
 import { listingsOf } from "./content/load.ts";
 import type { CatalogEntry } from "./content/load.ts";
+import type { Chain } from "./content/chains.ts";
 import { DEMO_STEP, STEP_NAMES, demoStep } from "./content/parse.ts";
 import { VictimCommandError, parseVictimCommand } from "../../packages/trace/src/victim.ts";
 import type { VictimResult, VictimRun } from "../../packages/trace/src/victim.ts";
@@ -37,6 +38,8 @@ import { UNREACHABLE, VictimError } from "./victim.ts";
 export interface Deps {
   config: Config;
   catalog: CatalogEntry[];
+  /** The breach chains (content/chains), loaded after the catalog; none when left out. */
+  chains?: Chain[];
   traces: TraceStore;
   /** Probes the services named (all of them without `names`): name → answered its health check. */
   health: (names?: readonly string[]) => Promise<Record<string, boolean>>;

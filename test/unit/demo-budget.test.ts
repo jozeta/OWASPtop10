@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { followMode } from "../../presenter/shared/attacker-web.ts";
+import { CHAINS_DIR } from "../../presenter/src/content/load.ts";
 import { demoStep, parseVariant } from "../../presenter/src/content/parse.ts";
 import { VARS } from "../helpers/presenter.ts";
 import { MAX_DISTINCT, MAX_TOTAL, demoBudget } from "../helpers/demo-budget.ts";
@@ -13,7 +14,9 @@ const CONTENT_DIR = fileURLToPath(new URL("../../content", import.meta.url));
 const files: string[] = [];
 const walk = (dir: string) => {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
-    if (e.isDirectory()) walk(join(dir, e.name));
+    if (e.isDirectory()) {
+      if (dir !== CONTENT_DIR || e.name !== CHAINS_DIR) walk(join(dir, e.name)); // the breach chains are no lessons
+    }
     else if (e.name.endsWith(".md")) files.push(join(dir, e.name));
   }
 };

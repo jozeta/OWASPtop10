@@ -264,6 +264,7 @@ function allLessons(): string[] {
   const root = new URL("../../content/", import.meta.url).pathname;
   const ids: string[] = [];
   for (const cat of readdirSync(root)) {
+    if (cat === "chains") continue; // content/chains holds the breach chains, not lessons (CHAINS_DIR)
     for (const group of readdirSync(join(root, cat))) {
       for (const f of readdirSync(join(root, cat, group))) ids.push(/^id:\s*(\S+)/m.exec(readFileSync(join(root, cat, group, f), "utf8"))![1]!);
     }

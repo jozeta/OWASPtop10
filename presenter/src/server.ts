@@ -1,9 +1,11 @@
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInternalApp, createPublicApp } from "./app.ts";
 import type { Deps } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { ContentError } from "./content/parse.ts";
-import { loadCatalog } from "./content/load.ts";
+import { CHAINS_DIR, loadCatalog } from "./content/load.ts";
+import { loadChains } from "./content/chains.ts";
 import { checkServices, presenterProbes } from "./health.ts";
 import { createVictimClient } from "./victim.ts";
 import { createResetClient } from "./reset.ts";
@@ -14,8 +16,10 @@ const rootPackageJson = fileURLToPath(new URL("../../package.json", import.meta.
 const config = loadConfig(process.env, rootPackageJson);
 
 let catalog;
+let chains;
 try {
   catalog = await loadCatalog(config.contentDir, { collector: new URL(config.origins.collector).host }, undefined, config.optional.map((o) => o.name));
+  chains = await loadChains(join(config.contentDir, CHAINS_DIR), catalog);
 } catch (err) {
   if (err instanceof ContentError) {
     console.error(`Lesson content is invalid: ${err.message}`);
@@ -27,6 +31,7 @@ try {
 const deps: Deps = {
   config,
   catalog,
+  chains,
   traces: new TraceStore(),
   health: (names) => checkServices(presenterProbes(config, names)),
   reset: createResetClient(config.resetterUrl, config.services, catalog, fetch, { alsoOnAll: config.resetAllAlso, alsoHealth: presenterProbes(config, config.resetAllAlso), optional: config.optional }),

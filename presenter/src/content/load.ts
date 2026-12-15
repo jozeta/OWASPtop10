@@ -42,7 +42,11 @@ export function listingIn(catalog: CatalogEntry[], labId: string, lessonId: stri
   return catalog.find((c) => c.labId === labId && c.shown.some((v) => v.meta.id === lessonId));
 }
 
-async function listDir(dir: string): Promise<string[]> {
+/** The folder of content/ that holds the breach chains (content/chains.ts), not a category: loadCatalog skips it. */
+export const CHAINS_DIR = "chains";
+
+/** A folder's entry names, sorted; a missing folder has none. */
+export async function listDir(dir: string): Promise<string[]> {
   try {
     return (await readdir(dir)).sort();
   } catch (err) {
@@ -54,16 +58,19 @@ async function listDir(dir: string): Promise<string[]> {
 /**
  * Loads every lesson under `<contentDir>/<category>/<vulnerability>/<variant>.md`, for every
  * category of every lab. A category folder that no lab lists is an error: its lessons would
- * otherwise never be shown. `needsAllowed`: the optional services a lesson may name in `needs:` (the config's).
+ * otherwise never be shown. The `chains` folder holds the breach chains (loadChains), not lessons. `needsAllowed`: the optional services a lesson may name in `needs:` (the config's).
  */
 export async function loadCatalog(contentDir: string, vars: LessonVars, labs: readonly Lab[] = LABS, needsAllowed?: readonly string[]): Promise<CatalogEntry[]> {
   checkLabs(labs);
+  for (const lab of labs) {
+    if (lab.categories.some((c) => c.id === CHAINS_DIR)) throw new ContentError(CATALOG_FILE, `lab "${lab.id}": "${CHAINS_DIR}" is the breach chains' folder, not a category id`);
+  }
   const known = labs.flatMap((l) => l.categories.map((c) => c.id));
   const dirEntries = await readdir(contentDir, { withFileTypes: true }).catch((err: unknown) => {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") throw new ContentError(contentDir, "the content directory does not exist");
     throw err;
   });
-  const folders = dirEntries.filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name);
+  const folders = dirEntries.filter((d) => d.isDirectory() && !d.name.startsWith(".") && d.name !== CHAINS_DIR).map((d) => d.name);
   for (const folder of folders) {
     if (!known.includes(folder)) {
       throw new ContentError(join(contentDir, folder), `category folder "${folder}" is in no lab (add it to a lab in presenter/src/catalog/labs.ts)`);

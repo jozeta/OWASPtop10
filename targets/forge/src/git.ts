@@ -22,13 +22,81 @@ const PATH = "/usr/local/bin:/usr/bin:/bin";
 /**
  * Config every git process runs with, on its command line: no hook runs, no garbage collection starts, and a push's
  * pack is kept as it came (index-pack, never unpack-objects), with any blob over 1 MiB streamed rather than held in
- * memory, so a small push that inflates to a large blob can't exhaust the container's memory.
+ * memory, so a small push that inflates to a large blob can't exhaust the container's memory. pack-objects and
+ * index-pack use one thread each, so a git process is a bounded share of the container's 64 processes.
  */
-const GIT_CONFIG = ["-c", "core.hooksPath=/dev/null", "-c", "receive.autogc=false", "-c", "gc.auto=0", "-c", "core.bigFileThreshold=1m", "-c", "receive.unpackLimit=1"];
+export const GIT_CONFIG: readonly string[] = [
+  "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
+  "receive.autogc=false",
+  "-c",
+  "gc.auto=0",
+  "-c",
+  "core.bigFileThreshold=1m",
+  "-c",
+  "receive.unpackLimit=1",
+  "-c",
+  "pack.threads=1",
+];
+
+/** At most this many git processes run at once (an http-backend is two or three processes; the pids limit is 64). */
+export const GIT_RUNNING_MAX = 6;
+/** At most this many requests' git processes (http-backend) wait for a place; one more is answered 503. */
+export const GIT_WAITING_MAX = 16;
+
+/**
+ * The places for git processes. A request's http-backend asks with `optional`: with every place taken and the line
+ * full it gets null, and the forge answers 503. The forge's own plain commands always wait: each belongs to a request
+ * already admitted, and every place is held for at most GIT_TIMEOUT_MS.
+ */
+export class GitSlots {
+  readonly #max: number;
+  readonly #waitingMax: number;
+  #running = 0;
+  readonly #waiting: (() => void)[] = [];
+
+  constructor(max: number, waitingMax: number) {
+    this.#max = max;
+    this.#waitingMax = waitingMax;
+  }
+
+  /** A place: the function that gives it back, or null (only when `optional`) when the line is full. */
+  async acquire(optional: boolean): Promise<(() => void) | null> {
+    if (this.#running < this.#max) {
+      this.#running++;
+      return this.#release();
+    }
+    if (optional && this.#waiting.length >= this.#waitingMax) return null;
+    await new Promise<void>((r) => this.#waiting.push(r));
+    return this.#release();
+  }
+
+  #release(): () => void {
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      // The place passes straight to the next in line, so the count never drops between them.
+      const next = this.#waiting.shift();
+      if (next) next();
+      else this.#running--;
+    };
+  }
+
+  counts(): { running: number; waiting: number } {
+    return { running: this.#running, waiting: this.#waiting.length };
+  }
+}
+
+/** The forge's one set of places, for every git process it starts. */
+export const gitSlots = new GitSlots(GIT_RUNNING_MAX, GIT_WAITING_MAX);
 
 export const SHA = /^[0-9a-f]{40}$/;
 const GIT_PROTOCOL = /^[A-Za-z0-9=:._-]{1,64}$/;
 const CONTENT_ENCODING = /^(gzip|x-gzip|identity)$/;
+/** A request body in gzip, under either of its names. */
+export const isGzip = (encoding: string): boolean => encoding === "gzip" || encoding === "x-gzip";
 
 /** What http-backend is told about one request. */
 export interface CgiRequest {
@@ -68,13 +136,15 @@ export function cgiEnv(projectRoot: string, r: CgiRequest): Record<string, strin
 }
 
 export interface RunResult {
-  /** The exit status, or null when the process was killed (time or output) or never started. */
+  /** The exit status, or null when the process was killed (time or output), never started or found no place. */
   code: number | null;
   stdout: Buffer;
   stderr: string;
   timedOut: boolean;
   /** The output passed the cap: the process was killed and stdout holds the first `maxOutput` bytes. */
   overflow: boolean;
+  /** Every git place was taken and the line was full, so nothing ran (a request's http-backend only). */
+  busy?: boolean;
 }
 
 export interface RunOptions {
@@ -139,14 +209,25 @@ export function runBounded(cmd: string, args: readonly string[], o: RunOptions):
   });
 }
 
+/** One git process in a place (gitSlots); `optional` gives up, busy, when the line is full. */
+async function inSlot(optional: boolean, args: readonly string[], o: RunOptions): Promise<RunResult> {
+  const release = await gitSlots.acquire(optional);
+  if (release === null) return { code: null, stdout: Buffer.alloc(0), stderr: "", timedOut: false, overflow: false, busy: true };
+  try {
+    return await runBounded("git", args, o);
+  } finally {
+    release();
+  }
+}
+
 /** A plain git command in a repository (no hooks, PATH only), bounded. */
 export function git(dir: string, args: readonly string[], o: { input?: Buffer; maxOutput?: number } = {}): Promise<RunResult> {
-  return runBounded("git", [...GIT_CONFIG, "-C", dir, ...args], { env: { PATH }, input: o.input, maxOutput: o.maxOutput });
+  return inSlot(false, [...GIT_CONFIG, "-C", dir, ...args], { env: { PATH }, input: o.input, maxOutput: o.maxOutput });
 }
 
 /** `git http-backend` for one request, its body on stdin; the answer is the CGI output (headers, a blank line, the body). */
 export function runBackend(projectRoot: string, req: CgiRequest, body: Buffer): Promise<RunResult> {
-  return runBounded("git", [...GIT_CONFIG, "http-backend"], { env: cgiEnv(projectRoot, req), input: body, maxOutput: BACKEND_OUTPUT_MAX });
+  return inSlot(true, [...GIT_CONFIG, "http-backend"], { env: cgiEnv(projectRoot, req), input: body, maxOutput: BACKEND_OUTPUT_MAX });
 }
 
 export interface CgiResponse {
@@ -234,12 +315,19 @@ export function parseReceiveCommands(body: Buffer): ReceiveCommands | null {
   return commands.length === 0 ? null : { commands, capabilities };
 }
 
-const SIDEBAND_DATA = 65515;
+/** The side-band a push asked for in its capabilities (side-band-64k first), or false for none. */
+export type Sideband = false | "side-band" | "side-band-64k";
+export const sidebandOf = (capabilities: readonly string[]): Sideband =>
+  capabilities.includes("side-band-64k") ? "side-band-64k" : capabilities.includes("side-band") ? "side-band" : false;
+
+/** The data one packet carries after its length and channel byte: 65520 or 1000 bytes in all. */
+const SIDEBAND_DATA = { "side-band-64k": 65515, "side-band": 995 } as const;
 
 /** `payload` on one side-band channel (1 the report, 2 a message git prints as `remote: …`), split into packets. */
-function band(channel: 1 | 2, payload: Buffer): Buffer {
+function band(kind: Exclude<Sideband, false>, channel: 1 | 2, payload: Buffer): Buffer {
+  const size = SIDEBAND_DATA[kind];
   const parts: Buffer[] = [];
-  for (let i = 0; i < payload.length; i += SIDEBAND_DATA) parts.push(pkt(Buffer.concat([Buffer.from([channel]), payload.subarray(i, i + SIDEBAND_DATA)])));
+  for (let i = 0; i < payload.length; i += size) parts.push(pkt(Buffer.concat([Buffer.from([channel]), payload.subarray(i, i + size)])));
   return Buffer.concat(parts);
 }
 
@@ -252,12 +340,12 @@ const reportText = (s: string) => s.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 20
  * `! [remote rejected] <ref> (<reason>)` for each ref. Every command is refused (nothing is applied): a ref with no
  * reason of its own names the others. With side-band, the report goes on channel 1 and `message` on channel 2.
  */
-export function reportRefusal(commands: readonly RefCommand[], reasons: ReadonlyMap<string, string>, o: { sideband: boolean; message?: string }): Buffer {
+export function reportRefusal(commands: readonly RefCommand[], reasons: ReadonlyMap<string, string>, o: { sideband: Sideband; message?: string }): Buffer {
   const lines = [pkt("unpack ok\n")];
   for (const c of commands) lines.push(pkt(`ng ${reportRef(c.ref)} ${reportText(reasons.get(c.ref) ?? "not applied: another ref of this push was refused")}\n`));
   lines.push(FLUSH);
   const report = Buffer.concat(lines);
   if (!o.sideband) return report;
-  const message = o.message ? band(2, Buffer.from(`${reportText(o.message)}\n`, "utf8")) : Buffer.alloc(0);
-  return Buffer.concat([message, band(1, report), FLUSH]);
+  const message = o.message ? band(o.sideband, 2, Buffer.from(`${reportText(o.message)}\n`, "utf8")) : Buffer.alloc(0);
+  return Buffer.concat([message, band(o.sideband, 1, report), FLUSH]);
 }

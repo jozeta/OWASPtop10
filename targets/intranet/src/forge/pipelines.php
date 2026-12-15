@@ -50,7 +50,7 @@ function forge_pipeline_page(Request $req, string $which): Response
 {
     if ($which === 'latest') {
         $list = forge_api($req, 'pipelines');
-        if ($list === null || $list['data'] === null) {
+        if ($list === null || $list['status'] !== 200 || $list['data'] === null) {
             return forge_down_page($req, 'Pipeline', FORGE_PIPELINES_PATH);
         }
         $runs = forge_list($list['data'], 'pipelines');
@@ -61,12 +61,14 @@ function forge_pipeline_page(Request $req, string $which): Response
         $which = (string) $last;
     }
     $answer = forge_api($req, 'pipelines/' . $which);
-    if ($answer === null) {
-        return forge_down_page($req, 'Pipeline', FORGE_PIPELINES_PATH);
-    }
-    $run = is_array($answer['data']['pipeline'] ?? null) ? $answer['data']['pipeline'] : null;
-    if ($answer['status'] === 404 || $run === null) {
+    if ($answer !== null && $answer['status'] === 404) {
         return forge_page($req, 'Pipeline', FORGE_PIPELINES_PATH, '<h1>Pipeline #' . nordvik_e($which) . '</h1><p class="muted">There is no such pipeline.</p>', 404);
+    }
+    // Any other answer than the pipeline (a 500, a 503, a body that isn't one) is the git server failing, not a
+    // pipeline that doesn't exist.
+    $run = $answer !== null && $answer['status'] === 200 && is_array($answer['data']['pipeline'] ?? null) ? $answer['data']['pipeline'] : null;
+    if ($run === null) {
+        return forge_down_page($req, 'Pipeline', FORGE_PIPELINES_PATH);
     }
     $status = forge_str($run, 'status');
     $event = forge_str($run, 'event') === 'pull_request' ? 'pull request' : 'push';

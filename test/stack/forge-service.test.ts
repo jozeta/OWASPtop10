@@ -92,7 +92,7 @@ test("the attacker clones over 10.68.0.23 with the account, pushes a branch, and
   const pulls = await fromIntranet("http://10.70.0.23:3000/api/forge-selftest/vulnerable/pulls");
   assert.equal(pulls.status, 200, pulls.body);
   const body = JSON.parse(pulls.body) as { pulls: { id: number; branch: string; head: string; title: string; author: string; state: string }[] };
-  assert.deepEqual(body.pulls.map((p) => [p.id, p.branch, p.head, p.title, p.author, p.state]), [[1, "fix-typo", sha, "Fix a typo in the README", "selftest", "open"]]);
+  assert.deepEqual(body.pulls.map((p) => [p.id, p.branch, p.head, p.title, p.author, p.state]).slice(1), [[2, "fix-typo", sha, "Fix a typo in the README", "selftest", "open"]], "after the seeded one");
   const refs = JSON.parse((await fromIntranet("http://10.70.0.23:3000/api/forge-selftest/vulnerable/refs")).body) as { refs: { name: string }[] };
   assert.deepEqual(refs.refs.map((x) => x.name), ["refs/heads/fix-typo", "refs/heads/main"]);
   // A refused ref is git's own [remote rejected] line in the attacker's terminal.
@@ -163,7 +163,7 @@ test("the intranet's Reset (resetsWith) puts the forge back to the seed: refs, p
     `rm -rf ${WORK}-reset`,
   ], 150_000);
   assert.match(r.stdout, /pushed/, r.stdout + r.stderr);
-  assert.ok((JSON.parse((await api("pulls")).body) as { pulls: unknown[] }).pulls.length > 0, "the push opened a pull request");
+  assert.ok((JSON.parse((await api("pulls")).body) as { pulls: unknown[] }).pulls.length > 1, "the push opened a pull request beside the seeded one");
   assert.ok((JSON.parse((await api("pipelines")).body) as { pipelines: unknown[] }).pipelines.length > 0, "the push ran a pipeline");
   assert.ok((JSON.parse((await api("audit")).body) as { lines: unknown[] }).lines.length > 0, "the selftest audits each update");
 
@@ -181,7 +181,7 @@ test("the intranet's Reset (resetsWith) puts the forge back to the seed: refs, p
 
   const refs = JSON.parse((await api("refs")).body) as { refs: { name: string }[] };
   assert.deepEqual(refs.refs.map((x) => x.name), ["refs/heads/main"]);
-  assert.deepEqual((JSON.parse((await api("pulls")).body) as { pulls: unknown[] }).pulls, []);
+  assert.deepEqual((JSON.parse((await api("pulls")).body) as { pulls: { title: string; state: string }[] }).pulls.map((p) => [p.title, p.state]), [["Add the status site", "merged"]], "the seeded history only");
   assert.deepEqual((JSON.parse((await api("pipelines")).body) as { pipelines: unknown[] }).pipelines, []);
   assert.deepEqual(JSON.parse((await api("audit")).body), { lines: [], alerts: [] });
   const release = (JSON.parse((await api("release")).body) as { release: { ref: string; actor: string } }).release;

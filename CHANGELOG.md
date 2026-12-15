@@ -33,7 +33,14 @@ All notable changes to OWASPtop10 are listed here, newest first.
     (`10.70.0.23:3000`) a read-only JSON API for the intranet and single-use commit archives for the builder. One bare
     repository per lesson and mode, made at build time with fixed authors and dates, copied to `tmpfs` at start; pull
     requests, pipelines, releases and an audit log in memory; each lesson's policy is its mode file
-    (`targets/forge/src/variants/<lesson>/`, the Fix diff). The intranet's Reset restarts it.
+    (`targets/forge/src/variants/<lesson>/`, the Fix diff). The intranet's Reset restarts it. Its bounds hold however
+    the lessons' public accounts are used: every repository's pipeline logs together are at most 16 MiB (the oldest
+    runs go first), all repositories together at most 40 MiB on its 64 MiB `/tmp`, at most 6 git processes at once
+    with one pack thread each (then "Nordvik Git is busy. Try again in a moment."), and a push with its pipelines ends
+    within 80 s, inside the stage's 90 s wait. Main's history shows on Code as merged, approved pull requests; the
+    deploy API checks the token before it reads any ref; a push over git's 1 MiB post buffer gets the size refusal.
+    Service status's own CSP is its only one however the page is asked for (HEAD, a query string, an encoded path),
+    and a pipeline page whose git server fails says so instead of "There is no such pipeline".
   - **The build server runs pipelines**: `POST /run` (from the git server's address only) fetches the commit's
     archive with a per-run ticket, unpacks it with a strict tar reader (files and folders only), and runs the steps
     with only the secrets the git server sends, under A08's 60 s, 256 KiB and process-sweep bounds.

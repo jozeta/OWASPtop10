@@ -121,7 +121,7 @@ test("reportRefusal answers every command with ng, the refused ref with its reas
   const reasons = new Map([["refs/heads/main", "main requires an approved pull request"]]);
   const plain = reportRefusal(commands, reasons, { sideband: false }).toString("latin1");
   assert.equal(plain, `${pkt("unpack ok\n")}${pkt("ng refs/heads/main main requires an approved pull request\n")}${pkt("ng refs/heads/feature not applied: another ref of this push was refused\n")}0000`);
-  const banded = reportRefusal(commands, reasons, { sideband: true, message: "Nordvik Git: main is protected." });
+  const banded = reportRefusal(commands, reasons, { sideband: "side-band-64k", message: "Nordvik Git: main is protected." });
   // Channel 2 first (git prints it as remote: …), then the report on channel 1, then a flush.
   const first = parseInt(banded.subarray(0, 4).toString("ascii"), 16);
   assert.equal(banded[4], 2);

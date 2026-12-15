@@ -92,15 +92,25 @@ export async function handleDeploy(forge: Forge, req: IncomingMessage, res: Serv
   }
   if (typeof ref !== "string" || !REF.test(ref) || ref.split("/").includes("..")) return text(res, 400, 'Send {"ref": "<branch or tag>"}.\n');
   const key = `${lesson}/${mode}`;
+  const policy = forge.policy(lesson, mode);
+  // A token the mode doesn't take is a 401, like a missing one (T3-R1); the mode compares in constant time (sameSecret).
+  const refused = (reason: string) => text(res, 401, `${reason}\n`, { "www-authenticate": 'Bearer realm="Nordvik deploy", error="invalid_token"' });
   await forge.locks.run(key, async () => {
+    // The token first, for every name the ref could be, before the refs are read: a caller without a token the mode
+    // takes learns nothing of which branches and tags exist (code review nit 1).
+    const names = ref.startsWith("refs/heads/") || ref.startsWith("refs/tags/") ? [ref] : [`refs/heads/${ref}`, `refs/tags/${ref}`];
+    const ctx = forge.context(lesson, mode, null);
+    const answers = [];
+    for (const name of names) answers.push(await policy.mayDeploy(token, name, ctx));
+    const firstRefusal = answers.find((a) => !a.allow);
+    if (!answers.some((a) => a.allow)) return refused(firstRefusal && !firstRefusal.allow ? firstRefusal.reason : "This token can't deploy.");
     const refs = await forge.repo(lesson, mode).refs();
-    const full = ref.startsWith("refs/heads/") || ref.startsWith("refs/tags/") ? ref : [`refs/heads/${ref}`, `refs/tags/${ref}`].find((r) => Object.hasOwn(refs, r));
+    const full = names.find((r) => Object.hasOwn(refs, r));
     const named = full === undefined ? undefined : refs[full];
     const sha = named === undefined ? null : await forge.repo(lesson, mode).commitOf(named);
     if (full === undefined || sha === null) return text(res, 404, `There is no branch or tag ${ref}.\n`);
-    const answer = await forge.policy(lesson, mode).mayDeploy(token, full, forge.context(lesson, mode, null));
-    // A token the mode doesn't take is a 401, like a missing one (T3-R1); the mode compares in constant time (sameSecret).
-    if (!answer.allow) return text(res, 401, `${answer.reason}\n`, { "www-authenticate": 'Bearer realm="Nordvik deploy", error="invalid_token"' });
+    const answer = answers[names.indexOf(full)]!;
+    if (!answer.allow) return refused(answer.reason);
     const published = await publishRelease(forge, lesson, mode, sha, full, "deploy API");
     if (!published.ok) return text(res, 422, `The deploy failed: ${published.reason}\n`);
     return text(res, 200, `Deployed ${full} (${sha.slice(0, 7)}) to production.\n`);

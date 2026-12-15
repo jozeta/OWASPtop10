@@ -156,14 +156,14 @@ test("a branch push opens its pull request, shown by the API with its refs and t
   const list = (refs.body as { refs: { name: string; sha: string; subject: string }[] }).refs;
   assert.deepEqual(list.find((r) => r.name === "refs/heads/fix-typo"), { ...list.find((r) => r.name === "refs/heads/fix-typo")!, sha, subject: "Fix a typo in the README" });
   const pulls = (await api("vulnerable/pulls")).body as { pulls: { id: number; branch: string; head: string; title: string; author: string; state: string }[] };
-  assert.deepEqual(pulls.pulls.map((p) => [p.id, p.branch, p.head, p.title, p.author, p.state]), [[1, "fix-typo", sha, "Fix a typo in the README", "selftest", "open"]]);
+  assert.deepEqual(pulls.pulls.slice(1).map((p) => [p.id, p.branch, p.head, p.title, p.author, p.state]), [[2, "fix-typo", sha, "Fix a typo in the README", "selftest", "open"]], "after the seeded one (main's history)");
   const audit = (await api("vulnerable/audit")).body as { lines: string[] };
   assert.match(audit.lines.at(-1)!, /INFO forge: push: create refs\/heads\/fix-typo 0000000\.\.[0-9a-f]{7} by selftest/);
   const last = pushed.at(-1)!;
   assert.equal(last.lesson, "forge-selftest");
   assert.deepEqual(last.events.map((e) => [e.ref, e.sha, e.isPull, e.actor.name]), [["refs/heads/fix-typo", sha, true, "selftest"]]);
   // The other modes are untouched.
-  assert.equal(((await api("fixed/pulls")).body as { pulls: unknown[] }).pulls.length, 0);
+  assert.equal(((await api("fixed/pulls")).body as { pulls: unknown[] }).pulls.length, 1, "the seeded one only");
 });
 
 test("a ref the mode refuses is git's own [remote rejected] with the reason, and nothing of the push is applied", async () => {
@@ -295,7 +295,7 @@ test("the loopback face's reset puts every repository and store back to the seed
   assert.equal(res.status, 200);
   assert.equal(await res.text(), "ok");
   assert.deepEqual(((await api("vulnerable/refs")).body as { refs: { name: string }[] }).refs.map((r) => r.name), ["refs/heads/main"]);
-  assert.deepEqual(((await api("vulnerable/pulls")).body as { pulls: unknown[] }).pulls, []);
+  assert.deepEqual(((await api("vulnerable/pulls")).body as { pulls: { title: string; state: string }[] }).pulls.map((p) => [p.title, p.state]), [["Add the status site", "merged"]], "the seeded history only");
   assert.deepEqual(((await api("fixed/audit")).body as { lines: unknown[] }).lines, []);
   assert.equal((await fetch(`${gitBase}/__reset`, { method: "POST" })).status, 404, "never on the git face");
   assert.equal((await fetch(`${buildBase}/__reset`, { method: "POST" })).status, 404, "never on the build face");

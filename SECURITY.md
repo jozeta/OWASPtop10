@@ -670,10 +670,14 @@ checks both a listener on the test machine and one in the Docker host's network 
     gzip body is inflated with the same cap), its ref commands read before the pack (at most 20, branches and tags with
     plain names only, no push certificate; anything git would read differently is refused), each ref asked of the
     mode's policy, and a refusal answered by the forge itself without running git; one push at a time per repository,
-    a repository of at most 4 MiB, at most 20 refs. Accepted pushes go to `git http-backend` with an environment of
-    `PATH`, the project root, `GIT_HTTP_EXPORT_ALL`, `REMOTE_USER` and the CGI variables only, `core.hooksPath=/dev/null`
-    (no server-side hook exists or runs), `receive.fsckObjects`, `core.bigFileThreshold=1m`, every git process in its
-    own process group killed at 10 s or past its output cap. **Pushed content is data on the forge**: it never runs
+    a repository of at most 4 MiB, at most 20 refs, and all repositories together at most 40 MiB of the 64m `/tmp` (a
+    push that could pass it is refused). Accepted pushes go to `git http-backend` with an environment of
+    `PATH`, the project root, `GIT_HTTP_EXPORT_ALL`, `REMOTE_USER` and the CGI variables only. Every git process gets
+    `core.hooksPath=/dev/null` (no server-side hook exists or runs), `core.bigFileThreshold=1m` and `pack.threads=1` on
+    its command line, runs in its own process group killed at 10 s or past its output cap, and at most 6 run at once
+    (16 requests more may wait; then a 503 "Nordvik Git is busy"). `receive.fsckObjects` is in each seed repository's
+    own config, which git reads with it. The pipeline logs of every repository together are at most 16 MiB (the oldest
+    runs go first), so the in-memory stores stay well inside the 192m. **Pushed content is data on the forge**: it never runs
     there. The deploy API takes JSON of at most 1 KiB with exactly `{"ref"}` and a Bearer token, which the mode decides;
     the tokens are drawn at random per lesson and mode at every forge start (`DEMO-DEPLOY-<LESSON>-<MODE>-<16 hex>-NOT-REAL`,
     compared in constant time, given to the stack tests only by a loopback hook), so a token leaked in one mode deploys
@@ -695,6 +699,13 @@ checks both a listener on the test machine and one in the Docker host's network 
     bullet above): the registry, the intranet and the builder's own loopback on `build`, and `nordvik` only through the
     intranet's command injection lessons. On the forge's `build` face a step gets a 403 everywhere (its run's archive
     ticket is spent before any step runs).
+  - **Where the host kernel allows it, a build step can read the build server's memory (accepted, ruling SR-1).** Steps
+    run as the build server's own user (`node`; the server is PID 1), so `/proc/1/mem` opens for them unless the
+    host's Yama `ptrace_scope` is 1 or more (Docker Desktop and CI hosts differ). The server's heap may still hold an
+    earlier run's secret values, so a step could find another lesson's or mode's `DEPLOY_TOKEN` there. Those are fake
+    lesson tokens, random per forge start, which deploy only their own mode's status page: the same kind of value a
+    `dependency-confusion` install script reads from its own environment. A stack test
+    (`test/stack/forge-pipelines.test.ts`) tries it on the stack host and reports which applies.
   - **Secret values travel from the forge to the builder on every run.** The forge holds the CI/CD secrets
     (`DEPLOY_TOKEN`, the lesson's deploy token) and sends the values the mode's `secretsFor` names with each `/run`, in
     plain HTTP on the internal `build` network; the builder keeps none and gives a run's steps only the sent values

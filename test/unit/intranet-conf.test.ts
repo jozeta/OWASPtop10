@@ -4,7 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { diffModes } from "../../presenter/src/diff.ts";
+import { FORGE_VARIANTS } from "../../targets/forge/src/variants/index.ts";
 
 const VARIANTS = new URL("../../targets/intranet/src/variants/", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, VARIANTS), "utf8");
@@ -133,8 +135,9 @@ test("the PHP registry sends every shellshock-cgi mode to the NAS console, nas.p
 });
 
 // The CI/CD lab (Task 3, P-F2, P-F13): the IT pages over Nordvik Git are one safe front for every CI/CD lesson's mode,
-// and the Service status page's own CSP is its only one.
-const CICD_PAGES = ["forge-selftest", "poisoned-pipeline", "release-tag-bypass", "stale-contractor-token", "history-rewrite-unlogged"];
+// and the Service status page's own CSP is its only one. The lessons are the forge's own list (final review Minor 4):
+// a new CI/CD lesson the registry doesn't send to the forge pages fails here.
+const CICD_PAGES = Object.keys(FORGE_VARIANTS);
 
 test("the PHP registry sends every CI/CD lesson's mode (and the selftest's) to the forge pages' front, forge/routes.php", () => {
   const registry = intranet("src/variants.php");
@@ -144,13 +147,21 @@ test("the PHP registry sends every CI/CD lesson's mode (and the selftest's) to t
   }
 });
 
-test("Apache leaves its frame-ancestors header off exactly the CI/CD lessons' Service status pages, which send their own", () => {
+test("Apache leaves its frame-ancestors header off a page that sends its own (Service status), whatever the request's method, query or spelling", () => {
+  assert.deepEqual(CICD_PAGES, ["forge-selftest", "poisoned-pipeline", "release-tag-bypass", "stale-contractor-token", "history-rewrite-unlogged"]);
   const conf = intranet("zz-nordvik.conf");
-  const line = conf.split("\n").find((l) => l.startsWith("Header always set Content-Security-Policy"));
-  assert.ok(line, conf);
-  const m = /expr=%\{THE_REQUEST\} !~ m#\^GET \/v\/\(([^)]+)\)\/\(vulnerable\|naive\|fixed\)\/it\/status HTTP\/#"$/.exec(line!);
-  assert.ok(m, line);
-  assert.deepEqual(m![1]!.split("|"), CICD_PAGES);
+  const lines = conf.split("\n").filter((l) => /^\s*Header\b.*Content-Security-Policy/i.test(l));
+  // The condition is the page's own answer, not the request line: a HEAD, a query string or an encoded path that
+  // reaches the page reaches it with the same headers (code review nit 8), and no lesson id is listed by hand.
+  assert.deepEqual(lines, ['Header always set Content-Security-Policy "frame-ancestors ${PRESENTER_ORIGIN}" env=!NORDVIK_OWN_CSP']);
+  const index = intranet("www/index.php");
+  assert.match(index, /if \(str_contains\(\$response->headers\['Content-Security-Policy'\] \?\? '', 'frame-ancestors '\)\) \{\n {4}apache_setenv\('NORDVIK_OWN_CSP', '1'\);\n\}/);
+  assert.equal([...index.matchAll(/NORDVIK_OWN_CSP/g)].length, 1);
+  // Only the Service status page sends a policy of its own.
+  const own = readdirSync(new URL("src/", INTRANET), { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith(".php") && readFileSync(join(e.parentPath, e.name), "utf8").includes("'Content-Security-Policy' =>"))
+    .map((e) => e.name);
+  assert.deepEqual(own, ["status.php"]);
   const status = intranet("src/forge/status.php");
   assert.match(status, /default-src 'none'; script-src 'nonce-" \. \$nonce \. "'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors " \. nordvik_presenter_origin\(\)/);
 });

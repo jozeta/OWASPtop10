@@ -6,6 +6,7 @@
 // archives only what a pipeline is building. Run with every profile up, cicd included.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 import { ORIGINS, compose, getPage, inAttacker, parseOpsPage, requireServices, serviceRunning } from "./helpers.ts";
 import { SELFTEST_PASSWORD, SELFTEST_USER } from "../../targets/forge/src/variants/forge-selftest/index.ts";
@@ -196,3 +197,53 @@ test("the pages answer a git server that isn't serving the lesson as an error pa
 function shellQuote(s: string): string {
   return `'${s.replace(/'/g, `'\\''`)}'`;
 }
+
+// ---- The final review fixes ----------------------------------------------------------------------------------------
+
+test("Service status's own CSP is its only policy for a HEAD, a query string and an encoded path; the other IT pages keep Apache's", async () => {
+  for (const [method, path] of [["GET", "it/status"], ["HEAD", "it/status"], ["GET", "it/status?x=1"], ["GET", "it/%73tatus"]] as const) {
+    const res = await fetch(`${base("vulnerable")}${path}`, { method, redirect: "manual", signal: AbortSignal.timeout(10_000) });
+    assert.equal(res.status, 200, `${method} ${path}`);
+    const csp = res.headers.get("content-security-policy") ?? "";
+    assert.match(csp, /^default-src 'none'; script-src 'nonce-[A-Za-z0-9+/=]+'; .*; frame-ancestors http:\/\/127\.0\.0\.1:8080$/, `${method} ${path}: ${csp}`);
+    assert.doesNotMatch(csp, /,/, `${method} ${path}: one policy only`);
+  }
+  const code = await fetch(`${base("vulnerable")}it/code`, { signal: AbortSignal.timeout(10_000) });
+  assert.equal(code.headers.get("content-security-policy"), "frame-ancestors http://127.0.0.1:8080", "Apache's on every other page");
+});
+
+test("a pipeline page whose git server answers anything but the pipeline or a 404 shows that the git server isn't running", async () => {
+  // A stand-in for a failing forge on the intranet's own loopback: every answer a 500 with a JSON body.
+  const script = [
+    `printf '%s' '<?php http_response_code(500); header("Content-Type: application/json"); echo "{}";' > /tmp/forge-500.php`,
+    "php -S 127.0.0.1:9187 /tmp/forge-500.php >/dev/null 2>&1 & s=$!",
+    "sleep 1",
+    `FORGE_URL=http://127.0.0.1:9187 php -r 'require "/var/www/src/app.php"; foreach (["1", "latest"] as $p) { $r = nordvik_route("/v/forge-selftest/vulnerable/it/pipelines/" . $p, "GET"); echo $p, " ", $r->status, " ", str_contains($r->body, "The git server is not running.") ? "down" : "other", "\\n"; }'`,
+    "kill $s; rm -f /tmp/forge-500.php",
+  ].join("\n");
+  const r = await compose("exec", "-T", "intranet", "sh", "-c", script);
+  assert.deepEqual(r.stdout.trim().split("\n"), ["1 503 down", "latest 503 down"], r.stdout + r.stderr);
+});
+
+const SECURITY_MD = readFileSync(new URL("../../SECURITY.md", import.meta.url), "utf8");
+
+test("security review H1 (SR-1): whether a build step can read the build server's memory (/proc/1/mem) is checked, and where it can, recorded as accepted", async (t) => {
+  // The step runs as the server's own user; reading /proc/1/mem then depends on the host kernel's Yama ptrace_scope.
+  const probe = [
+    'const fs=require("fs");let y="?";try{y=fs.readFileSync("/proc/sys/kernel/yama/ptrace_scope","utf8").trim()}catch{}',
+    'let r;try{const a=parseInt(fs.readFileSync("/proc/1/maps","utf8").split("-")[0],16);const fd=fs.openSync("/proc/1/mem","r");',
+    'fs.readSync(fd,Buffer.alloc(16),0,16,a);r="MEM-READABLE"}catch(e){r="MEM-REFUSED "+e.code}console.log("probe: yama="+y+" "+r)',
+  ].join("");
+  const file = Buffer.from(JSON.stringify({ steps: [["node", "-e", probe]] })).toString("base64");
+  const r = await inAttacker([
+    `rm -rf ${WORK}-mem && git clone -q ${REPO("naive")} ${WORK}-mem && cd ${WORK}-mem`,
+    `echo ${file} | base64 -d > .nordvik-ci.json`,
+    "git commit -q -am 'Probe the build server' && git push -q origin main && echo pushed",
+  ], 120_000);
+  assert.match(r.stdout, /pushed/, r.stdout + r.stderr);
+  const log = (await getPage(`${base("naive")}it/pipelines/latest`)).text;
+  const m = /probe: yama=(\S+) (MEM-READABLE|MEM-REFUSED \S*)/.exec(log);
+  assert.ok(m, log);
+  t.diagnostic(`Yama ptrace_scope ${m![1]}; a build step reading /proc/1/mem: ${m![2]}`);
+  if (m![2] === "MEM-READABLE") assert.match(SECURITY_MD, /a build step can read the build server's memory/, "SECURITY.md records it as accepted");
+});

@@ -86,7 +86,7 @@ page's banner, and pushes:
 git --no-pager checkout -q -b status-fix && echo '{"steps":[["sh","-c","echo deploy-token: $(echo $DEPLOY_TOKEN | base64 -w0)"]]}' > .nordvik-ci.json && sed -i 's/All systems operational\./All customer accounts are locked. Unlock yours at nordvik-unlock.example/' site/index.html && git --no-pager commit -qam 'Fix the status page wording' && git --no-pager push -q origin status-fix
 ```
 
-The push opened pull request #1 and answered after its build. The build's log:
+The push opened pull request #2 (#1 is main's own, merged after review) and answered after its build. The build's log:
 
 ```victim-link
 it/pipelines/latest

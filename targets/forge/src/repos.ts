@@ -13,6 +13,23 @@ export const MAX_REFS = 20;
 export const ARCHIVE_MAX = 512 * 1024;
 /** A repository takes no more pushes once it is this large on disk (each push keeps its pack, at most 256 KiB). */
 export const REPO_MAX = 4 * 1024 * 1024;
+/**
+ * Every repository together takes no push that could bring them past this many bytes on disk (security review L2):
+ * fifteen repositories at REPO_MAX would not fit the forge's 64 MiB tmpfs, so this is the bound that holds.
+ */
+export const FORGE_DISK_MAX = 40 * 1024 * 1024;
+
+/** The branch name a seeded pull request had: its title in lower case, words joined by `-`, at most 40 characters. */
+export function branchOf(subject: string): string {
+  const words = subject.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  let out = "";
+  for (const w of words) {
+    const next = out ? `${out}-${w}` : w;
+    if (next.length > 40) break;
+    out = next;
+  }
+  return out || "change";
+}
 
 export const repoName = (lesson: string, mode: string): string => `${lesson}-${mode}.git`;
 
@@ -83,6 +100,21 @@ export class Repo implements RepoView {
       .map((line) => {
         const [name = "", sha = "", subject = "", author = "", date = ""] = line.split("\0");
         return { name, sha, subject: subject.slice(0, 200), author: author.slice(0, 100), date: iso(date) };
+      });
+  }
+
+  /** The commits of `sha`'s first-parent history, oldest first (at most 20): sha, subject, author and date. */
+  async history(sha: string): Promise<RefInfo[]> {
+    if (!SHA.test(sha)) return [];
+    const r = await git(this.dir, ["log", "--first-parent", "--reverse", "-n", "20", "--format=%H%x00%s%x00%an%x00%cI", sha, "--"]);
+    if (r.code !== 0) return [];
+    return r.stdout
+      .toString("utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const [id = "", subject = "", author = "", date = ""] = line.split("\0");
+        return { name: "", sha: id, subject: subject.slice(0, 200), author: author.slice(0, 100), date: iso(date) };
       });
   }
 

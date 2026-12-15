@@ -85,7 +85,7 @@ before(async () => {
   const builder = createBuilder({ ...BUILD_BOUNDS, root: mkdtempSync(join(dir, "builds-")), path: ENV.PATH });
   builderBase = await serve(createApi({ builder, clients: new Set(["10.70.0.13"]), runClients: new Set(["127.0.0.1"]), forgeUrl: buildBase }));
   client = builderClient(builderBase);
-  forge.onPushed.push((p) => runPushPipelines(forge, p, (r) => client(r)));
+  forge.onPushed.push((p) => runPushPipelines(forge, p, (r, timeoutMs) => client(r, timeoutMs)));
 });
 after(() => {
   for (const s of servers) s.close();

@@ -1,6 +1,7 @@
 // The forge's pipelines (lab plumbing, the same in every mode).
 //  - The store: each pipeline run of a repository, numbered from 1, at most MAX_PIPELINES kept (the oldest dropped),
-//    its log at most PIPELINE_LOG_MAX bytes. In memory per repository (`<lesson>/<mode>`), so a restart (Reset)
+//    its log at most PIPELINE_LOG_MAX bytes, and every repository's logs together at most PIPELINE_STORE_MAX (the
+//    oldest runs of any repository dropped first). In memory per repository (`<lesson>/<mode>`), so a restart (Reset)
 //    empties it.
 //  - The runner (rulings S-3, P-F1, P-F5, P-F6): after a push (forge.onPushed), each ref it set gets the pipeline its
 //    mode decides, run one after another before the push is answered. The mode's `pipelineFor` picks the pushed
@@ -11,12 +12,14 @@
 //    (deploy.ts). A busy build server is asked again for a while; any answer but a log is recorded on the pipeline as
 //    an error, never lost.
 import type { Forge, Pushed } from "./forge.ts";
-import type { ForgeContext, PushEvent } from "./variants/mode.ts";
+import type { ForgeContext, PipelineChoice, PushEvent } from "./variants/mode.ts";
 import { ciSecrets } from "./secrets.ts";
 import { publishRelease } from "./deploy.ts";
 
 export const MAX_PIPELINES = 50;
 export const PIPELINE_LOG_MAX = 256 * 1024;
+/** Every repository's kept logs together are at most this many UTF-8 bytes (security review M1): the oldest go first. */
+export const PIPELINE_STORE_MAX = 16 * 1024 * 1024;
 
 export type PipelineStatus = "running" | "succeeded" | "failed" | "stopped" | "error";
 
@@ -47,6 +50,9 @@ export function boundLog(log: string): string {
 
 export class PipelineStore {
   readonly #repos = new Map<string, { next: number; runs: Pipeline[] }>();
+  /** Every kept run's log size in UTF-8 bytes, oldest first, across all repositories (security review M1). */
+  readonly #sizes = new Map<Pipeline, { key: string; bytes: number }>();
+  #bytes = 0;
   readonly #now: () => Date;
 
   constructor(now: () => Date = () => new Date()) {
@@ -61,7 +67,8 @@ export class PipelineStore {
     }
     const run: Pipeline = { id: r.next++, ...p, status: "running", started: stamp(this.#now()), finished: null, log: "" };
     r.runs.push(run);
-    if (r.runs.length > MAX_PIPELINES) r.runs.splice(0, r.runs.length - MAX_PIPELINES);
+    this.#sizes.set(run, { key, bytes: 0 });
+    while (r.runs.length > MAX_PIPELINES) this.#drop(r.runs[0]!);
     return { ...run };
   }
 
@@ -71,6 +78,29 @@ export class PipelineStore {
     run.status = status;
     run.finished = stamp(this.#now());
     run.log = boundLog(log);
+    const size = this.#sizes.get(run)!;
+    this.#bytes += Buffer.byteLength(run.log) - size.bytes;
+    size.bytes = Buffer.byteLength(run.log);
+    // Over the store's budget, the oldest ended runs go first, whichever repository they are in (this one last of
+    // all); a run still going holds no log yet and stays.
+    for (const [old, { bytes }] of this.#sizes) {
+      if (this.#bytes <= PIPELINE_STORE_MAX || old === run) break;
+      if (bytes > 0) this.#drop(old);
+    }
+  }
+
+  #drop(run: Pipeline): void {
+    const size = this.#sizes.get(run);
+    if (!size) return;
+    this.#sizes.delete(run);
+    this.#bytes -= size.bytes;
+    const runs = this.#repos.get(size.key)!.runs;
+    runs.splice(runs.indexOf(run), 1);
+  }
+
+  /** The kept logs' size in UTF-8 bytes. */
+  bytes(): number {
+    return this.#bytes;
   }
 
   /** Every kept run, oldest first, without logs. */
@@ -89,6 +119,8 @@ export class PipelineStore {
 
   clear(): void {
     this.#repos.clear();
+    this.#sizes.clear();
+    this.#bytes = 0;
   }
 }
 
@@ -100,10 +132,15 @@ export const MAX_STEPS = 10;
 export const ARGV_MAX = 512;
 /** At most this many refs of one push get a pipeline (each may take the builder's 60 s, and the push waits). */
 export const PIPELINES_PER_PUSH = 2;
-/** A busy build server is asked again every BUSY_RETRY_MS, for at most BUSY_WAIT_MS. */
+/** A busy build server is asked again every BUSY_RETRY_MS while a whole run still fits before the push's deadline. */
 export const BUSY_RETRY_MS = 1_000;
-export const BUSY_WAIT_MS = 20_000;
-const RUN_TIMEOUT_MS = 90_000;
+/**
+ * A push and all its pipelines end within this long of its arrival (final review Minor 3): the stage's terminal step
+ * waits 90 s for the command (keys.py's WAIT_S), and a push that outlasted it would show as a failed step.
+ */
+export const PUSH_BUDGET_MS = 80_000;
+/** A run is only sent while this much is left: the build server's archive fetch (5 s) and its whole build (60 s). */
+export const RUN_RESERVE_MS = 66_000;
 /** The build server's answer: a 256 KiB log as JSON may be six times its size (`\u00XX` per control byte). */
 export const RUN_ANSWER_MAX = 2 * 1024 * 1024;
 
@@ -121,13 +158,14 @@ export interface RunAnswer {
   status: number;
   body: string;
 }
-export type RunClient = (r: RunRequest) => Promise<RunAnswer>;
+/** The request's time limit, in ms: the push's time left. */
+export type RunClient = (r: RunRequest, timeoutMs: number) => Promise<RunAnswer>;
 
-/** The build server's POST /run at `base` (BUILDER_URL): status 0 when it doesn't answer. */
+/** The build server's POST /run at `base` (BUILDER_URL): status 0 when it doesn't answer in time. */
 export function builderClient(base: string): RunClient {
-  return async (r) => {
+  return async (r, timeoutMs) => {
     try {
-      const res = await fetch(`${base}/run`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(r), redirect: "manual", signal: AbortSignal.timeout(RUN_TIMEOUT_MS) });
+      const res = await fetch(`${base}/run`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(r), redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
       const body = Buffer.from(await res.arrayBuffer());
       return { status: res.status, body: body.subarray(0, RUN_ANSWER_MAX).toString("utf8") };
     } catch {
@@ -166,31 +204,47 @@ export function maskSecrets(log: string, secrets: Readonly<Record<string, string
 const short = (sha: string) => sha.slice(0, 7);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Asks the build server, again while it is busy (409), for at most BUSY_WAIT_MS. */
-async function runOnBuilder(forge: Forge, client: RunClient, r: Omit<RunRequest, "ticket">): Promise<RunAnswer> {
-  const until = Date.now() + BUSY_WAIT_MS;
+/**
+ * Asks the build server, again while it is busy (409), as long as a whole run (RUN_RESERVE_MS) still ends before
+ * `deadline`; null when there was never time to ask.
+ */
+async function runOnBuilder(forge: Forge, client: RunClient, r: Omit<RunRequest, "ticket">, deadline: number): Promise<RunAnswer | null> {
+  if (Date.now() + RUN_RESERVE_MS > deadline) return null;
   for (;;) {
     // A fresh single-use archive ticket for each request, ended when it is answered: while the run waits for a busy
     // builder no ticket is open, and only the request that carries it can fetch the commit.
     const ticket = forge.tickets.issue(`${r.lesson}/${r.mode}`, r.sha);
     let answer: RunAnswer;
     try {
-      answer = await client({ ...r, ticket });
+      answer = await client({ ...r, ticket }, Math.max(1, deadline - Date.now()));
     } finally {
       forge.tickets.revoke(ticket);
     }
-    if (answer.status !== 409 || Date.now() + BUSY_RETRY_MS > until) return answer;
+    if (answer.status !== 409 || Date.now() + BUSY_RETRY_MS + RUN_RESERVE_MS > deadline) return answer;
     await wait(BUSY_RETRY_MS);
   }
 }
 
-/** One ref's pipeline: what its mode decides, run on the build server, then the deploy. Never throws. */
-export async function runPipeline(forge: Forge, event: PushEvent, ctx: ForgeContext, client: RunClient): Promise<void> {
+const outOfTime = (ref: string) => `Nordvik Git ran out of time for this push; push ${ref} on its own.`;
+
+/**
+ * One ref's pipeline: what its mode decides, run on the build server if one whole run still ends before `deadline`
+ * (epoch ms), then the deploy. Never throws: anything that fails is recorded on the pipeline as an error.
+ */
+export async function runPipeline(forge: Forge, event: PushEvent, ctx: ForgeContext, client: RunClient, deadline = Date.now() + PUSH_BUDGET_MS): Promise<void> {
   const key = `${event.lesson}/${event.mode}`;
+  const startRun = () => forge.pipelines.start(key, { ref: event.ref, sha: event.sha, event: event.isPull ? "pull_request" : "push", actor: event.actor.name });
   const policy = forge.policy(event.lesson, event.mode);
-  const choice = await policy.pipelineFor(event, ctx);
+  let choice: PipelineChoice;
+  try {
+    choice = await policy.pipelineFor(event, ctx);
+  } catch (err) {
+    console.error(`forge: the pipeline choice for ${event.ref} of ${key} failed:`, err);
+    forge.pipelines.finish(key, startRun().id, "error", `Pipeline for ${event.ref} at ${short(event.sha)}\nThe pipeline could not run.\n`);
+    return;
+  }
   if (choice === null) return;
-  const run = forge.pipelines.start(key, { ref: event.ref, sha: event.sha, event: event.isPull ? "pull_request" : "push", actor: event.actor.name });
+  const run = startRun();
   const lines = [`Pipeline #${run.id} for ${event.ref} at ${short(event.sha)}, ${event.isPull ? "the pull request's build" : "a push"} by ${event.actor.name}`];
   let secrets: Record<string, string> = {};
   const finish = (status: Exclude<PipelineStatus, "running">, more: string[] = []) => forge.pipelines.finish(key, run.id, status, maskSecrets(`${[...lines, ...more].join("\n")}\n`, secrets));
@@ -211,7 +265,8 @@ export async function runPipeline(forge: Forge, event: PushEvent, ctx: ForgeCont
     lines.push(`Secrets: ${names.length ? names.join(", ") : "none"}`);
     for (const n of names) if (!Object.hasOwn(secrets, n)) lines.push(`(The secret ${n} is not set.)`);
 
-    const answer = await runOnBuilder(forge, client, { lesson: event.lesson, mode: event.mode, sha: commit, steps, secrets });
+    const answer = await runOnBuilder(forge, client, { lesson: event.lesson, mode: event.mode, sha: commit, steps, secrets }, deadline);
+    if (answer === null) return finish("error", [outOfTime(event.ref)]);
     if (answer.status !== 200) {
       const why = (answer.body.trim().split("\n")[0] ?? "").slice(0, 300);
       const said =
@@ -238,8 +293,12 @@ export async function runPipeline(forge: Forge, event: PushEvent, ctx: ForgeCont
   }
 }
 
-/** The push hook: a pipeline for each ref the push set, one after another (at most PIPELINES_PER_PUSH). */
+/**
+ * The push hook: a pipeline for each ref the push set, one after another (at most PIPELINES_PER_PUSH), all ending
+ * within PUSH_BUDGET_MS of the push's arrival.
+ */
 export async function runPushPipelines(forge: Forge, p: Pushed, client: RunClient): Promise<void> {
+  const deadline = (p.arrived ?? Date.now()) + PUSH_BUDGET_MS;
   for (const [i, event] of p.events.entries()) {
     if (i >= PIPELINES_PER_PUSH) {
       const key = `${p.lesson}/${p.mode}`;
@@ -247,6 +306,6 @@ export async function runPushPipelines(forge: Forge, p: Pushed, client: RunClien
       forge.pipelines.finish(key, skipped.id, "error", `Nordvik Git runs pipelines for at most ${PIPELINES_PER_PUSH} refs of one push; push ${event.ref} on its own.\n`);
       continue;
     }
-    await runPipeline(forge, event, p.ctx, client);
+    await runPipeline(forge, event, p.ctx, client, deadline);
   }
 }

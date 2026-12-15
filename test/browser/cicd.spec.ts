@@ -141,11 +141,16 @@ const CASES: CicdCase[] = [
   },
 ];
 
-/** The lesson modes this worker has attacked since its last forge reset. */
+/**
+ * The lesson modes this worker has attacked since its last forge reset. The forge is one for the whole stack, so this
+ * is only right with one worker (playwright.config.ts's `workers: 1`): with two, one worker's resetForge would wipe an
+ * attack the other still reads. attack() asserts it.
+ */
 const attacked = new Set<string>();
 
 /** Runs the mode's terminal fences once per worker (a new worker starts from a reset forge). */
 async function attack(c: CicdCase): Promise<void> {
+  expect(test.info().config.workers, "cicd.spec shares the one forge between its cases: it needs workers: 1").toBe(1);
   const key = `${c.variant}/${c.mode}`;
   if (attacked.has(key)) return;
   if (attacked.size === 0) await resetForge();

@@ -948,33 +948,38 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   no deploy, refuse every deploy token, audit nothing; `sameSecret(a, b)` (SHA-256 + `timingSafeEqual`), `ALLOW`,
   `refuse()`, `ZERO_SHA`. **Forge** (`targets/forge/src/`, no npm dependency): `git.ts` (`cgiEnv`, http-backend's whole
   environment; `runBounded`, one process group, 10 s, an output cap; `git()` with `-c core.hooksPath=/dev/null -c
-  receive.autogc=false -c gc.auto=0 -c core.bigFileThreshold=1m -c receive.unpackLimit=1`; `parseReceiveCommands`
+  receive.autogc=false -c gc.auto=0 -c core.bigFileThreshold=1m -c receive.unpackLimit=1 -c pack.threads=1`; `gitSlots`: at
+  most 6 git processes at once, 16 requests waiting, then a 503 "Nordvik Git is busy. Try again in a moment."; `parseReceiveCommands`
   (P-F3: pkt-lines before the pack; refuses a malformed body, more than 20 commands, a ref twice, a push certificate,
   capabilities on a later line, a delim or empty packet, upper-case hex); `reportRefusal`, git's report-status `ng
-  <ref> <reason>`, side-band wrapped, `remote: Nordvik Git refused this push: <reason>`), `repos.ts` (`copySeeds`,
+  <ref> <reason>`, side-band wrapped (995-byte packets for plain `side-band`), `remote: Nordvik Git refused this push: <reason>`), `repos.ts` (`copySeeds`,
   `Repo` with `refs`, `refList`, `isAncestor`, `archive` (512 KiB, 404 a missing commit, 422 a symlink or submodule,
   413), `readFile`, `filesUnder`, `blob`; `checkCommands`: `refs/heads/*` and `refs/tags/*` with plain ASCII names, at
-  most 20 refs; `REPO_MAX` 4 MiB; `Locks` per repository), `pulls.ts` (a push of a branch other than `main` opens or
-  updates its pull request, a delete closes it; 50 per repo), `pipelines.ts` (the store, 50 per repo, a log of at most
+  most 20 refs; `REPO_MAX` 4 MiB; `FORGE_DISK_MAX` 40 MiB for every repository together; `Locks` per repository), `pulls.ts` (a push of a branch other than `main` opens or
+  updates its pull request, a delete closes it; 50 per repo; at start main's history is seeded as merged, approved ones),
+  `pipelines.ts` (the store, 50 per repo, all logs together at most 16 MiB (`PIPELINE_STORE_MAX`, oldest first), a log of at most
   256 KiB; the runner `runPushPipelines`, at most 2 pipelines per push: `pipelineFor`, the commit (a tag peeled),
   `.nordvik-ci.json` (≤ 16 KiB, exactly `{"steps":[[…]]}`, 1 to 10 steps of ≤ 512 bytes) from the pushed commit or
   `main`'s current tip, `secretsFor`'s names with `ciSecrets`' values, the builder's `/run` with a fresh `RunTickets`
-  ticket (a 409 retried every 1 s for 20 s, a new ticket each time), every sent value masked as `***` in the stored log,
+  ticket (a 409 retried every 1 s while a whole run, `RUN_RESERVE_MS` 66 s, still ends within `PUSH_BUDGET_MS`, 80 s of the
+  push's arrival, under keys.py's 90 s; else the pipeline is an error "Nordvik Git ran out of time for this push"; a new
+  ticket each time; `runPipeline` never throws), every sent value masked as `***` in the stored log,
   then `publishRelease` when it succeeded and `deploysOn` says so; the log opens `Pipeline #n for <ref> at <sha7>, a
   push by <who>` (or `the pull request's build by <who>`), `Pipeline file: .nordvik-ci.json from main|the pushed
   commit, <sha7>`, `Secrets: <names>|none` and ends `Deployed <sha7> to production.`), `deploy.ts` (`publishRelease`:
   the commit's `site/` `.html`/`.css`, `site/index.html` required, at most 64 files (`RELEASE_FILES`) and 64 KiB;
   `handleDeploy`: `POST /api/<lesson>/<mode>/deploy`, JSON only (415), `Authorization: Bearer` (401 with
-  `WWW-Authenticate`, also for a token the mode refuses), ≤ 1 KiB, exactly `{"ref"}`, resolved as a branch then a tag
-  (404), `mayDeploy` under the repo lock, `200 Deployed refs/heads/x (<sha7>) to production.` with actor "deploy
+  `WWW-Authenticate`, also for a token the mode refuses), ≤ 1 KiB, exactly `{"ref"}`, `mayDeploy` asked for every name
+  the ref could be before any ref is read (so a wrong token learns nothing of the refs), then resolved as a branch then a tag
+  (404), all under the repo lock, `200 Deployed refs/heads/x (<sha7>) to production.` with actor "deploy
   API"), `secrets.ts` (`deployToken(lesson, mode)` = `DEMO-DEPLOY-<LESSON>-<MODE>-<16 hex>-NOT-REAL`, random per lesson
   and mode on first use in the process; `ciSecrets` = `{DEPLOY_TOKEN}`), `releases.ts` (the current release per repo,
   64 KiB; main's seed site published at start), `audit.ts` (`@nordvik/ops-log`'s `OpsLog`, one scope per
   `<lesson>/<mode>`, source `forge`), `forge.ts` (Basic auth on every git request (512 base64 characters, a user
   regex, a secret ≤ 256), a push: 413 before reading past 256 KiB (`Content-Length` or as it grows; gzip inflated
-  with the same cap), commands parsed, under the repo lock `checkCommands` and `mayPush` per ref (one refusal refuses
+  with the same cap, `x-gzip` too; a corrupt gzip 400; git's flush-only probe answered 200 and empty), commands parsed, under the repo lock `checkCommands` and `mayPush` per ref (one refusal refuses
   the whole push, the others "not applied: another ref of this push was refused"), a push whose client is gone is
-  skipped, a repo over `REPO_MAX` refused, then http-backend, the applied updates, `audit`, pull requests, `lastMain`
+  skipped, a repo over `REPO_MAX` or the forge over `FORGE_DISK_MAX` refused, then http-backend, the applied updates, `audit`, pull requests, `lastMain`
   (kept across a delete), and the `onPushed` hooks; the push answers after its pipelines (P-F6, `requestTimeout` 120 s);
   `reset()` waits for every lock, copies the seeds again and empties every store), `api.ts` (`createNordvikFace`:
   `/healthz`, `/<lesson>/<mode>.git/{info/refs?service=git-upload-pack|git-receive-pack, git-upload-pack,
@@ -1005,8 +1010,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   (P-F2: rebuilt from the DOM, a fixed element and attribute allowlist, `href` only `#anchor`, ids prefixed
   `release-`, depth 40, 5000 nodes; its CSS inlined without `url(`, `image(`, `@import`, backslashes, `<` or comments)
   under its own CSP `default-src 'none'; script-src 'nonce-…'; style-src 'self' 'unsafe-inline'; font-src 'self';
-  img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors <presenter>`; `zz-nordvik.conf` skips Apache's
-  header on exactly `GET /v/<cicd ids>/<mode>/it/status` by `THE_REQUEST`); `www/forge-health.php` (one literal URL,
+  img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors <presenter>`; `www/index.php` sets `NORDVIK_OWN_CSP` for a page
+  whose own policy has frame-ancestors, and `zz-nordvik.conf` skips Apache's header on it (`env=!NORDVIK_OWN_CSP`)); `www/forge-health.php` (one literal URL,
   0.25 s). `NORDVIK_PAGES['IT']` has Code, Pipelines and Service status. **Attacker**: `/etc/gitconfig` (`kali
   <kali@attacker.example>`, `init.defaultBranch main`, `advice.detachedHead false`), `GIT_TERMINAL_PROMPT=0`,
   `GIT_EDITOR=true`, and `/opt/leaks/jonas-laptop/<mode>/` (P-F17, root-owned, 0644 in 0755 folders).
@@ -1759,7 +1764,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   change, its commit and its push joined with `&&` in one fence (R1: every lesson's Demo is within 18 fences and 10
   distinct); every push step has `guide-<n>-wait: 60` (a push answers after its pipeline). **`forge-selftest`** is the
   stack tests' own variant (in no catalog, served on the `nordvik` face, SECURITY.md); a new lesson gets a policy
-  folder, a `FORGE_VARIANTS` entry, the intranet's `variants.php` entry and `zz-nordvik.conf`'s status path, and the
+  folder, a `FORGE_VARIANTS` entry, the intranet's `variants.php` entry (`intranet-conf.test.ts` checks it against `FORGE_VARIANTS`), and the
   seed loop in `make-repos.sh`. Every lesson is `reset-before: true` (the agenda count is twenty-three). No version bump
   (the owner numbers releases).
 - **A05 rules.** Per-mode state (R15): `a05_share_requests` and `a05_delegates` carry `scope = 'clickjacking/<mode>'`,

@@ -13,13 +13,13 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { randomBytes } from "node:crypto";
 import { gunzipSync } from "node:zlib";
-import { PUSH_MAX, REQUEST_MAX, parseCgiResponse, parseReceiveCommands, reportRefusal, runBackend } from "./git.ts";
+import { FLUSH, PUSH_MAX, REQUEST_MAX, isGzip, parseCgiResponse, parseReceiveCommands, reportRefusal, runBackend, sidebandOf } from "./git.ts";
 import type { CgiRequest } from "./git.ts";
 import { AuditStore } from "./audit.ts";
 import { PipelineStore } from "./pipelines.ts";
 import { PullStore } from "./pulls.ts";
 import { ReleaseStore } from "./releases.ts";
-import { Locks, REPO_MAX, Repo, appliedUpdates, checkCommands, copySeeds, repoName } from "./repos.ts";
+import { FORGE_DISK_MAX, Locks, REPO_MAX, Repo, appliedUpdates, branchOf, checkCommands, copySeeds, repoName } from "./repos.ts";
 import { publishRelease } from "./deploy.ts";
 import { MODES, ZERO_SHA, isMode } from "./variants/mode.ts";
 import type { Actor, ForgeContext, ForgeMode, Mode, PushEvent, RefUpdate, Refuse } from "./variants/mode.ts";
@@ -31,6 +31,8 @@ export interface ForgeOptions {
   seedRoot: string;
   variants: Readonly<Record<string, Readonly<Record<Mode, ForgeMode>>>>;
   now?: () => Date;
+  /** Every repository together takes no push past this many bytes on disk (default FORGE_DISK_MAX). */
+  diskMax?: number;
 }
 
 /** What a push changed, for the after-push hooks. */
@@ -44,12 +46,15 @@ export interface Pushed {
   /** main's last value before this push. */
   lastMainBefore: string | null;
   ctx: ForgeContext;
+  /** When the push arrived (epoch ms): its pipelines end within PUSH_BUDGET_MS of it. */
+  arrived?: number;
 }
 
 const MAIN = "refs/heads/main";
 const USER = /^[A-Za-z0-9._@-]{1,64}$/;
 const SERVICES = new Set(["git-upload-pack", "git-receive-pack"]);
 const SAFE_HEADERS = new Set(["content-type", "cache-control", "expires", "pragma"]);
+const BUSY = "Nordvik Git is busy. Try again in a moment.\n";
 
 function text(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void {
   res.writeHead(status, {
@@ -148,8 +153,10 @@ export class Forge {
   /** After-push work, in order, awaited before the push is answered (Task 3: the pipeline). */
   readonly onPushed: ((p: Pushed) => Promise<void>)[] = [];
   readonly #lastMain = new Map<string, string | null>();
+  readonly #diskMax: number;
 
   constructor(o: ForgeOptions) {
+    this.#diskMax = o.diskMax ?? FORGE_DISK_MAX;
     this.root = o.root;
     this.seedRoot = o.seedRoot;
     this.variants = o.variants;
@@ -181,7 +188,15 @@ export class Forge {
     return this.#lastMain.get(`${lesson}/${mode}`) ?? null;
   }
 
-  /** Copies every served repository from the seed and reads main's value; empties every store. */
+  /** Every served repository's size on disk, in bytes, together. */
+  diskSize(): number {
+    return this.keys().reduce((n, key) => {
+      const [lesson, mode] = key.split("/") as [string, Mode];
+      return n + this.repo(lesson, mode).size();
+    }, 0);
+  }
+
+  /** Copies every served repository from the seed and reads main's value; empties every store; seeds the pull requests. */
   async start(): Promise<void> {
     copySeeds(this.seedRoot, this.root, Object.keys(this.variants).flatMap((l) => MODES.map((m) => repoName(l, m))));
     this.pulls.clear();
@@ -195,6 +210,14 @@ export class Forge {
       const repo = this.repo(lesson, mode);
       const main = (await repo.refs())[MAIN] ?? null;
       this.#lastMain.set(key, main);
+      // main's history came in through the release bot's merges of reviewed pull requests (S-7): approved, merged.
+      if (main !== null) {
+        const history = await repo.history(main);
+        this.pulls.seed(
+          key,
+          history.map((c) => ({ branch: branchOf(c.subject), head: c.sha, title: c.subject, author: c.author, state: "merged" as const, approved: true, opened: c.date, updated: c.date })),
+        );
+      }
       // Production runs main's site from before the lab started: the seed commit, deployed by its author.
       if (main !== null) {
         const published = await publishRelease(this, lesson, mode, main, MAIN, await repo.authorOf(main));
@@ -276,23 +299,30 @@ export class Forge {
     let body = await readBody(req, max);
     if (body === null) return text(res, 413, `Nordvik Git takes requests of at most ${max / 1024} KiB.\n`, { connection: "close" });
     const encoding = (req.headers["content-encoding"] ?? "").toLowerCase();
-    if (service === "git-upload-pack") {
-      if (encoding && encoding !== "gzip" && encoding !== "identity") return text(res, 415, "Unknown content encoding.\n");
-      return this.#backend(res, { ...cgi, contentEncoding: encoding || undefined, contentLength: body.length }, body);
-    }
-    if (encoding === "gzip") {
+    if (encoding && !isGzip(encoding) && encoding !== "identity") return text(res, 415, "Unknown content encoding.\n");
+    if (service === "git-upload-pack") return this.#backend(res, { ...cgi, contentEncoding: encoding || undefined, contentLength: body.length }, body);
+    if (isGzip(encoding)) {
       try {
         body = gunzipSync(body, { maxOutputLength: PUSH_MAX });
-      } catch {
-        return text(res, 413, `Nordvik Git takes pushes of at most ${PUSH_MAX / 1024} KiB.\n`, { connection: "close" });
+      } catch (err) {
+        if ((err as { code?: string }).code === "ERR_BUFFER_TOO_LARGE") return text(res, 413, `Nordvik Git takes pushes of at most ${PUSH_MAX / 1024} KiB.\n`, { connection: "close" });
+        return text(res, 400, "Nordvik Git could not read this push: its gzip is not valid.\n");
       }
-    } else if (encoding && encoding !== "identity") return text(res, 415, "Unknown content encoding.\n");
+    }
+    // git's probe before a push larger than its post buffer: a flush only, sent to see that the sign-in works. It is
+    // answered as receive-pack answers no commands (nothing), so git goes on to send the push and gets the size refusal.
+    if (body.equals(FLUSH)) {
+      res.writeHead(200, { "content-type": "application/x-git-receive-pack-result", "cache-control": "no-cache, max-age=0, must-revalidate", "content-length": "0" });
+      return void res.end();
+    }
     const pushBody = body;
-    await this.locks.run(`${lesson}/${mode}`, () => this.#push(req, res, lesson, mode, actor, { ...cgi, contentLength: pushBody.length }, pushBody));
+    const arrived = Date.now();
+    await this.locks.run(`${lesson}/${mode}`, () => this.#push(req, res, lesson, mode, actor, { ...cgi, contentLength: pushBody.length }, pushBody, arrived));
   }
 
   async #backend(res: ServerResponse, cgi: CgiRequest, body: Buffer): Promise<void> {
     const out = await runBackend(this.root, cgi, body);
+    if (out.busy) return text(res, 503, BUSY, { "retry-after": "5" });
     const parsed = out.code === 0 ? parseCgiResponse(out.stdout) : null;
     if (!parsed) {
       console.error(`forge: http-backend failed for ${cgi.pathInfo}${out.timedOut ? " (timed out)" : ""}${out.overflow ? " (output over the bound)" : ""}: ${out.stderr.slice(0, 500)}`);
@@ -304,7 +334,7 @@ export class Forge {
     res.end(parsed.body);
   }
 
-  async #push(req: IncomingMessage, res: ServerResponse, lesson: string, mode: Mode, actor: Actor, cgi: CgiRequest, body: Buffer): Promise<void> {
+  async #push(req: IncomingMessage, res: ServerResponse, lesson: string, mode: Mode, actor: Actor, cgi: CgiRequest, body: Buffer, arrived: number): Promise<void> {
     // A push that waited behind another whose pusher has gone (closed or timed out) is not applied: nobody would see
     // its answer, and its pipeline would run for no one.
     if (req.socket.destroyed || res.destroyed) return;
@@ -319,6 +349,11 @@ export class Forge {
     if (reasons.size === 0 && repo.size() > REPO_MAX) {
       for (const c of commands) reasons.set(c.ref, `the repository is over its ${REPO_MAX / 1024 / 1024} MiB`);
     }
+    // Every repository shares the forge's tmpfs (security review L2): a push that could take them past the budget is
+    // refused, so git never meets a full disk.
+    if (reasons.size === 0 && this.diskSize() + body.length > this.#diskMax) {
+      for (const c of commands) reasons.set(c.ref, `Nordvik Git is full: its repositories would pass ${Math.round((this.#diskMax / 1024 / 1024) * 10) / 10} MiB in all`);
+    }
     if (reasons.size === 0) {
       for (const c of commands) {
         const answer = await policy.mayPush(actor, c, ctx);
@@ -327,19 +362,20 @@ export class Forge {
     }
     if (reasons.size > 0) {
       const first = [...reasons.values()][0]!;
-      const report = reportRefusal(commands, reasons, { sideband: capabilities.includes("side-band-64k") || capabilities.includes("side-band"), message: `Nordvik Git refused this push: ${first}` });
+      const report = reportRefusal(commands, reasons, { sideband: sidebandOf(capabilities), message: `Nordvik Git refused this push: ${first}` });
       res.writeHead(200, { "content-type": "application/x-git-receive-pack-result", "cache-control": "no-cache, max-age=0, must-revalidate", "content-length": String(report.length) });
       res.end(report);
       return;
     }
 
     const out = await runBackend(this.root, cgi, body);
+    if (out.busy) return text(res, 503, BUSY, { "retry-after": "5" });
     const answer = out.code === 0 ? parseCgiResponse(out.stdout) : null;
     const after = await repo.refs();
     const updates = await appliedUpdates(repo, commands, after);
     const lastMainBefore = this.lastMain(lesson, mode);
     try {
-      await this.#afterPush({ lesson, mode, actor, updates, events: [], lastMainBefore, ctx }, after);
+      await this.#afterPush({ lesson, mode, actor, updates, events: [], lastMainBefore, ctx, arrived }, after);
     } catch (err) {
       console.error(`forge: after-push work failed for ${lesson}/${mode}:`, err);
     }

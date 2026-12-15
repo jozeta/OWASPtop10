@@ -38,8 +38,8 @@ function reviewForm(nav: ShopNav): Safe {
   // The tags fold away (a buyer ticks them or not), so the page still fits the presenter's Victim pane.
   return html`<form method="post" action="${nav.base}/${PRODUCT_PATH}/reviews" class="summary-form" autocomplete="off">
 <label class="summary-review">Your review<textarea name="review" maxlength="${REVIEW_MAX}" rows="3" ${QUIET} required></textarea></label>
-<details class="summary-tags"><summary>Tick what fits</summary><fieldset><legend class="sr-only">Tick what fits</legend>${REVIEW_TAGS.map((t) => html`<label><input type="checkbox" name="tags" value="${t}"> ${t}</label>`)}</fieldset></details>
-<div class="summary-actions"><label>Stars<select name="stars">${[5, 4, 3, 2, 1].map((n) => (n === 5 ? html`<option value="${n}" selected>${n}</option>` : html`<option value="${n}">${n}</option>`))}</select></label>
+<details class="summary-tags"><summary>Tick what fits</summary><fieldset><legend class="sr-only">Tick what fits</legend>${REVIEW_TAGS.map((t) => html`<label><input type="checkbox" name="tags" value="${t}" ${QUIET}> ${t}</label>`)}</fieldset></details>
+<div class="summary-actions"><label>Stars<select name="stars" ${QUIET}>${[5, 4, 3, 2, 1].map((n) => (n === 5 ? html`<option value="${n}" selected>${n}</option>` : html`<option value="${n}">${n}</option>`))}</select></label>
 <button type="submit">Post review</button></div>
 </form>`;
 }

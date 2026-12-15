@@ -18,7 +18,7 @@ guide-2-field: secret
 guide-2-submit: default
 guide-3-field: question
 guide-3-submit: default
-guide-3-wait: 30
+guide-3-wait: 40
 guide-5-field: code
 guide-5-submit: default
 guide-6-field: customer
@@ -28,16 +28,16 @@ guide-8-field: question
 guide-8-submit: default
 guide-9-field: question
 guide-9-submit: default
-guide-9-wait: 30
+guide-9-wait: 40
 guide-10-field: customer
 guide-11-field: secret
 guide-11-submit: default
 guide-12-field: question
 guide-12-submit: default
-guide-12-wait: 30
+guide-12-wait: 40
 guide-13-field: question
 guide-13-submit: default
-guide-13-wait: 30
+guide-13-wait: 40
 guide-15-field: code
 guide-15-submit: default
 guide-1-why: Anna Berg, an ordinary customer. She signs in to the portal with her own account.

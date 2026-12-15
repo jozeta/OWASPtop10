@@ -147,6 +147,10 @@ test("the review form: 5 stars and nothing ticked by default, a quiet text area;
   assert.equal(page.match(/ selected/g)?.length, 1);
   assert.doesNotMatch(page, /checked/);
   for (const t of REVIEW_TAGS) assert.ok(page.includes(`value="${t}"`), t);
+  // No saved or suggested values anywhere in the form: the checkboxes and the stars too.
+  const quiet = 'autocomplete="off" autocapitalize="none" spellcheck="false" data-1p-ignore data-bwignore data-lpignore="true" data-form-type="other"';
+  assert.equal(page.match(new RegExp(`<input type="checkbox" name="tags" value="[^"]+" ${quiet}>`, "g"))?.length, REVIEW_TAGS.length);
+  assert.ok(page.includes(`<select name="stars" ${quiet}>`), "the stars select is quiet");
   assert.match(page, /<textarea name="review" maxlength="1000" rows="3" autocomplete="off"[^>]* required><\/textarea>/);
   // So the page fits the Victim pane: the tags fold away, and the reviews scroll in a labelled box of their own.
   assert.match(page, /<details class="summary-tags"><summary>Tick what fits<\/summary><fieldset><legend class="sr-only">Tick what fits<\/legend>/);
@@ -196,4 +200,15 @@ test("init.sql: the seed in prompt order per mode, one launch summary per mode, 
 
 test("review-summary-injection is mounted in all three modes", () => {
   assert.deepEqual(Object.keys(VARIANTS["review-summary-injection"] ?? {}).sort(), ["fixed", "naive", "vulnerable"]);
+});
+
+test("the shop's stylesheet has balanced braces, so a rule appended later is not swallowed", () => {
+  const css = readFileSync(new URL("../../targets/shop/src/public/nordvik.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  let depth = 0;
+  for (const ch of css) {
+    if (ch === "{") depth++;
+    if (ch === "}") depth--;
+    assert.ok(depth >= 0, "a closing brace with no rule open");
+  }
+  assert.equal(depth, 0);
 });

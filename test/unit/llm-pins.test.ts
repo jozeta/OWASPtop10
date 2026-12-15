@@ -13,7 +13,7 @@ const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 const IMAGE = "ghcr.io/ggml-org/llama.cpp:server-b13258@sha256:9547102e04ebb17443c8251ee0dd7fddfe4ecfe5a770d8a8dfba6ad12abc84b0";
 const WEIGHTS = "qwen2.5-1.5b-instruct-q4_k_m.gguf";
 const SHA = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e";
-const LLM_FLAGS = ["--host", "10.73.0.10", "--port", "8080", "--jinja", "-c", "4096", "-np", "1", "-t", "4", "--temp", "0", "--seed", "42", "--no-webui", "-m", `/models/${WEIGHTS}`];
+const LLM_FLAGS = ["--host", "10.73.0.10", "--port", "8080", "--jinja", "-c", "4096", "-np", "1", "-t", "4", "--temp", "0", "--seed", "42", "-n", "400", "--no-slots", "--no-webui", "-m", `/models/${WEIGHTS}`];
 
 test("targets/llm/Dockerfile: every FROM is the pinned llama.cpp server-b13258 index digest", () => {
   const froms = [...read("targets/llm/Dockerfile").matchAll(/^FROM\s+(\S+)(?:\s+AS\s+(\S+))?$/gm)].map((m) => m[1]);
@@ -48,6 +48,9 @@ test("compose builds llm from its Dockerfile with no image: line, and runs exact
   const command = /^\s+command: (\[.*\])$/m.exec(block)?.[1];
   assert.ok(command, "a one-line command");
   assert.deepEqual(JSON.parse(command), LLM_FLAGS);
+  // The server's own bounds (CR-7): -n 400 caps any request at the clients' largest max_tokens, --no-slots turns off
+  // the slots endpoint, and cpus: 4 keeps one generation from taking the host.
+  assert.match(block, /^ {4}cpus: 4$/m);
 });
 
 test("Dependabot ignores the llama.cpp image, and .claude-standards says why", () => {

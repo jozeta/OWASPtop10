@@ -145,6 +145,7 @@ test("Fixed: no review text reaches the prompt, and no attacker text reaches the
     assert.equal(posted.status, 303, posted.text.slice(0, 500));
     const notes = await summaryNotes(cursor);
     assert.ok(notes.includes("summary: no review text is in the prompt"), notes.join("\n"));
+    assert.ok(notes.includes("summary: stored as What buyers say"), `Fixed still writes a summary from the facts:\n${notes.join("\n")}`);
     const reads = notes.find((n) => n.startsWith("summary: the model reads "))!;
     assert.equal(reads, `summary: the model reads ${JSON.stringify("Product: Wool blanket, fjord blue\n\nRatings: 5 stars: 3, 4 stars: 2, 3 stars: 0, 2 stars: 0, 1 stars: 0\nWhat buyers ticked: warm (4), soft (2), colour matches the photos (3), too small (1), well packed (4), good value (2)")}`);
     const section = await buyersSay("fixed");

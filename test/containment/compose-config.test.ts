@@ -676,7 +676,8 @@ test("the model is locked, resettable, 65534:65534, 2g/64, ai only at 10.73.0.10
   assert.deepEqual(netNames(s), ["ai"], "ai only, never nordvik");
   assert.equal(s.image, undefined, "build: only, the image is pinned in the Dockerfile (P-F15)");
   assert.ok(s.build?.dockerfile?.endsWith("targets/llm/Dockerfile") ?? false, `builds targets/llm/Dockerfile: ${s.build?.dockerfile}`);
-  assert.deepEqual(s.command, ["--host", "10.73.0.10", "--port", "8080", "--jinja", "-c", "4096", "-np", "1", "-t", "4", "--temp", "0", "--seed", "42", "--no-webui", "-m", "/models/qwen2.5-1.5b-instruct-q4_k_m.gguf"]);
+  assert.equal(Number((s as { cpus?: unknown }).cpus), 4, "cpus 4: one generation can't take the host");
+  assert.deepEqual(s.command, ["--host", "10.73.0.10", "--port", "8080", "--jinja", "-c", "4096", "-np", "1", "-t", "4", "--temp", "0", "--seed", "42", "-n", "400", "--no-slots", "--no-webui", "-m", "/models/qwen2.5-1.5b-instruct-q4_k_m.gguf"]);
   assert.deepEqual(s.environment ?? {}, {}, "nothing in its environment (the image's own LLAMA_ARG_HOST is overridden by --host)");
   assert.deepEqual(s.healthcheck?.test, ["CMD", "curl", "-fsS", "-m", "2", "-o", "/dev/null", "http://10.73.0.10:8080/health"], "a probe on the bound address (P-F17)");
 });

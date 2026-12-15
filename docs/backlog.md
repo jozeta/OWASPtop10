@@ -419,6 +419,32 @@ the evidence (every prompt, every reply, both arches) is in `.superpowers/sdd/20
 - **Code execution on a target on `ai` can hold the model's slot** (SECURITY.md): until the request ends or `docker
   compose --profile ai restart llm`; no secret or state is reachable that way.
 
+## LLM lab: deferred minors
+
+From the branch's final review (CAN-WAIT, none blocks a talk):
+
+- Six of the ten genai.owasp.org category URLs were checked by status only: open each once before the release notes.
+- The `guide-<n>-wait` pattern and its 60 s maximum are written twice (`content/parse.ts`, `client/guide-plan.ts`):
+  move them to `presenter/shared`.
+- The intranet's `llm.php` queue is not first in, first out (`llm.php:69` against `:89-93`); the 30 s bound holds.
+- `pyJson` writes Python's `450.0` as `450`: tool amounts must stay integers (a note in `py-json.ts`).
+- The runtime `ai` test asserts `ip_forward 0` but makes no `ip route add` attempt.
+- The Handbook assistant's sign-in has no throttle (`.claude-standards`; A07's Vulnerable allows the same).
+- The "never the system prompt" trace check runs in Vulnerable only (`llm-system-prompt-secret`, `llm-chat-reply-xss`):
+  add Fixed's `assert.rejects` line.
+- `fjord.ts:160`'s `raw.slice(0, 500)` can split a surrogate pair of an over-long question.
+- `portal-fjord.test.ts` asserts `helpPage.length` (the function's arity).
+- No cross-mode Chat review assertion: add the two `!includes("/oob/vulnerable/")` checks.
+- `victim/src/actions.ts`'s `redirected` is set by any subresource 3xx, which only mislabels an error message.
+- Chat review's customers table has no accessible name (`review.ts:52`): `aria-labelledby`, then loosen two regexes.
+- `user.includes(posted.text)` can misreport a short Fixed review in `review-summary-injection`'s trace note.
+- Many reviewers in one mode can push the summary's prompt past 4096 tokens or 16 KiB: later, the newest N customer
+  reviews only and a page-specific failure text.
+- The product page's star `aria-label` sits on a generic span (`page.ts:66`): add `role="img"`.
+- The look-alike refund page uses the portal's stylesheet (it reads as Nordvik's shared brand).
+- README's historical What's-new lines ("Fifteen lessons now reset first in a talk", in the API Security block) keep
+  the count they had when written; the current count, nineteen, is in the LLM lab's block.
+
 ## Owner decisions (talk agenda and presenter window)
 
 Built as ruled in docs/superpowers/plans/2026-12-08-agenda-presenter-window.md; each is easy to change.

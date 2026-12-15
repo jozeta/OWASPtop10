@@ -22,15 +22,18 @@ function quote(s: string): string {
 }
 
 /**
- * `value` as Python's `json.dumps(value)` writes it: null, booleans, finite numbers, strings, arrays and plain objects
- * (keys in insertion order, an undefined property left out as JSON.stringify does). Anything else throws a TypeError.
+ * `value` as Python's `json.dumps(value)` writes it: null, booleans, numbers (non-finite ones as Infinity, -Infinity and
+ * NaN), strings, arrays and plain objects (keys in insertion order, an undefined property left out as JSON.stringify
+ * does). Anything else throws a TypeError; nothing JSON.parse returns is anything else.
  */
 export function pyJson(value: unknown): string {
   if (value === null) return "null";
   if (value === true) return "true";
   if (value === false) return "false";
   if (typeof value === "number") {
-    if (!Number.isFinite(value)) throw new TypeError(`pyJson: ${value} is not a finite number`);
+    // json.dumps' allow_nan default: JSON.parse reads 1e999 as Infinity, and Python writes it so.
+    if (Number.isNaN(value)) return "NaN";
+    if (!Number.isFinite(value)) return value > 0 ? "Infinity" : "-Infinity";
     return String(value);
   }
   if (typeof value === "string") return quote(value);

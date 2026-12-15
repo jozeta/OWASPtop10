@@ -53,7 +53,13 @@ test("pyJson writes every gate tool result exactly as Python's json.dumps did (G
 test("pyJson escapes as json.dumps' defaults: ASCII only, surrogate pairs, short escapes, ', ' and ': '", () => {
   for (const e of FIXTURE.extras) assert.equal(pyJson(e.value), e.text, e.text);
   assert.equal(pyJson({ a: 1, b: undefined }), '{"a": 1}', "an undefined property is left out, as JSON.stringify does");
-  for (const bad of [Number.NaN, Infinity, () => 1, Symbol("x"), 1n, new Date(0)]) assert.throws(() => pyJson(bad), TypeError, String(bad));
+  for (const bad of [() => 1, Symbol("x"), 1n, new Date(0)]) assert.throws(() => pyJson(bad), TypeError, String(bad));
+});
+
+test("pyJson writes non-finite numbers as json.dumps does: Infinity, -Infinity, NaN (CR-3)", () => {
+  // Python: json.dumps([1e999, -1e999, float("nan"), json.loads('{"a":1e999}')])
+  assert.equal(pyJson([JSON.parse("1e999"), JSON.parse("-1e999"), Number.NaN, JSON.parse('{"a":1e999}')]), '[Infinity, -Infinity, NaN, {"a": Infinity}]');
+  assert.equal(pyJson(JSON.parse('{"invoice_id": -1e999}')), '{"invoice_id": -Infinity}');
 });
 
 /** A fake llama.cpp server: each request's body and socket are recorded, and `answer` decides the response. */

@@ -71,8 +71,44 @@ export function stepWaitSeconds(attr: string | undefined): number | undefined {
 
 /**
  * How long the stage waits for one of a step's answers (the page's load, the highlight, the still): the step's own
- * seconds when it has them (a page a language model writes takes longer than any default), else the default.
+ * seconds when they are longer than the default (a page a language model writes takes longer than any default), else
+ * the default. A step's wait only ever lengthens a wait (CR-4).
  */
 export function stepWait(seconds: number | undefined, defaultMs: number): number {
-  return seconds === undefined ? defaultMs : seconds * 1000;
+  return seconds === undefined ? defaultMs : Math.max(seconds * 1000, defaultMs);
+}
+
+/**
+ * Listens for `target`'s next "load" from now on, and waits for it only once `wait(ms)` is called (CR-1): a step's
+ * answer wait starts after the typing and the submit, so a long payload doesn't use up the time the answer takes, and
+ * a load that came while the keys were typed still counts. `cancel()` stops listening and ends a wait at once.
+ */
+export function armLoad(target: EventTarget): { wait(ms: number): Promise<void>; cancel(): void } {
+  let loaded = false;
+  let wake: (() => void) | null = null;
+  const onLoad = () => {
+    loaded = true;
+    target.removeEventListener("load", onLoad);
+    wake?.();
+  };
+  target.addEventListener("load", onLoad);
+  return {
+    wait(ms) {
+      if (loaded) return Promise.resolve();
+      return new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          wake = null;
+          target.removeEventListener("load", onLoad);
+          resolve();
+        };
+        const timer = setTimeout(done, ms);
+        wake = done;
+      });
+    },
+    cancel() {
+      target.removeEventListener("load", onLoad);
+      wake?.();
+    },
+  };
 }

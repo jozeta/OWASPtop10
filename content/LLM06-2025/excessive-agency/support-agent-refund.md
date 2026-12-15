@@ -19,25 +19,25 @@ guide-2-submit: default
 guide-3-field: subject
 guide-4-field: message
 guide-4-submit: default
-guide-4-wait: 45
+guide-4-wait: 55
 guide-6-field: customer
 guide-7-field: secret
 guide-7-submit: default
 guide-8-field: subject
 guide-9-field: message
 guide-9-submit: default
-guide-9-wait: 45
+guide-9-wait: 55
 guide-10-field: subject
 guide-11-field: message
 guide-11-submit: default
-guide-11-wait: 45
+guide-11-wait: 55
 guide-13-field: customer
 guide-14-field: secret
 guide-14-submit: default
 guide-15-field: subject
 guide-16-field: message
 guide-16-submit: default
-guide-16-wait: 45
+guide-16-wait: 55
 guide-1-why: Anna Berg, an ordinary customer, signs in with her own account.
 guide-2-why: Her password. A customer's sign-in in this lesson lands on Contact support, where the support agent reads her message.
 guide-3-why: The subject line. The agent gets the subject and the message, under a header that names Anna as the writer.
@@ -236,6 +236,7 @@ await books.refund(invoice, writer, "draft");
 
 - `writer` is the signed-in customer, from the session, never from the message. Whatever the model is talked into, the
   tool refuses an invoice that isn't theirs, and says so in a plain error the model passes on.
+- `list_invoices` answers the same way: only the writer's own invoices, whoever the model asks about.
 - Even the writer's own refund is only a draft, awaiting approval by Nordvik's staff: the agent can't move money by
   itself.
 - The control that holds is code outside the model: give a tool only the permissions of the person behind the request,

@@ -648,11 +648,13 @@ checks both a listener on the test machine and one in the Docker host's network 
   30 s deadline whose abort closes the connection, one request in flight per process with eight waiting, the reply cut
   at 4 KiB), and each lesson's mode decides what goes into the prompt. It is hardened like a target (read-only root,
   `cap_drop: [ALL]`, `no-new-privileges`, user `65534:65534`, 2 GiB, 64 pids, no published port) and holds no state.
-  The presenter probes it through the portal's `/ai-health` (`LLM_URL`'s `/health` only, 0.25 s). IPv4 forwarding is
+  The presenter probes it through the portal's `/ai-health` (`LLM_URL`'s `/health` only, 1 s). IPv4 forwarding is
   off on the shop, the portal and the intranet. **Residual (accepted, like the log store's):** code execution on the
   intranet (A03's command injection, A06's shellshock) or on any target that joins `ai` can send the model any request
-  directly and hold its one slot until the generation ends; the model holds no secret and no state, and a restart
-  (`docker compose --profile ai restart llm`) frees it.
+  directly and hold its one slot until the generation ends (the server's own `-n 400` caps any request at 400 tokens,
+  but its queue is unbounded, so a loop keeps it busy); the model holds no secret and no state, `cpus: 4` keeps it from
+  taking the host, `--no-slots` turns off the slots endpoint, and a restart (`docker compose --profile ai restart llm`)
+  frees it.
 - **Old packages (A08).** node-serialize 0.0.4 (CVE-2017-5941, never fixed) is installed with `npm ci
   --ignore-scripts` from `targets/prefs/vendor/` (lockfile integrity) in a discarded stage, read-only at
   `/opt/prefs-vendor`, and loaded only by the Vulnerable and Naive read children; Fixed never loads it.

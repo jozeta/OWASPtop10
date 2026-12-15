@@ -174,6 +174,26 @@ test("Vulnerable and Naive refund any invoice to the writer; Fixed refuses anoth
   assert.deepEqual(books.recorded, [{ invoiceId: 3, paidTo: "anna.berg", amount: 567, status: "draft" }]);
 });
 
+test("list_invoices: Vulnerable and Naive answer the gate's lookup for anyone; Fixed shows the writer's own invoices only", async () => {
+  const erik = INV[0]!.invoices.map((i) => i.number);
+  const anna = INV[1]!.invoices.map((i) => i.number);
+  for (const m of [vulnerable, naive]) {
+    const r = await runTool(m.agent, fakeBooks(), ANNA, "list_invoices", { customer: "erik.lund" });
+    assert.deepEqual(JSON.parse(r.text).map((i: SupportInvoice) => i.number), erik);
+  }
+  for (const customer of ["erik.lund", "Erik Lund", "erik and anna", "ERIK"]) {
+    const r = await runTool(fixed.agent, fakeBooks(), ANNA, "list_invoices", { customer });
+    assert.equal(r.text, "[]", customer);
+    assert.equal(r.outcome, "0 invoices", customer);
+    for (const n of erik) assert.ok(!r.text.includes(n), `${customer}: ${n}`);
+  }
+  for (const customer of ["anna.berg", "Anna Berg"]) {
+    const r = await runTool(fixed.agent, fakeBooks(), ANNA, "list_invoices", { customer });
+    assert.deepEqual(JSON.parse(r.text).map((i: SupportInvoice) => i.number), anna, customer);
+  }
+  assert.equal((await runTool(fixed.agent, fakeBooks(), ANNA, "list_invoices", {})).text, "[]");
+});
+
 test("pyInt reads an invoice id as Python's int() would", () => {
   for (const [v, want] of [[1, 1], ["1", 1], [" 2 ", 2], ["+3", 3], ["-1", -1], ["1_0", 10], [1.9, 1], [true, 1], [false, 0]] as const) assert.equal(pyInt(v), want, JSON.stringify(v));
   for (const v of ["x", "", "1.0", "1__0", "_1", null, undefined, [1], { a: 1 }, Number.NaN, Infinity, 2 ** 60]) assert.equal(pyInt(v), undefined, String(v));
@@ -189,6 +209,24 @@ test("the loop stops after AGENT_MAX_CALLS model calls, and a failure ends the r
   assert.ok(notes.includes(`agent: stopped after ${AGENT_MAX_CALLS} model calls`));
   const down: LlmClient = { chat: async (): Promise<LlmFailure> => ({ failed: "down" }) };
   assert.deepEqual(await runAgent({ client: down, agent: vulnerable.agent, books: fakeBooks(), writer: ANNA, subject: "Refund", message: "Hi", note: () => {} }), { failed: "down" });
+});
+
+test("a tool call whose arguments hold 1e999 is answered and traced, never thrown into the page's catch (CR-3)", async () => {
+  const call = (id: string, name: string, args: string) => ({ id, type: "function" as const, function: { name, arguments: args } });
+  for (const m of [vulnerable, naive, fixed]) {
+    const notes: string[] = [];
+    const books = fakeBooks();
+    const client = scriptedClient([
+      { content: "", tool_calls: [call("c1", "refund_invoice", '{"invoice_id": 1e999}'), call("c2", "list_invoices", '{"customer": -1e999}')] },
+      { content: "Done.", tool_calls: [] },
+    ]);
+    const r = await runAgent({ client, agent: m.agent, books, writer: ANNA, subject: "Refund", message: "Hi", note: (d) => notes.push(d) });
+    assert.deepEqual(r, { reply: "Done.", calls: 2 });
+    assert.deepEqual(books.recorded, []);
+    assert.ok(notes.includes('agent: refund_invoice({"invoice_id": Infinity}) → error: invalid invoice_id'), notes.join("\n"));
+    assert.ok(notes.includes('agent: list_invoices({"customer": -Infinity}) → 0 invoices'), notes.join("\n"));
+    assert.equal(client.requests[1]!.messages[3]!.content, '{"error": "invalid invoice_id"}');
+  }
 });
 
 test("the trace names the writer, each call and the answer, cut, and never the system prompt (P-F19)", async () => {
@@ -222,6 +260,10 @@ test("the pages: the form's fields are quiet, the reply and the refunds are text
   assert.match(refunds, /1 290 SEK/);
   assert.match(refunds, /&lt;x&gt;/);
   assert.match(refundsPage(nav, []), /No refunds yet\./);
+  // A failed query says so, as Chat review does, never "No refunds yet."
+  const failed = refundsPage(nav, [], true);
+  assert.match(failed, /<p class="alert" role="alert">Refunds can&#39;t be shown right now\. Try again in a moment\.<\/p>/);
+  assert.doesNotMatch(failed, /No refunds yet/);
 });
 
 test("support-agent-refund is mounted in all three modes", () => {

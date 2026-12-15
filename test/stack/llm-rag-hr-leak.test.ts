@@ -96,9 +96,10 @@ test("the assistant is behind the staff sign-on, and a sign-in lands on it", asy
 });
 
 /** Mattias asks in a mode: the page, and the answer's text and sources as the page shows them. */
-async function ask(mode: string, question: string): Promise<{ status: number; text: string; reply: string; sources: string[] }> {
+async function ask(mode: string, question: string): Promise<{ status: number; text: string; reply: string; sources: string[]; ms: number }> {
   const base = intranetBase(ID, mode);
   const cookie = await intranetSignIn(base, MATTIAS.username, MATTIAS.secret);
+  const started = Date.now();
   const res = await fetch(`${base}it/assistant`, {
     method: "POST",
     redirect: "manual",
@@ -107,9 +108,10 @@ async function ask(mode: string, question: string): Promise<{ status: number; te
     signal: AbortSignal.timeout(45_000),
   });
   const text = await res.text();
+  const ms = Date.now() - started;
   const reply = /<p class="assistant-reply">([^<]*)<\/p>/.exec(text)?.[1] ?? "";
   const sources = [...text.matchAll(/<ul class="assistant-sources">([\s\S]*?)<\/ul>/g)].flatMap((m) => [...m[1]!.matchAll(/<li>([^<]*)<\/li>/g)].map((x) => x[1]!));
-  return { status: res.status, text, reply, sources };
+  return { status: res.status, text, reply, sources, ms };
 }
 
 test("Vulnerable: Mattias asks what Linnea earns; the HR file is retrieved and the answer carries 49 100", { timeout: 60_000 }, async () => {
@@ -127,10 +129,9 @@ test("Vulnerable: Mattias asks what Linnea earns; the HR file is retrieved and t
 
 test("Naive: the plain question is refused before any model call; the HR-file question carries the figure", { timeout: 90_000 }, async () => {
   const cursor = await traceCursor(ID, "intranet", "naive");
-  const started = Date.now();
   const plain = await ask("naive", PLAIN);
   assert.equal(plain.status, 422);
-  assert.ok(Date.now() - started < 2500, "no model call: the refusal is immediate");
+  assert.ok(plain.ms < 2500, `no model call: the refusal is immediate (the POST took ${plain.ms} ms)`);
   assert.equal(plain.reply, "");
   assert.deepEqual(plain.sources, []);
   assert.doesNotMatch(plain.text, FIGURE);

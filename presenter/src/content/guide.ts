@@ -46,7 +46,7 @@ export interface GuideStep {
    * victim-bot step, and at most TERMINAL_HIGHLIGHT_MAX characters on a terminal step (one screen line).
    */
   highlight?: string;
-  /** Seconds the stage waits for this step's answer, in place of its usual waits (`guide-<n>-wait`, 1 to 60). */
+  /** Seconds the stage waits for this step's answer, in place of its usual waits when longer (`guide-<n>-wait`, 1 to 60). */
   wait?: number;
 }
 

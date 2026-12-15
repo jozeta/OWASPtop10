@@ -1,6 +1,6 @@
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { perspectiveLabel, stagePlan, stepAnnouncement, stepWait, stepWaitSeconds, viewFor } from "../../presenter/client/guide-plan.ts";
+import { armLoad, perspectiveLabel, stagePlan, stepAnnouncement, stepWait, stepWaitSeconds, viewFor } from "../../presenter/client/guide-plan.ts";
 
 test("stepAnnouncement: the live region's end of a step, never a doubled stop", () => {
   assert.equal(stepAnnouncement(4, "Done"), "Step 4: Done");
@@ -44,10 +44,62 @@ test("stepWaitSeconds: reads a step's data-wait, 1 to 60 whole seconds, anything
   for (const bad of [undefined, "", "0", "61", "05", "1.5", "-3", "20s", "1e1"]) assert.equal(stepWaitSeconds(bad), undefined, String(bad));
 });
 
-test("stepWait: a step's own seconds replace the stage's default wait; without them the default stays", () => {
+test("stepWait: a step's own seconds lengthen the stage's default wait, never shorten it (CR-4)", () => {
   assert.equal(stepWait(undefined, 5000), 5000);
   assert.equal(stepWait(undefined, 8000), 8000);
   assert.equal(stepWait(30, 5000), 30_000);
   assert.equal(stepWait(30, 8000), 30_000);
-  assert.equal(stepWait(2, 8000), 2000, "shorter too: the lesson's number is the wait");
+  assert.equal(stepWait(2, 8000), 8000, "a short wait keeps the default");
+  assert.equal(stepWait(2, 1000), 2000);
+});
+
+/** Resolves to true when `p` settled within the current microtask queue. */
+const settled = async (p: Promise<unknown>): Promise<boolean> => {
+  let done = false;
+  void p.then(() => (done = true));
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  return done;
+};
+
+test("armLoad: the answer's wait starts when it is asked for, after the typing, not when the listener was attached (CR-1)", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const frame = new EventTarget();
+    const load = armLoad(frame);
+    mock.timers.tick(60_000); // a long typing time
+    const answer = load.wait(5000);
+    mock.timers.tick(4999);
+    assert.equal(await settled(answer), false, "the whole 5 s are still ahead after a minute of typing");
+    mock.timers.tick(1);
+    assert.equal(await settled(answer), true, "then it gives up");
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("armLoad: a load during the typing still counts, and a load during the wait ends it at once", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const early = new EventTarget();
+    const a = armLoad(early);
+    early.dispatchEvent(new Event("load"));
+    assert.equal(await settled(a.wait(5000)), true, "the answer came while the keys were typed");
+    const late = new EventTarget();
+    const b = armLoad(late);
+    const answer = b.wait(30_000);
+    mock.timers.tick(1000);
+    assert.equal(await settled(answer), false);
+    late.dispatchEvent(new Event("load"));
+    assert.equal(await settled(answer), true);
+    const gone = new EventTarget();
+    const c = armLoad(gone);
+    c.cancel();
+    gone.dispatchEvent(new Event("load"));
+    const after = c.wait(5000);
+    assert.equal(await settled(after), false, "a cancelled listener heard nothing");
+    mock.timers.tick(5000);
+    assert.equal(await settled(after), true);
+  } finally {
+    mock.timers.reset();
+  }
 });

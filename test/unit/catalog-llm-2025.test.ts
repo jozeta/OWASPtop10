@@ -3,7 +3,9 @@
 // "Coming soon".
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { LLM_TIMEOUT_MS } from "../../packages/llm-client/src/client.ts";
+import { AGENT_DEADLINE_MS } from "../../targets/portal/src/variants/support-agent-refund/agent.ts";
 import { ALL_CATEGORIES, LABS, LAB_2025, LAB_API_2023, LAB_LLM_2025 } from "../../presenter/src/catalog/labs.ts";
 import { OWASP_LLM_2025_CATEGORIES } from "../../presenter/src/catalog/owasp-llm-2025.ts";
 import { CATEGORY_ID, categoryCode, categoryLabel } from "../../presenter/shared/category-label.ts";
@@ -105,5 +107,22 @@ test("over the real content, an LLM category with a lesson is live and shows onl
     assert.equal(soon, 5);
   } finally {
     await app.close();
+  }
+});
+
+// CR-5: a model step's stage wait is the server's own deadline plus 10 s, so a worst-case answer still lands inside it:
+// the clients' 30 s (queue and answer; the intranet's llm.php has the same) for one model call, the agent's 45 s run.
+test("every LLM lesson's model steps wait the server's deadline plus 10 s on the stage (CR-5)", async () => {
+  const catalog = await loadCatalog(CONTENT, VARS);
+  const php = readFileSync(new URL("../../targets/intranet/src/llm.php", import.meta.url), "utf8");
+  assert.match(php, new RegExp(`^const NORDVIK_LLM_TIMEOUT_MS = ${LLM_TIMEOUT_MS};$`, "m"), "the intranet's deadline is the Node clients'");
+  for (const [category, ids] of Object.entries(LESSONS)) {
+    for (const id of ids) {
+      const v = catalog.flatMap((c) => c.variants).find((x) => x.meta.id === id)!;
+      const want = (id === "support-agent-refund" ? AGENT_DEADLINE_MS : LLM_TIMEOUT_MS) / 1000 + 10;
+      const waits = v.guide.filter((s) => s.wait !== undefined).map((s) => s.wait);
+      assert.ok(waits.length > 0, `${category} ${id} has model steps`);
+      for (const w of waits) assert.equal(w, want, `${id}: guide-<n>-wait ${w}, want ${want}`);
+    }
   }
 });

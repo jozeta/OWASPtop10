@@ -23,8 +23,8 @@ All notable changes to OWASPtop10 are listed here, newest first.
     collector. Naive strips `<script>` elements, and an `<img onerror>` still runs; Fixed escapes the reply.
   - **`support-agent-refund`** (LLM06:2025 Excessive Agency, portal, CWE-862): the new **Contact support** agent has
     `list_invoices` and `refund_invoice` tools; Anna gets Erik's invoice refunded to her (the new **Refunds** page).
-    Naive adds a rule to the prompt, and a message that argues with it wins; Fixed checks ownership in the tool and
-    drafts a refund for staff to approve.
+    Naive adds a rule to the prompt, and a message that argues with it wins; Fixed checks ownership in both tools
+    (`list_invoices` shows only the writer's own invoices) and drafts a refund for staff to approve.
   - **`system-prompt-secret`** (LLM07:2025 System Prompt Leakage, portal, CWE-200): Fjord's prompt holds the staff
     discount code, Anna asks for it, and the new **Offers** page applies it. Naive refuses questions with `code`,
     `prompt`, `instruction` or `system`, and a checkout question still gets it; Fixed keeps no secret in the prompt and
@@ -42,7 +42,8 @@ All notable changes to OWASPtop10 are listed here, newest first.
     0, and each target sends the model exactly the measured messages (unit tests against recorded fixtures). The
     lessons assert outcomes, never a reply's wording.
   - **`guide-<n>-wait: <seconds>`**, a new lesson key (1 to 60): the stage waits that long for a step's page, its
-    highlight and its still; the LLM lessons set it on their model steps.
+    highlight and its still (never less than its usual waits; a submit's answer from the submit, after the typing);
+    the LLM lessons set it on their model steps to the server's deadline plus 10 s.
   - **Fit the Victim pane**: the product page with the reviews puts its summary beside the form, folds the tags away
     and scrolls the reviews in a box of their own; Help and Contact support set the heading and its line on one row,
     and Contact support puts the form beside the conversation; the Handbook assistant's sources share a line with

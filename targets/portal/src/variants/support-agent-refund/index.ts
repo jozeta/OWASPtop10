@@ -26,6 +26,7 @@ export const SUPPORT_TEXT = {
   full: "Support can't take more refund requests right now. Try again later.",
   failed: "Something went wrong. Please try again.",
   noNote: "Nordvik support has handled your message.",
+  refundsFailed: "Refunds can't be shown right now. Try again in a moment.",
 };
 
 interface Sent {
@@ -66,15 +67,17 @@ export interface RefundRow {
   at: Date;
 }
 
-/** Refunds: the refunds paid to the signed-in customer in this mode, newest first. */
-export function refundsPage(nav: PortalNav, rows: RefundRow[]): string {
+/** Refunds: the refunds paid to the signed-in customer in this mode, newest first; `failed` when they couldn't be read. */
+export function refundsPage(nav: PortalNav, rows: RefundRow[], failed = false): string {
   return portal(
     "Refunds",
     nav,
     html`<h1>Refunds</h1>
 <p class="muted">Refunds are paid back to your account on file.</p>
 ${
-  rows.length
+  failed
+    ? html`<p class="alert" role="alert">${SUPPORT_TEXT.refundsFailed}</p>`
+    : rows.length
     ? html`<table class="results">
 <thead><tr><th scope="col">Invoice</th><th scope="col">Item</th><th scope="col">Status</th><th scope="col" class="num">Amount</th><th scope="col">Date</th></tr></thead>
 <tbody>${rows.map(
@@ -154,7 +157,7 @@ export function supportRouter(deps: PortalDeps, agent: SupportAgent, client?: Ll
       p.send(res, refundsPage(p.nav(req), rows));
     } catch (err) {
       traceDbError(deps, err);
-      p.send(res, refundsPage(p.nav(req), []), 500);
+      p.send(res, refundsPage(p.nav(req), [], true), 500);
     }
   });
 

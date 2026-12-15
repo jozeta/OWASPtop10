@@ -1187,7 +1187,9 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   (A06's R3 rule: a url and a byte-identical mirror, Qwen's ModelScope copy, verified by its SHA-256 on 2026-12-14).
 #   .github/dependabot.yml ignores ghcr.io/ggml-org/llama.cpp for /targets/llm on purpose: every AI lesson's prompt was
 #   gated 5/5 on arm64 and amd64 on exactly this build and these weights, and replies change with the build, so a
-#   bump re-runs the gate (.superpowers/sdd/2026-12-14-llm-lab/spike) and is never merged on its own. test/unit/
+#   bump re-runs the gate (.superpowers/sdd/2026-12-14-llm-lab/spike) and is never merged on its own. Since no bot
+#   watches it, check llama.cpp's server advisories (github.com/ggml-org/llama.cpp/security) by hand before any bump
+#   and at each release. test/unit/
 #   llm-pins.test.ts pins the FROMs, the SHA256SUMS line, the compose flags and this ignore rule.
 # - The model service is bounded and unreachable from the attacker box: profile ai, user 65534:65534, read-only, all
 #   capabilities dropped, no-new-privileges, 2 GiB, 64 pids, no ports, on its own internal network ai (10.73.0.0/24,
@@ -1196,8 +1198,10 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   target exposes a pass-through.
 # - Residual (accepted, as the A09 log store's): code execution on a target that joins ai (the intranet's command
 #   injection and shellshock lessons, or any RCE on the shop or the portal) can reach 10.73.0.10:8080 and send the model
-#   any request, holding its one slot (a request can take 35 to 85 s; the clients' 30 s deadline doesn't bind a raw
-#   request) until it finishes or the model is restarted (`docker compose --profile ai restart llm`). It reveals no
+#   any request, holding its one slot (the server's own `-n 400` caps a raw request at 400 tokens, 35 to 85 s; the
+#   clients' 30 s deadline doesn't bind it; its queue is unbounded, so a loop keeps the model busy) until it finishes or
+#   the model is restarted (`docker compose --profile ai restart llm`). `cpus: 4` keeps it from taking the host, and
+#   `--no-slots` turns off the slots endpoint (security review, CR-7). It reveals no
 #   secret (the model holds no data; each lesson's prompt is built per request) and changes no state (one slot, no
 #   prompt cache). The shop and the intranet listen on every address, so the model's own address could reach their
 #   pages on ai; the model runs no code of anyone's choosing, so that is not a path.

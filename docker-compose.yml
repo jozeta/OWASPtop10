@@ -621,7 +621,8 @@ services:
     build:
       context: .
       dockerfile: targets/llm/Dockerfile
-    command: ["--host", "10.73.0.10", "--port", "8080", "--jinja", "-c", "4096", "-np", "1", "-t", "4", "--temp", "0", "--seed", "42", "--no-webui", "-m", "/models/qwen2.5-1.5b-instruct-q4_k_m.gguf"]
+    command: ["--host", "10.73.0.10", "--port", "8080", "--jinja", "-c", "4096", "-np", "1", "-t", "4", "--temp", "0", "--seed", "42", "-n", "400", "--no-slots", "--no-webui", "-m", "/models/qwen2.5-1.5b-instruct-q4_k_m.gguf"]
+    cpus: 4
     <<: *locked
     user: "65534:65534"
     labels:

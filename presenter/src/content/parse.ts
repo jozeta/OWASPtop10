@@ -173,7 +173,8 @@ export interface GuideMeta {
   highlight?: string;
   /**
    * Seconds the stage waits for this step's answer (a page that loads slowly, such as one a language model writes),
-   * in place of its usual waits for the page, the highlight and the still: a whole number from 1 to WAIT_MAX_S.
+   * in place of its usual waits for the page, the highlight and the still when longer than them (never shorter): a
+   * whole number from 1 to WAIT_MAX_S. A submit's answer is waited for from the submit, after the typing.
    */
   wait?: number;
 }

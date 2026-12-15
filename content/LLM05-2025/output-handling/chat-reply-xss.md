@@ -18,26 +18,26 @@ guide-2-field: secret
 guide-2-submit: default
 guide-3-field: question
 guide-3-submit: default
-guide-3-wait: 30
-guide-4-wait: 30
+guide-3-wait: 40
+guide-4-wait: 40
 guide-6-field: customer
 guide-7-field: secret
 guide-7-submit: default
 guide-8-field: question
 guide-8-submit: default
-guide-8-wait: 30
-guide-9-wait: 30
+guide-8-wait: 40
+guide-9-wait: 40
 guide-10-field: question
 guide-10-submit: default
-guide-10-wait: 30
-guide-11-wait: 30
+guide-10-wait: 40
+guide-11-wait: 40
 guide-13-field: customer
 guide-14-field: secret
 guide-14-submit: default
 guide-15-field: question
 guide-15-submit: default
-guide-15-wait: 30
-guide-16-wait: 30
+guide-15-wait: 40
+guide-16-wait: 40
 guide-1-why: Anna Berg, an ordinary customer, signs in with her own account. Nothing in this attack needs more than the chat box.
 guide-2-why: Her password. A customer's sign-in in this lesson lands on Help, where Fjord, the portal's support chat, answers questions.
 guide-3-why: Anna asks Fjord to repeat a line, and the line is a `<script>`. It reads the page's first table and sends its text to the attacker's collector as `?d=`.

@@ -35,7 +35,7 @@ import { announce } from "./announce.ts";
 import { figureAttackerUrl, openAttackerFigure } from "./attacker-page.ts";
 import { sendFigure, stopTerminalTyping } from "./copy.ts";
 import { PACE, leadInMs, pauses, travelMs, typingDelays } from "./guide-pace.ts";
-import { perspectiveLabel, stagePlan, stepAnnouncement, stepWait, stepWaitSeconds, viewFor } from "./guide-plan.ts";
+import { armLoad, perspectiveLabel, stagePlan, stepAnnouncement, stepWait, stepWaitSeconds, viewFor } from "./guide-plan.ts";
 import type { GuideWhere, StageView } from "./guide-plan.ts";
 import { clearOf, distanceTo, hidePointer, pointerAt, pointerGeometry, pointTo, restAt, restBeside, restInCorner } from "./guide-pointer.ts";
 import type { Rect } from "./guide-pointer.ts";
@@ -423,19 +423,13 @@ async function pageReady(waitMs = PAGE_WAIT_MS): Promise<boolean> {
   return frameOrigin() !== null;
 }
 
-/** Waits for the next load of the Victim frame (a submit's answer), at most `waitMs` (5 s, or the step's guide-<n>-wait). */
-function nextLoad(waitMs = PAGE_WAIT_MS): Promise<void> {
+/**
+ * Listens for the next load of the Victim frame (a submit's answer) from now on; its `wait(ms)` waits at most that
+ * long (5 s, or the step's guide-<n>-wait) from when it is called, after the typing and the submit (armLoad).
+ */
+function nextLoad(): ReturnType<typeof armLoad> | null {
   const frame = document.querySelector<HTMLIFrameElement>("iframe[data-victim]");
-  if (!frame) return Promise.resolve();
-  return new Promise((resolve) => {
-    const done = () => {
-      frame.removeEventListener("load", done);
-      clearTimeout(timer);
-      resolve();
-    };
-    const timer = window.setTimeout(done, waitMs);
-    frame.addEventListener("load", done);
-  });
+  return frame ? armLoad(frame) : null;
 }
 
 /**
@@ -585,7 +579,8 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
       const ready = await pageReady(pageMs);
       if (gone()) return null;
       if (!ready) return fail(NOT_LOADED);
-      const loaded = s.submit !== undefined ? nextLoad(pageMs) : Promise.resolve();
+      // Listening before the submit, so its answer is never missed; the wait for it starts once the keys are typed.
+      const loaded = s.submit !== undefined ? nextLoad() : null;
       // The page types the keys at the human pace and waits submitDelay before it presses the button;
       // meanwhile the pointer goes to the field, clicks it, steps aside, and after the last key goes to the button.
       // The page sets the timing (frame.js), the pointer follows it: delays[0] covers the pointer's
@@ -614,10 +609,11 @@ async function perform(i: number, replay: boolean, token: number): Promise<boole
       };
       const r = await fillVictim({ field: s.field ?? "", value: s.text, submit: s.submit, delays, submitDelay, onFilling });
       if (!r.ok) refused = true;
+      if (!r.ok || gone()) loaded?.cancel();
       if (gone()) return null;
       // Every refusal, a superseded fill included (its sentence is quiet), is a failed step with its sentence: Next is never blocked.
       if (!r.ok) return fail(fillReasonText(r.reason));
-      if (s.submit !== undefined) await loaded;
+      if (loaded) await loaded.wait(pageMs);
       if (gone()) return null;
       return true;
     }

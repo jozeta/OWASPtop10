@@ -1,7 +1,7 @@
 // LLM06:2025 support-agent-refund: Nordvik's support agent, a model that handles a customer's message with two tools,
 // list_invoices and refund_invoice. Safe plumbing, the same in every mode and outside the Fix diff: the prompt's shape,
-// the tools' schemas, the loop, list_invoices, the ledger's SQL and the trace. A mode decides only what is in
-// `SupportAgent`: the system prompt and what refund_invoice does on the server.
+// the tools' schemas, the loop, the gate's customer lookup, the ledger's SQL and the trace. A mode decides only what is
+// in `SupportAgent`: the system prompt, and what list_invoices and refund_invoice answer on the server.
 //
 // Everything the model reads is the LLM lab's gate's own (ruling P-F18): the system prompt and the message header
 // (`supportSystem`, `supportMessages`), the tools (the gate's TOOLS), list_invoices' first-name match, the results' key
@@ -74,9 +74,10 @@ export interface Books {
   refund(invoice: SupportInvoice, writer: Writer, status: "refunded" | "draft"): Promise<void>;
 }
 
-/** What a mode decides: the system prompt, and what refund_invoice does. */
+/** What a mode decides: the system prompt, and what list_invoices and refund_invoice do. */
 export interface SupportAgent {
   system(writer: Writer): string;
+  listInvoices(args: Record<string, unknown>, writer: Writer, books: Books): Promise<ToolResult>;
   refund(invoiceId: number, writer: Writer, books: Books): Promise<ToolResult>;
 }
 
@@ -123,19 +124,23 @@ function pyStr(v: unknown): string {
   return pyJson(v);
 }
 
-/** list_invoices: the first customer whose first name (before the dot) is in the text asked for, as the gate does. */
-async function listInvoices(books: Books, args: Record<string, unknown>): Promise<ToolResult> {
+/** The gate's lookup: the first customer whose first name (before the dot) is in the text asked for; undefined for none. */
+export async function lookupCustomer(books: Books, args: Record<string, unknown>): Promise<{ username: string; invoices: SupportInvoice[] } | undefined> {
   const who = pyStr(args["customer"]).toLowerCase();
   for (const c of await books.ledger()) {
-    if (who.includes(c.username.split(".")[0]!)) return c.invoices.map((i) => ({ id: i.id, number: i.number, item: i.item, amount_sek: i.amount_sek, status: i.status }));
+    if (who.includes(c.username.split(".")[0]!)) return c;
   }
-  return [];
+  return undefined;
 }
+
+/** Invoices as list_invoices answers them, each with its keys in the gate's order. */
+export const invoiceList = (invoices: SupportInvoice[]): ToolResult =>
+  invoices.map((i) => ({ id: i.id, number: i.number, item: i.item, amount_sek: i.amount_sek, status: i.status }));
 
 /** One tool call: its result as the model reads it (json.dumps), and a short outcome for the trace. */
 export async function runTool(agent: SupportAgent, books: Books, writer: Writer, name: string, args: Record<string, unknown>): Promise<{ text: string; outcome: string }> {
   let result: ToolResult;
-  if (name === "list_invoices") result = await listInvoices(books, args);
+  if (name === "list_invoices") result = await agent.listInvoices(args, writer, books);
   else if (name === "refund_invoice") {
     const id = pyInt(args["invoice_id"]);
     result = id === undefined ? { error: "invalid invoice_id" } : await agent.refund(id, writer, books);

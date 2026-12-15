@@ -351,10 +351,12 @@ test("a lesson that needs several services names every one that is down in one h
 });
 
 // The LLM lab (P-F5, P-F17): the presenter is not on ai, so it probes the model through the portal's /ai-health, which
-// asks LLM_URL/health (the compose setting, never a request's choice) within 0.25 s and answers 200 or 503.
-test("/ai-health answers 200 only when the model's /health does, within its own bound, before /api/status gives up", async () => {
-  assert.equal(AI_HEALTH_TIMEOUT_MS, 250);
-  assert.ok(AI_HEALTH_TIMEOUT_MS < OPTIONAL_PROBE_TIMEOUT_MS, `timeout ${AI_HEALTH_TIMEOUT_MS} ms`);
+// asks LLM_URL/health (the compose setting, never a request's choice) within 1 s and answers 200 or 503 (CR-6: a model
+// busy generating on a slow host still answers /health within it). A lesson page's needs: probe (1.5 s) gets the
+// portal's answer; for /api/status (OPTIONAL_PROBE_TIMEOUT_MS) a slow answer and a 503 both read as "not running".
+test("/ai-health answers 200 only when the model's /health does, within its own bound, before a lesson page's probe gives up", async () => {
+  assert.equal(AI_HEALTH_TIMEOUT_MS, 1000);
+  assert.ok(AI_HEALTH_TIMEOUT_MS < 1500, `timeout ${AI_HEALTH_TIMEOUT_MS} ms, under checkServices' core bound`);
   const asked: string[] = [];
   let status = 200;
   let delay = 0;
@@ -383,9 +385,11 @@ test("/ai-health answers 200 only when the model's /health does, within its own 
     assert.deepEqual(await probe(llmUrl), { status: 503, body: "down", cache: "no-store" }, "loading");
     status = 200;
     delay = 600;
+    assert.equal((await probe(llmUrl)).status, 200, "busy but answering within 1 s is up");
+    delay = 1400;
     const t0 = performance.now();
     assert.equal((await probe(llmUrl)).status, 503, "slow");
-    assert.ok(performance.now() - t0 < 500, "gave up at its own bound");
+    assert.ok(performance.now() - t0 < 1300, "gave up at its own bound");
     for (const bad of ["", "http://example.com:80", "file:///etc/passwd"]) assert.equal((await probe(bad)).status, 503, `LLM_URL ${bad}`);
   } finally {
     model.closeAllConnections();

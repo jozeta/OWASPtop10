@@ -227,4 +227,3 @@ th { font-size: .7rem; font-weight: 600; letter-spacing: .05em; text-transform: 
   .summary-side .review-form button { grid-column: 1 / -1; justify-self: start; }
   .summary-reviews { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: .5rem; }
 }
-}

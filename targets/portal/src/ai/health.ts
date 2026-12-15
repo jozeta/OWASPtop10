@@ -1,11 +1,11 @@
 // The presenter's health probe for Nordvik's language model (the LLM lab's `llm` service), which sits on the `ai`
 // network the presenter cannot reach (as the intranet's logstore-health.php does for the log store). Lab plumbing, not
 // a lesson: it asks only LLM_URL's /health (the compose setting; nothing in the request chooses where the portal
-// connects), gives up after AI_HEALTH_TIMEOUT_MS, before the presenter's own probe does, and answers 200 or 503.
+// connects), gives up after AI_HEALTH_TIMEOUT_MS, before a lesson page's probe (1.5 s) does, and answers 200 or 503.
 
 import type { Request, Response } from "express";
 
-export const AI_HEALTH_TIMEOUT_MS = 250;
+export const AI_HEALTH_TIMEOUT_MS = 1000;
 const URL_FORM = /^http:\/\/\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}$/;
 
 /** The `GET /ai-health` handler for the model at `llmUrl`. */

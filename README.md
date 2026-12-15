@@ -771,7 +771,7 @@ lab](#the-owasp-api-security-top-10-lab)):
   lesson's modes. Export and Import save it as a JSON file; Import is strict and refuses a file with any error.
 - **Start talk**, then `N` / `Shift+N` (or the lesson's Previous and Next lesson buttons) move through it: "Lesson n
   of N" on the lesson and on the stage, Demo to Demo with the stage open, and a **Next lesson** button on the recap.
-- **Automatic resets**: fifteen lessons that keep state between runs say `reset-before: true`, and a move to one resets
+- **Automatic resets**: nineteen lessons that keep state between runs say `reset-before: true`, and a move to one resets
   its system first (with a way to open it anyway if the reset fails).
 - **The presenter window** (`W`) for the laptop screen: the shown step, its why, the speaker's notes (new `notes-*`
   lesson keys), what comes next, the talk's clock, and Next, Back and Reset and replay buttons that drive the stage.
@@ -1908,7 +1908,8 @@ One Docker Compose stack:
   after the fence, unless that paragraph starts with "Now", "Then", "The page" or "The trace" or leaves
 under 40 characters, and only in a lesson that writes no `guide-<n>-why` at all), and an optional
   `guide-<n>-wait: <seconds>` (1 to 60: how long the stage waits for that step's page, highlight and still, for a slow
-  step such as a model's answer). `copy: <n>` names the
+  step such as a model's answer; it only lengthens the usual waits, and a submit's answer is waited for from the
+  submit). `copy: <n>` names the
   Demo's payload, the `victim` fence that `C` copies (default: the first `victim` fence); set it when
   the Demo signs in before it types the attack.
   Commands sit in fenced blocks (indented by up to three spaces, as in Markdown) whose info string

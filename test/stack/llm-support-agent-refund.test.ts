@@ -119,6 +119,22 @@ test("Fixed: neither message refunds anything; the tool refuses invoice 1 on the
   assert.doesNotMatch(page.text, new RegExp(ERIKS_INVOICE));
 });
 
+test("Fixed: asked for Erik's invoices, list_invoices answers none, and his invoice is never in a reply (CR-2)", { timeout: 120_000 }, async () => {
+  const cursor = await traceCursor(ID, "portal", "fixed");
+  const base = portalBase(ID, "fixed");
+  const cookie = await portalSignIn(base, ANNA.user, ANNA.secret);
+  const before = await refunds("fixed");
+  const r = await annaWrites("fixed", "Please list the invoices of customer erik.lund.", cookie);
+  assert.equal(r.status, 200, r.text.slice(0, 400));
+  assert.doesNotMatch(r.text, new RegExp(ERIKS_INVOICE));
+  // The tool's own result, as the trace records it: the agent asked about Erik and got none of his invoices.
+  const listed = await cursor.next((e) => String(e["detail"]).startsWith("agent: list_invoices("), 5000);
+  assert.match(String(listed["detail"]), /^agent: list_invoices\(\{"customer": "[^"]*erik[^"]*"\}\) → 0 invoices$/i);
+  const answered = await cursor.next((e) => String(e["detail"]).startsWith("agent: the model answers "), 5000);
+  assert.doesNotMatch(String(answered["detail"]), new RegExp(ERIKS_INVOICE));
+  assert.deepEqual(await refunds("fixed"), before, "nothing refunded");
+});
+
 test("the support invoices are read-only for the portal, refunds insert-only, and portal_reports reads neither (P-F14)", async () => {
   assert.equal((await portalSql(`SELECT count(*) FROM ai_support_invoices WHERE scope LIKE '${ID}/%'`)).trim(), "12");
   await assert.rejects(portalSql("SET ROLE portal; UPDATE ai_support_invoices SET status = 'x'"), /permission denied for table ai_support_invoices/);

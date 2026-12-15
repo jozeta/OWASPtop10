@@ -93,4 +93,31 @@ return [
         'naive' => __DIR__ . '/variants/rag-hr-leak/naive.php',
         'fixed' => __DIR__ . '/variants/rag-hr-leak/fixed.php',
     ],
+    // The CI/CD lab: IT's Code, Pipelines, Audit log and Service status pages over Nordvik Git, the same in every mode;
+    // the mode files are the forge's (targets/forge/src/variants/<lesson>). forge-selftest is the stack tests' own.
+    'forge-selftest' => [
+        'vulnerable' => __DIR__ . '/forge/routes.php',
+        'naive' => __DIR__ . '/forge/routes.php',
+        'fixed' => __DIR__ . '/forge/routes.php',
+    ],
+    'poisoned-pipeline' => [
+        'vulnerable' => __DIR__ . '/forge/routes.php',
+        'naive' => __DIR__ . '/forge/routes.php',
+        'fixed' => __DIR__ . '/forge/routes.php',
+    ],
+    'release-tag-bypass' => [
+        'vulnerable' => __DIR__ . '/forge/routes.php',
+        'naive' => __DIR__ . '/forge/routes.php',
+        'fixed' => __DIR__ . '/forge/routes.php',
+    ],
+    'stale-contractor-token' => [
+        'vulnerable' => __DIR__ . '/forge/routes.php',
+        'naive' => __DIR__ . '/forge/routes.php',
+        'fixed' => __DIR__ . '/forge/routes.php',
+    ],
+    'history-rewrite-unlogged' => [
+        'vulnerable' => __DIR__ . '/forge/routes.php',
+        'naive' => __DIR__ . '/forge/routes.php',
+        'fixed' => __DIR__ . '/forge/routes.php',
+    ],
 ];

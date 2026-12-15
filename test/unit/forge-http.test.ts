@@ -229,18 +229,33 @@ test("two pushes to one repository at once both land, one after the other", asyn
 
 test("the build face: archives for the archive clients, the API for the API clients, GET only, nothing for anyone else", async () => {
   const main = ((await api("vulnerable/refs")).body as { refs: { name: string; sha: string }[] }).refs.find((r) => r.name === "refs/heads/main")!.sha;
-  const tar = await fetch(`${buildBase}/archive/forge-selftest/vulnerable/${main}.tar`);
-  assert.equal(tar.status, 200);
-  assert.equal(tar.headers.get("content-type"), "application/x-tar");
-  assert.ok(Buffer.from(await tar.arrayBuffer()).includes(Buffer.from("All systems operational.")));
-  assert.equal((await fetch(`${buildBase}/archive/forge-selftest/vulnerable/${"f".repeat(40)}.tar`)).status, 404);
+  // Task 3 (review minor 5): only a commit a pipeline of this lesson's mode is building.
+  const idle = await fetch(`${buildBase}/archive/forge-selftest/vulnerable/${main}.tar`);
+  assert.equal(idle.status, 403);
+  assert.equal(await idle.text(), "No pipeline is building this commit.\n");
+  forge.building.add("forge-selftest/vulnerable", main);
+  forge.building.add("forge-selftest/vulnerable", "f".repeat(40));
+  try {
+    const tar = await fetch(`${buildBase}/archive/forge-selftest/vulnerable/${main}.tar`);
+    assert.equal(tar.status, 200);
+    assert.equal(tar.headers.get("content-type"), "application/x-tar");
+    assert.ok(Buffer.from(await tar.arrayBuffer()).includes(Buffer.from("All systems operational.")));
+    assert.equal((await fetch(`${buildBase}/archive/forge-selftest/vulnerable/${"f".repeat(40)}.tar`)).status, 404);
+    assert.equal((await fetch(`${buildBase}/archive/forge-selftest/naive/${main}.tar`)).status, 403, "another mode's pipeline isn't building it");
+    assert.equal((await fetch(`${strangerBase}/archive/forge-selftest/vulnerable/${main}.tar`)).status, 403);
+  } finally {
+    forge.building.delete("forge-selftest/vulnerable", main);
+    forge.building.delete("forge-selftest/vulnerable", "f".repeat(40));
+  }
   assert.equal((await fetch(`${buildBase}/archive/forge-selftest/vulnerable/main.tar`)).status, 404);
-  assert.equal((await fetch(`${strangerBase}/archive/forge-selftest/vulnerable/${main}.tar`)).status, 403);
   assert.equal((await api("vulnerable/refs", strangerBase)).status, 403);
   assert.equal((await fetch(`${buildBase}/api/forge-selftest/vulnerable/refs`, { method: "POST" })).status, 405);
   for (const path of ["vulnerable/pipelines", "vulnerable/release"]) assert.equal((await api(path)).status, 200, path);
   assert.deepEqual((await api("vulnerable/pipelines")).body, { pipelines: [] });
-  assert.deepEqual((await api("vulnerable/release")).body, { release: null });
+  // Production runs main's seed site from the start (Task 3).
+  const seeded = (await api("vulnerable/release")).body as { release: { ref: string; files: Record<string, string> } };
+  assert.equal(seeded.release.ref, "refs/heads/main");
+  assert.match(seeded.release.files["index.html"]!, /All systems operational\./);
   assert.equal((await api("vulnerable/pipelines/1")).status, 404);
   assert.equal((await api("vulnerable/other")).status, 404);
   assert.equal((await fetch(`${buildBase}/api/no-such/vulnerable/refs`)).status, 404);

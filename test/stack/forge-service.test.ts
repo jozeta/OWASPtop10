@@ -142,8 +142,9 @@ test("the build face: the API answers the intranet only, archives the builder on
   const main = (JSON.parse((await fromIntranet("http://10.70.0.23:3000/api/forge-selftest/fixed/refs")).body) as { refs: { name: string; sha: string }[] }).refs.find((x) => x.name === "refs/heads/main")!.sha;
   assert.equal((await fromIntranet(`http://10.70.0.23:3000/archive/forge-selftest/fixed/${main}.tar`)).status, 403, "the intranet gets no archive");
   if (await serviceRunning("builder")) {
-    const r = await compose("exec", "-T", "builder", "node", "-e", `fetch("http://10.70.0.23:3000/archive/forge-selftest/fixed/${main}.tar").then(async r=>{const b=Buffer.from(await r.arrayBuffer());console.log(r.status, r.headers.get("content-type"), b.includes("All systems operational."))})`);
-    assert.equal(r.stdout.trim(), "200 application/x-tar true", r.stdout + r.stderr);
+    // The builder reaches the archive route, but gets a commit only while a pipeline builds it (Task 3; forge-pipelines.test.ts).
+    const r = await compose("exec", "-T", "builder", "node", "-e", `fetch("http://10.70.0.23:3000/archive/forge-selftest/fixed/${main}.tar").then(async r=>console.log(r.status, await r.text()))`);
+    assert.equal(r.stdout.trim(), "403 No pipeline is building this commit.", r.stdout + r.stderr);
     const api = await compose("exec", "-T", "builder", "node", "-e", `fetch("http://10.70.0.23:3000/api/forge-selftest/fixed/refs").then(r=>console.log(r.status))`);
     assert.equal(api.stdout.trim(), "403", "the builder reads no API (P-F9)");
   }

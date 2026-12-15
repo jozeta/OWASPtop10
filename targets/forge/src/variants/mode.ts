@@ -1,4 +1,5 @@
 // The interface every CI/CD lesson's mode file implements (rulings S-3, P-F4), and the defaults a mode leaves out.
+import { createHash, timingSafeEqual } from "node:crypto";
 
 export const MODES = ["vulnerable", "naive", "fixed"] as const;
 export type Mode = (typeof MODES)[number];
@@ -20,6 +21,15 @@ export interface Refuse {
 }
 export const ALLOW: Allow = { allow: true };
 export const refuse = (reason: string): Refuse => ({ allow: false, reason });
+
+/**
+ * Whether two secrets (a password, a token) are the same, in constant time: their SHA-256 digests are compared, so
+ * neither the content nor the length shows in the time it takes.
+ */
+export function sameSecret(given: string, expected: string): boolean {
+  const digest = (s: string) => createHash("sha256").update(s, "utf8").digest();
+  return timingSafeEqual(digest(given), digest(expected));
+}
 
 /** All zeros: git's "no object" (a created ref's old value, a deleted ref's new one). */
 export const ZERO_SHA = "0".repeat(40);

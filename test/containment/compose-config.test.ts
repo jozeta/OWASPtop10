@@ -1028,9 +1028,14 @@ test("the forge is locked, resettable, node, 192m/64, a 64m /tmp, at 10.68.0.23 
       FORGE_BUILD_LISTEN: "10.70.0.23:3000",
       FORGE_API_CLIENTS: FIXED_IPS["intranet"]!["build"],
       FORGE_ARCHIVE_CLIENTS: FIXED_IPS["builder"]!["build"],
+      BUILDER_URL: `http://${FIXED_IPS["builder"]!["build"]}:4200`,
     },
     "nothing else in its environment",
   );
+  // Task 3: the intranet's IT pages read the forge's API on build; the builder takes runs from the forge only (P-F1).
+  assert.equal(svc("intranet").environment?.["FORGE_URL"], "http://10.70.0.23:3000");
+  assert.equal(svc("builder").environment?.["FORGE_ADDR"], "10.70.0.23");
+  assert.equal(svc("builder").environment?.["BUILDER_CLIENTS"], FIXED_IPS["intranet"]!["build"], "the intranet builds, it never runs a pipeline");
   assert.match((s.healthcheck?.test ?? []).join(" "), /http:\/\/127\.0\.0\.1:3000\/healthz/, "a healthcheck on its loopback listener");
   for (const [name, other] of entries) assert.equal(other.depends_on?.["forge"], undefined, `${name} waits for the forge`);
   assert.doesNotMatch(nginx, /10\.68\.0\.23|10\.70\.0\.23/, "the gateway proxies nothing to the forge");

@@ -131,3 +131,33 @@ test("the PHP registry sends every shellshock-cgi mode to the NAS console, nas.p
   const entry = CGI_MODES.map((mode) => `        '${mode}' => __DIR__ . '/variants/shellshock-cgi/nas.php',\n`).join("");
   assert.ok(registry.includes(`    'shellshock-cgi' => [\n${entry}    ],\n`), registry);
 });
+
+// The CI/CD lab (Task 3, P-F2, P-F13): the IT pages over Nordvik Git are one safe front for every CI/CD lesson's mode,
+// and the Service status page's own CSP is its only one.
+const CICD_PAGES = ["forge-selftest", "poisoned-pipeline", "release-tag-bypass", "stale-contractor-token", "history-rewrite-unlogged"];
+
+test("the PHP registry sends every CI/CD lesson's mode (and the selftest's) to the forge pages' front, forge/routes.php", () => {
+  const registry = intranet("src/variants.php");
+  for (const id of CICD_PAGES) {
+    const entry = CGI_MODES.map((mode) => `        '${mode}' => __DIR__ . '/forge/routes.php',\n`).join("");
+    assert.ok(registry.includes(`    '${id}' => [\n${entry}    ],\n`), id);
+  }
+});
+
+test("Apache leaves its frame-ancestors header off exactly the CI/CD lessons' Service status pages, which send their own", () => {
+  const conf = intranet("zz-nordvik.conf");
+  const line = conf.split("\n").find((l) => l.startsWith("Header always set Content-Security-Policy"));
+  assert.ok(line, conf);
+  const m = /expr=%\{THE_REQUEST\} !~ m#\^GET \/v\/\(([^)]+)\)\/\(vulnerable\|naive\|fixed\)\/it\/status HTTP\/#"$/.exec(line!);
+  assert.ok(m, line);
+  assert.deepEqual(m![1]!.split("|"), CICD_PAGES);
+  const status = intranet("src/forge/status.php");
+  assert.match(status, /default-src 'none'; script-src 'nonce-" \. \$nonce \. "'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors " \. nordvik_presenter_origin\(\)/);
+});
+
+test("the forge pages never write markup out of band: no echo or print, nothing serialised from the parsed release", () => {
+  for (const file of ["client.php", "code.php", "pipelines.php", "audit.php", "status.php", "routes.php"]) {
+    const src = intranet(`src/forge/${file}`);
+    assert.doesNotMatch(src, /\becho\b|\bprint\b|printf\(|saveHTML|saveXML|innerHTML|->C14N/, file);
+  }
+});

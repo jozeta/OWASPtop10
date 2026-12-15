@@ -3,7 +3,8 @@
 # build stage (targets/forge/Dockerfile) with fixed authors and dates, so every build makes the same commits (the same
 # shas). The forge copies them to its tmpfs at every start, so a Reset puts them back.
 # Usage: make-repos.sh <out>. Each repository's config turns hooks off and checks every pushed object (fsck: no `..`,
-# no `.git` in a tree); dumb HTTP is off; git itself refuses no ref update (the mode's mayPush decides).
+# no `.git` in a tree); dumb HTTP is off; http.receivepack is left unset, so http-backend takes a push only with the
+# signed-in account the forge passes (REMOTE_USER); git itself refuses no ref update (the mode's mayPush decides).
 set -eu
 out=$1
 mkdir -p "$out"
@@ -51,7 +52,6 @@ make_repo() {
   git -C "$bare" config gc.auto 0
   git -C "$bare" config http.getanyfile false
   git -C "$bare" config http.uploadpack true
-  git -C "$bare" config http.receivepack true
   rm -rf "$bare/hooks" "$bare/description" "$bare/info/exclude"
 }
 

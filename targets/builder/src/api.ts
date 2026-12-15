@@ -5,10 +5,16 @@
 //    naming the build, then its log; `X-Build-Exit` is npm's exit status, or `stopped` at the time limit. 409 while
 //    another build runs; 422 for a branch the project doesn't have; 503 while a process an earlier build started is
 //    left (the sweep failed closed).
+//  - POST /run (the CI/CD lab, run.ts): from the run clients only (the forge's build address, FORGE_ADDR, P-F1),
+//    `application/json` of at most 16 KiB: one pipeline run. Fetches the commit's archive from the forge, unpacks it
+//    and runs the steps with exactly the secrets sent; answers `200 application/json {exit, log}` (exit null when the
+//    run was stopped at the time limit). 409 while another build runs, 422 for an archive it may not unpack, 502 when
+//    the forge gives no archive, 503 while a process an earlier build started is left.
 //  - GET /healthz: `ok`, for the healthcheck and the presenter's probe (through the intranet's build-health.php).
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
 import { Busy, Unswept } from "./build.ts";
 import type { Builder } from "./build.ts";
+import { RUN_BODY_MAX, UnpackRefused, fetchArchive, parseRunRequest, unpackTar } from "./run.ts";
 import { RECIPES, filesOf, isMode, stepsOf } from "./variants/dependency-confusion/index.ts";
 
 const PROJECT = "invoice-export";
@@ -20,6 +26,10 @@ export interface ApiOptions {
   builder: Builder;
   /** The addresses that may ask for a build. */
   clients: ReadonlySet<string>;
+  /** The addresses that may ask for a pipeline run: the forge's only. */
+  runClients?: ReadonlySet<string>;
+  /** Where a run's archive comes from: the forge's build face. */
+  forgeUrl?: string;
   now?: () => Date;
 }
 
@@ -38,13 +48,14 @@ function answer(res: ServerResponse, status: number, body: string, headers: Reco
 const sourceOf = (req: IncomingMessage): string => (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
 
 /** The body as text, or null when it is over the limit (the rest is left unread). */
-function readBody(req: IncomingMessage): Promise<string | null> {
+function readBody(req: IncomingMessage, max = MAX_BODY): Promise<string | null> {
   return new Promise((resolve, reject) => {
+    if (Number(req.headers["content-length"] ?? 0) > max) return resolve(null);
     const chunks: Buffer[] = [];
     let size = 0;
     req.on("data", (c: Buffer) => {
       size += c.length;
-      if (size > MAX_BODY) {
+      if (size > max) {
         req.removeAllListeners("data");
         req.pause();
         resolve(null);
@@ -92,9 +103,40 @@ export function createApi(o: ApiOptions): RequestListener {
     }
   }
 
+  async function run(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (!o.runClients?.has(sourceOf(req)) || o.forgeUrl === undefined) return answer(res, 403, "Forbidden\n");
+    if ((req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase() !== "application/json") return answer(res, 415, "Send the run as application/json.\n");
+    const text = await readBody(req, RUN_BODY_MAX);
+    if (text === null) return answer(res, 413, `A run is at most ${RUN_BODY_MAX / 1024} KiB.\n`, { connection: "close" });
+    const run = parseRunRequest(text);
+    if (typeof run === "string") return answer(res, 400, `${run}\n`);
+    if (o.builder.running()) return answer(res, 409, `${new Busy().message}\n`);
+    const fetched = await fetchArchive(o.forgeUrl, run);
+    if (!fetched.ok) return answer(res, 502, `The build server could not fetch the commit's archive (${fetched.status || "no answer"}).\n`);
+    try {
+      const result = await o.builder.execute(`${run.lesson}-${run.mode}`, (dir) => unpackTar(fetched.archive, dir), run.steps, run.secrets);
+      const body = JSON.stringify({ exit: result.exit, log: result.log });
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(body), "cache-control": "no-store", "x-content-type-options": "nosniff" });
+      res.end(body);
+    } catch (err) {
+      if (err instanceof Busy) return answer(res, 409, `${err.message}\n`);
+      if (err instanceof Unswept) return answer(res, 503, `${err.message}\n`);
+      if (err instanceof UnpackRefused) return answer(res, 422, `${err.message}\n`);
+      throw err;
+    }
+  }
+
   return (req, res) => {
     const path = (req.url ?? "").split("?")[0]!;
     if (path === "/healthz") return req.method === "GET" ? answer(res, 200, "ok\n") : answer(res, 405, "Method not allowed\n");
+    if (path === "/run") {
+      if (req.method !== "POST") return answer(res, 405, "Method not allowed\n", { allow: "POST" });
+      run(req, res).catch((err: unknown) => {
+        console.error(err);
+        if (!res.headersSent) answer(res, 500, "Something went wrong.\n");
+      });
+      return;
+    }
     const m = /^\/build\/([a-z]+)$/.exec(path);
     if (m && isMode(m[1]!)) {
       if (req.method !== "POST") return answer(res, 405, "Method not allowed\n", { allow: "POST" });

@@ -1,6 +1,7 @@
 // The forge's repositories (lab plumbing): one bare repository per lesson and mode, copied from the read-only seed at
 // every start (and by the loopback reset), read with plain git, and bounded: a push may only name branches and tags,
-// a repository keeps at most 20 refs, an archive is a commit's tree of at most 512 KiB with no symlink or submodule.
+// a repository keeps at most 20 refs and takes no push once it is over 4 MiB on disk, an archive is a commit's tree of
+// at most 512 KiB with no symlink or submodule.
 import { chmodSync, cpSync, readdirSync, rmSync, mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { SHA, git } from "./git.ts";
@@ -10,6 +11,8 @@ import type { RefCommand, RefUpdate, RepoView } from "./variants/mode.ts";
 export const MAX_REFS = 20;
 /** An archive (`git archive --format=tar`) is at most this many bytes. */
 export const ARCHIVE_MAX = 512 * 1024;
+/** A repository takes no more pushes once it is this large on disk (each push keeps its pack, at most 256 KiB). */
+export const REPO_MAX = 4 * 1024 * 1024;
 
 export const repoName = (lesson: string, mode: string): string => `${lesson}-${mode}.git`;
 
@@ -93,6 +96,65 @@ export class Repo implements RepoView {
     if (!SHA.test(sha)) return "";
     const r = await git(this.dir, ["log", "-1", "--format=%s", sha, "--"]);
     return r.code === 0 ? r.stdout.toString("utf8").trim().slice(0, 200) : "";
+  }
+
+  /** A commit's author name, "" when there is none. */
+  async authorOf(sha: string): Promise<string> {
+    if (!SHA.test(sha)) return "";
+    const r = await git(this.dir, ["log", "-1", "--format=%an", sha, "--"]);
+    return r.code === 0 ? r.stdout.toString("utf8").trim().slice(0, 100) : "";
+  }
+
+  /** The commit `sha` names (an annotated tag peeled to its commit), or null when it names none. */
+  async commitOf(sha: string): Promise<string | null> {
+    if (!SHA.test(sha)) return null;
+    const r = await git(this.dir, ["rev-parse", "--verify", "--quiet", `${sha}^{commit}`]);
+    const out = r.stdout.toString("ascii").trim();
+    return r.code === 0 && SHA.test(out) ? out : null;
+  }
+
+  /** A file of a commit's tree as UTF-8 text: null when the commit has no such regular file or it is over `max` bytes. */
+  async readFile(sha: string, path: string, max: number): Promise<string | null> {
+    if (!SHA.test(sha) || !/^[A-Za-z0-9._/-]{1,200}$/.test(path)) return null;
+    const entry = await git(this.dir, ["ls-tree", "-z", "--full-tree", sha, "--", path]);
+    const m = /^(100644|100755) blob ([0-9a-f]{40})\t/.exec(entry.stdout.toString("utf8"));
+    if (entry.code !== 0 || !m) return null;
+    const blob = await git(this.dir, ["cat-file", "blob", m[2]!], { maxOutput: max });
+    return blob.code === 0 && !blob.overflow ? blob.stdout.toString("utf8") : null;
+  }
+
+  /** The commit's regular files under `dir/` (one level of the path or deeper), as [path under dir, blob id]. */
+  async filesUnder(sha: string, dir: string): Promise<[path: string, blob: string][]> {
+    if (!SHA.test(sha)) return [];
+    const tree = await git(this.dir, ["ls-tree", "-r", "-z", "--full-tree", sha, "--", `${dir}/`]);
+    if (tree.code !== 0) return [];
+    const out: [string, string][] = [];
+    for (const entry of tree.stdout.toString("utf8").split("\0")) {
+      const m = /^(100644|100755) blob ([0-9a-f]{40})\t(.+)$/s.exec(entry);
+      if (m && m[3]!.startsWith(`${dir}/`)) out.push([m[3]!.slice(dir.length + 1), m[2]!]);
+    }
+    return out;
+  }
+
+  /** A blob's bytes, or null when it is over `max` bytes. */
+  async blob(id: string, max: number): Promise<Buffer | null> {
+    if (!SHA.test(id)) return null;
+    const r = await git(this.dir, ["cat-file", "blob", id], { maxOutput: max });
+    return r.code === 0 && !r.overflow ? r.stdout : null;
+  }
+
+  /** The repository's size on disk, in bytes (every file under it). */
+  size(): number {
+    let total = 0;
+    const walk = (d: string) => {
+      for (const entry of readdirSync(d, { withFileTypes: true })) {
+        const path = join(d, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (entry.isFile()) total += statSync(path).size;
+      }
+    };
+    walk(this.dir);
+    return total;
   }
 
   async isCommit(sha: string): Promise<boolean> {

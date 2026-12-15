@@ -121,6 +121,24 @@ main:has(> .assistant-answer) > .muted { margin-bottom: .45rem; }
 .assistant-sources-head { flex: none; margin: 0; font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .assistant-sources { display: flex; flex-wrap: wrap; gap: 0 1rem; list-style: none; margin: 0; padding: 0; font: .8rem ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 
+/* ---- IT's Nordvik Git pages (the CI/CD lab): Code, Pipelines, Audit log, Service status ---------- */
+/* One row of links between the four pages, the open one marked; then compact tables, so a repository's refs, its pull
+   requests and the pipelines fit the presenter's Victim pane. */
+.subnav ul { display: flex; flex-wrap: wrap; gap: 0 .3rem; list-style: none; margin: 0 0 .5rem; padding: 0 0 .3rem; border-bottom: 1px solid var(--line); }
+.subnav a { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 .6rem; border-radius: .35rem; text-decoration: none; }
+.subnav a:hover { background: var(--soft); }
+.subnav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.forge-table { width: 100%; border-collapse: collapse; margin: 0 0 .6rem; font-size: .85rem; }
+.forge-table caption { text-align: left; font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 0 0 .15rem; }
+.forge-table th, .forge-table td { padding: .12rem .8rem .12rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.forge-table th { font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.clone-url { overflow-wrap: anywhere; }
+.run-status { display: inline-block; padding: 0 .45rem; border-radius: .35rem; font-size: .8em; font-weight: 600; background: var(--soft); color: var(--muted); }
+.run-succeeded { background: var(--accent-soft); color: var(--accent); }
+.run-failed, .run-error, .run-stopped { background: #fbeeec; color: #8a2a1c; }
+.release-head { margin: 0 0 .5rem; font-size: .85rem; color: var(--muted); }
+.release { padding: .5rem .8rem; border: 1px solid var(--line); border-radius: .35rem; overflow-wrap: anywhere; }
+
 /* ---- a phone: the sidebar goes above the content --------------------------------------------- */
 @media (max-width: 600px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
@@ -134,4 +152,6 @@ main:has(> .assistant-answer) > .muted { margin-bottom: .45rem; }
   .signin-form button { margin-left: 0; min-height: 44px; }
   /* A finger, not a pointer: the document links get a full touch target. */
   .documents a { min-height: 44px; }
+  .subnav a { min-height: 44px; }
+  .forge-table { display: block; overflow-x: auto; }
 }

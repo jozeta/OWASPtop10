@@ -67,6 +67,7 @@ function fakeBuilder(result: BuildResult, busy = false): Builder & { calls: { la
       calls.push({ label, files: { ...files }, steps });
       return result;
     },
+    execute: async () => Promise.reject(new Error("not a pipeline test")),
   };
 }
 
@@ -97,7 +98,7 @@ test("POST /build/<mode> from a client: the mode's recipe is built, and the answ
 });
 
 test("a build refused because the sweep left a process answers 503 with the builder's reason", async () => {
-  const builder: Builder = { running: () => false, build: async () => { throw new Unswept(); } };
+  const builder: Builder = { running: () => false, build: async () => { throw new Unswept(); }, execute: async () => { throw new Unswept(); } };
   await withApi(builder, ["127.0.0.1"], async (base) => {
     const r = await post(base, "/build/fixed", '{"branch":"main"}');
     assert.equal(r.status, 503);

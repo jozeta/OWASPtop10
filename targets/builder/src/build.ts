@@ -3,7 +3,8 @@
 //  - Each build gets a fresh folder, `<root>/build-<label>-<random>`, holding exactly the recipe's files; npm's cache
 //    is inside it, and the folder is always removed afterwards.
 //  - Its steps run one after another in that folder, each in a process group of its own, with exactly PATH, HOME (the
-//    folder), npm_config_cache and DEPLOY_TOKEN: the fake CI secret a real build would hold, and nothing of the
+//    folder), npm_config_cache and the build's secrets: for the Deploy page's builds DEPLOY_TOKEN, the fake CI secret a
+//    real build would hold; for a CI/CD pipeline run (run.ts) only the secrets the forge sent with it. Nothing of the
 //    service's own. The first step that fails ends the build.
 //  - The whole build may take 60 s; then the running step's group is killed whole. Whatever a step left running in
 //    its group is killed when it ends, too. The log keeps 256 KiB, then says it was cut, and always ends with how the
@@ -24,9 +25,12 @@ export const DEPLOY_TOKEN = "DEMO-DEPLOY-TOKEN-NOT-REAL"; // secret-scan:allow
 /** Where the image's node and npm are, and the system's tools. */
 export const BUILD_PATH = "/usr/local/bin:/usr/bin:/bin";
 
-/** A build's whole environment, for its folder. */
-export function buildEnv(dir: string, path = BUILD_PATH): Record<string, string> {
-  return { PATH: path, HOME: dir, npm_config_cache: join(dir, ".npm-cache"), DEPLOY_TOKEN };
+/**
+ * A build's whole environment, for its folder: PATH, HOME, npm's cache and the build's secrets. The Deploy page's
+ * builds hold DEPLOY_TOKEN; a pipeline run (run.ts) holds exactly the secrets the forge sent it, maybe none.
+ */
+export function buildEnv(dir: string, path = BUILD_PATH, secrets: Readonly<Record<string, string>> = { DEPLOY_TOKEN }): Record<string, string> {
+  return { ...secrets, PATH: path, HOME: dir, npm_config_cache: join(dir, ".npm-cache") };
 }
 
 /** A process an earlier build started could not be ended, so no build runs. */
@@ -65,6 +69,11 @@ export interface BuilderOptions {
 export interface Builder {
   /** Runs the steps on the files (name → content) in a fresh folder named after `label`. Throws Busy while another build runs, Unswept while a process it could not end is left. */
   build(label: string, files: Readonly<Record<string, string>>, steps: readonly (readonly string[])[]): Promise<BuildResult>;
+  /**
+   * The same, but `prepare` fills the fresh folder (a pipeline's unpacked archive) and the steps hold exactly `secrets`
+   * beside PATH, HOME and npm's cache. An error `prepare` throws ends the build before any step and is thrown on.
+   */
+  execute(label: string, prepare: (dir: string) => void, steps: readonly (readonly string[])[], secrets: Readonly<Record<string, string>>): Promise<BuildResult>;
   running(): boolean;
 }
 
@@ -149,40 +158,47 @@ function runStep(argv: readonly string[], dir: string, env: Record<string, strin
 export function createBuilder(o: BuilderOptions): Builder {
   let busy = false;
   const sweep = o.sweep ?? (() => sweepProcesses());
+  async function execute(label: string, prepare: (dir: string) => void, steps: readonly (readonly string[])[], secrets: Readonly<Record<string, string>>): Promise<BuildResult> {
+    if (busy) throw new Busy();
+    busy = true;
+    const started = Date.now();
+    const deadline = started + o.limitMs;
+    const log = new Log(o.logCap);
+    let dir: string | undefined;
+    try {
+      if ((await sweep()).left > 0) throw new Unswept();
+      dir = mkdtempSync(join(o.root, `build-${label}-`));
+      prepare(dir);
+      const env = buildEnv(dir, o.path, secrets);
+      let exit: number | null = 0;
+      for (const argv of steps) {
+        log.add(`$ ${argv.join(" ")}\n`);
+        exit = await runStep(argv, dir, env, log, deadline);
+        if (exit !== 0) break;
+      }
+      const took = seconds(Date.now() - started);
+      const end =
+        exit === null
+          ? `Build stopped after ${seconds(o.limitMs)} s: a build may run for at most ${seconds(o.limitMs)} s.`
+          : exit === 0
+            ? `Build succeeded in ${took} s.`
+            : `Build failed after ${took} s (exit status ${exit}).`;
+      const text = log.text();
+      return { log: `${text}${text === "" || text.endsWith("\n") ? "" : "\n"}${end}\n`, exit, timedOut: exit === null };
+    } finally {
+      await sweep();
+      if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
+      busy = false;
+    }
+  }
   return {
     running: () => busy,
-    async build(label, files, steps) {
-      if (busy) throw new Busy();
-      busy = true;
-      const started = Date.now();
-      const deadline = started + o.limitMs;
-      const log = new Log(o.logCap);
-      let dir: string | undefined;
-      try {
-        if ((await sweep()).left > 0) throw new Unswept();
-        dir = mkdtempSync(join(o.root, `build-${label}-`));
+    execute,
+    build(label, files, steps) {
+      const write = (dir: string) => {
         for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content, { mode: 0o600 });
-        const env = buildEnv(dir, o.path);
-        let exit: number | null = 0;
-        for (const argv of steps) {
-          log.add(`$ ${argv.join(" ")}\n`);
-          exit = await runStep(argv, dir, env, log, deadline);
-          if (exit !== 0) break;
-        }
-        const took = seconds(Date.now() - started);
-        const end =
-          exit === null
-            ? `Build stopped after ${seconds(o.limitMs)} s: a build may run for at most ${seconds(o.limitMs)} s.`
-            : exit === 0
-              ? `Build succeeded in ${took} s.`
-              : `Build failed after ${took} s (exit status ${exit}).`;
-        const text = log.text();
-        return { log: `${text}${text === "" || text.endsWith("\n") ? "" : "\n"}${end}\n`, exit, timedOut: exit === null };
-      } finally {
-        await sweep();
-        if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
-        busy = false;
-      }
+      };
+      return execute(label, write, steps, { DEPLOY_TOKEN });
     },
   };
 }

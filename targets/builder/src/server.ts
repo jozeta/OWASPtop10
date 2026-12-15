@@ -1,7 +1,8 @@
 // Nordvik's build server (A08 dependency-confusion, R6): IT's Deploy page on the intranet asks it to build
 // invoice-export, and shows the build's log. On the `build` network only, at BUILDER_LISTEN (10.70.0.10:4200), behind
 // the a08 profile, with no port of its own; the registry it installs from is beside it there (10.70.0.20:4873).
-//  - The API (api.ts) answers BUILDER_CLIENTS (the intranet's 10.70.0.13) for builds, anyone on `build` for /healthz.
+//  - The API (api.ts) answers BUILDER_CLIENTS (the intranet's 10.70.0.13) for builds, FORGE_ADDR (the forge's
+//    10.70.0.23) for the CI/CD lab's pipeline runs (run.ts, archives from FORGE_URL), anyone on `build` for /healthz.
 //  - A second listener on 127.0.0.1 (inside the container only) answers /healthz and the stack tests' hook
 //    `POST /__test/slow-build`: a build whose one step runs `sleep 90` in its own process group (and a child of it),
 //    so a test can watch the 60 s limit kill it, and `POST /__test/escape-build`: a build whose one step leaves a
@@ -26,10 +27,17 @@ const port = Number(listen[2]);
 const clients = new Set((process.env["BUILDER_CLIENTS"] ?? "").split(",").map((c) => c.trim()).filter(Boolean));
 if (clients.size === 0 || [...clients].some((c) => !IPV4.test(c) || c === "0.0.0.0")) fail("BUILDER_CLIENTS must list the IPv4 addresses that may ask for a build");
 
+// The CI/CD lab (P-F1): pipeline runs come from the forge's build address only, never the intranet, and their archives
+// from the forge's build face.
+const forgeAddr = process.env["FORGE_ADDR"] ?? "";
+if (!IPV4.test(forgeAddr) || forgeAddr === "0.0.0.0") fail("FORGE_ADDR must be the forge's build IPv4 address");
+const forgeUrl = process.env["FORGE_URL"] ?? "";
+if (!/^http:\/\/\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}$/.test(forgeUrl)) fail("FORGE_URL must be http://<the forge's build IPv4 address>:<port>");
+
 const builder = createBuilder({ ...BUILD_BOUNDS, root: "/tmp" });
 const limits = { maxHeaderSize: 8 * 1024, requestTimeout: 120_000, headersTimeout: 5_000 };
 
-createServer(limits, createApi({ builder, clients })).listen(port, host, () => console.log(`builder on ${host}:${port}`));
+createServer(limits, createApi({ builder, clients, runClients: new Set([forgeAddr]), forgeUrl })).listen(port, host, () => console.log(`builder on ${host}:${port}`));
 
 /** The test hook's one step: a process group that would sleep 90 s, with a child of its own. */
 const SLOW = ["sh", "-c", "sleep 90 & sleep 90; wait"];

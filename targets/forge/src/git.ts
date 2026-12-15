@@ -19,8 +19,12 @@ export const BACKEND_OUTPUT_MAX = 8 * 1024 * 1024;
 export const COMMAND_OUTPUT_MAX = 1024 * 1024;
 
 const PATH = "/usr/local/bin:/usr/bin:/bin";
-/** Config every git process runs with, on its command line: no hook runs, no garbage collection starts. */
-const GIT_CONFIG = ["-c", "core.hooksPath=/dev/null", "-c", "receive.autogc=false", "-c", "gc.auto=0"];
+/**
+ * Config every git process runs with, on its command line: no hook runs, no garbage collection starts, and a push's
+ * pack is kept as it came (index-pack, never unpack-objects), with any blob over 1 MiB streamed rather than held in
+ * memory, so a small push that inflates to a large blob can't exhaust the container's memory.
+ */
+const GIT_CONFIG = ["-c", "core.hooksPath=/dev/null", "-c", "receive.autogc=false", "-c", "gc.auto=0", "-c", "core.bigFileThreshold=1m", "-c", "receive.unpackLimit=1"];
 
 export const SHA = /^[0-9a-f]{40}$/;
 const GIT_PROTOCOL = /^[A-Za-z0-9=:._-]{1,64}$/;

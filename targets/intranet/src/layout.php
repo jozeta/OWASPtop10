@@ -14,7 +14,7 @@ function nordvik_e(string $s): string
  * Directory, and of these only the page that is open (a lesson's mode mounts one feature page).
  */
 const NORDVIK_PAGES = [
-    'IT' => ['it/network' => 'Network check', 'it/logs' => 'Log viewer', 'it/runbooks' => 'Runbooks', 'deploy' => 'Deploy', 'it/assistant' => 'Handbook assistant'],
+    'IT' => ['it/network' => 'Network check', 'it/logs' => 'Log viewer', 'it/runbooks' => 'Runbooks', 'deploy' => 'Deploy', 'it/assistant' => 'Handbook assistant', 'it/code' => 'Code', 'it/pipelines' => 'Pipelines', 'it/status' => 'Service status'],
     'Finance' => ['finance/archive' => 'Invoice archive', 'finance/calculator' => 'Quick calculator', 'finance/import' => 'Supplier e-invoices'],
     'Marketing' => ['marketing/letters' => 'Letter templates'],
     'HR' => ['hr/policies' => 'Policies'],
@@ -56,8 +56,9 @@ function nordvik_sidebar(string $active, string $base): string
  * With `$staff` (the signed-in account of an SSO lesson) the top bar shows that account and Sign out;
  * without it, the plain intranet's implicit staff (staff-session.php). `$signOut` is where Sign out posts, under `$base`.
  * `$sidebarHtml` replaces the intranet's sidebar (a site of its own, such as the staff handbook, has its own).
+ * `$headHtml` and `$scriptNonce` are nordvik_shell's (a page under its own strict CSP).
  */
-function nordvik_page(string $title, string $active, string $mainHtml, string $base, ?array $staff = null, string $signOut = 'sso/logout', ?string $sidebarHtml = null): string
+function nordvik_page(string $title, string $active, string $mainHtml, string $base, ?array $staff = null, string $signOut = 'sso/logout', ?string $sidebarHtml = null, string $headHtml = '', ?string $scriptNonce = null): string
 {
     $who = $staff ?? nordvik_staff();
     $top = '<span class="who">Signed in as <strong>' . nordvik_e($who['username']) . '</strong> · ' . nordvik_e($who['title']) . '</span>';
@@ -69,12 +70,17 @@ function nordvik_page(string $title, string $active, string $mainHtml, string $b
 <main>
 ' . $mainHtml . '
 </main>
-</div>');
+</div>', $headHtml, $scriptNonce);
 }
 
-/** The document around a page: the head, the top bar (the brand, then `$topHtml`), then `$bodyHtml`. Both are already escaped. */
-function nordvik_shell(string $title, string $base, string $topHtml, string $bodyHtml): string
+/**
+ * The document around a page: the head, the top bar (the brand, then `$topHtml`), then `$bodyHtml`. All three are
+ * already escaped; `$headHtml` goes at the end of the head. With `$scriptNonce`, frame.js carries that nonce (a page
+ * whose CSP allows only nonced script, such as Service status).
+ */
+function nordvik_shell(string $title, string $base, string $topHtml, string $bodyHtml, string $headHtml = '', ?string $scriptNonce = null): string
 {
+    $nonce = $scriptNonce === null ? '' : ' nonce="' . nordvik_e($scriptNonce) . '"';
     return '<!doctype html>
 <html lang="en" data-presenter-origin="' . nordvik_e(nordvik_presenter_origin()) . '">
 <head>
@@ -82,8 +88,8 @@ function nordvik_shell(string $title, string $base, string $topHtml, string $bod
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>' . nordvik_e($title) . ' · Nordvik intranet</title>
 <link rel="stylesheet" href="/nordvik.css">
-<script src="/static/frame.js" defer></script>
-</head>
+<script src="/static/frame.js"' . $nonce . ' defer></script>
+' . $headHtml . '</head>
 <body>
 <header class="top"><a class="brand" href="' . nordvik_e($base) . '">Nordvik intranet</a>' . $topHtml . '</header>
 ' . $bodyHtml . '

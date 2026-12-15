@@ -1,14 +1,16 @@
 // Nordvik Git's three faces (ruling P-F9), each its own router on its own listener:
 //  - nordvik (10.68.0.23:3000, anyone on nordvik, the attacker box included): git smart HTTP only,
-//    `/<lesson>/<mode>.git/{info/refs?service=…,git-upload-pack,git-receive-pack}`, and /healthz. (Task 3 adds the
-//    release job's deploy API here, S-4.)
-//  - build (10.70.0.23:3000): `GET /archive/<lesson>/<mode>/<sha>.tar` for the builder only (the archive clients), the
+//    `/<lesson>/<mode>.git/{info/refs?service=…,git-upload-pack,git-receive-pack}`, the release job's deploy API
+//    `POST /api/<lesson>/<mode>/deploy` (S-4, deploy.ts), and /healthz.
+//  - build (10.70.0.23:3000): `GET /archive/<lesson>/<mode>/<sha>.tar` for the builder only (the archive clients), and
+//    only for a commit a pipeline of that lesson's mode is building at the time, the
 //    read-only JSON API `GET /api/<lesson>/<mode>/{refs,pulls,pipelines,pipelines/<id>,audit,release}` for the intranet
 //    only (the API clients), and /healthz for anyone on build (the intranet's forge-health.php).
 //  - loopback (127.0.0.1:3000, inside the container): /healthz and `POST /__reset` (the stack tests').
 // Everything else is a 404 on every face.
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
 import type { Forge } from "./forge.ts";
+import { handleDeploy } from "./deploy.ts";
 
 function answer(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void {
   res.writeHead(status, {
@@ -54,6 +56,7 @@ function guarded(res: ServerResponse, work: Promise<void>): void {
 const health = (req: IncomingMessage, res: ServerResponse) => (req.method === "GET" ? answer(res, 200, "ok\n") : answer(res, 405, "Method not allowed\n", { allow: "GET" }));
 
 const GIT_PATH = /^\/([a-z0-9-]{1,40})\/([a-z]{1,12})\.git\/(info\/refs|git-upload-pack|git-receive-pack)$/;
+const DEPLOY_PATH = /^\/api\/([a-z0-9-]{1,40})\/([a-z]{1,12})\/deploy$/;
 
 export function createNordvikFace(forge: Forge): RequestListener {
   return (req, res) => {
@@ -62,6 +65,9 @@ export function createNordvikFace(forge: Forge): RequestListener {
     const m = GIT_PATH.exec(path);
     const mode = m?.[2] ?? "";
     if (m && forge.has(m[1]!, mode)) return guarded(res, forge.handleGit(req, res, m[1]!, mode, m[3]!, query));
+    const d = DEPLOY_PATH.exec(path);
+    const deployMode = d?.[2] ?? "";
+    if (d && forge.has(d[1]!, deployMode)) return guarded(res, handleDeploy(forge, req, res, d[1]!, deployMode));
     answer(res, 404, "Not found\n");
   };
 }
@@ -104,6 +110,8 @@ export function createBuildFace(forge: Forge, o: BuildFaceOptions): RequestListe
     if (a && forge.has(a[1]!, a[2]!)) {
       if (!o.archiveClients.has(sourceOf(req))) return answer(res, 403, "Forbidden\n");
       if (req.method !== "GET") return answer(res, 405, "Method not allowed\n", { allow: "GET" });
+      // Only a commit a pipeline of this lesson's mode is building now: a build's code can't fetch another's.
+      if (!forge.building.has(`${a[1]}/${a[2]}`, a[3]!)) return answer(res, 403, "No pipeline is building this commit.\n");
       return guarded(res, archive(res, a[1]!, a[2]!, a[3]!));
     }
     const m = API_PATH.exec(path);

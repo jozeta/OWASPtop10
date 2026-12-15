@@ -6,7 +6,10 @@
 //    bounds and the mode's `mayPush` are asked per ref before anything is applied. One refusal refuses the push: the
 //    forge answers it in receive-pack's report-status itself, without running http-backend. Otherwise http-backend
 //    applies it; the forge then reads which refs changed and runs the after-push work. One push at a time per
-//    repository; the push is answered after that work (P-F6: the pipeline has ended by then).
+//    repository; the push is answered after that work (P-F6: the pipeline has ended by then). A push whose
+//    Content-Length is over the bound is refused before it is read; one that waited for the lock after its pusher
+//    left is dropped; a repository over REPO_MAX on disk takes no more pushes.
+//  - Production: at every start (and Reset) each mode's release is main's own site/ (deploy.ts).
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { gunzipSync } from "node:zlib";
 import { PUSH_MAX, REQUEST_MAX, parseCgiResponse, parseReceiveCommands, reportRefusal, runBackend } from "./git.ts";
@@ -15,7 +18,8 @@ import { AuditStore } from "./audit.ts";
 import { PipelineStore } from "./pipelines.ts";
 import { PullStore } from "./pulls.ts";
 import { ReleaseStore } from "./releases.ts";
-import { Locks, Repo, appliedUpdates, checkCommands, copySeeds, repoName } from "./repos.ts";
+import { Locks, REPO_MAX, Repo, appliedUpdates, checkCommands, copySeeds, repoName } from "./repos.ts";
+import { publishRelease } from "./deploy.ts";
 import { MODES, ZERO_SHA, isMode } from "./variants/mode.ts";
 import type { Actor, ForgeContext, ForgeMode, Mode, PushEvent, RefUpdate, Refuse } from "./variants/mode.ts";
 
@@ -57,20 +61,52 @@ function text(res: ServerResponse, status: number, body: string, headers: Record
   res.end(body);
 }
 
-/** The request body, or null when it passes `max` bytes (the rest is drained, not kept). */
+/**
+ * The request body, or null when it says (Content-Length) or turns out to be over `max` bytes: then nothing more is
+ * read, and the answer (413) closes the connection.
+ */
 function readBody(req: IncomingMessage, max: number): Promise<Buffer | null> {
   return new Promise((resolve, reject) => {
+    if (Number(req.headers["content-length"] ?? 0) > max) return resolve(null);
     const chunks: Buffer[] = [];
     let size = 0;
-    let over = false;
     req.on("data", (c: Buffer) => {
       size += c.length;
-      if (size > max) over = true;
-      if (!over) chunks.push(c);
+      if (size > max) {
+        req.removeAllListeners("data");
+        req.pause();
+        resolve(null);
+      } else chunks.push(c);
     });
-    req.on("end", () => resolve(over ? null : Buffer.concat(chunks)));
+    req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
+}
+
+/** The commits a pipeline is building right now, per repository: the only ones the builder may fetch an archive of. */
+export class InFlight {
+  readonly #shas = new Map<string, Map<string, number>>();
+
+  add(key: string, sha: string): void {
+    const m = this.#shas.get(key) ?? new Map<string, number>();
+    m.set(sha, (m.get(sha) ?? 0) + 1);
+    this.#shas.set(key, m);
+  }
+
+  delete(key: string, sha: string): void {
+    const m = this.#shas.get(key);
+    const n = m?.get(sha) ?? 0;
+    if (n <= 1) m?.delete(sha);
+    else m!.set(sha, n - 1);
+  }
+
+  has(key: string, sha: string): boolean {
+    return (this.#shas.get(key)?.get(sha) ?? 0) > 0;
+  }
+
+  clear(): void {
+    this.#shas.clear();
+  }
 }
 
 /** `Authorization: Basic …` as [user, secret], or null. */
@@ -97,6 +133,8 @@ export class Forge {
   readonly pipelines: PipelineStore;
   readonly releases: ReleaseStore;
   readonly locks = new Locks();
+  /** Commits a pipeline is building (pipelines.ts): the build face archives only these (Task 2's review, minor 5). */
+  readonly building = new InFlight();
   /** After-push work, in order, awaited before the push is answered (Task 3: the pipeline). */
   readonly onPushed: ((p: Pushed) => Promise<void>)[] = [];
   readonly #lastMain = new Map<string, string | null>();
@@ -140,10 +178,18 @@ export class Forge {
     this.audit.clear();
     this.pipelines.clear();
     this.releases.clear();
+    this.building.clear();
     this.#lastMain.clear();
     for (const key of this.keys()) {
       const [lesson, mode] = key.split("/") as [string, Mode];
-      this.#lastMain.set(key, (await this.repo(lesson, mode).refs())[MAIN] ?? null);
+      const repo = this.repo(lesson, mode);
+      const main = (await repo.refs())[MAIN] ?? null;
+      this.#lastMain.set(key, main);
+      // Production runs main's site from before the lab started: the seed commit, deployed by its author.
+      if (main !== null) {
+        const published = await publishRelease(this, lesson, mode, main, MAIN, await repo.authorOf(main));
+        if (!published.ok) console.error(`forge: the seed release of ${key} failed: ${published.reason}`);
+      }
     }
   }
 
@@ -232,7 +278,7 @@ export class Forge {
       }
     } else if (encoding && encoding !== "identity") return text(res, 415, "Unknown content encoding.\n");
     const pushBody = body;
-    await this.locks.run(`${lesson}/${mode}`, () => this.#push(res, lesson, mode, actor, { ...cgi, contentLength: pushBody.length }, pushBody));
+    await this.locks.run(`${lesson}/${mode}`, () => this.#push(req, res, lesson, mode, actor, { ...cgi, contentLength: pushBody.length }, pushBody));
   }
 
   async #backend(res: ServerResponse, cgi: CgiRequest, body: Buffer): Promise<void> {
@@ -248,7 +294,10 @@ export class Forge {
     res.end(parsed.body);
   }
 
-  async #push(res: ServerResponse, lesson: string, mode: Mode, actor: Actor, cgi: CgiRequest, body: Buffer): Promise<void> {
+  async #push(req: IncomingMessage, res: ServerResponse, lesson: string, mode: Mode, actor: Actor, cgi: CgiRequest, body: Buffer): Promise<void> {
+    // A push that waited behind another whose pusher has gone (closed or timed out) is not applied: nobody would see
+    // its answer, and its pipeline would run for no one.
+    if (req.socket.destroyed || res.destroyed) return;
     const parsed = parseReceiveCommands(body);
     if (!parsed) return text(res, 400, "Nordvik Git could not read this push.\n");
     const { commands, capabilities } = parsed;
@@ -257,6 +306,9 @@ export class Forge {
     const ctx = this.context(lesson, mode, actor);
     const before = await repo.refs();
     const reasons = checkCommands(commands, before);
+    if (reasons.size === 0 && repo.size() > REPO_MAX) {
+      for (const c of commands) reasons.set(c.ref, `the repository is over its ${REPO_MAX / 1024 / 1024} MiB`);
+    }
     if (reasons.size === 0) {
       for (const c of commands) {
         const answer = await policy.mayPush(actor, c, ctx);

@@ -353,6 +353,9 @@ services:
       # LLM lab: Nordvik's language model on ai (behind the ai profile, so no depends_on: without it the Handbook
       # assistant says "The assistant isn't running.").
       LLM_URL: http://10.73.0.10:8080
+      # The CI/CD lab: IT's Code, Pipelines, Audit log and Service status pages read Nordvik Git's API here (on build,
+      # behind the cicd profile, so no depends_on: without it the pages say the git server is not running).
+      FORGE_URL: http://10.70.0.23:3000
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/healthz.php')==='ok'?0:1);"]
       <<: *health
@@ -544,6 +547,8 @@ services:
       FORGE_BUILD_LISTEN: 10.70.0.23:3000
       FORGE_API_CLIENTS: 10.70.0.13
       FORGE_ARCHIVE_CLIENTS: 10.70.0.10
+      # A push's pipelines run on the build server (its POST /run takes runs from this forge's build address only).
+      BUILDER_URL: http://10.70.0.10:4200
     networks:
       nordvik:
         # Fixed, below the dynamic range: the lessons' clone URLs name this literal address.

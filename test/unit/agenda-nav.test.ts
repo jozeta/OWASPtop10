@@ -102,6 +102,10 @@ test("firstMove opens the first lesson's What in its first mode; nothing for an 
   assert.equal(firstMove({ name: "", items: [], active: false }, index), null);
 });
 
+test("firstMove via the stage (Present this chain, P-F9) opens the first lesson's Demo", () => {
+  assert.equal(firstMove(agenda(false), index, true)?.kind === "open" && firstMove(agenda(false), index, true)?.href, "/v/one?step=2&mode=vulnerable");
+});
+
 test("lessonHref: step 2 only via the stage into a lesson with one", () => {
   const item = { id: "one", modes: ["naive", "fixed"] as Mode[] };
   assert.equal(lessonHref(item, entry("one"), true), "/v/one?step=2&mode=naive");

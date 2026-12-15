@@ -3,6 +3,7 @@
 import { announce } from "./announce.ts";
 import { initAgendaBar, moveLesson } from "./agenda-bar.ts";
 import { initAgendaPage } from "./agenda-page.ts";
+import { initChainStart } from "./chain-start.ts";
 import { initAttackerPage } from "./attacker-page.ts";
 import { copyCurrent, initCopy, toggleHint } from "./copy.ts";
 import { goStep } from "./deck.ts";
@@ -190,6 +191,7 @@ initTerminalFrame();
 initReset();
 initAgendaPage();
 initAgendaBar();
+initChainStart();
 // After initReset: Reset's Escape handler runs first, so Escape on its confirmation doesn't also close the guide.
 // Before onKey: while the stage is open its own keys (Space, Shift+R, Escape) are taken there first,
 // and onKey skips a key the stage took (defaultPrevented), so Shift+R is never also R's Reset.

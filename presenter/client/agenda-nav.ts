@@ -42,8 +42,8 @@ export function agendaMove(a: Agenda, index: LessonIndex, currentId: string, del
   return openMove(item, index, fromStage);
 }
 
-/** Start talk: the first lesson's What, in its first planned mode. */
-export function firstMove(a: Agenda, index: LessonIndex): Move | null {
+/** Start talk: the first lesson's What, in its first planned mode; `viaStage` (Present this chain): its Demo, for the stage. */
+export function firstMove(a: Agenda, index: LessonIndex, viaStage = false): Move | null {
   const item = a.items[0];
-  return item ? openMove(item, index, false) : null;
+  return item ? openMove(item, index, viaStage) : null;
 }

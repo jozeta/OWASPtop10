@@ -142,6 +142,43 @@ export function startTalk(): void {
   void performMove(move, false);
 }
 
+/**
+ * A prepared talk's start (the Chains page's Present this chain, P-F9): everything Start talk does, for an agenda the
+ * caller made. It writes `agenda` started (refused, with Start talk's text, when storage won't keep it), then calls
+ * `afterWrite` (the chain marker goes after the agenda), starts the talk's clock, resets each lesson's system in
+ * `resets` in order, and opens `first` from the stage (its Demo, with the stage through the G handoff), which resets
+ * a `reset-before` lesson as any move does. A failed reset stops there with the agenda's failure text and a link
+ * that opens `first` without it; a press meanwhile only says "Already resetting".
+ */
+export async function startPreparedTalk(agenda: Agenda, first: Move, resets: readonly string[], afterWrite: () => void): Promise<void> {
+  if (moving) return alreadyMoving();
+  const storage = viewerStorage();
+  if (!writeAgenda(storage, setActive(agenda, true))) return setAgendaStatus(FORGETFUL_START);
+  afterWrite();
+  startTalkClock(storage, Date.now());
+  moving = true;
+  const index = readLessonIndex(document);
+  try {
+    for (const id of resets) {
+      resetting = true;
+      const label = index.get(id)?.targetLabel ?? "lab";
+      const running = `Resetting the ${label} before “${agenda.name}”… the containers are restarting.`;
+      setAgendaStatus(running);
+      announce(running);
+      const report = await resetVariant(id);
+      if (report.outcome !== "done") {
+        setResetFailed(report.text, first.href);
+        moving = false;
+        return;
+      }
+    }
+  } finally {
+    resetting = false;
+  }
+  moving = false;
+  await performMove(first, true);
+}
+
 function setDisabled(b: HTMLElement, off: boolean): void {
   if (off) b.setAttribute("aria-disabled", "true");
   else b.removeAttribute("aria-disabled");

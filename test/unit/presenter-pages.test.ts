@@ -697,10 +697,10 @@ test("the Agenda page: a picker with one labelled checkbox per lesson, the hidde
   assert.ok(!/ style=/.test(body), "no inline styles");
 });
 
-test("the nav on every page links the Agenda between Labs and About", async () => {
-  for (const p of ["/", "/about", "/agenda", "/c/A03", "/v/sqli-auth-bypass", "/nope"]) {
+test("the nav on every page links Labs, Agenda, Chains and About, in that order", async () => {
+  for (const p of ["/", "/about", "/agenda", "/chains", "/c/A03", "/v/sqli-auth-bypass", "/nope"]) {
     const { body } = await get(srv.base, p);
-    assert.match(body, /<a href="\/">Labs<\/a><a href="\/agenda">Agenda<\/a><a href="\/about">About<\/a>/, p);
+    assert.match(body, /<a href="\/">Labs<\/a><a href="\/agenda">Agenda<\/a><a href="\/chains">Chains<\/a><a href="\/about">About<\/a>/, p);
   }
 });
 

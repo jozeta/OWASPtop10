@@ -22,6 +22,7 @@ import {
 } from "./agenda-model.ts";
 import type { Agenda, LessonIndex } from "./agenda-model.ts";
 import { FORGETFUL_START, startTalk } from "./agenda-bar.ts";
+import { clearChain } from "./chain-model.ts";
 import { readLessonIndex } from "./lesson-index.ts";
 import { openPresenterWindow } from "./presenter-window.ts";
 import { viewerStorage } from "./shortcut-setting.ts";
@@ -74,7 +75,9 @@ function wontRemember(): void {
   if (parts.note) parts.note.hidden = false;
 }
 
+/** Every edit, End talk and Clear save through here: the agenda is no longer a chain as presented, so the marker goes. */
 function save(): void {
+  clearChain(storage);
   if (!writeAgenda(storage, agenda)) wontRemember();
 }
 

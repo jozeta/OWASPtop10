@@ -30,6 +30,8 @@ export interface VariantViewData {
   diffFiles?: DiffFiles | null;
   /** The hidden lesson index (views/agenda.ts's lessonIndex), rendered once at startup (F4); the agenda bar reads it. */
   lessonIndex?: SafeHtml;
+  /** The hidden chain index (views/chains.ts's chainIndex, P-F7): every chain; the client picks the talk's. */
+  chainIndex?: SafeHtml;
   /** Every other lab's listing of this lesson (content/load.ts's listingsOf), in lab order; never the home lab's. */
   alsoIn?: readonly CatalogEntry[];
 }
@@ -295,6 +297,6 @@ ${withGuide ? html`<div class="guide-pointer" data-guide-pointer aria-hidden="tr
 <p class="keys" aria-hidden="true"><span><kbd class="lg-kbd">←</kbd><kbd class="lg-kbd">→</kbd> step</span>${showVictim ? html`<span><kbd class="lg-kbd">1</kbd><kbd class="lg-kbd">2</kbd><kbd class="lg-kbd">3</kbd> mode</span><span><kbd class="lg-kbd">R</kbd> reset</span>` : ""}<span><kbd class="lg-kbd">P</kbd> projector</span><span><kbd class="lg-kbd">H</kbd> hint</span><span><kbd class="lg-kbd">C</kbd> copy</span><span data-agenda-key hidden><kbd class="lg-kbd">N</kbd> next lesson</span></p>
 ${shortcutsToggle()}<a href="/about#shortcuts">All shortcuts</a>
 </div>
-${d.lessonIndex ?? ""}
+${d.lessonIndex ?? ""}${d.chainIndex ?? ""}
 </section>`;
 }

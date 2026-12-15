@@ -103,14 +103,15 @@ function side(): SafeHtml {
 /**
  * The presenter window (R13 to R17): every text it shows is rendered here, from the trusted lesson; the client
  * (client/presenter-window.ts) only shows one panel, the counts, the clock and the next lesson's title. The notes are
- * rendered nowhere else (R11). `found` null: no lesson yet, the window waits for one.
+ * rendered nowhere else (R11). `found` null: no lesson yet, the window waits for one. `chains`: the hidden chain index
+ * (views/chains.ts, P-F7).
  */
-export function presenterWindowView(catalog: CatalogEntry[], config: Config, found: { variant: Variant } | null): SafeHtml {
+export function presenterWindowView(catalog: CatalogEntry[], config: Config, found: { variant: Variant } | null, chains: SafeHtml | string = ""): SafeHtml {
   if (found === null) {
     return html`<section class="pw" data-presenter-window aria-labelledby="pw-title">
 <header class="pw-head"><h1 class="pw-title" id="pw-title">Presenter window</h1><p class="pw-connection" data-pw-connection role="status">Not connected</p></header>
 <div class="pw-grid"><div class="pw-now">${WAITING}</div></div>
-${lessonIndex(catalog, config)}
+${lessonIndex(catalog, config)}${chains}
 </section>`;
   }
   const { variant } = found;
@@ -128,6 +129,6 @@ ${panels(variant).map(panelView)}
 ${side()}
 </div>
 <p class="lg-sr-only" data-pw-live aria-live="polite"></p>
-${lessonIndex(catalog, config)}
+${lessonIndex(catalog, config)}${chains}
 </section>`;
 }

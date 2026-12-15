@@ -26,6 +26,8 @@ import { LABS } from "./catalog/labs.ts";
 import { aboutView } from "./views/about.ts";
 import { agendaView, lessonIndex } from "./views/agenda.ts";
 import { categoryView } from "./views/category.ts";
+import { CHAIN_ID } from "./content/chains.ts";
+import { chainIndex, chainNeeds, chainView, chainsView, orderChains } from "./views/chains.ts";
 import { homeView } from "./views/home.ts";
 import { layout, notFoundView } from "./views/layout.ts";
 import type { LayoutOptions } from "./views/layout.ts";
@@ -162,6 +164,9 @@ export function createPublicApp(deps: Deps): express.Express {
 
   // The hidden lesson index the agenda bar reads on every lesson page: rendered once, as the Agenda page (F4).
   const index = lessonIndex(catalog, config);
+  // The breach chains in display order (T1-C1), and their hidden index for every lesson page (P-F7).
+  const chains = orderChains(deps.chains ?? []);
+  const chainsIndex = chainIndex(chains);
 
   app.get("/v/:variant", async (req, res) => {
     const found = findVariant(catalog, String(req.params["variant"]));
@@ -198,20 +203,33 @@ export function createPublicApp(deps: Deps): express.Express {
     }
     // Every other lab's listing of this lesson (the 2021 lab's lessons are also in the 2025 lab, and so on).
     const alsoIn = listingsOf(catalog, variant.meta.id);
-    page(res, 200, stepTitle(step, STEP_NAMES[step - 1]!, variant.meta.title), variantView({ config, category, variant, step, mode, running, attackerRunning, neededDown, diff, diffFiles, lessonIndex: index, alsoIn }), config.version);
+    page(res, 200, stepTitle(step, STEP_NAMES[step - 1]!, variant.meta.title), variantView({ config, category, variant, step, mode, running, attackerRunning, neededDown, diff, diffFiles, lessonIndex: index, chainIndex: chainsIndex, alsoIn }), config.version);
   });
 
   // Rendered once: the catalog and the config don't change while the presenter runs (F4).
   const agendaPage = agendaView(catalog, config);
   app.get("/agenda", (_req, res) => page(res, 200, "Agenda", agendaPage, config.version));
   // The presenter window (R13, R17): a bare page; all its lesson text, the speaker's notes included, is rendered here.
-  const waitingWindow = presenterWindowView(catalog, config, null);
+  const waitingWindow = presenterWindowView(catalog, config, null, chainsIndex);
   app.get("/presenter-window", (req, res) => {
     const raw = req.query["lesson"];
     if (raw === undefined) return page(res, 200, "Presenter window", waitingWindow, config.version, { bare: true });
     const found = typeof raw === "string" && LESSON_ID.test(raw) ? findVariant(catalog, raw) : undefined;
     if (!found) return page(res, 404, "Not found", notFoundView(), config.version);
-    page(res, 200, `Presenter window · ${found.variant.meta.title}`, presenterWindowView(catalog, config, found), config.version, { bare: true });
+    page(res, 200, `Presenter window · ${found.variant.meta.title}`, presenterWindowView(catalog, config, found, chainsIndex), config.version, { bare: true });
+  });
+  // The Chains pages: the list, rendered once, and a chain's page, which probes the optional services its lessons need.
+  const chainsPage = chainsView(chains);
+  app.get("/chains", (_req, res) => page(res, 200, "Chains", chainsPage, config.version));
+  app.get("/chains/:chain", async (req, res) => {
+    const id = String(req.params["chain"]);
+    const chain = CHAIN_ID.test(id) ? chains.find((c) => c.id === id) : undefined;
+    if (!chain) return page(res, 404, "Not found", notFoundView(), config.version);
+    const needs = chainNeeds(chain, catalog, config);
+    const status = needs.length > 0 ? await deps.health(needs.map((o) => o.name)) : {};
+    const servicesDown = needs.filter((o) => status[o.name] === false);
+    const servicesUp = needs.filter((o) => status[o.name] !== false);
+    page(res, 200, chain.title, chainView(chain, { catalog, config, servicesDown, servicesUp, lessonIndex: index, chainIndex: chainsIndex }), config.version);
   });
   app.get("/about", (_req, res) => page(res, 200, "About", aboutView(config.version), config.version));
   app.get("/healthz", (_req, res) => {

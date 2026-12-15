@@ -516,6 +516,35 @@ Built as ruled in docs/superpowers/plans/2026-12-08-agenda-presenter-window.md; 
 - **The gopher lesson in a talk** (F12): `reset-before` covers presenting `ssrf-gopher-redis` again, not "another A10
   lesson after it"; the README says to put it last among the A10 lessons or press `R` before the next one.
 
+## Breach chains: not built, and leftovers
+
+Built as ruled in docs/superpowers/plans/2026-12-15-breach-chains.md (S-2: three chains, each with at least one
+handoff the test backs).
+
+- **The CI/CD lessons as a chain** (`stale-contractor-token` → `poisoned-pipeline` → `release-tag-bypass` →
+  `history-rewrite-unlogged`): not built. Every link is narrative: four accounts (`ext.jonas`, `ext.mikael`,
+  `henrik.dahl`, `oskar.viklund`), four repositories and four banners on `it/status`, so no value goes from one lesson
+  to the next. It reads as "four ways the status page was defaced", not one breach. Building it needs a lesson change
+  that carries a value (one account or token used across two lessons), or a looser rule than S-1 for chains.
+- **Erik's hotel story** (`cleartext-login` → `mfa-code-brute-force` → `unsigned-update`, with `secrets-in-logs` as an
+  epilogue): not built. Only the first link is real (`lingonberry-2021` from the hotel Wi-Fi); after it the chapters
+  are Erik again on the same Wi-Fi with no value carried, and `secrets-in-logs` only echoes the same password in
+  Nordvik's own log. A chain needs at least one backed handoff per link the story claims.
+- **Six chapters at most** (T3-C1): the breach slide fits 1024×768 without scrolling only up to six rows. A longer
+  story is split into two chains.
+- **`N` with the stage closed on the last chapter** opens the Agenda page ("End of the talk"), as at the end of any
+  talk; only the open stage shows the breach slide first (T4-1). Opening the stage on the breach slide from the page
+  would need a new handoff key.
+- **Back during a replay** is disabled for every lesson (`aria-disabled` follows `back()`), a visible change from
+  before, where it was enabled but did nothing. Kept (Task 3 review, minor 5).
+- **A renamed copy of the same chain** is replaced without asking (T2-C2: the replace dialog compares lessons and
+  modes); only the talk's name is lost.
+- **The presenter window at narrow widths**: its chapter and breach panels at 480 px and below were not
+  measured (they use the window's existing panel layout). The contrast of the breach slide's category label (lingon
+  on the dark sidebar) was not measured either; `design:accessibility-review` would settle both.
+- **`md5-unsalted`'s John pot file** survives a chain's resets (it lives in the attacker's home), so a rehearsal before
+  the talk makes chapter 2's John run print nothing new; the lesson has the same issue on its own.
+
 ## Flake candidates
 
 - **Fixed (2026-12-15, LLM lab Task 8): `xss-stored` naive and fixed rows.** Their review step waited for "In stock",

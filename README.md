@@ -752,9 +752,24 @@ puts every repository, pull request, pipeline, release and audit line back to th
 
 ## What's new
 
-### Unreleased (the OWASP Top 10 CI/CD Security Risks lab, the OWASP Top 10 for LLM Applications lab, the OWASP API Security Top 10 lab, the OWASP Top 10:2025 lab, the talk agenda and presenter window, A09 security logging and monitoring failures, A04 insecure design, A08 software and data integrity failures, A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
+### Unreleased (breach chains, the OWASP Top 10 CI/CD Security Risks lab, the OWASP Top 10 for LLM Applications lab, the OWASP API Security Top 10 lab, the OWASP Top 10:2025 lab, the talk agenda and presenter window, A09 security logging and monitoring failures, A04 insecure design, A08 software and data integrity failures, A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
 
-**The OWASP Top 10 CI/CD Security Risks lab** (the newest changes; see [The OWASP Top 10 CI/CD Security Risks
+**Breach chains** (the newest changes; see [Breach chains](#breach-chains)):
+
+- **A Chains page** (`/chains`, "Chains" in the header): three breach stories told with existing lessons, **One
+  leaked table** (shop to portal, five chapters), **A sprayed password reads the salary list** (intranet, four) and
+  **From one webhook form to the cache** (portal, three). Each chain's page lists its chapters, the story between
+  them, the fix at each step, the breach, and the optional services its lessons need.
+- **Honest handoffs**: a chapter says "Carries `<value>` from chapter k" only when that value really appears in the
+  earlier lesson's attack (or the seeds behind it) and is typed in the later one; a unit test checks every one.
+- **Present this chain** makes the chain your talk (every lesson in Vulnerable), resets each system once and opens
+  chapter 1 on the stage, asking first over another talk.
+- **Chapter and breach slides** on the stage: a chapter slide before each lesson's intro, and after the last recap a
+  breach slide with every chapter's fix; the presenter window shows the chapter's notes.
+- **Smaller changes:** at phone width (under 430 px) the header shows the logo mark without the name, so the four
+  links fit one line; the password-spraying lesson's Demo no longer says "the password everyone was asked".
+
+**The OWASP Top 10 CI/CD Security Risks lab** (see [The OWASP Top 10 CI/CD Security Risks
 lab](#the-owasp-top-10-cicd-security-risks-lab)):
 
 - **A fifth lab on the home page**, after the LLM one: the ten OWASP Top 10 CI/CD Security Risks (`CICD-SEC-1` …
@@ -1886,6 +1901,69 @@ A note on the gopher lesson: `ssrf-gopher-redis` resets first in a talk, but the
 write stays in the cache until the next Reset, so another A10 lesson after it still shows it. Put the gopher lesson
 last among the A10 lessons of a talk, or press `R` before the next one.
 
+### Breach chains
+
+A breach chain is a ready-made talk: existing lessons, in an order that tells one breach from the first foothold to
+the damage. Each lesson is a chapter; nothing new runs on the targets, and each lesson keeps its own per-mode state.
+
+**The Chains page.** Click **Chains** in the header (`/chains`). Three chains, each a card with its summary and number
+of chapters:
+
+| Chain | Chapters | What it tells |
+| --- | --- | --- |
+| **One leaked table** (`reused-password`) | 5: `sqli-union-enumeration`, `md5-unsalted`, `idor-invoice-id`, `fail-open-authorization`, `support-agent-refund` | The shop's search leaks its password table, Anna's cracked password opens her portal account, and from there other customers' invoices, the back office and a refund by the support agent. |
+| **A sprayed password reads the salary list** (`insider-to-hr`) | 4: `password-spraying`, `rag-hr-leak`, `brute-force-hydra`, `brute-force-no-alert` | One guessed password opens a buyer's intranet account, the Handbook assistant reads him the salary list, and a brute force against a colleague runs without an alert. |
+| **From one webhook form to the cache** (`inside-the-network`) | 3: `ssrf-port-scan`, `ssrf-link-preview`, `ssrf-gopher-redis` | A webhook test maps Nordvik's internal network, a link preview reads the Ops console it found, and the same webhook test writes to Redis. |
+
+A chain's page (`/chains/<id>`) lists its chapters: each chapter's title, its lesson (with the lesson's home
+category), the story that links it to the one before, and the fix that would have stopped it there. Then **The
+breach**, how the whole chain worked. Under the title, the **services line** names the optional services the chain's
+lessons need and whether they run: the first two chains need the language model ("Needs the language model:
+running.", or "The language model isn't running." with one copyable `docker compose --profile ai up -d llm`);
+`inside-the-network` needs nothing beyond the core stack, so it has no line.
+
+**What a handoff means.** A chapter may say "Carries `<value>` from chapter k": a value the earlier lesson's attack
+really shows (a fence or its highlighted result, or for Anna's cracked password the seeds that John's run cracks) and
+the later lesson's attack really types. A test checks every claimed handoff against the lessons and the seeds, so it
+is never a value the story only says. Where the link is only the story's (a password used again on another site, a
+name the attacker reads), the chapter's text says "in the story". The lessons stay independent: no state passes from
+one chapter to the next.
+
+**Present this chain** makes the chain your talk and starts it: every lesson once, in **Vulnerable** only, under the
+chain's title; it resets each system the chain uses once (by its first lesson; a lesson marked **Resets first** still
+resets before it opens), starts the talk clock and opens chapter 1's Demo on the stage. It does what **Start talk**
+does, so `N`, the agenda bar and the presenter window work as in any talk, and the bars read "Chapter n of N". Over
+another, non-empty talk it asks first ("Replace your talk “<name>” with this chain?"; **Cancel** keeps it). Where the
+browser won't keep data it refuses, as **Start talk** does.
+
+**On the stage.** In a chain talk each chapter's stage opens on a **chapter slide** before the intro: "Chapter n of
+N", the chain's and the chapter's titles, its story, and the handoff it carries. `→` (or `Space`) goes on to the
+lesson's intro, `←` back to it. The recap's button reads **Next chapter: <title>**. On the last chapter it reads **The
+breach**, and the **breach slide** follows the recap: one row per chapter with the lesson's category, its title and
+the fix that breaks the chain there, then "Any one of these fixes breaks the chain." and **End of the talk** (the Agenda
+page). There, unlike any other recap, `→` and `Space` go on to the breach slide. `N` anywhere on the last chapter's
+stage shows the breach slide too (not while a step runs), and `N` on the breach slide ends the talk; with the stage
+closed, `N` on the last chapter opens the Agenda page as at the end of any talk. Reset and replay is off on the chapter
+and breach slides. The presenter window shows the chapter's story and its notes (the chain file's `notes:`, never on
+the projector) and the breach.
+
+**When a chain is your talk.** The chain lives in the agenda plus a marker (`owasptop10.chain`). Any edit of the
+agenda on the Agenda page (a mode, the order, the name, End talk, Clear, Import) drops the marker, and the talk goes on
+as a plain agenda with no chapter slides. A lesson of another chain opened during the talk shows no chapter slide. If
+the browser keeps the agenda but refuses the marker, Present this chain says so ("This browser kept the talk but not
+the chain, …") and starts nothing.
+
+| Key | Where | Default | What it holds |
+| --- | --- | --- | --- |
+| `owasptop10.chain` | `localStorage` | none | `{"v":1,"id":"<chain id>"}`: the chain the started talk was presented from. Honoured only while the agenda is started and lists exactly the chain's lessons, in order. |
+
+**Write a chain.** A chain is a file, `content/chains/<id>.md`: front matter `id`, `title` (at most 80 characters) and
+`summary` (at most 300); then 3 to 6 sections `## Chapter <n>: <title>`, each a paragraph of keys (`lesson:`, an
+optional `handoff: <value> | <from lesson> -> <to lesson>`, optional `notes:` up to 600 characters, `fix:` up to 120)
+and one story paragraph (up to 400, `backticks` as code); then `## The breach` with one paragraph (up to 400). The
+presenter refuses to start on a malformed chain, and `test/unit/chains-handoffs.test.ts` refuses a handoff the lessons
+don't support. Six chapters at most, so the breach slide fits a 1024×768 projector.
+
 ## Keyboard shortcuts
 
 Shortcuts work anywhere on the presenter page except inside a text field. Keys typed into the
@@ -1908,7 +1986,7 @@ keys to screen readers (`aria-keyshortcuts`) while the shortcuts are on.
 | `H` | Highlight the payload hint for this step |
 | `C` | Copy the current command |
 | `G` | Open the guided presentation (from another step: the Demo first; projector mode for the stage only); nothing while it is open |
-| `N` | Next lesson of the talk (with a talk started on the Agenda page; from the stage, the next lesson's Demo with the stage open) |
+| `N` | Next lesson of the talk (with a talk started on the Agenda page; from the stage, the next lesson's Demo with the stage open); on a breach chain's last chapter with the stage open, the breach slide first |
 | `Shift` `N` | Previous lesson of the talk |
 | `W` | Open the presenter window (notes, the next step and the clock, for a second screen) |
 | `←` `→` (stage open) | Previous or next step of the guided presentation |

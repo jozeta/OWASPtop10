@@ -419,7 +419,7 @@ land in the Victim pane (Fjordpost Mail, the Callbacks page, use-cookie pages), 
 and every lesson within R1's budget (below); the guided stage (docs/superpowers/specs/2026-11-29-guided-stage-design.md)
 plays the attack, then the fix. The talk agenda and the presenter window (an Agenda page, `N` / `Shift+N`, automatic
 resets before `reset-before` lessons, speaker notes and a second window that drives the stage) are built, under
-"Unreleased"; see Layout → presenter. Next: the owner's decisions in docs/backlog.md (the four paused A03 lessons and A06's
+"Unreleased"; see Layout → presenter. So are the **breach chains** (three, `content/chains/`, the Chains page and the chapter and breach slides; Layout → presenter, "Breach chains"). Next: the owner's decisions in docs/backlog.md (the four paused A03 lessons and A06's
 `log4shell` first, then the open owner decisions of A02, A04, A05, A08 and A09).
 
 ## Commands
@@ -631,6 +631,56 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `h:mm:ss` (`role="timer"`), "Restart the clock" sets both; when storage forgets, the window's clock runs from its
   opening. Tests: `test/unit/{agenda-model,agenda-nav,agenda-content,presenter-channel,talk-clock}.test.ts`,
   `test/browser/agenda.spec.ts`, `test/browser/presenter-window.spec.ts` (Chromium and Firefox).
+  **Breach chains** (plan docs/superpowers/plans/2026-12-15-breach-chains.md, design
+  docs/superpowers/specs/2026-12-15-breach-chains-design.md): curated talks over existing lessons, content only, no
+  shared state (S-1). **The file** `content/chains/<id>.md` (`presenter/src/content/chains.ts`, `parseChain` /
+  `loadChains`, its header comment is the format; `loadCatalog` skips exactly `content/chains`, and the content walkers
+  (demo-budget, agenda-content, projector-layout.spec) skip it too): front matter `id` (`CHAIN_ID`, the file name),
+  `title` ≤ 80, `summary` ≤ 300; `## Chapter <n>: <title>` 1..N in order, **3 to 6** (`CHAPTERS_MAX`, also in
+  `client/chain-model.ts`: the breach slide fits 1024×768 only up to six rows, T3-C1), each a key paragraph
+  (`lesson:` a live lesson, once per chain; optional `handoff: <value> | <from> -> <to>`, `from` any earlier chapter's
+  lesson, `to` this one's, value ≤ 60; optional `notes:` ≤ 600, the presenter window only; `fix:` ≤ 120, the breach
+  slide's line) and one story paragraph ≤ 400; then `## The breach`, one paragraph ≤ 400. Plain text, `backticks` as
+  code (balanced), no control characters; anything else is a ContentError `<file>: line <n>: …`. `loadChains` runs in
+  `server.ts` (`AppDeps.chains`, optional); display order is `CHAIN_ORDER` in `views/chains.ts`. **The handoff test
+  rule** (`test/unit/chains-handoffs.test.ts`, S-4, P-F5, P-F6): a handoff's value (at least 4 characters) must be a
+  whole token (`holds`: not inside a longer name, host, address or number; sentence punctuation after it is fine) of
+  the `to` lesson's stage attack fences (`attackSteps`, never Naive or Fixed) and of the `from` lesson's attack fences
+  or highlights; a value only a tool's output prints (Anna's `midsommar-pole-7`) is backed instead by a line of the
+  wordlist a from-fence names plus a line of each seed file of both targets that sets it for an account the `to`
+  lesson signs in as (the intranet's seeds are hashes: they back nothing). The chapter's story names the value; a
+  chapter after the first with no handoff says "in the story". Never claim a handoff the test can't back: reword the
+  story. **Pages**: `/chains` (cards) and `/chains/<id>` (chapters, the breach, the services line: the union of the
+  lessons' `needs:`, probed per request, one start command; "Present this chain"), "Chains" in the nav (Labs ·
+  Agenda · Chains · About; below 430 px a non-bare page shows the brand's mark only). Every lesson page, both
+  presenter-window forms and the chain page carry `<ol hidden data-chain-index>` (`client/chain-index.ts`).
+  **The marker** `localStorage["owasptop10.chain"]` = exactly `{"v":1,"id"}` (`client/chain-model.ts`: `readChain`,
+  `writeChain`, `clearChain`, every access in `try`); `chainFor(agenda, chains, marker)` and `chapterAt(…, lessonId)`
+  honour it only while the agenda is active and its ids equal the chain's in order (modes ignored); the Agenda page's
+  `save()` clears it on every edit, rename, End talk, Clear and Import (reading the page keeps it). **Present this
+  chain** (`client/chain-start.ts`, `agenda-bar.ts`'s `startPreparedTalk`): refused with Start talk's text when storage
+  forgets; over a different non-empty agenda an alertdialog (S-5; the button has `aria-expanded`/`aria-controls` only
+  while it is open); then the agenda active, the marker (refused → "This browser kept the talk but not the chain, …",
+  in `[data-agenda-status]` and `announce()`, and nothing else happens), the talk clock, `chainResets` (each target
+  once by its first lesson, none when that lesson is `reset-before`), and chapter 1's Demo through the G handoff; a
+  failed reset uses the agenda's failure text and link; a persisted `pageshow` clears the status line. **The slides**
+  (`views/chains.ts` `chainStageSlides`, rendered hidden into the stage's card for every chain that holds the lesson;
+  `client/chain-talk.ts`'s `talkChapter` picks the talk's): `div.stage-chain.stage-chapter[data-guide-chapter=<chain>]`
+  (role region, "Chapter n of N", the titles, the story, "Carries `<value>` from chapter k") at state index −2
+  (`CHAPTER_INDEX`, `onChapter`), and on the last chapter `div.stage-chain.stage-breach[data-guide-breach=<chain>]`
+  ("The breach": one row per chapter, its home label, title and `fix:`, "Any one of these fixes breaks the chain.",
+  End of the talk with `data-keyshortcuts="N"`) at `status.length + closing` (`onBreach`; `data-closing` stays 2).
+  Views `chapter` and `breach` are layers over inert panes like the recap; Back and Reset and replay are off on the
+  chapter slide, replay on the breach. **Keys**: → / Space on the chapter slide go to the intro; on the last chapter's
+  recap → / Space / the recap's "The breach" button go to the breach slide (P-F12, the one exception to "nothing on the
+  recap"); `N` (`guideNextLesson` → `toBreach`) on the last chapter's open stage shows the breach slide from any slide
+  (swallowed while a step runs or replays), and on the breach slide `N` is End of the talk; with the stage closed `N`
+  on the last chapter is the plain End of the talk. The recap's button reads "Next chapter: <title>" in a chain; the
+  agenda bar and the stage bar "Chapter n of N". No marker, a stale one, an edited agenda or another chain's lesson:
+  no chapter slide (`test/browser/chain-slides.spec.ts`). **The presenter window** renders `chapter-<chain>` panels
+  (with the chapter's notes) and `breach-<chain>`; the channel's `stage.part` is `chapter` at index −2 and `breach` at
+  index = total (P-F10). Tests: `test/unit/{chains-parse,chains-handoffs,chain-model,chains-pages,chain-slides}.test.ts`,
+  `test/browser/{chains,chain-slides}.spec.ts`; the browser walks use `inside-the-network` (no optional service).
   `nordvik:fill` and `nordvik:highlight` are the messages that change a target page: `frame.js` (byte-identical in
   `targets/shop/src/public/`, `targets/portal/src/public/`, `targets/intranet/www/static/`,
   `mail/src/public/` and `attacker/pages/`; `test/unit/attacker-pages.test.ts` checks the five copies) accepts it only from the

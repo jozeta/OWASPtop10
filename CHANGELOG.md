@@ -4,6 +4,37 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Breach chains: existing lessons told as one breach, from foothold to damage.**
+  - **Chains** in the header (Labs · Agenda · Chains · About) opens `/chains`: three chains, **One leaked table**
+    (`reused-password`: `sqli-union-enumeration`, `md5-unsalted`, `idor-invoice-id`, `fail-open-authorization`,
+    `support-agent-refund`), **A sprayed password reads the salary list** (`insider-to-hr`: `password-spraying`,
+    `rag-hr-leak`, `brute-force-hydra`, `brute-force-no-alert`) and **From one webhook form to the cache**
+    (`inside-the-network`: `ssrf-port-scan`, `ssrf-link-preview`, `ssrf-gopher-redis`). A chain's page lists its
+    chapters (the lesson, the story, the fix at that step), The breach, and the optional services its lessons need,
+    with their state and one start command.
+  - **Chain files** `content/chains/<id>.md`: front matter, 3 to 6 `## Chapter <n>: <title>` sections (`lesson:`,
+    `handoff:`, `notes:`, `fix:`, one story paragraph) and `## The breach`; a malformed chain stops the presenter's
+    start with the file and line.
+  - **Honest handoffs**: "Carries `<value>` from chapter k" only where the earlier lesson's stage attack shows the
+    value (a fence or a highlight; for a cracked password, the wordlist and both targets' seeds) and the later one's
+    types it, as a whole token; `test/unit/chains-handoffs.test.ts` checks every one. A link that is only the story's
+    says "in the story".
+  - **Present this chain** writes the chain as the started talk (each lesson once, Vulnerable) and a marker
+    `owasptop10.chain`, resets each of the chain's systems once (by its first lesson, unless that lesson resets
+    itself), starts the talk clock and opens chapter 1's Demo on the stage. Over another talk it asks first (an
+    alertdialog); where storage forgets it refuses; where storage keeps the talk but refuses the marker it says so and
+    starts nothing. Any edit of the agenda drops the marker.
+  - **On the stage**: a chapter slide before each chapter's intro (its story and handoff); the recap's button "Next
+    chapter: <title>", and on the last chapter "The breach", then the breach slide (one row per chapter with its fix,
+    "Any one of these fixes breaks the chain.", End of the talk). `→` and `Space` on the last chapter's recap go to the
+    breach slide, and `N` anywhere on the last chapter's stage too. The agenda bar and the stage bar read "Chapter n of
+    N". The presenter window shows the chapter's story and notes, and the breach; its channel carries the `chapter`
+    and `breach` parts.
+  - At phone width (under 430 px) the header shows the brand's mark only (its name stays for screen readers) so the
+    four nav links fit one line; the bare presenter window keeps the name.
+  - `password-spraying`'s Demo says "the password the spray found for him" (it said "the password everyone was asked",
+    which the lesson's one hit contradicted).
+
 - **OWASP Top 10 CI/CD Security Risks lab: ten categories, four new lessons, three listings, and Nordvik Git.**
   - **A fifth lab** after the LLM one on the home page, "OWASP Top 10 CI/CD Security Risks lab", "2022 edition" (the
     project's publication year; its page names none): the ten categories `CICD-SEC-1` … `CICD-SEC-10`, OWASP's own ids

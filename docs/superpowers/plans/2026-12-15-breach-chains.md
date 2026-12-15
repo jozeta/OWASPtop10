@@ -20,7 +20,7 @@ agenda plus a separate chain marker; the stage gains two slide kinds (`chapter` 
 - Chain file: front matter `id` (`^[a-z][a-z0-9-]{2,40}$`), `title` (≤ 80), `summary` (≤ 300); body: `## Chapter
   <n>: <title>` sections, each with the lines `lesson: <id>`, optionally `handoff: <value> | <from lesson> -> <to
   lesson>` and `notes: <text>`, and a story paragraph (≤ 400 characters, plain text with `backticks` as code); then
-  `## The breach` with one paragraph (≤ 400). 3 to 8 chapters, numbered 1..N in order; every lesson exists and is
+  `## The breach` with one paragraph (≤ 400). 3 to 6 chapters (T3-C1), numbered 1..N in order; every lesson exists and is
   live; a lesson once per chain; notes ≤ 600 (`NOTES_PAGE_MAX`); a handoff value 1 to 60 characters, no control
   characters; `from` is the previous chapter's lesson, `to` this chapter's. Anything else is a ContentError naming the
   file and line.

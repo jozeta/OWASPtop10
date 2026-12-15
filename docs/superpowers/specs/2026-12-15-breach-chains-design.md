@@ -58,7 +58,7 @@ whole path and that any one Fix would have broken it.
   fit without scrolling from 1024×768 up, `data-stage-view` values `chapter` and `breach`, both panes inert behind
   them, Back and Reset-and-replay semantics unchanged for the lesson's own steps.
 - Chain content rules (a ContentError at start otherwise): every lesson id exists and is live; a lesson appears once
-  per chain; 3 to 8 chapters; story text at most 400 characters per chapter, notes at most 600; a handoff's value 1 to
+  per chain; 3 to 6 chapters (T3-C1: the breach slide fits 1024×768); story text at most 400 characters per chapter, notes at most 600; a handoff's value 1 to
   60 characters; the handoff test is a unit test over the content files.
 - No version bump, no push.
 

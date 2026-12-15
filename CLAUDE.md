@@ -590,7 +590,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   at 640 px and below the position stacks over two buttons; the switch marks unplanned modes `data-unplanned` (muted,
   usable). On the stage the page bar is hidden; the stage bar has `p.stage-agenda[data-stage-agenda]` ("Lesson n of N",
   hidden at 480 px and below unless a failure link is in it) and the recap layer `button[data-guide-next-lesson]`
-  ("Next lesson: <title>" or "End of the talk"); → and Space on the recap still do nothing. `section.lesson` carries
+  ("Next lesson: <title>" or "End of the talk"); → and Space on the recap still do nothing, except on a breach chain's last chapter, where they show the breach slide (P-F12). `section.lesson` carries
   `data-lesson`, `data-step` and `data-mode` (Ruling F1: lesson hooks select `section.lesson[data-lesson]`). The G
   handoff key lives in `client/guide-handoff.ts` (`GUIDE_HANDOFF`, `handOffStage`, `takeHandOff`). **`resetVariant(id)`**
   (`client/reset.ts`) is Reset's POST split out (the same body, `Origin` and texts, no status, event or reload); a move

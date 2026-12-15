@@ -2,6 +2,7 @@ import { html } from "../html.ts";
 import type { SafeHtml } from "../html.ts";
 import type { Config } from "../config.ts";
 import type { CatalogEntry } from "../content/load.ts";
+import type { Chain } from "../content/chains.ts";
 import { listingsOf } from "../content/load.ts";
 import { placeLabel } from "../../shared/category-label.ts";
 import { attackSteps, fixSlide } from "../content/guide.ts";
@@ -77,6 +78,32 @@ function panels(variant: Variant): Panel[] {
   ];
 }
 
+/**
+ * The breach chains' panels (Task 3, P-F11), keyed per chain: for every chain that holds the lesson its chapter slide
+ * (`chapter-<chain id>`, with the chapter's notes, which are rendered nowhere else), and on its last chapter the breach
+ * slide (`breach-<chain id>`). The window shows the talk's chain only (client/presenter-window.ts).
+ */
+function chainPanels(variant: Variant, chains: readonly Chain[]): { chapters: Panel[]; breaches: Panel[] } {
+  const chapters: Panel[] = [];
+  const breaches: Panel[] = [];
+  for (const chain of chains) {
+    const ch = chain.chapters.find((c) => c.lessonId === variant.meta.id);
+    if (!ch) continue;
+    chapters.push({
+      id: `chapter-${chain.id}`,
+      kicker: `Chapter ${ch.n} of ${chain.chapters.length} · ${chain.title}`,
+      caption: ch.title,
+      why: code(ch.story),
+      notes: ch.notes,
+      next: `The stage's intro: ${variant.meta.title}`,
+    });
+    if (ch.n === chain.chapters.length) {
+      breaches.push({ id: `breach-${chain.id}`, kicker: "The breach", caption: chain.title, why: code(chain.breach), notes: undefined, next: NEXT_LESSON });
+    }
+  }
+  return { chapters, breaches };
+}
+
 const WAITING = html`<article class="pw-panel pw-waiting" data-pw-waiting>
 <p class="pw-kicker">Presenter window</p>
 <h2 class="pw-caption">Waiting for a lesson page…</h2>
@@ -104,9 +131,9 @@ function side(): SafeHtml {
  * The presenter window (R13 to R17): every text it shows is rendered here, from the trusted lesson; the client
  * (client/presenter-window.ts) only shows one panel, the counts, the clock and the next lesson's title. The notes are
  * rendered nowhere else (R11). `found` null: no lesson yet, the window waits for one. `chains`: the hidden chain index
- * (views/chains.ts, P-F7).
+ * (views/chains.ts, P-F7); `chainList`: the chains whose chapter and breach panels this lesson gets.
  */
-export function presenterWindowView(catalog: CatalogEntry[], config: Config, found: { variant: Variant } | null, chains: SafeHtml | string = ""): SafeHtml {
+export function presenterWindowView(catalog: CatalogEntry[], config: Config, found: { variant: Variant } | null, chains: SafeHtml | string = "", chainList: readonly Chain[] = []): SafeHtml {
   if (found === null) {
     return html`<section class="pw" data-presenter-window aria-labelledby="pw-title">
 <header class="pw-head"><h1 class="pw-title" id="pw-title">Presenter window</h1><p class="pw-connection" data-pw-connection role="status">Not connected</p></header>
@@ -115,6 +142,7 @@ ${lessonIndex(catalog, config)}${chains}
 </section>`;
   }
   const { variant } = found;
+  const byChain = chainPanels(variant, chainList);
   const home = catalog.find((c) => c.variants.includes(variant));
   const place = home
     ? html`<p class="pw-place">${placeLabel({ category: home.id, categoryName: home.name, places: listingsOf(catalog, variant.meta.id).map((e) => e.id) })}</p>`
@@ -124,7 +152,7 @@ ${lessonIndex(catalog, config)}${chains}
 <div class="pw-grid">
 <div class="pw-now">
 ${WAITING}
-${panels(variant).map(panelView)}
+${byChain.chapters.map(panelView)}${panels(variant).map(panelView)}${byChain.breaches.map(panelView)}
 </div>
 ${side()}
 </div>

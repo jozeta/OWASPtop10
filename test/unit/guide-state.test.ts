@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { back, busy, cleared, closingIndex, finished, initialState, next, onClosing, onSummary, replayNext, showsStill, startReplay } from "../../presenter/client/guide-state.ts";
+import { back, busy, cleared, closingIndex, finished, initialState, next, onBreach, onChapter, onClosing, onSummary, replayNext, showsStill, startReplay } from "../../presenter/client/guide-state.ts";
 
 test("the intro is index -1 and every step starts todo", () => {
-  assert.deepEqual(initialState(3), { index: -1, status: ["todo", "todo", "todo"], replayTo: null, closing: 0, closingSeen: false });
+  assert.deepEqual(initialState(3), { index: -1, status: ["todo", "todo", "todo"], replayTo: null, closing: 0, closingSeen: false, chapter: false, breach: false });
   assert.equal(initialState(2, 1).closing, 1);
   assert.equal(initialState(2, 2).closing, 2);
 });
@@ -271,3 +271,79 @@ test("a replay from the recap replays every step and lands on the recap", () => 
   assert.equal(onSummary(f), false);
   assert.equal(cleared(f).closingSeen, false);
 });
+
+// ---- breach chains (P-F8): the chapter slide at index -2 before the intro, the breach after the recap -----------
+
+test("a chain lesson opens on its chapter slide (index -2); Next shows the intro, then runs step 0", () => {
+  const s = initialState(3, 2, { chapter: true });
+  assert.equal(s.index, -2);
+  assert.equal(onChapter(s), true);
+  assert.equal(onClosing(s), false);
+  assert.equal(showsStill(s), false);
+  const intro = next(s);
+  assert.equal(intro.run, null);
+  assert.equal(intro.state.index, -1);
+  assert.equal(onChapter(intro.state), false);
+  assert.equal(next(intro.state).run, 0);
+  // Without the flag the stage opens on the intro, as before.
+  assert.equal(initialState(3, 2).index, -1);
+  assert.equal(onChapter(initialState(3, 2)), false);
+});
+
+test("Back from the intro shows the chapter slide; Back there does nothing; without a chapter Back on the intro does nothing", () => {
+  const intro = next(initialState(2, 2, { chapter: true })).state;
+  const chapter = back(intro);
+  assert.equal(chapter.index, -2);
+  assert.equal(onChapter(chapter), true);
+  assert.equal(back(chapter), chapter);
+  const plain = initialState(2, 2);
+  assert.equal(back(plain), plain);
+  // Back from step 0 is the intro, never the chapter.
+  const step0 = finished(next(intro).state, 0, true);
+  assert.equal(back(step0).index, -1);
+});
+
+test("the breach: Next on the last chapter's recap shows it; Next there does nothing; Back is the recap", () => {
+  const recap = next(next(runAll2(3, { breach: true })).state).state;
+  assert.equal(onSummary(recap), true);
+  assert.equal(onBreach(recap), false);
+  const r = next(recap);
+  assert.equal(r.run, null);
+  assert.equal(r.state.index, 5);
+  assert.equal(onBreach(r.state), true);
+  assert.equal(onClosing(r.state), false);
+  assert.equal(onSummary(r.state), false);
+  assert.equal(showsStill(r.state), false);
+  assert.deepEqual(next(r.state), { state: r.state, run: null });
+  const back1 = back(r.state);
+  assert.equal(back1.index, 4);
+  assert.equal(onSummary(back1), true);
+  // Without the flag Next on the recap still does nothing.
+  const plain = next(next(runAll(3, 2)).state).state;
+  assert.deepEqual(next(plain), { state: plain, run: null });
+});
+
+test("the chapter and the breach are views only: no step runs, statuses stay, a replay from the breach lands on the recap", () => {
+  const breach = next(next(next(runAll2(2, { chapter: true, breach: true })).state).state).state;
+  assert.equal(onBreach(breach), true);
+  assert.deepEqual(breach.status, ["done", "done"]);
+  let r = startReplay(breach);
+  assert.equal(r.replayTo, 3, "the recap, the last of the lesson's own slides");
+  for (let step = replayNext(r); step.run !== null; step = replayNext(r)) r = finished(step.state, step.run, true);
+  r = replayNext(r).state;
+  assert.equal(onSummary(r), true);
+  // A replay asked on the chapter slide lands on step 0, as from the intro.
+  assert.equal(startReplay(initialState(2, 2, { chapter: true })).replayTo, 0);
+  // A Reset keeps the view.
+  assert.equal(cleared(breach).index, breach.index);
+});
+
+const runAll2 = (n: number, chain: { chapter?: boolean; breach?: boolean }) => {
+  let s = initialState(n, 2, chain);
+  if (onChapter(s)) s = next(s).state;
+  for (let i = 0; i < n; i++) {
+    const r = next(s);
+    s = finished(r.state, r.run!, true);
+  }
+  return s;
+};

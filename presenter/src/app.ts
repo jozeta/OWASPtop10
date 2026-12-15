@@ -27,7 +27,7 @@ import { aboutView } from "./views/about.ts";
 import { agendaView, lessonIndex } from "./views/agenda.ts";
 import { categoryView } from "./views/category.ts";
 import { CHAIN_ID } from "./content/chains.ts";
-import { chainIndex, chainNeeds, chainView, chainsView, orderChains } from "./views/chains.ts";
+import { chainIndex, chainNeeds, chainStageSlides, chainView, chainsView, orderChains } from "./views/chains.ts";
 import { homeView } from "./views/home.ts";
 import { layout, notFoundView } from "./views/layout.ts";
 import type { LayoutOptions } from "./views/layout.ts";
@@ -167,6 +167,8 @@ export function createPublicApp(deps: Deps): express.Express {
   // The breach chains in display order (T1-C1), and their hidden index for every lesson page (P-F7).
   const chains = orderChains(deps.chains ?? []);
   const chainsIndex = chainIndex(chains);
+  // Each chain lesson's stage slides (Task 3), rendered once: the chapter slide of every chain that holds it, the breach.
+  const chainSlides = new Map(chains.flatMap((c) => c.chapters).map((ch) => [ch.lessonId, chainStageSlides(chains, catalog, ch.lessonId)] as const));
 
   app.get("/v/:variant", async (req, res) => {
     const found = findVariant(catalog, String(req.params["variant"]));
@@ -203,7 +205,7 @@ export function createPublicApp(deps: Deps): express.Express {
     }
     // Every other lab's listing of this lesson (the 2021 lab's lessons are also in the 2025 lab, and so on).
     const alsoIn = listingsOf(catalog, variant.meta.id);
-    page(res, 200, stepTitle(step, STEP_NAMES[step - 1]!, variant.meta.title), variantView({ config, category, variant, step, mode, running, attackerRunning, neededDown, diff, diffFiles, lessonIndex: index, chainIndex: chainsIndex, alsoIn }), config.version);
+    page(res, 200, stepTitle(step, STEP_NAMES[step - 1]!, variant.meta.title), variantView({ config, category, variant, step, mode, running, attackerRunning, neededDown, diff, diffFiles, lessonIndex: index, chainIndex: chainsIndex, chainSlides: chainSlides.get(variant.meta.id) ?? "", alsoIn }), config.version);
   });
 
   // Rendered once: the catalog and the config don't change while the presenter runs (F4).
@@ -216,7 +218,7 @@ export function createPublicApp(deps: Deps): express.Express {
     if (raw === undefined) return page(res, 200, "Presenter window", waitingWindow, config.version, { bare: true });
     const found = typeof raw === "string" && LESSON_ID.test(raw) ? findVariant(catalog, raw) : undefined;
     if (!found) return page(res, 404, "Not found", notFoundView(), config.version);
-    page(res, 200, `Presenter window · ${found.variant.meta.title}`, presenterWindowView(catalog, config, found, chainsIndex), config.version, { bare: true });
+    page(res, 200, `Presenter window · ${found.variant.meta.title}`, presenterWindowView(catalog, config, found, chainsIndex, chains), config.version, { bare: true });
   });
   // The Chains pages: the list, rendered once, and a chain's page, which probes the optional services its lessons need.
   const chainsPage = chainsView(chains);

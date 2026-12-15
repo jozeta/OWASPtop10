@@ -8,7 +8,7 @@ import { initAttackerPage } from "./attacker-page.ts";
 import { copyCurrent, initCopy, toggleHint } from "./copy.ts";
 import { goStep } from "./deck.ts";
 import { initFrameProgress } from "./frame-progress.ts";
-import { guideOpen, guideStep, initGuide, openGuide } from "./guide.ts";
+import { guideNextLesson, guideOpen, guideStep, initGuide, openGuide } from "./guide.ts";
 import { handOffStage, takeHandOff } from "./guide-handoff.ts";
 import { initLessonBar, syncLessonBar } from "./lesson-bar.ts";
 import { initPresenterSync } from "./presenter-sync.ts";
@@ -153,9 +153,10 @@ function run(action: ShortcutAction): boolean {
       return copyCurrent();
     case "guide":
       return openGuideByKey();
-    // Only on a lesson page (F2): moveLesson finds no lesson elsewhere and does nothing.
+    // Only on a lesson page (F2): moveLesson finds no lesson elsewhere and does nothing. On a chain's last recap the
+    // next is the breach slide (P-F12).
     case "next-lesson":
-      return moveLesson(1);
+      return guideNextLesson() || moveLesson(1);
     case "prev-lesson":
       return moveLesson(-1);
     case "presenter-window":

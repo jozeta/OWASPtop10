@@ -3,7 +3,7 @@ import type { SafeHtml } from "../html.ts";
 import type { Config, OptionalService } from "../config.ts";
 import type { CatalogEntry } from "../content/load.ts";
 import type { Chain, Chapter } from "../content/chains.ts";
-import { startCommand, withInlineCode } from "./variant.ts";
+import { keyShortcut, startCommand, withInlineCode } from "./variant.ts";
 
 /** The display order (T1-C1): the chains load in file-name order; any chain not named here follows, in that order. */
 export const CHAIN_ORDER: readonly string[] = ["reused-password", "insider-to-hr", "inside-the-network"];
@@ -108,11 +108,7 @@ function services(down: readonly OptionalService[], up: readonly OptionalService
 
 function chapterItem(ch: Chapter, chain: Chain, catalog: CatalogEntry[]): SafeHtml {
   const lesson = lessonOf(catalog, ch.lessonId);
-  // The handoff's from lesson is an earlier chapter's (P-F4), shown by its number.
-  const from = chain.chapters.find((c) => c.lessonId === ch.handoff?.from)?.n;
-  const handoff = ch.handoff && from !== undefined
-    ? html`<p class="chain-handoff">Carries <code>${ch.handoff.value}</code> from chapter ${from}</p>`
-    : "";
+  const handoff = handoffLine(ch, chain, "chain-handoff");
   return html`<li class="chain-chapter" data-chapter="${ch.n}">
 <h3 class="chain-chapter-title"><span class="chain-chapter-n">Chapter ${ch.n}</span> ${ch.title}</h3>
 <p class="chain-chapter-lesson"><a class="chain-lesson" href="/v/${ch.lessonId}">${lesson?.title ?? ch.lessonId}</a>${lesson ? html` <span class="chain-chapter-cat">${lesson.entry.label} ${lesson.entry.name}</span>` : ""}</p>
@@ -149,4 +145,33 @@ ${services(d.servicesDown, d.servicesUp)}
 </section>
 ${d.lessonIndex ?? ""}${d.chainIndex ?? ""}
 </section>`;
+}
+
+/** The handoff line of a chapter: "Carries <value> from chapter k" (P-F4: the from lesson is an earlier chapter's, by its number). */
+function handoffLine(ch: Chapter, chain: Chain, cls: string): SafeHtml | string {
+  const from = chain.chapters.find((c) => c.lessonId === ch.handoff?.from)?.n;
+  return ch.handoff && from !== undefined ? html`<p class="${cls}">Carries <code>${ch.handoff.value}</code> from chapter ${from}</p>` : "";
+}
+
+/**
+ * The stage's chain slides for one lesson (Task 3, P-F7): for every chain that holds the lesson, its chapter slide
+ * (`data-guide-chapter`, shown before the intro), and on the chain's last chapter its breach slide (`data-guide-breach`,
+ * after the recap). Layers over the stage's card like the recap, hidden: the client (guide.ts) shows the talk's chain
+ * only. The chapter's notes are not here: they are the presenter window's (R11).
+ */
+export function chainStageSlides(chains: readonly Chain[], catalog: CatalogEntry[], lessonId: string): SafeHtml | string {
+  const out: SafeHtml[] = [];
+  for (const chain of chains) {
+    const ch = chain.chapters.find((c) => c.lessonId === lessonId);
+    if (!ch) continue;
+    const of = `Chapter ${ch.n} of ${chain.chapters.length}`;
+    out.push(html`<div class="stage-chain stage-chapter" data-guide-chapter="${chain.id}" role="region" aria-label="${of}" tabindex="0" hidden><div class="stage-chain-inner"><p class="stage-kicker">${of}</p><p class="stage-chain-name">${chain.title}</p><h2 class="stage-chain-title">${ch.title}</h2><p class="stage-chain-story">${withInlineCode(ch.story)}</p>${handoffLine(ch, chain, "stage-chain-handoff")}</div></div>`);
+    if (ch.n !== chain.chapters.length) continue;
+    const rows = chain.chapters.map((c) => {
+      const lesson = lessonOf(catalog, c.lessonId);
+      return html`<li class="stage-breach-row" data-chapter="${c.n}"><span class="stage-breach-n">${c.n}</span><span class="stage-breach-flaw"><span class="stage-breach-cat">${lesson?.entry.label ?? ""}</span> ${lesson?.title ?? c.lessonId}</span><span class="stage-breach-fix"><span class="stage-breach-fix-label">Fix:</span> ${withInlineCode(c.fix)}</span></li>`;
+    });
+    out.push(html`<div class="stage-chain stage-breach" data-guide-breach="${chain.id}" role="region" aria-label="The breach" tabindex="0" hidden><div class="stage-chain-inner"><p class="stage-kicker">The breach</p><h2 class="stage-chain-title">${chain.title}</h2><p class="stage-chain-story">${withInlineCode(chain.breach)}</p><ol class="stage-breach-rows">${rows}</ol><div class="stage-breach-foot"><p class="stage-breach-close">Any one of these fixes breaks the chain.</p><p class="stage-next-lesson stage-chain-actions"><button type="button" class="btn stage-next-lesson-button" data-guide-end-talk${keyShortcut("N")}>End of the talk</button></p></div></div></div>`);
+  }
+  return out.length === 0 ? "" : html`${out}`;
 }

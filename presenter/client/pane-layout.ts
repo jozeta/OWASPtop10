@@ -12,7 +12,7 @@
 
 export const LAYOUTS = ["both", "victim", "attacker"] as const;
 export type Layout = (typeof LAYOUTS)[number];
-export type StageLayout = "victim" | "attacker" | "fix" | "summary" | null;
+export type StageLayout = "victim" | "attacker" | "fix" | "summary" | "chapter" | "breach" | null;
 export const LAYOUT_KEY = "owasptop10.layout";
 
 interface KeyValueStore {
@@ -92,8 +92,9 @@ export function stageLayout(view: StageLayout): void {
     return;
   }
   // The fix slide shows neither pane: both stay laid out as the last view had them (the terminal keeps
-  // its size), inert, and the CSS hides the panel while the stage's view is "fix" or "summary" (the recap).
-  if (view !== "fix" && view !== "summary") panel.dataset["layout"] = layoutFor(view, readLayout(store));
+  // its size), inert, and the CSS hides the panel while the stage's view is "fix", "summary" (the recap) or a chain's
+  // "chapter" or "breach" slide.
+  if (view === "victim" || view === "attacker") panel.dataset["layout"] = layoutFor(view, readLayout(store));
   victim?.toggleAttribute("inert", view !== "victim");
   attacker?.toggleAttribute("inert", view !== "attacker");
   // Connected once (the viewer may have had "Victim only"), then left alone.

@@ -8,6 +8,7 @@ import type { Agenda, LessonIndex } from "./agenda-model.ts";
 import { agendaMove, agendaPosition, firstMove } from "./agenda-nav.ts";
 import type { Move } from "./agenda-nav.ts";
 import { announce } from "./announce.ts";
+import { talkChapter } from "./chain-talk.ts";
 import { handOffStage } from "./guide-handoff.ts";
 import { readLessonIndex } from "./lesson-index.ts";
 import { ALREADY_RESETTING, resetVariant } from "./reset.ts";
@@ -202,12 +203,14 @@ export function initAgendaBar(): void {
   const item = agenda.items[positionOf(agenda, id)];
   if (!item) return;
 
+  // A chain's talk (Task 3) counts chapters, and its next lesson is the next chapter.
+  const chapter = talkChapter(id);
   const pos = bar.querySelector<HTMLElement>("[data-agenda-position]");
   if (pos) {
     // Two parts, so projector mode's narrow column can keep the count and drop the name (CSS).
     const count = document.createElement("span");
     count.className = "agenda-bar-count";
-    count.textContent = `Lesson ${at.position} of ${at.total}`;
+    count.textContent = chapter ? `Chapter ${chapter.n} of ${chapter.total}` : `Lesson ${at.position} of ${at.total}`;
     const name = document.createElement("span");
     name.className = "agenda-bar-name";
     name.textContent = agenda.name !== "" ? ` · ${agenda.name}` : "";
@@ -223,7 +226,7 @@ export function initAgendaBar(): void {
   const next = bar.querySelector<HTMLButtonElement>("button[data-agenda-next]");
   const ahead = agendaMove(agenda, index, id, 1, false);
   if (next) {
-    next.textContent = ahead?.kind === "open" ? "Next lesson" : "End of the talk";
+    next.textContent = ahead?.kind === "open" ? (chapter ? "Next chapter" : "Next lesson") : "End of the talk";
     // The title is the button's description, not its label: the narrow column keeps "Next lesson" whole.
     next.removeAttribute("aria-describedby");
     document.getElementById("agenda-next-title")?.remove();

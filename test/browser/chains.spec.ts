@@ -111,7 +111,10 @@ test("Present this chain with no talk: the agenda, the marker and the clock are 
   await reset.answer(200, { ok: true, restarted: ["portal"] });
   await expect(page).toHaveURL(CHAPTER_1);
   await expect(page.locator("#guide")).toBeVisible();
-  await expect(page.locator("[data-stage-agenda]")).toHaveText("Lesson 1 of 3");
+  await expect(page.locator("[data-stage-agenda]")).toHaveText("Chapter 1 of 3");
+  // Chapter 1 opens on its chapter slide (P-F14).
+  await expect(page.locator('[data-guide-chapter="inside-the-network"]')).toBeVisible();
+  await expect(page.locator("[data-guide-count]")).toHaveText("Chapter 1 of 3");
   // One reset in all: ssrf-gopher-redis resets the portal itself when chapter 3 opens.
   expect(reset.bodies.length).toBe(1);
 });
@@ -171,7 +174,7 @@ test("a failed reset stays on the chain's page with the agenda's failure text an
   await expect(link).toHaveAttribute("href", "/v/ssrf-port-scan?step=2&mode=vulnerable");
   await link.click();
   await expect(page).toHaveURL(CHAPTER_1);
-  await expect(page.locator("[data-agenda-position]")).toHaveText(`Lesson 1 of 3 · ${NETWORK}`);
+  await expect(page.locator("[data-agenda-position]")).toHaveText(`Chapter 1 of 3 · ${NETWORK}`);
 });
 
 test("an agenda edit drops the marker; so does End talk", async ({ page }) => {
@@ -250,5 +253,6 @@ test("against the real stack: Present this chain resets the portal and opens cha
   expect((await answered).status()).toBe(200);
   await expect(page).toHaveURL(CHAPTER_1, { timeout: 30_000 });
   await expect(page.locator("#guide")).toBeVisible();
-  await expect(page.locator("[data-stage-agenda]")).toHaveText("Lesson 1 of 3");
+  await expect(page.locator("[data-stage-agenda]")).toHaveText("Chapter 1 of 3");
+  await expect(page.locator('[data-guide-chapter="inside-the-network"]')).toBeVisible();
 });

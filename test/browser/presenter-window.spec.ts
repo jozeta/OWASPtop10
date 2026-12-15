@@ -525,3 +525,98 @@ test("the window says Connecting… until STALE_MS, and the status node is not r
   expect(rewrites).toBe(0);
   await expect(connection(w)).toHaveText("Not connected", { timeout: 8000 });
 });
+
+// ---- breach chains (Task 3, P-F11): the chapter and breach panels, keyed per chain --------------------------------
+
+const CHAIN_TALK = {
+  v: 1,
+  name: "From one webhook form to the cache",
+  items: [
+    { id: "ssrf-port-scan", modes: ["vulnerable"] },
+    { id: "ssrf-link-preview", modes: ["vulnerable"] },
+    { id: "ssrf-gopher-redis", modes: ["vulnerable"] },
+  ],
+  active: true,
+};
+const FAKE_PAGE = "page-0f8fad5b-d9cb-469f-a165-70867728950e";
+
+/** The chain's talk and its marker in storage (or no marker). */
+async function chainStorage(page: Page, marker: unknown = { v: 1, id: "inside-the-network" }): Promise<void> {
+  await page.goto("/about");
+  await page.evaluate(
+    ([a, m]) => {
+      localStorage.setItem("owasptop10.agenda", JSON.stringify(a));
+      if (m === null) localStorage.removeItem("owasptop10.chain");
+      else localStorage.setItem("owasptop10.chain", JSON.stringify(m));
+    },
+    [CHAIN_TALK, marker] as const,
+  );
+}
+
+test("a chain's chapter: the window shows the chapter panel with its notes; its Next shows the intro and its Back the chapter again", async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await chainStorage(page);
+  await openStage(page, "/v/ssrf-link-preview?step=2&mode=vulnerable");
+  await expect(page.locator('[data-guide-chapter="inside-the-network"]')).toBeVisible();
+  const w = await openWindowFromStage(page, context);
+  await expect(connection(w)).toHaveText("Connected to the lesson page");
+  const panel = pwPanel(w, "chapter-inside-the-network");
+  await expect(panel).toBeVisible();
+  await expect(w.locator("[data-pw-panel]:visible")).toHaveCount(1);
+  await expect(panel.locator(".pw-kicker")).toHaveText("Chapter 2 of 3 · From one webhook form to the cache");
+  await expect(panel.locator(".pw-caption")).toHaveText("The console in a link preview");
+  await expect(panel.locator(".pw-notes")).toContainText("The deploy token shows up again in chapter 3");
+  await expect(w.locator("[data-pw-count]")).toHaveText("Chapter 2 of 3");
+  await expect(w.locator("[data-pw-position]")).toHaveText("Chapter 2 of 3 · From one webhook form to the cache");
+  await expect(pwButton(w, "back")).toHaveAttribute("aria-disabled", "true");
+  await expect(pwButton(w, "replay")).toHaveAttribute("aria-disabled", "true");
+  // The recap's next line is the next chapter.
+  await expect(pwPanel(w, "summary").locator(".pw-next-line")).toHaveText("Next chapter: A webhook test that speaks Redis");
+  await pwButton(w, "next").click();
+  await expect(page.locator("[data-guide-intro]")).toBeVisible();
+  await expect(pwPanel(w, "intro")).toBeVisible();
+  await expect(w.locator("[data-pw-count]")).toHaveText("Step 0 / 6");
+  await expect(pwButton(w, "back")).not.toHaveAttribute("aria-disabled", "true");
+  await pwButton(w, "back").click();
+  await expect(page.locator('[data-guide-chapter="inside-the-network"]')).toBeVisible();
+  await expect(panel).toBeVisible();
+});
+
+test("the last chapter's window: the recap's next is The breach, and a breach state shows the breach panel; with no marker, neither", async ({ page, context }) => {
+  await chainStorage(page);
+  const w = await context.newPage();
+  await w.goto("/presenter-window?lesson=ssrf-gopher-redis");
+  await expect(pwPanel(w, "chapter-inside-the-network")).toHaveCount(1);
+  await expect(pwPanel(w, "breach-inside-the-network")).toHaveCount(1);
+  await expect(pwPanel(w, "summary").locator(".pw-next-line")).toHaveText("Next: The breach");
+  // A page of this lesson whose stage is on the breach (total 9: seven attack steps, the fix and the recap).
+  const l = await listener(context);
+  const at = (index: number, part: string) => ({ v: 1, type: "state", page: FAKE_PAGE, visible: true, lesson: "ssrf-gopher-redis", step: 2, mode: "vulnerable", stage: { index, total: 9, part, status: "none", busy: false }, at: Date.now() });
+  await send(l, at(9, "breach"));
+  const breach = pwPanel(w, "breach-inside-the-network");
+  await expect(breach).toBeVisible();
+  await expect(breach.locator(".pw-kicker")).toHaveText("The breach");
+  await expect(breach.locator(".pw-caption")).toHaveText("From one webhook form to the cache");
+  await expect(breach.locator(".pw-next-line")).toHaveText("Next lesson: End of the talk");
+  await expect(w.locator("[data-pw-count]")).toHaveText("The breach");
+  await expect(pwButton(w, "back")).not.toHaveAttribute("aria-disabled", "true");
+  await expect(pwButton(w, "replay")).toHaveAttribute("aria-disabled", "true");
+  await send(l, at(-2, "chapter"));
+  await expect(pwPanel(w, "chapter-inside-the-network")).toBeVisible();
+  await expect(w.locator("[data-pw-count]")).toHaveText("Chapter 3 of 3");
+  await expect(pwButton(w, "back")).toHaveAttribute("aria-disabled", "true");
+
+  // No marker: the talk is no chain, so a chapter state shows no chapter panel, and the recap's next is the talk's end.
+  await chainStorage(page, null);
+  const w2 = await context.newPage();
+  await w2.goto("/presenter-window?lesson=ssrf-gopher-redis");
+  await expect(pwPanel(w2, "summary").locator(".pw-next-line")).toHaveText("Next lesson: End of the talk");
+  await send(l, at(-2, "chapter"));
+  await expect(connection(w2)).toHaveText("Connected to the lesson page");
+  await expect(w2.locator("[data-pw-panel]:visible")).toHaveCount(0);
+  await expect(w2.locator("[data-pw-waiting]")).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.removeItem("owasptop10.agenda");
+    localStorage.removeItem("owasptop10.chain");
+  });
+});

@@ -32,6 +32,8 @@ export interface VariantViewData {
   lessonIndex?: SafeHtml;
   /** The hidden chain index (views/chains.ts's chainIndex, P-F7): every chain; the client picks the talk's. */
   chainIndex?: SafeHtml;
+  /** The stage's chapter and breach slides for every chain that holds this lesson (views/chains.ts's chainStageSlides). */
+  chainSlides?: SafeHtml | string;
   /** Every other lab's listing of this lesson (content/load.ts's listingsOf), in lab order; never the home lab's. */
   alsoIn?: readonly CatalogEntry[];
 }
@@ -116,9 +118,11 @@ const CHEVRON = raw('<svg class="lg-icon stage-arrow" viewBox="0 0 24 24" aria-h
  * closing slide is the recap, from the lesson's summary-* keys (a layer over the whole card, so neither
  * pane is resized); data-closing="2" is the number of closing slides the client counts. Plain escaped
  * text and data-* attributes only; the client moves the deck's own figure into a step's slot, so its
- * real buttons are what acts. data-fences counts every Demo fence, so the client can check the deck.
+ * real buttons are what acts. data-fences counts every Demo fence, so the client can check the deck. A breach
+ * chain's chapter and breach slides (`chainSlides`) are more layers like the recap, hidden; the client shows the
+ * talk's chain only, and data-closing stays 2 (P-F8).
  */
-function stageView(variant: Variant, diff: DiffLine[] | null, files: DiffFiles | null): SafeHtml {
+function stageView(variant: Variant, diff: DiffLine[] | null, files: DiffFiles | null, chainSlides: SafeHtml | string): SafeHtml {
   const steps = attackSteps(variant);
   const items = steps.map(
     (s) =>
@@ -142,7 +146,7 @@ function stageView(variant: Variant, diff: DiffLine[] | null, files: DiffFiles |
 <ol class="guide-steps">${items}</ol>
 ${fixNarration}
 </section>
-<div class="stage-view" data-stage-box>${fixCode}</div>${recap}
+<div class="stage-view" data-stage-box>${fixCode}</div>${recap}${chainSlides}
 </div>
 <div class="stage-shield" data-stage-shield aria-hidden="true"></div>
 <p class="stage-bot" data-stage-bot role="status" hidden></p>
@@ -273,7 +277,7 @@ ${renderMarkdown(current.markdown)}
 </div>
 ${step === DIFF_STEP ? diffView(d.diff) : ""}
 </article>
-${withGuide ? stageView(variant, d.diff, d.diffFiles ?? null) : ""}
+${withGuide ? stageView(variant, d.diff, d.diffFiles ?? null, d.chainSlides ?? "") : ""}
 ${showVictim
     ? html`<div class="victim-panel" data-current-mode="${mode}">
 <section class="pane pane-victim" data-theme="light" aria-labelledby="victim-title">

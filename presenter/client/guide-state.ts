@@ -7,6 +7,10 @@
 // A stage with closing slides (the fix after the attack, then the recap) has one more index for each,
 // from status.length: Next reaches the first once the last step is done, the next one from there, nothing
 // runs on them, and Back from the first shows the last step's still.
+// A breach chain's lesson (P-F8) adds two views around the lesson's own: the chapter slide at index -2, before the
+// intro (Back from the intro shows it, Next from it shows the intro), and on the chain's last chapter the breach slide
+// after the recap, at index status.length + closing (Next on the recap shows it, P-F12). Both are flags set at open; no
+// step runs on them, so the intro's, the steps' and the closing slides' indexes are unchanged.
 
 export type StepStatus = "todo" | "running" | "done" | "failed";
 
@@ -19,10 +23,18 @@ export interface GuideState {
   readonly closing: number;
   /** A closing slide has been shown since the last Reset: every step before it is a still. */
   readonly closingSeen: boolean;
+  /** A breach chain's chapter slide comes before the intro (index -2). */
+  readonly chapter: boolean;
+  /** The chain's breach slide comes after the recap (index status.length + closing): the chain's last chapter only. */
+  readonly breach: boolean;
 }
 
-export function initialState(total: number, closing = 0): GuideState {
-  return { index: -1, status: Array.from({ length: total }, () => "todo"), replayTo: null, closing, closingSeen: false };
+/** The chapter slide's index: a chain lesson's first view, before the intro. */
+export const CHAPTER_INDEX = -2;
+
+export function initialState(total: number, closing = 0, chain: { chapter?: boolean; breach?: boolean } = {}): GuideState {
+  const chapter = chain.chapter === true;
+  return { index: chapter ? CHAPTER_INDEX : -1, status: Array.from({ length: total }, () => "todo"), replayTo: null, closing, closingSeen: false, chapter, breach: chain.breach === true };
 }
 
 export const busy = (s: GuideState): boolean => s.status.includes("running");
@@ -36,6 +48,12 @@ export const onClosing = (s: GuideState): boolean => s.index >= s.status.length 
 /** The recap, the second closing slide, is the one shown. */
 export const onSummary = (s: GuideState): boolean => s.closing >= 2 && s.index === s.status.length + 1;
 
+/** The chain's chapter slide is the one shown. */
+export const onChapter = (s: GuideState): boolean => s.chapter && s.index === CHAPTER_INDEX;
+
+/** The chain's breach slide is the one shown. */
+export const onBreach = (s: GuideState): boolean => s.breach && s.closing > 0 && s.index === s.status.length + s.closing;
+
 function withStatus(s: GuideState, index: number, status: StepStatus): readonly StepStatus[] {
   return s.status.map((x, i) => (i === index ? status : x));
 }
@@ -43,6 +61,7 @@ function withStatus(s: GuideState, index: number, status: StepStatus): readonly 
 /** Next: `run` is the index to perform now, or null (a done step shown again, the closing slide, busy, or at the end). */
 export function next(s: GuideState): { state: GuideState; run: number | null } {
   if (busy(s) || s.replayTo !== null) return { state: s, run: null };
+  if (onChapter(s)) return { state: { ...s, index: -1 }, run: null };
   const shown = s.status[s.index];
   // The shown step is still to do (or failed): Next performs it.
   if (s.index >= 0 && (shown === "todo" || shown === "failed")) {
@@ -50,6 +69,8 @@ export function next(s: GuideState): { state: GuideState; run: number | null } {
   }
   const to = s.index + 1;
   if (to >= s.status.length && to < s.status.length + s.closing) return { state: { ...s, index: to, closingSeen: true }, run: null };
+  // After the last closing slide of a chain's last chapter, the breach (P-F12).
+  if (s.breach && s.closing > 0 && to === s.status.length + s.closing) return { state: { ...s, index: to }, run: null };
   if (to >= s.status.length) return { state: s, run: null };
   if (s.status[to] === "done") return { state: { ...s, index: to }, run: null };
   return { state: { ...s, index: to, status: withStatus(s, to, "running") }, run: to };
@@ -57,7 +78,7 @@ export function next(s: GuideState): { state: GuideState; run: number | null } {
 
 /** Back: one step back in the view; never changes a status. Does nothing while a step runs. */
 export function back(s: GuideState): GuideState {
-  if (busy(s) || s.replayTo !== null || s.index < 0) return s;
+  if (busy(s) || s.replayTo !== null || s.index < -1 || (s.index === -1 && !s.chapter)) return s;
   return { ...s, index: s.index - 1 };
 }
 
@@ -76,9 +97,13 @@ export function cleared(s: GuideState): GuideState {
   return { ...s, status: s.status.map((x) => (x === "running" ? x : "todo")), closingSeen: false };
 }
 
-/** Starts a replay to the shown step (or closing slide): back to the intro, every status cleared. */
+/**
+ * Starts a replay to the shown step (or closing slide): back to the intro, every status cleared. From the chapter
+ * slide it replays to step 0, as from the intro; from the breach to the recap, the lesson's own last slide.
+ */
 export function startReplay(s: GuideState): GuideState {
-  return { ...s, index: -1, status: s.status.map(() => "todo"), replayTo: Math.max(0, s.index), closingSeen: false };
+  const last = s.status.length + Math.max(0, s.closing - 1);
+  return { ...s, index: -1, status: s.status.map(() => "todo"), replayTo: Math.min(Math.max(0, s.index), last), closingSeen: false };
 }
 
 /**

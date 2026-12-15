@@ -2,10 +2,13 @@
 // presenter channel. Every lesson text it shows is server-rendered, one hidden panel per state; this module only shows
 // the panel the followed page's validated `state` names, writes the counts, the clock and the next lesson's title with
 // textContent, and posts the three commands (next, back, replay) to that one page. A state naming another lesson
-// reloads the window onto it (R13), so its text always comes from the server.
+// reloads the window onto it (R13), so its text always comes from the server. A breach chain's chapter and breach
+// panels are keyed per chain (P-F11): the window finds the talk's chain itself, from storage and the chain index.
 import { readAgenda } from "./agenda-model.ts";
 import { agendaMove, agendaPosition } from "./agenda-nav.ts";
 import { announce } from "./announce.ts";
+import { talkChapter } from "./chain-talk.ts";
+import type { TalkChapter } from "./chain-talk.ts";
 import { readLessonIndex } from "./lesson-index.ts";
 import { PAGE_FORM } from "../shared/page-id.ts";
 import { CHANNEL, STALE_MS, parseChannelMessage } from "./presenter-channel.ts";
@@ -65,6 +68,8 @@ let seenAt = 0;
 let staleTimer: number | undefined;
 let shown = "";
 let leaving = false;
+/** The talk's chapter this window's lesson is (showAgenda reads it); null outside a chain's talk. */
+let chapter: TalkChapter | null = null;
 /** Storage that won't keep the clock (blocked, a private window): the clock runs in memory from the window's opening. */
 let memoryClock: TalkClock | null = null;
 /** When this window opened: "This lesson" counts from here until a lesson page has noted its start. */
@@ -109,7 +114,15 @@ function panelFor(state: StateMessage | null): string {
   const stage = state.stage;
   if (stage === null) return `page-${state.step}`;
   if (stage.part === "attack") return `attack-${stage.index}`;
+  if (stage.part === "chapter" || stage.part === "breach") return chapter ? `${stage.part}-${chapter.chain.id}` : "";
   return stage.part;
+}
+
+/** The stage's position as the count says it: the chain's slides are outside the lesson's steps (P-F8). */
+function stagePlace(stage: NonNullable<StateMessage["stage"]>, sep: " / " | " of "): string {
+  if (stage.part === "chapter") return chapter ? `Chapter ${chapter.n} of ${chapter.total}` : "The chapter";
+  if (stage.part === "breach") return "The breach";
+  return `Step ${stage.index + 1}${sep}${stage.total}`;
 }
 
 function setDisabled(b: HTMLButtonElement | null, off: boolean): void {
@@ -136,11 +149,13 @@ function render(): void {
   if (p.connection.dataset["state"] !== connState) p.connection.dataset["state"] = connState;
   const stage = live ? (latest?.stage ?? null) : null;
   const off = !live || stage === null || stage.busy;
-  // As the stage's own bar: Back and Reset and replay do nothing on its intro.
+  // As the stage's own bar: Back does nothing on the first slide (the chapter's, else the intro), Reset and replay
+  // nothing on the intro, the chapter or the breach.
   setDisabled(p.next, off);
-  const intro = (stage?.index ?? 0) < 0;
-  setDisabled(p.back, off || intro);
-  setDisabled(p.replay, off || intro);
+  const index = stage?.index ?? 0;
+  const first = index === -2 || (index === -1 && !(chapter !== null && p.panels.has(`chapter-${chapter.chain.id}`)));
+  setDisabled(p.back, off || first);
+  setDisabled(p.replay, off || index < 0 || stage?.part === "breach");
 
   let id = panelFor(latest);
   if (!p.panels.has(id)) id = "";
@@ -148,13 +163,13 @@ function render(): void {
   if (p.waiting) p.waiting.hidden = id !== "";
   if (p.count) {
     const state = latest;
-    p.count.textContent = state === null ? "" : state.stage !== null ? `Step ${state.stage.index + 1} / ${state.stage.total}` : `Lesson page: ${STEP_NAMES[state.step - 1] ?? ""}`;
+    p.count.textContent = state === null ? "" : state.stage !== null ? stagePlace(state.stage, " / ") : `Lesson page: ${STEP_NAMES[state.step - 1] ?? ""}`;
   }
   if (id !== shown) {
     shown = id;
     const el = p.panels.get(id);
     if (el && latest && p.live) {
-      const where = latest.stage !== null ? `Step ${latest.stage.index + 1} of ${latest.stage.total}.` : `Lesson page, step ${latest.step} of ${STEP_NAMES.length}.`;
+      const where = latest.stage !== null ? `${stagePlace(latest.stage, " of ")}.` : `Lesson page, step ${latest.step} of ${STEP_NAMES.length}.`;
       const text = `${where} ${caption(el)}`;
       p.live.textContent = "";
       window.setTimeout(() => {
@@ -189,9 +204,19 @@ function showAgenda(): void {
     parts.position.textContent = at === null ? "" : `Lesson ${at.position} of ${at.total}${agenda.name !== "" ? ` · ${agenda.name}` : ""}`;
     parts.position.hidden = at === null;
   }
+  chapter = talkChapter(lessonId);
+  if (parts.position && chapter) parts.position.textContent = `Chapter ${chapter.n} of ${chapter.total} · ${chapter.chain.title}`;
   const move = agendaMove(agenda, index, lessonId, 1, false);
   const text = move === null ? "—" : move.kind === "end" ? "End of the talk" : move.title;
-  for (const el of document.querySelectorAll<HTMLElement>("[data-pw-next-lesson]")) el.textContent = text;
+  // In a chain the next lesson is the next chapter; on its last chapter the recap's next is the breach slide (P-F12).
+  const last = chapter !== null && chapter.n === chapter.total && parts.panels.has(`breach-${chapter.chain.id}`);
+  for (const el of document.querySelectorAll<HTMLElement>("[data-pw-next-lesson]")) {
+    const recap = el.closest("[data-pw-panel]")?.getAttribute("data-pw-panel") === "summary";
+    const label = el.parentElement?.querySelector<HTMLElement>(".pw-next-label");
+    if (label) label.textContent = recap && last ? "Next:" : chapter !== null && move?.kind === "open" ? "Next chapter:" : "Next lesson:";
+    el.textContent = recap && last ? "The breach" : text;
+  }
+  render();
 }
 
 function onState(state: StateMessage): void {

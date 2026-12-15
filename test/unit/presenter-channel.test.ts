@@ -54,6 +54,10 @@ test("every stage part, at its own index", () => {
     stage({ index: 4, part: "summary", status: "none" }),
     stage({ index: 0, total: 3, part: "attack" }),
     stage({ index: 63, total: 64, part: "summary", status: "none" }),
+    // Breach chains (P-F10): the chapter slide is index -2, the breach slide index = total.
+    stage({ index: -2, part: "chapter", status: "none" }),
+    stage({ index: 5, part: "breach", status: "none" }),
+    stage({ index: 64, total: 64, part: "breach", status: "none" }),
   ];
   for (const s of ok) assert.notEqual(parseChannelMessage(state({ stage: s })), null, JSON.stringify(s));
 });
@@ -122,6 +126,14 @@ test("refused: a stage out of range, or whose part disagrees with its index", ()
     stage({ index: 4, part: "fix", status: "none" }),
     stage({ index: 2, part: "fix", status: "none" }),
     stage({ part: "demo" }),
+    stage({ index: -3, part: "chapter", status: "none" }),
+    stage({ index: -2, part: "intro", status: "none" }),
+    stage({ index: -1, part: "chapter", status: "none" }),
+    stage({ index: 0, part: "chapter", status: "none" }),
+    stage({ index: 6, part: "breach", status: "none" }),
+    stage({ index: 4, part: "breach", status: "none" }),
+    stage({ index: 3, part: "breach", status: "none" }),
+    stage({ index: 5, part: "summary", status: "none" }),
     stage({ status: "paused" }),
     stage({ busy: 1 }),
     stage({ extra: true }),

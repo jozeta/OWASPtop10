@@ -26,6 +26,11 @@
 // types (clearTerminal, only then: a stage with no terminal step never touches the shared pane); a refused
 // clear (a command still runs) leaves it.
 //
+// A breach chain's lesson (Task 3, P-F8), when the viewer's talk is that chain (chain-talk.ts): the stage opens on the
+// chapter's slide (a layer over the card, like the recap) before the intro, and on the chain's last chapter Next on the
+// recap shows the breach slide (P-F12: the one place Next or Space on the recap moves). The server renders the slides
+// of every chain that holds the lesson, hidden; this module shows the talk's chain only, and nothing runs on either.
+//
 // Every run (a step, a replay) carries the session's token. Closing the stage (Exit, Escape, P,
 // pagehide) or opening it again changes the token, so a run still in flight stops at its next await:
 // it acts on no target, moves no figure, and its end is not recorded.
@@ -39,7 +44,9 @@ import { armLoad, perspectiveLabel, stagePlan, stepAnnouncement, stepWait, stepW
 import type { GuideWhere, StageView } from "./guide-plan.ts";
 import { clearOf, distanceTo, hidePointer, pointerAt, pointerGeometry, pointTo, restAt, restBeside, restInCorner } from "./guide-pointer.ts";
 import type { Rect } from "./guide-pointer.ts";
-import { back, busy, cleared, finished, initialState, next, onClosing, onSummary, replayNext, showsStill, startReplay } from "./guide-state.ts";
+import { back, busy, cleared, finished, initialState, next, onBreach, onChapter, onClosing, onSummary, replayNext, showsStill, startReplay } from "./guide-state.ts";
+import { talkChapter } from "./chain-talk.ts";
+import type { TalkChapter } from "./chain-talk.ts";
 import type { GuideState } from "./guide-state.ts";
 import { stageLayout } from "./pane-layout.ts";
 import { requestReset, resetRunning } from "./reset.ts";
@@ -98,10 +105,13 @@ interface Parts {
   fixCode: HTMLElement;
   /** The recap slide's layer over the card (every lesson has one: data-closing="2"). */
   summary: HTMLElement;
+  /** Every chain's chapter slide and breach slide for this lesson (layers like the recap), all hidden at first. */
+  chapters: HTMLElement[];
+  breaches: HTMLElement[];
 }
 
-/** What the right-hand side shows: a live view, the fix slide's diff, or the recap over the whole card. */
-type Shown = StageView | "fix" | "summary";
+/** What the right-hand side shows: a live view, the fix slide's diff, or a layer over the whole card (the recap, a chain's slides). */
+type Shown = StageView | "fix" | "summary" | "chapter" | "breach";
 
 const PAGE_WAIT_MS = 5000;
 const WHERES: readonly string[] = ["victim", "victim-link", "victim-mail", "victim-bot", "attacker-terminal", "attacker-web"];
@@ -112,6 +122,10 @@ let steps: StepData[] = [];
 let figures: HTMLElement[] = [];
 const homes = new Map<HTMLElement, HTMLElement>();
 let state: GuideState = initialState(0);
+/** The talk's chapter this lesson is (read at open), and its two slides; null outside a chain talk. */
+let chapterInfo: TalkChapter | null = null;
+let chapterLayer: HTMLElement | null = null;
+let breachLayer: HTMLElement | null = null;
 const failures = new Map<number, string>();
 /** A done step's status line when it isn't plain "Done" (a terminal command that still runs). */
 const notes = new Map<number, string>();
@@ -214,6 +228,8 @@ function shownStep(): StepData | undefined {
 
 /** The right-hand side of the shown slide: the recap, the fix slide's diff, or the step's live view. */
 function shownView(): Shown | null {
+  if (onChapter(state)) return "chapter";
+  if (onBreach(state)) return "breach";
   if (onSummary(state)) return "summary";
   if (onClosing(state)) return "fix";
   const s = shownStep();
@@ -273,10 +289,13 @@ const total = () => steps.length + state.closing;
 function showControls(): void {
   if (!parts) return;
   const i = state.index;
-  parts.count.textContent = `Step ${i + 1} / ${total()}`;
-  parts.back.setAttribute("aria-disabled", String(busy(state) || i < 0));
+  // The chain's slides are outside the lesson's count (P-F8): they say where the talk is instead.
+  parts.count.textContent = onChapter(state) && chapterInfo ? `Chapter ${chapterInfo.n} of ${chapterInfo.total}` : onBreach(state) ? "The breach" : `Step ${i + 1} / ${total()}`;
+  // Back does nothing on the first slide: the chapter's, else the intro.
+  parts.back.setAttribute("aria-disabled", String(back(state) === state));
   parts.next.setAttribute("aria-disabled", String(busy(state)));
-  parts.replay.setAttribute("aria-disabled", String(busy(state) || i < 0));
+  // Reset and replay is the lesson's own: not on its intro, the chapter slide or the breach.
+  parts.replay.setAttribute("aria-disabled", String(busy(state) || i < 0 || onBreach(state)));
 }
 
 /** The victim bot's status over the Victim view: what the victim's browser is doing, until the run ends. */
@@ -314,37 +333,42 @@ function show(): void {
   // over the whole card, whose narration and view are inert meanwhile (nothing under the layer takes focus).
   const summary = onSummary(state);
   const fix = onClosing(state) && !summary;
+  const chapter = onChapter(state);
+  const breach = onBreach(state);
+  // The layer over the whole card, if one shows: the recap, or the talk's chapter or breach slide.
+  const layer = summary ? parts.summary : chapter ? chapterLayer : breach ? breachLayer : null;
   const focused = document.activeElement;
   parts.summary.hidden = !summary;
-  for (const under of parts.root.querySelectorAll<HTMLElement>(".stage-narration, [data-stage-box]")) under.toggleAttribute("inert", summary);
+  for (const el of [...parts.chapters, ...parts.breaches]) el.hidden = el !== layer;
+  for (const under of parts.root.querySelectorAll<HTMLElement>(".stage-narration, [data-stage-box]")) under.toggleAttribute("inert", layer !== null);
   const wasFix = !parts.fixCode.hidden;
   parts.fixNarration.hidden = !fix;
   parts.fixCode.hidden = !fix;
   if (fix && !wasFix) scrollToChange(parts.fixCode);
-  if (i >= 0 && !onClosing(state)) placeFigure(i);
+  if (i >= 0 && !onClosing(state) && !breach) placeFigure(i);
   else figures.forEach(returnHome);
   // Focus in a part that just hid (the fix's diff box, the narration, the recap) is not dropped on body: it goes to
   // the recap's layer when that shows, else to Next.
-  const closingPart = focused instanceof HTMLElement && focused.closest("[data-stage-fix-code], [data-guide-fix], [data-guide-summary]") !== null;
+  const closingPart = focused instanceof HTMLElement && focused.closest("[data-stage-fix-code], [data-guide-fix], [data-guide-summary], [data-guide-chapter], [data-guide-breach]") !== null;
   if (closingPart && !(focused as HTMLElement).checkVisibility({ visibilityProperty: true })) {
-    if (summary) parts.summary.focus({ preventScroll: true });
+    if (layer) layer.focus({ preventScroll: true });
     else parts.next.focus({ preventScroll: true });
-  } else if (summary && focused instanceof HTMLElement && focused.closest(".stage-narration, [data-stage-box]")) {
-    parts.summary.focus({ preventScroll: true });
+  } else if (layer && focused instanceof HTMLElement && focused.closest(".stage-narration, [data-stage-box]")) {
+    layer.focus({ preventScroll: true });
   }
   // The terminal highlight shows only on its own step, live: any other step, a still or a closing slide ends it.
   if (flashing !== null && (flashing !== i || onClosing(state) || showsStill(state))) endFlash();
   // An earlier ended step shows its still (if it has one); anything else shows the live view.
   if (showsStill(state)) showStill(i);
   else hideStill();
-  const part = summary ? "summary" : fix ? "fix" : "attack";
+  const part = chapter ? "chapter" : breach ? "breach" : summary ? "summary" : fix ? "fix" : "attack";
   for (const pill of parts.pills) {
     if (pill.dataset["stagePill"] === part) pill.setAttribute("aria-current", "step");
     else pill.removeAttribute("aria-current");
   }
   // The compact part the bar shows where the pills are hidden (phones); the pills carry it elsewhere.
   const pos = parts.root.querySelector<HTMLElement>("[data-stage-modepos]");
-  if (pos) pos.textContent = summary ? "Recap" : fix ? "Fix" : `Attack · ${i + 1}/${total()}`;
+  if (pos) pos.textContent = chapter && chapterInfo ? `Chapter ${chapterInfo.n}/${chapterInfo.total}` : breach ? "Breach" : summary ? "Recap" : fix ? "Fix" : `Attack · ${i + 1}/${total()}`;
   showControls();
   stageChanged();
 }
@@ -394,6 +418,14 @@ function scrollToChange(code: HTMLElement): void {
 
 function speak(): void {
   if (!parts || !isOpen) return;
+  if (onChapter(state) && chapterLayer && chapterInfo) {
+    parts.live.textContent = `Chapter ${chapterInfo.n} of ${chapterInfo.total}. ${chapterLayer.querySelector(".stage-chain-title")?.textContent ?? ""}. Press Next for the lesson.`;
+    return;
+  }
+  if (onBreach(state) && breachLayer) {
+    parts.live.textContent = `The breach. ${breachLayer.querySelector(".stage-chain-title")?.textContent ?? ""}`;
+    return;
+  }
   if (onSummary(state)) {
     parts.live.textContent = `Step ${total()} of ${total()}. The recap. ${parts.summary.querySelector(".stage-summary-title")?.textContent ?? ""}`;
     return;
@@ -849,7 +881,14 @@ function open(): void {
   if (parts.startStatus) parts.startStatus.textContent = "";
   session += 1;
   isOpen = true;
-  state = initialState(steps.length, 2);
+  // The talk's chain, if this lesson is its chapter (a stale marker or another talk: none): its slides, and the breach
+  // on its last chapter.
+  const id = document.querySelector<HTMLElement>("section.lesson[data-lesson]")?.dataset["lesson"];
+  chapterInfo = id === undefined ? null : talkChapter(id);
+  const mine = (el: HTMLElement, key: string) => chapterInfo !== null && el.dataset[key] === chapterInfo.chain.id;
+  chapterLayer = parts.chapters.find((el) => mine(el, "guideChapter")) ?? null;
+  breachLayer = chapterInfo !== null && chapterInfo.n === chapterInfo.total ? (parts.breaches.find((el) => mine(el, "guideBreach")) ?? null) : null;
+  state = initialState(steps.length, 2, { chapter: chapterLayer !== null, breach: breachLayer !== null });
   failures.clear();
   notes.clear();
   clearStills();
@@ -868,6 +907,8 @@ function open(): void {
   parts.root.hidden = false;
   parts.start.setAttribute("aria-expanded", "true");
   showTalk();
+  // The panes are laid out for the first step even under a chapter slide, so the intro changes nothing below it.
+  if (steps[0]) applyView(viewFor(steps[0].where));
   const first = shownView();
   if (first) applyView(first);
   show();
@@ -886,13 +927,25 @@ function showTalk(): void {
   const row = parts.root.querySelector<HTMLElement>("[data-guide-next-lesson-row]");
   const button = row?.querySelector<HTMLButtonElement>("button[data-guide-next-lesson]");
   if (where) {
-    where.textContent = info ? `Lesson ${info.position} of ${info.total}` : "";
+    where.textContent = info === null ? "" : chapterInfo ? `Chapter ${chapterInfo.n} of ${chapterInfo.total}` : `Lesson ${info.position} of ${info.total}`;
     where.hidden = info === null;
   }
   if (row && button) {
-    button.textContent = info?.next?.kind === "open" ? `Next lesson: ${info.next.title}` : "End of the talk";
+    // In a chain: the next chapter, or on its last chapter the breach slide (P-F12).
+    const open = info?.next?.kind === "open" ? info.next.title : null;
+    button.textContent = breachLayer ? "The breach" : open !== null ? `${chapterInfo ? "Next chapter" : "Next lesson"}: ${open}` : "End of the talk";
     row.hidden = info === null;
   }
+}
+
+/**
+ * N and the recap's Next lesson button: on a chain's last chapter the recap's next is the breach slide (P-F12), shown
+ * here; true when it did. Anywhere else false, and the caller moves to the next lesson.
+ */
+export function guideNextLesson(): boolean {
+  if (!isOpen || !state.breach || !onSummary(state)) return false;
+  pressNext();
+  return true;
 }
 
 export function closeGuide(): void {
@@ -917,6 +970,10 @@ export function closeGuide(): void {
   turn += 1;
   document.documentElement.removeAttribute(TRANSITION);
   parts.root.hidden = true;
+  for (const el of [...parts.chapters, ...parts.breaches]) el.hidden = true;
+  chapterInfo = null;
+  chapterLayer = null;
+  breachLayer = null;
   document.documentElement.removeAttribute("data-stage");
   stageLayout(null);
   parts.deck.hidden = false;
@@ -1058,7 +1115,9 @@ export function initGuide(): void {
   // The recap, the second of the two closing slides every stage ends with.
   const summary = q<HTMLElement>("[data-guide-summary]");
   if (!summary) return;
-  parts = { root, start, startStatus, deck, intro, count, live, next: nextB, back: backB, replay: replayB, exit, more, menu, pills, fixNarration, fixCode, summary };
+  const chapters = [...root.querySelectorAll<HTMLElement>("[data-guide-chapter]")];
+  const breaches = [...root.querySelectorAll<HTMLElement>("[data-guide-breach]")];
+  parts = { root, start, startStatus, deck, intro, count, live, next: nextB, back: backB, replay: replayB, exit, more, menu, pills, fixNarration, fixCode, summary, chapters, breaches };
   steps = readSteps(root);
   // A step's text is its figure's code, as Copy and Send read it.
   const figs = [...deck.querySelectorAll<HTMLElement>("figure.cmd")];
@@ -1077,7 +1136,11 @@ export function initGuide(): void {
   });
   root.addEventListener("click", onStageClick);
   // The recap's Next lesson: the talk's next lesson, its Demo with the stage open (R6).
-  q<HTMLButtonElement>("button[data-guide-next-lesson]")?.addEventListener("click", () => moveLesson(1, true));
+  q<HTMLButtonElement>("button[data-guide-next-lesson]")?.addEventListener("click", () => {
+    if (!guideNextLesson()) moveLesson(1, true);
+  });
+  // The breach slide's End of the talk: the talk's end (the Agenda page), as Next lesson past the last one.
+  for (const b of root.querySelectorAll<HTMLButtonElement>("button[data-guide-end-talk]")) b.addEventListener("click", () => moveLesson(1, true));
   // The presenter window on this lesson (R15): notes, the next step and the clock on the laptop.
   q<HTMLButtonElement>("button[data-guide-presenter-window]")?.addEventListener("click", () => {
     setMenu(false);

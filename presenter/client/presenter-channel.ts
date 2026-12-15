@@ -18,12 +18,15 @@ export const MAX_STAGE_STEPS = 64;
 /** The fewest: one attack step, the fix and the recap (F3). */
 const MIN_STAGE_STEPS = 3;
 
-export type StagePart = "intro" | "attack" | "fix" | "summary";
+export type StagePart = "chapter" | "intro" | "attack" | "fix" | "summary" | "breach";
 export type StageStatus = "todo" | "running" | "done" | "failed" | "none";
 export type ChannelCommand = "next" | "back" | "replay";
 
 export interface StageInfo {
-  /** -1 the intro, then the attack's steps, `total - 2` the fix, `total - 1` the recap. */
+  /**
+   * -1 the intro, then the attack's steps, `total - 2` the fix, `total - 1` the recap; in a breach chain (P-F10) -2 the
+   * chapter slide and `total` the breach slide (`total` stays the lesson's own count).
+   */
   index: number;
   total: number;
   part: StagePart;
@@ -57,7 +60,7 @@ export interface HelloMessage {
 export type ChannelMessage = StateMessage | CommandMessage | HelloMessage;
 
 const LESSON_FORM = /^[a-z0-9-]{1,64}$/;
-const PARTS: readonly string[] = ["intro", "attack", "fix", "summary"];
+const PARTS: readonly string[] = ["chapter", "intro", "attack", "fix", "summary", "breach"];
 const STATUSES: readonly string[] = ["todo", "running", "done", "failed", "none"];
 const COMMANDS: readonly string[] = ["next", "back", "replay"];
 const STATE_KEYS = ["v", "type", "page", "visible", "lesson", "step", "mode", "stage", "at"];
@@ -80,7 +83,9 @@ const pageId = (v: unknown): v is string => typeof v === "string" && PAGE_FORM.t
 
 /** The part a stage's index is in. */
 export function partAt(index: number, total: number): StagePart {
+  if (index === -2) return "chapter";
   if (index === -1) return "intro";
+  if (index === total) return "breach";
   if (index === total - 2) return "fix";
   if (index === total - 1) return "summary";
   return "attack";
@@ -89,7 +94,7 @@ export function partAt(index: number, total: number): StagePart {
 function stageInfo(data: unknown): StageInfo | null {
   if (!exactly(data, STAGE_KEYS)) return null;
   const { index, total, part, status, busy } = data;
-  if (!intIn(total, MIN_STAGE_STEPS, MAX_STAGE_STEPS) || !intIn(index, -1, total - 1)) return null;
+  if (!intIn(total, MIN_STAGE_STEPS, MAX_STAGE_STEPS) || !intIn(index, -2, total)) return null;
   if (typeof part !== "string" || !PARTS.includes(part) || part !== partAt(index, total)) return null;
   if (typeof status !== "string" || !STATUSES.includes(status) || typeof busy !== "boolean") return null;
   return { index, total, part: part as StagePart, status: status as StageStatus, busy };

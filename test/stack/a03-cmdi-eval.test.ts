@@ -43,7 +43,7 @@ test("vulnerable: shell_exec('id') runs id", async () => {
   assert.equal(r.status, 200);
   assert.equal(result(r.text), UID);
   const files = await calc("vulnerable", "implode(' ', scandir('/var/www/src'))");
-  assert.match(result(files.text) ?? "", /^= \. \.\. app\.php layout\.php .*variants\.php$/, "the lesson's file listing, no shell needed");
+  assert.match(result(files.text) ?? "", /^= \. \.\. app\.php (?:\S+ )*layout\.php .*variants\.php$/, "the lesson's file listing, no shell needed");
 });
 
 test("the trace shows the evaluated code on vulnerable", async () => {

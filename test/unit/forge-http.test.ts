@@ -12,6 +12,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { promisify } from "node:util";
 import { Forge } from "../../targets/forge/src/forge.ts";
 import type { Pushed } from "../../targets/forge/src/forge.ts";
@@ -97,7 +98,7 @@ async function commitFile(tree: string, file: string, content: string | Buffer, 
   return (await gitc(tree, "rev-parse", "HEAD")).out.trim();
 }
 
-test("the seed script makes the same repositories every time: fifteen lessons' modes and the selftest's, one commit on main", async () => {
+test("the seed script makes the same repositories every time: fifteen lessons' modes and the selftest's, each with the seed's commits on main", async () => {
   const again = join(dir, "seed2");
   await run("sh", [SEED_SCRIPT, again], { env: { PATH: ENV.PATH } });
   const heads = async (root: string) => (await run("sh", ["-c", `for r in "${root}"/*.git; do printf '%s %s\\n' "$(basename "$r")" "$(git -C "$r" rev-parse refs/heads/main)"; done`], { env: { PATH: ENV.PATH } })).stdout;
@@ -177,6 +178,29 @@ test("a ref the mode refuses is git's own [remote rejected] with the reason, and
   assert.match(r.out, /remote: Nordvik Git refused this push: locked is a protected branch/, r.out);
   const names = ((await api("vulnerable/refs")).body as { refs: { name: string }[] }).refs.map((x) => x.name);
   assert.ok(!names.includes("refs/heads/locked") && !names.includes("refs/heads/also-this"), names.join(" "));
+});
+
+test("a gzip push: a refused ref inside it is still refused, and one that inflates past 256 KiB is a 413", async () => {
+  const main = ((await api("vulnerable/refs")).body as { refs: { name: string; sha: string }[] }).refs.find((x) => x.name === "refs/heads/main")!.sha;
+  const line = `0000000000000000000000000000000000000000 ${main} refs/heads/locked\0report-status\n`;
+  const commands = Buffer.from(`${(line.length + 4).toString(16).padStart(4, "0")}${line}0000`, "latin1");
+  const post = (body: Buffer) =>
+    fetch(`${gitBase}/forge-selftest/vulnerable.git/git-receive-pack`, {
+      method: "POST",
+      headers: {
+        authorization: `Basic ${Buffer.from(`${SELFTEST_USER}:${SELFTEST_PASSWORD}`).toString("base64")}`,
+        "content-type": "application/x-git-receive-pack-request",
+        "content-encoding": "gzip",
+      },
+      body: new Uint8Array(gzipSync(body)),
+    });
+  const refused = await post(commands);
+  assert.equal(refused.status, 200);
+  assert.match(await refused.text(), /ng refs\/heads\/locked locked is a protected branch/);
+  const names = ((await api("vulnerable/refs")).body as { refs: { name: string }[] }).refs.map((x) => x.name);
+  assert.ok(!names.includes("refs/heads/locked"), names.join(" "));
+  const bomb = await post(Buffer.concat([commands, Buffer.alloc(300 * 1024)]));
+  assert.equal(bomb.status, 413);
 });
 
 test("a push over 256 KiB is refused and changes nothing", async () => {

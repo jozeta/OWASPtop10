@@ -81,6 +81,7 @@ test("the app is The Broken Lab: brand, page titles and footer; the OWASP Top 10
   assert.match(about.body, /OWASP Top 10 \(2021\)/);
   assert.match(about.body, /OWASP Top 10:2025 lab/);
   assert.match(about.body, /It has five labs\./);
+  assert.match(about.body, /The OWASP Top 10 CI\/CD Security Risks lab attacks Nordvik's own git server and build pipeline, with four lessons of its own, and lists the supply-chain lessons of the other labs under their CI\/CD risk\./);
   assert.match(about.body, /OWASP Top 10 for LLM Applications lab/);
   assert.match(about.body, /OWASP Top 10 CI\/CD Security Risks lab/);
   assert.match(about.body, /OWASP API Security Top 10 lab/);

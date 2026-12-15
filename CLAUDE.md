@@ -6,24 +6,28 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **The Broken Lab** (repo and package name `OWASPtop10`): a presenter app for teaching secure coding to
 developers with **real attacks** on "Nordvik", a fictional Nordic company running as intentionally vulnerable Docker containers. It has
-four labs, in this order: the **OWASP Top 10 lab** (2021 edition, `owasp-top10-2021`), the **OWASP Top 10:2025 lab**
-(`LAB_2025 = "owasp-top10-2025"`), the **OWASP API Security Top 10 lab** (`LAB_API_2023 = "owasp-api-top10-2023"`) and
-the **OWASP Top 10 for LLM Applications lab** (`LAB_LLM_2025 = "owasp-llm-top10-2025"`);
+five labs, in this order: the **OWASP Top 10 lab** (2021 edition, `owasp-top10-2021`), the **OWASP Top 10:2025 lab**
+(`LAB_2025 = "owasp-top10-2025"`), the **OWASP API Security Top 10 lab** (`LAB_API_2023 = "owasp-api-top10-2023"`),
+the **OWASP Top 10 for LLM Applications lab** (`LAB_LLM_2025 = "owasp-llm-top10-2025"`) and the **OWASP Top 10 CI/CD
+Security Risks lab** (`LAB_CICD = "owasp-cicd-top10"`, "2022 edition", year "2022");
 labs are a registry in `presenter/src/catalog/labs.ts` (`APP_NAME`, `LABS`, each lab with its `year`, `listedAs` (the
-lesson page's "In the <listedAs>: …": "2021 edition", "2025 edition", "API Security Top 10", "LLM Top 10") and
-`groupingLabel` (the Agenda toggle's option: "2021 edition", "2025 edition", "API Security 2023", "LLM Top 10 2025")). Each
+lesson page's "In the <listedAs>: …": "2021 edition", "2025 edition", "API Security Top 10", "LLM Top 10", "CI/CD Top
+10") and `groupingLabel` (the Agenda toggle's option: "2021 edition", "2025 edition", "API Security 2023", "LLM Top 10
+2025", "CI/CD Top 10")). Each
 lab owns its categories (the 2021 lab's in `catalog/owasp-top10-2021.ts`, the 2025 lab's `A01-2025` … `A10-2025` in
 `catalog/owasp-top10-2025.ts`, the API lab's `API1-2023` … `API10-2023` in `catalog/owasp-api-2023.ts`, the LLM lab's
-`LLM01-2025` … `LLM10-2025` in `catalog/owasp-llm-2025.ts`, shown as `A01:2025` / `API1:2023` / `LLM01:2025` by
-`categoryLabel` in `presenter/shared/category-label.ts`, every id matching `CATEGORY_ID`), its link
+`LLM01-2025` … `LLM10-2025` in `catalog/owasp-llm-2025.ts`, the CI/CD lab's `CICD-SEC-1` … `CICD-SEC-10` in
+`catalog/owasp-cicd-top10.ts`, shown as `A01:2025` / `API1:2023` / `LLM01:2025` by `categoryLabel` in
+`presenter/shared/category-label.ts` (a CI/CD id is its own label and code, `CICD-SEC-4`: OWASP writes it with no year;
+`CATEGORY_ID` takes `CICD-SEC-1` to `CICD-SEC-10` only), every id matching `CATEGORY_ID`), its link
 label and its order; category ids are unique across labs (`checkLabs`), and a `content/` folder no lab lists is an error
 at start. **Cross-listing, not copies:** a 2025 or API category's `lessons` names lessons by id in teaching order, and
 `loadCatalog` (`content/load.ts`) resolves it into `CatalogEntry.shown`, the **same** `Variant` objects as their home's
 (`variants` stays "the lessons whose home this is": every one-per-lesson lookup, `findVariant`, `/v/<id>`, the lesson
 index, `lessonCommands`, Reset's trace clearing, iterates `variants`, so nothing is found twice; the home and category
 pages use `shown`). A lesson keeps one home (its 2021 category, `A10-2025` for the two lessons in
-`content/A10-2025/`, `API4-2023` / `API9-2023` for the API lab's two, or its LLM category for the LLM lab's five) and
-is in at most one category of each lab;
+`content/A10-2025/`, `API4-2023` / `API9-2023` for the API lab's two, its LLM category for the LLM lab's five, or its
+`CICD-SEC-<n>` category for the CI/CD lab's four) and is in at most one category of each lab;
 `listingsOf(catalog, lessonId)` gives every other lab's entry that lists it, in lab order (`listingIn(catalog, labId,
 lessonId)` one lab's).
 An unknown id, a lesson listed twice in one lab, or a lesson in `content/<cat>` missing from its category's `lessons` is
@@ -42,7 +46,7 @@ Reference only: the old ASP.NET site at
 reuse its structure: ten category cards, a table of contents, an About page). The sibling
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
-Status: 0.2.0 released, with the A01 to A10 work, the 2025 lab, the API lab and the LLM lab under "Unreleased" (no version bump until the owner
+Status: 0.2.0 released, with the A01 to A10 work, the 2025 lab, the API lab, the LLM lab and the CI/CD lab under "Unreleased" (no version bump until the owner
 numbers the release: four A03 lessons and A06's `log4shell` are paused, see below). With A09 the OWASP Top 10 lab's ten
 categories are all live: 87 lessons. **The OWASP Top 10:2025 lab is live** (plan
 docs/superpowers/plans/2026-12-13-top10-2025-lab.md, design docs/superpowers/specs/2026-12-13-top10-2025-lab-design.md):
@@ -139,7 +143,59 @@ system-prompt-secret}.test.ts` (each `requireService("llm")` first; the portal o
 `ai_chats` or `ai_refunds` rows, the shop's `resetReviewSummary`), unit fixtures `test/fixtures/llm-gate/*.json` (made by
 importing the gate's `gate.py` with `chat` stubbed; a unit test per lesson asserts the target sends exactly those
 messages), and `test/browser/llm-2025.spec.ts` is one case table (the payloads read from the lessons, a model step's
-page waited for up to 60 s, and the Victim pane's "The language model isn't running." with `llm` stopped). **A09 is live: 5 lessons** (`content/A09/…`, orders 10 to 50; plan
+page waited for up to 60 s, and the Victim pane's "The language model isn't running." with `llm` stopped). **The OWASP
+Top 10 CI/CD Security Risks lab is live** (plan docs/superpowers/plans/2026-12-15-cicd-lab.md, design
+docs/superpowers/specs/2026-12-15-cicd-lab-design.md): ten categories `CICD-SEC-1` … `CICD-SEC-10` (owasp.org's names
+and pages), four with **one lesson of its own each**, 100 lessons in all; it lists `dependency-confusion` (CICD-SEC-3),
+`exposed-git` (CICD-SEC-6) and `unsigned-update` (CICD-SEC-9) by the rule "the attack goes through the build, the
+source repository, the package supply chain or the release artifact"; CICD-SEC-5, 7 and 8 are "Coming soon"
+(docs/backlog.md). Each lesson attacks **Nordvik Git** (`forge`, below) and the A08 builder, all `target: intranet`,
+`entry: it/code`, `order: 10`, `needs: forge, builder`, `reset-before: true`, `source: forge/src/variants/<id>`, the
+repository `it/status-site` (a status site, `.nordvik-ci.json`, `site/index.html` with `p.banner` "All systems
+operational."), every push step `guide-<n>-wait: 60`, the attacker's clone in `~/<id>-<mode>` (each clone fence starts
+`cd ~ && rm -rf ~/<id>-<mode> &&`), and the Victim pane on the intranet's IT pages:
+- `poisoned-pipeline` (CICD-SEC-4, `content/CICD-SEC-4/poisoned-pipeline/`, CWE-94, severity 5): the contractor
+  `ext.mikael` (`hamnvik-ebb-62`; branches only, never `main` or a tag: `contractor.ts`'s shared rules) pushes
+  `status-fix`, which opens its pull request and runs its build; Vulnerable's `pipelineFor` is `{from:"pushed"}` and
+  every build gets `DEPLOY_TOKEN`, so his step `sh -c 'echo deploy-token: $(echo $DEPLOY_TOKEN | base64 -w0)'` prints it
+  (the log masks only the exact value); the attacker `curl`s `it/pipelines/latest` from the terminal, decodes it into
+  `~/deploy-token.txt` and calls the deploy API with `{"ref":"status-fix"}`: Service status shows "All customer accounts
+  are locked. Unlock yours at nordvik-unlock.example", "by deploy API"; naive reads the pipeline file from `main`, but
+  its `npm test` runs the pull request's `package.json` (`npm pkg set scripts.test=…`); fixed gives `DEPLOY_TOKEN` only
+  to builds of `main` (`Secrets: none`, `deploy-token: Cg==`) and `mayDeploy` takes it for `main` only ("This token
+  deploys main only.", 401). The seed adds `package.json` and `test/site.test.js` (checks the banner).
+- `release-tag-bypass` (CICD-SEC-1, `content/CICD-SEC-1/flow-control/`, CWE-284, severity 4): Henrik's account
+  `henrik.dahl` (`lingonris-hav-73`, given in the What); production deploys `main` and `release-*`; Vulnerable lets him
+  push `main` (banner "All sign-ins have moved. Sign in again at nordvik-account.example"); naive refuses any command on
+  `main` but the release bot's ("main requires an approved pull request") and `release-2026.12.1` on the same commit
+  deploys; fixed refuses `release-*` tags too ("only the release bot may create release-* tags", any command) and its
+  `deploysOn` deploys only a commit `ctx.repo.isAncestor(sha, main)` (unit-tested only: `nordvik-release-bot` is a policy
+  name with no sign-in, T5-C1). The seed carries the annotated tag `release-2026.11.1`.
+- `stale-contractor-token` (CICD-SEC-2, `content/CICD-SEC-2/identity/`, CWE-613, severity 4): `ext.jonas` left on
+  2026-10-30 (`JONAS.disabledOn`, the same in every mode); his sold laptop is `/opt/leaks/jonas-laptop/<mode>/`
+  (`.gitconfig`, `.git-credentials`, `.config/nordvik/token`; a password and a `DEMO-PAT-JONAS-<hex>-NOT-REAL` token per
+  mode, `accounts.ts`'s `LAPTOP`, pinned against the attacker Dockerfile by a unit test); password fences copy
+  `.git-credentials` to `~` and clone with `-c credential.helper=store`, token fences put `$(cat ~/jonas-token)` in the
+  URL; Vulnerable takes both; naive refuses the password ("This account is disabled.", a 403) and takes the token; fixed
+  refuses the token as "This token was revoked." (checked at use, T6-C1) and expires tokens after 90 days
+  (`tokenRefusal`). Banner "Nordvik accounts are moving. Confirm yours at nordvik-verify.example", "by ext.jonas".
+- `history-rewrite-unlogged` (CICD-SEC-10, `content/CICD-SEC-10/logging/`, CWE-778, severity 3): the insider
+  `oskar.viklund` (`Myrstack-Gran-46`) rewrites `main` to drop Henrik's "Remove the support line: the number is not
+  Nordvik's", bringing back his `p.support` phone line (+46 70-174 06 82, the fiction range); nothing blocks in any mode
+  (S-6, A09's O2) and the mode files decide only `audit`; Vulnerable logs nothing (the Audit log, `ops/logs`, says "No
+  log entries." and "No alerts."); naive alerts "Force push" on an `update` that isn't a fast-forward, so a delete of
+  `main` and a push of it again passes; fixed writes `<kind> <ref> <old7> → <new7> by <who>` for every update (WARN for
+  a delete of `main`) and alerts "History of main was rewritten" when `ctx.lastMain` (kept across a delete) is not an
+  ancestor of the new `main`. Naive's Demo shows only the bypass (T7-C1).
+
+Stack tests reset with `resetForge()` (the forge's loopback `POST /__reset`) and read a mode's deploy token with
+`forgeDeployToken(lesson, mode)` (`test/stack/helpers.ts`); `test/stack/cicd-{poisoned-pipeline,release-tag-bypass,
+stale-contractor-token,history-rewrite-unlogged}.test.ts` run each lesson's own fences (picked by content and mode) in
+the attacker box, `forge-service.test.ts` and `forge-pipelines.test.ts` the plumbing with the test-only variant
+`forge-selftest` (its Reset test: the intranet's Reset puts refs, pull requests, pipelines, the release and the audit
+log back), unit tests `test/unit/{catalog-cicd,forge-*,builder-run}.test.ts`, and `test/browser/cicd.spec.ts` is one
+case table (each mode's terminal fences run once per worker, then its Victim links; and "The git server isn't running."
+with `forge` stopped). **A09 is live: 5 lessons** (`content/A09/…`, orders 10 to 50; plan
 docs/superpowers/plans/2026-12-07-a09-logging.md, design docs/superpowers/specs/2026-12-07-a09-logging-design.md). Each
 replays an attack the room has already seen, then opens Nordvik's own log viewer, **Nordvik Ops · Logs** (`ops/logs`
 under the lesson's mode, a page of the lesson's own target), in the Victim pane; the replayed flaw stays exploitable in
@@ -377,23 +433,24 @@ npm run test:containment      # docker compose config checked against the contai
 npm run lint                  # ESLint, including no-unsanitized
 npm run typecheck             # tsc for the server and the client
 
-docker compose --profile a06 --profile a08 --profile a09 --profile ai up -d --build --wait   # the whole stack (or COMPOSE_PROFILES=a06,a08,a09,ai)
+docker compose --profile a06 --profile a08 --profile a09 --profile ai --profile cicd up -d --build --wait   # the whole stack (or COMPOSE_PROFILES=a06,a08,a09,ai,cicd)
 docker compose up -d --build --wait   # the core stack only (npm start = docker compose up --build): no profiled service
 npm run test:stack            # stack tests against the running stack (one at a time: the victim bot does one run at a time)
 HIGHLIGHT_ONLY=A05 node --test test/stack/guide-highlights.test.ts   # the highlight walk for one category or one lesson id
 npm run test:browser          # Playwright against the running stack: Chromium, plus Firefox for Reset and Send
-docker compose --profile a06 --profile a08 --profile a09 --profile ai down   # a plain `down` leaves every profiled container running
+docker compose --profile a06 --profile a08 --profile a09 --profile ai --profile cicd down   # a plain `down` leaves every profiled container running
 ```
 
-The stack and browser tiers expect all four profiles (the tests' `compose()` names every profile of `OPTIONAL_SERVICES`;
+The stack and browser tiers expect all five profiles (the tests' `compose()` names every profile of `OPTIONAL_SERVICES`;
 `requireService`/`requireServices` fail a test with the start command when its service isn't running). Without it the imagemagick lesson's
 Victim pane shows "The image converter isn't running." with `docker compose --profile a06 up -d converter` (and
 `logs-deleted-after-rce` its log store's start command, `--profile a09`, and the five LLM lessons "The language model
-isn't running." with `docker compose --profile ai up -d llm`), and every other lesson works. The `ai` profile builds
+isn't running." with `docker compose --profile ai up -d llm`, and the four CI/CD lessons "The git server isn't running."
+with `docker compose --profile cicd up -d forge`), and every other lesson works. The `ai` profile builds
 `targets/llm`, whose discarded stage downloads the 1.1 GB weights once (Docker caches the layer), and the model takes
 about 1.6 GiB of memory while it runs.
 
-`npm run test:stack` includes the **highlight walk** (`test/stack/guide-highlights.test.ts`, about 75 minutes for every
+`npm run test:stack` includes the **highlight walk** (`test/stack/guide-highlights.test.ts`, about 80 minutes for every
 lesson): for each lesson with a `guide-<n>-highlight` it opens a fresh Chromium at 1280×900 with reduced motion, presses
 the lesson's Reset, opens the stage with G, plays every attack step and goes on to the recap, and asserts every step is
 `done` and every highlighted step's `li` has `data-highlight-state="found"`. `HIGHLIGHT_ONLY=<category>` (`A01`, …) or
@@ -641,8 +698,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   `severity_reason` (the stars' label on the category page and the lesson header; every new lesson needs both),
   `cheatsheet`, `source`, an optional `needs: <name>[, …]` (services behind a Compose profile that the lesson
   needs, checked against `OPTIONAL_SERVICES` in `presenter/src/config.ts`: `converter` (`a06`), `vendors`,
-  `registry`, `builder`, `prefs`, `agent` (`a08`), `logstore` (`a09`) and `llm` (`ai`, probed through the portal's
-  `/ai-health`); the lesson page probes them, and when any is down the Victim pane
+  `registry`, `builder`, `prefs`, `agent` (`a08`), `logstore` (`a09`), `llm` (`ai`, probed through the portal's
+  `/ai-health`) and `forge` (`cicd`, after `builder` in the list, probed through the intranet's `forge-health.php`); the lesson page probes them, and when any is down the Victim pane
   names every missing one and one start command, `docker compose --profile <p> up -d <names…>`; an unknown, empty or
   repeated name is a ContentError), and an
   optional integer `order:` that sorts the variants of a category: A03 uses 10, 20, 30 … in teaching
@@ -677,7 +734,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   sentences, `backticks` as `<code>`, and short enough that the recap fits at 1024×768); and `copy: <n>` (optional:
   the Demo's payload fence, a `victim` one, that C copies; default the first `victim` fence); `reset-before: true`
   (optional: a talk resets the lesson's target before it opens it, for a lesson whose state stays between runs; `true`
-  is the only value, anything else is the ContentError `reset-before must be "true" (leave it out otherwise)`; on nineteen
+  is the only value, anything else is the ContentError `reset-before must be "true" (leave it out otherwise)`; on twenty-three
   lessons, `test/unit/agenda-content.test.ts`); the speaker's notes, shown only in the presenter window, never on a
   lesson page or the channel (R11): `notes-<n>` (step *n* of the stage's attack, numbered as `guide-<n>`, at most 300
   characters, `WHY_MAX`) and `notes-what`, `notes-why`, `notes-fix`, `notes-recap` (at most 600, `NOTES_PAGE_MAX`),
@@ -761,7 +818,9 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   (`content/A10-2025`): `fail-open`, `error-cleanup`, where the CHECK constraint is quoted in an `sql` fence, not checked; API4:2023's
   (`content/API4-2023`): `resource-consumption`; API9:2023's (`content/API9-2023`): `inventory`; the LLM lab's
   (`content/LLM0n-2025`): LLM01 `prompt-injection`, LLM02 `sensitive-disclosure`, LLM05 `output-handling`, LLM06
-  `excessive-agency`, LLM07 `prompt-leakage`, and every `content/LLM*-2025` folder must be in that map; each folder's
+  `excessive-agency`, LLM07 `prompt-leakage`, and every `content/LLM*-2025` folder must be in that map; the CI/CD lab's
+  (`content/CICD-SEC-<n>`): CICD-SEC-1 `flow-control`, CICD-SEC-2 `identity`, CICD-SEC-4 `poisoned-pipeline`,
+  CICD-SEC-10 `logging`, every `content/CICD-SEC-*` folder in that map (a `ts` fence quotes the forge's mode file); each folder's
   directories must be in its list), so a lesson
   can't quote code that no longer exists.
 - **A10:2025 (Mishandling of Exceptional Conditions) code.** The deciding code is the mode file; the variant folder's
@@ -875,6 +934,82 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   other lesson). **Attacker**: `attacker/pages/phish-refund.html` at `/phish/refund/<mode>` (the portal's stylesheet,
   card fields in one row, a `type="button"`, no form or link). Tests: `test/unit/{catalog-llm-2025,llm-client,py-json,
   llm-pins,portal-fjord,portal-chat-reply-xss,portal-support-agent,shop-review-summary}.test.ts`.
+- **CI/CD lab code.** The deciding code is the forge's mode file (`targets/forge/src/variants/<lesson>/{vulnerable,
+  naive,fixed}.ts`, each `export const mode = defineMode({ ...<shared rules>, … })`; the folder's `accounts.ts` or
+  `contractor.ts` holds the shared sign-in and push rules, outside the Fix diff; `index.ts` maps the modes and
+  `variants/index.ts`'s `FORGE_VARIANTS` registers the lessons and `forge-selftest`). **`ForgeMode`**
+  (`variants/mode.ts`, Ruling P-F4): every method takes a `ForgeContext { lesson, mode, actor, repo: { refs(),
+  isAncestor(a, b) }, lastMain }` and may be async; `authenticate(user, secret, ctx)` → `Actor | Refuse | null` (null a
+  401, a `Refuse` a 403 with its reason, which git prints as `remote: <reason>`), `mayPush(actor, RefCommand, ctx)` →
+  `Allow | Refuse` per ref before the pack (no `fastForward` yet), `pipelineFor(PushEvent, ctx)` → `{from: "pushed" |
+  "main"} | null`, `secretsFor(PushEvent, ctx)` → secret names, `deploysOn(PushEvent, ctx)`, `mayDeploy(token, ref,
+  ctx)` → `Allow | Refuse`, `audit(RefUpdate, AuditLog, ctx)` (the full update with `fastForward`; `AuditLog` is
+  ops-log's `info`/`warn`/`alert`); `defineMode(partial)` defaults to allow every push, main's pipeline file, no secret,
+  no deploy, refuse every deploy token, audit nothing; `sameSecret(a, b)` (SHA-256 + `timingSafeEqual`), `ALLOW`,
+  `refuse()`, `ZERO_SHA`. **Forge** (`targets/forge/src/`, no npm dependency): `git.ts` (`cgiEnv`, http-backend's whole
+  environment; `runBounded`, one process group, 10 s, an output cap; `git()` with `-c core.hooksPath=/dev/null -c
+  receive.autogc=false -c gc.auto=0 -c core.bigFileThreshold=1m -c receive.unpackLimit=1`; `parseReceiveCommands`
+  (P-F3: pkt-lines before the pack; refuses a malformed body, more than 20 commands, a ref twice, a push certificate,
+  capabilities on a later line, a delim or empty packet, upper-case hex); `reportRefusal`, git's report-status `ng
+  <ref> <reason>`, side-band wrapped, `remote: Nordvik Git refused this push: <reason>`), `repos.ts` (`copySeeds`,
+  `Repo` with `refs`, `refList`, `isAncestor`, `archive` (512 KiB, 404 a missing commit, 422 a symlink or submodule,
+  413), `readFile`, `filesUnder`, `blob`; `checkCommands`: `refs/heads/*` and `refs/tags/*` with plain ASCII names, at
+  most 20 refs; `REPO_MAX` 4 MiB; `Locks` per repository), `pulls.ts` (a push of a branch other than `main` opens or
+  updates its pull request, a delete closes it; 50 per repo), `pipelines.ts` (the store, 50 per repo, a log of at most
+  256 KiB; the runner `runPushPipelines`, at most 2 pipelines per push: `pipelineFor`, the commit (a tag peeled),
+  `.nordvik-ci.json` (≤ 16 KiB, exactly `{"steps":[[…]]}`, 1 to 10 steps of ≤ 512 bytes) from the pushed commit or
+  `main`'s current tip, `secretsFor`'s names with `ciSecrets`' values, the builder's `/run` with a fresh `RunTickets`
+  ticket (a 409 retried every 1 s for 20 s, a new ticket each time), every sent value masked as `***` in the stored log,
+  then `publishRelease` when it succeeded and `deploysOn` says so; the log opens `Pipeline #n for <ref> at <sha7>, a
+  push by <who>` (or `the pull request's build by <who>`), `Pipeline file: .nordvik-ci.json from main|the pushed
+  commit, <sha7>`, `Secrets: <names>|none` and ends `Deployed <sha7> to production.`), `deploy.ts` (`publishRelease`:
+  the commit's `site/` `.html`/`.css`, `site/index.html` required, at most 64 files (`RELEASE_FILES`) and 64 KiB;
+  `handleDeploy`: `POST /api/<lesson>/<mode>/deploy`, JSON only (415), `Authorization: Bearer` (401 with
+  `WWW-Authenticate`, also for a token the mode refuses), ≤ 1 KiB, exactly `{"ref"}`, resolved as a branch then a tag
+  (404), `mayDeploy` under the repo lock, `200 Deployed refs/heads/x (<sha7>) to production.` with actor "deploy
+  API"), `secrets.ts` (`deployToken(lesson, mode)` = `DEMO-DEPLOY-<LESSON>-<MODE>-<16 hex>-NOT-REAL`, random per lesson
+  and mode on first use in the process; `ciSecrets` = `{DEPLOY_TOKEN}`), `releases.ts` (the current release per repo,
+  64 KiB; main's seed site published at start), `audit.ts` (`@nordvik/ops-log`'s `OpsLog`, one scope per
+  `<lesson>/<mode>`, source `forge`), `forge.ts` (Basic auth on every git request (512 base64 characters, a user
+  regex, a secret ≤ 256), a push: 413 before reading past 256 KiB (`Content-Length` or as it grows; gzip inflated
+  with the same cap), commands parsed, under the repo lock `checkCommands` and `mayPush` per ref (one refusal refuses
+  the whole push, the others "not applied: another ref of this push was refused"), a push whose client is gone is
+  skipped, a repo over `REPO_MAX` refused, then http-backend, the applied updates, `audit`, pull requests, `lastMain`
+  (kept across a delete), and the `onPushed` hooks; the push answers after its pipelines (P-F6, `requestTimeout` 120 s);
+  `reset()` waits for every lock, copies the seeds again and empties every store), `api.ts` (`createNordvikFace`:
+  `/healthz`, `/<lesson>/<mode>.git/{info/refs?service=git-upload-pack|git-receive-pack, git-upload-pack,
+  git-receive-pack}` and the deploy route, nothing else; `createBuildFace`: `GET /archive/<lesson>/<mode>/<sha>.tar?run=
+  <ticket>` for `FORGE_ARCHIVE_CLIENTS` (403 "No pipeline is building this commit." without a live ticket for that key
+  and sha), `GET /api/<lesson>/<mode>/{refs,pulls,pipelines,pipelines/<id>,audit,release}` for `FORGE_API_CLIENTS`,
+  405 for any other method; `createLocalFace` on `127.0.0.1:3000`: `/healthz`, `POST /__reset`, `GET
+  /__test/deploy-token/<lesson>/<mode>`), `server.ts` (`FORGE_NORDVIK_LISTEN`, `FORGE_BUILD_LISTEN`,
+  `FORGE_API_CLIENTS`, `FORGE_ARCHIVE_CLIENTS`, `BUILDER_URL`; refuses to start without valid values). Seed:
+  `seed/make-repos.sh` (a discarded `alpine/git` stage; one bare `<lesson>-<mode>.git` per lesson and mode, 15 with
+  `forge-selftest`, fixed authors and dates, `receive.fsckObjects`, `receive.denyDeleteCurrent=ignore` (deleting `main`
+  is the mode's call), `http.getanyfile=false`, no `hooks/`; per-lesson extras: `tested_site`, the annotated
+  `release-2026.11.1`, Jonas's three commits, Oskar's support line). **Builder** (`targets/builder/src/`): `run.ts`
+  (`parseRunRequest`: exactly `lesson`, `mode`, `sha`, `ticket` (32 lower-case hex), `steps` (1 to 10, argv ≤ 512 bytes,
+  no NUL) and `secrets` (≤ 8, names `^[A-Z][A-Z0-9_]{0,31}$`, reserved names refused, values ≤ 256); `unpackTar`, a
+  strict ustar/pax reader (files and folders only, ≤ 1000 entries, pax keys `path`/`mtime`/`comment` only, `O_CREAT|
+  O_EXCL|O_NOFOLLOW`, 0600/0700); `fetchArchive`, 512 KiB, no redirect, 5 s), `build.ts`'s `Builder.execute` and
+  `buildEnv` (the sent secrets, then `PATH`, `HOME`, `npm_config_cache`), `api.ts`'s `POST /run` (`FORGE_ADDR` only,
+  JSON ≤ 16 KiB (413 before reading), 409 busy before any fetch, 502 no archive, 422 an unpack refusal, 503 unswept,
+  `200 {exit, log}`); `POST /build/<mode>` unchanged. **Intranet** (`targets/intranet/src/forge/`, the same safe code in
+  every mode, `variants.php` maps the four lessons and `forge-selftest` to `routes.php`, GET/HEAD only): `client.php`
+  (`FORGE_URL`, `forge_api()` 3 s, 2 MiB, no redirect; `forge_subnav` Code · Pipelines · Audit log · Service status;
+  the 503 page "The git server is not running."), `code.php` (`it/code`: `it/status-site`, the clone URL
+  `http://10.68.0.23:3000/<lesson>/<mode>.git`, branches, tags and pull requests in `div.forge-lists`, a region that scrolls on its own so the page fits the Victim pane), `pipelines.php` (`it/pipelines`,
+  `it/pipelines/<n>`, `it/pipelines/latest`, the log in `pre.output.whole-log` with `role="region"`), `audit.php`
+  (`ops/logs`, the A09 viewer `nordvik_ops_page` with source "Nordvik Git", P-F7), `status.php` (`it/status`:
+  `p.release-head` "Production runs <ref> at <sha7>, deployed … by …", then `section.release`, the release sanitised
+  (P-F2: rebuilt from the DOM, a fixed element and attribute allowlist, `href` only `#anchor`, ids prefixed
+  `release-`, depth 40, 5000 nodes; its CSS inlined without `url(`, `image(`, `@import`, backslashes, `<` or comments)
+  under its own CSP `default-src 'none'; script-src 'nonce-…'; style-src 'self' 'unsafe-inline'; font-src 'self';
+  img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors <presenter>`; `zz-nordvik.conf` skips Apache's
+  header on exactly `GET /v/<cicd ids>/<mode>/it/status` by `THE_REQUEST`); `www/forge-health.php` (one literal URL,
+  0.25 s). `NORDVIK_PAGES['IT']` has Code, Pipelines and Service status. **Attacker**: `/etc/gitconfig` (`kali
+  <kali@attacker.example>`, `init.defaultBranch main`, `advice.detachedHead false`), `GIT_TERMINAL_PROMPT=0`,
+  `GIT_EDITOR=true`, and `/opt/leaks/jonas-laptop/<mode>/` (P-F17, root-owned, 0644 in 0755 folders).
 - **A09 (Security Logging and Monitoring Failures) code.** The deciding code is always the mode file; a variant folder's
   shared module is the same in every mode and outside the Fix diff. **Nordvik Ops · Logs** (R2, R3): `packages/ops-log/`
   (`@nordvik/ops-log`, no dependencies; `store.ts` `OpsLog(scopes)` with `logger(scope, source)` → `{ info, warn, alert
@@ -1088,12 +1223,14 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   trace intake `10.68.0.10:8079`. Fixed: shop `10.68.0.11`, portal `10.68.0.12`, intranet
   `10.68.0.13`, victim `10.68.0.14`, mail `10.68.0.15`, storage `10.68.0.16`, converter `10.68.0.17` (A06, `a06` profile only),
   vendors `10.68.0.18`, registry `10.68.0.19` (uplink requests only), prefs `10.68.0.21` and agent `10.68.0.22` (A08,
-  `a08` profile only) and attacker `10.68.0.20` (the collector, `:8000`, bound to that address); everything else takes
-  a dynamic address from `ip_range` `10.68.0.128/25` (with the presenter's intake the fixed ones are `.10` to `.22`).
+  `a08` profile only), forge `10.68.0.23` (the CI/CD lab, `cicd` profile only) and attacker `10.68.0.20` (the collector,
+  `:8000`, bound to that address); everything else takes a dynamic address from `ip_range` `10.68.0.128/25` (with the
+  presenter's intake the fixed ones are `.10` to `.23`).
 - `build` (A08, internal, `inhibit_ipv4`, `10.70.0.0/24`, no `ip_range`): builder `10.70.0.10:4200`, intranet
   `10.70.0.13` (joined; the Deploy page's `BUILDER_URL` and the presenter's probe of the builder and the registry
-  through `build-health.php`) and registry `10.70.0.20:4873`. Code a package's install script runs in the builder
-  reaches only these two and the builder's own loopback (SECURITY.md). The paused `log4shell` once planned
+  through `build-health.php`; the CI/CD IT pages' `FORGE_URL` and `forge-health.php`), registry `10.70.0.20:4873` and
+  forge `10.70.0.23:3000` (`cicd`). Code a package's install script or a pipeline step runs in the builder reaches only
+  these and the builder's own loopback (on the forge, only the archive route, which needs a run's ticket; SECURITY.md). The paused `log4shell` once planned
   `10.70.0.0/24` too; if it resumes it takes `10.71.0.0/24` (docs/backlog.md). `mongo`
   (MongoDB 8.0, the shop's Nordvik Club) is one of those: `nordvik` only, no published port, uid
   999, read-only, data on `tmpfs`, resettable; Reset restarts it with the shop (`resetWith` in
@@ -1232,6 +1369,19 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   healthUrl: "http://portal:3000/ai-health" }` with no `resetsWith`: it holds no state, so no Reset restarts it
   (`docker compose --profile ai restart llm` does). Without the profile every AI page answers "The assistant isn't
   running." (503) within about 1 s, and the Victim pane names `docker compose --profile ai up -d llm`.
+- `forge` (the CI/CD lab, `targets/forge`, Node 24 + Debian's git 2.39 on the pinned `node:24-slim`, **only with the
+  `cicd` profile**, in `PROFILED`; `*locked`, user `node`, resettable, 192m, 64 pids, `/tmp` 64m, `ip_forward 0`, no
+  `ports`, volumes or aliases, a loopback healthcheck, no `depends_on` either way): `nordvik` `10.68.0.23:3000` (git
+  smart HTTP and the deploy API, for anyone on `nordvik`) and `build` `10.70.0.23:3000` (the API for
+  `FORGE_API_CLIENTS` `10.70.0.13`, archives for `FORGE_ARCHIVE_CLIENTS` `10.70.0.10`), loopback `127.0.0.1:3000`
+  (reset and the token hook); `BUILDER_URL` `http://10.70.0.10:4200`. The builder gains `FORGE_URL`
+  `http://10.70.0.23:3000` and `FORGE_ADDR` `10.70.0.23` (its `/run` answers that address only; `BUILDER_CLIENTS` stays
+  the intranet), the intranet `FORGE_URL`. In `OPTIONAL_SERVICES` after `builder` as `{ name: "forge", label: "git
+  server", profile: "cicd", healthUrl: "http://intranet:8080/forge-health.php", resetsWith: ["intranet"] }` (the
+  presenter can't reach `build`); the intranet's Reset (and "Reset everything") restarts it, which copies the seeds
+  again, empties the pull requests, pipelines, releases and audit lines, and draws new deploy tokens. The attacker box
+  has no route to `build` (`forge-service.test.ts` connects to `10.70.0.23` and `10.70.0.10`); from the builder
+  `10.70.0.23:3000` connects and `10.68.0.23:3000` doesn't (`a08-containment`).
 - `oplog` (A09, R12, internal, `inhibit_ipv4`, `10.72.0.0/24`, no `ip_range`): exactly the log store `10.72.0.10:4500`
   and the intranet `10.72.0.13` (joined unconditionally, as its `build` join is; `LOGSTORE_URL`
   `http://10.72.0.10:4500`; it already has `ip_forward 0`). Not `nordvik`, so the attacker box can't reach the store
@@ -1290,7 +1440,7 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   blind lesson's callback goes to `198.51.100.20:8000` (written literally in the lessons). The portal is on
   `backend` but does not listen there (`PORTAL_BIND`: `10.68.0.12,127.0.0.1`), so the port-scan lesson finds
   `10.69.0.10:4000`, `10.69.0.20:80` and `10.69.0.21:6379`, not a portal port.
-- **No IP forwarding.** `net.ipv4.ip_forward: "0"` on every multi-homed container (attacker, fetcher,
+- **No IP forwarding.** `net.ipv4.ip_forward: "0"` on every multi-homed container (attacker, fetcher, forge,
   gateway, intranet, portal, presenter, registry, shop); a generic static test and a runtime test enforce it for any service on more
   than one network. No network enables IPv6.
 - **Partner and the collector.** Partner's logs (`/__log/deliveries`, `/__log/imports`) and `POST
@@ -1592,6 +1742,26 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   Naive prompts by design), and no trace event carries a system prompt (P-F19). No DoS lesson for LLM10 (one request
   can hold the single slot 35 to 85 s and would stall a talk; ruling S-1, docs/backlog.md). No version bump (the owner
   numbers releases).
+- **CI/CD lab rules.** **The forge decides, the builder runs** (Rulings S-3, P-F1): each lesson's policy is its forge
+  mode file and the Fix diff is that file alone; the builder keeps no CI/CD secret and runs only what the forge sends
+  (`/run` from `FORGE_ADDR`), under A08's 60 s, 256 KiB and sweep bounds, never in a Fix diff, and neither are the
+  forge's bounds (256 KiB push, 20 commands and refs, 4 MiB repo, 512 KiB archive, 50 pull requests and pipelines,
+  256 KiB log, 64 KiB and 64 files per release, 10 s per git process). **Pushed content is data on the forge**: no
+  server-side hook exists or runs (`core.hooksPath=/dev/null`, no `hooks/`), and nothing pushed runs until the builder
+  runs it (the accepted path, as `dependency-confusion`'s; SECURITY.md). **Secrets** live in the forge
+  (`secrets.ts`); a run gets only the values the mode names, the stored log masks each value's exact text as `***` (so
+  `poisoned-pipeline`'s payload encodes it), and deploy tokens are random per lesson and mode at every forge start, so
+  no lesson text carries one (the fences read it from the log) and the stack tests ask the loopback hook. **Per-mode
+  state**: one repository per lesson and mode (`<lesson>-<mode>.git`), pull requests, pipelines, releases, archive
+  tickets, locks, `lastMain` and audit scopes keyed `<lesson>/<mode>`; the attacker's clones are `~/<id>-<mode>`,
+  `~/.git-credentials` and `~/jonas-token` are rewritten by each fence that uses them, and no global credential helper
+  is set. **Fences** are one line each, `git --no-pager`, credentials in the clone URL or from the laptop's files, and a
+  change, its commit and its push joined with `&&` in one fence (R1: every lesson's Demo is within 18 fences and 10
+  distinct); every push step has `guide-<n>-wait: 60` (a push answers after its pipeline). **`forge-selftest`** is the
+  stack tests' own variant (in no catalog, served on the `nordvik` face, SECURITY.md); a new lesson gets a policy
+  folder, a `FORGE_VARIANTS` entry, the intranet's `variants.php` entry and `zz-nordvik.conf`'s status path, and the
+  seed loop in `make-repos.sh`. Every lesson is `reset-before: true` (the agenda count is twenty-three). No version bump
+  (the owner numbers releases).
 - **A05 rules.** Per-mode state (R15): `a05_share_requests` and `a05_delegates` carry `scope = 'clickjacking/<mode>'`,
   bucket names end in the mode, Fjordprint and handbook sessions sit on the mode's path, and storage holds no state.
   The payment run's `.ini` (R14) is written at image build by a `RUN printf` with `# secret-scan:allow` on the Dockerfile

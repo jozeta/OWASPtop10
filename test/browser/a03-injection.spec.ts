@@ -194,7 +194,7 @@ const CASES: Case[] = [
     steps: [
       { goto: "finance/calculator?expr=1250+*+1.25", shows: { selector: ".output", text: /= 1562\.5/ } },
       { fill: { expr: "shell_exec('id')" }, submit: "button[type=submit]", shows: { selector: ".output", text: /= uid=33\(www-data\)/ } },
-      { fill: { expr: "implode(' ', scandir('/var/www/src'))" }, submit: "button[type=submit]", shows: { selector: ".output", text: /app\.php layout\.php/ } },
+      { fill: { expr: "implode(' ', scandir('/var/www/src'))" }, submit: "button[type=submit]", shows: { selector: ".output", text: /app\.php (?:\S+ )*layout\.php/ } },
     ],
     landing: { selector: ".output", text: /app\.php/ },
   },

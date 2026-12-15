@@ -4,6 +4,55 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **OWASP Top 10 CI/CD Security Risks lab: ten categories, four new lessons, three listings, and Nordvik Git.**
+  - **A fifth lab** after the LLM one on the home page, "OWASP Top 10 CI/CD Security Risks lab", "2022 edition" (the
+    project's publication year; its page names none): the ten categories `CICD-SEC-1` … `CICD-SEC-10`, OWASP's own ids
+    as their labels (`/c/CICD-SEC-4`), with owasp.org's names and links and existing icons. Four have a lesson of their
+    own; CICD-SEC-3 lists `dependency-confusion`, CICD-SEC-6 `exposed-git` and CICD-SEC-9 `unsigned-update` (the same
+    lessons, not copies); CICD-SEC-5, 7 and 8 say "Coming soon" (docs/backlog.md).
+  - **`poisoned-pipeline`** (CICD-SEC-4 Poisoned Pipeline Execution, intranet, CWE-94): a contractor's pull request
+    runs its own pipeline file with the release job's `DEPLOY_TOKEN`; the log shows it base64-encoded (the log masks
+    the exact value only), and the decoded token deploys his branch through Nordvik's deploy API. Naive reads the
+    pipeline file from `main`, and `npm test` runs the pull request's own test script; Fixed gives a pull request's
+    build no secret and takes the token for `main` only.
+  - **`release-tag-bypass`** (CICD-SEC-1 Insufficient Flow Control Mechanisms, intranet, CWE-284): with Henrik's
+    password a push to `main` deploys; Naive protects `main`, and a `release-*` tag on the same commit deploys; Fixed
+    lets only the release bot touch `main` and `release-*` tags and deploys only commits already on `main`.
+  - **`stale-contractor-token`** (CICD-SEC-2 Inadequate Identity and Access Management, intranet, CWE-613): a sold
+    laptop's saved password pushes as a contractor who left in October; Naive disables the password sign-in and the
+    laptop's personal access token still pushes; Fixed refuses a disabled account's tokens ("This token was revoked.")
+    and expires tokens after 90 days.
+  - **`history-rewrite-unlogged`** (CICD-SEC-10 Insufficient Logging and Visibility, intranet, CWE-778): an insider
+    rewrites `main` to bring back a line a review removed, and the Audit log says nothing; Naive alerts on a force push
+    and a delete and recreate passes; Fixed logs every ref update and alerts "History of main was rewritten" whatever
+    the route (it detects, it doesn't block).
+  - **Nordvik Git** (`targets/forge`, the new `cicd` Compose profile): Node 24 and Debian's git, read-only, `node`,
+    192 MiB and 64 pids, `ip_forward 0`. On `nordvik` (`10.68.0.23:3000`) git's smart HTTP through `git http-backend`
+    (a narrowed environment, no hooks, 10 s per git process, a push of at most 256 KiB, its ref commands read before
+    the pack and refused by the forge itself) and the deploy API `POST /api/<lesson>/<mode>/deploy`; on `build`
+    (`10.70.0.23:3000`) a read-only JSON API for the intranet and single-use commit archives for the builder. One bare
+    repository per lesson and mode, made at build time with fixed authors and dates, copied to `tmpfs` at start; pull
+    requests, pipelines, releases and an audit log in memory; each lesson's policy is its mode file
+    (`targets/forge/src/variants/<lesson>/`, the Fix diff). The intranet's Reset restarts it.
+  - **The build server runs pipelines**: `POST /run` (from the git server's address only) fetches the commit's
+    archive with a per-run ticket, unpacks it with a strict tar reader (files and folders only), and runs the steps
+    with only the secrets the git server sends, under A08's 60 s, 256 KiB and process-sweep bounds.
+  - **Four IT pages on the intranet**: **Code**, **Pipelines** (a run's whole log, the deploy token masked),
+    **Audit log** (the A09 viewer over the git server's records) and **Service status** (the deployed release,
+    sanitised to plain markup and served under its own strict CSP, no script). Code's branch, tag and pull request
+    lists scroll in a box of their own, so every IT page fits the Victim pane at 1280×800 and 1920×950, with and
+    without projector mode (`test/browser/cicd.spec.ts`).
+  - **The attacker box** has a git identity and `/opt/leaks/jonas-laptop/<mode>/`, the sold laptop's files (fake
+    values).
+  - The Agenda page's **Group lessons by** has a fifth option, **CI/CD Top 10**. `reset-before` is on twenty-three
+    lessons (the four new ones). 100 lessons in all.
+  - **About** names the CI/CD lab's own lessons.
+  - **`cmdi-eval`'s stack test** reads the intranet's source listing with the new `forge` folder in it.
+  - **Tests**: unit tests for the forge's git bridge, repositories, stores, pipelines and each lesson's policy, and the
+    builder's run endpoint; a stack test per lesson running its own fences, the forge's service, pipelines and Reset;
+    `test/browser/cicd.spec.ts` plays each lesson's Victim pages in each mode and checks the git-server-down message;
+    the static and runtime containment tests know the forge's two addresses; CI starts `--profile cicd`.
+
 - **OWASP Top 10 for LLM Applications lab: ten categories, five new lessons, and a local language model.**
   - **A fourth lab** after the API Security one on the home page, "OWASP Top 10 for LLM Applications lab", "2025
     edition": the ten categories `LLM01-2025` … `LLM10-2025` (shown as `LLM01:2025`, at `/c/LLM01-2025`), with

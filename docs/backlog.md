@@ -443,7 +443,61 @@ From the branch's final review (CAN-WAIT, none blocks a talk):
 - The product page's star `aria-label` sits on a generic span (`page.ts:66`): add `role="img"`.
 - The look-alike refund page uses the portal's stylesheet (it reads as Nordvik's shared brand).
 - README's historical What's-new lines ("Fifteen lessons now reset first in a talk", in the API Security block) keep
-  the count they had when written; the current count, nineteen, is in the LLM lab's block.
+  the count they had when written; the current count, twenty-three, is in the CI/CD lab's block.
+
+## OWASP Top 10 CI/CD Security Risks lab: categories without a lesson
+
+Built as ruled in docs/superpowers/specs/2026-12-15-cicd-lab-design.md and docs/superpowers/plans/2026-12-15-cicd-lab.md.
+Three categories say "Coming soon" until the owner decides:
+
+- **CICD-SEC-7 Insecure System Configuration: no lesson (ruling S-2).** The natural demo is an open runner or build
+  console (a Jenkins script console, a CI agent's debug endpoint) that runs commands. Built here it would put command
+  execution reachable from the attacker box on `nordvik`, or the builder on `nordvik`, which widens containment: the
+  builder is on `build` only so a payload reaches nothing but the registry, the intranet and the forge's archive route.
+  Needs the owner's call on the network layout first.
+- **CICD-SEC-8 Ungoverned Usage of 3rd Party Services: no lesson (ruling S-2).** The usual story is a third-party app
+  or action with too much access to the repository (an OAuth app, a marketplace action). The forge would have to
+  reach the stand-in internet (`internet`, TEST-NET-2) or a vendor host to call it, which puts it on a third network
+  and gives an attacker-controlled host a path to it. Widens containment; the owner decides.
+- **CICD-SEC-5 Insufficient PBAC (Pipeline-Based Access Controls): no lesson (ruling S-2).** Its core (a pipeline
+  step reaching secrets and systems beyond what the step needs) is what `poisoned-pipeline`'s Fix already teaches:
+  Fixed gives a pull request's build no secret and takes the deploy token for `main` only. A separate lesson would
+  repeat that Fix. A distinct angle (a build step that reaches production's database through the build network)
+  needs a new service on `build`. Not designed.
+
+## OWASP Top 10 CI/CD Security Risks lab: owner decisions and leftovers
+
+- **The forge's two faces (ruling S-1)**: git and the deploy API on `nordvik` for the attacker box, the API and
+  archives on `build`; attacker-pushed steps reach the builder as `dependency-confusion`'s packages do (SECURITY.md,
+  "Nordvik Git"). A new multi-homed service the owner hasn't seen.
+- **The edition label "2022 edition" (ruling S-8)**: OWASP's project page names no year; 2022 is its publication year.
+- **The release bot is a policy name, not a sign-in (T5-C1)**: no demo can act as it, so `release-tag-bypass`'s Fixed
+  second layer (deploy only commits already on `main`) is unit-tested only.
+- **Revocation is checked at use (T6-C1)**: Fixed refuses a disabled account's token as "This token was revoked."; no
+  stored revocation step exists. The 90-day expiry is unit-tested with an active owner.
+- **`history-rewrite-unlogged`'s Naive Demo shows only the bypass (T7-C1)**: after a force push `main` is already
+  rewritten, so the room is told, not shown, that the force push raises "Force push"; the stack test proves it. A lone
+  delete of `main` in Fixed is a WARN line, no alert: the alert is on the new `main` that lost a commit.
+- **A stage replay of a part without a Reset meets the earlier push** (a branch push is a non-fast-forward, a tag
+  exists): every lesson is `reset-before: true`, and each clone fence starts from a fresh folder.
+
+## CI/CD lab: deferred minors
+
+From the task reviews (none blocks a talk):
+
+- **The repository's history has 53 gitleaks findings (8.30.1, CI's config) that predate this lab**, all on `main`
+  (lesson prose, plans, tests and seeds: `generic-api-key` on demo passwords, a `jwt` fixture, a `curl -u` test line).
+  CI's gitleaks job scans the full history, so it fails until they are reviewed into `.gitleaksignore` or marked; the
+  CI/CD lab's own commits add none (its one false positive is in `.gitleaksignore`).
+- `release-tag-bypass` Fixed's refusal says "only the release bot may create release-* tags" for an update or a delete
+  too; "change" would be exact (the lesson quotes the line, so prose and stack regex change with it).
+- `stale-contractor-token/accounts.ts` exports its own `MAIN`; the shared plumbing could export one.
+- The forge's loopback `POST /__reset` doesn't draw new deploy tokens (a process restart does); harmless, the stack
+  tests read the token after a reset.
+- `RunTickets.take()` leaves a ticket open on a key or sha mismatch; it only lets the right fetch through.
+- The deploy API resolves the ref (404 "There is no branch or tag") before `mayDeploy`, so any Bearer value can test
+  whether a branch exists.
+- The forge's git is Debian's apt package, unversioned (`.claude-standards`); a point release can move 2.39.5.
 
 ## Owner decisions (talk agenda and presenter window)
 

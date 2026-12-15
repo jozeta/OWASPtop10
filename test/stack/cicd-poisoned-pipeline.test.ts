@@ -151,4 +151,12 @@ test("fixed: the pull request's build gets no secret, so the log holds an empty 
   const real = await attacker("fixed", `curl -s -H 'Authorization: Bearer ${tokens.fixed}' -H 'Content-Type: application/json' -d '{"ref":"status-fix"}' -w 'HTTP %{http_code}\\n' http://10.68.0.23:3000/api/${ID}/fixed/deploy`);
   assert.match(real.out, /^This token deploys main only\.\nHTTP 401$/m, real.out);
   assert.deepEqual(await production("fixed"), { banner: SEED_BANNER, line: "main" });
+
+  // A token leaked in one mode deploys nothing in another, not even main.
+  for (const [from, to] of [["vulnerable", "fixed"], ["vulnerable", "naive"], ["naive", "fixed"]] as const) {
+    const was = await production(to);
+    const other = await attacker("fixed", `curl -s -H 'Authorization: Bearer ${tokens[from]}' -H 'Content-Type: application/json' -d '{"ref":"main"}' -w 'HTTP %{http_code}\\n' http://10.68.0.23:3000/api/${ID}/${to}/deploy`);
+    assert.match(other.out, /HTTP 401$/m, `${from}'s token on ${to}: ${other.out}`);
+    assert.deepEqual(await production(to), was, `${to}'s production is unchanged`);
+  }
 });

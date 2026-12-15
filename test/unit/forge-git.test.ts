@@ -105,6 +105,12 @@ test("parseReceiveCommands refuses what is not a push's commands", () => {
   assert.equal(parseReceiveCommands(body([[A, B, "refs/heads/x"], [B, C, "refs/heads/x"]])), null, "a ref twice");
   assert.equal(parseReceiveCommands(Buffer.concat([pkt("push-cert\0report-status\n"), FLUSH])), null, "a push certificate");
   assert.equal(parseReceiveCommands(body([["xyz", B, "refs/heads/x"]])), null, "a short sha");
+  // Packets git reads differently from a command line: refused, never skipped.
+  const second = (line: string) => Buffer.concat([pkt(`${A} ${B} refs/heads/main\0report-status\n`), pkt(line), FLUSH]);
+  assert.equal(parseReceiveCommands(second(`${B} ${C} refs/heads/other\0side-band-64k\n`)), null, "capabilities on a later line");
+  assert.equal(parseReceiveCommands(Buffer.concat([pkt(`${A} ${B} refs/heads/main\n`), Buffer.from("0001"), FLUSH])), null, "a delim packet");
+  assert.equal(parseReceiveCommands(Buffer.concat([pkt(`${A} ${B} refs/heads/main\n`), Buffer.from("0004"), FLUSH])), null, "an empty packet");
+  assert.equal(parseReceiveCommands(body([[A.toUpperCase(), B, "refs/heads/x"]])), null, "upper-case hex");
   const many = Array.from({ length: MAX_COMMANDS + 1 }, (_, i) => [ZERO_SHA, A, `refs/heads/b${i}`] as [string, string, string]);
   assert.equal(parseReceiveCommands(body(many)), null, "more than 20 commands");
   assert.equal(parseReceiveCommands(body(many.slice(0, MAX_COMMANDS)))?.commands.length, MAX_COMMANDS);

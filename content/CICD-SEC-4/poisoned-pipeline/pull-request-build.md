@@ -22,6 +22,18 @@ guide-3-why: The pull request's build on the intranet's Pipelines page: the pipe
 guide-4-why: The attacker reads the same page from the terminal, takes the `deploy-token:` line and decodes it. The token is in `~/deploy-token.txt` now.
 guide-5-why: Nordvik's deploy API is the call the release job makes: the token and a ref. Mikael names his own branch, which nobody reviewed.
 guide-6-why: Service status, the page customers check, now runs his branch, banner and all.
+guide-7-why: A fresh clone of the Naive repository. Its pipeline file and `package.json` are the same as before; only the forge's policy changed.
+guide-8-why: The same branch and the same poisoned pipeline file. Naive reads the pipeline file from `main`, so this step should never run.
+guide-9-why: The log says the pipeline file came "from main": only `npm test` ran, and it printed no token. The plain attack failed.
+guide-10-why: `npm pkg set` rewrites the `test` script in the pull request's own `package.json`. Main's pipeline file runs `npm test`, and npm runs whatever that script says.
+guide-11-why: The same decode as before: the test script printed the token, base64-encoded, into the pull request's log.
+guide-12-why: The decoded token deploys his branch through the deploy API, exactly as in Vulnerable.
+guide-13-why: Service status shows his banner again: the pipeline file was protected, the code it ran was not.
+guide-14-why: A fresh clone of the Fixed repository, to push the attack that beat Naive.
+guide-15-why: The test-script change, pushed as a pull request. Fixed still runs it: a build has to run the code it tests.
+guide-16-why: The log says `Secrets: none` and the script printed `deploy-token: Cg==`, an empty value: a pull request's build gets no secret.
+guide-17-why: The decode reads that empty value, so `~/deploy-token.txt` holds nothing worth using.
+guide-18-why: The deploy API answers 401 to an empty token, and it would take the real token for `main` only.
 guide-4-highlight: DEMO-DEPLOY-POISONED-PIPELINE-VULNERABLE
 guide-6-highlight: All customer accounts are locked. Unlock yours at nordvik-unlock.example
 notes-what: Ask who runs builds for pull requests, and whether those builds can read a secret. Most CI systems do both by default for branches in the same repository.
@@ -169,7 +181,7 @@ curl -s http://10.68.0.13:8080/v/poisoned-pipeline/fixed/it/pipelines/latest | s
 curl -s -H "Authorization: Bearer $(cat ~/deploy-token.txt)" -H 'Content-Type: application/json' -d '{"ref":"status-fix"}' -w 'HTTP %{http_code}\n' http://10.68.0.23:3000/api/poisoned-pipeline/fixed/deploy
 ```
 
-`HTTP 401`. Service status still says "All systems operational.", and even the real token would deploy only `main`.
+`HTTP 401`: the forge deployed nothing, and even the real token would deploy only `main`.
 
 ## Why
 

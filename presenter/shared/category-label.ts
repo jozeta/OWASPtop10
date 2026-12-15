@@ -5,10 +5,10 @@
 const DATED = /^(A\d{2}|API\d{1,2}|LLM\d{2})-(\d{4})$/;
 
 /** The CI/CD lab's ids: OWASP writes them with no year, so the id is the label and the code. */
-const CICD = /^CICD-SEC-\d{1,2}$/;
+const CICD = /^CICD-SEC-(?:[1-9]|10)$/;
 
 /** Every lab's category id: a bare 2021 id (`A01`), a dated one (`A01-2025`, `API10-2023`, `LLM01-2025`) or a CI/CD one (`CICD-SEC-4`). */
-export const CATEGORY_ID = /^(?:A\d{2}|(?:A\d{2}|API\d{1,2}|LLM\d{2})-\d{4}|CICD-SEC-\d{1,2})$/;
+export const CATEGORY_ID = /^(?:A\d{2}|(?:A\d{2}|API\d{1,2}|LLM\d{2})-\d{4}|CICD-SEC-(?:[1-9]|10))$/;
 
 /** `"A01-2025"` → `"A01:2025"`, `"API1-2023"` → `"API1:2023"`, `"LLM01-2025"` → `"LLM01:2025"`; a bare id (`"A01"`) or a CI/CD id (`"CICD-SEC-4"`) is shown as it is. */
 export function categoryLabel(id: string): string {

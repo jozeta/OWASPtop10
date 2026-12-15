@@ -7,7 +7,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { ORIGINS, compose, inAttacker, requireService, serviceRunning } from "./helpers.ts";
+import { ORIGINS, compose, inAttacker, requireService, serviceRunning, waitHealthy } from "./helpers.ts";
 import { SELFTEST_PASSWORD, SELFTEST_USER } from "../../targets/forge/src/variants/forge-selftest/index.ts";
 
 const run = promisify(execFile);
@@ -151,4 +151,39 @@ test("the build face: the API answers the intranet only, archives the builder on
   const health = await fetch(`${ORIGINS.intranet}/forge-health.php`, { signal: AbortSignal.timeout(5000) });
   assert.equal(health.status, 200);
   assert.equal(await health.text(), "ok");
+});
+
+test("the intranet's Reset (resetsWith) puts the forge back to the seed: refs, pull requests, pipelines, the release and the audit log", { timeout: 600_000 }, async () => {
+  const api = (path: string) => fromIntranet(`http://10.70.0.23:3000/api/forge-selftest/vulnerable/${path}`);
+  const seedRelease = (JSON.parse((await api("release")).body) as { release: { ref: string; actor: string } }).release;
+  const r = await inAttacker([
+    `rm -rf ${WORK}-reset && git clone -q ${REPO} ${WORK}-reset && cd ${WORK}-reset`,
+    "git checkout -q -b before-reset && printf 'changed\\n' > README.md && git commit -q -am 'Change before the Reset'",
+    "git push -q origin before-reset && echo pushed",
+    `rm -rf ${WORK}-reset`,
+  ], 150_000);
+  assert.match(r.stdout, /pushed/, r.stdout + r.stderr);
+  assert.ok((JSON.parse((await api("pulls")).body) as { pulls: unknown[] }).pulls.length > 0, "the push opened a pull request");
+  assert.ok((JSON.parse((await api("pipelines")).body) as { pipelines: unknown[] }).pipelines.length > 0, "the push ran a pipeline");
+  assert.ok((JSON.parse((await api("audit")).body) as { lines: unknown[] }).lines.length > 0, "the selftest audits each update");
+
+  const res = await fetch(`${ORIGINS.presenter}/api/reset`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: ORIGINS.presenter },
+    body: JSON.stringify({ scope: { kind: "service", name: "intranet" } }),
+    signal: AbortSignal.timeout(300_000),
+  });
+  const text = await res.text();
+  assert.equal(res.status, 200, text);
+  assert.ok((JSON.parse(text) as { restarted: string[] }).restarted.includes("forge"), text);
+  await waitHealthy("intranet", 90_000);
+  await waitHealthy("forge", 90_000);
+
+  const refs = JSON.parse((await api("refs")).body) as { refs: { name: string }[] };
+  assert.deepEqual(refs.refs.map((x) => x.name), ["refs/heads/main"]);
+  assert.deepEqual((JSON.parse((await api("pulls")).body) as { pulls: unknown[] }).pulls, []);
+  assert.deepEqual((JSON.parse((await api("pipelines")).body) as { pipelines: unknown[] }).pipelines, []);
+  assert.deepEqual(JSON.parse((await api("audit")).body), { lines: [], alerts: [] });
+  const release = (JSON.parse((await api("release")).body) as { release: { ref: string; actor: string } }).release;
+  assert.deepEqual([release.ref, release.actor], [seedRelease.ref, seedRelease.actor]);
 });

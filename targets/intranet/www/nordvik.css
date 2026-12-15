@@ -133,6 +133,12 @@ main:has(> .assistant-answer) > .muted { margin-bottom: .45rem; }
 .forge-table th, .forge-table td { padding: .12rem .8rem .12rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .forge-table th { font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .clone-url { overflow-wrap: anywhere; }
+/* Code: the branch, tag and pull request lists scroll in a box of their own below the heading, so the page fits the frame. */
+@media (min-width: 601px) {
+  main:has(> .forge-lists) { display: flex; flex-direction: column; height: calc(100vh - var(--top-h)); }
+  main:has(> .forge-lists) > * { flex: none; }
+  main:has(> .forge-lists) > .forge-lists { flex: 0 1 auto; min-height: 3em; overflow: auto; }
+}
 .run-status { display: inline-block; padding: 0 .45rem; border-radius: .35rem; font-size: .8em; font-weight: 600; background: var(--soft); color: var(--muted); }
 .run-succeeded { background: var(--accent-soft); color: var(--accent); }
 .run-failed, .run-error, .run-stopped { background: #fbeeec; color: #8a2a1c; }

@@ -121,6 +121,10 @@ test("unpack refuses `..`, absolute paths, links and anything but files and fold
     ["a dot segment", [{ name: "./a/./b.txt", body: "x" }]],
     ["twice", [{ name: "a.txt", body: "1" }, { name: "a.txt", body: "2" }]],
     ["a file then a folder of its name", [{ name: "a", body: "1" }, { name: "a/b.txt", body: "2" }]],
+    ["a file then a folder entry of its name", [{ name: "a", body: "1" }, { name: "a/", type: "5" }]],
+    ["a folder entry then a file of its name", [{ name: "a/", type: "5" }, { name: "a", body: "1" }]],
+    ["a pax linkpath", [{ name: "x", type: "x", body: pax({ linkpath: "/etc/passwd" }) }, { name: "fine.txt", body: "x" }]],
+    ["a pax size", [{ name: "x", type: "x", body: pax({ size: "1" }) }, { name: "fine.txt", body: "x" }]],
   ];
   for (const [label, entries] of cases) {
     rmSync(inside, { recursive: true, force: true });

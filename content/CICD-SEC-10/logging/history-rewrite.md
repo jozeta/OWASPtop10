@@ -171,7 +171,7 @@ log.alert(REWRITTEN, `${who} set main to ${short(update.new)}; ${short(last)} is
 
 - **Log every change, not the ones you expect.** Each ref update is a line: what, from, to, who. The forge's own record
   of `main`'s last value outlives a delete, so the delete and the new `main` are judged together.
-- **Alert on the effect, not the command.** A force push, a delete and a recreate, an API call: whatever the route, the
+- **Alert on the effect, not the command.** A force push, a delete and a recreate, or any other route: whatever it is, the
   alert fires when a commit `main` had is no longer in its history.
 - **Then protect `main`.** Detection tells you it happened; branch protection (no force push, no delete, changes only
   through reviewed pull requests) stops it. Fixed shows the first layer; a real forge needs both, and its audit log

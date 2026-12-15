@@ -1,0 +1,4 @@
+# Reviewed gitleaks findings in committed history (fingerprints as gitleaks prints them). A finding in the working tree
+# gets a "secret-scan:allow" marker on its line instead; these are the lines committed before they had one.
+# A false positive: `curl -u "ext.jonas:$(cat …/token)"` reads a fake token from the attacker box's file at run time.
+35280dfaf6dd3210a8ad6b74ee7bac284b10c715:test/stack/cicd-stale-contractor-token.test.ts:curl-auth-user:134

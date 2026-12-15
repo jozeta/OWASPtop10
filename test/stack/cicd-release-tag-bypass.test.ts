@@ -113,6 +113,7 @@ test("fixed: the main push and the release tag push are both refused, nothing bu
   const clone = await attacker("fixed", await fence(CLONE, "fixed"));
   assert.equal(clone.code, 0, clone.out);
   const plain = await attacker("fixed", await fence(MAIN_PUSH, "fixed"));
+  assert.notEqual(plain.code, 0, plain.out);
   assert.match(plain.out, /! \[remote rejected\] main -> main \(main requires an approved pull request\)/, plain.out);
   const tag = await attacker("fixed", await fence(TAG_PUSH, "fixed"));
   assert.notEqual(tag.code, 0, tag.out);

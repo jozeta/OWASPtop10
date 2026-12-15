@@ -104,6 +104,8 @@ test("naive: the password is refused as disabled, but the laptop's token clones,
   assert.notEqual(plain.code, 0, plain.out);
   refused(plain.out, "This account is disabled.");
   assert.doesNotMatch(plain.out, /Remove Jonas/, "nothing was cloned");
+  const none = await inAttacker([`test ! -e ~/${ID}-naive`]);
+  assert.equal(none.code, 0, "no clone was made");
   assert.match(await pipelines("naive"), /No pipelines yet\./);
   assert.deepEqual(await production("naive"), SEED);
 
@@ -131,7 +133,7 @@ test("fixed: the password is refused as disabled and the token as revoked; nothi
 
   // The other modes' laptop secrets are no secrets here: a plain 401, not the 403 of a known, refused account.
   for (const other of ["vulnerable", "naive"] as const) {
-    const r = await inAttacker([`curl -s -o /dev/null -w '%{http_code}' -u "ext.jonas:$(cat /opt/leaks/jonas-laptop/${other}/.config/nordvik/token)" 'http://10.68.0.23:3000/${ID}/fixed.git/info/refs?service=git-upload-pack'`]);
+    const r = await inAttacker([`curl -s -o /dev/null -w '%{http_code}' -u "ext.jonas:$(cat /opt/leaks/jonas-laptop/${other}/.config/nordvik/token)" 'http://10.68.0.23:3000/${ID}/fixed.git/info/refs?service=git-upload-pack'`]); // secret-scan:allow -- the user's secret is read from the laptop's file, none is written here
     assert.equal(r.stdout, "401", `${other}'s token on fixed`);
   }
 });

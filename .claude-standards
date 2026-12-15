@@ -1255,3 +1255,61 @@ waive=DES-A11Y-1: only the Nordvik targets' password fields are type="text" draw
 #   page is attacker/pages/phish-refund.html (no form, nothing posted or fetched). Its review fences are the only
 #   multi-line victim fences (typed into a text area; demo-budget's MULTILINE_VICTIM). reset-before: true (Anna's
 #   review and the summary it wrote).
+
+# OWASP Top 10 CI/CD Security Risks lab (2022 edition): Nordvik Git (targets/forge) and the build server's runs.
+# - The forge (profile cicd) has two faces (design call, spec 2026-12-15-cicd-lab-design.md): nordvik 10.68.0.23:3000
+#   (git smart HTTP and the deploy API, for anyone on nordvik, the attacker box included) and build 10.70.0.23:3000
+#   (a GET-only JSON API for the intranet, FORGE_API_CLIENTS 10.70.0.13, and commit archives for the builder,
+#   FORGE_ARCHIVE_CLIENTS 10.70.0.10, each archive needing a single-use per-run ticket). ip_forward 0; read-only, node,
+#   no capabilities, 192m, 64 pids, a 64m /tmp, no ports; containment tests (compose-config's forge test,
+#   a08-containment's builder reach, forge-service's routes) pin it. No server-side hook exists or runs
+#   (core.hooksPath=/dev/null, no hooks/ in the seed): pushed content is data on the forge.
+# - Accepted path (as dependency-confusion's public npm → Verdaccio → builder): attacker-pushed pipeline steps and test
+#   scripts run on the builder through its POST /run (FORGE_ADDR only), under A08's bounds (60 s, 256 KiB, one build at
+#   a time, the process sweep), with a strict Node tar reader (files and folders only) instead of tar -x. A step's reach
+#   is an install script's (registry, intranet, the builder's loopback; nordvik only through the intranet's command
+#   injection lessons). SECURITY.md, "Nordvik Git".
+# - Secret values travel forge → builder per run (the forge holds them, targets/forge/src/secrets.ts; the builder keeps
+#   none): plain HTTP on the internal build network, only the names the mode's secretsFor gives, reserved names (PATH,
+#   HOME, LD_*, NODE_OPTIONS, GIT_*, …) refused. The stored log masks a sent value's exact text only, which is
+#   poisoned-pipeline's lesson. Deploy tokens are random per lesson and mode at every forge start
+#   (DEMO-DEPLOY-<LESSON>-<MODE>-<16 hex>-NOT-REAL; the template line carries secret-scan:allow); a loopback hook gives
+#   them to the stack tests.
+# - forge-selftest (the stack tests' own policy, in no catalog) is served on the nordvik face with its demo password in
+#   the repository, every push but refs/heads/locked allowed, DEPLOY_TOKEN for its main builds and a deploy from main.
+#   Anyone on nordvik can therefore run steps on the builder and change selftest's Service status: the reach every
+#   CI/CD lesson's Vulnerable mode gives. Accepted; Reset restores it.
+# - Code execution on the intranet (A03 command injection, A06 shellshock) can read the forge's build-face API for
+#   every lesson mode (refs, pull requests, pipeline logs with secrets masked, audit lines, the release), which the IT
+#   pages already show to the office network. It can't push, deploy, fetch an archive or call the builder's /run.
+# - Service status renders a pushed release: sanitised to a narrow allowlist (rebuilt from the DOM), its CSS stripped of
+#   url()/@import/backslashes/<, under the page's own CSP (script by nonce for frame.js only); zz-nordvik.conf skips
+#   Apache's frame-ancestors header on exactly that GET path so the page's CSP is its only policy. Residual (accepted,
+#   Ruling T3-C3): a release's CSS may restyle the intranet's own chrome on that page; it loads and runs nothing.
+# - git in the forge image is Debian bookworm's apt package on the pinned node:24-slim (unversioned, as the fetcher's
+#   curl): a Debian point release can move 2.39.5; forge-service.test.ts asserts "git version 2.39.". The seed stage
+#   uses the pinned alpine/git image; the repositories are plain sha1 format 0 and deterministic.
+# - Demo credentials: ext.mikael (poisoned-pipeline), henrik.dahl (release-tag-bypass), ext.jonas's per-mode password
+#   and personal access token (stale-contractor-token; /opt/leaks/jonas-laptop/<mode>/ in the attacker image, root-owned
+#   0644 in 0755 folders so a second `cp` into ~ works) and oskar.viklund (history-rewrite-unlogged): fake passwords in
+#   no wordlist (unit tests scan attacker/wordlists), tokens DEMO-…-NOT-REAL, every source line secret-scan:allow. The
+#   lessons put a password in a git clone URL; gitleaks 8.30.1 (CI's version and config) doesn't flag those lines. One
+#   reviewed false positive in history (a test's `curl -u "ext.jonas:$(cat …)"`) is in .gitleaksignore.
+# - targets/forge/src/variants/poisoned-pipeline/{vulnerable,naive}.ts (CICD-SEC-4, CWE-94): Vulnerable runs a pull
+#   request's own pipeline file and gives every build DEPLOY_TOKEN; Naive reads the pipeline file from main and still
+#   gives a pull request's build the token (its npm test runs the pull request's package.json script). fixed.ts gives
+#   DEPLOY_TOKEN to builds of main only and takes the token on the deploy API for main only. contractor.ts (shared) is
+#   ext.mikael's sign-in and push rules. reset-before: true.
+# - targets/forge/src/variants/release-tag-bypass/{vulnerable,naive}.ts (CICD-SEC-1, CWE-284): Vulnerable lets anyone
+#   push main; Naive refuses main for anyone but the release bot and lets any release-* tag deploy. fixed.ts lets only
+#   the release bot (a policy name, no sign-in) touch main or release-* tags and deploys only commits reachable from
+#   main. reset-before: true.
+# - targets/forge/src/variants/stale-contractor-token/{vulnerable,naive}.ts (CICD-SEC-2, CWE-613): Vulnerable ignores
+#   the offboarding record; Naive refuses the disabled account's password and takes its token. fixed.ts refuses the
+#   token as revoked ("This token was revoked.") and expires tokens after 90 days. reset-before: true.
+# - targets/forge/src/variants/history-rewrite-unlogged/{vulnerable,naive}.ts (CICD-SEC-10, CWE-778): Vulnerable audits
+#   nothing; Naive alerts only on a non-fast-forward update, so a delete and recreate of main passes. fixed.ts logs every
+#   ref update and alerts "History of main was rewritten" when main loses its last value; it detects and doesn't block
+#   (A09's owner decision O2), so the force push still lands in every mode. reset-before: true.
+# - Every V and N mode file starts with "VULNERABLE ON PURPOSE" and carries bare "nosemgrep -- intentional demo
+#   vulnerability" markers (Semgrep p/default with --disable-nosem reports no rule on them); fixed.ts files are clean.

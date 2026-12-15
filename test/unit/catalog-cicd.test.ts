@@ -78,7 +78,7 @@ test("its ten categories in order: ids, names, owasp.org infoUrls, an existing i
   assert.deepEqual(ids.slice(40), EXPECTED.map(([id]) => id));
 });
 
-test("a CI/CD id is its own label and code (P-F12), and CATEGORY_ID takes CICD-SEC-<1 or 2 digits> only", () => {
+test("a CI/CD id is its own label and code (P-F12), and CATEGORY_ID takes CICD-SEC-1 to CICD-SEC-10 only", () => {
   assert.equal(categoryLabel("CICD-SEC-1"), "CICD-SEC-1");
   assert.equal(categoryLabel("CICD-SEC-10"), "CICD-SEC-10");
   assert.equal(categoryCode("CICD-SEC-4", "2022"), "CICD-SEC-4");
@@ -87,7 +87,7 @@ test("a CI/CD id is its own label and code (P-F12), and CATEGORY_ID takes CICD-S
   assert.equal(categoryCode("A10", "2021"), "A10:2021");
   assert.equal(categoryCode("LLM01-2025", "2025"), "LLM01:2025");
   for (const ok of ["CICD-SEC-1", "CICD-SEC-9", "CICD-SEC-10"]) assert.ok(CATEGORY_ID.test(ok), ok);
-  for (const bad of ["CICD-SEC-", "CICD-SEC-100", "cicd-sec-1", "CICD-1", "CICD-SEC-1-2022", "CICD-SEC-1 ", "CICD-SEC-x"]) {
+  for (const bad of ["CICD-SEC-", "CICD-SEC-100", "cicd-sec-1", "CICD-1", "CICD-SEC-1-2022", "CICD-SEC-1 ", "CICD-SEC-x", "CICD-SEC-0", "CICD-SEC-01", "CICD-SEC-11"]) {
     assert.ok(!CATEGORY_ID.test(bad), bad);
   }
   assert.equal(

@@ -33,9 +33,10 @@ function forge_code_page(Request $req): Response
     $branches = array_values(array_filter($all, static fn (array $r): bool => str_starts_with(forge_str($r, 'name'), 'refs/heads/')));
     $tags = array_values(array_filter($all, static fn (array $r): bool => str_starts_with(forge_str($r, 'name'), 'refs/tags/')));
     $clone = FORGE_GIT . '/' . $req->variant . '/' . $req->mode . '.git';
-    $main = '<h1>' . nordvik_e(FORGE_REPO_NAME) . '</h1>
+    $head = '<h1>' . nordvik_e(FORGE_REPO_NAME) . '</h1>
 <p class="muted">Nordvik\'s Service status site. Clone it with your Nordvik account: <code class="clone-url">' . nordvik_e($clone) . '</code></p>
-' . forge_refs_table($branches, 'Branches', 'No branches.') . '
+';
+    $main = forge_refs_table($branches, 'Branches', 'No branches.') . '
 ' . forge_refs_table($tags, 'Tags', 'No tags.');
     $list = forge_list($pulls['data'], 'pulls');
     if ($list === []) {
@@ -50,5 +51,6 @@ function forge_code_page(Request $req): Response
         }
         $main .= '<table class="forge-table"><caption>Pull requests</caption><thead><tr><th scope="col">#</th><th scope="col">Title</th><th scope="col">Branch</th><th scope="col">Author</th><th scope="col">State</th><th scope="col">Review</th><th scope="col">Updated</th></tr></thead><tbody>' . $rows . '</tbody></table>';
     }
-    return forge_page($req, 'Code', FORGE_CODE_PATH, $main);
+    // The lists scroll in a box of their own, so the page fits the frame however many refs and pull requests there are.
+    return forge_page($req, 'Code', FORGE_CODE_PATH, $head . '<div class="forge-lists" role="region" aria-label="Branches, tags and pull requests" tabindex="0">' . $main . '</div>');
 }

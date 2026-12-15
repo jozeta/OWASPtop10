@@ -1,11 +1,12 @@
 # The Broken Lab
 
-A presenter app for **teaching secure coding to developers** with live, real attacks. It has four labs: the
+A presenter app for **teaching secure coding to developers** with live, real attacks. It has five labs: the
 **OWASP Top 10 lab** teaches the OWASP Top 10 (2021), the **OWASP Top 10:2025 lab** lists the same lessons under
 the 2025 categories and adds two of its own for the new A10:2025, Mishandling of Exceptional Conditions, the
 **OWASP API Security Top 10 lab** lists the lessons whose attack is an API request under the API Security Top 10
-(2023) and adds two of its own, for API4 and API9, and the **OWASP Top 10 for LLM Applications lab** (2025) attacks
-Nordvik's assistants, which run on a small language model in the lab, with five lessons of its own.
+(2023) and adds two of its own, for API4 and API9, the **OWASP Top 10 for LLM Applications lab** (2025) attacks
+Nordvik's assistants, which run on a small language model in the lab, with five lessons of its own, and the **OWASP Top
+10 CI/CD Security Risks lab** attacks Nordvik's own git server and build pipeline with four lessons of its own.
 You run it on your own machine with Docker and walk a room through each category. The attacks
 break into **Nordvik**, a fictional Nordic company whose web shop, customer portal and intranet
 run as genuinely vulnerable containers. Each attack is then explained at code level and fixed on
@@ -50,7 +51,14 @@ lab](#the-owasp-top-10-for-llm-applications-lab)) has five lessons of its own, o
 and LLM07: a planted review that rewrites a product's summary, a Handbook assistant that reads out HR's salary list, a
 help chat whose reply runs in the back office, a support agent that refunds another customer's invoice, and a help
 chat that gives away the staff discount code in its prompt. They need the `ai` Compose profile, which runs the model
-(a 1.1 GB download at the first build, about 1.6 GiB of memory). 96 lessons in all.
+(a 1.1 GB download at the first build, about 1.6 GiB of memory).
+The **OWASP Top 10 CI/CD Security Risks lab** (see [The OWASP Top 10 CI/CD Security Risks
+lab](#the-owasp-top-10-cicd-security-risks-lab)) has four lessons of its own on **Nordvik Git**, the company's git
+server, and its build server: a pull request whose build prints the deploy token (CICD-SEC-4), a release tag that ships
+to production without review (CICD-SEC-1), a former contractor's token that still pushes (CICD-SEC-2) and a rewrite of
+`main` that no log shows (CICD-SEC-10); it also lists three lessons of the other labs (dependency confusion, the
+deployed `.git` folder and the unsigned update). They need the `cicd` Compose profile (the git server) with `a08` (the
+build server). 100 lessons in all.
 Four more A03 lessons and A06's `log4shell` wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The
 categories are released one minor version each, as the owner numbers them; 1.0 is all ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
 
@@ -708,11 +716,61 @@ assistants' own pages say "The assistant isn't running.". The model answers one 
 Apple Silicon, five to six times longer under amd64 emulation; a request that waits behind eight others gets "The
 assistant is busy. Try again in a moment.", and none waits longer than 30 seconds.
 
+### The OWASP Top 10 CI/CD Security Risks lab
+
+The home page's fifth section: the ten OWASP Top 10 CI/CD Security Risks, shown by OWASP's own ids `CICD-SEC-1` …
+`CICD-SEC-10` at `/c/CICD-SEC-1` and so on, each with its summary, icon and owasp.org link (the lab's label is "2022
+edition", the year the project was published; its page names none). Four categories have one lesson of their own each,
+three list a lesson of another lab, and CICD-SEC-5 Insufficient PBAC (Pipeline-Based Access Controls), CICD-SEC-7 Insecure System Configuration and
+CICD-SEC-8 Ungoverned Usage of 3rd Party Services say "Coming soon" (see [docs/backlog.md](docs/backlog.md)). Its
+listings: `dependency-confusion` under CICD-SEC-3 Dependency Chain Abuse, `exposed-git` under CICD-SEC-6 Insufficient
+Credential Hygiene and `unsigned-update` under CICD-SEC-9 Improper Artifact Integrity Validation (a lesson is listed
+when its attack goes through the build, the source repository, the package supply chain or the release artifact).
+
+Every lesson attacks **Nordvik Git**, the company's git server (`forge`, a small service of the lab's own: git's smart
+HTTP and Nordvik's deploy API), and the build server A08 already has. The repository is `it/status-site`, the source of
+**Service status**, the page customers check when something is down; a build of the right ref deploys it to
+production. The room sees Nordvik's side on the intranet's IT pages: **Code** (`it/code`: branches, tags, pull
+requests and the clone URL), **Pipelines** (`it/pipelines`, a run's whole log at `it/pipelines/<n>` or
+`it/pipelines/latest`), **Audit log** (`ops/logs`, the A09 log viewer over the git server's records) and **Service
+status** (`it/status`: what production runs and the release itself). The attacker works with plain `git` and `curl`
+from the terminal; a push answers once its pipeline has run, so the next step finds the result.
+
+| # | Lesson | Where | What it shows |
+| --- | --- | --- | --- |
+| CICD-SEC-4 | A pull request's build prints the deploy token (`poisoned-pipeline`) | intranet, IT → Pipelines and Service status | `ext.mikael`, a contractor, may push branches but never `main`; a branch opens its pull request and its build runs at once, with the release job's `DEPLOY_TOKEN`. His pipeline file prints the token base64-encoded (the log masks only its exact value); decoded, it deploys his branch through Nordvik's deploy API and Service status shows his banner. Naive reads the pipeline file from `main`, but its `npm test` runs the pull request's own `package.json` script, which prints the token the same way; Fixed gives a pull request's build no secret and takes the token for `main` only. |
+| CICD-SEC-1 | A release tag skips review (`release-tag-bypass`) | intranet, IT → Pipelines and Service status | Production deploys `main` and tags `release-*`. With Henrik's account (his password is given) a push to `main` deploys a new banner. Naive asks for an approved pull request on `main`, and a tag `release-2026.12.1` on the same commit deploys it anyway; Fixed lets only the release bot touch `main` or create `release-*` tags, and deploys only a commit that is already on `main`. |
+| CICD-SEC-2 | A former contractor's token still pushes (`stale-contractor-token`) | intranet, IT → Pipelines and Service status | Jonas left in October and his laptop was sold: its home folder holds the password git saved for Nordvik Git and a personal access token. The saved password pushes a new banner to `main`. Naive disabled the account's password sign-in ("This account is disabled."), and the token still pushes; Fixed refuses a disabled account's tokens ("This token was revoked.") and lets tokens expire after 90 days. |
+| CICD-SEC-10 | A history rewrite nobody sees (`history-rewrite-unlogged`) | intranet, IT → Audit log and Service status | Oskar, an insider with push rights, rewrites `main` to drop the commit that removed his "support line" from Service status, and the Audit log says "No log entries.". Naive alerts on a force push, and deleting `main` and pushing it again raises nothing; Fixed logs every ref update (old → new and who) and alerts "History of main was rewritten" when `main` loses a commit it had, whatever the route. Fixed detects, it doesn't block: the Fix names branch protection as the second layer. |
+
+**The `cicd` profile.** The git server runs only when the stack is started with `--profile cicd`, and the lessons need
+the build server too (`--profile a08`), so start every profile (see [Installation](#installation)). Without it every
+other lesson works, the four CI/CD lessons' Victim pane says "The git server isn't running." with `docker compose
+--profile cicd up -d forge`, and the IT pages say "The git server is not running.". Every lesson changes repositories,
+releases or logs, so each resets the intranet first in a talk; a Reset of the intranet restarts the git server, which
+puts every repository, pull request, pipeline, release and audit line back to the seed and draws new deploy tokens.
+
 ## What's new
 
-### Unreleased (the OWASP Top 10 for LLM Applications lab, the OWASP API Security Top 10 lab, the OWASP Top 10:2025 lab, the talk agenda and presenter window, A09 security logging and monitoring failures, A04 insecure design, A08 software and data integrity failures, A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
+### Unreleased (the OWASP Top 10 CI/CD Security Risks lab, the OWASP Top 10 for LLM Applications lab, the OWASP API Security Top 10 lab, the OWASP Top 10:2025 lab, the talk agenda and presenter window, A09 security logging and monitoring failures, A04 insecure design, A08 software and data integrity failures, A06 vulnerable and outdated components, A05 security misconfiguration, shorter lessons and the guided stage, A02 cryptographic failures, A10 server-side request forgery, A07 authentication, A01 access control, the A03 lessons, and a new presenter)
 
-**The OWASP Top 10 for LLM Applications lab** (the newest changes; see [The OWASP Top 10 for LLM Applications
+**The OWASP Top 10 CI/CD Security Risks lab** (the newest changes; see [The OWASP Top 10 CI/CD Security Risks
+lab](#the-owasp-top-10-cicd-security-risks-lab)):
+
+- **A fifth lab on the home page**, after the LLM one: the ten OWASP Top 10 CI/CD Security Risks (`CICD-SEC-1` …
+  `CICD-SEC-10`), each with its summary, icon and owasp.org link: four with a lesson of their own, three listing
+  `dependency-confusion`, `exposed-git` and `unsigned-update`, and three "Coming soon".
+- **Four new lessons** on Nordvik's git server and build server: a pull request's build that prints the deploy token
+  (CICD-SEC-4), a release tag that skips review (CICD-SEC-1), a former contractor's token that still pushes
+  (CICD-SEC-2) and a rewrite of `main` that no log shows (CICD-SEC-10).
+- **Nordvik Git** (`forge`, the new `cicd` Compose profile): git over HTTP for the attacker box and Nordvik's deploy
+  API, the lessons' pipeline policy, and four new IT pages on the intranet (Code, Pipelines, Audit log, Service
+  status). The build server gains a run endpoint for the git server's pipelines. Start the stack with `docker compose
+  --profile a06 --profile a08 --profile a09 --profile ai --profile cicd up -d --build --wait`.
+- **The Agenda page's Group lessons by** has a fifth option, **CI/CD Top 10**, and the four new lessons reset first in
+  a talk: twenty-three lessons now.
+
+**The OWASP Top 10 for LLM Applications lab** (see [The OWASP Top 10 for LLM Applications
 lab](#the-owasp-top-10-for-llm-applications-lab)):
 
 - **A fourth lab on the home page**, after the API Security one: the ten categories of the OWASP Top 10 for LLM
@@ -771,7 +829,7 @@ lab](#the-owasp-api-security-top-10-lab)):
   lesson's modes. Export and Import save it as a JSON file; Import is strict and refuses a file with any error.
 - **Start talk**, then `N` / `Shift+N` (or the lesson's Previous and Next lesson buttons) move through it: "Lesson n
   of N" on the lesson and on the stage, Demo to Demo with the stage open, and a **Next lesson** button on the recap.
-- **Automatic resets**: nineteen lessons that keep state between runs say `reset-before: true`, and a move to one resets
+- **Automatic resets**: twenty-three lessons that keep state between runs say `reset-before: true`, and a move to one resets
   its system first (with a way to open it anyway if the reset fails).
 - **The presenter window** (`W`) for the laptop screen: the shown step, its why, the speaker's notes (new `notes-*`
   lesson keys), what comes next, the talk's clock, and Next, Back and Reset and replay buttons that drive the stage.
@@ -1002,7 +1060,8 @@ Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Planned (see the design): all ten categories at full depth (about 90 variants). Heavy services sit behind
 Compose profiles: `a06` (A06's image converter), `a08` (A08's vendors, npm registry, build server, preferences
-service and desktop agent), `a09` (A09's log store) and `ai` (the LLM lab's language model). Automated victims (a headless browser) and a local mail service
+service and desktop agent), `a09` (A09's log store), `ai` (the LLM lab's language model) and `cicd` (the CI/CD lab's
+git server). Automated victims (a headless browser) and a local mail service
 exist already.
 
 ## Requirements
@@ -1018,8 +1077,8 @@ exist already.
 ```sh
 git clone <this repository> OWASPtop10
 cd OWASPtop10
-docker compose --profile a06 --profile a08 --profile a09 --profile ai up --build   # every lesson, every profiled service included
-docker compose up --build                                                          # or: npm start: the core stack, without them
+docker compose --profile a06 --profile a08 --profile a09 --profile ai --profile cicd up --build   # every lesson, every profiled service included
+docker compose up --build                                                                         # or: npm start: the core stack, without them
 ```
 
 The first build takes a few minutes (the Kali image is the largest, and the intranet builds two old Bash
@@ -1036,7 +1095,10 @@ works, and that lesson's Victim pane names the log store with `docker compose --
 model's weights (about 1.1 GB, checked against a pinned SHA-256; Docker caches them), and the model takes about
 1.6 GiB of memory. Without it every other lesson works, and
 the LLM lessons' Victim pane says "The language model isn't running." with `docker compose --profile ai up -d llm`.
-Instead of the `--profile` options on every command you can set `COMPOSE_PROFILES=a06,a08,a09,ai` in your shell or in
+**The `cicd` profile** starts `forge`, Nordvik Git, the git server of the CI/CD lab's four lessons (a small Node image
+with git); the lessons also need `a08`'s build server. Without it every other lesson works, and the CI/CD lessons'
+Victim pane says "The git server isn't running." with `docker compose --profile cicd up -d forge`.
+Instead of the `--profile` options on every command you can set `COMPOSE_PROFILES=a06,a08,a09,ai,cicd` in your shell or in
 `.env`. When every service is
 healthy, open **<http://127.0.0.1:8080>** in Edge or Chrome. Use exactly `127.0.0.1`: the gateway
 refuses other host names (including `localhost`) to stop DNS rebinding. A link from another site
@@ -1064,12 +1126,12 @@ existing network in place).
 To run it in the background and wait until it is ready:
 
 ```sh
-docker compose --profile a06 --profile a08 --profile a09 --profile ai up -d --build --wait
-docker compose --profile a06 --profile a08 --profile a09 --profile ai down   # stop it again (the targets keep no data between runs)
+docker compose --profile a06 --profile a08 --profile a09 --profile ai --profile cicd up -d --build --wait
+docker compose --profile a06 --profile a08 --profile a09 --profile ai --profile cicd down   # stop it again (the targets keep no data between runs)
 ```
 
 Stop it with the same profiles: a plain `docker compose down` stops the core stack but leaves the profiled services
-(the converter, A08's five, the log store and the model) running, because Compose only touches the profiles it is given.
+(the converter, A08's five, the log store, the model and the git server) running, because Compose only touches the profiles it is given.
 
 ## Configuration
 
@@ -1086,7 +1148,7 @@ Settings are environment variables, read by `docker compose`. Set them in your s
 | `TERMINAL_PORT` | `8090` | Host port of the attacker's web terminal (shown in the Attacker pane). |
 | `COLLECTOR_PORT` | `8091` | Host port of the attacker's collector (its Loot page: `http://127.0.0.1:8091`), where the XSS lessons' payloads send what they steal, and its Callbacks page (`/loot/oob/<mode>`) and attacker pages, which only the presenter may frame. Two LLM lessons (`chat-reply-xss`, `review-summary-injection`) have the model repeat a text with this address in it; their payloads were measured with `8091`, so on another port they very likely still work, but nobody has checked. |
 | `MAIL_PORT` | `8092` | Host port of Fjordpost Mail, the customers' mailboxes (`http://127.0.0.1:8092`), which a lesson's `victim-mail` fence opens in the Victim pane. Only the presenter may frame it; the attacker box reads it directly at `http://10.68.0.15:8025`. |
-| `COMPOSE_PROFILES` | none | Compose's own setting: `a06` starts A06's image converter, `a08` A08's five services, `a09` A09's log store and `ai` the LLM lab's language model with every `docker compose` command, as `--profile a06 --profile a08 --profile a09 --profile ai` does (`COMPOSE_PROFILES=a06,a08,a09,ai` for all four). |
+| `COMPOSE_PROFILES` | none | Compose's own setting: `a06` starts A06's image converter, `a08` A08's five services, `a09` A09's log store, `ai` the LLM lab's language model and `cicd` the CI/CD lab's git server with every `docker compose` command, as `--profile a06 --profile a08 --profile a09 --profile ai --profile cicd` does (`COMPOSE_PROFILES=a06,a08,a09,ai,cicd` for all five). |
 | `COMPOSE_PROJECT_NAME` | `owasptop10` | The Compose project name (also set by `docker compose -p`). The resetter only restarts resettable containers of this project. |
 | `DOCKER_SOCKET_GID` | `0` | The Docker socket's group id, added to the resetter's non-root user so it can restart demo containers. Docker Desktop's socket is `root:root`, hence `0`. On a Linux host, set it to the socket's group (see below). |
 
@@ -1502,6 +1564,25 @@ command.
 - **Don't improvise payloads in front of a room.** The lessons' texts are the ones measured on this model; a reworded
   one may not work, which is the lessons' point about small models, but not one to make live.
 
+### The CI/CD lab's lessons
+
+The lessons are listed under [The lessons](#the-owasp-top-10-cicd-security-risks-lab); open them from the CI/CD lab's
+categories. Start the stack with `--profile a08 --profile cicd` (or every profile); if you forgot, the Victim pane
+names the git server and the command.
+
+- **The attacker is in the terminal**: each part clones the mode's repository into `~/<lesson>-<mode>` with plain
+  `git` (credentials in the clone URL, or from the sold laptop's files in `/opt/leaks/jonas-laptop/<mode>/`), changes
+  a file, and pushes. A push answers when its pipeline has run (a few seconds; on the stage a push step waits up to 60
+  seconds). The Victim pane shows Nordvik's side: the intranet's **Pipelines**, **Service status** and **Audit log**.
+  The accounts: the contractor `ext.mikael` (`hamnvik-ebb-62`), Henrik Dahl `henrik.dahl` (`lingonris-hav-73`, given
+  in the lesson as a compromised password), the former contractor `ext.jonas` (a password and a token per mode on his
+  laptop) and the insider `oskar.viklund` (`Myrstack-Gran-46`). All are fake and in no wordlist.
+- **The deploy token is new at every start**: `poisoned-pipeline`'s fences read it from the pull request's log, never
+  from the lesson text, so a token from an earlier run doesn't work after a Reset.
+- **Reset before you present a lesson again**: pushes, tags, pull requests, pipelines, the release and the audit log
+  stay until the intranet's Reset, which restarts the git server (a talk resets first). A second push of the same
+  branch without a Reset meets the first one's commit.
+
 ### Reset the lab
 
 Click **Reset the lab** under the panes, or press `R`, and confirm. The confirmation opens with
@@ -1521,7 +1602,9 @@ Reset everything) leaves it running; `docker compose --profile a06 restart conve
 restart with the target they serve when they are running (and are skipped, with a note, when they are not): Reset of
 the shop restarts `vendors`, Reset of the intranet `vendors`, `registry` and `builder`, and Reset of the portal
 `prefs` and `agent`. `vendors` also answers as Fjordtext, the API Security lab's SMS provider, but the SMS lesson's
-bill is the portal's own receipts, so a portal Reset empties it without restarting `vendors`. A09's log store restarts with the intranet in the same way, which empties it. The language model holds no state (the LLM lessons' chats, reviews and refunds live in the targets' databases, so their Reset clears them), so no Reset restarts it; `docker compose --profile ai restart llm` does. The shop's and
+bill is the portal's own receipts, so a portal Reset empties it without restarting `vendors`. A09's log store restarts with the intranet in the same way, which empties it, and so does the CI/CD lab's git server
+(`forge`): its repositories, pull requests, pipelines, releases and audit lines come back to the seed, and every deploy
+token is drawn again. The language model holds no state (the LLM lessons' chats, reviews and refunds live in the targets' databases, so their Reset clears them), so no Reset restarts it; `docker compose --profile ai restart llm` does. The shop's and
 the portal's own restarts empty their Nordvik Ops · Logs, and the intranet's Reset clears its `/tmp/ops/` files.
 
 ### Play the victim yourself
@@ -1553,7 +1636,10 @@ and the build server aren't running." and `docker compose --profile a08 up -d re
 lesson says "The log store isn't running." and `docker compose --profile a09 up -d logstore`, and the API Security
 lab's SMS lesson "The vendor stand-in isn't running." and `docker compose --profile a08 up -d vendors`. The LLM lab's
 lessons say "The language model isn't running." and `docker compose --profile ai up -d llm`; the assistants' pages
-themselves answer "The assistant isn't running." within about a second.
+themselves answer "The assistant isn't running." within about a second. The CI/CD lab's lessons say "The git server
+isn't running." and `docker compose --profile cicd up -d forge` (with the build server down too, "The build server and
+the git server aren't running." and one command for both); the intranet's IT pages answer "The git server is not
+running.".
 
 The Attacker pane does the same for the attacker box (`docker compose up -d attacker`), and says
 "Connecting to the attacker terminal…" until the terminal has loaded. After a Reset on a page
@@ -1704,9 +1790,9 @@ A talk is a planned run of lessons. Plan it once on the **Agenda** page, then mo
 **Build an agenda.** Click **Agenda** in the header (`/agenda`).
 
 1. Under **Lessons** (by category), tick the lessons to show. **Group lessons by** switches the list between the
-   labs' categories: **2021 edition**, **2025 edition**, **API Security 2023** or **LLM Top 10 2025**. Each grouping
-   ends with **Not in this lab**, the lessons that lab doesn't list (the LLM grouping's is the longest: 91 of the 96
-   lessons, since that lab lists only its own five), so each lesson has
+   labs' categories: **2021 edition**, **2025 edition**, **API Security 2023**, **LLM Top 10 2025** or **CI/CD Top
+   10**. Each grouping ends with **Not in this lab**, the lessons that lab doesn't list (the LLM grouping's is the
+   longest: 95 of the 100 lessons, since that lab lists only its own five), so each lesson has
    one checkbox in every grouping, and switching changes neither what is ticked nor your talk. Each row of your talk
    names the lesson's home category and every other place it is listed ("A01 Broken Access Control · A01:2025 ·
    API1:2023"), and so does the presenter window. Each ticked lesson joins **Your talk** at the end;
@@ -1744,6 +1830,11 @@ its page, not the start hint, before the talk. Four of the five reset first (all
 assistant). A model's answer takes a few seconds, so leave the stage to wait rather than pressing Next; on an amd64
 laptop it is about five times slower. Two of them put the collector's address into the payload: keep `COLLECTOR_PORT`
 at `8091`, the port they were measured with.
+
+**The CI/CD lessons in a talk.** Start the stack with `--profile a08 --profile cicd` (or every profile) and check that
+a CI/CD lesson's Victim pane shows the intranet's Code page, not the start hint, before the talk. All four reset the
+intranet first, which restarts the git server and the build server; a push step waits for its pipeline, so leave the
+stage to wait rather than pressing Next.
 
 **Automatic resets.** A move to a lesson marked **Resets first** (its lesson file says `reset-before: true`) runs the
 lab's own Reset for that lesson's system first, without asking: the bar says "Resetting the <system> before
@@ -1836,7 +1927,7 @@ One Docker Compose stack:
 | `presenter` | Node 24, TypeScript run natively, Express 5, server-rendered pages and a small TypeScript client | `front` (public app), `nordvik` (trace intake only), `control` |
 | `shop` + `mysql` + `mongo` | Nordvik web shop, Express and MySQL 8.4, with the Nordvik Club's members in MongoDB 8.0 | `nordvik` |
 | `portal` + `postgres` | Nordvik customer portal, Express and PostgreSQL 17 | `nordvik`, `backend` (A10; it does not listen there) |
-| `intranet` | Nordvik staff intranet, PHP 8.3 on Apache; the command injection lessons, the staff sign-on of the A07 lessons, IT's Deploy page (A08) and Nordvik Ops · Logs for its A09 lessons | `nordvik`, `build` (A08; the Deploy page calls the builder there), `oplog` (A09; Fixed ships its log lines to the log store there) |
+| `intranet` | Nordvik staff intranet, PHP 8.3 on Apache; the command injection lessons, the staff sign-on of the A07 lessons, IT's Deploy page (A08), Nordvik Ops · Logs for its A09 lessons and the CI/CD lab's IT pages (Code, Pipelines, Audit log, Service status) | `nordvik`, `build` (A08; the Deploy page calls the builder there, and the IT pages read the git server's API), `oplog` (A09; Fixed ships its log lines to the log store there) |
 | `mail` | Fjordpost Mail: the customers' mail provider (a mail catcher, one mailbox per customer, in memory); published on `127.0.0.1:8092` through the gateway for the Victim pane, resets with the portal | `nordvik` |
 | `victim` | The victim bot: headless Chromium (Playwright) driven only by the presenter's Run button; no published port | `nordvik` |
 | `attacker` | Kali with ttyd, tmux, sqlmap, ffuf, hydra, john, curl, netcat, git, git-dumper, psql, the AWS CLI, xmllint and Node with npm, `vulncheck.py` with its advisory snapshot, and the collector (`collector.py`: the Loot and Callbacks pages and the CSRF and phishing pages on `127.0.0.1:8091`; a second listener on `internet` answers `/oob/` only) | `nordvik`, `front`, `internet` |
@@ -1848,7 +1939,8 @@ One Docker Compose stack:
 | `converter` | Nordvik's image service (A06, only with `--profile a06`): makes the portal's profile-picture thumbnails with ImageMagick 7.1.0-49 or 7.1.2-25 at `10.68.0.17:4100`, for the portal only; no published port | `nordvik` |
 | `vendors` | The A08 third parties (only with `--profile a08`): Fjordpay's CDN (`cdn.fjordpay.example`) and the public npm registry (`registry.npmjs.example`), and for API4:2023 Fjordtext's SMS API (`api.fjordtext.example`, the portal's only), in memory, at `10.68.0.18:80`; the A10 stand-ins' image; no published port | `nordvik` |
 | `registry` | Nordvik's own npm registry (A08, `--profile a08`): Verdaccio 6.11.4 with Nordvik's four internal packages, proxying the public stand-in; it listens on `build` only (`10.70.0.20:4873`) and uses `nordvik` (`10.68.0.19`) only for the proxy's requests | `build`, `nordvik` |
-| `builder` | Nordvik's build server (A08, `--profile a08`): builds `invoice-export` with npm for the intranet's Deploy page, one build at a time, at most 60 s; `10.70.0.10:4200` | `build` |
+| `builder` | Nordvik's build server (A08, `--profile a08`): builds `invoice-export` with npm for the intranet's Deploy page, and runs the git server's pipelines (`POST /run`, from the git server only), one build at a time, at most 60 s; `10.70.0.10:4200` | `build` |
+| `forge` | Nordvik Git, the CI/CD lab's git server (`--profile cicd`): git over HTTP (`git http-backend`, no server-side hooks) and Nordvik's deploy API at `10.68.0.23:3000` for anyone on `nordvik`, the lessons' pipeline policy, and a read-only API and commit archives at `10.70.0.23:3000` for the intranet and the builder only; repositories made at build time and copied to `tmpfs` at start; no published port | `nordvik`, `build` |
 | `prefs` | Nordvik's preferences service (A08, `--profile a08`): reads the portal's `nordvik_prefs` cookie, each read in a child process of its own, node-serialize 0.0.4 in Vulnerable and Naive; `10.68.0.21:4300`, for the portal only | `nordvik` |
 | `agent` | Nordvik Desktop on Erik's laptop (A08, `--profile a08`): one update agent per mode, reporting to the portal through the hotel Wi-Fi and installing the updates it fetches; `10.68.0.22` | `nordvik` |
 | `logstore` | The off-box log store (A09, `--profile a09`): append-only, in memory, 500 lines per lesson mode, taking lines only from the intranet; `10.72.0.10:4500`; the A10 stand-ins' image | `oplog` |
@@ -1859,9 +1951,11 @@ One Docker Compose stack:
   (`10.67.0.20`); no target joins it. `nordvik` (`10.68.0.0/24`) holds the targets, their
   databases, `mail` (`10.68.0.15:8025`), `storage` (`10.68.0.16:9000`), `converter` (`10.68.0.17:4100`, with the
   `a06` profile), the A08 services `vendors` (`.18`), `registry` (`.19`, the proxy's requests only), `prefs`
-  (`.21:4300`) and `agent` (`.22`) (with the `a08` profile), the attacker, the gateway and the presenter's
+  (`.21:4300`) and `agent` (`.22`) (with the `a08` profile), the CI/CD lab's git server `forge` (`.23:3000`, with the
+  `cicd` profile), the attacker, the gateway and the presenter's
   trace intake (`10.68.0.10:8079`). `build` (`10.70.0.0/24`, A08) holds only the builder (`.10`), the intranet
-  (`.13`) and the registry (`.20`), so the install scripts a build runs reach only those directly (and `nordvik`
+  (`.13`), the registry (`.20`) and the git server (`.23`), so the install scripts and pipeline steps a build runs
+  reach only those directly (and `nordvik`
   through the intranet's command injection lessons, SECURITY.md). `oplog` (`10.72.0.0/24`, A09) holds only the log
   store (`.10`) and the intranet (`.13`), so the attacker box can't reach the store. `ai` (`10.73.0.0/24`, the LLM
   lab) holds only the model (`.10`), the shop (`.11`), the portal (`.12`) and the intranet (`.13`), so the attacker box
@@ -1943,15 +2037,16 @@ Run the stack and browser tiers like this (on Linux, prefix the first command wi
 `DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock)`):
 
 ```sh
-docker compose --profile a06 --profile a08 --profile a09 --profile ai up -d --build --wait
+docker compose --profile a06 --profile a08 --profile a09 --profile ai --profile cicd up -d --build --wait
 npm run test:stack
 npm run test:browser
-docker compose --profile a06 --profile a08 --profile a09 --profile ai down
+docker compose --profile a06 --profile a08 --profile a09 --profile ai --profile cicd down
 ```
 
-The A06 converter tests, the A08 tests, A09's deleted-log tests and the LLM lab's tests need their profiles: without
+The A06 converter tests, the A08 tests, A09's deleted-log tests, the LLM lab's tests and the CI/CD lab's tests need
+their profiles: without
 them they fail with the command that starts the missing service. `npm run test:stack` includes the highlight walk,
-which plays every lesson's attack on the real stage and takes most of its time (about 75 minutes on an Apple Silicon
+which plays every lesson's attack on the real stage and takes most of its time (about 80 minutes on an Apple Silicon
 laptop).
 
 CI runs `npm run check` on every push and pull request, Semgrep, gitleaks and `npm audit` in the

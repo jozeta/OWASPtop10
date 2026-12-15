@@ -94,7 +94,7 @@ test("checkCommands: branches and tags only, sane names, at most 20 refs after t
   const before = { "refs/heads/main": "a".repeat(40) };
   const create = (ref: string): RefCommand => ({ ref, old: ZERO_SHA, new: "b".repeat(40), kind: "create" });
   assert.equal(checkCommands([create("refs/heads/feature/x"), create("refs/tags/release-2026.12.1")], before).size, 0);
-  for (const bad of ["refs/notes/x", "refs/heads/../main", "refs/heads/a..b", "refs/heads/x.lock", "refs/heads/", "refs/heads//x", "HEAD", "refs/heads/-x", "refs/heads/a b", "refs/pull/1/head"]) {
+  for (const bad of ["refs/notes/x", "refs/heads/../main", "refs/heads/a..b", "refs/heads/x.lock", "refs/heads/", "refs/heads//x", "HEAD", "refs/heads/-x", "refs/heads/a b", "refs/pull/1/head", "refs/heads/bränch"]) {
     const reasons = checkCommands([create(bad)], before);
     assert.match(reasons.get(bad) ?? "", /Nordvik Git takes branches and tags/, bad);
   }

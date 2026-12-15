@@ -191,6 +191,10 @@ Only the latest version on the `main` branch receives security fixes.
   reaches the password check, and failed code tries are capped at 10 an hour per customer and mode. The shadow API's ids are `^\d{1,6}$`, every API path answers
   JSON (a JSON 404 and 500 under `api/`), and its PDF is built from database rows with every PDF string escaped and
   any character outside printable ASCII replaced, each line cut to 80 characters.
+- **What the attacker pushes to Nordvik Git (the CI/CD lab) is untrusted everywhere it goes**: the forge treats it as
+  data (bounded, parsed before git, no hooks), the builder runs its pipeline steps under A08's bounds (the accepted
+  path, below under Trust boundaries), and the intranet shows commit subjects, branch names, pipeline logs and audit
+  lines escaped, and a deployed release only after its sanitiser and under its own CSP.
 
 ### Trust boundaries
 
@@ -200,12 +204,12 @@ Ten Docker networks, all but `edge` `internal: true` (no internet, no route to t
 | --- | --- | --- |
 | `edge` | Docker default | `gateway` only. Its ports are published on `127.0.0.1`. |
 | `front` | `10.67.0.0/24` | `gateway`, `presenter` (public app, `10.67.0.10:8080`), `attacker` (ttyd `:7681` and the keys service `:7001`, both on `10.67.0.20` only) |
-| `nordvik` | `10.68.0.0/24` | the targets and their databases, `victim` (`10.68.0.14:7002`), `mail` (`10.68.0.15:8025`), `storage` (A05, `10.68.0.16:9000`, no published port), `converter` (A06, `10.68.0.17:4100`, no published port, only with the `a06` profile), the A08 services (only with the `a08` profile, no published ports): `vendors` (`10.68.0.18:80`; also the API Security lab's SMS provider, for the portal only), `registry` (`10.68.0.19`, its uplink requests only; it listens on `build`), `prefs` (`10.68.0.21:4300`) and `agent` (`10.68.0.22`), `attacker` (collector `10.68.0.20:8000`), `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
+| `nordvik` | `10.68.0.0/24` | the targets and their databases, `victim` (`10.68.0.14:7002`), `mail` (`10.68.0.15:8025`), `storage` (A05, `10.68.0.16:9000`, no published port), `converter` (A06, `10.68.0.17:4100`, no published port, only with the `a06` profile), the A08 services (only with the `a08` profile, no published ports): `vendors` (`10.68.0.18:80`; also the API Security lab's SMS provider, for the portal only), `registry` (`10.68.0.19`, its uplink requests only; it listens on `build`), `prefs` (`10.68.0.21:4300`) and `agent` (`10.68.0.22`), the CI/CD lab's git server `forge` (`10.68.0.23:3000`, git and the deploy API, only with the `cicd` profile, no published port), `attacker` (collector `10.68.0.20:8000`), `gateway`, `presenter` (trace intake only, `10.68.0.10:8079`) |
 | `control` | `10.66.0.0/24` | `presenter` and `resetter` (`10.66.0.20:7000`) only |
 | `backend` (A10) | `10.69.0.0/24` | `fetcher` (`10.69.0.10:4000`), `portal` (`10.69.0.12`, joined but not listening there), `ops` (`10.69.0.20:80`, alias `admin.nordvik.internal`), `redis` (`10.69.0.21:6379`, alias `cache.nordvik.internal`) |
 | `imds` (A10) | `169.254.169.0/24` | `fetcher` (`169.254.169.10`) and `metadata` (`169.254.169.254:80`, alias `instance-data`) |
 | `internet` (A10) | `198.51.100.0/24` (TEST-NET-2) | `fetcher` (`.10`), `attacker` (`.20`, the "public server": a second collector listener `:8000`) and `partner` (`.80`, the stand-in internet) |
-| `build` (A08) | `10.70.0.0/24` | `builder` (`10.70.0.10:4200`), `intranet` (`10.70.0.13`, joined for IT's Deploy page) and `registry` (`10.70.0.20:4873`) only |
+| `build` (A08) | `10.70.0.0/24` | `builder` (`10.70.0.10:4200`), `intranet` (`10.70.0.13`, joined for IT's Deploy page and the CI/CD lab's IT pages), `registry` (`10.70.0.20:4873`) and `forge` (`10.70.0.23:3000`, the CI/CD lab's git server: its API and archives, only with the `cicd` profile) only |
 | `oplog` (A09) | `10.72.0.0/24` | `logstore` (`10.72.0.10:4500`, only with the `a09` profile) and `intranet` (`10.72.0.13`, joined so Fixed can ship its log lines) only |
 | `ai` (LLM lab) | `10.73.0.0/24` | `llm` (`10.73.0.10:8080`, only with the `ai` profile), `shop` (`10.73.0.11`), `portal` (`10.73.0.12`, joined but not listening there) and `intranet` (`10.73.0.13`), each joined to ask the model; no one else |
 
@@ -572,8 +576,8 @@ checks both a listener on the test machine and one in the Docker host's network 
   - **`registry`** (Verdaccio, `registry`): listens on `build` (`10.70.0.20:4873`) only, so nothing on `nordvik`
     reaches it; on `nordvik` (`10.68.0.19`) it only makes its uplink requests to the public npm stand-in. Nobody can
     publish to it (no user, registration off); its storage is seeded in the image and copied to `tmpfs` at start, so a
-    Reset drops whatever it cached. IPv4 forwarding is off on it and on the intranet, the two containers on `build`
-    and `nordvik`.
+    Reset drops whatever it cached. IPv4 forwarding is off on it, on the intranet and on the CI/CD lab's `forge`, the
+    containers on both `build` and `nordvik`.
   - **`agent`** (Nordvik Desktop on Erik's laptop, update integrity, `nordvik` `10.68.0.22`): its network address answers
     `/healthz` only; its reset and test hooks are on loopback. An update's `install.sh` runs detached with `PATH` and
     `HOME`, 10 s (then its group is SIGKILLed), 4 KiB of output kept. It runs **as `node`, the agent's own user**, so a
@@ -655,6 +659,67 @@ checks both a listener on the test machine and one in the Docker host's network 
   but its queue is unbounded, so a loop keeps it busy); the model holds no secret and no state, `cpus: 4` keeps it from
   taking the host, `--no-slots` turns off the slots endpoint, and a restart (`docker compose --profile ai restart llm`)
   frees it.
+- **Nordvik Git (the CI/CD lab) has two faces, and takes the attacker's pushes.** `forge` (Node 24 and Debian's git)
+  runs only with the `cicd` profile, on `nordvik` and `build` with IPv4 forwarding off, hardened like a target
+  (read-only root, `cap_drop: [ALL]`, `no-new-privileges`, user `node`, 192m, 64 pids, a 64m `/tmp`, no published
+  port). Each face is a separate listener and router; everything else is a 404 on each.
+  - **The `nordvik` face (`10.68.0.23:3000`) is for anyone on `nordvik`, the attacker box included**: git's smart HTTP
+    (clone and push, never the dumb protocol) and **Nordvik's deploy API**, `POST /api/<lesson>/<mode>/deploy`. Every
+    git request needs one of the lesson's demo accounts (HTTP Basic, decided by the mode file; fake passwords in no
+    wordlist, fake `DEMO-…-NOT-REAL` tokens). A push is bounded before git sees it: at most 256 KiB on the wire (a
+    gzip body is inflated with the same cap), its ref commands read before the pack (at most 20, branches and tags with
+    plain names only, no push certificate; anything git would read differently is refused), each ref asked of the
+    mode's policy, and a refusal answered by the forge itself without running git; one push at a time per repository,
+    a repository of at most 4 MiB, at most 20 refs. Accepted pushes go to `git http-backend` with an environment of
+    `PATH`, the project root, `GIT_HTTP_EXPORT_ALL`, `REMOTE_USER` and the CGI variables only, `core.hooksPath=/dev/null`
+    (no server-side hook exists or runs), `receive.fsckObjects`, `core.bigFileThreshold=1m`, every git process in its
+    own process group killed at 10 s or past its output cap. **Pushed content is data on the forge**: it never runs
+    there. The deploy API takes JSON of at most 1 KiB with exactly `{"ref"}` and a Bearer token, which the mode decides;
+    the tokens are drawn at random per lesson and mode at every forge start (`DEMO-DEPLOY-<LESSON>-<MODE>-<16 hex>-NOT-REAL`,
+    compared in constant time, given to the stack tests only by a loopback hook), so a token leaked in one mode deploys
+    nothing in another, and a wrong one is a 401. A deploy publishes only the mode's own repository's `site/` (`.html`
+    and `.css` only, at most 64 files and 64 KiB).
+  - **The `build` face (`10.70.0.23:3000`)** serves a read-only JSON API (`GET` only: refs, pull requests, pipelines and
+    their logs, the audit log, the release) to `FORGE_API_CLIENTS` (`10.70.0.13`, the intranet) only, and commit
+    archives (`git archive`, at most 512 KiB, no symlink or submodule) to `FORGE_ARCHIVE_CLIENTS` (`10.70.0.10`, the
+    builder) only, and only with a **single-use ticket** the forge issues for one run of one commit of one lesson mode
+    and revokes when that run is answered; any other archive request is a 403. The attacker box has no route to
+    `build` (a runtime test checks the route table and connects to `10.70.0.23` and `10.70.0.10`).
+  - **Attacker bytes reach the builder, as in dependency confusion (accepted: the design's containment call, docs/superpowers/specs/2026-12-15-cicd-lab-design.md).** A pushed pipeline file or
+    test script is the CI/CD lessons' payload: the forge asks the builder to run its steps (`POST /run`, which answers
+    the forge's `build` address `10.70.0.23` only, JSON of at most 16 KiB, at most 10 steps of at most 512 bytes), and
+    the builder unpacks the archive with a strict tar reader (regular files and folders only: no link, device, FIFO,
+    absolute path, `.` or `..` segment, duplicate entry or unknown pax key; files created `O_EXCL|O_NOFOLLOW` in a fresh
+    folder) and runs the steps under its existing bounds (60 s, 256 KiB of log, one build at a time, the process sweep
+    before and after). A step therefore has the reach an install script has in `dependency-confusion` (the `builder`
+    bullet above): the registry, the intranet and the builder's own loopback on `build`, and `nordvik` only through the
+    intranet's command injection lessons. On the forge's `build` face a step gets a 403 everywhere (its run's archive
+    ticket is spent before any step runs).
+  - **Secret values travel from the forge to the builder on every run.** The forge holds the CI/CD secrets
+    (`DEPLOY_TOKEN`, the lesson's deploy token) and sends the values the mode's `secretsFor` names with each `/run`, in
+    plain HTTP on the internal `build` network; the builder keeps none and gives a run's steps only the sent values
+    (with `PATH`, `HOME` and `npm_config_cache`; reserved names such as `PATH`, `LD_*`, `NODE_OPTIONS` or `GIT_*` are
+    refused). The stored log masks each sent value's exact text as `***`, as real CI does, and only its exact text:
+    an encoded copy gets through, which is `poisoned-pipeline`'s lesson. The values are lesson tokens, random per start.
+  - **The test-only variant `forge-selftest` is a standing pipeline on `nordvik` (accepted).** The stack tests' own
+    policy (in no catalog) is served on the `nordvik` face like a lesson, with its password in the repository and every
+    push but one branch allowed, its `main` builds get its `DEPLOY_TOKEN`, and it deploys from `main`. So anyone on
+    `nordvik` can run steps on the builder through it and change its Service status page, which no lesson shows. That
+    is the reach every CI/CD lesson's Vulnerable mode already gives; Reset puts it back.
+  - **Code execution on the intranet can read the forge's API (accepted).** The intranet is the API's one client, so a
+    command run there (A03's command injection, A06's shellshock) reads every lesson mode's refs, pull requests,
+    pipeline logs (secrets masked), audit log and release: what the IT pages already show to anyone on the office
+    network. It can't push, deploy or fetch an archive through the `build` face, and the builder's `/run` refuses it.
+  - **Service status renders a pushed release.** The intranet sanitises the release's HTML to a narrow allowlist
+    (rebuilt from the DOM, never serialised: no script, handler, style attribute, form, embedded content or URL but a
+    same-page anchor, ids prefixed), strips `url()`, `@import`, backslashes and `<` from its CSS, and serves the page
+    under its own CSP (`default-src 'none'`, script only by a per-response nonce for `frame.js`, only the intranet's own
+    style and font, `img-src data:`, `base-uri 'none'`, `form-action 'none'`, framed by the presenter only); Apache's
+    own header is skipped on exactly that path. **Residual (accepted):** a release's CSS may restyle the intranet's own
+    chrome on that page (it loads and runs nothing); a defaced page is the lessons' payoff.
+  - **Reset**: the intranet's Reset restarts the forge (`resetsWith`), which copies the seed repositories again, empties
+    the pull requests, pipelines, releases and audit lines, and draws new deploy tokens; its loopback `POST /__reset`
+    and `GET /__test/deploy-token/…` answer on `127.0.0.1` only.
 - **Old packages (A08).** node-serialize 0.0.4 (CVE-2017-5941, never fixed) is installed with `npm ci
   --ignore-scripts` from `targets/prefs/vendor/` (lockfile integrity) in a discarded stage, read-only at
   `/opt/prefs-vendor`, and loaded only by the Vulnerable and Naive read children; Fixed never loads it.

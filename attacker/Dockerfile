@@ -75,7 +75,8 @@ COPY npm/npmrc /opt/npm/npmrc
 # The CI/CD lab's sold laptop (CICD-SEC-2 stale-contractor-token, P-F17): the former contractor ext.jonas's home folder
 # per mode, his git config, the password git saved for Nordvik Git and his personal access token (fake values, in no
 # wordlist; the forge's own are in targets/forge/src/variants/stale-contractor-token/accounts.ts). Read-only: the
-# fences copy what they use into ~.
+# fences copy what they use into ~. Root-owned 0644 files in 0755 folders, not /opt's usual 0444/0555: a 0444 copy in ~
+# would make the next `cp` of the same file fail (Ruling T6-C1).
 RUN for m in vulnerable naive fixed; do mkdir -p /opt/leaks/jonas-laptop/$m/.config/nordvik \
  && printf '[user]\n\tname = Jonas Berg\n\temail = ext.jonas@nordvik.example\n[credential]\n\thelper = store\n' > /opt/leaks/jonas-laptop/$m/.gitconfig; done
 RUN printf 'http://ext.jonas:blabarsris-Molo-34@10.68.0.23:3000\n' > /opt/leaks/jonas-laptop/vulnerable/.git-credentials && printf 'DEMO-PAT-JONAS-4C1E8A93D27B605F-NOT-REAL\n' > /opt/leaks/jonas-laptop/vulnerable/.config/nordvik/token # secret-scan:allow

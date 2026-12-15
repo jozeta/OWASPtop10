@@ -49,6 +49,19 @@ console.log("site/index.html: the banner is there");
 JS
 }
 
+# stale-contractor-token: a commit by the contractor in September, then Henrik's of the day his contract ended.
+contractor_history() {
+  dir=$1
+  printf '<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>Nordvik service status</title></head>\n<body>\n<h1>Nordvik service status</h1>\n<p class="banner">All systems operational.</p>\n<p class="checked">Checked every five minutes.</p>\n</body>\n</html>\n' > "$dir/site/index.html"
+  git -C "$dir" add -A
+  author "Jonas Berg" "ext.jonas@nordvik.example"
+  commit "$dir" "2026-09-14T15:20:00+02:00" "Show when the status was last checked"
+  printf 'Henrik Dahl <henrik.dahl@nordvik.example>\n' > "$dir/MAINTAINERS"
+  git -C "$dir" add -A
+  author "Henrik Dahl" "henrik.dahl@nordvik.example"
+  commit "$dir" "2026-10-30T16:40:00+01:00" "Remove Jonas from MAINTAINERS: his contract ended"
+}
+
 # One repository: make_repo <lesson> <mode>. A lesson's own contents go on top of the status site; the others are the
 # placeholder status site. One commit on main.
 make_repo() {
@@ -56,12 +69,21 @@ make_repo() {
   tree="$work/$lesson-$mode"
   git init -q -b main "$tree"
   status_site "$tree"
+  first="2026-11-02T09:00:00+01:00"
   case $lesson in
     poisoned-pipeline) tested_site "$tree" ;;
+    stale-contractor-token)
+      printf 'Henrik Dahl <henrik.dahl@nordvik.example>\nJonas Berg <ext.jonas@nordvik.example> (contractor)\n' > "$tree/MAINTAINERS"
+      first="2026-06-01T09:00:00+02:00" ;;
   esac
   git -C "$tree" add -A
   author "Henrik Dahl" "henrik.dahl@nordvik.example"
-  commit "$tree" "2026-11-02T09:00:00+01:00" "Add the status site"
+  commit "$tree" "$first" "Add the status site"
+  case $lesson in
+    # stale-contractor-token: the contractor Jonas Berg worked on the site, then Henrik took him off MAINTAINERS when
+    # his contract ended (all offboarding did in the repository).
+    stale-contractor-token) contractor_history "$tree" ;;
+  esac
   case $lesson in
     # release-tag-bypass: the release bot tagged the reviewed main as the last release (production deploys release-*).
     release-tag-bypass)

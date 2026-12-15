@@ -72,6 +72,16 @@ RUN printf '[default]\naws_access_key_id = DEMO-ATTACKER-ACCESS-KEY-NOT-REAL\naw
 # attacker's npm account on the public registry stand-in (a fake token): read-only, like the rest of /opt.
 COPY payloads /opt/payloads
 COPY npm/npmrc /opt/npm/npmrc
+# The CI/CD lab's sold laptop (CICD-SEC-2 stale-contractor-token, P-F17): the former contractor ext.jonas's home folder
+# per mode, his git config, the password git saved for Nordvik Git and his personal access token (fake values, in no
+# wordlist; the forge's own are in targets/forge/src/variants/stale-contractor-token/accounts.ts). Read-only: the
+# fences copy what they use into ~.
+RUN for m in vulnerable naive fixed; do mkdir -p /opt/leaks/jonas-laptop/$m/.config/nordvik \
+ && printf '[user]\n\tname = Jonas Berg\n\temail = ext.jonas@nordvik.example\n[credential]\n\thelper = store\n' > /opt/leaks/jonas-laptop/$m/.gitconfig; done
+RUN printf 'http://ext.jonas:blabarsris-Molo-34@10.68.0.23:3000\n' > /opt/leaks/jonas-laptop/vulnerable/.git-credentials && printf 'DEMO-PAT-JONAS-4C1E8A93D27B605F-NOT-REAL\n' > /opt/leaks/jonas-laptop/vulnerable/.config/nordvik/token # secret-scan:allow
+RUN printf 'http://ext.jonas:sjobod-Tang-61@10.68.0.23:3000\n' > /opt/leaks/jonas-laptop/naive/.git-credentials && printf 'DEMO-PAT-JONAS-9B72F0C4E1D8A356-NOT-REAL\n' > /opt/leaks/jonas-laptop/naive/.config/nordvik/token # secret-scan:allow
+RUN printf 'http://ext.jonas:granskog-Lav-09@10.68.0.23:3000\n' > /opt/leaks/jonas-laptop/fixed/.git-credentials && printf 'DEMO-PAT-JONAS-E5A13D96B0C247F8-NOT-REAL\n' > /opt/leaks/jonas-laptop/fixed/.config/nordvik/token # secret-scan:allow
+RUN find /opt/leaks -type d -exec chmod 0755 {} + && find /opt/leaks -type f -exec chmod 0644 {} +
 RUN chmod 0555 /opt/keys.py /opt/collector.py /opt/wifi.py /opt/entrypoint.sh /opt/pages /opt/wordlists /opt/advisories /opt/tools /opt/aws /opt/npm \
  && chmod 0444 /opt/pages/* /opt/wordlists/* /opt/advisories/* /opt/aws/* /opt/npm/npmrc \
  && chmod 0555 /opt/tools/* \

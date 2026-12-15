@@ -33,6 +33,7 @@ const EXPECTED = [
 /** Each category's lessons, in teaching order: the cross-listings now, each lesson task adds its own. */
 const LESSONS: Readonly<Record<string, readonly string[]>> = {
   "CICD-SEC-1": ["release-tag-bypass"],
+  "CICD-SEC-2": ["stale-contractor-token"],
   "CICD-SEC-3": ["dependency-confusion"],
   "CICD-SEC-4": ["poisoned-pipeline"],
   "CICD-SEC-6": ["exposed-git"],
@@ -40,7 +41,7 @@ const LESSONS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** The lab's own lessons, by their home category. */
-const HOMES: Readonly<Record<string, readonly string[]>> = { "CICD-SEC-1": ["release-tag-bypass"], "CICD-SEC-4": ["poisoned-pipeline"] };
+const HOMES: Readonly<Record<string, readonly string[]>> = { "CICD-SEC-1": ["release-tag-bypass"], "CICD-SEC-2": ["stale-contractor-token"], "CICD-SEC-4": ["poisoned-pipeline"] };
 
 /** The cross-listed lessons' homes (another lab's category). */
 const CROSS_HOME: Readonly<Record<string, string>> = { "dependency-confusion": "A08", "exposed-git": "A05", "unsigned-update": "A08" };
@@ -94,7 +95,7 @@ test("a CI/CD id is its own label and code (P-F12), and CATEGORY_ID takes CICD-S
   );
 });
 
-test("over the real content: release-tag-bypass at home in CICD-SEC-1, poisoned-pipeline in CICD-SEC-4, three cross-listings, the same Variant objects as their homes, the rest Coming soon", async () => {
+test("over the real content: release-tag-bypass at home in CICD-SEC-1, stale-contractor-token in CICD-SEC-2, poisoned-pipeline in CICD-SEC-4, three cross-listings, the same Variant objects as their homes, the rest Coming soon", async () => {
   const catalog = await loadCatalog(CONTENT, VARS);
   const ofCicd = catalog.filter((c) => c.labId === LAB_CICD);
   assert.deepEqual(ofCicd.map((c) => c.id), EXPECTED.map(([id]) => id));
@@ -128,6 +129,10 @@ test("over the real content: release-tag-bypass at home in CICD-SEC-1, poisoned-
     assert.doesNotMatch(sec1, /Coming soon/);
     assert.match(sec1, /href="\/v\/release-tag-bypass"/);
     assert.doesNotMatch(sec1, /<p class="variant-origin">/, "its own lesson, not a cross-listing");
+    const sec2 = await (await fetch(`${app.base}/c/CICD-SEC-2`)).text();
+    assert.doesNotMatch(sec2, /Coming soon/);
+    assert.match(sec2, /href="\/v\/stale-contractor-token"/);
+    assert.doesNotMatch(sec2, /<p class="variant-origin">/, "its own lesson, not a cross-listing");
     const sec3 = await (await fetch(`${app.base}/c/CICD-SEC-3`)).text();
     assert.doesNotMatch(sec3, /Coming soon/);
     assert.match(sec3, /href="\/v\/dependency-confusion"/);
@@ -139,7 +144,7 @@ test("over the real content: release-tag-bypass at home in CICD-SEC-1, poisoned-
     assert.match(section, /<h2 class="lab-title" id="lab-owasp-cicd-top10-title">OWASP Top 10 CI\/CD Security Risks lab<\/h2>/);
     assert.match(section, /<p class="lab-edition">2022 edition<\/p>/);
     assert.equal(section.match(/<li class="cat /g)?.length, 10);
-    assert.equal(section.match(/Coming soon/g)?.length, 5);
+    assert.equal(section.match(/Coming soon/g)?.length, 4);
     const agenda = await (await fetch(`${app.base}/agenda`)).text();
     assert.match(agenda, /<input type="radio" name="agenda-grouping" id="agenda-grouping-owasp-cicd-top10" value="owasp-cicd-top10"><label for="agenda-grouping-owasp-cicd-top10">CI\/CD Top 10<\/label>/);
   } finally {

@@ -194,6 +194,7 @@ test("every directory under content/LLM*-2025 is one of its category's, so its l
 // The CI/CD lab's lesson directories, per category (P-F14): each lesson's own home folder.
 const CICD: Readonly<Record<string, readonly string[]>> = {
   "CICD-SEC-1": ["flow-control"],
+  "CICD-SEC-2": ["identity"],
   "CICD-SEC-4": ["poisoned-pipeline"],
 };
 

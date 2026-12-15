@@ -73,8 +73,8 @@ test("a cross-listed lesson is its home's own Variant object, and is counted onc
   const byId = new Map(catalog.flatMap((c) => c.variants.map((v) => [v.meta.id, v] as const)));
   for (const c of of2025) for (const v of c.shown) assert.ok(byId.get(v.meta.id) === v, `${c.id}: ${v.meta.id}`);
   const ids = catalog.flatMap((c) => c.variants).map((v) => v.meta.id);
-  assert.equal(ids.length, 98);
-  assert.equal(new Set(ids).size, 98);
+  assert.equal(ids.length, 99);
+  assert.equal(new Set(ids).size, 99);
 });
 
 test("catalog entries carry the label, the code and live from shown", () => {

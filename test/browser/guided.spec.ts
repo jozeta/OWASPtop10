@@ -2474,8 +2474,9 @@ test("the recap slide: three blocks, the stars and the CWE, Back to the fix", as
   }
   await layer.evaluate((el) => (el.scrollTop = 0));
   await page.setViewportSize({ width: 1280, height: 800 });
-  // Next on the recap does nothing; Back is the fix, live (no still), its diff in view; Next the recap again.
-  await next(page).click();
+  // Next on the recap is aria-disabled and does nothing (FW-6); Back is the fix, live (no still), its diff in view; Next the recap again.
+  await expect(next(page)).toHaveAttribute("aria-disabled", "true");
+  await next(page).dispatchEvent("click");
   await page.waitForTimeout(500);
   await expect(count(page)).toHaveText("Step 5 / 5");
   await page.locator("button[data-guide-back]").click();

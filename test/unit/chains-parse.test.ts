@@ -1,6 +1,7 @@
 // Breach chains: the chain file format (content/chains/<id>.md) and its ContentErrors, each naming the file and line.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -140,11 +141,21 @@ test("a chapter's story: one paragraph of at most 400 characters, no control cha
   bad(withChapter(0, chapter(1, "ssrf-port-scan", [], "A\ttab.")), /control character/, 11);
 });
 
+test("story, notes, fix and The breach: backticks come in pairs", () => {
+  bad(withChapter(0, chapter(1, "ssrf-port-scan", [], "A `broken story.")), /chapter 1's story has an unpaired backtick/, 11);
+  bad(withChapter(1, chapter(2, "ssrf-link-preview", ["notes: Say `curl."])), /notes has an unpaired backtick/, 16);
+  bad(withChapter(0, chapter(1, "ssrf-port-scan").replace("fix: Fix line 1.", "fix: Use `safeFetch.")), /fix has an unpaired backtick/, 9);
+  bad(FRONT + THREE.join("") + "## The breach\n\nThree ``` flaws.\n", /The breach has an unpaired backtick/);
+  // Pairs over a joined paragraph are fine.
+  assert.equal(parseChain(withChapter(0, chapter(1, "ssrf-port-scan", [], "Two `a`\nand `b`.")), FILE, catalog).chapters[0]!.story, "Two `a` and `b`.");
+});
+
 test("a handoff: value | from -> to, a value of 1 to 60 characters, from an earlier chapter, to this one", () => {
   const ch2 = (h: string) => withChapter(1, chapter(2, "ssrf-link-preview", [`handoff: ${h}`]));
   bad(ch2("admin.nordvik.internal ssrf-port-scan -> ssrf-link-preview"), /handoff must read "<value> \| <from lesson> -> <to lesson>"/, 16);
   bad(ch2("admin.nordvik.internal | ssrf-port-scan ssrf-link-preview"), /handoff must read/, 16);
-  bad(ch2(" | ssrf-port-scan -> ssrf-link-preview"), /handoff must read|handoff value is empty/, 16);
+  // The key line is trimmed, so a missing value leaves no " | " to split at.
+  bad(ch2(" | ssrf-port-scan -> ssrf-link-preview"), /handoff must read/, 16);
   bad(ch2(`${"v".repeat(61)} | ssrf-port-scan -> ssrf-link-preview`), /handoff value is longer than 60/, 16);
   bad(ch2("a\u0001b | ssrf-port-scan -> ssrf-link-preview"), /control character/, 16);
   bad(ch2("admin.nordvik.internal | ssrf-gopher-redis -> ssrf-link-preview"), /from "ssrf-gopher-redis" is not an earlier chapter's lesson/, 16);
@@ -166,10 +177,22 @@ test("The breach: required, once, last, one paragraph of at most 400 characters"
 });
 
 test("loadChains: every .md in the folder, file named after its id; no folder is no chains", async () => {
+  // good/ also holds notes.txt, which is skipped: only *.md files are chains.
+  assert.ok(readdirSync(fx("good")).includes("notes.txt"));
   const chains = await loadChains(fx("good"), catalog);
   assert.deepEqual(chains.map((c) => c.id), ["sample-chain"]);
   await assert.rejects(loadChains(fx("misnamed"), catalog), (e: unknown) => e instanceof ContentError && /chain "sample-chain" must be in sample-chain\.md/.test(e.message) && e.message.includes("wrong-name.md"));
   assert.deepEqual(await loadChains(fx("no-such-folder"), catalog), []);
+});
+
+test("loadChains: a folder named *.md is a ContentError, not a crash", async () => {
+  const root = await mkdtemp(join(tmpdir(), "chains-"));
+  try {
+    await mkdir(join(root, "odd.md"));
+    await assert.rejects(loadChains(root, catalog), (e: unknown) => e instanceof ContentError && e.message.includes("odd.md") && /is not a file/.test(e.message));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("loadCatalog skips exactly the chains folder, and no lab may name a category after it", async () => {

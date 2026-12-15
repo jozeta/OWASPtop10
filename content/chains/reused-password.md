@@ -14,10 +14,10 @@ The attacker starts with nothing but the Nordvik shop's public Search page. The 
 ## Chapter 2: Six passwords in seconds
 
 lesson: md5-unsalted
-notes: The hashes come from the same injectable search, run again against the password table. Stop on John's output before the shop sign-in: Anna's line, midsommar-pole-7, is the one the rest of the chain uses. The lesson doesn't highlight it, so point at it.
+notes: The hashes come from the same injectable search, run again against the password table. Stop on John's output before the shop sign-in: Anna's line, midsommar-pole-7, is the one the rest of the chain uses. The lesson doesn't highlight it, so point at it. After a rehearsal, remove ~/md5-unsalted-vulnerable.pot: John skips the hashes its pot file already holds and prints no cracked lines.
 fix: argon2id over an HMAC pepper, with a random salt per row: each guess is costly and no two rows share a hash.
 
-In the story, the same search reads the password table the shop signs in with. The hashes are plain `md5(password)`, no salt, so John the Ripper and a wordlist crack six accounts in seconds. Erik's `lingonberry-2021` signs in on the shop, and further down John's list is Anna Berg's `midsommar-pole-7`.
+In the story, the same search reads the password table the shop signs in with. The hashes are plain `md5(password)`, no salt, so John the Ripper and a wordlist crack six accounts in seconds. Erik's `lingonberry-2021` signs in on the shop, and among the six is Anna Berg's `midsommar-pole-7`.
 
 ## Chapter 3: The same password on the portal
 

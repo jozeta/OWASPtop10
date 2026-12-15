@@ -21,7 +21,7 @@
 //
 //   <one paragraph, at most 400>
 // Anything else is a ContentError naming the file and line.
-import { readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { listDir } from "./load.ts";
 import type { CatalogEntry } from "./load.ts";
@@ -113,6 +113,12 @@ export function parseChain(text: string, file: string, catalog: readonly Catalog
     if (value.length > max) fail(line, `${what} is longer than ${max} characters`);
     return value;
   };
+  /** Text the slides render with `backticks` as code: checkText, and the backticks come in pairs. */
+  const checkProse = (line: number, what: string, value: string, max: number): string => {
+    checkText(line, what, value, max);
+    if ((value.match(/`/g)?.length ?? 0) % 2 === 1) fail(line, `${what} has an unpaired backtick`);
+    return value;
+  };
   const lines: Line[] = text.split(/\r?\n/).map((t, i) => ({ n: i + 1, text: t }));
 
   // Front matter.
@@ -158,7 +164,7 @@ export function parseChain(text: string, file: string, catalog: readonly Catalog
       const paras = paragraphs(body);
       if (paras.length === 0) fail(heading.n, "The breach is empty");
       if (paras.length > 1) fail(paras[1]![0]!.n, "The breach is one paragraph");
-      breach = checkText(paras[0]![0]!.n, "The breach", joined(paras[0]!), BREACH_MAX);
+      breach = checkProse(paras[0]![0]!.n, "The breach", joined(paras[0]!), BREACH_MAX);
       continue;
     }
     const m = CHAPTER_HEADING.exec(heading.text)!;
@@ -195,11 +201,11 @@ export function parseChain(text: string, file: string, catalog: readonly Catalog
       n,
       title: chapterTitle,
       lessonId,
-      story: checkText(paras[1]![0]!.n, `chapter ${n}'s story`, joined(paras[1]!), STORY_MAX),
-      fix: checkText(fixLine!.n, "fix", fixLine!.text, CHAPTER_FIX_MAX),
+      story: checkProse(paras[1]![0]!.n, `chapter ${n}'s story`, joined(paras[1]!), STORY_MAX),
+      fix: checkProse(fixLine!.n, "fix", fixLine!.text, CHAPTER_FIX_MAX),
     };
     const notes = keys.get("notes");
-    if (notes) chapter.notes = checkText(notes.n, "notes", notes.text, CHAPTER_NOTES_MAX);
+    if (notes) chapter.notes = checkProse(notes.n, "notes", notes.text, CHAPTER_NOTES_MAX);
     const handoff = keys.get("handoff");
     if (handoff) {
       const at = handoff.text.lastIndexOf(" | ");
@@ -222,7 +228,8 @@ export function parseChain(text: string, file: string, catalog: readonly Catalog
 }
 
 /**
- * Loads every `<id>.md` in `dir` (content/chains), in file name order. No folder is no chains. Called after
+ * Loads every `<id>.md` in `dir` (content/chains), in file name order; other names are skipped, and a `*.md` that is
+ * not a regular file (a folder, a symlink) is a ContentError. No folder is no chains. Called after
  * loadCatalog, since a chapter's lesson must be in the catalog.
  */
 export async function loadChains(dir: string, catalog: readonly CatalogEntry[]): Promise<Chain[]> {
@@ -230,6 +237,7 @@ export async function loadChains(dir: string, catalog: readonly CatalogEntry[]):
   for (const name of await listDir(dir)) {
     if (!name.endsWith(".md")) continue;
     const file = join(dir, name);
+    if (!(await lstat(file)).isFile()) throw new ContentError(file, "is not a file (a chain is a regular <id>.md file)");
     const chain = parseChain(await readFile(file, "utf8"), file, catalog);
     if (name !== `${chain.id}.md`) throw new ContentError(file, `chain "${chain.id}" must be in ${chain.id}.md`);
     chains.push(chain);

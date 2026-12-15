@@ -23,11 +23,11 @@ The scan found a web server at `admin.nordvik.internal`. The attacker pastes tha
 ## Chapter 3: The cache takes orders
 
 lesson: ssrf-gopher-redis
-handoff: :6379 | ssrf-port-scan -> ssrf-gopher-redis
+handoff: 6379 | ssrf-port-scan -> ssrf-gopher-redis
 notes: The agenda resets the portal before this lesson. Redis's dangerous commands are off in the lab: name the web shell and cron routes, don't show them. The impact is the notice on the sign-in page.
 fix: Allow only `hooks.ledgerly.example` over http or https through `safeFetch`, which refuses private addresses.
 
-The scan also found Redis. The webhook test lets `curl` use any protocol, so a `gopher://cache.nordvik.internal:6379/` endpoint sends raw lines to it: `GET` reads Ops's deploy token, `SET` writes a service notice, and the portal's sign-in tells every customer to pay a new bank account.
+The scan also found Redis on port 6379. The webhook test lets `curl` use any protocol, so a `gopher://cache.nordvik.internal:6379/` endpoint sends raw lines to it: `GET` reads Ops's deploy token, `SET` writes a service notice, and the portal's sign-in tells every customer to pay a new bank account.
 
 ## The breach
 

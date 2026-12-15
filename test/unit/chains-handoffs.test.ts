@@ -37,6 +37,18 @@ function lesson(id: string): Variant {
   throw new Error(`no lesson ${id}`);
 }
 
+/** The shortest value a handoff may claim: shorter ones (a port, a word) match by accident. */
+const VALUE_MIN = 4;
+
+/**
+ * The value as a whole token of the text: not part of a longer name, host, address or number (`6379` in
+ * `10.69.0.21:6379`, never `:6379` in it, nor `admin` in `admin.nordvik.internal`).
+ */
+function holds(text: string, value: string): boolean {
+  const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\w.-])${escaped}(?![\\w.-])`).test(text);
+}
+
 /** What the earlier lesson's stage attack puts on screen: its fences and its highlights. */
 function shown(v: Variant): string[] {
   return attackSteps(v).flatMap((s) => (s.highlight ? [s.text, s.highlight] : [s.text]));
@@ -47,30 +59,41 @@ function used(v: Variant): string[] {
   return attackSteps(v).map((s) => s.text);
 }
 
+/** The account names a lesson's stage attack types or names (`anna.berg`, `linnea.forsberg`). */
+function accounts(v: Variant): string[] {
+  return [...new Set(used(v).flatMap((t) => t.match(/\b[a-z]+\.[a-z]+\b/g) ?? []).filter((n) => !/\.(?:txt|py|jar|internal|example)$/.test(n)))];
+}
+
 /**
  * A value only a tool's output prints (John's cracked passwords) is backed when all three hold: it is a line of the
  * wordlist a from-fence names (`/opt/wordlists/<name>` is `attacker/wordlists/<name>`), and every seed file of the
- * from-lesson's target and of the to-lesson's target sets it.
+ * from-lesson's target and of the to-lesson's target sets it as the password of an account the to-lesson signs in as
+ * (one seed line holds both: P-F5's "the seeded password of the to-target's user").
  */
 function seedBacked(value: string, from: Variant, to: Variant): string | null {
   const lists = new Set(shown(from).flatMap((t) => [...t.matchAll(/\/opt\/wordlists\/([\w.-]+)/g)].map((m) => m[1]!)));
   if (![...lists].some((name) => read(join("attacker/wordlists", name)).split("\n").includes(value))) {
     return `"${value}" is in no wordlist ${from.meta.id}'s attack names (${[...lists].join(", ") || "none"})`;
   }
+  const users = accounts(to);
   for (const v of [from, to]) {
     const seeds = SEEDS[v.meta.target] ?? [];
     if (seeds.length === 0) return `${v.meta.target} (${v.meta.id}) has no plain-text seeds to back "${value}"`;
-    for (const seed of seeds) if (!read(seed).includes(value)) return `"${value}" is not seeded in ${seed}`;
+    for (const seed of seeds) {
+      const line = read(seed).split("\n").find((l) => holds(l, value) && users.some((u) => holds(l, u)));
+      if (!line) return `no line of ${seed} seeds "${value}" for an account ${to.meta.id} signs in as (${users.join(", ") || "none"})`;
+    }
   }
   return null;
 }
 
 /** null when the handoff is honest, else why not. */
 function handoffProblem(h: Handoff): string | null {
+  if (h.value.length < VALUE_MIN) return `"${h.value}" is shorter than ${VALUE_MIN} characters`;
   const from = lesson(h.from);
   const to = lesson(h.to);
-  if (!used(to).some((t) => t.includes(h.value))) return `"${h.value}" is not used in ${h.to}'s stage attack`;
-  if (shown(from).some((t) => t.includes(h.value))) return null;
+  if (!used(to).some((t) => holds(t, h.value))) return `"${h.value}" is not used in ${h.to}'s stage attack`;
+  if (shown(from).some((t) => holds(t, h.value))) return null;
   const seeds = seedBacked(h.value, from, to);
   return seeds === null ? null : `"${h.value}" is not shown in ${h.from}'s stage attack, and ${seeds}`;
 }
@@ -88,7 +111,7 @@ for (const chain of chains) {
         assert.equal(handoffProblem(h), null);
       });
       test(`${chain.id} chapter ${chapter.n}: the story names the value it carries`, () => {
-        assert.ok(chapter.story.includes(h.value), `the story should name "${h.value}": ${chapter.story}`);
+        assert.ok(holds(chapter.story, h.value), `the story should name "${h.value}": ${chapter.story}`);
       });
     } else if (chapter.n > 1) {
       test(`${chain.id} chapter ${chapter.n}: a link with no handoff says it is the story's`, () => {
@@ -100,9 +123,16 @@ for (const chain of chains) {
 
 test("Anna's cracked password is backed by the seeds, since only John's output shows it", () => {
   const h = { value: "midsommar-pole-7", from: "md5-unsalted", to: "idor-invoice-id" };
-  assert.ok(!shown(lesson("md5-unsalted")).some((t) => t.includes(h.value)), "not in a fence or highlight: the seed path decides");
+  assert.ok(!shown(lesson("md5-unsalted")).some((t) => holds(t, h.value)), "not in a fence or highlight: the seed path decides");
   assert.equal(handoffProblem(h), null);
   assert.ok(chains.some((c) => c.chapters.some((ch) => ch.handoff?.value === h.value && ch.handoff.from === h.from)), "reused-password claims it");
+});
+
+test("a seed backs a value only on the line of an account the later lesson signs in as", () => {
+  // mfa-step-skipped signs in as erik.lund: Anna's password is seeded, but on her line, not his.
+  assert.deepEqual(accounts(lesson("mfa-step-skipped")), ["erik.lund"]);
+  assert.match(seedBacked("midsommar-pole-7", lesson("md5-unsalted"), lesson("mfa-step-skipped")) ?? "", /no line of targets\/shop\/db\/init\.sql seeds "midsommar-pole-7" for an account mfa-step-skipped signs in as \(erik\.lund\)/);
+  assert.equal(seedBacked("midsommar-pole-7", lesson("md5-unsalted"), lesson("idor-invoice-id")), null);
 });
 
 test("the check refuses handoffs the lessons don't support", () => {
@@ -116,6 +146,12 @@ test("the check refuses handoffs the lessons don't support", () => {
   assert.match(handoffProblem({ value: "midsommar-pole-7", from: "md5-unsalted", to: "rag-hr-leak" }) ?? "", /not used in rag-hr-leak/);
   // Used later, but neither shown earlier nor in a wordlist the earlier attack names.
   assert.match(handoffProblem({ value: "midsommar-pole-7", from: "sqli-union-enumeration", to: "idor-invoice-id" }) ?? "", /in no wordlist/);
+  // Not a whole token on either side: 10.69.0.21:6379 and cache.nordvik.internal:6379 hold 6379, not ":6379".
+  assert.match(handoffProblem({ value: ":6379", from: "ssrf-port-scan", to: "ssrf-gopher-redis" }) ?? "", /not used in ssrf-gopher-redis/);
+  // Part of a longer host name: admin.nordvik.internal holds no token "admin.nordvik".
+  assert.match(handoffProblem({ value: "admin.nordvik", from: "ssrf-port-scan", to: "ssrf-link-preview" }) ?? "", /not used in ssrf-link-preview/);
+  // Too short to mean anything on its own.
+  assert.match(handoffProblem({ value: "Ops", from: "ssrf-port-scan", to: "ssrf-link-preview" }) ?? "", /shorter than 4 characters/);
   // Shown earlier by name only: the deploy token is an echo, never typed later.
   assert.match(handoffProblem({ value: "DEMO-DEPLOY-TOKEN-NOT-REAL", from: "ssrf-link-preview", to: "ssrf-gopher-redis" }) ?? "", /not used in ssrf-gopher-redis/);
 });

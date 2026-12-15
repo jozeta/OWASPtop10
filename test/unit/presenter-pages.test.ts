@@ -314,18 +314,20 @@ test("over the real content: the lesson index's 2025 place, the Agenda page's tw
     const noneLlm = /<fieldset class="agenda-category" data-agenda-category="none">([\s\S]*?)<\/fieldset>\s*$/.exec(gLlm!);
     assert.ok(noneLlm, "the LLM grouping ends in Not in this lab");
     assert.equal([...noneLlm[1]!.matchAll(/data-pick-slot="([^"]+)"/g)].length, homes.length - 5);
-    // The CI/CD lab's grouping: its own poisoned-pipeline under CICD-SEC-4 and its three cross-listed lessons under
-    // CICD-SEC-3, -6 and -9 (a category with no lesson yet has no fieldset), then every other lesson under Not in this lab.
+    // The CI/CD lab's grouping: its own release-tag-bypass under CICD-SEC-1 and poisoned-pipeline under CICD-SEC-4, and
+    // its three cross-listed lessons under CICD-SEC-3, -6 and -9 (a category with no lesson yet has no fieldset), then
+    // every other lesson under Not in this lab.
     const cicdCats = [...gCicd!.matchAll(/<fieldset class="agenda-category" data-agenda-category="([^"]+)">([\s\S]*?)<\/fieldset>/g)];
-    const CICD_LISTED = ["dependency-confusion", "poisoned-pipeline", "exposed-git", "unsigned-update"];
+    const CICD_LISTED = ["release-tag-bypass", "dependency-confusion", "poisoned-pipeline", "exposed-git", "unsigned-update"];
     assert.deepEqual(cicdCats.map((m) => [m[1], [...m[2]!.matchAll(/data-pick-slot="([^"]+)"/g)].map((x) => x[1])]), [
+      ["CICD-SEC-1", ["release-tag-bypass"]],
       ["CICD-SEC-3", ["dependency-confusion"]],
       ["CICD-SEC-4", ["poisoned-pipeline"]],
       ["CICD-SEC-6", ["exposed-git"]],
       ["CICD-SEC-9", ["unsigned-update"]],
       ["none", homes.map((v) => v.meta.id).filter((id) => !CICD_LISTED.includes(id))],
     ]);
-    assert.match(cicdCats[0]![2]!, /<legend><span class="agenda-cat-id">CICD-SEC-3<\/span> <span class="agenda-cat-name">Dependency Chain Abuse<\/span> <span class="agenda-cat-count">1 lesson<\/span><\/legend>/);
+    assert.match(cicdCats[1]![2]!, /<legend><span class="agenda-cat-id">CICD-SEC-3<\/span> <span class="agenda-cat-name">Dependency Chain Abuse<\/span> <span class="agenda-cat-count">1 lesson<\/span><\/legend>/);
 
     const pw = await get(app.base, "/presenter-window?lesson=ssrf-link-preview");
     assert.match(pw.body, /<header class="pw-head">[\s\S]*?<p class="pw-place">A10 Server-Side Request Forgery · A01:2025 · API7:2023<\/p>[\s\S]*?<\/header>/);

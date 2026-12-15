@@ -7,6 +7,7 @@ import type { ForgeMode, Mode } from "./mode.ts";
 import { isMode } from "./mode.ts";
 import { SELFTEST } from "./forge-selftest/index.ts";
 import { POISONED_PIPELINE } from "./poisoned-pipeline/index.ts";
+import { RELEASE_TAG_BYPASS } from "./release-tag-bypass/index.ts";
 
 export * from "./mode.ts";
 
@@ -17,6 +18,7 @@ export * from "./mode.ts";
 export const FORGE_VARIANTS: Readonly<Record<string, Readonly<Record<Mode, ForgeMode>>>> = {
   "forge-selftest": { vulnerable: SELFTEST, naive: SELFTEST, fixed: SELFTEST },
   "poisoned-pipeline": POISONED_PIPELINE,
+  "release-tag-bypass": RELEASE_TAG_BYPASS,
 };
 
 /** The mode's policy, or undefined for a lesson or mode the forge doesn't have. */

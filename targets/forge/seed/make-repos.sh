@@ -62,6 +62,12 @@ make_repo() {
   git -C "$tree" add -A
   author "Henrik Dahl" "henrik.dahl@nordvik.example"
   commit "$tree" "2026-11-02T09:00:00+01:00" "Add the status site"
+  case $lesson in
+    # release-tag-bypass: the release bot tagged the reviewed main as the last release (production deploys release-*).
+    release-tag-bypass)
+      GIT_COMMITTER_NAME="Nordvik release bot" GIT_COMMITTER_EMAIL="release-bot@nordvik.example" GIT_COMMITTER_DATE="2026-11-03T10:00:00+01:00" \
+        git -C "$tree" tag -a -m "Release 2026.11.1" release-2026.11.1 ;;
+  esac
   bare="$out/$lesson-$mode.git"
   git init -q --bare -b main "$bare"
   git -C "$tree" push -q "$bare" 'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*'

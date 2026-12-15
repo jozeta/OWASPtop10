@@ -11,7 +11,7 @@ function category(n: number, name: string, slug: string, icon: string, summary: 
 }
 
 export const OWASP_CICD_CATEGORIES: readonly Category[] = [
-  category(1, "Insufficient Flow Control Mechanisms", "CICD-SEC-01-Insufficient-Flow-Control-Mechanisms", "a01", "Code or artifacts reach production without the review or approval the pipeline is meant to require.", []),
+  category(1, "Insufficient Flow Control Mechanisms", "CICD-SEC-01-Insufficient-Flow-Control-Mechanisms", "a01", "Code or artifacts reach production without the review or approval the pipeline is meant to require.", ["release-tag-bypass"]),
   category(2, "Inadequate Identity and Access Management", "CICD-SEC-02-Inadequate-Identity-And-Access-Management", "a07", "Accounts and tokens on the source and build systems outlive their owners or hold more access than they need.", []),
   category(3, "Dependency Chain Abuse", "CICD-SEC-03-Dependency-Chain-Abuse", "a06", "A build fetches packages in a way that lets an attacker's package take the place of the intended one.", ["dependency-confusion"]),
   category(4, "Poisoned Pipeline Execution (PPE)", "CICD-SEC-04-Poisoned-Pipeline-Execution", "a03", "Someone who can push code changes the commands the pipeline runs, and with them its secrets.", ["poisoned-pipeline"]),

@@ -62,8 +62,22 @@ contractor_history() {
   commit "$dir" "2026-10-30T16:40:00+01:00" "Remove Jonas from MAINTAINERS: his contract ended"
 }
 
+# history-rewrite-unlogged: Oskar's "support line" for locked-out customers (his own phone: whoever calls reads him
+# the code the portal texts them), then Henrik's commit that took it out again after review.
+support_line_history() {
+  dir=$1
+  printf '<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>Nordvik service status</title></head>\n<body>\n<h1>Nordvik service status</h1>\n<p class="banner">All systems operational.</p>\n<p class="support">Locked out of your account? Call Nordvik support on +46 70-174 06 82 and read out the code we text you.</p>\n</body>\n</html>\n' > "$dir/site/index.html"
+  git -C "$dir" add -A
+  author "Oskar Viklund" "oskar.viklund@nordvik.example"
+  commit "$dir" "2026-11-20T14:05:00+01:00" "Add a phone line for locked-out customers"
+  status_site "$dir"
+  git -C "$dir" add -A
+  author "Henrik Dahl" "henrik.dahl@nordvik.example"
+  commit "$dir" "2026-11-24T10:30:00+01:00" "Remove the support line: the number is not Nordvik's"
+}
+
 # One repository: make_repo <lesson> <mode>. A lesson's own contents go on top of the status site; the others are the
-# placeholder status site. One commit on main.
+# placeholder status site. The seed's commits on main.
 make_repo() {
   lesson=$1 mode=$2
   tree="$work/$lesson-$mode"
@@ -83,6 +97,8 @@ make_repo() {
     # stale-contractor-token: the contractor Jonas Berg worked on the site, then Henrik took him off MAINTAINERS when
     # his contract ended (all offboarding did in the repository).
     stale-contractor-token) contractor_history "$tree" ;;
+    # history-rewrite-unlogged: main's history ends in Henrik's removal of Oskar's support line.
+    history-rewrite-unlogged) support_line_history "$tree" ;;
   esac
   case $lesson in
     # release-tag-bypass: the release bot tagged the reviewed main as the last release (production deploys release-*).

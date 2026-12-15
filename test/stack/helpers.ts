@@ -1069,6 +1069,8 @@ export const A09_TARGETS: Readonly<Record<string, "shop" | "portal" | "intranet"
   "log-injection": "intranet",
   "brute-force-no-alert": "intranet",
   "logs-deleted-after-rce": "intranet",
+  // CICD-SEC-10: Nordvik Git's Audit log is the same viewer at ops/logs under the lesson's mode (P-F7).
+  "history-rewrite-unlogged": "intranet",
 };
 
 /** An A09 lesson mode's base URL on its target's published port, **with** the trailing slash: `<origin>/v/<id>/<mode>/`. */

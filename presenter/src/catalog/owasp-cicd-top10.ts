@@ -20,5 +20,5 @@ export const OWASP_CICD_CATEGORIES: readonly Category[] = [
   category(7, "Insecure System Configuration", "CICD-SEC-07-Insecure-System-Configuration", "a05", "Build servers, source control and registries run with unsafe defaults, old versions or open access.", []),
   category(8, "Ungoverned Usage of 3rd Party Services", "CICD-SEC-08-Ungoverned-Usage-of-3rd-Party-Services", "a08", "Third-party apps and integrations are granted access to the pipeline without anyone checking or limiting it.", []),
   category(9, "Improper Artifact Integrity Validation", "CICD-SEC-09-Improper-Artifact-Integrity-Validation", "a08", "Code and artifacts are shipped or installed without checking who made them or whether they were altered.", ["unsigned-update"]),
-  category(10, "Insufficient Logging and Visibility", "CICD-SEC-10-Insufficient-Logging-And-Visibility", "a09", "Changes to code, pipelines and permissions leave no record anyone reads, so an attack goes unnoticed.", []),
+  category(10, "Insufficient Logging and Visibility", "CICD-SEC-10-Insufficient-Logging-And-Visibility", "a09", "Changes to code, pipelines and permissions leave no record anyone reads, so an attack goes unnoticed.", ["history-rewrite-unlogged"]),
 ];

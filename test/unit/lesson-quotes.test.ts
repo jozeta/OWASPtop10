@@ -196,6 +196,7 @@ const CICD: Readonly<Record<string, readonly string[]>> = {
   "CICD-SEC-1": ["flow-control"],
   "CICD-SEC-2": ["identity"],
   "CICD-SEC-4": ["poisoned-pipeline"],
+  "CICD-SEC-10": ["logging"],
 };
 
 test("every directory under content/CICD-SEC-* is one of its category's, so its lessons' quotes are checked", () => {

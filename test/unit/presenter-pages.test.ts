@@ -314,11 +314,12 @@ test("over the real content: the lesson index's 2025 place, the Agenda page's tw
     const noneLlm = /<fieldset class="agenda-category" data-agenda-category="none">([\s\S]*?)<\/fieldset>\s*$/.exec(gLlm!);
     assert.ok(noneLlm, "the LLM grouping ends in Not in this lab");
     assert.equal([...noneLlm[1]!.matchAll(/data-pick-slot="([^"]+)"/g)].length, homes.length - 5);
-    // The CI/CD lab's grouping: its own release-tag-bypass under CICD-SEC-1, stale-contractor-token under CICD-SEC-2 and
-    // poisoned-pipeline under CICD-SEC-4, and its three cross-listed lessons under CICD-SEC-3, -6 and -9 (a category with
-    // no lesson yet has no fieldset), then every other lesson under Not in this lab.
+    // The CI/CD lab's grouping: its own release-tag-bypass under CICD-SEC-1, stale-contractor-token under CICD-SEC-2,
+    // poisoned-pipeline under CICD-SEC-4 and history-rewrite-unlogged under CICD-SEC-10, and its three cross-listed
+    // lessons under CICD-SEC-3, -6 and -9 (a category with no lesson yet has no fieldset), then every other lesson under
+    // Not in this lab.
     const cicdCats = [...gCicd!.matchAll(/<fieldset class="agenda-category" data-agenda-category="([^"]+)">([\s\S]*?)<\/fieldset>/g)];
-    const CICD_LISTED = ["release-tag-bypass", "stale-contractor-token", "dependency-confusion", "poisoned-pipeline", "exposed-git", "unsigned-update"];
+    const CICD_LISTED = ["release-tag-bypass", "stale-contractor-token", "dependency-confusion", "poisoned-pipeline", "exposed-git", "unsigned-update", "history-rewrite-unlogged"];
     assert.deepEqual(cicdCats.map((m) => [m[1], [...m[2]!.matchAll(/data-pick-slot="([^"]+)"/g)].map((x) => x[1])]), [
       ["CICD-SEC-1", ["release-tag-bypass"]],
       ["CICD-SEC-2", ["stale-contractor-token"]],
@@ -326,6 +327,7 @@ test("over the real content: the lesson index's 2025 place, the Agenda page's tw
       ["CICD-SEC-4", ["poisoned-pipeline"]],
       ["CICD-SEC-6", ["exposed-git"]],
       ["CICD-SEC-9", ["unsigned-update"]],
+      ["CICD-SEC-10", ["history-rewrite-unlogged"]],
       ["none", homes.map((v) => v.meta.id).filter((id) => !CICD_LISTED.includes(id))],
     ]);
     assert.match(cicdCats[2]![2]!, /<legend><span class="agenda-cat-id">CICD-SEC-3<\/span> <span class="agenda-cat-name">Dependency Chain Abuse<\/span> <span class="agenda-cat-count">1 lesson<\/span><\/legend>/);

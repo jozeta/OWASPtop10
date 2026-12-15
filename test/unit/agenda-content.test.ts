@@ -7,19 +7,20 @@ import { VARS } from "../helpers/presenter.ts";
 
 const CONTENT = new URL("../../content", import.meta.url).pathname;
 
-// R16: the twenty-two lessons that say, or must say, "reset before you present" (A10:2025 adds fail-open-authorization
+// R16: the twenty-three lessons that say, or must say, "reset before you present" (A10:2025 adds fail-open-authorization
 // and transfer-without-rollback, API4:2023 sms-cost-amplification, LLM07:2025 system-prompt-secret: ruling P-F13,
 // LLM05:2025 chat-reply-xss: its stored chats, LLM06:2025 support-agent-refund: its refunds, LLM01:2025
 // review-summary-injection: Anna's review and the summary it wrote; CICD-SEC-4 poisoned-pipeline: the pull request,
 // its pipelines and production's release; CICD-SEC-1 release-tag-bypass: the pushed tag, main and production's release;
-// CICD-SEC-2 stale-contractor-token: the pushed main and production's release).
+// CICD-SEC-2 stale-contractor-token: the pushed main and production's release; CICD-SEC-10 history-rewrite-unlogged:
+// the rewritten main, production's release and the audit log).
 const RESET_FIRST = [
   "attack-leaves-no-trace", "brute-force-no-alert", "coupon-stacking", "dependency-confusion",
   "gift-card-race", "lodash-pollution", "log-injection", "logs-deleted-after-rce",
   "points-after-refund", "reset-host-poisoning", "secrets-in-logs", "ssrf-gopher-redis",
   "fail-open-authorization", "transfer-without-rollback", "sms-cost-amplification", "system-prompt-secret",
   "chat-reply-xss", "support-agent-refund", "review-summary-injection", "poisoned-pipeline",
-  "release-tag-bypass", "stale-contractor-token",
+  "release-tag-bypass", "stale-contractor-token", "history-rewrite-unlogged",
 ];
 
 const real = await loadCatalog(CONTENT, VARS);
@@ -35,7 +36,7 @@ async function markdownFiles(dir: string): Promise<string[]> {
   return out;
 }
 
-test("resetBefore is on exactly the twenty-two lessons of R16", () => {
+test("resetBefore is on exactly the twenty-three lessons of R16", () => {
   const ids = variants.filter((v) => v.meta.resetBefore).map((v) => v.meta.id).sort();
   assert.deepEqual(ids, [...RESET_FIRST].sort());
 });

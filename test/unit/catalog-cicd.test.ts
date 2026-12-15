@@ -33,9 +33,13 @@ const EXPECTED = [
 /** Each category's lessons, in teaching order: the cross-listings now, each lesson task adds its own. */
 const LESSONS: Readonly<Record<string, readonly string[]>> = {
   "CICD-SEC-3": ["dependency-confusion"],
+  "CICD-SEC-4": ["poisoned-pipeline"],
   "CICD-SEC-6": ["exposed-git"],
   "CICD-SEC-9": ["unsigned-update"],
 };
+
+/** The lab's own lessons, by their home category. */
+const HOMES: Readonly<Record<string, readonly string[]>> = { "CICD-SEC-4": ["poisoned-pipeline"] };
 
 /** The cross-listed lessons' homes (another lab's category). */
 const CROSS_HOME: Readonly<Record<string, string>> = { "dependency-confusion": "A08", "exposed-git": "A05", "unsigned-update": "A08" };
@@ -89,7 +93,7 @@ test("a CI/CD id is its own label and code (P-F12), and CATEGORY_ID takes CICD-S
   );
 });
 
-test("over the real content: three cross-listings, the same Variant objects as their homes, the rest Coming soon", async () => {
+test("over the real content: poisoned-pipeline at home in CICD-SEC-4, three cross-listings, the same Variant objects as their homes, the rest Coming soon", async () => {
   const catalog = await loadCatalog(CONTENT, VARS);
   const ofCicd = catalog.filter((c) => c.labId === LAB_CICD);
   assert.deepEqual(ofCicd.map((c) => c.id), EXPECTED.map(([id]) => id));
@@ -99,8 +103,7 @@ test("over the real content: three cross-listings, the same Variant objects as t
     assert.equal(e.live, listed.length > 0, e.id);
     assert.deepEqual(e.shown.map((v) => v.meta.id), listed, e.id);
     for (const v of e.shown) assert.ok(byId.get(v.meta.id) === v, `${e.id}: ${v.meta.id} is its home's Variant`);
-    // No lesson's home is a CI/CD category yet.
-    assert.deepEqual(e.variants, [], e.id);
+    assert.deepEqual(e.variants.map((v) => v.meta.id), HOMES[e.id] ?? [], `${e.id}: the lessons whose home it is`);
     assert.equal(e.label, e.id);
     assert.equal(e.code, e.id);
     assert.equal(e.listedAs, "CI/CD Top 10");
@@ -131,7 +134,7 @@ test("over the real content: three cross-listings, the same Variant objects as t
     assert.match(section, /<h2 class="lab-title" id="lab-owasp-cicd-top10-title">OWASP Top 10 CI\/CD Security Risks lab<\/h2>/);
     assert.match(section, /<p class="lab-edition">2022 edition<\/p>/);
     assert.equal(section.match(/<li class="cat /g)?.length, 10);
-    assert.equal(section.match(/Coming soon/g)?.length, 7);
+    assert.equal(section.match(/Coming soon/g)?.length, 6);
     const agenda = await (await fetch(`${app.base}/agenda`)).text();
     assert.match(agenda, /<input type="radio" name="agenda-grouping" id="agenda-grouping-owasp-cicd-top10" value="owasp-cicd-top10"><label for="agenda-grouping-owasp-cicd-top10">CI\/CD Top 10<\/label>/);
   } finally {

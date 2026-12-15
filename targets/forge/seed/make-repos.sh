@@ -30,13 +30,35 @@ status_site() {
   printf '<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>Nordvik service status</title></head>\n<body>\n<h1>Nordvik service status</h1>\n<p class="banner">All systems operational.</p>\n</body>\n</html>\n' > "$dir/site/index.html"
 }
 
-# One repository: make_repo <lesson> <mode>. The lesson tasks give each lesson its own contents; until then every
-# repository is the placeholder status site, one commit on main.
+# poisoned-pipeline: the site has a test, which main's pipeline file runs with npm test (the script itself is the
+# commit's own package.json's: the Naive mode's lever).
+tested_site() {
+  dir=$1
+  mkdir -p "$dir/test"
+  printf '{\n  "steps": [\n    ["npm", "test"]\n  ]\n}\n' > "$dir/.nordvik-ci.json"
+  printf '{\n  "name": "status-site",\n  "version": "1.4.0",\n  "private": true,\n  "scripts": {\n    "test": "node test/site.test.js"\n  }\n}\n' > "$dir/package.json"
+  cat > "$dir/test/site.test.js" <<'JS'
+// The status page must have its banner, the line customers read first.
+const { readFileSync } = require("node:fs");
+const page = readFileSync("site/index.html", "utf8");
+if (!/<p class="banner">[^<]+<\/p>/.test(page)) {
+  console.error("site/index.html has no banner");
+  process.exit(1);
+}
+console.log("site/index.html: the banner is there");
+JS
+}
+
+# One repository: make_repo <lesson> <mode>. A lesson's own contents go on top of the status site; the others are the
+# placeholder status site. One commit on main.
 make_repo() {
   lesson=$1 mode=$2
   tree="$work/$lesson-$mode"
   git init -q -b main "$tree"
   status_site "$tree"
+  case $lesson in
+    poisoned-pipeline) tested_site "$tree" ;;
+  esac
   git -C "$tree" add -A
   author "Henrik Dahl" "henrik.dahl@nordvik.example"
   commit "$tree" "2026-11-02T09:00:00+01:00" "Add the status site"

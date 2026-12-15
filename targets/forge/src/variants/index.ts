@@ -6,15 +6,17 @@
 import type { ForgeMode, Mode } from "./mode.ts";
 import { isMode } from "./mode.ts";
 import { SELFTEST } from "./forge-selftest/index.ts";
+import { POISONED_PIPELINE } from "./poisoned-pipeline/index.ts";
 
 export * from "./mode.ts";
 
 /**
  * The forge's lessons, by id, each with its three modes. `forge-selftest` (P-F15) is the stack tests' own: no lesson
- * content names it, so it is in no catalog; Tasks 4 to 7 add the four lessons here.
+ * content names it, so it is in no catalog; the lessons follow it.
  */
 export const FORGE_VARIANTS: Readonly<Record<string, Readonly<Record<Mode, ForgeMode>>>> = {
   "forge-selftest": { vulnerable: SELFTEST, naive: SELFTEST, fixed: SELFTEST },
+  "poisoned-pipeline": POISONED_PIPELINE,
 };
 
 /** The mode's policy, or undefined for a lesson or mode the forge doesn't have. */

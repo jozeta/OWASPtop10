@@ -191,6 +191,20 @@ test("every directory under content/LLM*-2025 is one of its category's, so its l
   }
 });
 
+// The CI/CD lab's lesson directories, per category (P-F14): each lesson's own home folder.
+const CICD: Readonly<Record<string, readonly string[]>> = {
+  "CICD-SEC-4": ["poisoned-pipeline"],
+};
+
+test("every directory under content/CICD-SEC-* is one of its category's, so its lessons' quotes are checked", () => {
+  const folders = readdirSync(join(ROOT, "content"), { withFileTypes: true }).filter((d) => d.isDirectory() && /^CICD-SEC-\d{1,2}$/.test(d.name)).map((d) => d.name);
+  assert.ok(folders.includes("CICD-SEC-4"));
+  for (const cat of folders) {
+    const dirs = readdirSync(join(ROOT, "content", cat), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+    for (const d of dirs) assert.ok((CICD[cat] ?? []).includes(d), `content/${cat}/${d} is not in CICD`);
+  }
+});
+
 test("the A04 lesson directories are the six the plan names", () => {
   assert.deepEqual(A04, ["price-integrity", "promotions", "workflow", "loyalty", "race-conditions", "reset-links"]);
 });
@@ -236,7 +250,7 @@ test("the A05 lesson directories are the eight the plan names", () => {
   assert.deepEqual(A05, ["default-credentials", "error-handling", "debug-features", "exposed-files", "xxe", "cloud-storage", "cors", "clickjacking"]);
 });
 
-for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d)), ...A02.map((d) => lessons("A02", d)), ...A05.map((d) => lessons("A05", d)), ...A06.map((d) => lessons("A06", d)), ...A08.map((d) => lessons("A08", d)), ...A04.map((d) => lessons("A04", d)), ...A09.map((d) => lessons("A09", d)), ...A07.map((d) => lessons("A07", d)), ...A10.map((d) => lessons("A10", d)), ...A10_2025.map((d) => lessons("A10-2025", d)), ...API4_2023.map((d) => lessons("API4-2023", d)), ...API9_2023.map((d) => lessons("API9-2023", d)), ...Object.entries(LLM).flatMap(([cat, ds]) => ds.map((d) => lessons(cat, d)))].flat()) {
+for (const file of [...A03.map((d) => lessons("A03", d)), ...A01.map((d) => lessons("A01", d)), ...A02.map((d) => lessons("A02", d)), ...A05.map((d) => lessons("A05", d)), ...A06.map((d) => lessons("A06", d)), ...A08.map((d) => lessons("A08", d)), ...A04.map((d) => lessons("A04", d)), ...A09.map((d) => lessons("A09", d)), ...A07.map((d) => lessons("A07", d)), ...A10.map((d) => lessons("A10", d)), ...A10_2025.map((d) => lessons("A10-2025", d)), ...API4_2023.map((d) => lessons("API4-2023", d)), ...API9_2023.map((d) => lessons("API9-2023", d)), ...Object.entries(LLM).flatMap(([cat, ds]) => ds.map((d) => lessons(cat, d))), ...Object.entries(CICD).flatMap(([cat, ds]) => ds.map((d) => lessons(cat, d)))].flat()) {
   test(`${file.split("/content/")[1]}: Why quotes vulnerable.* and Fix quotes fixed.*, line for line`, () => {
     const text = readFileSync(file, "utf8");
     const source = /^source:\s*(\S+)/m.exec(text)?.[1];

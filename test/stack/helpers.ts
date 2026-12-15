@@ -1209,3 +1209,20 @@ export async function smsBilled(mode: Mode): Promise<{ messages: number; custome
     });
   return { messages: customers.reduce((n, c) => n + c.messages, 0), customers };
 }
+
+/**
+ * The CI/CD lab: Nordvik Git's loopback reset, every repository, pull request, pipeline, release and audit line back to
+ * the seed (production back to main's seed site). Faster than the intranet's Reset, which restarts the forge; the
+ * deploy tokens stay as they are (they are drawn once per forge start).
+ */
+export async function resetForge(): Promise<void> {
+  const r = await compose("exec", "-T", "forge", "node", "-e", "fetch('http://127.0.0.1:3000/__reset',{method:'POST'}).then(r=>r.text()).then(t=>process.exit(t==='ok'?0:1),()=>process.exit(1))");
+  if (r.code !== 0) throw new Error(`the forge's reset failed: ${r.stdout}${r.stderr}`);
+}
+
+/** A CI/CD lesson mode's deploy token, random per forge start (T3-R1), from the forge's loopback-only hook. */
+export async function forgeDeployToken(lesson: string, mode: string): Promise<string> {
+  const r = await compose("exec", "-T", "forge", "node", "-e", `fetch("http://127.0.0.1:3000/__test/deploy-token/${lesson}/${mode}").then(r=>r.text()).then(t=>process.stdout.write(t))`);
+  if (!/^DEMO-DEPLOY-[A-Z0-9-]+-[0-9A-F]{16}-NOT-REAL$/.test(r.stdout)) throw new Error(`no deploy token for ${lesson}/${mode}: ${r.stdout}${r.stderr}`);
+  return r.stdout;
+}

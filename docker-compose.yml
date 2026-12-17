@@ -36,7 +36,7 @@ services:
     # On more than one network: it must never route between them (a pivot for anyone who can add a route through it).
     sysctls:
       net.ipv4.ip_forward: "0"
-    image: nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+    image: nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
     <<: *locked
     user: "101:101"
     environment:

@@ -1,5 +1,5 @@
 # Build context: the repository root (see docker-compose.yml).
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS deps
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY presenter/package.json presenter/
@@ -19,7 +19,7 @@ RUN npm ci -w portal -w packages/trace -w packages/ops-log -w packages/llm-clien
 # A06 lodash-pollution: each mode's own lodash, installed from that mode's manifest and lockfile (the lockfile's
 # integrity is the pin, R3) into /opt/lodash/<mode>. The manifests are named <mode>.package.json in the source, so no
 # other install reads them. The final stage copies the three folders, root-owned and read-only for the portal.
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS lodash
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS lodash
 WORKDIR /opt/lodash
 COPY targets/portal/src/variants/lodash-pollution/vulnerable.package.json vulnerable/package.json
 COPY targets/portal/src/variants/lodash-pollution/locks/vulnerable/package-lock.json vulnerable/
@@ -32,7 +32,7 @@ RUN set -eu; for m in vulnerable naive fixed; do (cd "$m" && npm ci --ignore-scr
 
 # A02: the lab CA and the portal's leaf certificate (portal.nordvik.example). Made at image build; this stage is
 # discarded, so the CA key (/ca/ca.key) is in no shipped layer. The final stage copies only /out.
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS tls
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS tls
 RUN apt-get update \
  && apt-get install -y --no-install-recommends openssl \
  && rm -rf /var/lib/apt/lists/*
@@ -50,14 +50,14 @@ RUN set -eu; mkdir /out; umask 077; \
 # A08 unsigned-update: Nordvik Desktop 4.2.1's release, its manifest, the manifest's Ed25519 signature and the public
 # release key (release/make-release.sh). The private key exists only in this stage, which is discarded; the final
 # stage copies only /out (the package, latest.json, latest.json.sig and nordvik-desktop.pub).
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS release
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS release
 RUN apt-get update \
  && apt-get install -y --no-install-recommends openssl \
  && rm -rf /var/lib/apt/lists/*
 COPY targets/portal/release/make-release.sh /release/make-release.sh
 RUN sh /release/make-release.sh /out
 
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules

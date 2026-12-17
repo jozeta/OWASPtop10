@@ -7,7 +7,7 @@
 # and Dependabot see it; only the node binary and npm are copied (below).
 FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS node
 
-FROM kalilinux/kali-rolling:latest@sha256:69a9a33d98a584a537bd0f7144d20c3b6d23f3bafa9ffcf0cadf4c5f186d02ff
+FROM kalilinux/kali-rolling:latest@sha256:a79b63a1439fb97f56f1029996d85769660f739127ea1137e7f633b95aed9b93
 
 # john (A02 password cracking: Raw-MD5, dynamic_4/24/25, PBKDF2-HMAC-SHA1, Argon2, HMAC-SHA256 for a JWT)
 # and python3-z3 (the V8 Math.random predictor in tools/), from the Kali repo and not pinned (a rolling repo drops old versions; a stack test checks the formats and z3). Kali

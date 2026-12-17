@@ -4,6 +4,10 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- **Public on GitHub** (`jozeta/OWASPtop10`): the README's install step clones it, and the README has screenshots of
+  the LLM lab (the leaked staff code, the support agent's refund), the CI/CD lab (the release tag in production) and
+  breach chains (the Chains page and a chain's page). Reviewed gitleaks findings (the lab's demo password, storage key
+  names and test fixtures) are recorded in `.gitleaksignore`.
 - **Breach chains: existing lessons told as one breach, from foothold to damage.**
   - **Chains** in the header (Labs · Agenda · Chains · About) opens `/chains`: three chains, **One leaked table**
     (`reused-password`: `sqli-union-enumeration`, `md5-unsalted`, `idor-invoice-id`, `fail-open-authorization`,

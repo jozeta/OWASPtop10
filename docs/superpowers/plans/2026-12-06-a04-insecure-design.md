@@ -1,7 +1,5 @@
 # A04 Insecure Design implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** A04 goes live with seven lessons. In each one, a Nordvik feature works for honest customers and breaks
 when someone uses it in an order or an amount its designer never pictured: a checkout that charges the price the
 browser posts, a basket that takes a negative quantity, a coupon that can be applied again and again, a confirm step
@@ -253,7 +251,7 @@ wrong>`. None of them widens containment.
   decision" (what was refused or measured, what exists), and the other lessons go on. Nothing is reworded to get
   past a check. Task 10's matrix and Task 11's counts cover only the lessons that exist. Cost if wrong: none.
 - **R18.** Ruling: **the stack lock** (CLAUDE.md, unchanged): `mkdir
-  /Users/zeta/Desktop/code/OWASPtop10/.superpowers/stack.lock` with `owner` inside, `rm -rf` when done or failed;
+  ~/Desktop/code/OWASPtop10/.superpowers/stack.lock` with `owner` inside, `rm -rf` when done or failed;
   wait while it or any `.superpowers/sdd/*/stack.lock` exists. Build from this worktree with `--force-recreate`, and
   say afterwards that the shared stack runs a04's images. `nordvik_a04` exists only after MySQL's init runs again:
   recreate `mysql` with the shop. Cost if wrong: two sessions' tests break each other.

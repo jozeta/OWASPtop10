@@ -1,7 +1,5 @@
 # Talk agenda and presenter window implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** A talk becomes a planned run of lessons (an Agenda page, "Lesson n of N", N / Shift+N, the recap's Next
 lesson button, an automatic Reset before a lesson that declares `reset-before: true`), and a second window on the
 laptop shows the current step, its why, the speaker's notes (`notes-*` keys), the next step and the talk's clock,

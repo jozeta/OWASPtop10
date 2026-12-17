@@ -1,7 +1,5 @@
 # A06 Vulnerable and Outdated Components implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** A06 goes live with four lessons. In each one, a Nordvik system runs a component with a published
 CVE: an old NAS whose status page is a Bash CGI, the shop's old jQuery, the portal's old lodash, and the
 portal's avatar converter on an old ImageMagick. Every lesson has Vulnerable, Naive and Fixed modes and a
@@ -233,8 +231,8 @@ wrong>`. None of them widens containment.
 - **R21.** Ruling: the `demo-budget` lesson count rises by one in each lesson task (65 → 69). Cost if wrong: CI fails
   after the first lesson.
 - **R22.** Ruling: **one machine-wide stack lock** (CLAUDE.md's rule, unchanged):
-  `mkdir /Users/zeta/Desktop/code/OWASPtop10/.superpowers/stack.lock` with `owner` inside, and `rm -rf` when done or
-  failed. Wait while it or any `/Users/zeta/Desktop/code/OWASPtop10/.superpowers/sdd/*/stack.lock` exists (retry
+  `mkdir ~/Desktop/code/OWASPtop10/.superpowers/stack.lock` with `owner` inside, and `rm -rf` when done or
+  failed. Wait while it or any `~/Desktop/code/OWASPtop10/.superpowers/sdd/*/stack.lock` exists (retry
   every 30 s). Build from this worktree with `--force-recreate`, and say afterwards that the shared stack runs a06's
   images until main is rebuilt. Cost if wrong: two sessions' tests fail each other.
 

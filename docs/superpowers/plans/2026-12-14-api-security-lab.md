@@ -1,7 +1,5 @@
 # OWASP API Security Top 10 lab Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** A third lab, the OWASP API Security Top 10 (2023), on the home page after the 2025 lab: ten categories that
 cross-list a subset of the existing lessons by id, and two new lessons (`sms-cost-amplification` in API4,
 `shadow-api-version` in API9), with every place that knew "the other lab" now aware of every other lab.
@@ -77,7 +75,7 @@ per-mode state, stack lock, containment, "it has to feel real").
 - Containment unchanged: the only compose edits are two environment variables (`SMS_CLIENTS` on `vendors`, `SMS_URL`
   on `portal`) and comments; `npm run test:containment` passes untouched.
 - Stack and browser tests only under the machine-wide stack lock
-  (`/Users/zeta/Desktop/code/OWASPtop10/.superpowers/stack.lock`, CLAUDE.md); rebuild from this worktree with
+  (`~/Desktop/code/OWASPtop10/.superpowers/stack.lock`, CLAUDE.md); rebuild from this worktree with
   `--force-recreate`, all three profiles.
 - No version bump; CHANGELOG entries under "Unreleased".
 

@@ -59,6 +59,8 @@ to production without review (CICD-SEC-1), a former contractor's token that stil
 `main` that no log shows (CICD-SEC-10); it also lists three lessons of the other labs (dependency confusion, the
 deployed `.git` folder and the unsigned update). They need the `cicd` Compose profile (the git server) with `a08` (the
 build server). 100 lessons in all.
+**Breach chains** (see [Breach chains](#breach-chains)) present existing lessons as one attack on Nordvik: three
+chains, each a talk of three to five chapters that ends on a slide showing how any one fix would have broken it.
 Four more A03 lessons and A06's `log4shell` wait for the owner's decision (see [docs/backlog.md](docs/backlog.md)). The
 categories are released one minor version each, as the owner numbers them; 1.0 is all ten. The full design is in [docs/superpowers/specs/2026-11-27-owasptop10-design.md](docs/superpowers/specs/2026-11-27-owasptop10-design.md).
 
@@ -241,6 +243,18 @@ categories are released one minor version each, as the owner numbers them; 1.0 i
   <tr>
     <td width="50%"><img src="docs/screenshots/agenda-stage.png" alt="The guided stage on the SQL injection login lesson during a talk, step 2 of 6: the back office's Welcome back, admin marked in yellow in the Victim pane, and in the bottom bar Step 2 / 6 followed by Lesson 2 of 3"><br>Lesson n of N on the stage: during a talk the stage's bar shows where the talk is, and <code>N</code> moves on to the next lesson's Demo with the stage open.</td>
     <td width="50%"><img src="docs/screenshots/presenter-window.png" alt="The presenter window for Logging in without a password, Lesson 2 of 3 of Secure coding 101, connected to the lesson page: the kicker Attack, step 2 of 4, the step's caption and why, a Notes block asking to pause on Welcome back, admin, the next step; on the right the Talk and This lesson clocks, Restart the clock, Step 2 / 6, and the Next, Back and Reset and replay to here buttons"><br>The presenter window on the laptop screen: the shown step, its why, the speaker's notes and the next step, the talk's clock, and buttons that drive the stage.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/llm-staff-code.png" alt="System prompt leak lesson on the stage, step 5 of 7: the portal's Offers page in the Victim pane says Staff discount applied: 40 % off your next order, after Anna typed STAFF-40-NOT-REAL, the code the help chat gave away from its own prompt"><br>LLM07:2025, a secret in the prompt: Anna asks Fjord, the portal's help chat, for the staff discount code, and Offers takes the code it gave her.</td>
+    <td width="50%"><img src="docs/screenshots/llm-agent-refund.png" alt="Excessive agency lesson on the stage, step 5 of 7: Anna's Refunds page in the Victim pane lists invoice NV-2021-0144, a wool blanket, 1 290 SEK, Refunded; the narration says the agent called refund_invoice for invoice 1"><br>LLM06:2025, an agent with too much power: one support message and the agent refunds Erik's invoice to Anna's account.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/cicd-release-tag.png" alt="Release tag lesson on the stage, step 3 of 5: the intranet's Service status page in the Victim pane says Production runs main, deployed by henrik.dahl, and its banner reads All sign-ins have moved. Sign in again at nordvik-account.example"><br>CICD-SEC-1, flow control: one push to <code>main</code>, no pull request and no reviewer, and the attacker's banner is in production.</td>
+    <td width="50%"><img src="docs/screenshots/chains.png" alt="The Breach chains page: three cards, One leaked table with 5 chapters, A sprayed password reads the salary list with 4 chapters, and From one webhook form to the cache"><br>Breach chains: existing lessons told as one attack on Nordvik, each chapter starting where the last one ended.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/chain-page.png" alt="The chain page One leaked table: 5 chapters, its summary, a line saying what Present this chain does, Needs the language model: running, and the Present this chain button above chapter 1, The search box that answers anything"><br>A chain's page: its chapters, the services it needs, and Present this chain, which makes it your talk.</td>
+    <td width="50%"></td>
   </tr>
 </table>
 
@@ -1090,7 +1104,7 @@ exist already.
 ## Installation
 
 ```sh
-git clone <this repository> OWASPtop10
+git clone https://github.com/jozeta/OWASPtop10.git
 cd OWASPtop10
 docker compose --profile a06 --profile a08 --profile a09 --profile ai --profile cicd up --build   # every lesson, every profiled service included
 docker compose up --build                                                                         # or: npm start: the core stack, without them

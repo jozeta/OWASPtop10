@@ -1,7 +1,5 @@
 # A01 Broken Access Control implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Every variant in the spec's A01 catalogue is a live lesson. Each one is a realistic feature
 of the Nordvik customer portal or intranet with Vulnerable, Naive-fix and Fixed modes, a five-step
 lesson in `content/A01/`, stack tests and browser case rows. The CSRF and open-redirect lessons

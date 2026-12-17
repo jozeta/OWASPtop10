@@ -1,7 +1,5 @@
 # A05 Security Misconfiguration implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** A05 goes live with eight lessons. Each is a misconfiguration of an ordinary Nordvik system: a
 vendor console with its factory password, a debug error page, a developer toolbar, a deployed `.git`
 folder, an XML import, a cloud bucket, a CORS header and a missing framing header. Every lesson has
@@ -175,10 +173,10 @@ wrong>`. None of them widens containment; the one item that would is under "Owne
 Added after the pre-flight review (`.superpowers/sdd/2026-12-01-a05/preflight.md`):
 
 - **R17.** Ruling: **one machine-wide stack lock**, in the main checkout:
-  `mkdir /Users/zeta/Desktop/code/OWASPtop10/.superpowers/stack.lock`, with an `owner` file inside, and
+  `mkdir ~/Desktop/code/OWASPtop10/.superpowers/stack.lock`, with an `owner` file inside, and
   `rm -rf` when done (also when the run fails). Never run stack or browser tests, and never rebuild or recreate
   the stack, while it exists (retry every 30 s). Also wait while any older per-plan lock
-  `/Users/zeta/Desktop/code/OWASPtop10/.superpowers/sdd/*/stack.lock` exists. Task 1 corrects CLAUDE.md's
+  `~/Desktop/code/OWASPtop10/.superpowers/sdd/*/stack.lock` exists. Task 1 corrects CLAUDE.md's
   stack-lock rule to say the same — `docker-compose.yml` has `name: owasptop10`, so every checkout and
   worktree drives one shared stack, and a lock inside one worktree protects nothing; building from the a05
   worktree also swaps the shared stack's images and bind mounts (the databases' `init.sql`) to a05 until main
@@ -301,9 +299,9 @@ external entities", "Cloud storage", "CORS", "Clickjacking". `source`: `<system>
   `test/browser/a05-misconfiguration.spec.ts` (Task 3 creates it empty).
 - `beforeEach` resets with the helper Task 3 names; `afterEach(closeTraceCursors)`; one file at a time;
   fences are picked with `demoFence(lesson, where, match)`, never by index.
-- **The stack lock (R17):** `mkdir /Users/zeta/Desktop/code/OWASPtop10/.superpowers/stack.lock` (the main
+- **The stack lock (R17):** `mkdir ~/Desktop/code/OWASPtop10/.superpowers/stack.lock` (the main
   checkout, machine-wide), your name in `owner` inside, `rm -rf` when done, also on failure. Wait while it or any
-  `/Users/zeta/Desktop/code/OWASPtop10/.superpowers/sdd/*/stack.lock` exists. Close presenter tabs first.
+  `~/Desktop/code/OWASPtop10/.superpowers/sdd/*/stack.lock` exists. Close presenter tabs first.
 - **The demo-budget count:** each lesson task raises `demo-budget.test.ts`'s lesson count by one (R28).
 - **Terminal fences in stack tests** run through `inAttacker` with a 10 s timeout, so a pager or a prompt
   fails the test instead of hanging (R23).
@@ -388,7 +386,7 @@ Then these five, most likely to bite first:
   - `/opt/wordlists/a05-leftovers.txt`.
 
 - [ ] **Step 0: The lock rule (R17), committed on its own.** In CLAUDE.md's "The stack lock" rule, replace
-  the per-worktree path with the machine-wide one: `mkdir /Users/zeta/Desktop/code/OWASPtop10/.superpowers/stack.lock`
+  the per-worktree path with the machine-wide one: `mkdir ~/Desktop/code/OWASPtop10/.superpowers/stack.lock`
   (the main checkout, whatever checkout you work in), `owner` inside, `rm -rf` when done or failed, retry every
   30 s, and also wait while an older `.superpowers/sdd/*/stack.lock` exists in the main checkout. Add one
   sentence on why: `docker-compose.yml`'s `name: owasptop10` makes one stack for every worktree, and

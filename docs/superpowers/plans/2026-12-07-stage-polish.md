@@ -1,7 +1,5 @@
 # Stage polish implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** The guided stage keeps typed text in view, moves its pointer off the text it types, marks the result the room
 should notice (in the Victim page and in the terminal), and ends with a summary slide (Vulnerability, Exploit, Fix),
 with highlights and summaries written for all 82 live lessons.

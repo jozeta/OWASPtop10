@@ -1,7 +1,5 @@
 # Foundation (0.2) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Build the whole presenting pipeline end to end, proven by one real variant: A03 → SQL injection → login bypass on the Nordvik shop, in all three modes. The pipeline covers the contained Docker stack, the presenter app in the Birch Paper look, the Nordvik skeleton, the attacker terminal, trace, copy and send-to-terminal, the three-way switch, Reset, and all three test tiers.
 
 **Architecture:** An npm-workspaces monorepo. The Compose stack has three networks: `edge` (normal bridge, only `gateway`), `nordvik` (internal: targets, databases, attacker, presenter, gateway) and `control` (internal: presenter, attacker, resetter). An nginx `gateway` publishes every browser-facing origin on `127.0.0.1` and proxies to the offline services. The presenter is Express 5 with server-rendered TypeScript templates and a small compiled TS client. Targets mount each variant at `/v/<variant>/<mode>/` and send trace events to the presenter's internal-only listener.
@@ -546,7 +544,7 @@ Use the `frontend-design:frontend-design` skill for this task. The look is fixed
   - CHANGELOG: move Unreleased to 0.2.0.
   - SECURITY.md: the threat model from the spec.
 - [ ] **Step 4: Run the reviews.**
-  - `/code-review high` on the branch, acting on findings with `superpowers:receiving-code-review`;
+  - `/code-review high` on the branch, acting on its findings;
   - `/security-review`, since this touches containment, untrusted input and the Docker socket;
   - the `responsive-reviewer` agent at 375, 768, 1024 and 1280 px;
   - `design:accessibility-review`.

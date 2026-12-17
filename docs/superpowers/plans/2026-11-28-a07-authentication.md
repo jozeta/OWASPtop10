@@ -1,7 +1,5 @@
 # A07 Identification and Authentication Failures implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Every variant in the spec's A07 catalogue is a live lesson. Each one is a realistic sign-in,
 session or recovery feature of the Nordvik customer portal or the staff intranet's new single sign-on,
 with Vulnerable, Naive-fix and Fixed modes, a five-step lesson in `content/A07/`, stack tests and

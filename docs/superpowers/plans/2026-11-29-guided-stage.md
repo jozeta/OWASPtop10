@@ -1,7 +1,5 @@
 # Guided presentation stage implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Turn the guided presentation into a full-window "stage", like a simple animated slide show: a dark
 card with the narration on the left (a perspective label, a title, one or two sentences of why, the command
 read-only) and only one live view on the right (the Victim pane or the attacker terminal). A pointer moves

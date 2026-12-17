@@ -1,7 +1,5 @@
 # Realistic victim implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** The Victim pane is a bright browser window, and a successful exploit lands in a real
 Nordvik back office instead of showing a status line.
 

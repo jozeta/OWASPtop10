@@ -41,8 +41,7 @@ docs/superpowers/specs/2026-12-14-api-security-lab-design.md). The approved desi
 (variant catalogue, architecture, containment rules, build order); the foundation plan is in
 `docs/superpowers/plans/`. Read the spec before planning a new category.
 
-Reference only: the old ASP.NET site at
-`/Users/zeta/Library/Mobile Documents/com~apple~CloudDocs/Code/VisualStudio/OWASP` (2013 list; we
+Reference only: the owner's old ASP.NET site (a private local copy, not in this repo; the 2013 list; we
 reuse its structure: ten category cards, a table of contents, an About page). The sibling
 `~/Desktop/code/owasp-lab` is a different product, a self-study lab. Don't merge the two.
 
@@ -1632,10 +1631,10 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   goes along. A Fixed CSRF mode needs a session-bound token plus an exact `Origin` check, never
   `SameSite` alone.
 - **The stack lock (one, machine-wide).** Several agents or sessions share one stack, and stack tests reset
-  and reseed it. Take `mkdir /Users/zeta/Desktop/code/OWASPtop10/.superpowers/stack.lock` (atomic; always in the
+  and reseed it. Take `mkdir ~/Desktop/code/OWASPtop10/.superpowers/stack.lock` (atomic; always in the
   main checkout, whatever checkout or worktree you work in), write your name into `owner`, and `rm -rf` the
   folder when done, also when the run fails; never run stack or browser tests while it exists (retry every 30 s),
-  and also wait while an older per-plan lock `/Users/zeta/Desktop/code/OWASPtop10/.superpowers/sdd/*/stack.lock`
+  and also wait while an older per-plan lock `~/Desktop/code/OWASPtop10/.superpowers/sdd/*/stack.lock`
   exists. On a fresh clone `.superpowers/` may not exist yet: `mkdir -p` it first (never `mkdir -p` the lock itself,
   which would not fail when it is taken). A stale lock (its owner's run ended without removing it): check that no
   test or build of theirs is still running (`ps`, `docker compose ps`), then remove it and say so. Close presenter
@@ -1897,4 +1896,4 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   version and "What's new".
 - The README stays detailed: what it is, installation, every setting with its default, how-tos,
   and screenshots in a grid with a caption under each.
-- The repo is private. There is no GitHub remote yet. Don't push or create repos unless asked.
+- The repo is public on GitHub, `jozeta/OWASPtop10`. Don't push unless asked.

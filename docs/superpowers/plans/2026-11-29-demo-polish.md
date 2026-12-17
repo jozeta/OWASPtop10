@@ -1,7 +1,5 @@
 # Demo polish implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Every existing lesson of A01, A03, A07 and A10 (48 lessons) is realistic, simple to follow
 and easy to see: its landing moment shows in the Victim pane or the trace strip, its Demo fits about
 10 fences and 12 minutes, and the lab's tells and bugs are gone.

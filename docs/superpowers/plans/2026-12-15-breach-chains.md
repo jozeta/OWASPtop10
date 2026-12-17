@@ -1,7 +1,5 @@
 # Breach chains Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Present existing lessons as one breach story: chain content with honest, tested handoffs, a Chains page
 that starts a chain as a talk, chapter and breach slides on the stage, and chapter notes in the presenter window.
 

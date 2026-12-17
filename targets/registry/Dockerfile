@@ -2,7 +2,7 @@
 # A08 dependency-confusion: Nordvik's internal npm registry, Verdaccio 6.11.4 installed from vendor/'s manifest and
 # lockfile (the lockfile's integrity is the pin, R13). Its storage is made in a discarded stage that publishes the
 # four internal packages from internal/; the image keeps only that storage, and start.sh copies it to tmpfs at start.
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS deps
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS deps
 WORKDIR /app
 COPY targets/registry/vendor/package.json targets/registry/vendor/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
@@ -12,7 +12,7 @@ COPY targets/registry/seed-config.yaml targets/registry/seed.sh /app/
 COPY targets/registry/internal /internal
 RUN sh /app/seed.sh
 
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=deps /app/node_modules /app/node_modules

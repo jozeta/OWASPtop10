@@ -3,6 +3,6 @@
   "private": true,
   "description": "Nordvik's internal npm registry (Verdaccio), pinned by lockfile.",
   "dependencies": {
-    "verdaccio": "6.11.4"
+    "verdaccio": "7.2.0"
   }
 }

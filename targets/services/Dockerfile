@@ -1,6 +1,6 @@
 # Build context: the repository root (see docker-compose.yml). One image for the stand-in
 # services (A10: ops, metadata, partner; A05: storage; A08: vendors); each compose service picks its entry file with `command`.
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS deps
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY presenter/package.json presenter/
@@ -15,7 +15,7 @@ COPY mail/package.json mail/
 # Only the stand-ins' own dependencies (the other workspaces' package.json files keep the lockfile valid).
 RUN npm ci -w services --omit=dev --ignore-scripts
 
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules

@@ -5,7 +5,7 @@
 
 # Node and npm (A08) come from the same pinned Node 24 image the targets use, declared as a stage so the pin check
 # and Dependabot see it; only the node binary and npm are copied (below).
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS node
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS node
 
 FROM kalilinux/kali-rolling:latest@sha256:69a9a33d98a584a537bd0f7144d20c3b6d23f3bafa9ffcf0cadf4c5f186d02ff
 

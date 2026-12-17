@@ -2,3 +2,61 @@
 # gets a "secret-scan:allow" marker on its line instead; these are the lines committed before they had one.
 # A false positive: `curl -u "ext.jonas:$(cat …/token)"` reads a fake token from the attacker box's file at run time.
 35280dfaf6dd3210a8ad6b74ee7bac284b10c715:test/stack/cicd-stale-contractor-token.test.ts:curl-auth-user:134
+# Reviewed before the repo went public (2026-12-17): none is a real secret. They are Erik's demo password
+# lingonberry-2021 (lesson content), the presenter's localStorage key names (owasptop10.*), an OWASP page slug,
+# a wordlist file name, and test fixtures (a demo JWT, a made-up CSRF token, a fixture key, a wrong-secret aws call).
+038c8762fec202c879b8133229ea011815ecbe01:content/A02/cleartext-transport/hotel-wifi.md:generic-api-key:16
+1240c1d755ca42be6fb001f34695c2524e72fe7f:content/A07/mfa/code-brute-force.md:generic-api-key:110
+1240c1d755ca42be6fb001f34695c2524e72fe7f:content/A07/mfa/code-brute-force.md:generic-api-key:44
+1240c1d755ca42be6fb001f34695c2524e72fe7f:content/A07/mfa/code-brute-force.md:generic-api-key:68
+1240c1d755ca42be6fb001f34695c2524e72fe7f:content/A07/mfa/code-brute-force.md:generic-api-key:82
+1240c1d755ca42be6fb001f34695c2524e72fe7f:content/A07/mfa/code-brute-force.md:generic-api-key:97
+1ac2c04a87feb21eafd7c5d8c1494c24264173c4:content/A09/sensitive-data/secrets-in-logs.md:generic-api-key:23
+1ac2c04a87feb21eafd7c5d8c1494c24264173c4:content/A09/sensitive-data/secrets-in-logs.md:generic-api-key:26
+1ac2c04a87feb21eafd7c5d8c1494c24264173c4:content/A09/sensitive-data/secrets-in-logs.md:generic-api-key:62
+1ac2c04a87feb21eafd7c5d8c1494c24264173c4:test/browser/a09-logging.spec.ts:generic-api-key:78
+1ac2c04a87feb21eafd7c5d8c1494c24264173c4:test/stack/a09-secrets-in-logs.test.ts:generic-api-key:106
+1ac2c04a87feb21eafd7c5d8c1494c24264173c4:test/stack/a09-secrets-in-logs.test.ts:generic-api-key:2
+1ac2c04a87feb21eafd7c5d8c1494c24264173c4:test/unit/portal-a09.test.ts:generic-api-key:30
+1e62010aa7a8bcadf3127b13d0eb245348f3e397:content/A01/open-redirect/phishing.md:generic-api-key:117
+1e62010aa7a8bcadf3127b13d0eb245348f3e397:content/A01/open-redirect/phishing.md:generic-api-key:71
+1e62010aa7a8bcadf3127b13d0eb245348f3e397:content/A01/open-redirect/phishing.md:generic-api-key:75
+1e62010aa7a8bcadf3127b13d0eb245348f3e397:test/browser/a01-access-control.spec.ts:generic-api-key:129
+2f1d3465419627331e2f168a2fcdaf0bd32549cf:docs/superpowers/plans/2026-11-28-a01-access-control.md:generic-api-key:1423
+2f1d3465419627331e2f168a2fcdaf0bd32549cf:docs/superpowers/plans/2026-11-28-a01-access-control.md:generic-api-key:1434
+2f1d3465419627331e2f168a2fcdaf0bd32549cf:docs/superpowers/plans/2026-11-28-a01-access-control.md:generic-api-key:1445
+4eeaacb27605142007812367ccbda761b69e397b:presenter/client/shortcut-setting.ts:generic-api-key:5
+4eeaacb27605142007812367ccbda761b69e397b:test/unit/a11y-review.test.ts:generic-api-key:105
+5189af36fd1370f1b0ac1ed32e4f96dc48e5562e:docs/superpowers/plans/2026-11-29-a02-crypto.md:generic-api-key:756
+523cbf4407fcbaf25b100f1053293babe979c991:test/fixtures/a02/jwt.json:jwt:3
+523cbf4407fcbaf25b100f1053293babe979c991:test/fixtures/a02/prefs.json:generic-api-key:3
+523cbf4407fcbaf25b100f1053293babe979c991:test/unit/attacker-tools.test.ts:generic-api-key:150
+5dd0e7441bdd5adfb78791490d27e6851a8d3b59:test/unit/a05-wordlists.test.ts:generic-api-key:66
+5f900ba8e9edc42b87fd3d3a3e389657811e6468:docs/superpowers/plans/2026-12-08-agenda-presenter-window.md:generic-api-key:207
+61d00e26b21d90ce5aad10e665b8f1989de444e9:content/A07/mfa/code-brute-force.md:generic-api-key:137
+66c40f4fee308604c6485e9bb6ba8ae0288a1c2e:presenter/src/catalog/owasp-api-2023.ts:generic-api-key:55
+66c40f4fee308604c6485e9bb6ba8ae0288a1c2e:test/unit/catalog-api-2023.test.ts:generic-api-key:23
+6b4bea4b9b40732ea26411ea29044a03f734cfa2:content/A07/mfa/code-brute-force.md:generic-api-key:146
+74f4c9ca0c614f65d92d84e17ee8460f2cf9438a:content/A01/open-redirect/phishing.md:generic-api-key:101
+781c7c67823f2d451b623bbe257708c9e14d5994:content/A07/mfa/step-skipped.md:generic-api-key:45
+781c7c67823f2d451b623bbe257708c9e14d5994:content/A07/mfa/step-skipped.md:generic-api-key:60
+781c7c67823f2d451b623bbe257708c9e14d5994:content/A07/mfa/step-skipped.md:generic-api-key:88
+789f0e71c3f16d040d19e13dcebaf3579f02ce42:CLAUDE.md:generic-api-key:36
+789f0e71c3f16d040d19e13dcebaf3579f02ce42:README.md:generic-api-key:154
+789f0e71c3f16d040d19e13dcebaf3579f02ce42:README.md:generic-api-key:501
+93473b73004efd6346a34d1f0ebf7411a46262fd:docs/superpowers/plans/2026-11-29-a02-crypto.md:generic-api-key:545
+9af3e5cc19b0fdb7aaba3276bf8744bfbb596eac:presenter/client/chain-model.ts:generic-api-key:9
+a3220f964ffcd75058b21cd83af8c150199bba23:test/stack/a01-csrf-token-unchecked.test.ts:generic-api-key:21
+a451db7c949d69044e700a87d9d7cfdb5747f4a6:docs/superpowers/plans/2026-11-28-a03-xss.md:generic-api-key:1021
+aad558036ee9c930f19617efbb5d7c3bf65a2674:test/stack/a03-sqli-auth-bypass.test.ts:generic-api-key:74
+c41022addef7d8e41d0788ca6ead606a044107b9:presenter/client/agenda-model.ts:generic-api-key:7
+c8f5ed8133c17bd4c5e50e75a8883e88a73f6ccb:docs/superpowers/plans/2026-12-07-a09-logging.md:generic-api-key:470
+c8f5ed8133c17bd4c5e50e75a8883e88a73f6ccb:docs/superpowers/plans/2026-12-07-a09-logging.md:generic-api-key:486
+cf9c9848014fa9a1d96da648dc7ec4d9242b83a3:docs/superpowers/plans/2026-11-28-a07-authentication.md:generic-api-key:1143
+d3a0ae59644f010c0aecaaaad64990c8803972aa:test/browser/a01-access-control.spec.ts:generic-api-key:89
+eb4c04e39109aa33134fcf7bdf8dab94dfb0bf82:test/browser/chains.spec.ts:generic-api-key:228
+eb961e89c0d01c8dad19f300b51422bc357d353c:targets/shop/db/init.sql:generic-api-key:3
+eb961e89c0d01c8dad19f300b51422bc357d353c:test/stack/a03-sqli-auth-bypass.test.ts:generic-api-key:37
+ec60d4db4e84e42f99753eb7f1850e33450716f0:test/stack/a05-services.test.ts:curl-auth-user:117
+ed050826218011fe35b105dd0a19e2e815d0272a:test/stack/a03-error-based.test.ts:generic-api-key:90
+fac242eecb18761fde2b904aa3e13b843b4ae689:test/stack/a02-fixed-matrix.test.ts:generic-api-key:155

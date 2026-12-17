@@ -1631,8 +1631,8 @@ Semgrep as CI runs it: `semgrep scan --config p/default --severity ERROR --error
   goes along. A Fixed CSRF mode needs a session-bound token plus an exact `Origin` check, never
   `SameSite` alone.
 - **The stack lock (one, machine-wide).** Several agents or sessions share one stack, and stack tests reset
-  and reseed it. Take `mkdir <main checkout>/.superpowers/stack.lock` (`<main checkout>` is the parent of `git rev-parse
-  --path-format=absolute --git-common-dir`; atomic; always in the
+  and reseed it. Take `mkdir <main checkout>/.superpowers/stack.lock` (`<main checkout>` is the first `worktree` line of `git worktree
+  list --porcelain`; atomic; always in the
   main checkout, whatever checkout or worktree you work in), write your name into `owner`, and `rm -rf` the
   folder when done, also when the run fails; never run stack or browser tests while it exists (retry every 30 s),
   and also wait while an older per-plan lock `<main checkout>/.superpowers/sdd/*/stack.lock`

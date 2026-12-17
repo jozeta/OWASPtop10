@@ -21,7 +21,8 @@ attack **escape** is a security bug:
 ## Reporting a vulnerability
 
 Use the repository's **Security** tab → **Report a vulnerability** on GitHub
-(`jozeta/OWASPtop10`), and **do not open a public issue**. Include what you found, how to
+(`jozeta/OWASPtop10`), and **do not open a public issue** with the details. If that button is missing, open an
+issue that only asks for a private contact, with nothing about the problem in it. Include what you found, how to
 reproduce it, and the impact you expect.
 
 This is a personal project maintained in spare time. You can expect an acknowledgement within a

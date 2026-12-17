@@ -771,7 +771,7 @@ services:
   # MODULE, DEBUG, REPLICAOF, SAVE, KEYS …): commands on Redis's own data, no shell, no file write.
   # Nothing is persisted, so a restart is a reset.
   redis:
-    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    image: redis:8.12-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     <<: *locked
     # The image's redis user (uid 999, gid 1000), so the entrypoint never needs chown/setuid.
     user: "999:1000"

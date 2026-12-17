@@ -256,9 +256,17 @@ test("DockerApi.ping succeeds on an answering engine and fails on a socket it ma
     failing = false;
     if (process.platform === "linux" && process.getuid?.() !== 0) {
       // Like a socket whose group the resetter lacks (Linux checks the socket's mode on connect;
-      // macOS doesn't, so this part runs on Linux, as in CI).
-      chmodSync(socketPath, 0o000);
-      await assert.rejects(createDockerApi(socketPath).ping(), /EACCES/);
+      // macOS doesn't, so this part runs on Linux, as in CI). A socket never connected to: Node's default agent
+      // keeps connections alive, so the pings above would reuse theirs and never connect again.
+      const denied = createServer((_req, res) => res.end("OK"));
+      const deniedPath = join(dir, "denied.sock");
+      await new Promise<void>((r) => denied.listen(deniedPath, r));
+      try {
+        chmodSync(deniedPath, 0o000);
+        await assert.rejects(createDockerApi(deniedPath).ping(), /EACCES/);
+      } finally {
+        denied.close();
+      }
     }
   } finally {
     engine.close();

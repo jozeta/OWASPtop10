@@ -151,7 +151,7 @@ test("a push to main runs main's pipeline with DEPLOY_TOKEN before the push is a
       "site/index.html": banner("Planned maintenance tonight."),
       "site/style.css": ".banner { color: #a00; }\n",
       "site/app.js": "alert(1)\n",
-      ".nordvik-ci.json": '{"steps":[["sh","-c","echo token=$DEPLOY_TOKEN; echo b64=$(printf %s \\"$DEPLOY_TOKEN\\" | base64)"]]}\n',
+      ".nordvik-ci.json": '{"steps":[["sh","-c","echo token=$DEPLOY_TOKEN; echo b64=$(printf %s \\"$DEPLOY_TOKEN\\" | base64 | tr -d \'\\\\n\')"]]}\n',
     },
     "Announce the maintenance",
   );

@@ -3,7 +3,7 @@
 # that are discarded, so only the two `magick` binaries and their configuration reach the image (no compiler, no curl,
 # no headers): 7.1.0-49 for the Vulnerable and Naive modes, 7.1.2-25 for Fixed. Every source archive comes from its
 # primary URL or its mirror (the same bytes) and must match SHA256SUMS.
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS toolchain
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS toolchain
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential libpng-dev zlib1g-dev pkg-config curl ca-certificates xz-utils \
  && rm -rf /var/lib/apt/lists/*
@@ -47,7 +47,7 @@ RUN set -eu; v=7.1.2-25; \
     find "/opt/imagemagick-$v/bin" -mindepth 1 ! -name magick -exec rm -f {} +; \
     "/opt/imagemagick-$v/bin/magick" -version | grep -q "^Version: ImageMagick $v "
 
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 # The two magick binaries are static but for libpng and zlib (zlib is in the base image already).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libpng16-16 \

@@ -1,5 +1,5 @@
 # Build context: the repository root (see docker-compose.yml).
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS vendor
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS vendor
 # The third-party files the shop serves from /static/vendor/, checked against the pinned SHA256SUMS in this discarded
 # stage. A06 jquery-xss: the three jQuery builds the product page serves, fetched here (R3). The 1.x mirror serves the
 # same file; the 3.x mirror is the npm tarball, whose package/dist/jquery.min.js is the same file. A08
@@ -21,7 +21,7 @@ RUN set -eu; \
     sha256sum -c --strict /tmp/SHA256SUMS; \
     chmod 0444 jquery-*.min.js fjordpay/2.4.1/*.js
 
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS deps
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY presenter/package.json presenter/
@@ -38,7 +38,7 @@ COPY mail/package.json mail/
 # Only the shop's own dependencies (the other workspaces' package.json files keep the lockfile valid).
 RUN npm ci -w shop -w packages/trace -w packages/ops-log -w packages/llm-client --omit=dev --ignore-scripts
 
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules

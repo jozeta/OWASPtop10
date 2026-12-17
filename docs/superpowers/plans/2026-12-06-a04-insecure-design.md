@@ -251,7 +251,7 @@ wrong>`. None of them widens containment.
   decision" (what was refused or measured, what exists), and the other lessons go on. Nothing is reworded to get
   past a check. Task 10's matrix and Task 11's counts cover only the lessons that exist. Cost if wrong: none.
 - **R18.** Ruling: **the stack lock** (CLAUDE.md, unchanged): `mkdir
-  ~/Desktop/code/OWASPtop10/.superpowers/stack.lock` with `owner` inside, `rm -rf` when done or failed;
+  <main checkout>/.superpowers/stack.lock` with `owner` inside, `rm -rf` when done or failed;
   wait while it or any `.superpowers/sdd/*/stack.lock` exists. Build from this worktree with `--force-recreate`, and
   say afterwards that the shared stack runs a04's images. `nordvik_a04` exists only after MySQL's init runs again:
   recreate `mysql` with the shop. Cost if wrong: two sessions' tests break each other.

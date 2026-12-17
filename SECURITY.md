@@ -20,9 +20,8 @@ attack **escape** is a security bug:
 
 ## Reporting a vulnerability
 
-The repository is private. Please report problems directly to the owner rather than in an issue.
-If it is ever published on GitHub, use the repository's **Security** tab → **Report a
-vulnerability** instead, and **do not open a public issue**. Include what you found, how to
+Use the repository's **Security** tab → **Report a vulnerability** on GitHub
+(`jozeta/OWASPtop10`), and **do not open a public issue**. Include what you found, how to
 reproduce it, and the impact you expect.
 
 This is a personal project maintained in spare time. You can expect an acknowledgement within a

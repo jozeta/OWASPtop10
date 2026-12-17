@@ -237,7 +237,8 @@ everything, with no network pivoting and an all-or-nothing reset).
 - The presenter app (`presenter/**`) follows the standards normally.
 - Deliberately outdated dependencies of the targets (old jQuery, lodash, Log4j, `node-serialize`)
   get Dependabot ignore rules and recorded `npm audit`/`claude-audit` waivers, so security tooling
-  stays meaningful for the presenter app. The repo is private unless the owner decides otherwise.
+  stays meaningful for the presenter app. The repo was private until the owner made it public on GitHub on
+  2026-12-17.
 - SECURITY.md's threat model: the only supported deployment is the Compose stack on a single-user
   machine, published on loopback. The intentional vulnerabilities aren't security bugs. Anything that
   lets an attack escape (the internet, the host, the Docker socket, a non-loopback port, the
@@ -279,6 +280,6 @@ mixed stacks per target where realism needs them (my call), Node ≥ 24 and CI o
 per-line `nosemgrep` (my call), `pwa=no` (my call), arm64-first with x86 builds (my call),
 Compose profiles per category (my call), Chromium as the supported browser (my call), full-stack
 tests nightly/manual rather than per push (my call), network capabilities for the attacker box only
-(my call), private repo by default (the owner's standing rule), the version plan (my call), the font choice, the
+(my call), private repo by default (the owner's standing rule; made public on 2026-12-17), the version plan (my call), the font choice, the
 web-terminal component, the trace transport, the pane origin scheme (within the constraint above),
 and the exact payloads.

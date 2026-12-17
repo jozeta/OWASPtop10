@@ -734,7 +734,7 @@ git commit -m "Browser tests: guided walks through A01, A03, A07 and A10 at both
 **Files:**
 - Modify: `README.md` (how-to "Guided presentation", the lesson convention (captions, fields), a screenshot cell in the grid: `docs/screenshots/guided.png`, 1280 px, light), `CHANGELOG.md` ("Unreleased": Added), `CLAUDE.md` (Layout: `guide.ts` files; the `guide-<n>`, `guide-<n>-field` and `guide-<n>-submit` front-matter keys; `nordvik:fill` in frame.js, its origin rules, and that the four copies stay identical; "Back undoes nothing; replay uses Reset"), `SECURITY.md` (frame.js accepts one message that changes a page: from the presenter's exact origin only, into a named field only)
 
-- [ ] **Step 1:** Write the docs; take the screenshot from the running stack (`claude-shots` or Playwright).
+- [ ] **Step 1:** Write the docs; take the screenshot from the running stack (Playwright).
 - [ ] **Step 2:** Run `npm run check` (README/CHANGELOG are not tested; check links by eye). Expected: PASS.
 - [ ] **Step 3:** `/code-review high` on the branch, act on findings, rerun `npm run check`; then the
   `responsive-reviewer` agent and `design:accessibility-review` on the guided page (CLAUDE.md, UI work).

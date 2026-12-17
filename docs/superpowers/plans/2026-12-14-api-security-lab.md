@@ -75,7 +75,7 @@ per-mode state, stack lock, containment, "it has to feel real").
 - Containment unchanged: the only compose edits are two environment variables (`SMS_CLIENTS` on `vendors`, `SMS_URL`
   on `portal`) and comments; `npm run test:containment` passes untouched.
 - Stack and browser tests only under the machine-wide stack lock
-  (`~/Desktop/code/OWASPtop10/.superpowers/stack.lock`, CLAUDE.md); rebuild from this worktree with
+  (`<main checkout>/.superpowers/stack.lock`, CLAUDE.md); rebuild from this worktree with
   `--force-recreate`, all three profiles.
 - No version bump; CHANGELOG entries under "Unreleased".
 

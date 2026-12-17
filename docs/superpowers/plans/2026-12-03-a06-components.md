@@ -231,8 +231,8 @@ wrong>`. None of them widens containment.
 - **R21.** Ruling: the `demo-budget` lesson count rises by one in each lesson task (65 → 69). Cost if wrong: CI fails
   after the first lesson.
 - **R22.** Ruling: **one machine-wide stack lock** (CLAUDE.md's rule, unchanged):
-  `mkdir ~/Desktop/code/OWASPtop10/.superpowers/stack.lock` with `owner` inside, and `rm -rf` when done or
-  failed. Wait while it or any `~/Desktop/code/OWASPtop10/.superpowers/sdd/*/stack.lock` exists (retry
+  `mkdir <main checkout>/.superpowers/stack.lock` with `owner` inside, and `rm -rf` when done or
+  failed. Wait while it or any `<main checkout>/.superpowers/sdd/*/stack.lock` exists (retry
   every 30 s). Build from this worktree with `--force-recreate`, and say afterwards that the shared stack runs a06's
   images until main is rebuilt. Cost if wrong: two sessions' tests fail each other.
 

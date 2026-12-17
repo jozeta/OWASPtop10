@@ -250,7 +250,7 @@ categories are released one minor version each, as the owner numbers them; 1.0 i
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/cicd-release-tag.png" alt="Release tag lesson on the stage, step 3 of 5: the intranet's Service status page in the Victim pane says Production runs main, deployed by henrik.dahl, and its banner reads All sign-ins have moved. Sign in again at nordvik-account.example"><br>CICD-SEC-1, flow control: one push to <code>main</code>, no pull request and no reviewer, and the attacker's banner is in production.</td>
-    <td width="50%"><img src="docs/screenshots/chains.png" alt="The Breach chains page: three cards, One leaked table with 5 chapters, A sprayed password reads the salary list with 4 chapters, and From one webhook form to the cache"><br>Breach chains: existing lessons told as one attack on Nordvik, each chapter starting where the last one ended.</td>
+    <td width="50%"><img src="docs/screenshots/chains.png" alt="The Breach chains page: three cards, One leaked table with 5 chapters, A sprayed password reads the salary list with 4 chapters, and From one webhook form to the cache with 3 chapters"><br>Breach chains: existing lessons told as one attack on Nordvik, each chapter starting where the last one ended.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/chain-page.png" alt="The chain page One leaked table: 5 chapters, its summary, a line saying what Present this chain does, Needs the language model: running, and the Present this chain button above chapter 1, The search box that answers anything"><br>A chain's page: its chapters, the services it needs, and Present this chain, which makes it your talk.</td>

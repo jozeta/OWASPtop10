@@ -539,7 +539,7 @@ Use the `frontend-design:frontend-design` skill for this task. The look is fixed
 - [ ] **Step 2: Run everything.** Run: `npm run check && docker compose up -d --build --wait && npm run test:stack && npm run test:browser`. Expected: all PASS.
 - [ ] **Step 3: Update the docs.**
   - README: real installation, every setting with its default (the port vars, profiles to come), how-tos (present a variant, reset, use send-to-terminal, play the victim), version 0.2.0 and What's new.
-  - README: a screenshot grid with captions from `claude-shots --write` (home, variant Demo step, Fix diff, attacker terminal).
+  - README: a screenshot grid with captions taken with Playwright at 1280 px (home, variant Demo step, Fix diff, attacker terminal).
   - CLAUDE.md: real commands and layout.
   - CHANGELOG: move Unreleased to 0.2.0.
   - SECURITY.md: the threat model from the spec.

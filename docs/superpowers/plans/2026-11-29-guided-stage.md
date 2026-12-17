@@ -593,7 +593,7 @@ browser row for it skips when no lesson has one.
   changes the remembered pane layout, reduced motion; the shortcut table gains Space and Shift+R (stage
   open, single-key switch); the screenshot cell's caption and alt text describe the stage. Retake
   `docs/screenshots/guided.png` at 1280 px, light theme for the page (the stage is dark by design), with
-  `claude-shots` or Playwright, on `sqli-auth-bypass` step 2 done. CLAUDE.md: replace the guided paragraph
+  Playwright, on `sqli-auth-bypass` step 2 done. CLAUDE.md: replace the guided paragraph
   with the stage's modules (`guide-pace.ts`, `address-typing.ts`, `stageLayout`, `changeView`,
   `terminalReady`), the type mode's rules (lesson commands only, Enter, stop, busy 409, the 10 s budget),
   and `nordvik:fill`'s `delays`/`submitDelay`. CHANGELOG Unreleased: one entry "Guided presentation

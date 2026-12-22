@@ -4,6 +4,7 @@ All notable changes to OWASPtop10 are listed here, newest first.
 
 ## Unreleased
 
+- The Nordvik logo is also the icon on a home screen and in browsers without SVG icons (`presenter/public/img/`).
 - **Public on GitHub** (`jozeta/OWASPtop10`): the README's install step clones it, and the README has screenshots of
   the LLM lab (the leaked staff code, the support agent's refund), the CI/CD lab (the release tag in production) and
   breach chains (the Chains page and a chain's page). Reviewed gitleaks findings (the lab's demo password, storage key
